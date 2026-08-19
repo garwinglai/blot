@@ -76,8 +76,9 @@
  * the same thing as choosing between wordings the owner approved.
  *
  * Rotation across the supplied bodies and titles is what the feed spec itself
- * does. This feature is extra, it is OFF by default, and it is the PLAN's call —
- * see `optimizeTextPerPerson`.
+ * does. This feature is extra, and whether to enrol is decided per ad from that
+ * ad's own copy — lib/ads/creative/textPlacement.js, which the owner can
+ * overrule from the plan's Text placement setting.
  *
  * ⚠️ AND NOT `text_generation`, WHICH SITS BESIDE IT IN THE SAME LIST. That one
  * has Meta WRITE new copy from the ad's own, and it is never enrolled here —

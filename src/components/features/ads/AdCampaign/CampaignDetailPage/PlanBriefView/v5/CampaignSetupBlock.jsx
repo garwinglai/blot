@@ -11,9 +11,10 @@ import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidS
 import SpendCapEditor, { formatSpendCap } from "./PlanContext/editors/SpendCapEditor";
 import TrackingParamsEditor, { formatTrackingParams } from "./PlanContext/editors/TrackingParamsEditor";
 import IdentityEditor, { formatIdentity } from "./PlanContext/editors/IdentityEditor";
+import TextPlacementEditor, { formatTextPlacement } from "./PlanContext/editors/TextPlacementEditor";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { assessABTestViability } from "@/playbooks/abTest";
-import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildIdentityUpdate } from "./PlanContext/planContextHelpers";
+import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildIdentityUpdate, buildTextPlacementUpdate } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
@@ -54,6 +55,9 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
           durationDays: budget.durationDays,
         })
       : null;
+  // Meta's "Optimize text per person". Tri-state: unset is Blot's call, made per
+  // ad at launch from that ad's own copy — not "off".
+  const textPlacement = planData.creative_settings?.optimize_text_per_person ?? null;
   // Lead destination is NOT here: Meta keeps the conversion location on the ad
   // set, so it's edited per ad set on the Ad sets tab (one source of truth).
   const offerSummary = buildOfferSummary(planData.offer);
@@ -154,6 +158,15 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
             <span className="text-ink">{formatTrackingParams(planData)}</span>
           </PlanContextRow>
           <PlanContextRow
+            label="Text placement"
+            info="Whether Meta may show one of your lines in a different slot, such as your headline as the primary text. It never rewrites the words."
+            aside="Blot turns it on only for an ad whose lines all fit the headline slot, so nothing gets cut off."
+            onEdit={isEditable ? open("text_placement") : null}
+            complete
+          >
+            <span className="text-ink">{formatTextPlacement(textPlacement)}</span>
+          </PlanContextRow>
+          <PlanContextRow
             label="Identity"
             info="The Page every ad posts as. Instagram runs from the account linked to this Page. Applies to every ad in the campaign."
             onEdit={isEditable ? open("identity") : null}
@@ -215,6 +228,12 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         onClose={close}
         planData={planData}
         onSave={(rows) => updatePlan(buildTrackingParamsUpdate(planData, rows))}
+      />
+      <TextPlacementEditor
+        isOpen={openModal === "text_placement"}
+        onClose={close}
+        setting={textPlacement}
+        onSave={(next) => updatePlan(buildTextPlacementUpdate(planData, next))}
       />
       <IdentityEditor
         isOpen={openModal === "identity"}

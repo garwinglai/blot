@@ -27,6 +27,7 @@ import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
 import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCustomization";
 import { buildTextRotationSpec } from "@/services/meta/ads/textRotation";
+import { resolveTextPlacement } from "@/lib/ads/creative/textPlacement";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
@@ -582,9 +583,6 @@ async function pushAdSetsAndAds({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
         generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, label,
         urlParams: planData?.tracking?.url_params || null,
-        // Meta's "Optimize text per person". Resolved here rather than read deep
-        // inside, so the one place that decides it is next to the plan.
-        optimizeTextPerPerson: planData?.creative_settings?.optimize_text_per_person === true,
         createdAds, log,
       });
     } else {
@@ -592,6 +590,10 @@ async function pushAdSetsAndAds({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
         generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
         urlParams: planData?.tracking?.url_params || null,
+        // Meta's "Optimize text per person", as a TRI-STATE. Undefined is not
+        // "off" — it is Blot's call, made per ad from that ad's own copy. Read
+        // here so the one place that touches the plan is next to the plan.
+        textPlacement: planData?.creative_settings?.optimize_text_per_person ?? null,
         createdAds, log,
       });
     }
@@ -689,7 +691,7 @@ async function pushFixedCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
   generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
   urlParams = null,
-  optimizeTextPerPerson = false,
+  textPlacement = null,
   createdAds, log = noopPushLog,
 }) {
   const expMap = Object.fromEntries(experiments.map((e) => [e.id, e]));
@@ -856,6 +858,11 @@ async function pushFixedCreatives({
        * asset_feed_spec does not thread yet, and a dropped form is worse than
        * either feature.
        */
+      // Meta's "Optimize text per person" swaps copy BETWEEN slots (a headline
+      // shown as primary text), which is a different thing from rotating the
+      // wordings. Decided per ad from THIS ad's copy, because the thing that
+      // makes the swap safe or not is how long its lines are.
+      const placement = resolveTextPlacement({ setting: textPlacement, messages, headlines });
       const rotationSpec = adLeadFormId ? null : buildTextRotationSpec({
         imageHash: ad.metadata?.meta_image_hash,
         pageId,
@@ -865,11 +872,7 @@ async function pushFixedCreatives({
         descriptions: description,
         linkUrl: adLinkUrl,
         ctaType,
-        // Meta's "Optimize text per person" — it swaps copy BETWEEN slots (a
-        // headline shown as primary text), which is a different thing from
-        // rotating the wordings and is not always wanted. The plan decides; off
-        // when it has said nothing.
-        optimizeTextPerPerson,
+        optimizeTextPerPerson: placement.enrol,
       });
       const feedSpec = rotationSpec || (adLeadFormId ? null : buildPlacementCustomizedSpec({
         variants: ad.metadata?.asset_variants,
@@ -910,7 +913,11 @@ async function pushFixedCreatives({
         // silent — the two features above are mutually exclusive, so a gap here
         // means the crops path won.
         mode: rotationSpec ? "text_rotation" : (feedSpec ? "placement_crops" : "single"),
-        optimize_text_per_person: optimizeTextPerPerson,
+        optimize_text_per_person: placement.enrol,
+        // The reason, not just the bit — "why did Meta show my headline as the
+        // body" needs an answer months after the push.
+        text_placement_by: placement.decidedBy,
+        text_placement_reason: placement.reason,
         bodies_sent: feedSpec ? feedSpec.assetFeedSpec.bodies.length : 1,
         titles_sent: feedSpec ? feedSpec.assetFeedSpec.titles.length : 1,
         wordings_on_ad: { bodies: messages.length, titles: headlines.length },

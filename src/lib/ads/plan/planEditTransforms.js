@@ -303,6 +303,19 @@ export function buildIdentityUpdate(planData, { pageId, pageName } = {}) {
  * An empty result falls back to Blot's default at read time (getPlanUrlParams),
  * so "clear everything" is the same as "use the default".
  */
+/**
+ * Meta's "Optimize text per person" as a plan setting.
+ *
+ * ⚠️ TRI-STATE, AND `null` IS NOT `false`. Unset means Blot decides per ad from
+ * that ad's own copy (lib/ads/creative/textPlacement.js); true/false is the
+ * owner overruling that for every ad. Storing "off" for "no opinion" would
+ * freeze the default and the ads whose copy is short enough would never get it.
+ */
+export function buildTextPlacementUpdate(planData, setting) {
+  const value = setting === true || setting === false ? setting : null;
+  return { creative_settings: { ...(planData?.creative_settings || {}), optimize_text_per_person: value } };
+}
+
 export function buildTrackingParamsUpdate(planData, rows) {
   const clean = [];
   const seen = new Set();
