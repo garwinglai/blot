@@ -63,6 +63,25 @@ const DEFAULT_CONCURRENCY = (() => {
  * that throws rejects the pool, so callers must make their worker total
  * (catch its own errors and return a result). Kept exported for unit tests.
  */
+/**
+ * The words on this ad's picture.
+ *
+ * ⚠️ THE APPROVED SHOT OUTRANKS THE COHORT BRIEF. Two passes write on-image words:
+ * propose_ad_scenes, which the OWNER read and approved, and the cohort brief, a
+ * later machine pass nobody has seen. Only the brief reached the render, so on a
+ * replication — where the instruction is built separately and falls back to the
+ * Meta copy headline — the approved wording was never consulted at all.
+ *
+ * Live 2026-08-19: the owner gave three exact headlines and approved them, and all
+ * three ads rendered different lines. A human-approved record outranks a machine
+ * pass that ran after it.
+ */
+export function pictureWordsForBox(box, cohortBriefs) {
+  return box?.approved_scene?.on_image_text
+    || cohortBriefs?.[box?.ad_index]?.overlay_text
+    || null;
+}
+
 export async function runPool(items, worker, concurrency = DEFAULT_CONCURRENCY) {
   const list = Array.isArray(items) ? items : [];
   const results = new Array(list.length);
@@ -457,9 +476,7 @@ async function buildCohortCreativesImpl({
         approvedScene: box?.approved_scene || null,
         creativeCtx,
       };
-      // On-image words the cohort brief decided for this ad (may be null) — written
-      // alongside the hook, so the picture and the opening line agree.
-      const directedOverlayText = cohortBriefs?.[box.ad_index]?.overlay_text || null;
+      const directedOverlayText = pictureWordsForBox(box, cohortBriefs);
       // Up to 2 short benefit labels from the same pass. Only the layouts with
       // room for them draw them (see adLayouts.js), so an empty list changes
       // nothing about which chrome this ad gets.

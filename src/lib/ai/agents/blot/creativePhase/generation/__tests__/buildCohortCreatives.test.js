@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { runPool, resolveBoxMode } from "../buildCohortCreatives";
+import { runPool, resolveBoxMode, pictureWordsForBox } from "../buildCohortCreatives";
 
 describe("runPool", () => {
   it("processes every item, index-aligned to the input", async () => {
@@ -160,5 +160,29 @@ describe("resolveBoxMode", () => {
   it("treats a missing provided_image safely", () => {
     expect(resolveBoxMode({}, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false });
     expect(resolveBoxMode(null, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false });
+  });
+});
+
+describe("pictureWordsForBox", () => {
+  const briefs = { 0: { overlay_text: "One chat runs your whole Meta campaign" } };
+
+  /**
+   * Live 2026-08-19: the owner gave three exact headlines and approved them, and all
+   * three ads rendered something else. The approved shot was never consulted.
+   */
+  it("uses the words the owner approved, over the later machine pass", () => {
+    const box = { ad_index: 0, approved_scene: { on_image_text: "Meta campaigns that run themselves" } };
+    expect(pictureWordsForBox(box, briefs)).toBe("Meta campaigns that run themselves");
+  });
+
+  it("falls back to the cohort brief when the shot carries no words", () => {
+    const box = { ad_index: 0, approved_scene: { on_image_text: null } };
+    expect(pictureWordsForBox(box, briefs)).toBe("One chat runs your whole Meta campaign");
+    expect(pictureWordsForBox({ ad_index: 0 }, briefs)).toBe("One chat runs your whole Meta campaign");
+  });
+
+  it("is null when neither pass wrote any", () => {
+    expect(pictureWordsForBox({ ad_index: 1, approved_scene: null }, briefs)).toBeNull();
+    expect(pictureWordsForBox(null, null)).toBeNull();
   });
 });

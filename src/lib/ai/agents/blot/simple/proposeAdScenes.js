@@ -431,6 +431,68 @@ export function createProposeAdScenesTool(context) {
         });
       }
 
+      // Everything the owner typed this conversation. Read by the picture-words gate
+      // below and by the unclaimed-reference gate further down — one haystack, so the
+      // two cannot disagree about what was said.
+      const userSaid = ownerWords(context.history);
+
+      // ⚠️ THE WORDS ON THE PICTURE ARE THEIRS WHEN THEY WROTE THEM. Live 2026-08-19:
+      // the owner briefed "still losing money on Meta ads? let blot analyze your
+      // campaign for free", Blot read it back verbatim twice and they approved it, and
+      // the shot came back reading "Stop wasting your Meta budget" — a line they never
+      // wrote, without the free analysis that was the hook. 31 characters into a
+      // 60-character slot, so nothing forced the change; nothing had asked.
+      //
+      // Refused as a set rather than per ad: the owner reads these shots together, and
+      // half a set drafted against a question still open is a worse thing to show them.
+      const pictureWords = new Map();
+      const unsaidWords = [];
+      const tooLong = [];
+      for (const ad of targets) {
+        const decided = resolvePictureWords({
+          ownerWords: ad?.owner_words,
+          blotWords: ad?.on_image_text,
+          ownerSaid: userSaid,
+          keepsLong: ad?.owner_keeps_long_words === true,
+        });
+        if (decided.problem === "not_said") {
+          unsaidWords.push({ ad_index: ad?.ad_index, quoted: ad.owner_words });
+        } else if (decided.problem === "too_long") {
+          tooLong.push({
+            ad_index: ad?.ad_index,
+            their_line: ad.owner_words,
+            length: String(ad.owner_words).trim().length,
+            limit: MAX_PICTURE_WORDS,
+          });
+        }
+        pictureWords.set(ad?.ad_index, decided);
+      }
+      if (unsaidWords.length > 0 || tooLong.length > 0) {
+        return JSON.stringify({
+          error: "The words for these pictures are not settled yet.",
+          ...(unsaidWords.length ? {
+            words_the_user_never_wrote: unsaidWords,
+            fix_unwritten:
+              "`owner_words` is for a line the owner TYPED, copied character for character, "
+              + "and these do not appear in anything they said. If you wrote the line, it "
+              + "belongs in on_image_text instead — that is yours to write and is the normal "
+              + "case. Do not put your own wording in owner_words to make it stick.",
+          } : {}),
+          ...(tooLong.length ? {
+            lines_too_long_to_set: tooLong,
+            fix_too_long:
+              "These are the owner's own words and they are longer than the picture can "
+              + "carry, so this is THEIR call and not yours to make quietly. Tell them the "
+              + "line is too long to set in the image, offer a shorter version that keeps "
+              + "their meaning, and ask which they want. If they take your shorter line, pass "
+              + "it as owner_words once they have said it. If they want their original kept, "
+              + "pass it unchanged with owner_keeps_long_words: true and it is set exactly as "
+              + "written. Never shorten it for them and never quietly drop it back to your own "
+              + "on_image_text — they wrote that line on purpose.",
+          } : {}),
+        });
+      }
+
       // ⚠️⚠️ THE RE-DRAFT LOOP GUARD. This is the whole reason this block exists.
       //
       // `toMessages()` rebuilds history as {role, content} only, so TOOL RESULTS NEVER
@@ -454,7 +516,25 @@ export function createProposeAdScenesTool(context) {
       // it was written to stop ran anyway. Position is the only stable key here.
       // Re-drawing is an explicit act (`revise`), never inferred from retyped text.
       if (!revise) {
-        const live = targets.every((ad) => existing.find((s) => s.ad_index === ad.ad_index)?.scene);
+        // ⚠️ WORDS THE OWNER CHANGED MAKE A STORED SHOT STALE, and only theirs do.
+        // Live 2026-08-19 the owner gave exact headlines for all three ads; Blot
+        // re-drafted one, and reported all three as revised. The other two kept the
+        // shots drafted before the request and rendered the old wording.
+        //
+        // Safe against the paraphrase drift this guard exists for: it fires only on
+        // OWNER-VERIFIED words (owner_words, checked against what they typed), so Blot
+        // rewording its own on_image_text between turns still redraws nothing.
+        const wordsChanged = (ad) => {
+          const decided = pictureWords.get(ad.ad_index);
+          if (decided?.source !== "owner" || !decided.words) return false;
+          const stored = existing.find((s) => s.ad_index === ad.ad_index)?.on_image_text;
+          return Boolean(stored) && stored !== decided.words;
+        };
+        const stale = targets.filter(wordsChanged);
+        // Redraw exactly the ads whose words moved, and nothing else.
+        if (stale.length > 0) targets = stale;
+        const live = stale.length === 0
+          && targets.every((ad) => existing.find((s) => s.ad_index === ad.ad_index)?.scene);
         if (live) {
           const already = targets.map((ad) => {
             const stored = existing.find((s) => s.ad_index === ad.ad_index);
@@ -634,67 +714,6 @@ export function createProposeAdScenesTool(context) {
           .map((a) => [a.ad_index, pickRegister(a, businessType, registerOpts)]),
       );
 
-      // Everything the owner typed this conversation. Read by the picture-words gate
-      // below and by the unclaimed-reference gate further down — one haystack, so the
-      // two cannot disagree about what was said.
-      const userSaid = ownerWords(context.history);
-
-      // ⚠️ THE WORDS ON THE PICTURE ARE THEIRS WHEN THEY WROTE THEM. Live 2026-08-19:
-      // the owner briefed "still losing money on Meta ads? let blot analyze your
-      // campaign for free", Blot read it back verbatim twice and they approved it, and
-      // the shot came back reading "Stop wasting your Meta budget" — a line they never
-      // wrote, without the free analysis that was the hook. 31 characters into a
-      // 60-character slot, so nothing forced the change; nothing had asked.
-      //
-      // Refused as a set rather than per ad: the owner reads these shots together, and
-      // half a set drafted against a question still open is a worse thing to show them.
-      const pictureWords = new Map();
-      const unsaidWords = [];
-      const tooLong = [];
-      for (const ad of targets) {
-        const decided = resolvePictureWords({
-          ownerWords: ad?.owner_words,
-          blotWords: ad?.on_image_text,
-          ownerSaid: userSaid,
-          keepsLong: ad?.owner_keeps_long_words === true,
-        });
-        if (decided.problem === "not_said") {
-          unsaidWords.push({ ad_index: ad?.ad_index, quoted: ad.owner_words });
-        } else if (decided.problem === "too_long") {
-          tooLong.push({
-            ad_index: ad?.ad_index,
-            their_line: ad.owner_words,
-            length: String(ad.owner_words).trim().length,
-            limit: MAX_PICTURE_WORDS,
-          });
-        }
-        pictureWords.set(ad?.ad_index, decided);
-      }
-      if (unsaidWords.length > 0 || tooLong.length > 0) {
-        return JSON.stringify({
-          error: "The words for these pictures are not settled yet.",
-          ...(unsaidWords.length ? {
-            words_the_user_never_wrote: unsaidWords,
-            fix_unwritten:
-              "`owner_words` is for a line the owner TYPED, copied character for character, "
-              + "and these do not appear in anything they said. If you wrote the line, it "
-              + "belongs in on_image_text instead — that is yours to write and is the normal "
-              + "case. Do not put your own wording in owner_words to make it stick.",
-          } : {}),
-          ...(tooLong.length ? {
-            lines_too_long_to_set: tooLong,
-            fix_too_long:
-              "These are the owner's own words and they are longer than the picture can "
-              + "carry, so this is THEIR call and not yours to make quietly. Tell them the "
-              + "line is too long to set in the image, offer a shorter version that keeps "
-              + "their meaning, and ask which they want. If they take your shorter line, pass "
-              + "it as owner_words once they have said it. If they want their original kept, "
-              + "pass it unchanged with owner_keeps_long_words: true and it is set exactly as "
-              + "written. Never shorten it for them and never quietly drop it back to your own "
-              + "on_image_text — they wrote that line on purpose.",
-          } : {}),
-        });
-      }
 
       // The images the user actually shared this conversation, already resolved and
       // described upstream (resolveGatherImageVision). An ad marked `reference`
@@ -1190,6 +1209,8 @@ export function createProposeAdScenesTool(context) {
       await persistApprovedScenes({
         supabase, userId, conversationId, conversation,
         scenes: ok.map((s) => ({ ...s, approved_at: null, drafted_at: draftedAt })),
+        // `s.on_image_text` rides along in the spread above: it is what the owner
+        // approved as the words on this picture, and the build renders from it.
       });
 
       const copied = ok.filter((s) => s.reference_asset_id);

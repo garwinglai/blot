@@ -959,6 +959,76 @@ describe("propose_ad_scenes — whose words go on the picture", () => {
   });
 });
 
+/**
+ * ⚠️ THE OWNER CHANGED THE WORDS AND TWO OF THREE ADS KEPT THE OLD ONES. Live
+ * 2026-08-19: exact headlines given for all three ads, Blot re-drafted ONE and
+ * reported all three as revised. The other two rendered the wording drafted before
+ * the request. The re-draft guard is right to refuse retyped angles — it just could
+ * not tell a paraphrase from the owner changing their line.
+ */
+describe("propose_ad_scenes — the owner changes the words", () => {
+  const BRIEF = "For ad 1 i want to keep the headline: Meta campaigns that run themselves. "
+    + "For ad 2 use Still losing money on Meta ads.";
+  const stored = (over = {}) => ({
+    ad_index: 0, scene: "a shot on file", angle_hash: "h", approved_at: null,
+    source: "blot", on_image_text: "One chat runs your whole Meta campaign", ...over,
+  });
+  const withStored = (scenes, history = BRIEF) => ctx({
+    conversation: { metadata: { approved_ad_scenes: { scenes } } },
+    history: [{ role: "user", content: history }],
+  });
+
+  it("re-draws the ad whose words the owner changed, without a revise", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withStored([stored()])).execute({
+      ads: [{ ...ANGLES[0], owner_words: "Meta campaigns that run themselves" }],
+    }));
+    expect(out.scenes).toHaveLength(1);
+    expect(out.scenes[0].words_on_the_picture).toBe("Meta campaigns that run themselves");
+    expect(artDirectAd).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-draws ONLY the ads whose words moved", async () => {
+    const scenes = [
+      stored(),
+      stored({ ad_index: 1, on_image_text: "Still losing money on Meta ads" }),
+    ];
+    const out = JSON.parse(await createProposeAdScenesTool(withStored(scenes)).execute({
+      ads: [
+        { ...ANGLES[0], owner_words: "Meta campaigns that run themselves" },
+        { ...ANGLES[1], owner_words: "Still losing money on Meta ads" },
+      ],
+    }));
+    expect(out.scenes.map((s) => s.ad_index)).toEqual([0]);
+    expect(artDirectAd).toHaveBeenCalledTimes(1);
+  });
+
+  // ⚠️ The loop this guard exists for: the model retypes and paraphrases angles every
+  // turn, and inferring a redraw from that spent real money on every lap.
+  it("does not re-draw when only Blot's own wording moved", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withStored([stored()])).execute({
+      ads: [{ ...ANGLES[0], on_image_text: "A line Blot just reworded" }],
+    }));
+    expect(out.scenes).toBeUndefined();
+    expect(artDirectAd).not.toHaveBeenCalled();
+  });
+
+  it("hands the stored shots back unchanged when nothing moved", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withStored([stored()])).execute({
+      ads: [{ ...ANGLES[0], owner_words: "One chat runs your whole Meta campaign" }],
+    }));
+    expect(out.scenes).toBeUndefined();
+    expect(artDirectAd).not.toHaveBeenCalled();
+  });
+
+  it("stores the approved words on the shot, so the build can render them", async () => {
+    await createProposeAdScenesTool(withStored([])).execute({
+      ads: [{ ...ANGLES[0], owner_words: "Meta campaigns that run themselves" }],
+    });
+    const saved = persistApprovedScenes.mock.calls[0][0].scenes;
+    expect(saved[0].on_image_text).toBe("Meta campaigns that run themselves");
+  });
+});
+
 describe("confirm_ad_scenes", () => {
   const drafted = (over = {}) => ({
     ad_index: 0, scene: "a shot", angle_hash: "h", approved_at: null, source: "blot", ...over,

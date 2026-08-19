@@ -278,6 +278,10 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
         // The two disagreed and nothing reconciled them.
         reference_asset_id: match.reference_asset_id || null,
         fidelity: match.fidelity || null,
+        // ⚠️ CARRIED, because this is the field the render reads for the words on the
+        // picture. Left off, a replication falls back to the Meta copy headline and
+        // the approved wording never reaches the ad — see buildCohortCreatives.
+        on_image_text: match.on_image_text || null,
       },
     };
 

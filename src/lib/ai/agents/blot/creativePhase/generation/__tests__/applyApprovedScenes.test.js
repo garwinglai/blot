@@ -33,6 +33,7 @@ describe("applyApprovedScenes", () => {
     const { boxes } = applyApprovedScenes([box(0)], [approved(0)]);
     expect(boxes[0].approved_scene).toEqual({
       scene: "an approved shot for ad 0",
+      on_image_text: null,
       angle_hash: "abc123",
       approved_at: "2026-08-11T00:00:00.000Z",
       source: "blot",
@@ -191,5 +192,26 @@ describe("applyApprovedScenes", () => {
   it("survives a null or empty box list", () => {
     expect(applyApprovedScenes([], [approved(0)]).boxes).toEqual([]);
     expect(applyApprovedScenes(null, [approved(0)]).boxes).toBeNull();
+  });
+});
+
+describe("applyApprovedScenes — the words on the picture", () => {
+  /**
+   * ⚠️ Left off the box, a replication falls back to the Meta copy headline and the
+   * wording the owner approved never reaches the ad. Live 2026-08-19: the scene said
+   * "Keep the headline exactly as: Meta campaigns that run themselves" and the ad
+   * rendered "One chat runs your whole Meta campaign".
+   */
+  it("carries the approved words onto the box", () => {
+    const { boxes } = applyApprovedScenes(
+      [box(0)],
+      [{ ...approved(0), on_image_text: "Meta campaigns that run themselves" }],
+    );
+    expect(boxes[0].approved_scene.on_image_text).toBe("Meta campaigns that run themselves");
+  });
+
+  it("is null when the shot carries no words of its own", () => {
+    const { boxes } = applyApprovedScenes([box(0)], [approved(0)]);
+    expect(boxes[0].approved_scene.on_image_text).toBeNull();
   });
 });
