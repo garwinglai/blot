@@ -342,10 +342,34 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
     if (box.provided_image?.use === "drop_in") {
       const droppedIn = box.provided_image.asset_id || box.provided_image.url;
       const owner = sceneOwnerOf.get(droppedIn);
-      // Not spoken for by another ad — a real drop-in. Renders nothing, so no
-      // scene governs it, and clearing it would regenerate the owner's own ad.
-      if (owner === undefined || owner === b.ad_index) return box;
-      // Another ad's reference, copied here. This ad renders what was approved.
+      /**
+       * ⚠️⚠️ A FIDELITY IS A REPLICATION BRIEF, AND IT OUTRANKS A DROP-IN.
+       *
+       * `owner === b.ad_index` means THIS ad's approved scene names this image — and
+       * that was being read as confirmation of the drop-in, when it is the opposite.
+       * A scene carrying `fidelity` says "copy this layout and swap the brand in",
+       * which is a thing to GENERATE; a drop-in renders nothing at all. The early
+       * return let the drop-in win and the replicate binding below never ran.
+       *
+       * Live 2026-08-19, conv on plan 3dc9cfc8: the owner asked ad 1 to copy a shared
+       * Lumi AI ad with Blot's branding. The scene recorded exactly that
+       * (fidelity "exact"), the box stayed drop_in, and the ad shipped as the
+       * UNMODIFIED competitor file — Lumi's logo, Lumi's wordmark, Lumi's tagline,
+       * Lumi's blue. One approval away from paying Meta to run a competitor's
+       * trademark. The owner read it as "ad 1 did not convert to Blot's branding";
+       * nothing had been converted because nothing had been drawn.
+       *
+       * Narrow on purpose. A genuine drop-in ("run this creative as-is") still gets a
+       * scene drafted for it — the scene gate has no way to say "nothing will be drawn
+       * here" — but that scene carries NO fidelity, so it still returns here untouched
+       * and the owner's own ad is never regenerated over.
+       */
+      const replicating = Boolean(match.fidelity) && droppedIn === match.reference_asset_id;
+      // Not spoken for by another ad, and not a replication — a real drop-in. Renders
+      // nothing, so no scene governs it, and clearing it would regenerate their own ad.
+      if (!replicating && (owner === undefined || owner === b.ad_index)) return box;
+      // Another ad's reference copied here, or this ad's own replication brief. Either
+      // way the approved scene is what gets rendered.
       box.provided_image = null;
     }
     if (match.reference_asset_id) {

@@ -231,3 +231,41 @@ describe("applyApprovedScenes — the words on the picture", () => {
     expect(boxes[0].approved_scene.on_image_text).toBeNull();
   });
 });
+
+/**
+ * ⚠️ ONE APPROVAL AWAY FROM RUNNING A COMPETITOR'S AD. Live 2026-08-19, plan 3dc9cfc8:
+ * the owner asked ad 1 to copy a shared Lumi AI ad with Blot's branding. The approved
+ * scene recorded exactly that (fidelity "exact", the reference bound), the box kept
+ * `use: "drop_in"`, and the ad shipped as the UNMODIFIED competitor file — Lumi's logo,
+ * wordmark, tagline and blue. `owner === b.ad_index` was being read as confirmation of
+ * the drop-in when it is the opposite: this ad's own scene claiming the image is what a
+ * replication looks like.
+ */
+describe("a replication brief against a drop-in", () => {
+  const ref = "asset-lumi";
+  const dropIn = (over = {}) => ({ ad_index: 0, provided_image: { asset_id: ref, use: "drop_in" }, ...over });
+
+  it("turns the drop-in into a replication when the scene names a fidelity", () => {
+    const { boxes } = applyApprovedScenes(
+      [dropIn()],
+      [approved(0, { reference_asset_id: ref, fidelity: "exact" })],
+    );
+    expect(boxes[0].provided_image).toEqual({ asset_id: ref, use: "replicate" });
+  });
+
+  it("uses like_this for an inspired restaging", () => {
+    const { boxes } = applyApprovedScenes(
+      [dropIn()],
+      [approved(0, { reference_asset_id: ref, fidelity: "inspired" })],
+    );
+    expect(boxes[0].provided_image.use).toBe("like_this");
+  });
+
+  // ⚠️ THE CASE THIS MUST NOT BREAK. "Run this creative as-is" still gets a scene
+  // drafted for it — the scene gate cannot say "nothing will be drawn here" — but that
+  // scene carries no fidelity, so the owner's own finished ad is left alone.
+  it("leaves a real drop-in alone when the scene names no fidelity", () => {
+    const { boxes } = applyApprovedScenes([dropIn()], [approved(0)]);
+    expect(boxes[0].provided_image).toEqual({ asset_id: ref, use: "drop_in" });
+  });
+});
