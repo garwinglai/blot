@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolvePictureWords, ownerTypedWords, MAX_PICTURE_WORDS } from "../ownerPictureWords";
+import { resolvePictureWords, ownerTypedWords } from "../ownerPictureWords";
 
 // The real brief, 2026-08-19.
 const SAID = "I want to test 3 angles. Second angle is testing - still losing money on Meta ads? "
@@ -39,37 +39,32 @@ describe("resolvePictureWords", () => {
     expect(resolve({ ownerWords: "still losing money on meta ads?!" }).problem).toBeNull();
   });
 
-  describe("a line too long for the picture", () => {
+  // ⚠️ THERE IS NO LENGTH LIMIT. A 60-character cap used to live here and was removed
+  // 2026-08-19: it was ours and not Meta's, it was never measured, and it bought a
+  // rule nobody had validated by making every headline worse.
+  describe("a long line", () => {
     const LONG = "still losing money on Meta ads? let blot anlayze your campaign for free";
 
-    it("is long enough to trip the limit", () => {
-      expect(LONG.length).toBeGreaterThan(MAX_PICTURE_WORDS);
-    });
-
-    it("stops and asks rather than shortening it for them", () => {
+    it("is set exactly as written, however long they wrote it", () => {
       const out = resolve({ ownerWords: LONG });
-      expect(out.problem).toBe("too_long");
-      expect(out.words).toBeNull();
-    });
-
-    it("keeps it exactly as written once the owner says to", () => {
-      const out = resolve({ ownerWords: LONG, keepsLong: true });
       expect(out.words).toBe(LONG);
       expect(out.source).toBe("owner");
       expect(out.problem).toBeNull();
-      expect(out.overLength).toBe(true);
     });
 
-    it("never silently falls back to Blot's line", () => {
-      expect(resolve({ ownerWords: LONG, blotWords: "Stop wasting your Meta budget" }).words).toBeNull();
+    it("never falls back to Blot's line", () => {
+      expect(resolve({ ownerWords: LONG, blotWords: "Stop wasting your Meta budget" }).words)
+        .toBe(LONG);
     });
-  });
 
-  it("does not flag a line that exactly fills the slot", () => {
-    const said = "x".repeat(MAX_PICTURE_WORDS);
-    const out = resolvePictureWords({ ownerWords: said, ownerSaid: said });
-    expect(out.problem).toBeNull();
-    expect(out.overLength).toBe(false);
+    it("lets a long agreed hook stand too", () => {
+      const guarantee =
+        "Run your ads through Blot for 3 months. If you don't earn back your subscription "
+        + "fee, we refund it.";
+      const out = resolve({ agreedHook: guarantee, blotWords: "Don't earn back your fee?" });
+      expect(out.words).toBe(guarantee);
+      expect(out.source).toBe("agreed");
+    });
   });
 
   it("treats a blank or whitespace-only owner line as none given", () => {

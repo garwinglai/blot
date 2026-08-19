@@ -346,8 +346,11 @@ export function buildArtDirectorPrompt({
     // the words are SET, not what shape holds them — a phrase reads fine on
     // staggered highlight blocks, a floating plate, or bare on negative space.
     const lengthNote = headlineWords > SHORT_TEXT_WORDS
-      ? "The headline is a full phrase, so give it room and let it break across two or three "
-        + "lines. Anything that can hold multiple lines works — staggered highlight blocks, a "
+      // ⚠️ NO LINE COUNT. on_image_text lost its 60-character cap 2026-08-19, so a
+      // headline can now be a full sentence with its condition attached, and "two or
+      // three lines" would have squeezed exactly the lines the cap used to reject.
+      ? "The headline is a full phrase, so give it room and let it break across as many lines "
+        + "as it needs. Anything that can hold multiple lines works — staggered highlight blocks, a "
         + "floating plate, a caption, bare type on negative space, a bar. Avoid only the "
         + "treatments built for 1-3 word punches: a burst or a small badge."
       : "The headline is short, so the punchy treatments are all on the table — a burst, a "

@@ -8,25 +8,27 @@
  * missing the free analysis that was the whole hook. Their words survived three
  * turns and were replaced at the last one.
  *
- * It was not a length problem. Theirs was 31 characters against a 60-character
- * slot. Nothing had ever asked whether the owner already wrote the line, so the
- * art-direction step wrote its own and no check noticed the difference.
+ * It was not a length problem. Nothing had ever asked whether the owner already
+ * wrote the line, so the art-direction step wrote its own and no check noticed the
+ * difference.
  *
- * ## The limit is a conversation, not a trim
+ * ## There is no length limit, and there was never a reason for one
  *
- * A long line still has to be dealt with — words set in an image get harder to
- * render the more of them there are, and a garbled headline makes the ad unusable.
- * But shortening someone's ad copy for them, silently, is the same defect wearing
- * a better excuse. So an over-length line stops and asks, and if the owner says
- * keep it, it is kept exactly as written.
+ * A 60-character cap used to live here, mirrored as a zod max on on_image_text. It
+ * was ours, not Meta's — Meta retired its 20% text rule in 2021 and has never read
+ * the letters inside an image at all. The number was a guess at where image models
+ * start garbling type, it was never measured, and its cost was paid on every ad:
+ * the headline got worse so a rule nobody had validated could hold. A headline
+ * should be the best one for the ad. Length is a craft decision the art direction
+ * makes, not a boundary this file enforces.
+ *
+ * What survives is the part that was actually load-bearing: an owner's line must be
+ * one they typed, and a line already put to them is binding. Neither needs a cap.
  *
  * Pure — no IO.
  */
 
 import { normalizeSaid } from "@/lib/ai/agents/blot/simple/ownerQuote";
-
-/** Matches on_image_text's cap in proposeAdScenes — one number, two places. */
-export const MAX_PICTURE_WORDS = 60;
 
 /**
  * Did the owner type these words?
@@ -81,12 +83,9 @@ function alsoSays(line, agreed) {
  * @param {string|null} args.agreedHook — the line already put to the owner and agreed
  * @param {string|null} args.blotWords  — on_image_text, the model's own line
  * @param {string} args.ownerSaid       — everything the owner typed (ownerWords())
- * @param {boolean} [args.keepsLong]    — the owner was asked and said keep it
- * @returns {{words: string|null, source: "owner"|"agreed"|"blot", problem: string|null, overLength: boolean}}
+ * @returns {{words: string|null, source: "owner"|"agreed"|"blot", problem: string|null}}
  */
-export function resolvePictureWords({
-  ownerWords, agreedHook = null, blotWords, ownerSaid, keepsLong = false,
-}) {
+export function resolvePictureWords({ ownerWords, agreedHook = null, blotWords, ownerSaid }) {
   const theirs = typeof ownerWords === "string" ? ownerWords.trim() : "";
   const agreed = typeof agreedHook === "string" ? agreedHook.trim() : "";
   const mine = typeof blotWords === "string" ? blotWords.trim() : "";
@@ -96,32 +95,14 @@ export function resolvePictureWords({
     // is fine — "Machine washable. Just toss it in." is the hook plus the angle, and
     // that is a picture agreeing with its copy. Saying it DIFFERENTLY is the defect.
     if (agreed && !alsoSays(mine, agreed)) {
-      // Same length treatment as the owner's own words: a line they agreed to being
-      // quietly compressed is what is being fixed here, so it gets asked about too.
-      if (agreed.length > MAX_PICTURE_WORDS && !keepsLong) {
-        return { words: null, source: "agreed", problem: "too_long", overLength: false };
-      }
-      return {
-        words: agreed,
-        source: "agreed",
-        problem: null,
-        overLength: agreed.length > MAX_PICTURE_WORDS,
-      };
+      return { words: agreed, source: "agreed", problem: null };
     }
-    return { words: mine || null, source: "blot", problem: null, overLength: false };
+    return { words: mine || null, source: "blot", problem: null };
   }
 
   if (!ownerTypedWords(ownerSaid, theirs)) {
-    return { words: null, source: "owner", problem: "not_said", overLength: false };
+    return { words: null, source: "owner", problem: "not_said" };
   }
-  if (theirs.length > MAX_PICTURE_WORDS && !keepsLong) {
-    return { words: null, source: "owner", problem: "too_long", overLength: false };
-  }
-  // Theirs, exactly as written — including a long one they chose to keep.
-  return {
-    words: theirs,
-    source: "owner",
-    problem: null,
-    overLength: theirs.length > MAX_PICTURE_WORDS,
-  };
+  // Theirs, exactly as written, however long they wrote it.
+  return { words: theirs, source: "owner", problem: null };
 }

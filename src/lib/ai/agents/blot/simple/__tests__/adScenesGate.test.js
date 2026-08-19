@@ -924,27 +924,13 @@ describe("propose_ad_scenes — whose words go on the picture", () => {
     expect(out.scenes[0].words_on_the_picture).toBe("Meta campaigns in 60 seconds");
   });
 
-  // The real 848acaa0 line: 98 characters, so the compression was NEEDED. Needing it
-  // is not permission to do it quietly — same courtesy the owner's own words get.
-  it("asks before shortening an agreed line that will not fit the picture", async () => {
+  // The real 848acaa0 line: 98 characters. It is the whole argument of that ad, and
+  // there is no slot for it to fail to fit — it goes on the picture as agreed.
+  it("sets a long agreed line rather than a shorter rewrite of it", async () => {
     const long =
       "Run your ads through Blot for 3 months. If you don't earn back your subscription fee, we refund it.";
     const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
       ads: [{ ...ANGLES[0], hook: long, on_image_text: "Don't earn back your sub fee? We refund it." }],
-    }));
-    expect(out.error).toBeDefined();
-    expect(out.scenes).toBeUndefined();
-    expect(out.lines_too_long_to_set[0].their_line).toBe(long);
-  });
-
-  it("sets the agreed line as written once the owner says keep it", async () => {
-    const long =
-      "Run your ads through Blot for 3 months. If you don't earn back your subscription fee, we refund it.";
-    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
-      ads: [{
-        ...ANGLES[0], hook: long, owner_keeps_long_words: true,
-        on_image_text: "Don't earn back your sub fee? We refund it.",
-      }],
     }));
     expect(out.error).toBeUndefined();
     expect(out.scenes[0].words_on_the_picture).toBe(long);
@@ -962,36 +948,26 @@ describe("propose_ad_scenes — whose words go on the picture", () => {
     expect(artDirectAd).not.toHaveBeenCalled();
   });
 
-  describe("their line is too long for the picture", () => {
+  // ⚠️ NO LENGTH CAP. The 60-character slot these tests once guarded was removed
+  // 2026-08-19 — ours, not Meta's, never measured, and paid for by every headline.
+  describe("a long line", () => {
     const LONG = "still losing money on Meta ads? let blot anlayze your campaign for free";
 
-    it("stops and hands back what to ask, instead of shortening it for them", async () => {
+    it("sets the owner's long line as written, with nothing to negotiate", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
         ads: [{ ...ANGLES[0], owner_words: LONG }],
       }));
-      expect(out.error).toMatch(/not settled yet/i);
-      expect(out.lines_too_long_to_set[0]).toMatchObject({ ad_index: 0, their_line: LONG, limit: 60 });
-      expect(out.fix_too_long).toMatch(/offer a shorter version/i);
-      expect(out.fix_too_long).toMatch(/never shorten it for them/i);
-      expect(artDirectAd).not.toHaveBeenCalled();
-    });
-
-    it("sets it exactly as written once the owner says keep it", async () => {
-      const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
-        ads: [{ ...ANGLES[0], owner_words: LONG, owner_keeps_long_words: true }],
-      }));
       expect(out.error).toBeUndefined();
       expect(out.scenes[0].words_on_the_picture).toBe(LONG);
-      expect(out.scenes[0].words_kept_over_length).toMatch(/their call/i);
       expect(artDirectAd.mock.calls[0][0].headline).toBe(LONG);
     });
 
-    it("does not quietly fall back to Blot's own line", async () => {
+    it("does not fall back to Blot's own line", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
         ads: [{ ...ANGLES[0], owner_words: LONG, on_image_text: "Stop wasting your Meta budget" }],
       }));
-      expect(out.error).toMatch(/not settled yet/i);
-      expect(out.scenes).toBeUndefined();
+      expect(out.error).toBeUndefined();
+      expect(out.scenes[0].words_on_the_picture).toBe(LONG);
     });
   });
 
