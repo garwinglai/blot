@@ -259,7 +259,53 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
     `Forbidden: hollow benefit claims like "Premium quality" or "Best in class".`,
     gapBlock,
     "",
+    renderAlternates(leadHook, angle?.label || null),
+    "",
     "Write now. Strategy reasoning FIRST, then the slot breakdown, then the other fields.",
+  ].filter(Boolean).join("\n");
+}
+
+
+/**
+ * The block that asks for the OTHER wordings.
+ *
+ * ⚠️ THIS IS THE PLACE THE ANGLE TEST GOES TO DIE IF THE FRAMING IS WRONG. Ask a
+ * model for "5 headlines" and it writes five different ARGUMENTS, because that is
+ * what makes five headlines feel like a good answer. Five arguments inside one
+ * ad is Dynamic Creative, and it makes "which angle worked" unanswerable — the
+ * exact failure a campaign-wide offer caused one level up when it argued in all
+ * three ads at once. So the ask is framed as one argument said several ways, and
+ * copyVariants.js drops anything that ignores it rather than trusting the prose.
+ *
+ * The reason is stated, not just the rule: a model told WHY variants exist writes
+ * better ones than a model handed a quota.
+ */
+export function renderAlternates(leadHook, angleLabel) {
+  return [
+    "## Then write the OTHER wordings (primary_text_alternates, headline_alternates)",
+    "Meta accepts up to 5 primary texts and 5 headlines on one ad and chooses between them for "
+    + "every single person who sees it, forever. It is not a test that picks a winner and stops. "
+    + "So these are not throwaways: on a long-running ad most of the impressions will be served "
+    + "with one of them, and a lazy alternate is a lazy ad for most of the people who see it.",
+    "SAME ARGUMENT, DIFFERENT WORDS. Every alternate carries the identical angle, the identical "
+    + "promise and the identical facts as the copy you just wrote. What changes is how it is said: "
+    + "a different opening move, a shorter or longer build, a cooler or warmer tone. What must NOT "
+    + "change is what the ad is arguing. The other ads in this campaign are running to find out "
+    + "which ARGUMENT wins, and an ad that makes four arguments at once tells us nothing about any "
+    + "of them.",
+    angleLabel
+      ? `THE TEST: read each alternate back and ask whether it would fit just as well on a `
+        + `different ad in this campaign. If it would, it is not a wording of "${angleLabel}" — it `
+        + `is the brand's general pitch, and it belongs on none of them. Rewrite it until it could `
+        + `only be this ad.`
+      : null,
+    "Never add a price, a percentage, a multiple, a customer count or an offer that is not already "
+    + "in the copy above. An alternate that introduces one is thrown away before it reaches Meta.",
+    "Never hand back the same line with a word swapped. Two wordings that share nearly every word "
+    + "teach Meta nothing, and one of them is thrown away.",
+    leadHook
+      ? `The approved hook stays. Every primary_text alternate must still open on "${leadHook}" — vary everything after it, not the line itself.`
+      : null,
   ].filter(Boolean).join("\n");
 }
 

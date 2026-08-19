@@ -26,6 +26,7 @@ import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
 import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
 import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCustomization";
+import { buildTextRotationSpec } from "@/services/meta/ads/textRotation";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
@@ -712,13 +713,25 @@ async function pushFixedCreatives({
     // (see creativeBatchSchema.js). Meta only accepts plain strings, so
     // unwrap .text — falling back to the value itself for legacy rows that
     // already stored plain strings.
-    const pickText = (arr, idx = 0) => {
-      const v = Array.isArray(arr) ? arr[idx] : null;
-      if (!v) return "";
-      return typeof v === "string" ? v : (v.text || "");
-    };
-    const message = pickText(exp.primary_text) || pickText(exp.hooks) || "";
-    const headline = pickText(exp.headlines) || ad.title || label;
+    const asText = (v) => (typeof v === "string" ? v : (v?.text || ""));
+    const pickText = (arr, idx = 0) => asText(Array.isArray(arr) ? arr[idx] : null);
+    /**
+     * EVERY wording, not just the first.
+     *
+     * ⚠️ THIS READ INDEX 0 AND THREW THE REST AWAY. Meta accepts 5 bodies and 5
+     * titles per ad and chooses between them for each person who sees it, and
+     * the arrays feeding this line have carried multiple wordings since
+     * 2026-08-19. Reading [0] meant Blot generated them, stored them, showed
+     * them on the approval card the owner signed, and then shipped one.
+     */
+    const allText = (arr) => (Array.isArray(arr) ? arr.map(asText).filter(Boolean) : []);
+    const firstNonEmpty = (...lists) => lists.find((l) => l.length) || [];
+    const messages = firstNonEmpty(allText(exp.primary_text), allText(exp.hooks));
+    const headlines = firstNonEmpty(allText(exp.headlines), [ad.title, label].filter(Boolean));
+    // The lead wording — what the single-story paths (video, carousel) and every
+    // log line use. Always the one the owner approved.
+    const message = messages[0] || "";
+    const headline = headlines[0] || "";
     // Meta's optional `description` (link_data.description / Meta descriptions[0]).
     // We generate + store it; the DCO path already ships it via asset_feed_spec,
     // but the fixed path used to drop it. Send it when present so the ad's
@@ -824,22 +837,39 @@ async function pushFixedCreatives({
       });
       log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "carousel", cards: resolvedCards.length });
     } else {
-      const placementSpec = adLeadFormId ? null : buildPlacementCustomizedSpec({
-        variants: ad.metadata?.asset_variants,
-        pageId,
-        instagramUserId: igUserId,
-        message,
-        headline,
-        description,
-        linkUrl: adLinkUrl,
-        ctaType,
-      });
+      // Both feed-spec paths carry the ad's full set of wordings. An Instant Form
+      // ad takes neither: the form rides on the CTA, which asset_feed_spec does
+      // not thread yet, and a dropped form is worse than a single wording.
+      const feedSpec = adLeadFormId ? null : (
+        buildPlacementCustomizedSpec({
+          variants: ad.metadata?.asset_variants,
+          pageId,
+          instagramUserId: igUserId,
+          message: messages,
+          headline: headlines,
+          description,
+          linkUrl: adLinkUrl,
+          ctaType,
+        })
+        // No second crop to map, but still more than one way to say it.
+        || buildTextRotationSpec({
+          imageHash: ad.metadata?.meta_image_hash,
+          imageUrl: ad.image_url,
+          pageId,
+          instagramUserId: igUserId,
+          messages,
+          headlines,
+          descriptions: description,
+          linkUrl: adLinkUrl,
+          ctaType,
+        })
+      );
 
-      const creativeParams = placementSpec
+      const creativeParams = feedSpec
         ? {
             name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
-            objectStorySpec: placementSpec.objectStorySpec,
-            assetFeedSpec: placementSpec.assetFeedSpec,
+            objectStorySpec: feedSpec.objectStorySpec,
+            assetFeedSpec: feedSpec.assetFeedSpec,
           }
         : {
             name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
@@ -852,7 +882,11 @@ async function pushFixedCreatives({
       log("creative_created", {
         creativeId: creative.id,
         generatedAdId: ad.id,
-        placementCustomized: Boolean(placementSpec),
+        placementCustomized: Boolean(feedSpec?.assetFeedSpec?.asset_customization_rules),
+        // Logged because "why is my ad only saying it one way" is otherwise
+        // unanswerable after the fact — the counts here are what Meta received.
+        bodies: feedSpec ? feedSpec.assetFeedSpec.bodies.length : 1,
+        titles: feedSpec ? feedSpec.assetFeedSpec.titles.length : 1,
       });
     }
 

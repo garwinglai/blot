@@ -6,10 +6,13 @@ import { useRegenPulse } from "../useRegenPulse";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import FieldShell from "./FieldShell";
 import CharCounter from "./CharCounter";
+import CopyVariants from "./CopyVariants";
+import { withCopyAt } from "@/lib/ads/cohortDraft/copyFields";
 
 /**
- * The ad's primary text (Meta bodies[0]). Patches the full copy object
- * preserving headlines + descriptions.
+ * The lead primary text (Meta bodies[0]) plus the other bodies Meta rotates
+ * between (bodies[1..], up to five). withCopyAt owns one index so editing the
+ * lead cannot delete the alternates — see copyFields.js for why that mattered.
  *
  * The textarea auto-grows to fit all of its content so every line stays
  * visible. A vertical-only drag handle (bottom-right) lets the user set their
@@ -17,16 +20,15 @@ import CharCounter from "./CharCounter";
  * content scrolls inside the field.
  */
 export default function PrimaryTextField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
-  const currentText = creative.copy?.primary_texts?.[0]?.text || "";
-
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "copy",
-    currentValue: buildCopyWithPrimaryText(creative.copy, currentText),
+    currentValue: creative.copy,
     onSaved,
     onLocalChange: (v) => onPreviewChange?.("primary_text", v?.primary_texts?.[0]?.text || ""),
   });
 
-  const text = value?.primary_texts?.[0]?.text || "";
+  const copy = value || creative.copy;
+  const text = copy?.primary_texts?.[0]?.text || "";
   const { isPulsing, isPending } = useRegenPulse(adIndex, "primary_text", text);
 
   const textareaRef = useRef(null);
@@ -61,32 +63,27 @@ export default function PrimaryTextField({ planId, adIndex, creative, onSaved, o
   }, []);
 
   return (
-    <FieldShell
-      label="Primary text"
-      hint={<CharCounter field="primary_text" text={text} />}
-      required
-      saving={saving}
-      updating={isPending}
-      error={error}
-    >
-      <textarea
-        ref={textareaRef}
-        value={text}
-        onChange={(e) => onChange(buildCopyWithPrimaryText(creative.copy, e.target.value))}
-        disabled={isPending}
-        maxLength={META_LIMITS.primary_text.api_max}
-        rows={1}
-        className={`w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card text-ink resize-y overflow-y-auto min-h-[44px] focus:outline-none focus:ring-2 focus:ring-plum/30 ${isPulsing ? "animate-blot-field-pulse" : ""} ${isPending ? "opacity-50" : ""}`}
-        placeholder="Main caption shown above the image"
-      />
-    </FieldShell>
+    <div>
+      <FieldShell
+        label="Primary text"
+        hint={<CharCounter field="primary_text" text={text} />}
+        required
+        saving={saving}
+        updating={isPending}
+        error={error}
+      >
+        <textarea
+          ref={textareaRef}
+          value={text}
+          onChange={(e) => onChange(withCopyAt(copy, "primary_text", 0, e.target.value))}
+          disabled={isPending}
+          maxLength={META_LIMITS.primary_text.api_max}
+          rows={1}
+          className={`w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card text-ink resize-y overflow-y-auto min-h-[44px] focus:outline-none focus:ring-2 focus:ring-plum/30 ${isPulsing ? "animate-blot-field-pulse" : ""} ${isPending ? "opacity-50" : ""}`}
+          placeholder="Main caption shown above the image"
+        />
+      </FieldShell>
+      <CopyVariants field="primary_text" copy={copy} onChange={onChange} disabled={isPending} />
+    </div>
   );
-}
-
-function buildCopyWithPrimaryText(existingCopy, newText) {
-  return {
-    primary_texts: newText ? [{ text: newText, length: newText.length }] : [],
-    headlines: existingCopy?.headlines || [],
-    descriptions: existingCopy?.descriptions || [],
-  };
 }

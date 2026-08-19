@@ -53,6 +53,16 @@ export function buildPatches(changes, { force = false } = {}) {
       continue;
     }
     copyBaseline[change.field] = change.current ?? "";
+    /**
+     * ⚠️ A REGENERATED LEAD REPLACES THAT FIELD'S OTHER WORDINGS, ON PURPOSE.
+     * An ad can carry up to five wordings that Meta rotates between, and the
+     * editor's own fields carefully preserve them. Here they go, and the
+     * difference is what the user can SEE. In the editor the alternates are on
+     * screen beside the line being edited. In chat they are not — so keeping
+     * four rewrites of the headline the owner just asked Blot to change would
+     * serve the old argument to four viewers in five, invisibly. Losing the
+     * rotation is the safe failure; serving copy they replaced is not.
+     */
     if (change.field === "headline") {
       copyPatch.headlines = text ? [{ text, length: text.length }] : [];
     } else if (change.field === "primary_text") {

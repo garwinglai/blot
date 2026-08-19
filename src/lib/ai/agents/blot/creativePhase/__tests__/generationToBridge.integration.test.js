@@ -13,6 +13,7 @@ import {
   applyRowUpdate, makeBlankCreative, reconcileStatuses, deriveStatus,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { bridgeCohortToRows } from "@/lib/ads/cohortDraft/bridgeToExperiments";
+import { copyFromGeneratedAd } from "../generation/buildCreativeContext";
 
 // Slot-architecture v1: ad output now includes strategy_reasoning (CoT first)
 // and primary_text_breakdown (slot array). primary_text is derived from
@@ -27,7 +28,12 @@ const validGeneratedAd = {
   ],
   primary_text:
     "Most basics feel like cardboard after three washes. Long-staple Pima cotton gets softer over time. Try it for thirty days, free returns if it doesn't become your favorite.",
+  primary_text_alternates: [
+    "Three washes and most basics are cardboard. Pima cotton goes the other way and softens instead. Thirty days to decide, free returns.",
+    "The tee you reach for should get better, not worse. Long-staple Pima does exactly that. Free returns for a month.",
+  ],
   headline: "Soft, fitted, lasting",
+  headline_alternates: ["The tee that survives the dryer", "Why do basics go stiff?"],
   description: "Soft tee",
   cta: "SHOP_NOW",
 };
@@ -42,13 +48,9 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
     creative = applyRowUpdate(creative, "angle", { label: "Benefit-led", awareness_level: "solution_aware" });
     creative = applyRowUpdate(creative, "cta", validGeneratedAd.cta);
     creative = applyRowUpdate(creative, "asset", ASSET_ID);
-    creative = applyRowUpdate(creative, "copy", {
-      primary_texts: [
-        { text: validGeneratedAd.primary_text, length: validGeneratedAd.primary_text.length },
-      ],
-      headlines: [{ text: validGeneratedAd.headline, length: validGeneratedAd.headline.length }],
-      descriptions: [{ text: validGeneratedAd.description, length: validGeneratedAd.description.length }],
-    });
+    // Through the REAL mapper, not a hand-built copy object. Hand-building it is
+    // how this test kept passing while the pipeline shipped one wording of five.
+    creative = applyRowUpdate(creative, "copy", copyFromGeneratedAd(validGeneratedAd));
 
     expect(deriveStatus(creative)).toBe("complete");
 
@@ -57,10 +59,18 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
     );
     expect(experiments).toHaveLength(1);
     expect(experiments[0].hooks).toBeUndefined(); // hook field removed
-    expect(experiments[0].headlines).toContainEqual({ text: validGeneratedAd.headline });
-    expect(experiments[0].primary_text).toHaveLength(1);
+    // ⚠️ EVERY WORDING HAS TO SURVIVE THE BRIDGE. Meta accepts five bodies and
+    // five titles per ad and chooses between them for each person who sees it.
+    // Until 2026-08-19 the arrays existed the whole way down and each held one
+    // string, so the bridge looked healthy while shipping a single option.
+    expect(experiments[0].headlines[0]).toEqual({ text: validGeneratedAd.headline });
+    expect(experiments[0].headlines.map((h) => h.text)).toEqual([
+      validGeneratedAd.headline,
+      ...validGeneratedAd.headline_alternates,
+    ]);
     expect(experiments[0].primary_text.map((p) => p.text)).toEqual([
       validGeneratedAd.primary_text,
+      ...validGeneratedAd.primary_text_alternates,
     ]);
     expect(experiments[0].ctas).toContainEqual({ text: "SHOP_NOW" });
     expect(adsPerExperimentIndex[0]).toHaveLength(1);

@@ -9,8 +9,8 @@
  * Advantage+ automatic placements.
  *
  * Mechanism (Meta Marketing API): a single-image creative built from an
- * `asset_feed_spec` that carries one body / one title / one CTA (so there's no
- * DCO text rotation) plus `asset_customization_rules[]`. Each rule pairs a
+ * `asset_feed_spec` that carries the ad's copy and one CTA plus
+ * `asset_customization_rules[]`. Each rule pairs a
  * `customization_spec` (publisher_platforms + positions) with an `image_label`
  * pointing at a labelled image.
  * @see https://developers.facebook.com/docs/marketing-api/dynamic-creative/placement-asset-customization/
@@ -30,6 +30,7 @@
  */
 
 import { getPlacementGroup } from "@/lib/ads/creative/placementGroups";
+import { textAssets } from "./textRotation";
 
 /**
  * Ratio → Meta placement groups, derived from the shared canonical definition
@@ -115,9 +116,10 @@ export function distinctVariantUrlCount(variants) {
  *   practice whenever the rules name instagram_positions — Meta rejects the
  *   creative with subcode 1772103 ("Instagram Account Is Missing") otherwise,
  *   because explicit per-placement IG rules don't fall back to the Page identity.
- * @param {string} params.message     Primary text (single body)
- * @param {string} params.headline    Headline (single title)
- * @param {string} [params.description] Optional supporting line
+ * @param {string|string[]} params.message  Primary text. An array ships all of
+ *   them as `bodies[]` for Meta to rotate between (the approved one first).
+ * @param {string|string[]} params.headline Headline, same rotation rules.
+ * @param {string|string[]} [params.description] Optional supporting line
  * @param {string} params.linkUrl     Destination URL (with UTMs already appended)
  * @param {string} params.ctaType     Meta CTA enum (SHOP_NOW, LEARN_MORE, ...)
  * @returns {{ objectStorySpec: Object, assetFeedSpec: Object } | null}
@@ -167,16 +169,15 @@ export function buildPlacementCustomizedSpec({
 
   const assetFeedSpec = {
     images,
-    bodies: [{ text: message || "" }],
-    titles: [{ text: headline || "" }],
+    bodies: textAssets(message),
+    titles: textAssets(headline),
     link_urls: [{ website_url: linkUrl }],
     call_to_action_types: [ctaType],
     ad_formats: ["SINGLE_IMAGE"],
     asset_customization_rules: rules,
   };
-  if (description) {
-    assetFeedSpec.descriptions = [{ text: description }];
-  }
+  const descriptions = textAssets(description);
+  if (descriptions.length) assetFeedSpec.descriptions = descriptions;
 
   // Placement customization rides on asset_feed_spec; the object_story_spec is
   // minimal (page only), exactly like the DCO path. instagram_user_id is set

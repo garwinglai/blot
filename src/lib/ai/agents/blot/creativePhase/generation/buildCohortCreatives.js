@@ -189,6 +189,24 @@ export function resolveBoxMode(box, urlByAssetId = {}) {
  * @param {string} [args.styleNote]
  * @param {number} [args.concurrency]
  */
+
+/**
+ * The opening line this ad is bound to, if any.
+ *
+ * ⚠️ SAME PRECEDENCE buildAdPrompt USES FOR ITS LEAD HOOK, and it has to stay
+ * that way. The prompt tells the writer to open on this exact line; the variant
+ * gate then requires every alternate body to keep it. Read the hook from a
+ * different place here and the two disagree — the writer is told to deliver a
+ * line the gate is not checking for, and the alternates quietly drop the words
+ * the owner approved on three impressions out of four.
+ */
+function agreedHookFor(box, cohortBriefs) {
+  const brief = cohortBriefs?.[box?.ad_index]?.hook;
+  if (typeof brief === "string" && brief.trim()) return brief.trim();
+  const angle = box?.angle?.hook;
+  return typeof angle === "string" && angle.trim() ? angle.trim() : null;
+}
+
 export async function buildCohortCreatives(args) {
   // Establish the usage meter for the WHOLE build, not just the per-creative
   // work. generateOneCreative opens its own scope, but the cohort-level LLM calls
@@ -514,7 +532,7 @@ async function buildCohortCreativesImpl({
           const bound = await bindBox(box, {
             angle: box.angle,
             asset_id: boundAssetId,
-            copy: copyFromGeneratedAd(res.generatedCopy),
+            copy: copyFromGeneratedAd(res.generatedCopy, { agreedHook: agreedHookFor(box, cohortBriefs) }),
             cta: res.generatedCopy?.cta || null,
           });
           if (!bound) return { ok: false };
@@ -699,7 +717,7 @@ async function buildCohortCreativesImpl({
       const bound = await bindBox(box, {
         angle: box.angle,
         asset_id: assetId,
-        copy: copyFromGeneratedAd(generatedCopy),
+        copy: copyFromGeneratedAd(generatedCopy, { agreedHook: agreedHookFor(box, cohortBriefs) }),
         cta: generatedCopy?.cta || null,
         // What this picture SAYS, kept with the ad. A redraw can then offer to
         // keep the ad's words instead of silently returning a wordless photo.

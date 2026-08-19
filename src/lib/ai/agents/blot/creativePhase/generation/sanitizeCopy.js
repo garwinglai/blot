@@ -19,16 +19,31 @@
 import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
 
 /**
- * Apply the canonical banned-char strip to every copy field on a generated ad
- * in place: primary_text, headline, description, and each
- * primary_text_breakdown slot's text. Leaves cta / sources / slot names alone.
- * Returns the same object.
+ * Every text field on a generated ad, in the order the model writes them.
+ *
+ * ⚠️ A NEW COPY FIELD THAT IS NOT LISTED HERE SHIPS WITH EM DASHES. The
+ * alternates arrived 2026-08-19 and did exactly that on their first live run:
+ * "Start free — 3,000 credits" went out while the lead body beside it was
+ * clean, because this module named its fields one at a time. Anything an
+ * advertiser can read has to be in this list.
+ */
+const TEXT_FIELDS = ["primary_text", "headline", "description"];
+const TEXT_ARRAY_FIELDS = ["primary_text_alternates", "headline_alternates"];
+
+/**
+ * Apply the canonical banned-char strip to every copy field on a generated ad,
+ * in place. Leaves cta / sources / slot names alone. Returns the same object.
  */
 export function sanitizeGeneratedAd(ad) {
   if (!ad || typeof ad !== "object") return ad;
-  if (typeof ad.primary_text === "string") ad.primary_text = stripBannedFromText(ad.primary_text);
-  if (typeof ad.headline === "string") ad.headline = stripBannedFromText(ad.headline);
-  if (typeof ad.description === "string") ad.description = stripBannedFromText(ad.description);
+  for (const f of TEXT_FIELDS) {
+    if (typeof ad[f] === "string") ad[f] = stripBannedFromText(ad[f]);
+  }
+  for (const f of TEXT_ARRAY_FIELDS) {
+    if (Array.isArray(ad[f])) {
+      ad[f] = ad[f].map((t) => (typeof t === "string" ? stripBannedFromText(t) : t));
+    }
+  }
   if (Array.isArray(ad.primary_text_breakdown)) {
     for (const slot of ad.primary_text_breakdown) {
       if (slot && typeof slot.text === "string") slot.text = stripBannedFromText(slot.text);

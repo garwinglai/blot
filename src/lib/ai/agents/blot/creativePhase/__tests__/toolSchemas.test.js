@@ -22,10 +22,45 @@ describe("singleAdCreativeSchema (slot-architecture v1)", () => {
     ],
     primary_text:
       "Most basic tees feel like cardboard after three washes. The collar stretches, the seams pucker. Long-staple Pima cotton gets softer with every wash. Try a color for thirty days, free returns.",
+    primary_text_alternates: [
+      "Three washes in, most basic tees feel like cardboard. Long-staple Pima goes the other way and gets softer every time. Thirty days to try a color, free returns.",
+      "Your tee shouldn't be worse than the day you bought it. Pima cotton softens with each wash instead of stiffening. Free returns for thirty days.",
+    ],
     headline: "Tees that get softer with washes",
+    headline_alternates: ["The tee that outlasts the drawer", "Why is your basic tee stiff?"],
     description: "Soft, fitted",
     cta: "SHOP_NOW",
   };
+
+  // ⚠️ ALTERNATES ARE REQUIRED, so a fixture without them must fail — that is the
+  // whole point of requiring them. Meta serves up to five wordings per ad and
+  // picks per impression; a writer that hands back one has decided the copy once
+  // and denied Meta the only thing it is better than us at.
+  it("rejects an ad that offers Meta a single wording", () => {
+    const { headline_alternates: _h, ...noAlternates } = validAd;
+    expect(() => singleAdCreativeSchema.parse(noAlternates)).toThrow();
+  });
+
+  it("rejects a token single alternate — Meta needs something to choose between", () => {
+    expect(() =>
+      singleAdCreativeSchema.parse({ ...validAd, headline_alternates: ["Only one"] }),
+    ).toThrow();
+  });
+
+  /**
+   * ⚠️ NO PER-STRING LENGTH CAP ON AN ALTERNATE, DELIBERATELY. A `.max()` on an
+   * array member fails the WHOLE object, so one long alternate would cost the
+   * entire ad — that exact shape shipped twice this month on the carousel path.
+   * Length is a deterministic drop in copyVariants, where it costs one alternate.
+   */
+  it("does not fail the whole ad over one long alternate", () => {
+    expect(() =>
+      singleAdCreativeSchema.parse({
+        ...validAd,
+        headline_alternates: ["x".repeat(META_LIMITS.headline.api_max + 50), "A real second headline"],
+      }),
+    ).not.toThrow();
+  });
 
   it("accepts a complete valid ad with slot breakdown", () => {
     expect(() => singleAdCreativeSchema.parse(validAd)).not.toThrow();

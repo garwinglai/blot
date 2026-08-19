@@ -1,3 +1,6 @@
+import { copyWithVariants } from "@/lib/ads/creative/copyVariants";
+import { META_LIMITS } from "./metaLimits";
+
 /**
  * Pure assembly of the `creative_context` that rides on a creative-phase
  * generated-image envelope entry.
@@ -37,19 +40,37 @@ export function slimAngle(angle) {
 
 /**
  * Map a generateSingleAd result into the copy sub-shape.
- * Accepts the generated object ({ primary_text, headline, description, cta }).
+ *
+ * Accepts the generated object ({ primary_text, headline, description, cta })
+ * plus the alternates the writer produced alongside them, and returns the copy
+ * with EVERY shippable wording in each array — the approved line first.
+ *
+ * ⚠️ THE ARRAYS WERE ALWAYS HERE AND ALWAYS HELD ONE STRING. Until 2026-08-19
+ * this function wrapped each field in a one-element array, so a shape built to
+ * carry Meta's five bodies and five titles carried one of each, all the way down
+ * to push. Meta chooses between wordings per impression for the life of the ad,
+ * which is far more evidence than Blot's own kill/scale bar ever sees, and we
+ * were handing it a single option and calling it a decision.
+ *
+ * The picture and the angle DO NOT vary — only the words, and every wording
+ * argues the same thing. copyVariants.js is where that is enforced; see its
+ * header for why this must not become Dynamic Creative.
+ *
+ * @param {Object} generated
+ * @param {Object} [opts]
+ * @param {string} [opts.agreedHook] — an opening line the owner signed off, which
+ *   every body alternate then has to keep.
+ * @param {Object} [opts.ownerStated] — per-field flags for copy the advertiser
+ *   wrote themselves, which ships alone rather than being quietly reworded.
  */
-export function copyFromGeneratedAd(generated) {
-  const g = generated || {};
-  const slot = (text) => {
-    const t = typeof text === "string" ? text.trim() : "";
-    return t ? [{ text: t, length: t.length }] : [];
-  };
-  return {
-    primary_texts: slot(g.primary_text),
-    headlines: slot(g.headline),
-    descriptions: slot(g.description),
-  };
+export function copyFromGeneratedAd(generated, opts = {}) {
+  const { copy } = copyWithVariants({
+    generated,
+    limits: META_LIMITS,
+    agreedHook: opts.agreedHook || null,
+    ownerStated: opts.ownerStated || {},
+  });
+  return copy;
 }
 
 /**
@@ -60,14 +81,15 @@ export function copyFromGeneratedAd(generated) {
  * @param {number|null} args.adIndex - explicit target box, or null to auto-pick on bind
  * @param {Object} args.angle - the angle being tested
  * @param {Object} args.generated - generateSingleAd output
+ * @param {string} [args.agreedHook] - an opening line the owner signed off
  * @returns {Object} creative_context
  */
-export function buildCreativeContext({ planId, adIndex, angle, generated }) {
+export function buildCreativeContext({ planId, adIndex, angle, generated, agreedHook = null }) {
   return {
     plan_id: planId,
     ad_index: Number.isInteger(adIndex) ? adIndex : null,
     angle: slimAngle(angle),
-    copy: copyFromGeneratedAd(generated),
+    copy: copyFromGeneratedAd(generated, { agreedHook: agreedHook || angle?.hook || null }),
     cta: typeof generated?.cta === "string" ? generated.cta : null,
   };
 }

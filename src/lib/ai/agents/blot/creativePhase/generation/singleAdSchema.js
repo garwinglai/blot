@@ -75,11 +75,32 @@ export const singleAdCreativeSchema = z.object({
   primary_text: z.string().min(20).max(META_LIMITS.primary_text.api_max)
     .describe("REQUIRED — must equal primary_text_breakdown.map(s => s.text).join(' '). The HOOK + PAYOFF must fit inside the first 125 chars (Meta's 'See more' cut) so the scroll-stopper and the promise show above the fold. Whole body typically ~200 chars; schema hard cap is Meta's API limit (2200)."),
 
-  headline: z.string().min(3).max(META_LIMITS.headline.api_max)
-    .describe("Headline (Meta titles[0]). Aim for under 40 chars (the mobile feed truncation point). Use a specific strategy: number anchor, contradiction, question, identity, or counterintuitive — not generic benefit phrases. No identity-claim patterns like 'Transform your X'."),
-
   description: z.string().min(0).max(META_LIMITS.description.api_max).optional()
     .describe("Description (Meta descriptions[0]) — the support line under the headline on placements that render it. ALWAYS write one: a short, concrete reinforcement (offer, guarantee, specific proof), not a restatement of the headline. Aim for under 27 chars so it survives hard truncation."),
+
+  /**
+   * ⚠️ ALTERNATES ARE REWORDINGS, NEVER NEW ARGUMENTS. Meta serves up to 5
+   * primary texts and 5 headlines per ad and picks per impression, so these are
+   * the highest-leverage free thing on the whole creative: no extra image, no
+   * extra render, and Meta learns from far more data than Blot's own kill/scale
+   * bar ever sees. The trap is that "5 headlines" quietly becomes 5 angles
+   * inside one ad, which collapses the very test the three ads exist to run.
+   * copyVariants.js enforces the containment mechanically; this describes it.
+   *
+   * ⚠️ NO PER-STRING LENGTH CAP HERE, ON PURPOSE. A `.max()` on an array member
+   * fails the WHOLE object, so one over-long alternate would cost the entire ad —
+   * that exact shape shipped twice this month on the carousel path. Length is a
+   * deterministic drop in copyVariants instead, where losing one alternate costs
+   * one alternate.
+   */
+  primary_text_alternates: z.array(z.string()).min(2).max(4)
+    .describe("2-4 OTHER ways to say the SAME body, for Meta to rotate (bodies[1..]). Same angle, same promise, same facts — a different opening move, a different rhythm, a different emotional temperature. One may be markedly shorter. Do NOT introduce a claim, number, price or offer that is not already in primary_text, and do NOT hand back a lightly-edited copy of it: a variant that shares almost every word is discarded and wastes the slot."),
+
+  headline: z.string().min(3).max(META_LIMITS.headline.api_max)
+    .describe("The lead headline (Meta titles[0]) — the one shown on the approval card and the one the owner signs off. Aim for under 40 chars (the mobile feed truncation point). Use a specific strategy: number anchor, contradiction, question, identity, or counterintuitive — not generic benefit phrases. No identity-claim patterns like 'Transform your X'."),
+
+  headline_alternates: z.array(z.string()).min(2).max(4)
+    .describe("2-4 OTHER headlines for the SAME ad (titles[1..]). Every one of them argues THIS ad's angle — the same tension, the same promise — in different words. Aim under 40 chars each. A headline that would fit equally well on a different ad in this campaign is the wrong headline: it means you reached for the brand's general pitch instead of this ad's argument. No new claim, number or price that is not already in the copy above."),
 
   cta: z.enum(META_CTAS)
     .describe("Meta CTA enum value. Match the CAMPAIGN OBJECTIVE first (the prompt's Objective block names the allowed set), then awareness within it: a Sales objective uses SHOP_NOW/ORDER_NOW (product-aware) or LEARN_MORE/SEE_MORE (problem-aware); Leads uses SIGN_UP/SUBSCRIBE/GET_QUOTE; Traffic/Awareness use LEARN_MORE/SEE_MORE (never SHOP_NOW — there's no purchase). Never a buy CTA on a non-sales objective."),
