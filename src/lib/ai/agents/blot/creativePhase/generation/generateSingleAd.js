@@ -23,7 +23,27 @@ import { buildAdPrompt } from "./buildAdPrompt";
 import { frameworkForAngle } from "./frameworks";
 import { sanitizeGeneratedAd } from "./sanitizeCopy";
 
-const PER_AD_TIMEOUT_MS = 60000;
+/**
+ * Wall-clock budget for ONE ad's copy call. Past it the box fails with
+ * `per_ad_generation_timeout` and the build reports that ad as unbuilt, so this
+ * exists to stop one hung call stalling a whole cohort — not to keep the pass
+ * fast.
+ *
+ * ⚠️ RAISED FROM 60s ON 2026-08-19, BECAUSE THE WORK GREW AND THE BUDGET DID NOT.
+ * The multi-wording change added 2-4 alternate primary texts and 2-4 alternate
+ * headlines to the schema, roughly doubling what the model has to write for the
+ * same ad. Ad 3 of the first cohort built after it hit the timeout — 60s had been
+ * comfortable for one body and was not for four. A budget sized against an older,
+ * smaller schema reads as a flaky generator.
+ *
+ * 120s is still far inside Vercel's 5-minute ceiling, and boxes build
+ * concurrently, so wall-clock is the slowest ad rather than the sum. Env override
+ * for tuning without a deploy, same as BLOT_CREATIVE_BUILD_CONCURRENCY.
+ */
+const PER_AD_TIMEOUT_MS = (() => {
+  const n = Number(process.env.BLOT_PER_AD_COPY_TIMEOUT_MS);
+  return Number.isInteger(n) && n >= 15000 && n <= 240000 ? n : 120000;
+})();
 
 export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null, cardArgument = null }) {
   const prompt = buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle, corrections, directedHook, cardArgument });
