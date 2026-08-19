@@ -1258,6 +1258,11 @@ export function gatherFacts(fresh, businessContext = {}) {
     // budget share) so scale/kill/promote calls are grounded, not eyeballed.
     ad_sets: adSets,
     ads,
+    // One level BELOW the ads: the same picture and the same audience, different
+    // words. An ad ships up to five primary texts and five headlines and Meta
+    // picks per impression, so this is the only place the winning LINE shows up.
+    // Absent for every ad built before 2026-08-19 — they carried one wording.
+    ad_wordings: compactWordings(fresh.wordingResults),
     // Creative portfolio state — bench freshness for the ongoing test program (how
     // many creatives are live, newest/oldest dates, which are fatiguing) PLUS each
     // live creative's week-over-week arc under `trajectory` (launch → peak → fatigue).
@@ -1270,6 +1275,34 @@ export function gatherFacts(fresh, businessContext = {}) {
     // above, no longer pre-decided here (see feedback_surface_the_llm).
     signals: operational.signals,
   };
+}
+
+/**
+ * The per-wording read, trimmed for the fact sheet.
+ *
+ * ⚠️ `readable` TRAVELS WITH THE NUMBERS AND IS NOT OPTIONAL. A wording with 200
+ * impressions and one click has a 0.5% CTR, and a model handed that figure with
+ * no caveat will explain it confidently and recommend killing a line on nothing.
+ * The floor lives in wordingResults.js; carrying the flag is what makes it bind.
+ */
+function compactWordings(results) {
+  const groups = (Array.isArray(results) ? results : []).filter((g) => g.wordings?.length > 1);
+  if (!groups.length) return null;
+  return groups.map((g) => ({
+    ad_name: g.adName || g.adId,
+    field: g.field,
+    readable: g.readable,
+    wordings: g.wordings.map((w) => ({
+      text: w.text,
+      impressions: w.impressions,
+      clicks: w.clicks,
+      ctr_pct: Number(w.ctr.toFixed(2)),
+      spend_cents: w.spendCents,
+      conversions: w.conversions,
+      cost_per_conversion_cents: w.costPerConversionCents,
+      readable: w.readable,
+    })),
+  }));
 }
 
 /**

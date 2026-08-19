@@ -4,7 +4,8 @@
  * Never throws — returns null on any error so chat isn't blocked.
  */
 
-import { getInsightsWithBreakdowns, getDailyInsights, extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
+import { getInsightsWithBreakdowns, getInsightsByAsset, getDailyInsights, extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
+import { readWordingResults } from "@/lib/ads/creative/wordingResults";
 import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta/campaigns";
 import { getAdSets } from "@/services/meta/adsets";
 import { getAdsByCampaign } from "@/services/meta/ads";
@@ -23,7 +24,7 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
   const window = options.window || "maximum";
   const isAllTime = window === "maximum";
   try {
-    const [lifetimeResult, weekResult, todayResult, currentResult, campaignDetail, adSetsResult, adsResult, dailyResult, adDailyResult, adSetDailyResult] = await Promise.all([
+    const [lifetimeResult, weekResult, todayResult, currentResult, campaignDetail, adSetsResult, adsResult, dailyResult, adDailyResult, adSetDailyResult, bodyAssetResult, titleAssetResult] = await Promise.all([
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "maximum" }),
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "last_7d" }),
       // Today so far (in-progress, partial day). Meta's last_7d/last_14d presets
@@ -54,6 +55,13 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       // ask Meta directly — it rides the same parallel batch, costing latency only if it is
       // the slowest call. Same 30-day window as the ad series.
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { level: "adset", timeIncrement: 1, datePreset: "last_30d", limit: 1000 }).catch(() => ({ data: [] })),
+      // Per-WORDING rows. An ad ships up to five primary texts and five headlines
+      // and Meta chooses between them per impression, so without these Blot has
+      // handed Meta a real decision and cannot say what it decided. Two calls
+      // because Meta does not combine two asset breakdowns in one request. Both
+      // fail open: an account without the breakdown available still analyses.
+      getInsightsByAsset(accessToken, metaCampaignId, "body_asset", { datePreset: window, limit: 1000 }).catch(() => ({ data: [] })),
+      getInsightsByAsset(accessToken, metaCampaignId, "title_asset", { datePreset: window, limit: 1000 }).catch(() => ({ data: [] })),
     ]);
 
     const lifetime = summarizeInsights(lifetimeResult?.data?.[0]);
@@ -94,11 +102,40 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       // Bounded to the last 30 days; empty for a campaign dark longer than that
       // (its read comes from the retrospective snapshot, not a live arc).
       adDailySeries: groupAdDailySeries(adDailyResult?.data || []),
+      // Which of each ad's wordings Meta served, and how each did. Empty for ads
+      // that only ever carried one wording, which is every ad built before
+      // 2026-08-19.
+      wordingResults: readWordingResults([
+        ...wordingRows(bodyAssetResult?.data, "primary_text", "bodyAsset"),
+        ...wordingRows(titleAssetResult?.data, "headline", "titleAsset"),
+      ]),
     };
   } catch (err) {
     console.error("[fetchFreshCampaignData] Failed:", err.message);
     return null;
   }
+}
+
+/**
+ * Meta's asset-breakdown rows in the shape readWordingResults reads.
+ *
+ * `conversions` comes from the same purchase/lead action extraction the rest of
+ * the analysis uses, so a per-wording CPA is the same number as an ad's CPA and
+ * the two can sit in one report without contradicting each other.
+ */
+function wordingRows(rows, field, assetKey) {
+  return (Array.isArray(rows) ? rows : []).map((r) => ({
+    adId: r.adId,
+    adName: r.adName,
+    field,
+    text: r[assetKey]?.text || null,
+    impressions: r.impressions,
+    clicks: r.clicks,
+    spendCents: r.spend,
+    conversions: extractActionValue(r.actions, ACTION_TYPES.PURCHASE)
+      || extractActionValue(r.actions, ACTION_TYPES.LEAD)
+      || 0,
+  }));
 }
 
 /**

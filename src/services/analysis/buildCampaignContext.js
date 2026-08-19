@@ -10,6 +10,7 @@
  */
 
 import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
+import { formatWordingResults } from "@/lib/ads/creative/wordingResults";
 import { fetchFreshCampaignData } from "./fetchFreshData";
 import { buildPlanSummary } from "./onDemand/planSummary";
 import { getAdAccountSpendingStatus } from "@/services/meta/campaigns/read";
@@ -748,6 +749,10 @@ function fmtFreshMetrics(data, timeZone = null) {
       s += line;
     }
   }
+
+  // Which of each ad's wordings Meta actually served. Sits under the ads because
+  // it is one level below them: same picture, same audience, different words.
+  s += formatWordingResults(data.wordingResults);
 
   if (!data.lifetime && !data.last7Days && !data.campaignDetail) {
     s += "\n- No metrics available yet.";

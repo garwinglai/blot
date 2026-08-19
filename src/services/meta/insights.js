@@ -224,6 +224,24 @@ export async function getInsightsWithBreakdowns(accessToken, objectId, options =
 }
 
 /**
+ * Per-wording insights for ads that rotate their copy.
+ *
+ * ⚠️ ONE ASSET BREAKDOWN PER CALL. Meta does not combine `body_asset` with
+ * `title_asset` in a single request, so the bodies and the titles are two
+ * fetches. Always at ad level — the wording belongs to an ad, and rolling it to
+ * the campaign would average lines that ran against different pictures.
+ *
+ * @param {string} assetField "body_asset" | "title_asset" | "description_asset"
+ */
+export async function getInsightsByAsset(accessToken, objectId, assetField, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, {
+    ...options,
+    level: "ad",
+    breakdowns: [assetField],
+  });
+}
+
+/**
  * Get insights broken down by age and gender
  */
 export async function getInsightsByDemographics(accessToken, objectId, options = {}) {
@@ -386,6 +404,13 @@ function transformInsightsData(data) {
     platformPosition: row.platform_position || null,
     devicePlatform: row.device_platform || null,
     impressionDevice: row.impression_device || null,
+    // Asset breakdowns — which WORDING of a rotating ad this row is about. Meta
+    // returns them as { id, text }. Added 2026-08-19 with multi-wording ads: the
+    // dimension list here is a whitelist, so a breakdown that is fetched but not
+    // named is silently dropped and the read comes back with one anonymous row.
+    bodyAsset: row.body_asset || null,
+    titleAsset: row.title_asset || null,
+    descriptionAsset: row.description_asset || null,
 
     // Core metrics (convert to cents where applicable)
     spend: row.spend ? Math.round(parseFloat(row.spend) * 100) : 0,
