@@ -359,6 +359,21 @@ export async function createCreative(accessToken, adAccountId, params) {
         ? params.assetFeedSpec
         : JSON.stringify(params.assetFeedSpec);
   }
+  /**
+   * Which Advantage+ creative features this ad opts into.
+   *
+   * ⚠️ THE ROTATION LIVES HERE, NOT IN THE FEED SPEC. An ad can hold five bodies
+   * and five titles and still serve one of each — Ads Manager shows it as
+   * "Optimize text per person: Disabled" — because every one of Meta's 82
+   * creative features defaults to OPT_OUT. Storing the wordings and rotating
+   * them are two different things, and the first live push did only the first.
+   */
+  if (params.degreesOfFreedomSpec) {
+    body.degrees_of_freedom_spec =
+      typeof params.degreesOfFreedomSpec === "string"
+        ? params.degreesOfFreedomSpec
+        : JSON.stringify(params.degreesOfFreedomSpec);
+  }
   if (params.linkUrl) body.link_url = params.linkUrl;
   if (params.imageHash) body.image_hash = params.imageHash;
   if (!body.object_story_spec && !body.asset_feed_spec) {

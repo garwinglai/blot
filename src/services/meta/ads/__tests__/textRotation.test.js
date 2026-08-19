@@ -178,3 +178,62 @@ describe("placement customization stays a one-wording path", () => {
     expect(spec.assetFeedSpec).not.toHaveProperty("descriptions");
   });
 });
+
+/**
+ * ⚠️ THE FIRST LIVE PUSH LANDED THE WORDINGS AND LOST EVERYTHING ELSE. Reading the
+ * creative back off Meta showed it had kept bodies, titles, descriptions, images
+ * and optimization_type, and silently dropped link_urls, call_to_action_types and
+ * ad_formats. Under DEGREES_OF_FREEDOM the feed spec supplies TEXT and link_data
+ * IS the ad, so the owner saw an unset Destination and a "No button" CTA.
+ */
+describe("the ad Meta actually renders", () => {
+  const spec = () => buildTextRotationSpec({
+    ...base, messages: THREE_BODIES, headlines: TWO_TITLES, descriptions: "A description",
+  });
+
+  it("puts the destination on link_data, where Meta reads it", () => {
+    expect(spec().objectStorySpec.link_data.link).toBe(base.linkUrl);
+  });
+
+  it("puts the button on link_data, or the ad ships with none", () => {
+    expect(spec().objectStorySpec.link_data.call_to_action)
+      .toEqual({ type: "SIGN_UP", value: { link: base.linkUrl } });
+  });
+
+  /**
+   * ⚠️ link_data TAKES A NARROWER CTA ENUM. Probed all 14 of Blot's CTAs live:
+   * GET_STARTED alone is refused. It stays valid elsewhere, so it is mapped here
+   * and the swap is reported rather than silent.
+   */
+  it("maps the one CTA link_data refuses, and says it did", () => {
+    const s = buildTextRotationSpec({ ...base, ctaType: "GET_STARTED", messages: THREE_BODIES, headlines: TWO_TITLES });
+    expect(s.objectStorySpec.link_data.call_to_action.type).toBe("SIGN_UP");
+    expect(s.ctaSubstitutedFrom).toBe("GET_STARTED");
+  });
+
+  it("leaves every other CTA alone and reports no swap", () => {
+    const s = buildTextRotationSpec({ ...base, ctaType: "SHOP_NOW", messages: THREE_BODIES, headlines: TWO_TITLES });
+    expect(s.objectStorySpec.link_data.call_to_action.type).toBe("SHOP_NOW");
+    expect(s.ctaSubstitutedFrom).toBeNull();
+  });
+
+  /**
+   * ⚠️ STORING THE WORDINGS IS NOT ROTATING THEM. The same ad held four bodies and
+   * four titles while Ads Manager read "Optimize text per person: Disabled",
+   * because all 82 creative features default to OPT_OUT.
+   */
+  it("opts in to the feature that makes Meta choose between the wordings", () => {
+    expect(spec().degreesOfFreedomSpec.creative_features_spec.text_optimizations)
+      .toEqual({ enroll_status: "OPT_IN" });
+  });
+
+  /**
+   * ⚠️ text_generation SITS BESIDE IT AND HAS META WRITE NEW COPY. Rewriting words
+   * the owner approved, unasked, is what the whole variant pipeline exists to
+   * prevent — so exactly one feature is enrolled and it is not that one.
+   */
+  it("enrols in exactly one feature, and never the one that rewrites copy", () => {
+    const features = spec().degreesOfFreedomSpec.creative_features_spec;
+    expect(Object.keys(features)).toEqual(["text_optimizations"]);
+  });
+});

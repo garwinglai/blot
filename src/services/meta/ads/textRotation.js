@@ -46,6 +46,35 @@
  * crops are mutually exclusive. Meta refuses the creative outright — "Multiple
  * bodies assets can not be applied to rule #0". The caller has to choose.
  *
+ * ## ⚠️ META KEEPS ONLY THE TEXT FROM THE FEED SPEC
+ *
+ * The first live push with this path landed the wordings and lost the ad's
+ * destination and its button. Reading the creative back showed why: Meta had
+ * stored `bodies`, `titles`, `descriptions`, `images` and `optimization_type`
+ * and **silently dropped `link_urls`, `call_to_action_types` and `ad_formats`**.
+ * Under DEGREES_OF_FREEDOM the feed spec supplies the TEXT and `link_data` IS
+ * the ad — so the destination and the CTA have to live there, and anything the
+ * feed spec says about them is decoration.
+ *
+ * The owner saw it as an unset Destination radio in Ads Manager, which is a
+ * kinder symptom than it sounds: an ad with no button and no link is one nobody
+ * can click.
+ *
+ * ## ⚠️ AND STORING THE WORDINGS IS NOT THE SAME AS ROTATING THEM
+ *
+ * The same ad showed "Optimize text per person: Disabled" in Ads Manager while
+ * holding all four bodies and four titles. Meta had taken the copy and was
+ * serving one line of it.
+ *
+ * The switch is `degrees_of_freedom_spec.creative_features_spec.text_optimizations`,
+ * which defaults to OPT_OUT along with the other 81 creative features. Opting in
+ * is what turns a stored list into a rotation.
+ *
+ * ⚠️ NOT `text_generation`, WHICH SITS RIGHT BESIDE IT IN THE SAME LIST. That one
+ * has Meta WRITE new copy from the ad's own, and it stays off — rewriting words
+ * the owner approved, without asking, is the thing the whole variant pipeline
+ * exists to prevent.
+ *
  * ## What still must not happen
  *
  * ⚠️ THE PICTURE DOES NOT ROTATE. One image, one angle, several wordings. Pooling
@@ -57,6 +86,29 @@
 
 /** Meta's cap per text field on asset_feed_spec. */
 const MAX_TEXTS = 5;
+
+/**
+ * ⚠️ `link_data.call_to_action` TAKES A NARROWER ENUM than the feed spec's
+ * `call_to_action_types`. Probed all 14 of Blot's CTAs against a live account:
+ * 13 are accepted and GET_STARTED alone is refused. It stays a valid choice
+ * everywhere else, so rather than removing it from the writer's menu it is
+ * mapped here to its closest true equivalent — the button a signup flow would
+ * have carried anyway.
+ */
+const LINK_DATA_CTA_SUBSTITUTES = { GET_STARTED: "SIGN_UP" };
+
+/**
+ * The Advantage+ feature that makes Meta actually choose between the wordings.
+ *
+ * ⚠️ EXACTLY ONE FEATURE IS OPTED IN. The creative carries 82 of them, every one
+ * defaulting to OPT_OUT, and several would edit the ad — `text_generation` writes
+ * new copy, `image_touchups` and `add_text_overlay` change the picture. The owner
+ * approved specific words and a specific frame. This turns on the one that
+ * chooses between things they already signed off, and nothing else.
+ */
+const TEXT_ROTATION_FEATURES = {
+  creative_features_spec: { text_optimizations: { enroll_status: "OPT_IN" } },
+};
 
 /**
  * Coerce a string or an array of strings into Meta's `[{ text }]` asset shape,
@@ -94,7 +146,9 @@ export function textAssets(value) {
  * @param {string|string[]} [p.descriptions]
  * @param {string} p.linkUrl      Destination, UTMs already appended.
  * @param {string} p.ctaType
- * @returns {{ objectStorySpec: Object, assetFeedSpec: Object } | null}
+ * @returns {{ objectStorySpec, assetFeedSpec, degreesOfFreedomSpec, ctaSubstitutedFrom } | null}
+ *   `ctaSubstitutedFrom` names the CTA the owner's plan asked for when link_data
+ *   would not take it, so the swap is logged rather than silent.
  */
 export function buildTextRotationSpec({
   imageHash, imageUrl, pageId, instagramUserId,
@@ -124,6 +178,8 @@ export function buildTextRotationSpec({
   const descs = textAssets(descriptions);
   if (descs.length) assetFeedSpec.descriptions = descs;
 
+  const linkCta = LINK_DATA_CTA_SUBSTITUTES[ctaType] || ctaType;
+
   const objectStorySpec = {
     page_id: pageId,
     // ⚠️ REQUIRED BY DEGREES_OF_FREEDOM, and the error for omitting it ("The link
@@ -135,16 +191,21 @@ export function buildTextRotationSpec({
       message: bodies[0].text,
       name: titles[0].text,
       ...(descs.length ? { description: descs[0].text } : {}),
-      // ⚠️ NO call_to_action HERE, DELIBERATELY. link_data.call_to_action.type
-      // takes a NARROWER enum than asset_feed_spec.call_to_action_types — a
-      // perfectly valid GET_STARTED is rejected inside link_data — and the feed
-      // spec already carries the button. Adding one broke a verified-working
-      // shape; the probe that passed never had it.
+      // ⚠️ THE BUTTON LIVES HERE OR NOWHERE. Meta drops the feed spec's
+      // call_to_action_types under DEGREES_OF_FREEDOM, so an ad that omits this
+      // ships with no call to action at all — which is what happened on the
+      // first live push.
+      call_to_action: { type: linkCta, value: { link: linkUrl } },
     },
   };
   if (instagramUserId) objectStorySpec.instagram_user_id = instagramUserId;
   // `imageUrl` is accepted for signature compatibility with the other spec
   // builders and deliberately unused — see the hash note above.
   void imageUrl;
-  return { objectStorySpec, assetFeedSpec };
+  return {
+    objectStorySpec,
+    assetFeedSpec,
+    degreesOfFreedomSpec: TEXT_ROTATION_FEATURES,
+    ctaSubstitutedFrom: linkCta !== ctaType ? ctaType : null,
+  };
 }

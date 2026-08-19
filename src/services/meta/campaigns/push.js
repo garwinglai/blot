@@ -878,6 +878,9 @@ async function pushFixedCreatives({
             name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
             objectStorySpec: feedSpec.objectStorySpec,
             assetFeedSpec: feedSpec.assetFeedSpec,
+            // Present only on the rotation path. Without it Meta stores every
+            // wording and serves one.
+            degreesOfFreedomSpec: feedSpec.degreesOfFreedomSpec || null,
           }
         : {
             name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
@@ -898,6 +901,9 @@ async function pushFixedCreatives({
         // silent — the two features above are mutually exclusive, so a gap here
         // means the crops path won.
         mode: rotationSpec ? "text_rotation" : (feedSpec ? "placement_crops" : "single"),
+        // Named when link_data would not take the plan's CTA (only GET_STARTED
+        // today), so a changed button is on the record rather than a surprise.
+        cta_substituted_from: rotationSpec?.ctaSubstitutedFrom || null,
         bodies_sent: feedSpec ? feedSpec.assetFeedSpec.bodies.length : 1,
         titles_sent: feedSpec ? feedSpec.assetFeedSpec.titles.length : 1,
         wordings_on_ad: { bodies: messages.length, titles: headlines.length },
