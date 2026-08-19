@@ -122,12 +122,23 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   });
   const cachedBands = product?.expected_bands || [];
   console.info(`[Path C] composePrefilled product=${product?.id || "none"} hasCachedBands=${cachedBands.length > 0} cachedBandsCount=${cachedBands.length} strategistOverlay=${!!unified}`);
+  // ⚠️ THE OBJECTIVE DECIDES WHAT ONE CONVERSION IS WORTH, and until 2026-08-19
+  // the projection never saw it: every conversion was priced at the product's
+  // full price, so a LEADS campaign booked each signup as a paying customer.
+  // Resolved here rather than further down (where seedLivingState reads it)
+  // because the hypothesis needs it first.
+  const seedObjective = bd.proposed_plan?.campaigns?.[0]?.objective || null;
   const hypothesis = buildV5Hypothesis({
     unified,
     productExpectedBands: cachedBands,
     aovCents, marginPercent: marginPct,
     dailyBudgetCents, durationDays,
     funnelTaxonomyId,
+    objective: seedObjective,
+    // What the owner has told us a lead is worth. Absent on most plans, and
+    // absent is a real answer — the projection then says so instead of guessing.
+    leadValueCents: ui.lead_value_cents ?? null,
+    closeRatePct: ui.close_rate_pct ?? null,
   });
   const audience = buildV5Audience({
     unified, dailyBudgetCents, durationDays,
@@ -175,7 +186,6 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   // break-even watch-for (from the same post-offer economics the hypothesis uses);
   // upper-funnel plans get a cost-per-result watch-for (finally non-empty). The
   // first LLM analysis replaces this default with real judgment.
-  const seedObjective = proposedPlan?.campaigns?.[0]?.objective || null;
   const seededLivingState = seedLivingState({
     objective: seedObjective,
     breakEvenCpaCents: (aovCents != null && marginPct != null) ? calculateBreakEvenCPA(aovCents, marginPct) : null,
@@ -254,6 +264,7 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
 function buildV5Hypothesis({
   unified, productExpectedBands, aovCents, marginPercent,
   dailyBudgetCents, durationDays, funnelTaxonomyId,
+  objective, leadValueCents, closeRatePct,
 }) {
   const launchDate = new Date().toISOString();
 
@@ -270,6 +281,8 @@ function buildV5Hypothesis({
     // Decides whether the terminal CVR is read from the `purchase` or the
     // `signup` band, and which catalog the synthetic bands emit against.
     funnelTaxonomyId,
+    // Decides what a conversion is WORTH. Different question, same plan.
+    objective, leadValueCents, closeRatePct,
   });
 
   return {

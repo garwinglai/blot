@@ -10,6 +10,7 @@ import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseVia
 import { appendAuditEntry, checkVersionBump, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
+import { valuePerResult } from "@/lib/ads/business/valuePerResult";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
@@ -221,10 +222,38 @@ export async function PATCH(request, { params }) {
         });
         updatePayload.viability = pd.viability;
 
-        // Recompute predictions if resolved_metrics are stored
+        /**
+         * Recompute predictions if resolved_metrics are stored.
+         *
+         * ⚠️ THIS USED TO BE A SECOND, INDEPENDENT OPINION, and it disagreed with
+         * the first. `predictions` recomputes here from `resolved_metrics`, while
+         * `hypothesis.profitability_verdict` was computed once at build from
+         * `expected_bands` — two different benchmark sets on one plan. Live
+         * 2026-08-19: resolved said CTR 0.55% / CVR 2% / CPM $21 and returned
+         * "red" at 0.68 ROAS; the bands said CTR 1.2% / CVR 4% / CPM $18 and
+         * returned "tight" at 1.4. Nothing reconciled them, so the number the
+         * owner believed was whichever surface happened to render.
+         *
+         * ⚠️ AND IT PRICED EVERY CONVERSION AS A SALE. Passing `aovCents` here
+         * books a lead at the product's full price. The value of a result comes
+         * from what the result IS — see valuePerResult.js.
+         */
         if (pd.resolved_metrics) {
+          const econ = pd.hypothesis?.expected_unit_economics || null;
+          // The hypothesis already resolved this at build, with the objective and
+          // whatever the owner had said about close rates in hand. Reusing it is
+          // what makes the two blocks agree; recomputing it here from scratch is
+          // what made them disagree.
+          const resultValueCents = econ && "value_per_result_cents" in econ
+            ? econ.value_per_result_cents
+            : valuePerResult({
+                objective: pd.objective,
+                aovCents,
+                leadValueCents: pd.lead_value_cents ?? null,
+                closeRatePct: pd.close_rate_pct ?? null,
+              }).cents;
           pd.predictions = computeProfitabilityCheck({
-            aovCents,
+            valuePerResultCents: resultValueCents,
             marginPercent,
             cpmCents: pd.resolved_metrics.cpmCents,
             ctrPct: pd.resolved_metrics.ctrPct,
@@ -232,6 +261,16 @@ export async function PATCH(request, { params }) {
             dailyBudgetCents: dailyCents,
             durationDays,
           });
+          // ⚠️ SAY WHICH INPUTS PRODUCED THIS, so a disagreement with the
+          // hypothesis is visible instead of silent. Two blocks that quietly
+          // used different benchmarks is how three verdicts shipped on one plan.
+          pd.predictions_inputs = {
+            source: "resolved_metrics",
+            cpm_cents: pd.resolved_metrics.cpmCents,
+            ctr_pct: pd.resolved_metrics.ctrPct,
+            cvr_pct: pd.resolved_metrics.cvrPct,
+            value_per_result_cents: resultValueCents,
+          };
         }
 
         // Recompute creative capacity with projected CPA

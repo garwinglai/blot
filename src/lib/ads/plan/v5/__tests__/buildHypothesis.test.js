@@ -93,10 +93,66 @@ describe("buildHypothesis", () => {
     });
   });
 
-  it("missing margin produces zero CPA without crash", () => {
+  /**
+   * ⚠️ "WEAK" USED TO BE THE ANSWER FOR "WE HAVE NO IDEA". A campaign nobody
+   * could price came back graded weak, which reads as "we ran the numbers and it
+   * is bad" instead of "we are missing the one number that decides it". The
+   * owner cannot act on the first and can act immediately on the second.
+   */
+  it("says it does not know rather than grading a campaign it cannot price", () => {
     const h = buildHypothesis({ aovCents: 5000, marginPercent: null });
     expect(h.target_cpa_band.point_estimate_cents).toBe(0);
-    expect(h.profitability_verdict.state).toBe("weak");
+    expect(h.profitability_verdict.state).toBe("unknown");
+    expect(h.profitability_verdict.reasoning).toBeTruthy();
+  });
+
+  /**
+   * ⚠️ THE BUG THIS WHOLE CHANGE EXISTS FOR. Live 2026-08-19 a LEADS campaign for
+   * a $59/month product booked 8 projected signups as $473 of revenue, because
+   * the profit math priced every conversion at the product's full price.
+   */
+  describe("a lead is not a sale", () => {
+    const LEADS = { ...BASE_INPUTS, objective: "LEADS" };
+
+    it("refuses to project profit on leads nobody has valued", () => {
+      const h = buildHypothesis(LEADS);
+      expect(h.profitability_verdict.state).toBe("unknown");
+      expect(h.profitability_verdict.reasoning).toMatch(/become paying customers/i);
+      expect(h.expected_unit_economics.value_per_result_cents).toBeNull();
+      expect(h.expected_unit_economics.result_basis).toBe("lead");
+    });
+
+    it("values a lead at the sale times the close rate once the owner says one", () => {
+      const h = buildHypothesis({ ...LEADS, closeRatePct: 25 });
+      const econ = h.expected_unit_economics;
+      expect(econ.value_per_result_cents).toBe(Math.round(BASE_INPUTS.aovCents * 0.25));
+      expect(econ.value_per_result_source).toBe("owner_close_rate");
+      expect(h.profitability_verdict.state).not.toBe("unknown");
+    });
+
+    /**
+     * ⚠️ THE PROFIT LINE IS PER RESULT, NOT PER SALE. Handing the analyzer a
+     * per-sale break-even as the bar for cost-per-lead is how plan time and
+     * analysis time graded the same campaign against different numbers.
+     */
+    it("sets the break-even per LEAD, not per sale", () => {
+      const h = buildHypothesis({ ...LEADS, closeRatePct: 25 });
+      const econ = h.expected_unit_economics;
+      expect(econ.break_even_per_result_cents).toBeLessThan(econ.gross_per_sale_cents);
+    });
+
+    it("still prices a sale at the full unit price", () => {
+      const h = buildHypothesis({ ...BASE_INPUTS, objective: "SALES" });
+      expect(h.expected_unit_economics.value_per_result_cents).toBe(BASE_INPUTS.aovCents);
+      expect(h.expected_unit_economics.result_basis).toBe("sale");
+    });
+
+    /** A traffic campaign buys attention. Pricing a click at AOV grades reach against a sale bar. */
+    it("projects no revenue at all for an attention campaign", () => {
+      const h = buildHypothesis({ ...BASE_INPUTS, objective: "TRAFFIC" });
+      expect(h.profitability_verdict.state).toBe("unknown");
+      expect(h.profitability_verdict.reasoning).toMatch(/cost per result/i);
+    });
   });
 
   // Forward-projecting Q4 seasonality (Phase G).

@@ -2,11 +2,29 @@
  * Profitability check — central viability gate for the strategy phase.
  * Asks: at industry-prior performance, will this campaign make money?
  *
+ * ⚠️ `aovCents` MEANS "WHAT ONE CONVERSION IS WORTH", NOT "THE PRODUCT'S PRICE",
+ * and the difference was invisible for as long as only SALES campaigns used
+ * this. A conversion IS a sale on SALES; on LEADS it is a lead, worth the sale
+ * times the rate leads close. Passing a product price here for a lead campaign
+ * books every signup as a paying customer — live 2026-08-19 that turned 8
+ * signups into $473 and flipped the verdict from unviable to "tight".
+ *
+ * Callers resolve the value with valuePerResult() and pass the result. This
+ * function stays objective-blind on purpose: it does funnel arithmetic, and the
+ * question of what a result is worth belongs one level up, where the answer can
+ * be "we don't know, go and ask".
+ *
+ * Both jobs the value does come out right once it is the correct unit:
+ *   revenue        = conversions × valuePerResult
+ *   break-even CPA = valuePerResult × margin
+ * The second is exactly the analyzer's own lead formula (gross per sale × close
+ * rate), so plan-time and analysis-time finally agree.
+ *
  * The math:
  *   impressions   = (totalSpend × 1000) / cpm
  *   clicks        = impressions × (ctr / 100)
  *   conversions   = clicks × (cvr / 100)
- *   revenue       = conversions × aov
+ *   revenue       = conversions × valuePerResult
  *   grossProfit   = revenue × (margin / 100)
  *   netProfit     = grossProfit − totalSpend
  *   projectedRoas = revenue / totalSpend
@@ -33,7 +51,8 @@ const VERDICT_BUFFER = 0.15;
 
 /**
  * @typedef {Object} ProfitabilityInputs
- * @property {number} aovCents - Average order value in cents (single product price for products)
+ * @property {number} [valuePerResultCents] - What ONE conversion is worth, from valuePerResult(). Preferred.
+ * @property {number} [aovCents] - Legacy name for the same thing. Correct only when a conversion is a sale.
  * @property {number} marginPercent - Gross margin percent (0–100)
  * @property {number} cpmCents - Cost per 1,000 impressions in cents
  * @property {number} ctrPct - Click-through rate as a percent (e.g. 1.8 for 1.8%)
@@ -70,14 +89,19 @@ const VERDICT_BUFFER = 0.15;
  */
 export function computeProfitabilityCheck(inputs) {
   const {
-    aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
+    valuePerResultCents, aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
     dailyBudgetCents, durationDays, launchDate,
   } = inputs || {};
+  // The explicit value wins. `aovCents` stays accepted so the many callers that
+  // only ever run SALES keep working unchanged — for them the two ARE the same
+  // number. A lead-bearing caller passes the resolved value, or passes nothing
+  // and gets null, which is the honest outcome rather than a sale-priced guess.
+  const resultValueCents = valuePerResultCents ?? aovCents;
 
   // All inputs are required and must be positive — return null otherwise
   // so the caller can fall back to a "we don't know yet" UI state.
   if (
-    !aovCents || aovCents <= 0 ||
+    !resultValueCents || resultValueCents <= 0 ||
     !marginPercent || marginPercent <= 0 ||
     !cpmCents || cpmCents <= 0 ||
     !ctrPct || ctrPct <= 0 ||
@@ -103,7 +127,7 @@ export function computeProfitabilityCheck(inputs) {
   const impressionsExact = (totalSpendCents * 1000) / adjustedCpmCents;
   const clicksExact = impressionsExact * (ctrPct / 100);
   const conversionsExact = clicksExact * (cvrPct / 100);
-  const revenueCentsExact = conversionsExact * aovCents;
+  const revenueCentsExact = conversionsExact * resultValueCents;
 
   // Profit math (analytical)
   const grossProfitCentsExact = revenueCentsExact * (marginPercent / 100);
@@ -115,7 +139,7 @@ export function computeProfitabilityCheck(inputs) {
   // guaranteed positive by the guard above, so these match the prior inline
   // `100 / marginPercent` and `Math.round(aovCents * margin/100)` exactly.
   const breakEvenRoas = calculateBreakEvenROAS(marginPercent);
-  const breakEvenCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
+  const breakEvenCpaCents = calculateBreakEvenCPA(resultValueCents, marginPercent);
 
   // Verdict — compare projected ROAS to break-even with buffer
   const greenThreshold = breakEvenRoas * (1 + VERDICT_BUFFER);
@@ -131,7 +155,7 @@ export function computeProfitabilityCheck(inputs) {
   const alternatives = verdict === "green"
     ? []
     : computeAlternatives({
-        aovCents, marginPercent, cpmCents: adjustedCpmCents, ctrPct, cvrPct,
+        aovCents: resultValueCents, marginPercent, cpmCents: adjustedCpmCents, ctrPct, cvrPct,
         projectedRoas, greenThreshold,
       });
 

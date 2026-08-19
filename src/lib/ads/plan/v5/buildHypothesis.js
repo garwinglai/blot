@@ -20,17 +20,26 @@ import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck
 import { addSyntheticPlanLevelBands } from "@/lib/ads/business/resolveExpectedBands";
 import { FUNNEL_TAXONOMY_ID, SAAS_FUNNEL_TAXONOMY_ID } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { describeSeasonality } from "@/lib/ads/business/seasonality";
+import { valuePerResult, whyValueUnknown } from "@/lib/ads/business/valuePerResult";
 
 // Source: Phase B wireframe spread | confidence: LOW
 const TARGET_CPA_SPREAD = 0.2;
 
 const VERDICT_STATE = { green: "strong", amber: "tight", red: "weak" };
 
-function profitabilityVerdict(p) {
+/**
+ * ⚠️ "WEAK" WAS THE ANSWER FOR "WE HAVE NO IDEA", AND THOSE ARE DIFFERENT THINGS.
+ * A missing input used to render as a judgment — a campaign nobody could price
+ * came back graded weak, which reads as "we ran the numbers and it is bad"
+ * rather than "we are missing the one number that decides it". The owner cannot
+ * act on the first and can act immediately on the second.
+ */
+function profitabilityVerdict(p, unknownReason = null) {
   if (!p) {
     return {
-      state: "weak", expected_roas: null, break_even_roas: null, gap_pct: null,
-      reasoning: "Insufficient inputs to project profitability.", alternatives: [],
+      state: "unknown", expected_roas: null, break_even_roas: null, gap_pct: null,
+      reasoning: unknownReason || "Not enough inputs to project profitability.",
+      alternatives: [],
     };
   }
   return {
@@ -80,6 +89,10 @@ function buildTargetCpaBand({ targetCpaCents, cpaBand }) {
  * @param {"video"|"static_only"|"mixed"} [args.creativeMix="mixed"]
  * @param {string} [args.launchDate]
  * @param {string} [args.funnelTaxonomyId] — ecom_dtc_v1 (default) | saas_signup_v1
+ * @param {string} [args.objective] — decides what ONE conversion is worth. Without it a
+ *   lead campaign prices every lead as a full sale, which is the bug valuePerResult exists for.
+ * @param {number} [args.leadValueCents] — what the owner says a lead is worth
+ * @param {number} [args.closeRatePct] — what the owner says converts to paying, 0-100
  * @returns {Object} hypothesis
  */
 export function buildHypothesis({
@@ -89,6 +102,9 @@ export function buildHypothesis({
   creativeMix = "mixed",
   launchDate = new Date().toISOString(),
   funnelTaxonomyId = FUNNEL_TAXONOMY_ID,
+  objective = "SALES",
+  leadValueCents = null,
+  closeRatePct = null,
 } = {}) {
   const targetCpaCents = computeTargetCpa(aovCents, marginPercent);
 
@@ -121,20 +137,48 @@ export function buildHypothesis({
   const cpaBand = finalBands.find((b) => b.metric === "cpa") || null;
   const target_cpa_band = buildTargetCpaBand({ targetCpaCents, cpaBand });
 
+  // ⚠️ WHAT ONE CONVERSION IS WORTH, decided by what the conversion IS. On SALES
+  // this is the unit price and nothing changes. On LEADS it is the price times
+  // the rate leads close, and when nobody has said what that rate is, it is
+  // null — which stops the projection instead of booking every lead as a sale.
+  // The taxonomy already carries a cited signup-to-paid rate; it is used as a
+  // LABELLED fallback so a plan is honest by default and Blot can still ask.
+  const resultValue = valuePerResult({
+    objective,
+    aovCents,
+    leadValueCents,
+    closeRatePct,
+    benchmarkCloseRatePct: pointForMetric(finalBands, "signup_to_paid")
+      ?? pointForMetric(finalBands, "paid"),
+  });
+
   const profitability = computeProfitabilityCheck({
-    aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
+    valuePerResultCents: resultValue.cents,
+    marginPercent, cpmCents, ctrPct, cvrPct,
     dailyBudgetCents, durationDays, launchDate,
   });
 
   const seasonality_note = describeSeasonality({ startDate: launchDate, durationDays });
 
   const grossPerSale = aovCents && marginPercent ? Math.round(aovCents * (marginPercent / 100)) : 0;
+  // ⚠️ THE PROFIT LINE IS PER RESULT, NOT PER SALE, and on a lead campaign those
+  // differ by the close rate. Handing the analyzer a per-sale break-even as the
+  // bar for cost-per-lead is how plan-time and analysis-time ended up grading
+  // the same campaign against different numbers.
+  const grossPerResult = resultValue.cents && marginPercent
+    ? Math.round(resultValue.cents * (marginPercent / 100))
+    : null;
   const expected_unit_economics = {
     aov_cents: aovCents || 0,
     margin_percent: marginPercent || 0,
     gross_per_sale_cents: grossPerSale,
     target_cpa_cents: targetCpaCents,
     expected_profit_per_sale_cents: grossPerSale - targetCpaCents,
+    // What ONE result of THIS campaign is worth, and where that number came from.
+    result_basis: resultValue.basis,
+    value_per_result_cents: resultValue.cents,
+    value_per_result_source: resultValue.source,
+    break_even_per_result_cents: grossPerResult,
     ltv_cents: null,
     ltv_to_cac_ratio: null,
     cohort_data_available: false,
@@ -143,7 +187,7 @@ export function buildHypothesis({
   return {
     target_cpa_band,
     expected_bands: finalBands,
-    profitability_verdict: profitabilityVerdict(profitability),
+    profitability_verdict: profitabilityVerdict(profitability, whyValueUnknown(resultValue)),
     expected_unit_economics,
     launch_date: launchDate,
     seasonality_note,

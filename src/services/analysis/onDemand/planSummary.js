@@ -45,6 +45,7 @@ export function buildPlanSummary(pd) {
   // number that was never set. Never emit a purchase CPA on an upper-funnel
   // plan; future Blot would judge reach against a sale bar.
   const upperFunnel = isUpperFunnelObjective(pd.objective);
+  const unitEcon = pd.hypothesis?.expected_unit_economics || null;
   const bar = upperFunnel
     ? {
         break_even_cpa_cents: null,
@@ -65,15 +66,46 @@ export function buildPlanSummary(pd) {
         projected_weekly_results: pd.projected_weekly_results ?? econ.projected_weekly_results ?? null,
       }
     : {
-        break_even_cpa_cents: pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
+        /**
+         * ⚠️ THE BAR IS PER RESULT, AND ON A LEAD CAMPAIGN THAT IS NOT PER SALE.
+         * `break_even_cpa_cents` is price × margin — the profit line on a SALE.
+         * Handed to the analyzer as the bar for cost-per-LEAD it is too generous
+         * by exactly the close rate, which is how plan time and analysis time
+         * ended up grading one campaign against two different numbers: the
+         * analyzer's own computeEconomics already multiplies by the close rate
+         * for a non-revenue objective, and then inherited a bar that had not.
+         *
+         * The hypothesis now resolves the per-result line at build (it knows the
+         * objective and whatever the owner said about close rates), so prefer it
+         * and fall back only for plans built before it existed.
+         */
+        break_even_cpa_cents: unitEcon?.break_even_per_result_cents
+          ?? pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
         target_cpa_cents: pd.target_cpa_cents ?? econ.target_cpa_cents ?? null,
         expected_cpa_cents: pd.expected_cpa_cents ?? econ.expected_cpa_cents ?? null,
         expected_cpa_confidence: pd.expected_cpa_confidence ?? null,
         expected_cpa_source: pd.expected_cpa_source ?? null,
+        // What ONE result of this campaign was priced at, and where that came
+        // from — so the read can weigh a cited benchmark differently from a
+        // number the owner gave, and say plainly when nobody has given one.
+        value_per_result_cents: unitEcon?.value_per_result_cents ?? null,
+        value_per_result_source: unitEcon?.value_per_result_source ?? null,
+        result_basis: unitEcon?.result_basis ?? null,
       };
 
   return {
     built_at: pd.built_at || pd.audit?.created_at || null,
+    /**
+     * ⚠️ WHAT BLOT SAID WOULD HAPPEN. Until 2026-08-19 nothing carried the
+     * forecast into the read, so Blot could project "around 8 leads at $87" and
+     * never come back to say it got $140 and why. A strategist that never scores
+     * its own call cannot learn from it, and neither can the owner.
+     *
+     * Volume and cost only. The projected REVENUE is deliberately absent: it is
+     * the number that was wrong (leads priced as sales), and a read that grades
+     * actual revenue against a forecast built on a unit error would repeat it.
+     */
+    forecast: readForecast(pd),
     objective: pd.objective,
     budget: budgetDisplay(pd),
     product: readProduct(pd.product_focus),
@@ -107,6 +139,29 @@ export function buildPlanSummary(pd) {
 }
 
 // Flatten ad sets from either shape: v5 nests them under campaigns[]; v4 keeps a top-level array.
+
+/**
+ * The volume and cost this plan was launched expecting.
+ *
+ * `verdict` carries "unknown" now as a real state — a campaign nobody could
+ * price is not the same as one priced and found weak, and the read should say
+ * which. Null when the plan carries no projection at all.
+ */
+function readForecast(pd) {
+  const p = pd.predictions || null;
+  const verdict = pd.hypothesis?.profitability_verdict?.state ?? null;
+  if (!p && !verdict) return null;
+  return {
+    projected_results: p?.projectedConversions ?? null,
+    projected_cost_per_result_cents:
+      p?.projectedConversions > 0 ? Math.round(p.totalSpendCents / p.projectedConversions) : null,
+    projected_spend_cents: p?.totalSpendCents ?? null,
+    verdict_at_launch: verdict,
+    // Which benchmark set produced the numbers, so a read can say how much to
+    // trust them rather than treating a cited estimate as a measurement.
+    inputs_source: pd.predictions_inputs?.source ?? pd.metrics_source ?? null,
+  };
+}
 function collectAdSets(pd) {
   if (Array.isArray(pd.campaigns) && pd.campaigns.length) {
     return pd.campaigns.flatMap((c) => (Array.isArray(c.ad_sets) ? c.ad_sets : []));

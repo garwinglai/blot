@@ -646,7 +646,11 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  * @property {string|null} evidence_link
  *
  * @typedef {Object} ProfitabilityVerdict
- * @property {"strong"|"tight"|"weak"} state
+ * @property {"strong"|"tight"|"weak"|"unknown"} state — `unknown` when the campaign
+ *   could not be PRICED at all (a lead nobody has valued, or an attention objective
+ *   with no sale behind it). Distinct from `weak`, which is a judgment: one says the
+ *   numbers were run and came out bad, the other says the number that decides it is
+ *   missing. The owner can act immediately on the second and not at all on the first.
  * @property {number|null} expected_roas
  * @property {number|null} break_even_roas
  * @property {number|null} gap_pct
