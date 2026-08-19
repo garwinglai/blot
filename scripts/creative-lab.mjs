@@ -223,7 +223,10 @@ const REGISTERS = spreadRegisters(
   businessType,
   personOpts,
 );
-const reg = (i) => REGISTERS.get(i);
+// ⚠️ .name — spreadRegisters returns { name, source } since 2026-08-19 so the shot's
+// provenance can be recorded. Passing the object straight to assignedRegister benches
+// a brief production never sends.
+const reg = (i) => REGISTERS.get(i)?.name;
 console.log(
   `reviews: ${(labReviews || []).length} on file · quotable=${personOpts.allowTestimonial}`
   + `${reviewProof ? ` · "${reviewProof.quote.slice(0, 60)}"` : ""}`

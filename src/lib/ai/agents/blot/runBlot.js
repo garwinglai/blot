@@ -990,6 +990,35 @@ async function runBlotImpl(args) {
   const effectiveToolError = shouldSurfaceToolError(toolError, { turnProducedArtifact })
     ? toolError
     : null;
+  /**
+   * ⚠️ THE ONE THING THE OWNER SEES AND NOBODY CAN LOOK UP. A tool error was captured
+   * here, streamed to the card, and written nowhere — the only logEvent in this file
+   * fires on a failed message persist. So when the owner hit "Couldn't complete" on
+   * 2026-08-19 the raw reason existed solely in their local dev terminal: not in
+   * event_logs, and not in Vercel either, because localhost never reaches it.
+   *
+   * ToolErrorCard's last branch is an UNKNOWN bucket — a catch-all for anything its
+   * patterns miss — which is exactly the class most worth reading and the one that
+   * leaves the least behind. Logged with the tool name and the raw message so the next
+   * one is a query rather than a reconstruction.
+   *
+   * Backgrounded: this is diagnostics, and a logging failure must never cost the turn.
+   */
+  if (effectiveToolError) {
+    logEvent({
+      level: "error",
+      source: "chat",
+      eventType: "chat.tool_error_surfaced",
+      message: `${effectiveToolError.toolName || "unknown tool"}: ${effectiveToolError.error || "no message"}`,
+      userId,
+      context: {
+        conversationId,
+        tool: effectiveToolError.toolName || null,
+        error: effectiveToolError.error || null,
+        produced_artifact: turnProducedArtifact,
+      },
+    }).catch(() => {});
+  }
   // The error card sits BESIDE the claim. The claim is what gets read, so when the
   // stream died with nothing to show for it, correct the text itself.
   finalContent = applyStreamFailureCorrection({

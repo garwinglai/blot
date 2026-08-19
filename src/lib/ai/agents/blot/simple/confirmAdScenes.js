@@ -39,10 +39,13 @@ export function createConfirmAdScenesTool(context) {
     inputSchema: z.object({
       ad_indexes: z.array(z.number().int().min(0)).optional()
         .describe("Which ads the user approved. Omit to approve all drafted shots."),
-      // ⚠️ REQUIRED, AND THAT IS THE WHOLE MECHANISM. Skipping a redraw currently costs
-      // nothing — no tool call, nothing notices. Stating it turns a silent omission
-      // into a claim the timestamps can contradict.
-      redrew: z.array(z.number().int().min(0))
+      // ⚠️ OPTIONAL, AND IT WAS BRIEFLY REQUIRED BY MISTAKE. The gate only fires when
+      // Blot CLAIMS a redraw, so an omitted field and an empty one behave identically —
+      // requiring it bought no safety and made an omission a hard schema failure on the
+      // approval path, which is the worst place to put one. The protection here has
+      // never been the field's presence; it is that Blot believes it redrew and says
+      // so, and the timestamps disagree.
+      redrew: z.array(z.number().int().min(0)).optional()
         .describe(
           "Every ad you told the user you changed or redrew since they last gave direction. "
           + "Pass [] when they asked for nothing and you are simply recording a go-ahead. "
