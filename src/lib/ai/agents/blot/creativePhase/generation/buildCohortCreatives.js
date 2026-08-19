@@ -30,6 +30,7 @@
  */
 
 import { deriveStatus, applyBind } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { carriesLine } from "@/lib/ads/creative/ownerPictureWords";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { refreshStaleBrandPages } from "@/lib/brand/refreshStalePages";
@@ -75,11 +76,37 @@ const DEFAULT_CONCURRENCY = (() => {
  * Live 2026-08-19: the owner gave three exact headlines and approved them, and all
  * three ads rendered different lines. A human-approved record outranks a machine
  * pass that ran after it.
+ *
+ * ## ⚠️ AND THE APPROVED SHOT CAN ITSELF GO STALE
+ *
+ * Live 2026-08-19, same account, later run. The owner typed: *I want the headline to
+ * be "Your Meta ads that run themselves", then run themselves should be in brand
+ * color.* Blot replied "Ad 1 is updated with that headline" and called no tool. The
+ * ad rendered "Your Meta ads. On autopilot." — the line from before they asked.
+ *
+ * The copy got the change and the picture did not, because the two are decided at
+ * different moments. resolvePictureWords already knows the rule (a line the owner
+ * agreed to outranks one written after they agreed) but it only runs when a shot is
+ * DRAFTED. The hook was updated later, at build, so nothing re-ran it. And
+ * redrawsThatNeverHappened cannot catch this either: it checks a redraw CLAIMED
+ * inside a tool call, and the claim here was made in prose with no tool call at all.
+ *
+ * So the same rule is applied once more at the last moment the two meet. Normal
+ * flow: a no-op, because the shot was already reconciled when it was drafted.
+ *
+ * Two things it will not do. It never overrides words the OWNER typed — those
+ * outrank a hook, whenever they were written. And it never puts words on a picture
+ * that had none, because a bare frame is a real, chosen outcome and printing a
+ * headline onto one would be the opposite of the bug being fixed.
  */
 export function pictureWordsForBox(box, cohortBriefs) {
-  return box?.approved_scene?.on_image_text
-    || cohortBriefs?.[box?.ad_index]?.overlay_text
-    || null;
+  const scene = box?.approved_scene;
+  const words = scene?.on_image_text || cohortBriefs?.[box?.ad_index]?.overlay_text || null;
+  if (!words) return null;
+
+  const hook = typeof box?.angle?.hook === "string" ? box.angle.hook.trim() : "";
+  if (!hook || scene?.words_are_the_owners) return words;
+  return carriesLine(words, hook) ? words : hook;
 }
 
 export async function runPool(items, worker, concurrency = DEFAULT_CONCURRENCY) {

@@ -52,6 +52,7 @@
  */
 
 import { figuresIn } from "./figures";
+import { carriesLine } from "./ownerPictureWords";
 
 /** Meta's cap per text field on asset_feed_spec. */
 export const META_TEXT_MAX = 5;
@@ -101,14 +102,12 @@ export function nearDuplicate(a, b) {
 /**
  * Does this line still contain the one the owner agreed to?
  *
- * Compared flattened (case, punctuation and spacing folded away) so a rewrite
- * that re-punctuates the agreed line still counts as carrying it. Same
- * containment rule the picture words use, one field over.
+ * The same containment rule the picture words use, one field over, so it is the
+ * same function — `carriesLine` treats an empty needle as "no", and here an
+ * absent requirement means there is nothing to fail.
  */
 export function stillCarries(line, required) {
-  const flat = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const needle = flat(required);
-  return !needle || flat(line).includes(needle);
+  return !String(required || "").trim() || carriesLine(line, required);
 }
 
 /**

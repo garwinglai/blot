@@ -53,8 +53,12 @@ export function ownerTypedWords(said, words) {
  * Deliberately containment and not similarity. A fuzzy match needs a threshold, and a
  * threshold is a knob nobody can set correctly — it would wave through a close
  * paraphrase, which is exactly the swap being caught.
+ *
+ * Exported because three places now need the same question answered — the picture
+ * words here, the copy variants, and the build-time re-check — and three private
+ * copies of one rule is three places a fix can miss.
  */
-function alsoSays(line, agreed) {
+export function carriesLine(line, agreed) {
   const flat = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const needle = flat(agreed);
   return Boolean(needle) && flat(line).includes(needle);
@@ -94,7 +98,7 @@ export function resolvePictureWords({ ownerWords, agreedHook = null, blotWords, 
     // Blot's own line, measured against the one the owner already read. Saying MORE
     // is fine — "Machine washable. Just toss it in." is the hook plus the angle, and
     // that is a picture agreeing with its copy. Saying it DIFFERENTLY is the defect.
-    if (agreed && !alsoSays(mine, agreed)) {
+    if (agreed && !carriesLine(mine, agreed)) {
       return { words: agreed, source: "agreed", problem: null };
     }
     return { words: mine || null, source: "blot", problem: null };

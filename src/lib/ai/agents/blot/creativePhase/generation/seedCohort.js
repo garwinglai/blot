@@ -291,6 +291,10 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
         // picture. Left off, a replication falls back to the Meta copy headline and
         // the approved wording never reaches the ad — see buildCohortCreatives.
         on_image_text: match.on_image_text || null,
+        // ⚠️ AND WHOSE THEY ARE. pictureWordsForBox re-checks Blot's own line against
+        // the agreed hook at build time; without this flag it cannot tell that line
+        // apart from one the owner typed, and would overwrite theirs.
+        words_are_the_owners: match.words_are_the_owners === true,
       },
     };
 

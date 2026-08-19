@@ -43,6 +43,9 @@ describe("applyApprovedScenes", () => {
       fidelity: null,
       register: null,
       register_source: null,
+      // Whose the words are. Blot's own line gets re-checked against the agreed
+      // hook at build; the owner's never does.
+      words_are_the_owners: false,
     });
   });
 
