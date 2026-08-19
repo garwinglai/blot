@@ -8,6 +8,9 @@ const base = {
   instagramUserId: "ig_1",
   linkUrl: "https://blot.dev?utm_source=fb",
   ctaType: "SIGN_UP",
+  // Every case below assumes the ad set can actually hold a rotating ad. The
+  // gate itself is exercised on its own further down.
+  adSetIsDynamicCreative: true,
 };
 const THREE_BODIES = ["Lead body", "Second body", "Third body"];
 const TWO_TITLES = ["Lead headline", "Second headline"];
@@ -99,25 +102,48 @@ describe("buildTextRotationSpec", () => {
 });
 
 /**
- * The placement-customized path already shipped an asset_feed_spec to normal ad
- * sets, with one body and one title hardcoded. It carries the rotation too now,
- * so an ad with three crops AND three wordings does not have to pick one feature.
+ * ⚠️ THE GATE THAT THE FIRST REAL LAUNCH TAUGHT US. Meta rejected the push with
+ * "Cannot Create Dynamic Creative ad In Non-Dynamic Creative Ad Set": more than
+ * one body or title IS Dynamic Creative, it needs is_dynamic_creative on the ad
+ * set, and such an ad set holds exactly ONE ad. Blot runs one ad per angle in
+ * one ad set, so the whole campaign structure is the thing standing in the way.
  */
-describe("placement customization carries the wordings too", () => {
+describe("the ad set decides, not the number of strings", () => {
+  it("builds nothing for an ordinary ad set, however many wordings it is handed", () => {
+    expect(buildTextRotationSpec({
+      ...base, adSetIsDynamicCreative: false, messages: THREE_BODIES, headlines: TWO_TITLES,
+    })).toBeNull();
+  });
+
+  it("refuses by default, so a caller that forgets cannot fail a launch", () => {
+    const { adSetIsDynamicCreative: _omit, ...noFlag } = base;
+    expect(buildTextRotationSpec({ ...noFlag, messages: THREE_BODIES, headlines: TWO_TITLES }))
+      .toBeNull();
+  });
+});
+
+describe("placement customization stays a one-wording path", () => {
   const variants = {
     "1:1": { image_url: "https://cdn/square.png" },
     "4:5": { image_url: "https://cdn/portrait.png" },
     "9:16": { image_url: "https://cdn/vertical.png" },
   };
 
-  it("ships every wording alongside the per-placement crops", () => {
+  /**
+   * ⚠️ ONE BODY AND ONE TITLE IS WHAT MAKES THIS PATH LEGAL on an ordinary ad
+   * set. A second of either turns it into a Dynamic Creative ad and Meta rejects
+   * the whole push — which is exactly how a real launch failed. It truncates
+   * rather than refusing, because its job is the per-placement CROP and an ad
+   * with three ratios must still ship.
+   */
+  it("ships the lead wording only, even when handed several", () => {
     const spec = buildPlacementCustomizedSpec({
       variants, pageId: "page_1", instagramUserId: "ig_1",
       message: THREE_BODIES, headline: TWO_TITLES, description: "Built and watched",
       linkUrl: base.linkUrl, ctaType: base.ctaType,
     });
-    expect(spec.assetFeedSpec.bodies.map((b) => b.text)).toEqual(THREE_BODIES);
-    expect(spec.assetFeedSpec.titles.map((t) => t.text)).toEqual(TWO_TITLES);
+    expect(spec.assetFeedSpec.bodies).toEqual([{ text: "Lead body" }]);
+    expect(spec.assetFeedSpec.titles).toEqual([{ text: "Lead headline" }]);
     expect(spec.assetFeedSpec.asset_customization_rules).toHaveLength(3);
   });
 

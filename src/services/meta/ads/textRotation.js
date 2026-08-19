@@ -12,6 +12,33 @@
  * would make "which angle won" unanswerable for the analyzer — see
  * lib/ads/creative/copyVariants.js for the full reasoning.
  *
+ * ## ⚠️⚠️ DORMANT, AND META IS WHY
+ *
+ * Shipped 2026-08-19, and the first real launch failed on it:
+ *
+ *   Cannot Create Dynamic Creative ad In Non-Dynamic Creative Ad Set:
+ *   Dynamic Creative ads can only be created under Dynamic Creative Ad Sets.
+ *
+ * More than ONE body or title in an asset_feed_spec IS Dynamic Creative to
+ * Meta, and it requires `is_dynamic_creative: true` on the ad set. The research
+ * that preceded this file got that wrong, misled by placement customization —
+ * which ships an asset_feed_spec to a perfectly ordinary ad set and works,
+ * because it carries exactly one of each text. Its own header says so. One is
+ * the whole difference.
+ *
+ * And the flag is not free: **a Dynamic Creative ad set may contain exactly one
+ * ad**. Blot runs one ad per ANGLE inside one ad set, so turning it on means one
+ * ad set per angle — three budgets fighting for three separate learning phases
+ * on a campaign that already struggles to exit one. Meta is forcing a choice:
+ *
+ *   many angles in one ad set, one wording each   ← what Blot does
+ *   one ad per ad set, many wordings              ← Dynamic Creative
+ *
+ * So this stays built, tested and OFF, behind an explicit flag rather than an
+ * accident of how many strings a caller passed. The wordings are still written,
+ * still shown, and still the owner's to choose between — only the automatic
+ * rotation is gone.
+ *
  * Pure — takes resolved values, returns the spec. No network.
  */
 
@@ -53,12 +80,21 @@ export function textAssets(value) {
  * @param {string|string[]} [p.descriptions]
  * @param {string} p.linkUrl      Destination, UTMs already appended.
  * @param {string} p.ctaType
+ * @param {boolean} p.adSetIsDynamicCreative — the ad set carries is_dynamic_creative.
+ *   REQUIRED and never inferred: Meta rejects a multi-text creative on an ordinary ad
+ *   set outright, and an ad set that has it holds exactly one ad.
  * @returns {{ objectStorySpec: Object, assetFeedSpec: Object } | null}
  */
 export function buildTextRotationSpec({
   imageHash, imageUrl, pageId, instagramUserId,
   messages, headlines, descriptions, linkUrl, ctaType,
+  adSetIsDynamicCreative = false,
 }) {
+  // ⚠️ THE GATE IS THE AD SET, NOT THE COUNT. Deciding from "did the caller pass
+  // more than one string" is exactly how the failed launch happened: the copy
+  // arrived as an array and the spec quietly became a Dynamic Creative ad
+  // underneath an ad set that could not hold one.
+  if (!adSetIsDynamicCreative) return null;
   if (!pageId || (!imageHash && !imageUrl)) return null;
 
   const bodies = textAssets(messages);

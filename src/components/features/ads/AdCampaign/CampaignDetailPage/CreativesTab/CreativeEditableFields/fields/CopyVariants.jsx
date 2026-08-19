@@ -7,16 +7,21 @@ import { copyAlternates, withCopyAt, withoutCopyAt, withNewCopyVariant } from "@
 import CharCounter from "./CharCounter";
 
 /**
- * The other wordings Meta rotates between, under the field they belong to.
+ * Other ways to say the same thing, under the field they belong to.
  *
- * Meta serves one of these per impression for the life of the ad, so on a
- * campaign that runs, most of the people who see it see one of THESE lines and
- * not the one above. Copy nobody can see is copy nobody approved, and an
- * approval card that hides four fifths of what ships is a card that lies.
+ * ⚠️ ONLY THE TOP ONE SHIPS TODAY, and the copy here has to say so. Meta treats
+ * an ad carrying several primary texts or headlines as a Dynamic Creative ad,
+ * which needs a Dynamic Creative ad set — and such an ad set holds exactly ONE
+ * ad. Blot runs one ad per angle inside one ad set, so switching it on would
+ * split every campaign into an ad set per angle. A first launch failed on this
+ * before the constraint was understood, and telling the owner "all of them run"
+ * while shipping one would be the same lie in the interface.
+ *
+ * So they are alternatives to pick from, not a rotation. Drag the one that
+ * should run into the top box.
  *
  * Quiet by construction: the lead field keeps its full weight and these sit
- * under it as a small indented stack, so the thing the owner signs off reads
- * first and the rotation reads as detail.
+ * under it as a small indented stack.
  */
 export default function CopyVariants({ field, copy, onChange, disabled }) {
   const alternates = copyAlternates(copy, field);
@@ -28,7 +33,7 @@ export default function CopyVariants({ field, copy, onChange, disabled }) {
     <div className="mt-1.5 pl-3 border-l border-slate/15 flex flex-col gap-2">
       {alternates.length > 0 && (
         <p className="text-[11px] text-slate/55 leading-snug">
-          Meta picks between these and the one above, per person. All of them run.
+          Other ways to say it. The box above is what runs, so swap one in if you prefer it.
         </p>
       )}
 

@@ -116,9 +116,9 @@ export function distinctVariantUrlCount(variants) {
  *   practice whenever the rules name instagram_positions — Meta rejects the
  *   creative with subcode 1772103 ("Instagram Account Is Missing") otherwise,
  *   because explicit per-placement IG rules don't fall back to the Page identity.
- * @param {string|string[]} params.message  Primary text. An array ships all of
- *   them as `bodies[]` for Meta to rotate between (the approved one first).
- * @param {string|string[]} params.headline Headline, same rotation rules.
+ * @param {string|string[]} params.message  Primary text. An array is accepted but
+ *   only its FIRST entry ships — see the rotation note below.
+ * @param {string|string[]} params.headline Headline, same rule.
  * @param {string|string[]} [params.description] Optional supporting line
  * @param {string} params.linkUrl     Destination URL (with UTMs already appended)
  * @param {string} params.ctaType     Meta CTA enum (SHOP_NOW, LEARN_MORE, ...)
@@ -167,16 +167,30 @@ export function buildPlacementCustomizedSpec({
     });
   });
 
+  /**
+   * ⚠️ EXACTLY ONE BODY AND ONE TITLE, AND THAT IS WHAT MAKES THIS PATH LEGAL.
+   * An asset_feed_spec reaches an ordinary ad set fine — this module has shipped
+   * one to every multi-ratio ad for months. The moment it carries a SECOND body
+   * or title it becomes a Dynamic Creative ad, and Meta rejects it outright:
+   * "Cannot Create Dynamic Creative ad In Non-Dynamic Creative Ad Set". That
+   * failed a real launch on 2026-08-19 when multi-wording started passing arrays
+   * through here.
+   *
+   * Truncating rather than refusing is deliberate: this function's job is the
+   * per-placement CROP, and an ad with three ratios must still ship if something
+   * upstream hands it three wordings. The lead wording is the one the owner
+   * approved, so it is the one that goes.
+   */
   const assetFeedSpec = {
     images,
-    bodies: textAssets(message),
-    titles: textAssets(headline),
+    bodies: textAssets(message).slice(0, 1),
+    titles: textAssets(headline).slice(0, 1),
     link_urls: [{ website_url: linkUrl }],
     call_to_action_types: [ctaType],
     ad_formats: ["SINGLE_IMAGE"],
     asset_customization_rules: rules,
   };
-  const descriptions = textAssets(description);
+  const descriptions = textAssets(description).slice(0, 1);
   if (descriptions.length) assetFeedSpec.descriptions = descriptions;
 
   // Placement customization rides on asset_feed_spec; the object_story_spec is
