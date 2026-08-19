@@ -26,6 +26,7 @@ import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { readFormatCoverage } from "@/lib/ads/creative/formatCoverage";
 import { resolveShotMenu } from "@/lib/ads/creative/shotMenu";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
+import { resolveProofInventory, hasUsableProof } from "@/lib/ads/creative/proofInventory";
 import { readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
@@ -502,6 +503,13 @@ async function runBlotImpl(args) {
         hasProductPhoto: Boolean(brandKit.has_product_images),
         allowPersonIdentity: canDepictPerson(resolvePeopleSource({
           assets: brandKit.assets || [],
+          adGuidance: brandKit.ad_guidance || null,
+        })),
+        // ⚠️ MUST MATCH propose_ad_scenes' OWN GATE. Listing the proof shot here and
+        // filtering it there would have Blot offer a picture it cannot take. Proof
+        // points live on ad_guidance, which the brand kit already carries, so this
+        // costs nothing — unlike the review side, which reads voice_anchors.
+        allowProof: hasUsableProof(resolveProofInventory({
           adGuidance: brandKit.ad_guidance || null,
         })),
       });

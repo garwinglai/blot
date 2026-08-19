@@ -35,8 +35,13 @@
  * open, matching registersForBusinessType's own default. For saas and app that is
  * exact — neither menu has a shot that quotes a customer — and for ecommerce it can
  * list "the customer's own words" that propose_ad_scenes then filters. That is a menu
- * one item too long, not a wrong ad, and Layer 2 (proof inventory) is where the review
- * side gets a real answer.
+ * one item too long, not a wrong ad.
+ *
+ * The PROOF gate is known here, because proof points live on ad_guidance and the brand
+ * kit carries that. It is the one the owner will hit most: almost nobody has a
+ * credential on file the first time, and naming what it needs is the whole point —
+ * "needs a credential you can stand behind" is a question Blot can put to them, and
+ * save_proof_point is what turns their answer into an available shot.
  *
  * Pure — no IO. The caller passes what it already holds; nothing here fetches.
  */
@@ -50,6 +55,21 @@ import {
 const NEEDS = {
   person: "a photo of a real person from this business, or their go-ahead to use a generated one",
   testimonial: "a customer review on file to quote",
+  proof: "a credential the owner can stand behind — a customer count, a certification, an "
+    + "award, a review score. Ask them, and record what they say with save_proof_point",
+};
+
+/**
+ * ⚠️ ATTRIBUTED BY THE SHOT, NOT BY WHICH GATE IS OFF. This used to read the flags —
+ * "if people are allowed, it must be the review gate" — which is right only while
+ * there are two gates. With three it starts telling the owner to go and find a
+ * customer review when what the shot actually needs is a certification, and a wrong
+ * ask is worse than no ask. The shot's own name is what says which evidence it wants.
+ */
+const NEEDS_FOR = (name) => {
+  if (/proof/i.test(name)) return NEEDS.proof;
+  if (/customer's own words|testimonial/i.test(name)) return NEEDS.testimonial;
+  return NEEDS.person;
 };
 
 const split = (entry) => {
@@ -65,6 +85,7 @@ const split = (entry) => {
  * @param {boolean} [args.hasProductPhoto]
  * @param {boolean} [args.allowPersonIdentity] — from resolvePeopleSource/canDepictPerson
  * @param {boolean} [args.allowTestimonial]    — from resolveReviewProof/canQuoteCustomer
+ * @param {boolean} [args.allowProof]          — from resolveProofInventory/hasUsableProof
  * @returns {{businessType, available: Array<{name, guidance}>, unavailable: Array<{name, needs}>}}
  */
 export function resolveShotMenu({
@@ -72,6 +93,7 @@ export function resolveShotMenu({
   hasProductPhoto = true,
   allowPersonIdentity = true,
   allowTestimonial = true,
+  allowProof = true,
 } = {}) {
   // ⚠️ description AND industry, matching resolveBusinessType's own ladder. Passing
   // only the label is how a florist filed under "Professional Services" became SaaS.
@@ -83,19 +105,14 @@ export function resolveShotMenu({
 
   const all = registersForBusinessType(businessType).map(split);
   const allowed = new Set(
-    registersForBusinessType(businessType, { allowPersonIdentity, allowTestimonial })
+    registersForBusinessType(businessType, { allowPersonIdentity, allowTestimonial, allowProof })
       .map((e) => split(e).name),
   );
 
   const available = all.filter((r) => allowed.has(r.name));
   const unavailable = all
     .filter((r) => !allowed.has(r.name))
-    .map((r) => ({
-      name: r.name,
-      // Only two gates exist, and a shot dropped by the person gate is the common
-      // one. Attributing it wrongly would have Blot ask for the wrong thing.
-      needs: allowPersonIdentity ? NEEDS.testimonial : NEEDS.person,
-    }));
+    .map((r) => ({ name: r.name, needs: NEEDS_FOR(r.name) }));
 
   return { businessType, available, unavailable };
 }

@@ -41,6 +41,7 @@ import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
+import { resolveProofInventory, hasUsableProof } from "@/lib/ads/creative/proofInventory";
 import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { ownerWords, ownerReallySaid, ownerJustAffirmed } from "./ownerQuote";
 import { resolvePictureWords } from "@/lib/ads/creative/ownerPictureWords";
@@ -757,9 +758,17 @@ export function createProposeAdScenesTool(context) {
       const reviewProof = resolveReviewProof({
         reviews: reviewsFromAnchors(context.creativeCtx?.voice_anchors),
       });
+      // What this advertiser can honestly put in a proof-led ad. Owner-stated only —
+      // a customer count nobody gave us is one the model would write itself, and a
+      // fabricated credential is the invented review wearing a different hat.
+      const proofInventory = resolveProofInventory({
+        adGuidance: brandKit?.ad_guidance || null,
+        reviews: reviewsFromAnchors(context.creativeCtx?.voice_anchors),
+      });
       const registerOpts = {
         allowPersonIdentity: canDepictPerson(peopleSource),
         allowTestimonial: canQuoteCustomer(reviewProof),
+        allowProof: hasUsableProof(proofInventory),
       };
 
       // Slots are known before any call runs, so every ad can be told what the

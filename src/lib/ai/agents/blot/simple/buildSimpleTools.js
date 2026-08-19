@@ -41,6 +41,7 @@ import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creat
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createSavePeoplePreferenceTool } from "./savePeoplePreference";
+import { createSaveProofPointTool } from "./saveProofPoint";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
@@ -63,6 +64,10 @@ export function buildSimpleTools(ctx = {}) {
     // placeholders and dead-ending at plan-build.
     save_product_details: createSaveProductDetailsTool(ctx),
     save_people_preference: createSavePeoplePreferenceTool(ctx),
+    // Write-back for a credential the owner states (customer count, certification,
+    // badge, review score). Gates the proof shot, which is otherwise unavailable —
+    // a count nobody stated is a count the model would invent. See proofInventory.js.
+    save_proof_point: createSaveProofPointTool(ctx),
     // Ask for the business address when Blot decides a campaign should run on a
     // local radius — renders the inline address card. The confirmed address
     // rides back campaign-scoped so the plan can target it.

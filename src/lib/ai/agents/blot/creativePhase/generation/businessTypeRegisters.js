@@ -256,6 +256,24 @@ export const SAAS_REGISTERS = [
   + "feature the eye would otherwise miss",
   "diagram / vector - a simple designed schematic of the before-and-after or the flow, in brand "
   + "colours with clean geometry. Never a photorealistic scene",
+  /**
+   * ⚠️ THE FORMAT THE MENU HAD NO ENTRY FOR. Reviewing ~35 winning SaaS ads on
+   * 2026-08-19, roughly one in six leads with third-party proof and they are among
+   * the strongest: Zapier's G2 badge over a customer photo, NordPass stacking "5,450+
+   * businesses" with SOC 2 and ISO 27001, monday.com's "4,000+ HSBC employees",
+   * Glean's G2 "Best ROI". There was nothing on this menu that makes one.
+   *
+   * ⚠️ GATED ON REAL PROOF, and that gate is the only reason this is safe to offer.
+   * A model asked for a customer count with nothing in front of it writes one, and a
+   * fabricated statistic in a paid ad is the invented review again in a new costume —
+   * rendered perfectly, false in the sentence, invisible to the validity gate. See
+   * proofInventory.js: proof reaches here only from something the owner stated.
+   */
+  "proof on the wall - the credential IS the picture: the customer count, the certification "
+  + "marks, the review score, the award, set large and plainly on a clean field with the claim "
+  + "under it. Set ONLY the proof points given to you, word for word, and never round them up "
+  + "or add a second one to fill the frame. Use when the reader's real objection is whether "
+  + "anyone else trusts this yet",
   "founder / talking head - a real person addressing the camera, handheld feel. ONLY with a real "
   + "person to depict; never invent a founder",
 ];
@@ -501,17 +519,30 @@ const TESTIMONIAL_REGISTERS = ["the customer's own words"];
 const quotesACustomer = (register) =>
   TESTIMONIAL_REGISTERS.some((name) => String(register).startsWith(name));
 
+/**
+ * ⚠️ SAME REASONING AS THE TESTIMONIAL GATE, ONE CATEGORY WIDER. A count, a badge or
+ * a certification is exactly as inventable as a quote and exactly as false when
+ * invented, so the shot is removed from the menu unless the owner has actually stated
+ * something. No consent branch, for the same reason: a generated credential is not a
+ * choice anyone can validly make.
+ */
+const PROOF_REGISTERS = ["proof on the wall", "demo / proof"];
+
+const claimsProof = (register) =>
+  PROOF_REGISTERS.some((name) => String(register).startsWith(name));
+
 export function registersForBusinessType(
   type,
-  { allowPersonIdentity = true, allowTestimonial = true } = {},
+  { allowPersonIdentity = true, allowTestimonial = true, allowProof = true } = {},
 ) {
   const menu = BY_TYPE[type] || ECOMMERCE_REGISTERS;
   // Identity is part of the contract: with nothing gated the caller gets the menu
   // itself, not a copy. Tests assert it, and it keeps the common path allocation-free.
-  if (allowPersonIdentity && allowTestimonial) return menu;
+  if (allowPersonIdentity && allowTestimonial && allowProof) return menu;
   return menu.filter((r) => (
     (allowPersonIdentity || !claimsPersonIdentity(r))
     && (allowTestimonial || !quotesACustomer(r))
+    && (allowProof || !claimsProof(r))
   ));
 }
 
