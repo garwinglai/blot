@@ -128,6 +128,14 @@ export function renderShotMenuBlock(menu) {
     "[SHOT MENU — WHAT THIS BUSINESS CAN SHOW]",
     "The kinds of picture available for this advertiser. Name one in `register` per ad when "
     + "you call propose_ad_scenes, and give each ad in the set a different one.",
+    // ⚠️ SAID OUT LOUD, because a list reads as a ranking whether or not one is meant.
+    // The order exists so the first entries are different MEDIA — a screen, then type,
+    // then a designed graphic — which is about a set not looking like one ad three
+    // times. It says nothing about which shot is better, and the best shot for an ad is
+    // routinely further down.
+    "The order below is not a ranking. It groups the list so a set can spread across "
+    + "different kinds of picture, and the right shot for an ad is as often near the "
+    + "bottom as the top.",
     "",
   ];
   for (const { name, guidance } of menu.available) {

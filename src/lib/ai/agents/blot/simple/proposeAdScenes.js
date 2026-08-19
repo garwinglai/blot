@@ -281,10 +281,17 @@ const adSceneInputSchema = z.object({
       + "(\"Start free trial\", \"Get a free analysis\", \"Book a call\"). It is what gives the "
       + "claim somewhere to land. Promise only what the business actually offers.",
     ),
-  register: z.string().optional()
+  // ⚠️ REQUIRED, BECAUSE SILENCE WAS BECOMING A DECISION. Omitting it fell through to
+  // `names[adIndex % names.length]`, so an unstated pick quietly became "whatever sits
+  // at this ad's slot" — and for a three-ad set that was slots 0, 1 and 2 every time.
+  // The menu's order exists to spread MEDIA across a set, never to rank quality, and a
+  // silent default turns position into preference. Required, so the judgement is made
+  // rather than defaulted; the positional pick stays only as a net for a bad name.
+  register: z.string()
     .describe(
       "The kind of shot this ad is, chosen for THIS business and THIS angle — not a rotation. "
       + `One of: ${ALL_REGISTER_NAMES.join("; ")}. `
+      + "The list is NOT ranked and its order carries no preference. "
       + "Pick the one whose evidence actually proves the angle: a chat thread for \"watch it work\", "
       + "before / after for \"stop losing hours\", the stand-in object when the argument is better "
       + "made by a physical thing than a screen. Give each ad in the set a DIFFERENT one so the set "
@@ -320,15 +327,27 @@ const adSceneInputSchema = z.object({
  * The person and testimonial gates are applied by registerNamesForBusinessType via
  * opts, so a register removed for lack of consent can never be chosen back in.
  */
+/**
+ * ⚠️ IT REPORTS HOW IT RESOLVED, AND IT USED TO REPORT ONLY WHAT TO. Two paths reach
+ * the positional fallback — the model naming a shot this business does not have, which
+ * warns, and the model naming nothing at all, which was completely silent. Layer 0 then
+ * stored the resolved name with no record of where it came from, so a set reading
+ * `one card / big type / stand-in object` was indistinguishable from a set where the
+ * model chose nothing and got slots 0, 1 and 2. Owner asked "why did Blot hit the
+ * fallback?" on 2026-08-19 and the honest answer was that nothing knew.
+ *
+ * @returns {{name: string, source: "chosen"|"off_menu"|"unstated"}}
+ */
 export function pickRegister(ad, businessType, opts) {
   const chosen = typeof ad?.register === "string" ? ad.register.trim() : "";
   if (chosen) {
     const menu = registerNamesForBusinessType(businessType, opts);
     const hit = menu.find((n) => n.toLowerCase() === chosen.toLowerCase());
-    if (hit) return hit;
+    if (hit) return { name: hit, source: "chosen" };
     console.warn(`[proposeAdScenes] register "${chosen}" is not on the ${businessType} menu — using the default pick`);
+    return { name: registerForAdIndex(ad?.ad_index, businessType, opts), source: "off_menu" };
   }
-  return registerForAdIndex(ad?.ad_index, businessType, opts);
+  return { name: registerForAdIndex(ad?.ad_index, businessType, opts), source: "unstated" };
 }
 
 /**
@@ -352,7 +371,7 @@ export function pickRegister(ad, businessType, opts) {
  * Same shape as every other fix here — the menu and the facts are given, the
  * judgement is the model's, and the one invariant that kept breaking is enforced.
  *
- * @returns {Map<number, string>} ad_index → register name
+ * @returns {Map<number, {name: string, source: string}>} ad_index → shot + how it got there
  */
 /** The claim-alone register composes AROUND its button, so that one gets a default. */
 const CLAIM_ALONE = "big type on brand colour";
@@ -369,16 +388,18 @@ export function spreadRegisters(ads, businessType, opts) {
   const out = new Map();
   for (const ad of ads) {
     const wanted = pickRegister(ad, businessType, opts);
-    let register = wanted;
-    if (taken.has(register)) {
+    let name = wanted.name;
+    let source = wanted.source;
+    if (taken.has(name)) {
       // Its own slot first: that is what the menu order was designed around.
       const positional = registerForAdIndex(ad?.ad_index, businessType, opts);
-      register = taken.has(positional)
-        ? menu.find((n) => !taken.has(n)) || wanted
-        : positional;
+      name = taken.has(positional) ? menu.find((n) => !taken.has(n)) || wanted.name : positional;
+      // A pick that collided did not survive, and calling it "chosen" would read as the
+      // model spreading the set when the spread gate is what actually did.
+      source = "collided";
     }
-    taken.add(register);
-    out.set(ad?.ad_index, register);
+    taken.add(name);
+    out.set(ad?.ad_index, { name, source });
   }
   return out;
 }
@@ -803,8 +824,15 @@ export function createProposeAdScenesTool(context) {
        */
       const sceneFactsFor = (ad) => {
         const decided = pictureWords.get(ad?.ad_index);
-        const register = registerByIndex.get(ad?.ad_index) || null;
-        if (ad?.media_format === "video") return { on_image_text: null, register };
+        const picked = registerByIndex.get(ad?.ad_index) || null;
+        const register = picked?.name || null;
+        // ⚠️ HOW the shot was chosen, kept beside WHICH. Without it nobody can answer
+        // whether Blot is picking from the menu or coasting on the positional default,
+        // which is the difference between a menu that works and a menu nobody reads.
+        const register_source = picked?.source || null;
+        if (ad?.media_format === "video") {
+          return { on_image_text: null, register, register_source };
+        }
         return {
           // ⚠️ STRIPPED, SO THE RECORD IS WHAT THE PICTURE SAYS. The art director is
           // handed stripBannedFromText(words) and this stored the raw string, so the two
@@ -818,6 +846,7 @@ export function createProposeAdScenesTool(context) {
           on_image_text: stripBannedFromText(decided?.words || "") || null,
           words_are_the_owners: decided?.source === "owner",
           register,
+          register_source,
         };
       };
 
@@ -1041,9 +1070,9 @@ export function createProposeAdScenesTool(context) {
           buyer_reason: ad.buyer_reason || null,
           awareness_level: ad.awareness_level || null,
         };
-        const mineRegister = registerByIndex.get(ad.ad_index);
+        const mineRegister = registerByIndex.get(ad.ad_index)?.name;
         const peers = [...new Set(allIndexes.filter((i) => i !== ad.ad_index)
-          .map((i) => registerByIndex.get(i)))]
+          .map((i) => registerByIndex.get(i)?.name))]
           .filter((r) => r && r !== mineRegister);
 
         const product = grounded
@@ -1211,7 +1240,7 @@ export function createProposeAdScenesTool(context) {
           // of good ads let the platform's own button do that job — but a claim set large on
           // a bare field with nothing beneath it is the empty frame this register keeps
           // coming back as. A video carries no lettering at all, so it never takes one.
-          cta: isVideo ? null : ctaForScene(ad, registerByIndex.get(ad.ad_index)),
+          cta: isVideo ? null : ctaForScene(ad, registerByIndex.get(ad.ad_index)?.name),
           // The one instruction the art director cannot infer: the frame will MOVE, and
           // i2v continues whatever action it depicts.
           //

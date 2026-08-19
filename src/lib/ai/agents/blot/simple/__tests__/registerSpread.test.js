@@ -17,39 +17,39 @@ describe("spreadRegisters", () => {
     const menu = registerNamesForBusinessType(SAAS);
     const ads = [ad(0, { register: menu[3] }), ad(1, { register: menu[5] })];
     const out = spreadRegisters(ads, SAAS);
-    expect(out.get(0)).toBe(menu[3]);
-    expect(out.get(1)).toBe(menu[5]);
+    expect(out.get(0).name).toBe(menu[3]);
+    expect(out.get(1).name).toBe(menu[5]);
   });
 
   it("refuses to give two ads the same shot", () => {
     const menu = registerNamesForBusinessType(SAAS);
     const ads = [ad(0, { register: menu[1] }), ad(1, { register: menu[1] }), ad(2, { register: menu[1] })];
     const out = spreadRegisters(ads, SAAS);
-    expect(new Set([out.get(0), out.get(1), out.get(2)]).size).toBe(3);
+    expect(new Set([out.get(0).name, out.get(1).name, out.get(2).name]).size).toBe(3);
   });
 
   it("sends a collision to the ad's own slot, which is what the menu order is for", () => {
     const menu = registerNamesForBusinessType(SAAS);
     // Both want slot 1; ad 2's own positional slot is 2, and it is free.
     const out = spreadRegisters([ad(1, { register: menu[1] }), ad(2, { register: menu[1] })], SAAS);
-    expect(out.get(1)).toBe(menu[1]);
-    expect(out.get(2)).toBe(menu[2]);
+    expect(out.get(1).name).toBe(menu[1]);
+    expect(out.get(2).name).toBe(menu[2]);
   });
 
   it("spreads a set that named nothing at all", () => {
     const out = spreadRegisters([ad(0), ad(1), ad(2)], SAAS);
-    expect(new Set([...out.values()]).size).toBe(3);
+    expect(new Set([...out.values()].map((v) => v.name)).size).toBe(3);
   });
 
   it("never invents a register this business does not have", () => {
     const menu = registerNamesForBusinessType(SAAS);
     const out = spreadRegisters([ad(0, { register: "a shot nobody offers" }), ad(1)], SAAS);
-    expect(menu).toContain(out.get(0));
-    expect(menu).toContain(out.get(1));
+    expect(menu).toContain(out.get(0).name);
+    expect(menu).toContain(out.get(1).name);
   });
 
   it("still falls back positionally for a single ad", () => {
-    expect(spreadRegisters([ad(1)], SAAS).get(1)).toBe(pickRegister(ad(1), SAAS));
+    expect(spreadRegisters([ad(1)], SAAS).get(1).name).toBe(pickRegister(ad(1), SAAS).name);
   });
 });
 
@@ -91,5 +91,37 @@ describe("the register survives being stored", () => {
     expect(store(scene()).register).toBeNull();
     expect(store(scene({ register: "   " })).register).toBeNull();
     expect(store(scene({ register: 42 })).register).toBeNull();
+  });
+});
+
+/**
+ * ⚠️ "WHY DID BLOT HIT THE FALLBACK?" was unanswerable, and that was the real problem.
+ * A stored set reading `one card / big type / stand-in object` looked identical whether
+ * the model chose those three or named nothing and got slots 0, 1, 2. Only the off-menu
+ * path warned; an omitted pick was completely silent.
+ */
+describe("how the shot was arrived at", () => {
+  const menu = registerNamesForBusinessType(SAAS);
+
+  it("says so when the model actually chose", () => {
+    expect(pickRegister({ ad_index: 0, register: menu[6] }, SAAS))
+      .toEqual({ name: menu[6], source: "chosen" });
+  });
+
+  it("marks an unstated pick as the default it really is", () => {
+    expect(pickRegister({ ad_index: 2 }, SAAS)).toEqual({ name: menu[2], source: "unstated" });
+  });
+
+  it("marks a name this business does not have", () => {
+    expect(pickRegister({ ad_index: 1, register: "the person" }, SAAS))
+      .toEqual({ name: menu[1], source: "off_menu" });
+  });
+
+  // A pick that lost a collision was not honoured, and reporting it as "chosen" would
+  // credit the model for a spread the gate produced.
+  it("marks a pick the spread gate had to move", () => {
+    const out = spreadRegisters([ad(0, { register: menu[1] }), ad(1, { register: menu[1] })], SAAS);
+    expect(out.get(0)).toEqual({ name: menu[1], source: "chosen" });
+    expect(out.get(1).source).toBe("collided");
   });
 });
