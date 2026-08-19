@@ -25,39 +25,46 @@ export default function CopyVariants({ field, copy, onChange, disabled }) {
   const Input = multiline ? "textarea" : "input";
 
   return (
-    <div className="mt-1.5 pl-3 border-l border-slate/15 flex flex-col gap-1.5">
+    <div className="mt-1.5 pl-3 border-l border-slate/15 flex flex-col gap-2">
       {alternates.length > 0 && (
         <p className="text-[11px] text-slate/55 leading-snug">
           Meta picks between these and the one above, per person. All of them run.
         </p>
       )}
 
+      {/*
+        Counter and remove sit ABOVE the box, right-aligned, exactly where
+        FieldShell puts them on the lead field. Inline beside the input read as
+        the same idea but cost the box a third of its width, and a 240-character
+        body in a half-width field cannot be read, which is the one thing this
+        list exists to let the owner do.
+      */}
       {alternates.map((text, i) => {
         const index = i + 1;
         return (
-          <div key={index} className="flex items-start gap-1.5">
+          <div key={index} className="flex flex-col gap-1">
+            <div className="flex items-center justify-end gap-1.5 text-[11px]">
+              <CharCounter field={field} text={text} />
+              <button
+                type="button"
+                onClick={() => onChange(withoutCopyAt(copy, field, index))}
+                disabled={disabled}
+                aria-label={`Remove wording ${index}`}
+                className="p-0.5 rounded text-slate/45 hover:text-ink hover:bg-slate/10 transition-colors disabled:opacity-40"
+              >
+                <XMarkIcon className="w-3.5 h-3.5" />
+              </button>
+            </div>
             <Input
               type={multiline ? undefined : "text"}
-              rows={multiline ? 2 : undefined}
+              rows={multiline ? 3 : undefined}
               value={text}
               onChange={(e) => onChange(withCopyAt(copy, field, index, e.target.value))}
               disabled={disabled}
               maxLength={META_LIMITS[field]?.api_max}
               placeholder="Another way to say the same thing"
-              className={`flex-1 text-[12px] px-2.5 py-1.5 rounded-md border border-slate/20 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 ${multiline ? "resize-y min-h-[38px]" : ""} ${disabled ? "opacity-50" : ""}`}
+              className={`w-full text-[12px] px-2.5 py-1.5 rounded-md border border-slate/20 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 ${multiline ? "resize-y min-h-[38px]" : ""} ${disabled ? "opacity-50" : ""}`}
             />
-            <span className="pt-1.5 text-[11px] shrink-0">
-              <CharCounter field={field} text={text} />
-            </span>
-            <button
-              type="button"
-              onClick={() => onChange(withoutCopyAt(copy, field, index))}
-              disabled={disabled}
-              aria-label={`Remove wording ${index}`}
-              className="mt-1 p-1 rounded text-slate/45 hover:text-ink hover:bg-slate/10 transition-colors disabled:opacity-40"
-            >
-              <XMarkIcon className="w-3.5 h-3.5" />
-            </button>
           </div>
         );
       })}
