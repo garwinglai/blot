@@ -42,7 +42,19 @@ describe("applyApprovedScenes", () => {
       reference_asset_id: null,
       fidelity: null,
       register: null,
+      register_source: null,
     });
+  });
+
+  // ⚠️ HALF AN INSTRUMENT IS NOT AN INSTRUMENT. register_source was added to the scene
+  // and not to the box, so the conversation knew Blot had CHOSEN its shots while
+  // creative_cohort_drafts — the rows a learning pass actually reads — held null.
+  it("carries how the shot was chosen, not just which", () => {
+    const { boxes } = applyApprovedScenes(
+      [box(0)],
+      [approved(0, { register: "conversation", register_source: "chosen" })],
+    );
+    expect(boxes[0].approved_scene.register_source).toBe("chosen");
   });
 
   /**
