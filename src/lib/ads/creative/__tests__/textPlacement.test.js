@@ -51,21 +51,46 @@ describe("decideTextPlacement", () => {
 });
 
 describe("resolveTextPlacement", () => {
-  // ⚠️ Unset is Blot's call, NOT off. A plan that has said nothing still gets a
-  // decision made from its copy — that is the whole point of the setting.
-  it("decides from the copy when the plan has said nothing", () => {
-    const unset = resolveTextPlacement({ messages: ["Meta ads, handled"], headlines: ["Headline"] });
-    expect(unset).toMatchObject({ enrol: true, decidedBy: "blot" });
-    const withNull = resolveTextPlacement({ setting: null, messages: [REAL_BODY], headlines: ["Headline"] });
-    expect(withNull).toMatchObject({ enrol: false, decidedBy: "blot" });
+  const SHORT = { messages: ["Meta ads, handled"], headlines: ["Headline"] };
+  const LONG = { messages: [REAL_BODY], headlines: ["Headline"] };
+
+  // ⚠️ Unset is nobody ruling, NOT off. A plan that has said nothing still gets
+  // a decision made from its copy — that is the whole point of the setting.
+  it("lets the copy decide when nobody has ruled", () => {
+    expect(resolveTextPlacement(SHORT)).toMatchObject({ enrol: true, decidedBy: "copy" });
+    expect(resolveTextPlacement({ placement: null, ...LONG })).toMatchObject({ enrol: false, decidedBy: "copy" });
+    expect(resolveTextPlacement({ placement: { setting: null, decided_by: "blot" }, ...SHORT }))
+      .toMatchObject({ enrol: true, decidedBy: "copy" });
   });
 
-  it("lets the owner overrule the copy in either direction", () => {
-    // On, despite a body far too long for the headline slot.
-    expect(resolveTextPlacement({ setting: true, messages: [REAL_BODY], headlines: ["Headline"] }))
+  it("gives the owner the last word in both directions", () => {
+    // On, despite a body far too long for the headline slot — they saw the warning.
+    expect(resolveTextPlacement({ placement: { setting: true, decided_by: "user" }, ...LONG }))
       .toMatchObject({ enrol: true, decidedBy: "user" });
     // Off, despite copy that would have passed.
-    expect(resolveTextPlacement({ setting: false, messages: ["Short"], headlines: ["Headline"] }))
+    expect(resolveTextPlacement({ placement: { setting: false, decided_by: "user" }, ...SHORT }))
       .toMatchObject({ enrol: false, decidedBy: "user" });
+  });
+
+  it("carries Blot's own reason through to the log and the brief", () => {
+    const reason = "Your ads make a financing claim, and a cut-off claim is what Meta rejects.";
+    expect(resolveTextPlacement({ placement: { setting: false, decided_by: "blot", reason }, ...SHORT }))
+      .toMatchObject({ enrol: false, reason, decidedBy: "blot" });
+  });
+
+  // ⚠️ THE ASYMMETRY IS THE POINT. Blot rules at plan time, before a single line
+  // of copy exists, so its "yes" is a permission and not a promise.
+  it("lets the copy veto Blot's yes, but never Blot's no", () => {
+    const yes = { setting: true, decided_by: "blot", reason: "Short brand lines, worth the extra combinations." };
+    // Copy that can take it: Blot's call stands.
+    expect(resolveTextPlacement({ placement: yes, ...SHORT })).toMatchObject({ enrol: true, decidedBy: "blot" });
+    // Copy that cannot: the truncation gate wins and says why in characters.
+    const vetoed = resolveTextPlacement({ placement: yes, ...LONG });
+    expect(vetoed.enrol).toBe(false);
+    expect(vetoed.decidedBy).toBe("copy");
+    expect(vetoed.reason).toContain(String(REAL_BODY.length));
+    // A "no" needs no permission — keeping words put is always safe.
+    expect(resolveTextPlacement({ placement: { setting: false, decided_by: "blot" }, ...SHORT }))
+      .toMatchObject({ enrol: false, decidedBy: "blot" });
   });
 });

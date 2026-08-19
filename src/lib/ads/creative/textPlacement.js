@@ -32,7 +32,19 @@
  * and not a hardcoded one: an ad whose lines are all short turns it on by
  * itself, and the reason is always sayable in plain English.
  *
- * The plan may override in either direction — see `resolveTextPlacement`.
+ * ## Three voices, in order — see `resolveTextPlacement`
+ *
+ * The length check is the FLOOR, not the whole decision. Whether flexible
+ * placement is a good idea for THIS campaign is a judgement about the business:
+ * a regulated vertical where a cut-off claim is a compliance problem, an owner
+ * who wrote the words themselves, a brand whose headline is a wordmark that
+ * reads as nonsense in the body. Blot makes that call at plan time and says why.
+ *
+ *   1. THE OWNER wins outright. They can see the warning and overrule it.
+ *   2. BLOT decides per campaign, with a stated reason — but ⚠️ it may only turn
+ *      this ON where the copy can survive it. A truncated headline is a defect,
+ *      not a strategy, so the length gate vetoes Blot and never the owner.
+ *   3. NOBODY SAID → the copy's own shape decides.
  *
  * Pure. No network, no plan reads.
  */
@@ -79,21 +91,45 @@ export function decideTextPlacement({ messages, headlines } = {}) {
 }
 
 /**
- * The plan's setting applied to one ad's copy.
+ * The plan's Text placement decision applied to one ad's copy.
  *
- * `setting` is deliberately tri-state. `null`/`undefined` is not "off" — it is
- * "Blot's call", which is what the plan carries unless the owner has said
- * otherwise, and it is decided per ad because each ad has its own copy.
+ * `placement` is `plan_data.creative_settings.text_placement`:
+ * `{ setting: true|false|null, decided_by: "user"|"blot", reason }`.
  *
- * @param {{ setting?: boolean|null, messages?: string[], headlines?: string[] }} p
- * @returns {{ enrol: boolean, reason: string, decidedBy: "user"|"blot" }}
+ * ⚠️ `setting: null` IS NOT `false`. It means nobody has ruled, which is what a
+ * plan carries by default, and the copy decides — per ad, because each ad has
+ * its own lines. Collapsing "no opinion" into "off" would freeze the default and
+ * the ads whose copy is short enough would never get it.
+ *
+ * @param {{ placement?: Object|null, messages?: string[], headlines?: string[] }} p
+ * @returns {{ enrol: boolean, reason: string, decidedBy: "user"|"blot"|"copy" }}
  */
-export function resolveTextPlacement({ setting, messages, headlines } = {}) {
-  if (setting === true) {
-    return { enrol: true, reason: "You turned this on for every ad.", decidedBy: "user" };
+export function resolveTextPlacement({ placement, messages, headlines } = {}) {
+  const setting = placement?.setting;
+  const said = setting === true || setting === false;
+  const stated = typeof placement?.reason === "string" && placement.reason.trim() ? placement.reason.trim() : null;
+
+  // 1. The owner has the last word, in both directions. They saw the warning.
+  if (said && placement?.decided_by === "user") {
+    return {
+      enrol: setting,
+      reason: stated || (setting ? "You turned this on for every ad." : "You turned this off for every ad."),
+      decidedBy: "user",
+    };
   }
-  if (setting === false) {
-    return { enrol: false, reason: "You turned this off for every ad.", decidedBy: "user" };
+
+  // 2. Blot's call for this campaign. Turning it OFF needs no permission —
+  //    keeping words where they were written is always safe. Turning it ON is
+  //    checked against the copy, because Blot decided before the copy existed.
+  if (said && placement?.decided_by === "blot") {
+    if (setting === false) {
+      return { enrol: false, reason: stated || "Blot kept every line in the slot it was written for.", decidedBy: "blot" };
+    }
+    const gate = decideTextPlacement({ messages, headlines });
+    if (!gate.enrol) return { ...gate, decidedBy: "copy" };
+    return { enrol: true, reason: stated || gate.reason, decidedBy: "blot" };
   }
-  return { ...decideTextPlacement({ messages, headlines }), decidedBy: "blot" };
+
+  // 3. Nobody ruled — the copy's own shape decides.
+  return { ...decideTextPlacement({ messages, headlines }), decidedBy: "copy" };
 }

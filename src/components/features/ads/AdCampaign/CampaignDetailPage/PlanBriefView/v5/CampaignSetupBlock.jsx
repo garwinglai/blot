@@ -55,9 +55,10 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
           durationDays: budget.durationDays,
         })
       : null;
-  // Meta's "Optimize text per person". Tri-state: unset is Blot's call, made per
-  // ad at launch from that ad's own copy — not "off".
-  const textPlacement = planData.creative_settings?.optimize_text_per_person ?? null;
+  // Meta's "Optimize text per person". Carries WHO ruled and WHY, not just a
+  // bit: unset is nobody ruling (the copy decides per ad at launch), Blot's
+  // ruling shows its reason, and only the owner's overrides the length check.
+  const textPlacement = planData.creative_settings?.text_placement || null;
   // Lead destination is NOT here: Meta keeps the conversion location on the ad
   // set, so it's edited per ad set on the Ad sets tab (one source of truth).
   const offerSummary = buildOfferSummary(planData.offer);
@@ -160,7 +161,8 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
           <PlanContextRow
             label="Text placement"
             info="Whether Meta may show one of your lines in a different slot, such as your headline as the primary text. It never rewrites the words."
-            aside="Blot turns it on only for an ad whose lines all fit the headline slot, so nothing gets cut off."
+            aside={textPlacement?.reason
+              || "Blot turns it on only for an ad whose lines all fit the headline slot, so nothing gets cut off."}
             onEdit={isEditable ? open("text_placement") : null}
             complete
           >
@@ -232,7 +234,7 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
       <TextPlacementEditor
         isOpen={openModal === "text_placement"}
         onClose={close}
-        setting={textPlacement}
+        placement={textPlacement}
         onSave={(next) => updatePlan(buildTextPlacementUpdate(planData, next))}
       />
       <IdentityEditor

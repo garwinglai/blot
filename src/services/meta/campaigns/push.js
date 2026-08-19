@@ -590,10 +590,10 @@ async function pushAdSetsAndAds({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
         generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
         urlParams: planData?.tracking?.url_params || null,
-        // Meta's "Optimize text per person", as a TRI-STATE. Undefined is not
-        // "off" — it is Blot's call, made per ad from that ad's own copy. Read
-        // here so the one place that touches the plan is next to the plan.
-        textPlacement: planData?.creative_settings?.optimize_text_per_person ?? null,
+        // Meta's "Optimize text per person". The plan carries WHO decided and
+        // WHY, not just a bit, because the owner's word and Blot's call are
+        // honoured differently — see lib/ads/creative/textPlacement.js.
+        textPlacement: planData?.creative_settings?.text_placement || null,
         createdAds, log,
       });
     }
@@ -862,7 +862,7 @@ async function pushFixedCreatives({
       // shown as primary text), which is a different thing from rotating the
       // wordings. Decided per ad from THIS ad's copy, because the thing that
       // makes the swap safe or not is how long its lines are.
-      const placement = resolveTextPlacement({ setting: textPlacement, messages, headlines });
+      const placement = resolveTextPlacement({ placement: textPlacement, messages, headlines });
       const rotationSpec = adLeadFormId ? null : buildTextRotationSpec({
         imageHash: ad.metadata?.meta_image_hash,
         pageId,

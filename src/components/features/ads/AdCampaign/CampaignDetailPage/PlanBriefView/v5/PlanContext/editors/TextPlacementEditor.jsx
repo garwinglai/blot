@@ -29,25 +29,30 @@ const CHOICES = [
 
 const KEY_TO_VALUE = { auto: null, on: true, off: false };
 
-export function textPlacementKey(setting) {
-  if (setting === true) return "on";
-  if (setting === false) return "off";
+export function textPlacementKey(placement) {
+  if (placement?.setting === true) return "on";
+  if (placement?.setting === false) return "off";
   return "auto";
 }
 
-export function formatTextPlacement(setting) {
-  if (setting === true) return "On for every ad";
-  if (setting === false) return "Off for every ad";
-  return "Blot decides per ad";
+// The row's value. A ruling by Blot reads as Blot's, not as the owner's — the
+// difference matters because only the owner's choice overrides the length gate.
+export function formatTextPlacement(placement) {
+  const key = textPlacementKey(placement);
+  if (key === "auto") return "Blot decides per ad";
+  const who = placement?.decided_by === "user" ? "You" : "Blot";
+  return key === "on" ? `${who} allowed it on every ad` : `${who} kept it off every ad`;
 }
 
-export default function TextPlacementEditor({ isOpen, onClose, setting, onSave }) {
-  const current = textPlacementKey(setting);
+export default function TextPlacementEditor({ isOpen, onClose, placement, onSave }) {
+  const current = textPlacementKey(placement);
   const [choice, setChoice] = useState(current);
 
   useEffect(() => {
     if (isOpen) setChoice(current);
   }, [isOpen, current]);
+
+  const blotSaid = placement?.decided_by === "blot" && placement?.reason ? placement.reason : null;
 
   return (
     <PlanFieldModal
@@ -58,6 +63,11 @@ export default function TextPlacementEditor({ isOpen, onClose, setting, onSave }
       onSave={() => onSave(KEY_TO_VALUE[choice])}
       canSave={choice !== current}
     >
+      {blotSaid && (
+        <p className="text-[12px] text-slate bg-plum/5 border border-plum/20 rounded-md px-3 py-2">
+          Blot&rsquo;s call for this campaign: {blotSaid}
+        </p>
+      )}
       {CHOICES.map((c) => (
         <RadioCard
           key={c.key}
@@ -67,6 +77,13 @@ export default function TextPlacementEditor({ isOpen, onClose, setting, onSave }
           description={c.desc}
         />
       ))}
+      {/* ⚠️ The one place the owner outranks the length check. Say so, rather
+          than letting them find a truncated headline on the live ad. */}
+      {choice === "on" && (
+        <p className="text-[12px] text-apricot bg-apricot/10 border border-apricot/30 rounded-md px-3 py-2">
+          This overrides Blot&rsquo;s length check. An ad whose primary text runs past about {HEADLINE_SLOT_CHARS} characters can show up cut off in the headline slot.
+        </p>
+      )}
     </PlanFieldModal>
   );
 }

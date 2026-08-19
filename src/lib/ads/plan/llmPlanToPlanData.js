@@ -141,6 +141,14 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     // row. Null = no cap, the default (budget x duration governs spend).
     spend_cap_cents: workingDraft?.user_inputs?.spend_cap_cents ?? null,
 
+    // Meta's "Optimize text per person", as Blot ruled it for THIS campaign
+    // (proposeCampaignPlan gates it; absent = no ruling, and the copy's own
+    // shape decides per ad at launch). The brief exposes it as an editable row
+    // where the owner's choice overrides Blot's. See lib/ads/creative/textPlacement.js.
+    creative_settings: {
+      text_placement: workingDraft?.user_inputs?.text_placement ?? null,
+    },
+
     // Schedule (legacy field name)
     schedule: workingDraft?.user_inputs?.budget_intent?.start_date || workingDraft?.user_inputs?.budget_intent?.duration_days
       ? {

@@ -419,6 +419,14 @@ export const campaignPlanInputSchema = z.object({
         .enum(["aggressive", "profit_protective", "neutral"])
         .nullish()
         .describe("The cost-per-sale posture you read from the user's goal, which sets the bid strategy. 'profit_protective' ONLY when the user explicitly said margins are tight or every sale must stay profitable — it makes Blot set a cost cap at break-even (protects against loss, but learns slower). 'aggressive' when they want volume and will pay more per sale. 'neutral' (or omit) is the default and gives automatic bidding, the right call for almost every fresh test — do NOT set profit_protective just because a product exists; require an explicit profit/margin signal. See the BID POSTURE beat in buildSimplePrompt."),
+      text_placement: z
+        .enum(["blot_decides", "keep_in_slots", "let_meta_place"])
+        .nullish()
+        .describe("Whether Meta may show one of this campaign's lines in a DIFFERENT slot — the headline shown as the primary text, and back. It never rewrites words; it moves them. 'blot_decides' (or omit) is the default and lets the copy's own shape rule at launch: a primary text longer than the headline slot would be cut off there, so those ads keep their lines put. Choose 'keep_in_slots' when a line landing in the wrong place is a real problem for THIS business — a regulated or claims-heavy vertical where a truncated claim misleads, an owner who wrote the copy themselves and expects it where they put it, or a headline that is a wordmark and reads as nonsense as body copy. Choose 'let_meta_place' when the copy is genuinely interchangeable and more combinations are worth it — short brand lines, an awareness campaign, a business with no compliance exposure. Note the length check still vetoes 'let_meta_place' on any ad whose copy would be cut off. Always send text_placement_reason with a non-default choice."),
+      text_placement_reason: z
+        .string()
+        .nullish()
+        .describe("One plain sentence, addressed to the user, for why you chose that text_placement. It is shown on the plan's Text placement row as your reasoning, so name the thing about their business that drove it (e.g. 'Your ads make a financing claim, and a headline cut off mid-claim is the kind of thing Meta rejects.'). Omit for 'blot_decides'."),
       spend_cap_cents: z
         .number()
         .int()
@@ -631,6 +639,17 @@ export async function runCampaignPlanEmit({ args, context }) {
       // break-even in the bidStrategy playbook); neutral/omitted stays automatic.
       if (args.bid_posture && args.bid_posture !== "neutral") {
         wd.user_inputs.bid_posture = args.bid_posture;
+      }
+
+      // Blot's per-campaign call on Meta's "Optimize text per person". Only a
+      // non-default choice travels: 'blot_decides' is the absence of an opinion,
+      // and writing it would look like a ruling to everything downstream.
+      if (args.text_placement && args.text_placement !== "blot_decides") {
+        wd.user_inputs.text_placement = {
+          setting: args.text_placement === "let_meta_place",
+          decided_by: "blot",
+          reason: args.text_placement_reason || null,
+        };
       }
 
       // A user-confirmed HARD spend ceiling → user_inputs.spend_cap_cents, which

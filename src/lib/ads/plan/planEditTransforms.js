@@ -304,16 +304,25 @@ export function buildIdentityUpdate(planData, { pageId, pageName } = {}) {
  * so "clear everything" is the same as "use the default".
  */
 /**
- * Meta's "Optimize text per person" as a plan setting.
+ * The OWNER setting Meta's "Optimize text per person" for this plan.
  *
- * ⚠️ TRI-STATE, AND `null` IS NOT `false`. Unset means Blot decides per ad from
- * that ad's own copy (lib/ads/creative/textPlacement.js); true/false is the
- * owner overruling that for every ad. Storing "off" for "no opinion" would
- * freeze the default and the ads whose copy is short enough would never get it.
+ * ⚠️ TRI-STATE, AND `null` IS NOT `false`. Null hands the call back to Blot,
+ * which is not the same as switching the feature off — see
+ * lib/ads/creative/textPlacement.js. It also CLEARS Blot's reason, because a
+ * stale rationale under a value the owner just changed reads as Blot's word.
+ *
+ * `decided_by: "user"` is what makes this override the length gate: the owner
+ * saw the truncation warning in the editor and chose anyway.
  */
 export function buildTextPlacementUpdate(planData, setting) {
-  const value = setting === true || setting === false ? setting : null;
-  return { creative_settings: { ...(planData?.creative_settings || {}), optimize_text_per_person: value } };
+  const rest = { ...(planData?.creative_settings || {}) };
+  if (setting !== true && setting !== false) {
+    delete rest.text_placement;
+    return { creative_settings: { ...rest, text_placement: null } };
+  }
+  return {
+    creative_settings: { ...rest, text_placement: { setting, decided_by: "user", reason: null } },
+  };
 }
 
 export function buildTrackingParamsUpdate(planData, rows) {
