@@ -32,6 +32,7 @@ import { buildArtDirectorPrompt } from "./buildArtDirectorPrompt";
 import { FRAME_EXCLUSIONS } from "@/lib/ads/creative/brandIdentityTail";
 import { resolveBusinessType, subjectVocabularyFor } from "./businessTypeRegisters";
 import { figuresInPrompt } from "./renderCreativeChecked";
+import { markOnLosingHalf, moveMarkToProductHalf } from "@/lib/ads/creative/markOnLosingHalf";
 
 const TIMEOUT_MS = 30000;
 const MAX_PRODUCT_IMAGES = 2;
@@ -531,6 +532,60 @@ export async function artDirectAd({
         .replace(/^\s*,\s*/, "")
         .trim();
       console.warn(`[artDirectAd] stripped invented figure(s) after retry: ${invented.join(", ")}`);
+    }
+
+    /**
+     * ⚠️⚠️ THE MARK ON THE OLD WAY'S HALF, AND THIS IS THE THIRD FIX FOR IT.
+     *
+     * A before/after frame argues by contrast, so which half the advertiser's mark
+     * stands on IS the argument. Put it on the losing half and the ad says the
+     * advertiser is the old way. The register has carried that rule in words since
+     * 2026-08-17 ("the advertiser's name and mark belong to the product's half
+     * alone") and on 2026-08-19 the scene still closed "Blot logo small in the
+     * bottom-left corner" under a half headed "By hand". The render obeyed.
+     *
+     * No validity gate can catch it: every glyph is perfect and the composition is
+     * handsome. It is the CLAIM that is backwards, which also makes it the failure a
+     * human reviewer is likeliest to approve. Same family as the invented founder.
+     *
+     * Enforced here in the same detect → re-direct once → correct shape the figure
+     * chain above uses, and the correction is deterministic because a mark has only
+     * two sides it can be on.
+     */
+    if (markOnLosingHalf(written, assignedRegister)) {
+      console.warn("[artDirectAd] mark landed on the old way's half — re-directing once");
+      try {
+        const retry = await Promise.race([
+          generateObjectWithFallback("chat", {
+            schema: artDirectionSchema,
+            messages: [{
+              role: "user",
+              content: [...content, {
+                type: "text",
+                // Positive and specific: says where the mark GOES, never where it went.
+                // Naming the wrong corner is how the last two versions of this rule
+                // handed the mistake straight back.
+                text: "Write the shot again. The old way is the LEFT half and the product is the "
+                  + "RIGHT half. The advertiser's mark and name sit on the right half, so the ad "
+                  + "signs the side it is arguing for.",
+              }],
+            }],
+            temperature: 0.9,
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("art_director_timeout")), TIMEOUT_MS)),
+        ]);
+        const second = typeof retry?.object?.image_prompt === "string" ? retry.object.image_prompt.trim() : "";
+        if (second && !markOnLosingHalf(second, assignedRegister)) written = second;
+      } catch (err) {
+        console.warn("[artDirectAd] mark re-direction failed:", err?.message);
+      }
+    }
+    // Survived the retry, or the retry never ran. Moving it is safe where rewriting a
+    // figure was not: only the clause naming the mark changes, and there is exactly
+    // one other side for it to go to.
+    if (markOnLosingHalf(written, assignedRegister)) {
+      written = moveMarkToProductHalf(written);
+      console.warn("[artDirectAd] moved the mark onto the product's half after retry");
     }
     // Distinct from the catch below: the call SUCCEEDED and came back empty.
     // Both end in the template, so without saying which, the two are

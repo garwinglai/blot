@@ -232,9 +232,15 @@ export const SAAS_REGISTERS = [
   // Both are stated as required composition, positively, rather than left implied.
   "before / after workflow - the messy old way against the product's way, side by side. The "
   + "frame is genuinely SPLIT INTO TWO fields, each half its own area with its own heading, so "
-  + "the two states can never be read as one. The advertiser's name and mark belong to the "
-  + "product's half alone, and the old-way half is headed in the reader's words for the "
-  + "struggle ('The old way', 'Doing it by hand'). Keep "
+  // ⚠️ THE SIDES ARE FIXED, and that is what makes the gate possible. Deciding which
+  // half is the product's from the prose means parsing it, and a parser that guesses
+  // wrong signs the losing half with confidence. Left-to-right is also how before and
+  // after already read. See markOnLosingHalf.js.
+  + "the two states can never be read as one. The old way is the LEFT half and the product is "
+  + "the RIGHT half, always, so the frame reads the way the argument runs. The advertiser's "
+  + "name and mark sit on the RIGHT half and never on the left — a mark standing under the old "
+  + "way says the advertiser IS the old way. The old-way half is headed in the reader's words "
+  + "for the struggle ('The old way', 'Doing it by hand'). Keep "
   + "BOTH halves few and legible — three or four rows a side, and every row a real phrase from "
   + "this business — because what sells the contrast is quality, not quantity. Use when the "
   + "category itself is unfamiliar and a bare screenshot would not land",
