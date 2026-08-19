@@ -797,7 +797,16 @@ export function createProposeAdScenesTool(context) {
         const register = registerByIndex.get(ad?.ad_index) || null;
         if (ad?.media_format === "video") return { on_image_text: null, register };
         return {
-          on_image_text: decided?.words || null,
+          // ⚠️ STRIPPED, SO THE RECORD IS WHAT THE PICTURE SAYS. The art director is
+          // handed stripBannedFromText(words) and this stored the raw string, so the two
+          // disagreed the moment a line carried an em dash. Live 2026-08-19 conv
+          // 6eb74842: the scene reads "leaking money. Free." and the record read
+          // "leaking money — free." A normal ad renders from the scene so the picture was
+          // right, but pictureWordsForBox feeds this field to the build as
+          // directedOverlayText — which IS the drawn headline on a replication, and is
+          // the overlay text shown back to the owner either way. Same family as every
+          // other bug in this file: the approval and the artefact disagreeing.
+          on_image_text: stripBannedFromText(decided?.words || "") || null,
           words_are_the_owners: decided?.source === "owner",
           register,
         };
@@ -1185,9 +1194,9 @@ export function createProposeAdScenesTool(context) {
           // THEIR text, verbatim, and on_image_text is ignored for this ad — see the
           // picture-words gate above. Punctuation stripping still applies: an em dash
           // baked into a paid image can only be fixed by paying for another one.
-          headline: isVideo
-            ? null
-            : (stripBannedFromText(pictureWords.get(ad.ad_index)?.words || "") || null),
+          // One resolved value, shared with the stored record above, so the brief and the
+          // shot can never carry different punctuation.
+          headline: isVideo ? null : (sceneFactsFor(ad).on_image_text || null),
           // ⚠️ FLOORED FOR THE CLAIM-ALONE SHOT, because that is the one whose composition
           // depends on it. Everywhere else a missing button is a legitimate choice — plenty
           // of good ads let the platform's own button do that job — but a claim set large on

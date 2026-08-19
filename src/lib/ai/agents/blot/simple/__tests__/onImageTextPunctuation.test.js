@@ -44,7 +44,14 @@ describe("on-image headline punctuation", () => {
       path.join(process.cwd(), "src/lib/ai/agents/blot/simple/proposeAdScenes.js"),
       "utf8",
     );
-    expect(src).toMatch(/headline:\s*isVideo\s*\?\s*null\s*:\s*\(stripBannedFromText\(/);
+    // ⚠️ ASSERTED AT sceneFactsFor, NOT AT THE artDirectAd CALL. The strip used to sit
+    // on the headline argument alone, so the brief was clean and the STORED record kept
+    // the em dash — and pictureWordsForBox feeds that record to the build as
+    // directedOverlayText, which is the drawn headline on a replication. Live 2026-08-19
+    // conv 6eb74842: scene "leaking money. Free.", record "leaking money — free."
+    // One resolved value now serves both, so they cannot disagree again.
+    expect(src).toMatch(/on_image_text:\s*stripBannedFromText\(/);
+    expect(src).toMatch(/headline:\s*isVideo\s*\?\s*null\s*:\s*\(sceneFactsFor\(ad\)\.on_image_text/);
     expect(src).toMatch(/import \{ stripBannedFromText \}/);
   });
 });
