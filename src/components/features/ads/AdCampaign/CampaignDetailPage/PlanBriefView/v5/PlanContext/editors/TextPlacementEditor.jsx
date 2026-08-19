@@ -13,12 +13,12 @@ const CHOICES = [
   {
     key: "auto",
     title: "Blot decides (recommended)",
-    desc: `On only for an ad whose lines all fit the headline slot. Anything longer than about ${HEADLINE_SLOT_CHARS} characters would be cut off there, so those ads keep their copy where it was written.`,
+    desc: `On only for an ad whose lines are all short enough for the headline slot. Meta can move a primary text into it, and anything past about ${HEADLINE_SLOT_CHARS} characters shows cut off there.`,
   },
   {
     key: "on",
     title: "On for every ad",
-    desc: "Meta may show any line in any slot. More combinations to learn from, and a long primary text can appear truncated as a headline.",
+    desc: "Meta may show any line in any slot. More combinations to learn from, and a long primary text can show up cut off as a headline.",
   },
   {
     key: "off",
@@ -58,8 +58,8 @@ export default function TextPlacementEditor({ isOpen, onClose, placement, onSave
     <PlanFieldModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Text placement"
-      description="Whether Meta may show one of your lines in a different slot, such as your headline as the primary text. It never rewrites the words."
+      title="Optimize text per person"
+      description="In Meta's words: turn on this feature to improve ad performance. When there is potential for performance improvement, allow text to swap between fields, such as showing your headline as primary text. It moves the words you wrote. It never writes new ones."
       onSave={() => onSave(KEY_TO_VALUE[choice])}
       canSave={choice !== current}
     >

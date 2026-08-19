@@ -159,8 +159,8 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
             <span className="text-ink">{formatTrackingParams(planData)}</span>
           </PlanContextRow>
           <PlanContextRow
-            label="Text placement"
-            info="Whether Meta may show one of your lines in a different slot, such as your headline as the primary text. It never rewrites the words."
+            label="Optimize text per person"
+            info="Meta may swap text between fields, such as showing your headline as primary text. It moves the words you wrote. It never writes new ones. Any single ad can overrule this on the Creatives tab."
             aside={textPlacement?.reason
               || "Blot turns it on only for an ad whose lines all fit the headline slot, so nothing gets cut off."}
             onEdit={isEditable ? open("text_placement") : null}

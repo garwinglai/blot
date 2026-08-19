@@ -7,6 +7,16 @@
  *   "allow text to swap between fields, such as showing your headline as
  *    primary text"
  *
+ * ## ⚠️ IT MOVES TEXT IN EVERY DIRECTION, NOT JUST THE SAFE ONE
+ *
+ * Ads Manager's example is the harmless direction — a headline shown as primary
+ * text, short copy landing in a long slot. Meta's own help centre is explicit
+ * that it goes both ways: primary text can be moved to the headline or the
+ * description, the description to the primary text or the headline, and the
+ * headline to either of the others. The gate below depends on that, so it is
+ * sourced rather than inferred:
+ * https://www.facebook.com/business/help/673914082460621
+ *
  * ## ⚠️ IT IS NOT THE WORDING ROTATION, AND IT WAS BRIEFLY SHIPPED AS IF IT WERE
  *
  * Rotating the several wordings Blot writes for one ad is what `asset_feed_spec`
@@ -52,9 +62,11 @@
 /**
  * The headline slot's usable length before Meta truncates.
  *
- * Meta's own creative guidance puts headlines at 40 characters; feed placements
- * cut earlier on narrow screens. Used as the ceiling a primary text must clear
- * to survive being shown as a headline.
+ * Meta's creative guidance puts headlines at about 40 characters and recommends
+ * fewer; feed placements cut earlier on narrow screens, so this is a ceiling and
+ * not a cliff. Used as the length a primary text must come under to survive
+ * being shown as a headline. Say "about 40" in anything a user reads — there is
+ * no single number to promise.
  */
 export const HEADLINE_SLOT_CHARS = 40;
 
@@ -74,19 +86,20 @@ export function decideTextPlacement({ messages, headlines } = {}) {
   const bodyLens = lengths(messages);
   const titleLens = lengths(headlines);
   if (bodyLens.length === 0 || titleLens.length === 0) {
-    return { enrol: false, reason: "This ad is missing a line, so nothing can be moved safely." };
+    return { enrol: false, reason: "Off. This ad is missing a line, so nothing can be moved safely." };
   }
   const longestBody = Math.max(...bodyLens);
   if (longestBody > HEADLINE_SLOT_CHARS) {
     return {
       enrol: false,
-      reason: `Your primary text runs to ${longestBody} characters. Meta cuts the headline slot off around `
-        + `${HEADLINE_SLOT_CHARS}, so the words stay where they were written.`,
+      reason: `Off. Your primary text runs to ${longestBody} characters, and Meta could move it into the `
+        + `headline slot, which shows about ${HEADLINE_SLOT_CHARS} before it cuts off.`,
     };
   }
   return {
     enrol: true,
-    reason: `Every line here fits the headline slot, so Meta can place them either way without cutting one off.`,
+    reason: "On. Every line on this ad is short enough for the headline slot, so Meta can move them "
+      + "around without cutting one off.",
   };
 }
 
