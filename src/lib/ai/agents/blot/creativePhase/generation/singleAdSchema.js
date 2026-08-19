@@ -35,10 +35,27 @@
 import { z } from "zod";
 import { META_LIMITS } from "./metaLimits.js";
 
+/**
+ * The buttons Blot may put on an ad.
+ *
+ * ⚠️ EVERY ONE OF THESE MUST BE A BUTTON META WILL ACTUALLY RENDER, because this
+ * list is what the owner picks from in Blot's plan. An option that cannot ship
+ * is a promise the dashboard makes and the push breaks, and the owner then finds
+ * a different button on their ad than the one they approved.
+ *
+ * ⚠️ GET_STARTED WAS REMOVED ON 2026-08-19. It was on this list, a plan chose it,
+ * and `link_data.call_to_action` — the field that carries the button on the
+ * multi-wording path — refuses it. All 14 were probed against a live ad account;
+ * that one alone failed. It was briefly mapped to SIGN_UP instead, which is worse
+ * than removing it: the ad would quietly carry a button the owner never chose.
+ *
+ * Re-probe before adding to this list. Meta's accepted set differs by field and
+ * by destination, and the docs do not say so.
+ */
 export const META_CTAS = [
   "SHOP_NOW", "LEARN_MORE", "SIGN_UP", "GET_OFFER", "ORDER_NOW",
   "BOOK_NOW", "DOWNLOAD", "SUBSCRIBE", "CONTACT_US", "APPLY_NOW",
-  "GET_QUOTE", "WATCH_MORE", "SEE_MORE", "GET_STARTED",
+  "GET_QUOTE", "WATCH_MORE", "SEE_MORE",
 ];
 
 // One entry in primary_text_breakdown. `slot` is uppercase framework

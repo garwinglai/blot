@@ -60,20 +60,29 @@
  * kinder symptom than it sounds: an ad with no button and no link is one nobody
  * can click.
  *
- * ## ⚠️ AND STORING THE WORDINGS IS NOT THE SAME AS ROTATING THEM
+ * ## ⚠️ "OPTIMIZE TEXT PER PERSON" IS NOT THE ROTATION SWITCH
  *
- * The same ad showed "Optimize text per person: Disabled" in Ads Manager while
- * holding all four bodies and four titles. Meta had taken the copy and was
- * serving one line of it.
+ * It was briefly opted in here on the assumption that it was. Ads Manager
+ * describes it plainly and the owner caught it:
  *
- * The switch is `degrees_of_freedom_spec.creative_features_spec.text_optimizations`,
- * which defaults to OPT_OUT along with the other 81 creative features. Opting in
- * is what turns a stored list into a rotation.
+ *   "allow text to swap between fields, such as showing your headline as
+ *    primary text"
  *
- * ⚠️ NOT `text_generation`, WHICH SITS RIGHT BESIDE IT IN THE SAME LIST. That one
- * has Meta WRITE new copy from the ad's own, and it stays off — rewriting words
- * the owner approved, without asking, is the thing the whole variant pipeline
- * exists to prevent.
+ * That moves copy BETWEEN SLOTS. Blot writes each slot to a different job and a
+ * different length — a headline is a ~40-character scroll-stopper, a primary
+ * text is a ~200-character hook, payoff, proof and ask. Promoting one into the
+ * other's place shows a headline as the whole argument, or a body truncated at
+ * 40 characters. That may still win on some ads; it is not free, and it is not
+ * the same thing as choosing between wordings the owner approved.
+ *
+ * Rotation across the supplied bodies and titles is what the feed spec itself
+ * does. This feature is extra, it is OFF by default, and it is the PLAN's call —
+ * see `optimizeTextPerPerson`.
+ *
+ * ⚠️ AND NOT `text_generation`, WHICH SITS BESIDE IT IN THE SAME LIST. That one
+ * has Meta WRITE new copy from the ad's own, and it is never enrolled here —
+ * rewriting words the owner approved, unasked, is the thing the whole variant
+ * pipeline exists to prevent.
  *
  * ## What still must not happen
  *
@@ -88,27 +97,19 @@
 const MAX_TEXTS = 5;
 
 /**
- * ⚠️ `link_data.call_to_action` TAKES A NARROWER ENUM than the feed spec's
- * `call_to_action_types`. Probed all 14 of Blot's CTAs against a live account:
- * 13 are accepted and GET_STARTED alone is refused. It stays a valid choice
- * everywhere else, so rather than removing it from the writer's menu it is
- * mapped here to its closest true equivalent — the button a signup flow would
- * have carried anyway.
- */
-const LINK_DATA_CTA_SUBSTITUTES = { GET_STARTED: "SIGN_UP" };
-
-/**
- * The Advantage+ feature that makes Meta actually choose between the wordings.
+ * Meta's "Optimize text per person": let it move copy between slots.
  *
- * ⚠️ EXACTLY ONE FEATURE IS OPTED IN. The creative carries 82 of them, every one
- * defaulting to OPT_OUT, and several would edit the ad — `text_generation` writes
+ * ⚠️ AT MOST ONE FEATURE IS EVER ENROLLED. The creative carries 82 of them, all
+ * defaulting to OPT_OUT, and many would edit the ad — `text_generation` writes
  * new copy, `image_touchups` and `add_text_overlay` change the picture. The owner
- * approved specific words and a specific frame. This turns on the one that
- * chooses between things they already signed off, and nothing else.
+ * approved specific words in specific places. Nothing here may add to that list
+ * without the same scrutiny.
  */
-const TEXT_ROTATION_FEATURES = {
-  creative_features_spec: { text_optimizations: { enroll_status: "OPT_IN" } },
-};
+const textFeatures = (optimizeTextPerPerson) => ({
+  creative_features_spec: {
+    text_optimizations: { enroll_status: optimizeTextPerPerson ? "OPT_IN" : "OPT_OUT" },
+  },
+});
 
 /**
  * Coerce a string or an array of strings into Meta's `[{ text }]` asset shape,
@@ -146,13 +147,15 @@ export function textAssets(value) {
  * @param {string|string[]} [p.descriptions]
  * @param {string} p.linkUrl      Destination, UTMs already appended.
  * @param {string} p.ctaType
- * @returns {{ objectStorySpec, assetFeedSpec, degreesOfFreedomSpec, ctaSubstitutedFrom } | null}
- *   `ctaSubstitutedFrom` names the CTA the owner's plan asked for when link_data
- *   would not take it, so the swap is logged rather than silent.
+ * @param {boolean} [p.optimizeTextPerPerson] — let Meta show a headline as primary
+ *   text and vice versa. OFF unless the plan decided otherwise: it moves copy
+ *   between slots written for different jobs and lengths.
+ * @returns {{ objectStorySpec, assetFeedSpec, degreesOfFreedomSpec } | null}
  */
 export function buildTextRotationSpec({
   imageHash, imageUrl, pageId, instagramUserId,
   messages, headlines, descriptions, linkUrl, ctaType,
+  optimizeTextPerPerson = false,
 }) {
   if (!pageId || !linkUrl) return null;
   // ⚠️ THE FALLBACK NEEDS A HASH, NOT A URL. link_data.image_hash is the only
@@ -178,8 +181,6 @@ export function buildTextRotationSpec({
   const descs = textAssets(descriptions);
   if (descs.length) assetFeedSpec.descriptions = descs;
 
-  const linkCta = LINK_DATA_CTA_SUBSTITUTES[ctaType] || ctaType;
-
   const objectStorySpec = {
     page_id: pageId,
     // ⚠️ REQUIRED BY DEGREES_OF_FREEDOM, and the error for omitting it ("The link
@@ -194,8 +195,10 @@ export function buildTextRotationSpec({
       // ⚠️ THE BUTTON LIVES HERE OR NOWHERE. Meta drops the feed spec's
       // call_to_action_types under DEGREES_OF_FREEDOM, so an ad that omits this
       // ships with no call to action at all — which is what happened on the
-      // first live push.
-      call_to_action: { type: linkCta, value: { link: linkUrl } },
+      // first live push. Sent EXACTLY as the plan chose it: META_CTAS is pruned
+      // to what this field accepts, so what the owner approved in Blot is the
+      // button on the ad, with no substitution in between.
+      call_to_action: { type: ctaType, value: { link: linkUrl } },
     },
   };
   if (instagramUserId) objectStorySpec.instagram_user_id = instagramUserId;
@@ -205,7 +208,6 @@ export function buildTextRotationSpec({
   return {
     objectStorySpec,
     assetFeedSpec,
-    degreesOfFreedomSpec: TEXT_ROTATION_FEATURES,
-    ctaSubstitutedFrom: linkCta !== ctaType ? ctaType : null,
+    degreesOfFreedomSpec: textFeatures(optimizeTextPerPerson),
   };
 }

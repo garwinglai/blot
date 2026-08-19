@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { textAssets, buildTextRotationSpec } from "../textRotation";
 import { buildPlacementCustomizedSpec } from "../placementCustomization";
+import { META_CTAS } from "@/lib/ai/agents/blot/creativePhase/generation/singleAdSchema";
 
 const base = {
   imageHash: "hash_1",
@@ -201,39 +202,58 @@ describe("the ad Meta actually renders", () => {
   });
 
   /**
-   * ⚠️ link_data TAKES A NARROWER CTA ENUM. Probed all 14 of Blot's CTAs live:
-   * GET_STARTED alone is refused. It stays valid elsewhere, so it is mapped here
-   * and the swap is reported rather than silent.
+   * ⚠️ NO SUBSTITUTION. The button on the ad is the button the owner approved in
+   * Blot's plan, exactly. GET_STARTED was briefly mapped to SIGN_UP here because
+   * link_data refuses it, which is worse than not offering it: the ad quietly
+   * carries a button nobody chose. It was removed from META_CTAS instead.
    */
-  it("maps the one CTA link_data refuses, and says it did", () => {
-    const s = buildTextRotationSpec({ ...base, ctaType: "GET_STARTED", messages: THREE_BODIES, headlines: TWO_TITLES });
-    expect(s.objectStorySpec.link_data.call_to_action.type).toBe("SIGN_UP");
-    expect(s.ctaSubstitutedFrom).toBe("GET_STARTED");
-  });
-
-  it("leaves every other CTA alone and reports no swap", () => {
-    const s = buildTextRotationSpec({ ...base, ctaType: "SHOP_NOW", messages: THREE_BODIES, headlines: TWO_TITLES });
-    expect(s.objectStorySpec.link_data.call_to_action.type).toBe("SHOP_NOW");
-    expect(s.ctaSubstitutedFrom).toBeNull();
+  it("sends the plan's CTA exactly as chosen", () => {
+    for (const cta of META_CTAS) {
+      const s = buildTextRotationSpec({ ...base, ctaType: cta, messages: THREE_BODIES, headlines: TWO_TITLES });
+      expect(s.objectStorySpec.link_data.call_to_action.type).toBe(cta);
+    }
   });
 
   /**
-   * ⚠️ STORING THE WORDINGS IS NOT ROTATING THEM. The same ad held four bodies and
-   * four titles while Ads Manager read "Optimize text per person: Disabled",
-   * because all 82 creative features default to OPT_OUT.
+   * ⚠️ THE MENU AND WHAT SHIPS MUST BE THE SAME SET, or the dashboard promises a
+   * button the push cannot deliver. All 14 were probed live: GET_STARTED alone
+   * failed, and it is gone. Re-probe before adding one.
    */
-  it("opts in to the feature that makes Meta choose between the wordings", () => {
+  it("offers no button Meta will not take on this path", () => {
+    expect(META_CTAS).not.toContain("GET_STARTED");
+  });
+
+  /**
+   * ⚠️ "OPTIMIZE TEXT PER PERSON" IS NOT THE ROTATION SWITCH, and it was briefly
+   * opted in here on the assumption that it was. Ads Manager says what it does:
+   * "allow text to swap between fields, such as showing your headline as primary
+   * text". That moves copy between slots written for different jobs and lengths,
+   * which may win and is not free. Rotation across the supplied wordings is what
+   * the feed spec itself does.
+   */
+  it("leaves text swapping off unless the plan asked for it", () => {
     expect(spec().degreesOfFreedomSpec.creative_features_spec.text_optimizations)
+      .toEqual({ enroll_status: "OPT_OUT" });
+  });
+
+  it("enrols when the plan decided to", () => {
+    const s = buildTextRotationSpec({
+      ...base, messages: THREE_BODIES, headlines: TWO_TITLES, optimizeTextPerPerson: true,
+    });
+    expect(s.degreesOfFreedomSpec.creative_features_spec.text_optimizations)
       .toEqual({ enroll_status: "OPT_IN" });
   });
 
   /**
-   * ⚠️ text_generation SITS BESIDE IT AND HAS META WRITE NEW COPY. Rewriting words
-   * the owner approved, unasked, is what the whole variant pipeline exists to
-   * prevent — so exactly one feature is enrolled and it is not that one.
+   * ⚠️ text_generation SITS BESIDE IT AND HAS META WRITE NEW COPY. Others in the
+   * same list of 82 edit the picture. Exactly one feature is ever named here.
    */
-  it("enrols in exactly one feature, and never the one that rewrites copy", () => {
-    const features = spec().degreesOfFreedomSpec.creative_features_spec;
-    expect(Object.keys(features)).toEqual(["text_optimizations"]);
+  it("names one feature only, and never the one that rewrites copy", () => {
+    for (const on of [true, false]) {
+      const s = buildTextRotationSpec({
+        ...base, messages: THREE_BODIES, headlines: TWO_TITLES, optimizeTextPerPerson: on,
+      });
+      expect(Object.keys(s.degreesOfFreedomSpec.creative_features_spec)).toEqual(["text_optimizations"]);
+    }
   });
 });

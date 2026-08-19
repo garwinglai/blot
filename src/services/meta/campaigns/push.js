@@ -582,6 +582,9 @@ async function pushAdSetsAndAds({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
         generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, label,
         urlParams: planData?.tracking?.url_params || null,
+        // Meta's "Optimize text per person". Resolved here rather than read deep
+        // inside, so the one place that decides it is next to the plan.
+        optimizeTextPerPerson: planData?.creative_settings?.optimize_text_per_person === true,
         createdAds, log,
       });
     } else {
@@ -686,6 +689,7 @@ async function pushFixedCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
   generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
   urlParams = null,
+  optimizeTextPerPerson = false,
   createdAds, log = noopPushLog,
 }) {
   const expMap = Object.fromEntries(experiments.map((e) => [e.id, e]));
@@ -861,6 +865,11 @@ async function pushFixedCreatives({
         descriptions: description,
         linkUrl: adLinkUrl,
         ctaType,
+        // Meta's "Optimize text per person" — it swaps copy BETWEEN slots (a
+        // headline shown as primary text), which is a different thing from
+        // rotating the wordings and is not always wanted. The plan decides; off
+        // when it has said nothing.
+        optimizeTextPerPerson,
       });
       const feedSpec = rotationSpec || (adLeadFormId ? null : buildPlacementCustomizedSpec({
         variants: ad.metadata?.asset_variants,
@@ -901,9 +910,7 @@ async function pushFixedCreatives({
         // silent — the two features above are mutually exclusive, so a gap here
         // means the crops path won.
         mode: rotationSpec ? "text_rotation" : (feedSpec ? "placement_crops" : "single"),
-        // Named when link_data would not take the plan's CTA (only GET_STARTED
-        // today), so a changed button is on the record rather than a surprise.
-        cta_substituted_from: rotationSpec?.ctaSubstitutedFrom || null,
+        optimize_text_per_person: optimizeTextPerPerson,
         bodies_sent: feedSpec ? feedSpec.assetFeedSpec.bodies.length : 1,
         titles_sent: feedSpec ? feedSpec.assetFeedSpec.titles.length : 1,
         wordings_on_ad: { bodies: messages.length, titles: headlines.length },
