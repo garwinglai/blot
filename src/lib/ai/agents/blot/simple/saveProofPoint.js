@@ -82,9 +82,19 @@ export function createSaveProofPointTool(ctx) {
           .limit(1).maybeSingle();
         if (!profile?.id) return err("No business profile on this account yet.");
 
-        const { data: branding } = await supabase
+        // ⚠️ business_id, NOT business_profile_id. Shipped wrong 2026-08-19 and the
+        // failure was silent in the worst way: PostgREST rejects the unknown column,
+        // `data` comes back null, and the tool answered "No brand kit on this account
+        // yet" — which Blot then reported to the owner as "Confirmed. SOC 2 Type II is
+        // saved as a credential." Nothing was written. savePeoplePreference had the
+        // right column two files away.
+        const { data: branding, error: readErr } = await supabase
           .from("branding").select("id, ad_guidance")
-          .eq("business_profile_id", profile.id).maybeSingle();
+          .eq("business_id", profile.id).maybeSingle();
+        // Surfaced, not folded into the not-found case: a schema or permission error
+        // reads identically to "no brand kit" once the row is null, and that is how a
+        // broken write gets reported to the owner as a success.
+        if (readErr) return err(`Could not read the brand kit: ${readErr.message}`);
         if (!branding?.id) return err("No brand kit on this account yet.");
 
         const existing = Array.isArray(branding.ad_guidance?.[PROOF_KEY])
