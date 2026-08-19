@@ -89,7 +89,15 @@ function videoSceneLock(userChange) {
 const adSceneInputSchema = z.object({
   ad_index: z.number().int().min(0).describe("0-based position of this ad in the set."),
   angle_label: z.string().min(1).describe("The angle this ad argues, as agreed with the user."),
-  hook: z.string().optional().describe("The approved opening line this ad's copy leads with."),
+  // ⚠️ THE OWNER HAS READ THIS LINE. Pass the wording you actually put to them in the
+  // angles beat, not a fresh take on it — the picture is now held to this line, and a
+  // rewrite here rewrites what they agreed to.
+  hook: z.string().optional()
+    .describe(
+      "The approved opening line this ad's copy leads with, word for word as you put it "
+      + "to the owner. The picture is held to it: on_image_text may say MORE, but a line "
+      + "that says it differently is refused and the agreed one is set instead.",
+    ),
   buyer_reason: z.string().optional().describe("The distinct reason THIS buyer acts."),
   awareness_level: z.string().optional(),
   // ⚠️ IS THIS AD A VIDEO? Dogfooded 2026-08-12: this tool had no idea, and drafted a
@@ -202,6 +210,9 @@ const adSceneInputSchema = z.object({
       + "headline). Passing it for a video is not just ignored, it makes you promise the "
       + "owner text the ad will not have. "
       + "For an IMAGE ad: the claim to SET IN THE PICTURE for this ad, in a few words. "
+      + "IF YOU HAVE ALREADY PUT A HOOK TO THE OWNER, THIS CARRIES IT — repeat it, or extend "
+      + "it (\"Machine washable. Just toss it in.\" carries \"Just toss it in\"). A line that "
+      + "reworks it is refused, because they agreed to the wording, not the gist. "
       // ⚠️⚠️ IT MUST ARGUE THIS AD'S OWN ANGLE, and nothing said so. Dogfooded
       // 2026-08-17: the ad whose angle WAS "3-month challenge + refund guarantee"
       // came back reading "AI manages your ads. You keep the profit." — a generic
@@ -451,6 +462,8 @@ export function createProposeAdScenesTool(context) {
       for (const ad of targets) {
         const decided = resolvePictureWords({
           ownerWords: ad?.owner_words,
+          // The line already put to the owner and agreed in the angles beat.
+          agreedHook: ad?.hook,
           blotWords: ad?.on_image_text,
           ownerSaid: userSaid,
           keepsLong: ad?.owner_keeps_long_words === true,
@@ -458,10 +471,12 @@ export function createProposeAdScenesTool(context) {
         if (decided.problem === "not_said") {
           unsaidWords.push({ ad_index: ad?.ad_index, quoted: ad.owner_words });
         } else if (decided.problem === "too_long") {
+          const line = ad.owner_words || ad.hook;
           tooLong.push({
             ad_index: ad?.ad_index,
-            their_line: ad.owner_words,
-            length: String(ad.owner_words).trim().length,
+            their_line: line,
+            whose: ad.owner_words ? "the owner typed this" : "you wrote this and they agreed to it",
+            length: String(line).trim().length,
             limit: MAX_PICTURE_WORDS,
           });
         }
@@ -481,14 +496,15 @@ export function createProposeAdScenesTool(context) {
           ...(tooLong.length ? {
             lines_too_long_to_set: tooLong,
             fix_too_long:
-              "These are the owner's own words and they are longer than the picture can "
-              + "carry, so this is THEIR call and not yours to make quietly. Tell them the "
-              + "line is too long to set in the image, offer a shorter version that keeps "
-              + "their meaning, and ask which they want. If they take your shorter line, pass "
-              + "it as owner_words once they have said it. If they want their original kept, "
+              "These lines are longer than the picture can carry, and every one of them is "
+              + "a line the owner has already read and agreed to — see `whose`. Shortening is "
+              + "THEIR call, not yours to make quietly. Tell them the line is too long to set "
+              + "in the image, offer a shorter version that keeps its meaning, and ask which "
+              + "they want. If they take your shorter line, pass it as `hook` — or as "
+              + "`owner_words` if they typed it themselves. If they want it kept as it stands, "
               + "pass it unchanged with owner_keeps_long_words: true and it is set exactly as "
-              + "written. Never shorten it for them and never quietly drop it back to your own "
-              + "on_image_text — they wrote that line on purpose.",
+              + "written. Never shorten it for them and never quietly fall back to your own "
+              + "on_image_text — that swap is the whole reason this gate exists.",
           } : {}),
         });
       }

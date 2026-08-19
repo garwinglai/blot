@@ -893,13 +893,61 @@ describe("propose_ad_scenes — whose words go on the picture", () => {
     expect(artDirectAd.mock.calls[0][0].headline).toBe("Still losing money on Meta ads?");
   });
 
-  it("still lets Blot write the line when the owner wrote none", async () => {
+  it("lets Blot's own line stand when it carries the hook the owner read", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+      ads: [{ ...ANGLES[0], on_image_text: "Automation: ads that run themselves." }],
+    }));
+    expect(out.error).toBeUndefined();
+    // Saying MORE than the hook is a picture agreeing with its copy, not a swap.
+    expect(out.scenes[0].words_on_the_picture).toBe("Automation: ads that run themselves.");
+    expect(out.scenes[0].these_words_are_the_users_own).toBeUndefined();
+  });
+
+  // ⚠️ LIVE 2026-08-19, conversation 848acaa0. Blot named three headlines, the owner
+  // agreed, and propose_ad_scenes then ran for the FIRST time 41 seconds later and
+  // wrote its own. Only ONE line survived the trip — the one the owner had typed
+  // themselves. Blot's own agreed line had nothing carrying it.
+  it("keeps the hook the owner read over a line written after they agreed", async () => {
     const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
       ads: [{ ...ANGLES[0], on_image_text: "Meta campaigns in 60 seconds" }],
     }));
     expect(out.error).toBeUndefined();
-    expect(out.scenes[0].words_on_the_picture).toBe("Meta campaigns in 60 seconds");
+    expect(out.scenes[0].words_on_the_picture).toBe("Ads that run themselves");
     expect(out.scenes[0].these_words_are_the_users_own).toBeUndefined();
+  });
+
+  it("writes its own line when no hook was put to the owner", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+      ads: [{ ...ANGLES[0], hook: undefined, on_image_text: "Meta campaigns in 60 seconds" }],
+    }));
+    expect(out.error).toBeUndefined();
+    expect(out.scenes[0].words_on_the_picture).toBe("Meta campaigns in 60 seconds");
+  });
+
+  // The real 848acaa0 line: 98 characters, so the compression was NEEDED. Needing it
+  // is not permission to do it quietly — same courtesy the owner's own words get.
+  it("asks before shortening an agreed line that will not fit the picture", async () => {
+    const long =
+      "Run your ads through Blot for 3 months. If you don't earn back your subscription fee, we refund it.";
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+      ads: [{ ...ANGLES[0], hook: long, on_image_text: "Don't earn back your sub fee? We refund it." }],
+    }));
+    expect(out.error).toBeDefined();
+    expect(out.scenes).toBeUndefined();
+    expect(out.lines_too_long_to_set[0].their_line).toBe(long);
+  });
+
+  it("sets the agreed line as written once the owner says keep it", async () => {
+    const long =
+      "Run your ads through Blot for 3 months. If you don't earn back your subscription fee, we refund it.";
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+      ads: [{
+        ...ANGLES[0], hook: long, owner_keeps_long_words: true,
+        on_image_text: "Don't earn back your sub fee? We refund it.",
+      }],
+    }));
+    expect(out.error).toBeUndefined();
+    expect(out.scenes[0].words_on_the_picture).toBe(long);
   });
 
   it("refuses a paraphrase passed off as the owner's words", async () => {
