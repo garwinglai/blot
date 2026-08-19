@@ -166,3 +166,30 @@ describe("renderFormatCoverageBlock", () => {
     expect(renderFormatCoverageBlock(null, null)).toBe("");
   });
 });
+
+/**
+ * ⚠️ TWO TRUE STATEMENTS ARGUING. With video generation off, this block still listed
+ * video under "never tried in any form" — which reads as an opportunity and points at a
+ * door that does not open. Live 2026-08-19 Blot took it up: "a video test needs more
+ * conversion signal to read", in a turn whose voice rule forbids proposing one.
+ */
+describe("untried formats respect what can actually be built", () => {
+  it("does not offer video as untried while generation is off", () => {
+    const block = renderFormatCoverageBlock(
+      { campaigns: 2, tested: { image: 2 }, drafted: {}, untriedFormats: ["video", "carousel"], angles: [] },
+      "Blot",
+    );
+    expect(block).toMatch(/Never tried in any form: carousel\./);
+    expect(block).not.toMatch(/Never tried in any form:.*video/);
+  });
+
+  // A video that already RAN is a fact about this product. Hiding it would make Blot
+  // blind to its own history, which is a different failure from offering one.
+  it("still reports a video that already ran", () => {
+    const block = renderFormatCoverageBlock(
+      { campaigns: 1, tested: { video: 1 }, drafted: {}, untriedFormats: [], angles: [] },
+      "Blot",
+    );
+    expect(block).toMatch(/1 video/);
+  });
+});

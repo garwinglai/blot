@@ -38,11 +38,26 @@ export const AVAILABLE_AD_FORMATS = VIDEO_ADS_ENABLED
  * let into, so "it's in beta" invites the obvious next question and makes Blot
  * sound like it is holding out on them. Nobody is running video today.
  */
+/**
+ * ⚠️ IT GATES MAKING A VIDEO, NOT HAVING ONE. This read "there is no way to make one
+ * today" and forbade listing video at all, which is right about generation and wrong
+ * about an advertiser who already owns a clip. Owner's steer 2026-08-19: "the user can
+ * upload their own videos and run campaigns with that. Blot should be able to see
+ * videos and make decisions with that, however Blot's generating video path should be
+ * blocked."
+ *
+ * The two are different products. Generating one is unbuilt. Running a clip the
+ * advertiser hands over is a file, a Meta upload and an ad — and telling them it is
+ * impossible is a false answer that costs them a format they already have footage for.
+ */
 export const VIDEO_COMING_SOON_REPLY =
-  "Video and UGC ads are coming soon — they are not built yet, so there is no way to make one "
-  + "today. Say so plainly, in one short sentence, and do not offer a workaround, a date, or an "
-  + "apology. Then offer what does work today: a static image ad, or a carousel. Never draft, "
-  + "describe, or build a video, and never list video as one of the formats you could test.";
+  "Blot cannot MAKE a video or UGC ad yet — that is coming soon and there is no way to "
+  + "generate one today. Say so plainly in one short sentence, with no workaround, no date "
+  + "and no apology. Never draft, describe or build a video, and never propose one as a "
+  + "format to test. But a video the ADVERTISER already has is a different thing: if they "
+  + "have their own clip they can share it and Blot will run it as the ad. Read it, judge "
+  + "it, and say what you think of it like any other creative they brought. What you cannot "
+  + "do is produce the footage.";
 
 /**
  * Force a stored format back to something buildable.

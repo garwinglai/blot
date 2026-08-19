@@ -25,6 +25,10 @@
  * launched it", which is a different conversation from "video didn't work".
  */
 
+import { AVAILABLE_AD_FORMATS } from "./videoAdsEnabled";
+
+// Every format that HAS a history, independent of what can be built today — a video
+// that already ran is a fact about this product, not an option on a menu.
 const FORMATS = ["image", "video", "carousel"];
 
 // Statuses that mean the ads reached Meta. Anything else is a draft on our side.
@@ -145,8 +149,19 @@ export function renderFormatCoverageBlock(coverage, productName) {
     ? `${name} has run in Meta: ${ran}.`
     : `${name} has never had an ad reach Meta.`);
   if (only) lines.push(`Built but never launched: ${only}. Drafting is not a test — these prove nothing about what works.`);
-  if (coverage.untriedFormats.length) {
-    lines.push(`Never tried in any form: ${coverage.untriedFormats.join(", ")}.`);
+  /**
+   * ⚠️ ONLY FORMATS BLOT CAN ACTUALLY BUILD. "Never tried" reads as an opportunity, and
+   * with video generation off it was pointing at a door that does not open. Live
+   * 2026-08-19: this block said video had never been tried, and Blot told the owner "a
+   * video test needs more conversion signal to read" — reasoning about a format the
+   * voice rule in the same prompt forbids it to offer. Two true statements arguing.
+   *
+   * A format already RUN stays in the history above whatever the switch says: that is
+   * something that happened, and hiding it would make Blot blind to its own past.
+   */
+  const untriedNow = coverage.untriedFormats.filter((f) => AVAILABLE_AD_FORMATS.includes(f));
+  if (untriedNow.length) {
+    lines.push(`Never tried in any form: ${untriedNow.join(", ")}.`);
   }
 
   // Angle x format, so "we tested this angle as a static but never as video" is

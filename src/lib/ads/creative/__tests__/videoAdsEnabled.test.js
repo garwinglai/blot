@@ -62,20 +62,32 @@ describe("resolveBuildableFormat", () => {
 });
 
 describe("what Blot says when asked for a video", () => {
-  it("names it coming soon and offers what does work", () => {
+  it("names it coming soon", () => {
     expect(VIDEO_COMING_SOON_REPLY).toMatch(/coming soon/i);
-    expect(VIDEO_COMING_SOON_REPLY).toMatch(/static image/i);
-    expect(VIDEO_COMING_SOON_REPLY).toMatch(/carousel/i);
   });
 
   // A timeline is a promise, and an apology invites negotiation. Neither belongs
   // in an answer about a product boundary.
   it("promises no date and does not apologise", () => {
-    expect(VIDEO_COMING_SOON_REPLY).toMatch(/do not offer a workaround, a date, or an apology/i);
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/no workaround, no date/i);
   });
 
-  it("forbids drafting or listing a video even conversationally", () => {
-    expect(VIDEO_COMING_SOON_REPLY).toMatch(/[Nn]ever draft, describe, or build a video/);
+  it("forbids drafting or proposing one", () => {
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/[Nn]ever draft, describe or build a video/);
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/never propose one as a format to test/i);
+  });
+
+  /**
+   * ⚠️ THE GATE IS ON MAKING, NOT ON HAVING. This reply used to say "there is no way to
+   * make one today" and forbid mentioning video at all — right about generation, wrong
+   * about an advertiser who already owns a clip, and a false answer costs them a format
+   * they have footage for. Owner's steer 2026-08-19.
+   */
+  it("still lets an advertiser bring their own clip", () => {
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/their own clip/i);
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/share it/i);
+    // The boundary has to survive the permission, or the permission erases it.
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/cannot MAKE a video/);
   });
 });
 

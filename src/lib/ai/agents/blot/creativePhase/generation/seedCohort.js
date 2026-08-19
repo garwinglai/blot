@@ -276,6 +276,10 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
         // learning pass needs to ask "which shots actually worked" instead of only
         // "which angles did", the one product_learnings can answer today.
         register: match.register || null,
+        // ⚠️ AND HOW IT WAS ARRIVED AT. Added to the scene but not to the box, so the
+        // conversation knew Blot had CHOSEN its shots and the creatives — the rows any
+        // learning pass reads — recorded null. Half an instrument is not an instrument.
+        register_source: match.register_source || null,
         // ⚠️ THESE TWO USED TO BE DROPPED HERE, AND DROPPING THEM BROKE THE ADS.
         // They record WHICH image the owner approved this shot to copy. Losing them
         // left the box's picture-to-image binding to `asset_mapping` alone — a
