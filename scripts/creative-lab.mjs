@@ -35,7 +35,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
-import { registerForAdIndex, hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
+import { hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
+import { spreadRegisters, ctaForScene } from "@/lib/ai/agents/blot/simple/proposeAdScenes";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveReviewProof, canQuoteCustomer } from "@/lib/ads/creative/resolveReviewProof";
@@ -210,7 +211,19 @@ const personOpts = {
   allowPersonIdentity: canDepictPerson(peopleSource),
   allowTestimonial: canQuoteCustomer(reviewProof),
 };
-const reg = (i) => registerForAdIndex(i, businessType, personOpts);
+/**
+ * ⚠️ SPREAD, NOT ROTATED, because production stopped rotating on 2026-08-19. Calling
+ * registerForAdIndex here would bench a shot allocation nobody ships — the same class
+ * of harness bug as the ungated people menu above, and it would flatter the exact
+ * change under test by making the set look spread when the shipped code is what
+ * spreads it. spreadRegisters is imported from the tool itself, never re-created.
+ */
+const REGISTERS = spreadRegisters(
+  [...Array(Math.min(N, 12)).keys()].map((i) => ({ ad_index: i })),
+  businessType,
+  personOpts,
+);
+const reg = (i) => REGISTERS.get(i);
 console.log(
   `reviews: ${(labReviews || []).length} on file · quotable=${personOpts.allowTestimonial}`
   + `${reviewProof ? ` · "${reviewProof.quote.slice(0, 60)}"` : ""}`
@@ -307,7 +320,10 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
   const drafted = await artDirectAd({
     product, business, angle, brand,
     headline: angle.headline,
-    cta: angle.cta,
+    // ⚠️ THROUGH ctaForScene, exactly as proposeAdScenes does. The claim-alone register
+    // composes around its button; passing angle.cta raw would leave it null on a fixture
+    // that omits one and reproduce the empty bottom third the harness exists to catch.
+    cta: ctaForScene({ cta: angle.cta }, reg(i)),
     callouts: [],
     assignedRegister: reg(i),
     peerRegisters: [...new Set(peers)],

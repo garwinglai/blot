@@ -13,6 +13,7 @@ import { createHash } from "crypto";
 import { getFirecrawlClient } from "@/services/firecrawl";
 import { getCreative } from "@/services/meta/ads";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { normalizeScrapedMarkdown } from "@/services/scraping/normalizeScrapedMarkdown";
 import { recordScrapeUsage } from "@/lib/billing/credits";
 import { tileFullPageScreenshot, VIEWPORT_KEYS } from "./imageBytes";
 import { DISMISS_ACTIONS, parseDismissed } from "./dismissOverlays";
@@ -370,7 +371,23 @@ async function runScrape(url, wanted, screenshots = true) {
   // Same page, so the text is the same either way; mobile is the source of record and desktop
   // only fills in if the phone render came back with no text at all.
   const rawMarkdown = mobile?.rawMarkdown || desktop?.rawMarkdown || null;
-  const markdown = rawMarkdown ? rawMarkdown.slice(0, MAX_MARKDOWN_CHARS) : null;
+  /**
+   * ⚠️ NORMALISE HERE, BECAUSE THERE ARE TWO FRONT DOORS TO FIRECRAWL AND THE FIX
+   * WAS ONLY ON ONE. services/scraping/firecrawl.js normalises what it returns;
+   * this file holds the client directly, so everything it hands back was raw.
+   *
+   * The cost, live 2026-08-19 on blot.dev: the destination check reported the
+   * pricing section was "showing placeholder text ($0012345678900123456789/month)"
+   * and called it critical. The page is fine. That is a rolling-number component
+   * drawing each digit as a hidden 0-9 strip, and the SAME false alarm was already
+   * caught and fixed on 2026-08-15 — for the other door. Blot told its own owner
+   * their site was broken, twice, four days apart.
+   *
+   * Trimmed before the cap so a run cut in half by MAX_MARKDOWN_CHARS cannot leave
+   * a half-odometer the pattern no longer recognises.
+   */
+  const cleaned = rawMarkdown ? normalizeScrapedMarkdown(rawMarkdown) : null;
+  const markdown = cleaned ? cleaned.slice(0, MAX_MARKDOWN_CHARS) : null;
   if (!markdown && !mobile?.tiles.length && !desktop?.tiles.length) return null;
 
   const viewportEntry = (cap) =>

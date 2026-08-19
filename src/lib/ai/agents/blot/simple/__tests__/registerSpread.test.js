@@ -1,0 +1,70 @@
+import { describe, it, expect } from "vitest";
+import { spreadRegisters, ctaForScene, pickRegister } from "../proposeAdScenes";
+import { registerNamesForBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+
+/**
+ * ⚠️ THE SPREAD USED TO BE PROSE. `register`'s describe() has always said "Give each
+ * ad in the set a DIFFERENT one so the set spreads", and live 2026-08-19 a three-ad
+ * Blot set came back with two ads on the same register: flat violet, headline across
+ * the top, bottom 40% of the square empty, no product in either.
+ */
+const SAAS = "saas";
+const ad = (i, over = {}) => ({ ad_index: i, ...over });
+
+describe("spreadRegisters", () => {
+  it("keeps every pick when the model already spread the set", () => {
+    const menu = registerNamesForBusinessType(SAAS);
+    const ads = [ad(0, { register: menu[3] }), ad(1, { register: menu[5] })];
+    const out = spreadRegisters(ads, SAAS);
+    expect(out.get(0)).toBe(menu[3]);
+    expect(out.get(1)).toBe(menu[5]);
+  });
+
+  it("refuses to give two ads the same shot", () => {
+    const menu = registerNamesForBusinessType(SAAS);
+    const ads = [ad(0, { register: menu[1] }), ad(1, { register: menu[1] }), ad(2, { register: menu[1] })];
+    const out = spreadRegisters(ads, SAAS);
+    expect(new Set([out.get(0), out.get(1), out.get(2)]).size).toBe(3);
+  });
+
+  it("sends a collision to the ad's own slot, which is what the menu order is for", () => {
+    const menu = registerNamesForBusinessType(SAAS);
+    // Both want slot 1; ad 2's own positional slot is 2, and it is free.
+    const out = spreadRegisters([ad(1, { register: menu[1] }), ad(2, { register: menu[1] })], SAAS);
+    expect(out.get(1)).toBe(menu[1]);
+    expect(out.get(2)).toBe(menu[2]);
+  });
+
+  it("spreads a set that named nothing at all", () => {
+    const out = spreadRegisters([ad(0), ad(1), ad(2)], SAAS);
+    expect(new Set([...out.values()]).size).toBe(3);
+  });
+
+  it("never invents a register this business does not have", () => {
+    const menu = registerNamesForBusinessType(SAAS);
+    const out = spreadRegisters([ad(0, { register: "a shot nobody offers" }), ad(1)], SAAS);
+    expect(menu).toContain(out.get(0));
+    expect(menu).toContain(out.get(1));
+  });
+
+  it("still falls back positionally for a single ad", () => {
+    expect(spreadRegisters([ad(1)], SAAS).get(1)).toBe(pickRegister(ad(1), SAAS));
+  });
+});
+
+describe("ctaForScene", () => {
+  it("uses the button the model wrote", () => {
+    expect(ctaForScene({ cta: "Start free trial" }, "interface hero")).toBe("Start free trial");
+  });
+
+  // ⚠️ The claim-alone shot composes AROUND its button. Without one it is a headline
+  // and dead space, which is exactly what shipped.
+  it("floors the claim-alone shot so it has somewhere to land", () => {
+    expect(ctaForScene({}, "big type on brand colour")).toBe("Get started");
+  });
+
+  it("leaves every other shot free to carry no button", () => {
+    expect(ctaForScene({}, "interface hero")).toBeNull();
+    expect(ctaForScene({ cta: "  " }, "the stand-in object")).toBeNull();
+  });
+});

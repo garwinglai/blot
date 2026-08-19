@@ -267,6 +267,19 @@ const adSceneInputSchema = z.object({
    * the same division of labour as everywhere else here: the menu and the facts are
    * given, the judgement is yours. Omit it and the positional pick still applies.
    */
+  // ⚠️ THE FRAME HAD NOWHERE TO END. artDirectAd accepts `cta` and turns it into
+  // `button: "..."` plus "draw it as a solid rounded pill" — and this path never
+  // passed one. So the `big type on brand colour` register, whose own text asks for
+  // "the call-to-action and the advertiser's mark low in the frame", got a mark and
+  // nothing else. Live 2026-08-19: two ads, headline across the top, bottom 40% of
+  // the square empty. Nothing renders wrong; it is just unfinished, which is the one
+  // defect a validity gate can never catch.
+  cta: z.string().optional()
+    .describe(
+      "The button label to set IN the picture, 2-4 words, in the advertiser's own terms "
+      + "(\"Start free trial\", \"Get a free analysis\", \"Book a call\"). It is what gives the "
+      + "claim somewhere to land. Promise only what the business actually offers.",
+    ),
   register: z.string().optional()
     .describe(
       "The kind of shot this ad is, chosen for THIS business and THIS angle — not a rotation. "
@@ -315,6 +328,58 @@ export function pickRegister(ad, businessType, opts) {
     console.warn(`[proposeAdScenes] register "${chosen}" is not on the ${businessType} menu — using the default pick`);
   }
   return registerForAdIndex(ad?.ad_index, businessType, opts);
+}
+
+/**
+ * One register per ad, and no two the same.
+ *
+ * ⚠️ THE SPREAD WAS PROSE, AND PROSE LOST. `register`'s describe() has said "Give
+ * each ad in the set a DIFFERENT one so the set spreads" since the model was handed
+ * the choice. Live 2026-08-19, a three-ad Blot set came back as two flat fields of
+ * violet with a headline and nothing else — both ads on `big type on brand colour`,
+ * ~60% type and 40% empty frame, no product anywhere. The third ad was a replication
+ * of something the owner built in Canva, and it was the only one that looked like a
+ * campaign.
+ *
+ * The menu is ordered so the first slots are different MEDIA, not just different
+ * subjects — a screen, then pure type, then a real object (see SAAS_REGISTERS). That
+ * ordering only pays off if a set actually spans it, so the spread is now mechanical:
+ * the model's judgement stands wherever it does not collide, and a collision falls
+ * back to this ad's own positional slot, then walks the menu for the first shot
+ * nobody has taken.
+ *
+ * Same shape as every other fix here — the menu and the facts are given, the
+ * judgement is the model's, and the one invariant that kept breaking is enforced.
+ *
+ * @returns {Map<number, string>} ad_index → register name
+ */
+/** The claim-alone register composes AROUND its button, so that one gets a default. */
+const CLAIM_ALONE = "big type on brand colour";
+
+export function ctaForScene(ad, register) {
+  const named = typeof ad?.cta === "string" ? ad.cta.trim() : "";
+  if (named) return named;
+  return register === CLAIM_ALONE ? "Get started" : null;
+}
+
+export function spreadRegisters(ads, businessType, opts) {
+  const menu = registerNamesForBusinessType(businessType, opts);
+  const taken = new Set();
+  const out = new Map();
+  for (const ad of ads) {
+    const wanted = pickRegister(ad, businessType, opts);
+    let register = wanted;
+    if (taken.has(register)) {
+      // Its own slot first: that is what the menu order was designed around.
+      const positional = registerForAdIndex(ad?.ad_index, businessType, opts);
+      register = taken.has(positional)
+        ? menu.find((n) => !taken.has(n)) || wanted
+        : positional;
+    }
+    taken.add(register);
+    out.set(ad?.ad_index, register);
+  }
+  return out;
 }
 
 export function createProposeAdScenesTool(context) {
@@ -725,9 +790,10 @@ export function createProposeAdScenesTool(context) {
       // the peers took, which is what actually spreads a set. Now that the model can
       // choose, computing the peers positionally would describe a set nobody is
       // making — every ad told the others took slots it no longer holds.
-      const registerByIndex = new Map(
-        (Array.isArray(ads) && ads.length ? ads : targets)
-          .map((a) => [a.ad_index, pickRegister(a, businessType, registerOpts)]),
+      const registerByIndex = spreadRegisters(
+        (Array.isArray(ads) && ads.length ? ads : targets),
+        businessType,
+        registerOpts,
       );
 
 
@@ -1115,6 +1181,12 @@ export function createProposeAdScenesTool(context) {
           headline: isVideo
             ? null
             : (stripBannedFromText(pictureWords.get(ad.ad_index)?.words || "") || null),
+          // ⚠️ FLOORED FOR THE CLAIM-ALONE SHOT, because that is the one whose composition
+          // depends on it. Everywhere else a missing button is a legitimate choice — plenty
+          // of good ads let the platform's own button do that job — but a claim set large on
+          // a bare field with nothing beneath it is the empty frame this register keeps
+          // coming back as. A video carries no lettering at all, so it never takes one.
+          cta: isVideo ? null : ctaForScene(ad, registerByIndex.get(ad.ad_index)),
           // The one instruction the art director cannot infer: the frame will MOVE, and
           // i2v continues whatever action it depicts.
           //

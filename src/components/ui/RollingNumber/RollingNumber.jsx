@@ -27,9 +27,14 @@ function Digit({ digit, delayMs }) {
   }, []);
 
   return (
+    /* ⚠️ aria-hidden: the strip is TEN digits and only one is visible. Without this
+       every reader of the text — screen readers, crawlers, Meta's link scraper — gets
+       all ten per column, which is how "$59/month" reaches a scrape as a 22-digit run.
+       The real value rides on the wrapper's sr-only span. */
     <span
       className="relative inline-block overflow-hidden"
       style={{ height: `${LINE}em`, lineHeight: LINE }}
+      aria-hidden="true"
     >
       {/* Reserves the column's width. tabular-nums on the wrapper makes every
           digit the same width, so the window never resizes mid-roll. */}
@@ -75,6 +80,8 @@ export default function RollingNumber({ value, prefix = "", suffix = "", classNa
       style={{ lineHeight: LINE }}
       aria-label={label}
     >
+      {/* The one place the price exists as plain readable text. */}
+      <span className="sr-only">{label}</span>
       <span aria-hidden="true">{prefix}</span>
       {text.split("").map((char, i) =>
         char >= "0" && char <= "9" ? (
