@@ -24,6 +24,8 @@ import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { readFormatCoverage } from "@/lib/ads/creative/formatCoverage";
+import { resolveShotMenu } from "@/lib/ads/creative/shotMenu";
+import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
@@ -483,6 +485,32 @@ async function runBlotImpl(args) {
     formatCoverage = await readFormatCoverage(supabase, userId, activeProductId).catch(() => null);
   }
 
+  // Which PICTURES this advertiser can take, so the shot is chosen from a real menu
+  // with real guidance instead of 28 bare labels pooled across four business types
+  // (see shotMenu.js — that pooling is why a chat product shipped two flat fields of
+  // type and never once reached for `conversation`).
+  //
+  // ⚠️ NO EXTRA QUERIES. buildBrandKit already fetches assets and ad_guidance, which
+  // is everything the person gate reads, so this is arithmetic on data already in
+  // hand. Mirrors propose_ad_scenes' own gate exactly — a menu here that the tool
+  // then filters differently would advertise a shot Blot cannot take.
+  let shotMenu = null;
+  if (!simpleCreative && brandKit) {
+    try {
+      shotMenu = resolveShotMenu({
+        brandKit,
+        hasProductPhoto: Boolean(brandKit.has_product_images),
+        allowPersonIdentity: canDepictPerson(resolvePeopleSource({
+          assets: brandKit.assets || [],
+          adGuidance: brandKit.ad_guidance || null,
+        })),
+      });
+    } catch (err) {
+      // Best-effort, like formatCoverage: no menu is a thinner prompt, never a failure.
+      console.warn("[runBlot] shot menu resolve failed:", err?.message);
+    }
+  }
+
   // Built as { stable, volatile } so chatStreamUnified can put the cache
   // breakpoint on the half that does not change between turns. The creative-phase
   // prompt is a plain string; chatStreamUnified accepts either.
@@ -501,6 +529,8 @@ async function runBlotImpl(args) {
         // confirm_ad_scenes instead of re-drafting what the user just read.
         adScenes,
         formatCoverage,
+        // The shots available for this business, with what each one proves.
+        shotMenu,
         // Pending chat image prompts, so a "go" renders the picture they read.
         chatDrafts,
         // Clips still rendering, so Blot says "it's coming" instead of buying a second one.

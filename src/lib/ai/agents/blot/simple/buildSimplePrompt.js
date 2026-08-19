@@ -24,6 +24,7 @@ import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/plan
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { renderAdScenesBlock } from "@/lib/ads/creative/approvedScenes";
+import { renderShotMenuBlock } from "@/lib/ads/creative/shotMenu";
 import { renderChatDraftsBlock } from "@/lib/ads/creative/chatPromptDrafts";
 import { renderVideoJobsBlock } from "@/lib/ads/creative/videoJobs";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
@@ -245,6 +246,10 @@ export function buildSimplePromptParts({
   // Null when there is no active product or the read failed — the block is then
   // omitted rather than claiming nothing was tested.
   formatCoverage = null,
+  // The shots THIS business can take, with what each is for (resolveShotMenu).
+  // Null omits the block. See shotMenu.js: the chooser was picking from 28 bare
+  // labels pooled across every business type, with no descriptions at all.
+  shotMenu = null,
   hasCampaignContext = false,
   mode = null,
   timeZone = null,
@@ -362,6 +367,13 @@ export function buildSimplePromptParts({
     // ads on the same one. Facts only — the pick stays the model's.
     const coverageBlock = renderFormatCoverageBlock(formatCoverage, activeProduct?.title || activeProduct?.name || null);
     if (coverageBlock) parts.push(coverageBlock);
+    // Which PICTURES are available, right after which formats are. Same contract as
+    // the two blocks above and stated in the same words: facts only, the pick stays
+    // the model's. Without it the register field offers 28 undefined labels from four
+    // different business types and the model reaches for whichever name reads
+    // clearest — which is how a chat product shipped two flat fields of type.
+    const shotMenuBlock = renderShotMenuBlock(shotMenu);
+    if (shotMenuBlock) parts.push(shotMenuBlock);
   }
 
   const leadFormBlock = buildLeadFormBlock(plan);
