@@ -41,7 +41,23 @@ describe("applyApprovedScenes", () => {
       // explicitly is what lets the binding below clear a stale mapping.
       reference_asset_id: null,
       fidelity: null,
+      register: null,
     });
+  });
+
+  /**
+   * ⚠️ THE SHOT TYPE HAS TO REACH THE CREATIVE. It is the biggest lever on whether a
+   * picture stops a scroll, and until 2026-08-19 it was computed in propose_ad_scenes and
+   * dropped — so nothing could report which shots shipped, and no learning pass could ask
+   * which ones worked. Riding on approved_scene puts it in creative_cohort_drafts next to
+   * the asset it produced, with no schema change.
+   */
+  it("carries the register onto the box, so the shot that made the ad is on record", () => {
+    const { boxes } = applyApprovedScenes(
+      [box(0)],
+      [approved(0, { register: "the stand-in object" })],
+    );
+    expect(boxes[0].approved_scene.register).toBe("the stand-in object");
   });
 
   // ⚠️ A DRAFT IS NOT CONSENT. propose_ad_scenes parks drafts in the same place, so

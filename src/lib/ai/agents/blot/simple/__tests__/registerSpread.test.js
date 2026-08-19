@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { spreadRegisters, ctaForScene, pickRegister } from "../proposeAdScenes";
+import { mergeApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { registerNamesForBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 
 /**
@@ -66,5 +67,29 @@ describe("ctaForScene", () => {
   it("leaves every other shot free to carry no button", () => {
     expect(ctaForScene({}, "interface hero")).toBeNull();
     expect(ctaForScene({ cta: "  " }, "the stand-in object")).toBeNull();
+  });
+});
+
+/**
+ * ⚠️ THE WHOLE POINT OF RECORDING IT IS THAT IT SURVIVES. normalizeScenes whitelists
+ * keys, and `register` not being on that list is exactly why the shot type was computed,
+ * used and thrown away — every campaign start from the same generic menu, no way to ever
+ * ask which shots worked.
+ */
+describe("the register survives being stored", () => {
+  const scene = (over = {}) => ({
+    ad_index: 0, scene: "a shot", approved_at: "2026-08-19T00:00:00.000Z", ...over,
+  });
+
+  const store = (raw) => mergeApprovedScenes([], [raw]).merged[0];
+
+  it("keeps the register through the whitelist", () => {
+    expect(store(scene({ register: "conversation" })).register).toBe("conversation");
+  });
+
+  it("stores null rather than junk when none was set", () => {
+    expect(store(scene()).register).toBeNull();
+    expect(store(scene({ register: "   " })).register).toBeNull();
+    expect(store(scene({ register: 42 })).register).toBeNull();
   });
 });

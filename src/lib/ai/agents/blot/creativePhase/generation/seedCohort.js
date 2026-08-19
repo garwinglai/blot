@@ -271,6 +271,11 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
         angle_hash: match.angle_hash || null,
         approved_at: match.approved_at,
         source: match.source || "blot",
+        // The shot type this ad ran in. Carried onto the creative so it lands in
+        // creative_cohort_drafts alongside the asset it produced — which is the join a
+        // learning pass needs to ask "which shots actually worked" instead of only
+        // "which angles did", the one product_learnings can answer today.
+        register: match.register || null,
         // ⚠️ THESE TWO USED TO BE DROPPED HERE, AND DROPPING THEM BROKE THE ADS.
         // They record WHICH image the owner approved this shot to copy. Losing them
         // left the box's picture-to-image binding to `asset_mapping` alone — a
