@@ -117,8 +117,16 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
 
   // v5 hypothesis + audience built from the cascade-resolved budget rec.
   const budgetRec = bd.budget_recommendation || null;
+  // ⚠️ THE OBJECTIVE DECIDES WHAT ONE CONVERSION IS WORTH, and this projection is
+  // the one the plan brief renders. Without it every result is priced at the
+  // product's full price, so a LEADS plan showed "Cost per sale" and a return
+  // built on booking each signup as a paying customer.
+  const seedObjective = bd.proposed_plan?.campaigns?.[0]?.objective || null;
   const unified = normalizeProjectionToBands(budgetRec, {
     aovCents, marginPercent: marginPct, dailyBudgetCents, durationDays,
+    objective: seedObjective,
+    leadValueCents: ui.lead_value_cents ?? null,
+    closeRatePct: ui.close_rate_pct ?? null,
   });
   const cachedBands = product?.expected_bands || [];
   console.info(`[Path C] composePrefilled product=${product?.id || "none"} hasCachedBands=${cachedBands.length > 0} cachedBandsCount=${cachedBands.length} strategistOverlay=${!!unified}`);
@@ -127,7 +135,6 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   // full price, so a LEADS campaign booked each signup as a paying customer.
   // Resolved here rather than further down (where seedLivingState reads it)
   // because the hypothesis needs it first.
-  const seedObjective = bd.proposed_plan?.campaigns?.[0]?.objective || null;
   const hypothesis = buildV5Hypothesis({
     unified,
     productExpectedBands: cachedBands,

@@ -12,13 +12,25 @@ export default function BenchmarksBlock({ plan }) {
   const expectedBands = hypothesis.expected_bands || [];
   const bandsByMetric = new Map(expectedBands.map((b) => [b.metric, b]));
 
+  // ⚠️ THIS BLOCK SAID "COST PER SALE" ON EVERY CAMPAIGN, whatever it optimised
+  // for. A lead campaign showed the cost of a purchase it never asked Meta for,
+  // and a return on ad spend built by pricing each signup at the product's full
+  // price. What one result IS decides both the label and whether a return
+  // figure exists at all.
+  const basis = hypothesis.projected_outcomes?.result_basis
+    || hypothesis.expected_unit_economics?.result_basis
+    || "sale";
+  const noun = RESULT_NOUN[basis] || RESULT_NOUN.sale;
+
   const rows = [
     rowFromBand(bandsByMetric.get("impression"), "Total times your ad will appear"),
     rowFromBand(bandsByMetric.get("click"), "Of impressions that click your ad"),
     rowFromBand(bandsByMetric.get("atc"), "Of clicks that add to cart"),
     rowFromBand(bandsByMetric.get("cpc"), "What each click to your site costs"),
-    rowCostPerSale(hypothesis, "What each completed purchase is likely to cost"),
-    rowRoas(hypothesis, bandsByMetric.get("roas"), "Revenue per dollar of ad spend"),
+    rowCostPerResult(hypothesis, noun),
+    // No sale behind the result means no return to show. An awareness campaign
+    // graded on ROAS is reach measured against a bar it was never buying.
+    basis === "none" ? null : rowRoas(hypothesis, bandsByMetric.get("roas"), noun),
   ].filter(Boolean);
 
   if (rows.length === 0) {
@@ -64,19 +76,43 @@ function rowFromBand(band, description) {
   };
 }
 
-// "Cost per sale" is the PROJECTED cost to win a customer — what they'll
-// actually pay — pulled from the budget cascade's projection
-// (hypothesis.projected_outcomes.per_sale). This is the same number the plan's
-// expected-CPA line and the chat narration use, so the three never disagree.
-// It is NOT target_cpa_band (AOV × margin), which is the break-even ceiling the
-// founder is aiming UNDER — that lives in the plan's target line, not here under
-// "your actual numbers will land somewhere in these ranges." Falls back to the
-// target band only when the cascade produced no projection.
-function rowCostPerSale(hypothesis, description) {
-  const perSale = hypothesis?.projected_outcomes?.per_sale;
-  let lowCents = perSale?.cpa_low_cents;
-  let highCents = perSale?.cpa_high_cents;
+/**
+ * What one RESULT of this campaign is called, in the owner's words. `none` is a
+ * campaign buying attention, where the result is the click itself.
+ */
+const RESULT_NOUN = {
+  sale: { label: "sale", cost: "What each completed purchase is likely to cost" },
+  lead: { label: "lead", cost: "What each lead is likely to cost" },
+  install: { label: "install", cost: "What each install is likely to cost" },
+  none: { label: "result", cost: "What each result is likely to cost" },
+};
+
+// The PROJECTED cost to win one result — what they'll actually pay — pulled from
+// the budget cascade's projection (hypothesis.projected_outcomes.per_sale). This
+// is the same number the plan's expected-CPA line and the chat narration use, so
+// the three never disagree. It is NOT target_cpa_band (value × margin), which is
+// the break-even ceiling the founder is aiming UNDER — that lives in the plan's
+// target line, not here under "your actual numbers will land somewhere in these
+// ranges." Falls back to the target band only when the cascade produced no
+// projection.
+function rowCostPerResult(hypothesis, noun) {
+  const description = noun.cost;
+  const projected = hypothesis?.projected_outcomes || null;
+  const perSale = projected?.per_sale;
+  /**
+   * ⚠️ WHAT A RESULT COSTS IS KNOWABLE EVEN WHEN WHAT IT IS WORTH IS NOT, so the
+   * cost range comes from the projection itself rather than from `per_sale` —
+   * which now goes null on a lead campaign nobody has valued. Reading it off
+   * per_sale alone would drop the one number that campaign CAN show.
+   */
+  let lowCents = projected?.projected_cpa_range_cents?.low ?? perSale?.cpa_low_cents;
+  let highCents = projected?.projected_cpa_range_cents?.high ?? perSale?.cpa_high_cents;
   if (lowCents == null || highCents == null) {
+    // ⚠️ THE TARGET BAND IS SALE-DERIVED (value × margin), so it may only stand
+    // in when a result IS a sale. Showing it as "cost per lead" or "cost per
+    // result" would put a purchase number under a label that never asked Meta
+    // for a purchase — the same unit error one row down.
+    if (noun.label !== "sale") return null;
     const target = hypothesis?.target_cpa_band;
     lowCents = target?.low_cents;
     highCents = target?.high_cents;
@@ -85,7 +121,7 @@ function rowCostPerSale(hypothesis, description) {
   const low = Math.round(lowCents / 100);
   const high = Math.round(highCents / 100);
   return {
-    label: "Cost per sale",
+    label: `Cost per ${noun.label}`,
     description,
     rangeText: `$${low.toLocaleString()}–$${high.toLocaleString()}`,
   };
@@ -96,9 +132,15 @@ function rowCostPerSale(hypothesis, description) {
 // per_sale) so the two rows agree: a higher cost per sale means a lower return.
 // A high CPA maps to the low ROAS end and vice versa. Falls back to the category
 // benchmark band only when the projection is missing.
-function rowRoas(hypothesis, cacheBand, description) {
+function rowRoas(hypothesis, cacheBand, noun) {
+  const description = noun.label === "sale"
+    ? "Revenue per dollar of ad spend"
+    : `Revenue per dollar of ad spend, counting what one ${noun.label} is worth`;
   const perSale = hypothesis?.projected_outcomes?.per_sale;
-  const aov = perSale?.aov_cents;
+  // ⚠️ WHAT A RESULT IS WORTH, not the product's price. On a lead campaign those
+  // differ by the close rate, and dividing by the price is what produced a
+  // return figure four times too kind.
+  const aov = perSale?.value_per_result_cents ?? perSale?.aov_cents;
   const cpaLow = perSale?.cpa_low_cents;
   const cpaHigh = perSale?.cpa_high_cents;
   if (aov > 0 && cpaLow > 0 && cpaHigh > 0) {

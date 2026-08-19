@@ -76,7 +76,9 @@ function pointCpaRec(overrides = {}) {
   };
 }
 
-const ctxFull = { aovCents: 8000, marginPercent: 60, dailyBudgetCents: 5000, durationDays: 14 };
+// `objective` is required now: it decides what ONE result is worth. These cases
+// all exercise SALES economics, where a result is a sale at the unit price.
+const ctxFull = { objective: "SALES", aovCents: 8000, marginPercent: 60, dailyBudgetCents: 5000, durationDays: 14 };
 
 // ── Tests ────────────────────────────────────────────────────────────────
 
@@ -175,17 +177,48 @@ describe("normalizeProjectionToBands", () => {
 });
 
 describe("computePerSale (unit)", () => {
-  it("computes gross from aov × margin / 100", () => {
-    const out = computePerSale({ cpaRange: { low: 1000, high: 2000 }, aovCents: 8000, marginPercent: 60 });
+  const sale = (cents) => ({ cents, basis: "sale", source: "unit_price" });
+
+  it("computes gross from what a RESULT is worth × margin", () => {
+    const out = computePerSale({ cpaRange: { low: 1000, high: 2000 }, aovCents: 8000, marginPercent: 60, resultValue: sale(8000) });
     expect(out.gross_per_sale_cents).toBe(4800);
+    expect(out.value_per_result_cents).toBe(8000);
+    expect(out.result_basis).toBe("sale");
+  });
+
+  /**
+   * ⚠️ THE UNIT ERROR, IN THE BLOCK THE BRIEF ACTUALLY RENDERS. A lead is worth
+   * the sale times the rate it closes, so the same CPA range that reads healthy
+   * against a $59 sale reads underwater against a $14.75 lead.
+   */
+  it("prices a lead at the lead's worth, not the product's price", () => {
+    // One CPA range, one product, one margin. The only thing that changes is
+    // what a result IS — and the verdict flips because of it.
+    const cpaRange = { low: 2000, high: 3000 };
+    const asSale = computePerSale({ cpaRange, aovCents: 5900, marginPercent: 75, resultValue: sale(5900) });
+    const asLead = computePerSale({
+      cpaRange, aovCents: 5900, marginPercent: 75,
+      resultValue: { cents: 1475, basis: "lead", source: "owner_close_rate" },
+    });
+
+    expect(asSale.gross_per_sale_cents).toBe(4425);
+    expect(asSale.verdict).toBe("healthy");
+
+    expect(asLead.value_per_result_cents).toBe(1475);
+    expect(asLead.gross_per_sale_cents).toBe(1106);
+    expect(asLead.verdict).toBe("underwater");
+    // The product's own price is still carried, unchanged, for display.
+    expect(asLead.aov_cents).toBe(5900);
   });
 
   it("returns null when cpaRange missing", () => {
-    expect(computePerSale({ cpaRange: null, aovCents: 8000, marginPercent: 60 })).toBeNull();
+    expect(computePerSale({ cpaRange: null, aovCents: 8000, marginPercent: 60, resultValue: sale(8000) })).toBeNull();
   });
 
-  it("returns null when aov missing", () => {
-    expect(computePerSale({ cpaRange: { low: 1, high: 2 }, aovCents: null, marginPercent: 60 })).toBeNull();
+  /** No value means no return figure. The brief falls back to the target band. */
+  it("returns null when nobody has said what a result is worth", () => {
+    const unknown = { cents: null, basis: "lead", source: null };
+    expect(computePerSale({ cpaRange: { low: 1, high: 2 }, aovCents: 5900, marginPercent: 60, resultValue: unknown })).toBeNull();
   });
 });
 

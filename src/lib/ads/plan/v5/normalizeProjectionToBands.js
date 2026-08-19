@@ -16,6 +16,8 @@
  * Returns null when the recommendation has no projection at all.
  */
 
+import { valuePerResult } from "@/lib/ads/business/valuePerResult";
+
 const FORCED_DECLINE_VERDICT = ["no_projection", "missing"];
 
 /**
@@ -142,15 +144,31 @@ function percentile(sortedArr, p) {
 }
 
 /**
- * Compute per-sale economics from projected_cpa_range + AOV + margin.
+ * Compute per-RESULT economics from projected_cpa_range + what a result is
+ * worth + margin.
+ *
+ * ⚠️ THIS IS THE BLOCK THE PLAN BRIEF ACTUALLY RENDERS, and it held the third
+ * copy of the same unit error. `per_sale` was computed straight off `aovCents`,
+ * so a LEADS plan showed "Cost per sale" and a return on ad spend derived from
+ * pricing every signup at the product's full price. Fixing `predictions` and
+ * `profitability_verdict` without this one would have corrected two numbers
+ * nobody looks at and left the one on screen wrong.
+ *
+ * `resultValue` decides the unit. On SALES it is the price and nothing changes.
+ * On LEADS it is the price times the rate leads close, and when nobody has said
+ * what that rate is this returns null — the brief then falls back to the target
+ * band rather than showing an invented return.
+ *
  * Verdict thresholds:
  *   - healthy:    net at the WORST end (high CPA) is > 0
  *   - tight:      net at the worst end is ≤ 0 but net at the best end > 0
  *   - underwater: net at the best end is ≤ 0
  */
-function computePerSale({ cpaRange, aovCents, marginPercent, breakEvenCpaCents, targetCpaCents }) {
-  if (!cpaRange || aovCents == null || marginPercent == null) return null;
-  const grossPerSaleCents = Math.round(aovCents * (marginPercent / 100));
+function computePerSale({ cpaRange, aovCents, marginPercent, breakEvenCpaCents, targetCpaCents, resultValue }) {
+  if (!cpaRange || marginPercent == null) return null;
+  const valueCents = resultValue?.cents ?? null;
+  if (valueCents == null) return null;
+  const grossPerSaleCents = Math.round(valueCents * (marginPercent / 100));
   const netLowCents = grossPerSaleCents - cpaRange.high;     // worst case for the founder
   const netHighCents = grossPerSaleCents - cpaRange.low;     // best case
   let verdict;
@@ -158,7 +176,14 @@ function computePerSale({ cpaRange, aovCents, marginPercent, breakEvenCpaCents, 
   else if (netHighCents > 0) verdict = "tight";
   else verdict = "underwater";
   return {
-    aov_cents: aovCents,
+    // The product's price, kept for display and unchanged by any of this.
+    aov_cents: aovCents ?? null,
+    // What ONE result of THIS campaign is worth, which is what the math used.
+    // Equal to aov_cents on a sales campaign; the price times the close rate on
+    // a lead one.
+    value_per_result_cents: valueCents,
+    value_per_result_source: resultValue?.source ?? null,
+    result_basis: resultValue?.basis ?? null,
     margin_percent: marginPercent,
     gross_per_sale_cents: grossPerSaleCents,
     cpa_low_cents: cpaRange.low,
@@ -230,6 +255,9 @@ function flattenSources(rec) {
  * @param {number|null} ctx.marginPercent
  * @param {number|null} ctx.dailyBudgetCents
  * @param {number|null} ctx.durationDays
+ * @param {string|null} [ctx.objective] — decides what one result is WORTH
+ * @param {number|null} [ctx.leadValueCents]
+ * @param {number|null} [ctx.closeRatePct]
  * @returns {Object|null} unified projection payload, or null when no projection resolved
  */
 export function normalizeProjectionToBands(budgetRec, ctx = {}) {
@@ -243,12 +271,22 @@ export function normalizeProjectionToBands(budgetRec, ctx = {}) {
   if (!cpaRange) return null;
 
   const ranges = extractRanges(budgetRec);
+  const aovCents = ctx.aovCents ?? budgetRec.aov_cents ?? null;
+  // What one result of this campaign is worth. Without the objective this
+  // defaults to a sale, which is how a lead came to be priced as a customer.
+  const resultValue = valuePerResult({
+    objective: ctx.objective,
+    aovCents,
+    leadValueCents: ctx.leadValueCents ?? null,
+    closeRatePct: ctx.closeRatePct ?? null,
+  });
   const perSale = computePerSale({
     cpaRange,
-    aovCents: ctx.aovCents ?? budgetRec.aov_cents ?? null,
+    aovCents,
     marginPercent: ctx.marginPercent ?? budgetRec.margin_pct ?? null,
     breakEvenCpaCents: budgetRec.break_even_cpa_cents,
     targetCpaCents: budgetRec.target_cpa_cents,
+    resultValue,
   });
   const planLevel = computePlanLevel({
     cpaRange,
@@ -263,6 +301,9 @@ export function normalizeProjectionToBands(budgetRec, ctx = {}) {
     cvr_range: ranges.cvr,
     projected_cpa_range_cents: { low: cpaRange.low, high: cpaRange.high, mid: cpaRange.mid ?? null },
     per_sale: perSale,
+    // Carried even when per_sale is null, so the brief can say WHY there is no
+    // return figure instead of silently dropping a row.
+    result_basis: resultValue.basis,
     plan_level: planLevel,
     source: budgetRec.projected_source,
     source_label: sourceLabelFor(budgetRec.projected_source),
