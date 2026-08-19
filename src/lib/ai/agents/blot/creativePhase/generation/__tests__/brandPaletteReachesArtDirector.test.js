@@ -60,9 +60,33 @@ describe("the brand palette reaches the art director", () => {
     const out = promptWith(toBrandVisual(FLAT_KIT));
     // The four-item list ("banner, block, sticker, badge, button") was true and too
     // short: every ad found a fifth thing and called it scene.
-    for (const el of ["headline plates", "pills", "callouts", "progress bars", "interface chrome"]) {
+    for (const el of ["headline plates", "badges", "callouts", "buttons and CTAs"]) {
       expect(out).toContain(el);
     }
+  });
+
+  /**
+   * ⚠️ A STATUS COLOUR IS INFORMATION, NOT DECORATION. Progress bars, status pills and
+   * interface chrome used to be listed as brand-carrying — "exactly one of" two accents
+   * — so live 2026-08-19 an ad drew "Budget Efficiency: Low" with the pill in brand
+   * lavender and the bar in brand violet. Nothing misrendered, and a reader cannot tell
+   * a healthy campaign from a leaking one, which is that ad's entire argument.
+   */
+  it("hands anything reporting a condition to the art director", () => {
+    const out = promptWith(toBrandVisual(FLAT_KIT));
+    expect(out).toMatch(/STATE IS THE EXCEPTION/);
+    for (const el of ["status pill", "progress or usage bar", "warning marker"]) {
+      expect(out).toContain(el);
+    }
+    // And the surfaces a mock interface is built from, so a chat bubble can be white.
+    expect(out).toMatch(/bubbles, cards, rows, panels/);
+  });
+
+  // The brand still owns what a brand guideline actually owns, or this is just drift.
+  it("keeps the type, the marks and the buttons on the brand", () => {
+    const out = promptWith(toBrandVisual(FLAT_KIT));
+    expect(out).toMatch(/These colors carry the BRAND/);
+    expect(out).toContain("the logo, buttons and CTAs");
   });
 
   // ⚠️ A NAMED PROHIBITION SUMMONS THE THING. The first cut of the rule above closed

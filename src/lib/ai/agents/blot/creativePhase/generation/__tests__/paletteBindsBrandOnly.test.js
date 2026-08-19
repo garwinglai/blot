@@ -41,12 +41,34 @@ const ECOM = () => promptFor("Home goods", "washable pet mats sold online");
 describe("what the palette still owns", () => {
   // ⚠️ THE ENUMERATION IS THE PROTECTION. A four-item version ("banner, block,
   // sticker, badge, button") was true and too short, and every ad found a fifth
-  // thing and called it scene. Losing this list would hand pills and chrome to the
-  // free half, which is the off-brand drift the whole block exists to stop.
+  // thing and called it scene. Losing this list would hand the marks and buttons to
+  // the free half, which is the off-brand drift the whole block exists to stop.
   it("still names every element class that used to come back off-brand", () => {
     const out = SAAS();
-    for (const el of ["headline plates", "pills", "callouts", "progress bars", "interface chrome"]) {
+    for (const el of ["headline plates", "badges", "callouts", "buttons and CTAs", "the logo"]) {
       expect(out).toContain(el);
+    }
+  });
+
+  /**
+   * ⚠️ AND STATE IS DELIBERATELY NOT ON THAT LIST, since 2026-08-19. Progress bars,
+   * status pills and interface chrome were brand-carrying, so an ad reading "Budget
+   * Efficiency: Low" drew the pill in brand lavender and the bar in brand violet — a
+   * warning with no warning in it, on an ad whose whole argument is that something is
+   * wrong. Semantic colour is separate from brand colour in every real design system.
+   */
+  it("no longer claims the things that report a condition", () => {
+    const out = SAAS();
+    expect(out).toMatch(/STATE IS THE EXCEPTION/);
+    expect(out).toMatch(/colour that condition already MEANS/);
+  });
+
+  // ⚠️ AND IT NAMES NO HUE WHILE DOING IT. This file's own scar: a rule that names
+  // colours gets them drawn somewhere else in the frame.
+  it("grants the exception without naming a single colour", () => {
+    const out = SAAS();
+    for (const summoned of [/\bamber\b/i, /\bgreen\b/i, /\bred\b/i, /\bnavy\b/i, /\bteal\b/i]) {
+      expect(out).not.toMatch(summoned);
     }
   });
 

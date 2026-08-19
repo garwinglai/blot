@@ -694,10 +694,39 @@ export function buildArtDirectorPrompt({
       // off-brand drift this block was written to stop.
       "These colors carry the BRAND, and every brand-carrying element is exactly one of them: the "
       + "type, the headline plates and highlight blocks it sits on, the logo, buttons and CTAs, "
-      + "pills, badges, tags, callouts, arrows, rings, underlines, borders, progress bars, and the "
-      + "interface chrome inside any screen in the shot. Write the hex into the scene for each, so "
-      + "the render has the exact value rather than an approximation. The type must match this "
-      + "typography.",
+      + "badges, tags, callouts, arrows, rings, underlines and borders. Write the hex into the "
+      + "scene for each, so the render has the exact value rather than an approximation. The type "
+      + "must match this typography.",
+      /**
+       * ⚠️ A STATUS COLOUR IS INFORMATION, NOT DECORATION, and this block used to own it.
+       * Progress bars, status pills and interface chrome were listed as brand-carrying,
+       * "exactly one of" two accents — so live 2026-08-19 an ad drew a diagnostic card
+       * reading "Budget Efficiency: Low" with the pill in brand lavender and the bar in
+       * brand violet. Nothing is misrendered and the ad says nothing: a reader cannot
+       * tell a healthy campaign from a leaking one, which is the entire argument of
+       * that ad. Owner's read: "the progress bar could be light green and the
+       * efficiency pill could be light error that matches."
+       *
+       * Every real design system separates semantic colour from brand colour for this
+       * reason — good, warning and critical have to be legible at a glance and none of
+       * them is a brand hue. Scoped tightly to elements whose JOB is to report state,
+       * so it is not a licence to repaint the ad: the brand still owns the type, the
+       * marks and the buttons, which is what a brand guideline actually owns.
+       */
+      // ⚠️ NO HUES NAMED, DELIBERATELY. The first cut spelled out which colour each state
+      // takes, and this file already knows where that ends: a rule that names colours
+      // gets them drawn somewhere else in the frame. The model knows the conventions —
+      // what it needed was permission and the reason, not a lookup table.
+      "STATE IS THE EXCEPTION, and it is yours to choose. Anything whose job is to report a "
+      + "condition — a status pill, a progress or usage bar, a health indicator, a tick or a "
+      + "cross, a success or warning marker — takes the colour that condition already MEANS to a "
+      + "reader, not a brand colour, softened to sit beside the brand palette rather than fight "
+      + "it. A bar reads at the level it is actually at. Drawn in the brand's own accent a "
+      + "warning tells the reader nothing, and on an ad whose whole argument is that something "
+      + "is wrong, that is the argument lost.",
+      "The rest of an interface in the shot — bubbles, cards, rows, panels, dividers, fields — "
+      + "is yours too. White, off-white, a soft tint or a glassy surface all work; choose what "
+      + "makes the screen look real and lets the brand elements on it stand out.",
       "Everything the brand does NOT carry is your call, and you are expected to use it: the "
       + "ground the ad sits on, fields and surfaces, depth and shadow, texture, and the quieter "
       + "supporting tones that let the brand elements land. Choose them for THIS angle. They "
