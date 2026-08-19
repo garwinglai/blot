@@ -5,6 +5,7 @@ import MediaTypeField from "./fields/MediaTypeField";
 import AssetField from "./fields/AssetField";
 import CarouselCardsField from "./fields/CarouselCardsField";
 import LandingUrlField from "./fields/LandingUrlField";
+import TextPlacementField from "./fields/TextPlacementField";
 import HeadlineField from "./fields/HeadlineField";
 import PrimaryTextField from "./fields/PrimaryTextField";
 import CtaField from "./fields/CtaField";
@@ -22,10 +23,11 @@ import MoreOptionsSection from "@/components/features/ads/AdCampaign/CampaignDet
  * the user's in-progress edit on the same ad.
  *
  * Field order mirrors Meta's ad anatomy: asset + destination first
- * (what the ad IS), then headline + body (what it SAYS), then CTA
- * + description (the actionable / supporting bits).
+ * (what the ad IS), then text placement + headline + body (what it SAYS and
+ * where each line may appear), then CTA + description (the actionable /
+ * supporting bits).
  */
-export default function CreativeEditableFields({ creative, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved, onPreviewChange }) {
+export default function CreativeEditableFields({ creative, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved, onPreviewChange }) {
   const adIndex = creative?.ad_index;
 
   const [switching, setSwitching] = useState(false);
@@ -63,6 +65,18 @@ export default function CreativeEditableFields({ creative, planId, planLandingUr
         onLeadFormSaved={onLeadFormSaved}
         onSaved={onSaved}
       />
+      {/* Sits between the destination and the copy because that is what it
+          governs: where each line is allowed to appear. Carousel copy lives on
+          the cards, and Meta does not offer this there. */}
+      {!isCarousel && (
+        <TextPlacementField
+          planId={planId}
+          adIndex={adIndex}
+          creative={creative}
+          planPlacement={planData?.creative_settings?.text_placement || null}
+          onSaved={onSaved}
+        />
+      )}
       {!isCarousel && <HeadlineField {...shared} />}
       <PrimaryTextField {...shared} />
       <CtaField {...shared} />

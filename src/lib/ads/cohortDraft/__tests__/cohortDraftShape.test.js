@@ -441,3 +441,30 @@ describe("carousel creatives", () => {
     expect(WRITABLE_ROW_KEYS).toContain("cards");
   });
 });
+
+// ── text_placement ───────────────────────────────────────────────────────
+
+describe("applyRowUpdate — text_placement", () => {
+  it("records the owner as the one who ruled, in both directions", () => {
+    // ⚠️ `scope: "ad"` is what stops the reason line claiming the owner changed
+    // every ad when they flipped one switch.
+    expect(applyRowUpdate(blank, "text_placement", true).text_placement)
+      .toEqual({ setting: true, decided_by: "user", scope: "ad", reason: null });
+    expect(applyRowUpdate(blank, "text_placement", false).text_placement)
+      .toEqual({ setting: false, decided_by: "user", scope: "ad", reason: null });
+  });
+
+  // ⚠️ null is a real value here and it is NOT "off". It hands the call back to
+  // the plan and then to the ad's own copy — the switch's "Back to Blot's call".
+  it("clears back to nobody having ruled", () => {
+    const set = applyRowUpdate(blank, "text_placement", true);
+    expect(applyRowUpdate(set, "text_placement", null).text_placement).toBeNull();
+  });
+
+  it("is writable over the API and starts unset", () => {
+    expect(WRITABLE_ROW_KEYS).toContain("text_placement");
+    expect(blank.text_placement).toBeNull();
+    // ⚠️ Not a REQUIRED row — an ad nobody has ruled on is complete.
+    expect(ROW_KEYS).not.toContain("text_placement");
+  });
+});

@@ -862,7 +862,13 @@ async function pushFixedCreatives({
       // shown as primary text), which is a different thing from rotating the
       // wordings. Decided per ad from THIS ad's copy, because the thing that
       // makes the swap safe or not is how long its lines are.
-      const placement = resolveTextPlacement({ placement: textPlacement, messages, headlines });
+      const placement = resolveTextPlacement({
+        // ⚠️ MOST SPECIFIC WINS. The owner ruled on THIS ad from the ad page, so
+        // that beats whatever the plan says for the campaign.
+        placement: ad.metadata?.text_placement || textPlacement,
+        messages,
+        headlines,
+      });
       const rotationSpec = adLeadFormId ? null : buildTextRotationSpec({
         imageHash: ad.metadata?.meta_image_hash,
         pageId,

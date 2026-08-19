@@ -51,7 +51,7 @@ export const ROW_KEYS = ["angle", "asset", "landing_url", "cta", "copy"];
 // lives here instead of polluting the fill logic. media_type + cards drive the
 // carousel format: they aren't completeness rows on their own (the `asset` and
 // `copy` rows read them), but the PATCH endpoint must accept them.
-export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override", "media_type", "cards", "overlay"];
+export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override", "media_type", "cards", "overlay", "text_placement"];
 
 // The creative's media format. `image` (default) = one image + optional 1:1/4:5/
 // 9:16 crop variants. `carousel` = an ordered `cards[]` of 2–10 images, each with
@@ -258,6 +258,14 @@ export function applyRowUpdate(creative, rowKey, value) {
       // a redraw wrote words we can't read back, so a later "keep the words"
       // never replays text the current image doesn't actually show.
       next.overlay = normalizeOverlay(value);
+      break;
+    case "text_placement":
+      // The owner's own answer on Meta's "Optimize text per person", for THIS ad.
+      // ⚠️ null is a real value here and it is not "off" — it hands the call back
+      // to the plan and then to the ad's copy (lib/ads/creative/textPlacement.js).
+      next.text_placement = value === true || value === false
+        ? { setting: value, decided_by: "user", scope: "ad", reason: null }
+        : null;
       break;
     default:
       return creative;
@@ -500,6 +508,10 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold", ad_set_index
     // Carousel cards (only when media_type === "carousel"): ordered array of
     // { asset_id, headline, description, cta, landing_url }, 2–10. Empty otherwise.
     cards: [],
+    // Meta's "Optimize text per person" for this one ad, when the owner has
+    // ruled on it: { setting, decided_by: "user", reason }. null = they have
+    // not, and the plan's setting (then the copy itself) decides.
+    text_placement: null,
     angle: null,
     asset_id: null,
     landing_url: landing_url || null,

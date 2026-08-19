@@ -32,7 +32,7 @@ const POSTURES = {
     label: "Leads",
     drives: "a form fill or signup (the lead), not a sale",
     cta_guidance:
-      "SIGN_UP / SUBSCRIBE / GET_QUOTE / APPLY_NOW / GET_STARTED. Never SHOP_NOW or ORDER_NOW — there is no purchase step here.",
+      "SIGN_UP / SUBSCRIBE / GET_QUOTE / APPLY_NOW. Never SHOP_NOW or ORDER_NOW — there is no purchase step here.",
     ask_framing:
       "The ASK drives the signup, not a sale — lower the friction of handing over info: what they get for signing up, how little it takes.",
     visual_emphasis:

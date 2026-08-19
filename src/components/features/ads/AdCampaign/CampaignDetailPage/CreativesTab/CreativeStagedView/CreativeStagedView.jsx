@@ -367,6 +367,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
             brand={brand}
             products={products}
             planId={planId}
+            planData={planData}
             planLandingUrl={planLandingUrl}
             leadDestination={leadDestination}
             leadFormName={leadFormName}

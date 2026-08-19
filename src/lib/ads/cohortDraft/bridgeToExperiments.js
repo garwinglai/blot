@@ -116,6 +116,10 @@ export function bridgeCohortToRows(creatives, planData = null) {
         // sets the primary image_url to card[0] so push's readyAds filter passes.
         media_type: c.media_type || "image",
         cards: c.media_type === "carousel" ? (c.cards || []) : null,
+        // The owner's per-ad answer on Meta's "Optimize text per person". Null
+        // when they haven't ruled on this ad, which is NOT off — push falls back
+        // to the plan, then to the ad's own copy.
+        text_placement: c.text_placement || null,
         angle_id: angleId,
       })),
     );
@@ -285,6 +289,7 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           // Attach the signed URL to each ratio so the push's placement asset
           // customization can map them onto Meta surfaces without re-signing.
           asset_variants: signVariantUrls(ad.asset_variants, assetById),
+          text_placement: ad.text_placement || null,
           source: "cohort_bridge",
         },
       });

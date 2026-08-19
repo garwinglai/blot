@@ -63,6 +63,14 @@ describe("resolveTextPlacement", () => {
       .toMatchObject({ enrol: true, decidedBy: "copy" });
   });
 
+  it("says which ads the owner actually changed", () => {
+    // ⚠️ The same record is written from the plan and from one ad's own switch.
+    expect(resolveTextPlacement({ placement: { setting: true, decided_by: "user", scope: "ad" }, ...SHORT }).reason)
+      .toContain("this ad");
+    expect(resolveTextPlacement({ placement: { setting: true, decided_by: "user", scope: "campaign" }, ...SHORT }).reason)
+      .toContain("every ad");
+  });
+
   it("gives the owner the last word in both directions", () => {
     // On, despite a body far too long for the headline slot — they saw the warning.
     expect(resolveTextPlacement({ placement: { setting: true, decided_by: "user" }, ...LONG }))

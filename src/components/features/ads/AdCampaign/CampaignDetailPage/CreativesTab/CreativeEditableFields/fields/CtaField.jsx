@@ -4,12 +4,11 @@ import { useFieldSaver } from "../useFieldSaver";
 import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
 
-// Meta CTA button enum — kept in sync with singleAdSchema's META_CTAS.
-const META_CTAS = [
-  "SHOP_NOW", "LEARN_MORE", "SIGN_UP", "GET_OFFER", "ORDER_NOW",
-  "BOOK_NOW", "DOWNLOAD", "SUBSCRIBE", "CONTACT_US", "APPLY_NOW",
-  "GET_QUOTE", "WATCH_MORE", "SEE_MORE", "GET_STARTED",
-];
+// ⚠️ IMPORTED, NEVER COPIED. This list was duplicated here and drifted: it kept
+// offering GET_STARTED after that value was removed for being refused by Meta's
+// link_data.call_to_action, so the dropdown promised a button the push could not
+// ship. The owner's menu and the enum the plan validates against are one list.
+import { META_CTAS } from "@/lib/ai/agents/blot/creativePhase/generation/singleAdSchema";
 
 const PRETTY = (s) =>
   s.split("_").map((w) => w[0] + w.slice(1).toLowerCase()).join(" ");

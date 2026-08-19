@@ -287,3 +287,23 @@ describe("bridgeCohortToRows — carousel", () => {
     expect(ad.cards).toBe(null);
   });
 });
+
+describe("bridgeCohortToRows — text placement", () => {
+  const base = { ad_index: 0, angleLabel: "Problem-aware", headline: "H", primary: "P", cta: "SHOP_NOW" };
+
+  it("carries the owner's per-ad answer through to the push", () => {
+    const ruled = { setting: true, decided_by: "user", reason: null };
+    const { adsPerExperimentIndex } = bridgeCohortToRows([
+      { ...completeCreative(base), text_placement: ruled },
+    ]);
+    expect(adsPerExperimentIndex[0][0].text_placement).toEqual(ruled);
+  });
+
+  // ⚠️ An ad nobody ruled on carries null, NOT false — push reads that as "fall
+  // back to the plan, then to the copy". Sending false would silently pin every
+  // untouched ad to off and strand the whole decision.
+  it("leaves an unruled ad unruled", () => {
+    const { adsPerExperimentIndex } = bridgeCohortToRows([completeCreative(base)]);
+    expect(adsPerExperimentIndex[0][0].text_placement).toBeNull();
+  });
+});

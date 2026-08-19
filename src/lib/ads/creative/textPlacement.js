@@ -93,8 +93,9 @@ export function decideTextPlacement({ messages, headlines } = {}) {
 /**
  * The plan's Text placement decision applied to one ad's copy.
  *
- * `placement` is `plan_data.creative_settings.text_placement`:
- * `{ setting: true|false|null, decided_by: "user"|"blot", reason }`.
+ * `placement` is `plan_data.creative_settings.text_placement`, or the same shape
+ * on ONE ad (`creatives[i].text_placement`), which outranks it:
+ * `{ setting: true|false|null, decided_by: "user"|"blot", scope: "ad"|"campaign", reason }`.
  *
  * ⚠️ `setting: null` IS NOT `false`. It means nobody has ruled, which is what a
  * plan carries by default, and the copy decides — per ad, because each ad has
@@ -111,9 +112,13 @@ export function resolveTextPlacement({ placement, messages, headlines } = {}) {
 
   // 1. The owner has the last word, in both directions. They saw the warning.
   if (said && placement?.decided_by === "user") {
+    // Say WHICH ads they changed. The same record is written from the plan (all
+    // of them) and from one ad's own switch, and "every ad" on a single-ad
+    // override is the kind of small lie that costs trust in the whole surface.
+    const where = placement?.scope === "ad" ? "this ad" : "every ad";
     return {
       enrol: setting,
-      reason: stated || (setting ? "You turned this on for every ad." : "You turned this off for every ad."),
+      reason: stated || (setting ? `You turned this on for ${where}.` : `You turned this off for ${where}.`),
       decidedBy: "user",
     };
   }

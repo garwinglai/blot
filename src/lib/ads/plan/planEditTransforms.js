@@ -321,7 +321,10 @@ export function buildTextPlacementUpdate(planData, setting) {
     return { creative_settings: { ...rest, text_placement: null } };
   }
   return {
-    creative_settings: { ...rest, text_placement: { setting, decided_by: "user", reason: null } },
+    creative_settings: {
+      ...rest,
+      text_placement: { setting, decided_by: "user", scope: "campaign", reason: null },
+    },
   };
 }
 

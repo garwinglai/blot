@@ -54,7 +54,7 @@ const CAROUSEL_TABS = [
   { id: "instagram", label: "Instagram feed" },
 ];
 
-export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, liveOverlay = {}, onPreviewChange, readOnly = false, onExitManual = null }) {
+export default function CreativePreviewArea({ creative, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, liveOverlay = {}, onPreviewChange, readOnly = false, onExitManual = null }) {
   const [activeTab, setActiveTab] = useState("feed");
   const [carouselSurface, setCarouselSurface] = useState("facebook");
   const [regenOpen, setRegenOpen] = useState(false);
@@ -241,6 +241,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
           <CreativeEditableFields
             creative={creative}
             planId={planId}
+            planData={planData}
             planLandingUrl={planLandingUrl}
             leadDestination={leadDestination}
             leadFormName={leadFormName}
