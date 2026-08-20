@@ -53,7 +53,12 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
             {statusActions && <div className="flex justify-end -mb-4">{statusActions}</div>}
             <DeliveryBanner campaign={campaign} accountStatus={accountStatus} />
             <ObjectiveCard campaign={campaign} />
-            <TrendChart objectId={campaign.id} level="campaign" datePreset={datePreset} />
+            {/* Open by default here, unlike Ad Sets and Ads. This view IS the
+                overview — the trend is what someone came to the Campaign tab to
+                read, and nothing is waiting underneath it. On the other two the
+                chart sits on top of a table people came for, so there it
+                starts out of the way. */}
+            <TrendChart objectId={campaign.id} level="campaign" datePreset={datePreset} defaultOpen />
             <PerformanceMetrics campaign={campaign} />
             <DemographicsBreakdown campaignId={campaign.id} datePreset={datePreset} />
             <GeographicBreakdown campaignId={campaign.id} datePreset={datePreset} />
