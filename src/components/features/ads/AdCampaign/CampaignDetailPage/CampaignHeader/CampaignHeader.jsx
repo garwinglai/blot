@@ -64,11 +64,12 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
       <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
         <HeaderChatLink campaignId={chatCampaignId} />
         {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
-        {/* ⚠️ GATED ON "IN META DRAFTS", the status that means pushed and never
-            started — not on `wentLiveAt` alone, which is also false for a plan
-            that was never pushed at all. */}
+        {/* ⚠️ KEYED ON THE STATUS, NOT ON `wentLiveAt`. Only "pushed and never
+            started" and "ran and stopped" get a button; a plan that was never
+            pushed has nothing on Meta to start. HeaderGoLive owns which word
+            goes on it. */}
         <HeaderGoLive
-          show={key === "in_meta_drafts" && !!goLive?.onGoLive}
+          statusKey={key}
           status={goLive?.status}
           error={goLive?.error}
           onGoLive={goLive?.onGoLive}
