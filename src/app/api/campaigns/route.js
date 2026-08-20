@@ -5,6 +5,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { refreshMetaStatuses } from "@/services/meta/campaigns/refreshStatuses";
 
 export async function GET() {
   try {
@@ -12,6 +13,17 @@ export async function GET() {
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // ⚠️ THE STATUS IN THIS TABLE IS A COPY, AND IT GOES STALE THE MOMENT SOMEONE
+    // touches the campaign in Ads Manager. Nothing on the plan surfaces refreshed
+    // it — the owner paused a campaign on Meta and Blot kept saying "Live on
+    // Meta", on the plans list and inside the plan, indefinitely. Only the
+    // Campaigns page was honest, because it reads Meta directly.
+    //
+    // So the read that every plan surface goes through refreshes first. Bounded
+    // and fail-open: a slow or broken Meta answers with the stored status rather
+    // than an error page, because a slightly old status still beats no list.
+    await refreshMetaStatuses(supabase, user.id);
 
     const { data: campaigns, error } = await supabase
       .from("campaigns")

@@ -105,4 +105,33 @@ describe("The DB status sync is the one read that sees archived", () => {
     await syncMetaCampaignsToDb(supabase, "user_1", "token", "act_1");
     expect(statusesFor("/act_1/campaigns")).toContain("ARCHIVED");
   });
+
+  /**
+   * ⚠️ BUT IT MUST NOT IMPORT ONE IT HAS NEVER SEEN. Reading archived campaigns
+   * exists so a DB row saying "live" can be corrected. A campaign with no row at
+   * all is one that is over, and importing it drops a dead campaign into the
+   * owner's list as if it were theirs to manage.
+   *
+   * The path that produces them: reset-push clears the Meta id so a plan can be
+   * pushed again, the campaign stays archived on Meta, and the next sync no
+   * longer recognises it. Five appeared in a single run.
+   */
+  it("does not import an archived campaign it has no row for", async () => {
+    const inserted = [];
+    const supabase = {
+      from: () => ({
+        select: () => ({ eq: () => ({ in: () => ({ data: [] }) }) }),
+        insert: (rows) => { inserted.push(...rows); return { select: () => ({ data: [] }) }; },
+      }),
+    };
+    requestMock.mockResolvedValue({
+      data: [
+        { id: "gone", name: "Archived campaign", effective_status: "ARCHIVED" },
+        { id: "live", name: "Running campaign", effective_status: "ACTIVE" },
+      ],
+    });
+
+    await syncMetaCampaignsToDb(supabase, "user_1", "token", "act_1");
+    expect(inserted.map((r) => r.meta_campaign_id)).toEqual(["live"]);
+  });
 });

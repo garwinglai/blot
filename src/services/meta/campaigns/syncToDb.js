@@ -66,8 +66,19 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
   const existingByMetaId = new Map((existing || []).map((c) => [c.meta_campaign_id, c]));
 
   // --- Import new campaigns ---
+  /**
+   * ⚠️ NEVER IMPORT AN ARCHIVED CAMPAIGN WE HAVE NOT SEEN BEFORE. The fetch asks
+   * for archived ones on purpose — a campaign archived on Meta must still be
+   * able to correct a DB row that says "live" — but a row we have no record of
+   * is a campaign that is over, and importing it puts a dead campaign in the
+   * owner's list as if it were theirs to manage.
+   *
+   * It bites hardest right after `scripts/reset-push.mjs`: that clears the Meta
+   * id so the plan can be pushed again, the campaign stays archived on Meta, and
+   * the next sync no longer recognises it. Five of those appeared in one run.
+   */
   const newRows = metaCampaigns
-    .filter((c) => !existingByMetaId.has(c.id))
+    .filter((c) => !existingByMetaId.has(c.id) && c.effective_status !== "ARCHIVED")
     .map((c) => ({
       user_id: userId,
       name: c.name,
