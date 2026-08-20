@@ -6,23 +6,34 @@
 // and pinning only the switch would leave a row of toggles with nothing naming
 // which ad set each one belongs to.
 //
+// ⚠️ THE SEAM BETWEEN THEM LEAKED, AND EXACT ARITHMETIC WAS NEVER GOING TO FIX
+// IT. The pair was a declared width (84px) and a matching offset, which is
+// correct on paper and wrong on screen: browsers resolve table column widths to
+// fractions, so a column occupying 83.5px under a neighbour pinned at 84px
+// leaves half a pixel of the scrolling columns showing through, and the ad names
+// underneath flickered up the gap as the table moved. Chasing that with a
+// rounder number just moves which zoom level it shows up at.
+//
+// So the seam is closed structurally instead, by two things that don't depend on
+// the widths agreeing:
+//
+//   1. The name column is pinned ONE PIXEL LEFT of where the switch column ends,
+//      so the two always overlap rather than ever meeting exactly. The switch
+//      column sits at a higher z-index, so the overlap is invisible.
+//   2. The name column paints its own fill 24px further left still, via a solid
+//      left box-shadow. Whatever the sub-pixel maths does, the strip behind the
+//      seam is card-coloured, not scrolling content.
+//
 // Both need a solid background (the scrolling cells pass underneath). The
 // right-edge shadow is the "pinned" cue and belongs only on the outer of the
 // two, so the pair reads as one frozen block rather than two. bg-card is
-// near-seamless over the table's bg-card/50 surface.
-//
-// ⚠️ 100px IS ONE NUMBER IN TWO PLACES AND THEY MUST STAY EQUAL. The second
-// column is positioned by the first column's width, so a change to one is a
-// change to both: too small and the pinned pair overlaps, too large and a strip
-// of scrolling content shows through between them. They are declared together
-// here rather than at the two call sites where they could drift apart. The
-// value fits the toggle (36px), its gap, an "Off" label and px-3 padding, and
-// the matching min-w stops auto table layout squeezing it under the offset.
+// near-seamless over the table's bg-card/50 surface, and is opaque in both
+// themes — the leftward fill relies on that.
 //
 // ⚠️ WRITTEN OUT AS LITERALS ON PURPOSE. Tailwind scans source text for class
 // names, so a width composed from a constant (`w-[${W}]`) generates no CSS at
 // all and the column silently collapses.
-export const STICKY_SWITCH_COL = "sticky left-0 z-20 bg-card w-[100px] min-w-[100px]";
+export const STICKY_SWITCH_COL = "sticky left-0 z-20 bg-card w-[84px] min-w-[84px]";
 
 export const STICKY_NAME_COL =
-  "sticky left-[100px] z-10 bg-card shadow-[2px_0_6px_-4px_rgba(15,23,42,0.12)]";
+  "sticky left-[83px] z-10 bg-card shadow-[-24px_0_0_0_var(--color-card),2px_0_6px_-4px_rgba(15,23,42,0.12)]";

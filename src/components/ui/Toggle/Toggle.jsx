@@ -10,7 +10,16 @@
  * switch either sits dead on click (reads as broken) or reports a change that
  * has not happened yet (reads as a lie).
  */
-export default function Toggle({ checked = false, onChange, disabled = false, busy = false, label }) {
+// `sm` exists for tables, where a switch sits in every row and the default size
+// makes the column it lives in wider than the fact it carries. Standalone
+// switches in settings and modals keep the larger target.
+const SIZES = {
+  md: { track: "h-5 w-9", knob: "h-4 w-4", on: "translate-x-4", off: "translate-x-0.5" },
+  sm: { track: "h-4 w-7", knob: "h-3 w-3", on: "translate-x-[14px]", off: "translate-x-0.5" },
+};
+
+export default function Toggle({ checked = false, onChange, disabled = false, busy = false, size = "md", label }) {
+  const dims = SIZES[size] || SIZES.md;
   return (
     <button
       type="button"
@@ -21,13 +30,13 @@ export default function Toggle({ checked = false, onChange, disabled = false, bu
       title={label}
       disabled={disabled || busy}
       onClick={() => onChange?.(!checked)}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed ${
+      className={`relative inline-flex ${dims.track} shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed ${
         busy ? "opacity-70" : "disabled:opacity-50"
       } ${checked ? "bg-plum" : "bg-coal/15"}`}
     >
       <span
-        className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-          checked ? "translate-x-4" : "translate-x-0.5"
+        className={`inline-block ${dims.knob} rounded-full bg-white shadow-sm transition-transform ${
+          checked ? dims.on : dims.off
         } ${busy ? "animate-pulse" : ""}`}
       />
     </button>
