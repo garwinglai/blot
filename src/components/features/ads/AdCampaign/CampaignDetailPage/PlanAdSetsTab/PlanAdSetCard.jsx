@@ -358,9 +358,10 @@ function placementsCaption(adSet, whatsappReady = null) {
     // telling someone to connect a WhatsApp number they already have is worse
     // than saying nothing.
     if (whatsappReady === false) {
-      return "Advantage+ placements everywhere except WhatsApp Status. Your Page has no WhatsApp number "
-        + "connected and Meta blocks an ad it can't deliver there, so Blot leaves that one out. Connect a "
-        + "number to your Page to include it.";
+      return "Meta has no way to run Advantage+ placements minus one, and WhatsApp Status is in that set — "
+        + "an ad there needs a WhatsApp number on your Page, which yours doesn't have. So Blot names the rest "
+        + "instead: 30 of the 31 placements, Meta still choosing between them. Connect a number to your Page "
+        + "and this goes back to Advantage+.";
     }
     return "Advantage+ placements so Meta delivers wherever it converts, which beats hand-picking.";
   }
@@ -375,7 +376,12 @@ function placementsCaption(adSet, whatsappReady = null) {
 function placementsSummary(adSet, whatsappReady = null) {
   const p = adSet?.targeting?.publisher_platforms;
   if (!Array.isArray(p) || p.length === 0) {
-    return whatsappReady === false ? "Advantage+, without WhatsApp" : "Advantage+";
+    // ⚠️ "Advantage+, without WhatsApp" IS NOT A THING. Advantage+ placements is
+    // all-or-nothing: name any platform and Meta calls the ad set Manual, which
+    // is what Ads Manager will show. Inventing a hybrid label here would put the
+    // brief back in disagreement with the ad account, which is the whole reason
+    // this row learned about WhatsApp in the first place.
+    return whatsappReady === false ? "Manual" : "Advantage+";
   }
   const names = {
     facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network",

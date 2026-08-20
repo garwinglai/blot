@@ -32,7 +32,12 @@
  * include Instagram Stories"). The only way to leave WhatsApp out is to name the
  * platforms that stay, which is what manual placements is.
  *
- * That costs almost nothing here, but only because the list below is COMPLETE.
+ * ⚠️ WHICH MEANS THE AD SET IS NO LONGER ADVANTAGE+ PLACEMENTS. Advantage+ is
+ * all-or-nothing — name one platform and Meta calls it Manual, and Ads Manager
+ * says so. Anything Blot shows the owner has to use that word too; "Advantage+
+ * minus WhatsApp" is a mode Meta does not have.
+ *
+ * The delivery cost is nonetheless small, but only because the list below is COMPLETE.
  * Measured against a live account with `/{adset}/targetingsentencelines`, which
  * makes Meta name every placement it would actually use: automatic gives 31, and
  * these give 30. The single one missing is WhatsApp Status, which is the one the
