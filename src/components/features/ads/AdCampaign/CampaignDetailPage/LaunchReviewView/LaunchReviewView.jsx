@@ -1,6 +1,7 @@
 "use client";
 
 import PreLaunchAudienceRow from "../PlanBriefView/PreLaunchAudienceRow";
+import AiLabelNotice from "./AiLabelNotice";
 import BudgetDurationHeadline from "./BudgetDurationHeadline";
 import LaunchAdvisories from "./LaunchAdvisories";
 import PreLaunchGates from "./PreLaunchGates";
@@ -38,6 +39,10 @@ export default function LaunchReviewView({
 
   return (
     <div className="max-w-2xl mx-auto space-y-8 pb-10">
+      {/* Top of the page because it is the only thing here the owner has to do
+          themselves, on a screen they reach after leaving this one. */}
+      <AiLabelNotice planId={plan?.id} />
+
       <section>
         <BudgetDurationHeadline
           planData={planData}
