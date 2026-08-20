@@ -22,6 +22,12 @@ import { disclosureForCreative } from "@/lib/ads/creative/aiMediaDisclosure";
  * Ads Manager, drawn rather than screenshotted so it stays sharp and follows
  * the theme.
  *
+ * ⚠️ AND THE WORDS AROUND IT STAY SHORT. The first version explained how many
+ * ads were affected, that Blot could not send the setting, and where in Ads
+ * Manager the box lives — all true, and together long enough that the picture
+ * of the box stopped being the thing you noticed. The box is the instruction.
+ * Anything that is not needed to act goes behind the disclosure.
+ *
  * The consequences live behind a disclosure, not in the alert. Leading with
  * penalties on a page whose job is "press launch" reads as a threat; the owner
  * who wants to know what is at stake can open it, and the number of people who
@@ -35,32 +41,20 @@ export default function AiLabelNotice({ planId }) {
   const { rawAssets } = useAssets();
   const [open, setOpen] = useState(false);
 
-  const { count, total, anyUncertain } = useMemo(() => {
-    const creatives = (draft?.creatives || []).filter((c) => c?.asset_id || c?.cards?.length);
+  const anyAiMedia = useMemo(() => {
     const byId = Object.fromEntries((rawAssets || []).map((a) => [a.id, a]));
-    const calls = creatives.map((c) => disclosureForCreative(c, byId));
-    return {
-      count: calls.filter((d) => d.discloses).length,
-      total: calls.length,
-      anyUncertain: calls.some((d) => d.discloses && !d.certain),
-    };
+    return (draft?.creatives || [])
+      .filter((c) => c?.asset_id || c?.cards?.length)
+      .some((c) => disclosureForCreative(c, byId).discloses);
   }, [draft, rawAssets]);
 
-  if (count === 0) return null;
-
-  const which = count === total
-    ? total === 1 ? "This ad's picture was" : "Your ads' pictures were"
-    : `${count} of your ${total} ads have pictures that were`;
+  if (!anyAiMedia) return null;
 
   return (
     <section className="rounded-lg border border-apricot/40 bg-apricot/[0.07] p-4">
-      <h3 className="text-[14px] font-semibold text-ink">
-        You need to label these ads as AI on Meta
-      </h3>
+      <h3 className="text-[14px] font-semibold text-ink">You need to check this box in Meta</h3>
       <p className="mt-1 text-[13px] leading-relaxed text-ink/80">
-        {which} made with AI{anyUncertain ? ", or Blot can't confirm otherwise" : ""}. Meta requires
-        advertisers to declare that, and it is the one setting Blot can&apos;t send for you.
-        After you launch, open each ad in Ads Manager and tick this box:
+        If ads are AI generated, Meta requires you to check this box. Navigate to each ad and check this box:
       </p>
 
       {/* What they are looking for, drawn to match Ads Manager. */}
@@ -79,15 +73,11 @@ export default function AiLabelNotice({ planId }) {
           </div>
         </div>
       </div>
-      <p className="mt-2 text-[12px] text-slate">
-        In Ads Manager it sits just above Primary text, on every ad.
-      </p>
-
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="mt-3 flex items-center gap-1.5 text-[12px] font-medium text-slate transition-colors hover:text-plum"
+        className="mt-2.5 flex items-center gap-1.5 text-[12px] font-medium text-slate transition-colors hover:text-plum"
       >
         <ChevronDownIcon className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
         <span>{open ? "Hide what happens if you don't" : "What happens if you don't"}</span>
