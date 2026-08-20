@@ -12,7 +12,8 @@ import { PHASE_STATE_KEY, PHASE_STATUSES, getPhaseState } from "@/lib/ai/agents/
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
-import CampaignHeader from "./CampaignHeader";
+import CampaignHeader, { statusKey } from "./CampaignHeader";
+import { CampaignStatusFooter } from "./CampaignStatus";
 import CampaignTabs from "./CampaignTabs";
 import { HeaderActionSlotProvider } from "./headerActionSlot";
 import ReportTab from "./ReportTab";
@@ -591,24 +592,43 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // the modal flips to its "You're live" state; the plan + health refresh so the
   // panel reflects the live campaign.
   async function handleGoLive() {
+    return runStatusAction("go_live");
+  }
+
+  /**
+   * Start or stop the campaign on Meta. One handler for all three actions so the
+   * modal, the plan header and the campaign footer share a single busy/error
+   * state and cannot show three different answers at once.
+   *
+   * ⚠️ THE FIRST START IS A DIFFERENT CALL. Push creates ad sets and ads PAUSED,
+   * so going live has to activate the whole tree (/go-live). Pause and resume
+   * touch the campaign only, leaving whatever the owner chose per ad intact.
+   */
+  async function runStatusAction(actionKey) {
     if (!plan?.id) return;
+    const firstStart = actionKey === "go_live";
+    const verb = firstStart ? "take the campaign live" : `${actionKey} the campaign`;
     setGoLiveError(null);
     setGoLiveStatus("busy");
     try {
-      const res = await fetch(`/api/plans/${plan.id}/go-live`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
+      const res = await fetch(
+        firstStart ? `/api/plans/${plan.id}/go-live` : `/api/plans/${plan.id}/campaign-status`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          ...(firstStart ? {} : { body: JSON.stringify({ action: actionKey }) }),
+        },
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
-        throw new Error(data?.error || "Couldn't take the campaign live. Try turning it on in Meta.");
+        throw new Error(data?.error || `Couldn't ${verb}. Try it in Meta Ads Manager.`);
       }
       setGoLiveStatus("done");
       mutatePlan();
       if (typeof mutateCampaign === "function") mutateCampaign();
       if (typeof refreshHealth === "function") refreshHealth();
     } catch (err) {
-      setGoLiveError(err?.message || "Couldn't take the campaign live.");
+      setGoLiveError(err?.message || `Couldn't ${verb}.`);
       setGoLiveStatus("error");
     }
   }
@@ -853,6 +873,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     );
   }
 
+  // The one status vocabulary both the header and the pinned footer read, so a
+  // campaign can never offer "Resume" in one and "Pause" in the other.
+  const campaignStatusKey = campaign ? statusKey(campaign, dbRecord?.went_live_at) : null;
+
   return (
     // @container establishes the width-query context for the whole detail tree.
     // Panels live in a drag-resizable column whose width is independent of the
@@ -877,7 +901,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           onRename={handleRenameCampaign}
           canEditName={showBrief && plan?.status !== "pushed"}
           chatCampaignId={dbRecord?.id || campaignId}
-          goLive={{ status: goLiveStatus, error: goLiveError, onGoLive: handleGoLive }}
+          goLive={{ status: goLiveStatus, error: goLiveError, onAction: runStatusAction }}
           rightSlot={showBrief ? <div ref={setHeaderActionEl} className="flex items-center" /> : null}
         />
         {!showBrief && (
@@ -1005,6 +1029,20 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             adSetsCovered={adSetsCovered}
           />
         </div>
+      )}
+      {/* The campaign page has no wizard footer, and its header scrolls away
+          behind the metrics and the per-ad tables — so the one control that
+          starts or stops spending is pinned here instead of being something you
+          scroll back up to find. Same place on the panel as the plan's footer.
+          Renders nothing when there is nothing on Meta to start or stop. */}
+      {!showWizardFooter && (
+        <CampaignStatusFooter
+          statusKey={campaignStatusKey}
+          status={goLiveStatus}
+          error={goLiveError}
+          onAction={runStatusAction}
+          statusLabel={campaign?.name}
+        />
       )}
       {launchModal}
       {linkProductOpen && (

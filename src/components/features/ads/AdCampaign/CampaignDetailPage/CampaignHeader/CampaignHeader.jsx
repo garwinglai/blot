@@ -4,7 +4,7 @@ import { PauseCircleIcon } from "@heroicons/react/24/solid";
 import StatusDot from "../../CampaignsPage/StatusDot";
 import HeaderProduct from "./HeaderProduct";
 import HeaderChatLink from "./HeaderChatLink";
-import HeaderGoLive from "./HeaderGoLive";
+import { CampaignStatusActions } from "../CampaignStatus";
 import { getDeliveryReason } from "./deliveryStatus";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 
@@ -12,7 +12,7 @@ import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 // drafts"; one that ran and stopped reads as "Paused". The `campaign` object is
 // Meta-derived (status "Paused"/"Active") for live campaigns and the DB row
 // (lowercase status) in the Plan-panel brief, so handle both casings.
-function statusKey(campaign, wentLiveAt) {
+export function statusKey(campaign, wentLiveAt) {
   if (campaign.status === "Active") return campaign.isSpending ? "live" : "idle";
   if (campaign.status === "Paused") return wentLiveAt ? "paused" : "in_meta_drafts";
   const s = (campaign.status || "").toLowerCase();
@@ -64,15 +64,14 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
       <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
         <HeaderChatLink campaignId={chatCampaignId} />
         {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
-        {/* ⚠️ KEYED ON THE STATUS, NOT ON `wentLiveAt`. Only "pushed and never
-            started" and "ran and stopped" get a button; a plan that was never
-            pushed has nothing on Meta to start. HeaderGoLive owns which word
-            goes on it. */}
-        <HeaderGoLive
+        {/* ⚠️ KEYED ON THE STATUS, NOT ON `wentLiveAt`. A plan that was never
+            pushed has nothing on Meta to start or stop, so it gets nothing.
+            Shares its action list with the campaign footer. */}
+        <CampaignStatusActions
           statusKey={key}
           status={goLive?.status}
           error={goLive?.error}
-          onGoLive={goLive?.onGoLive}
+          onAction={goLive?.onAction}
         />
       </div>
       {rightSlot}
