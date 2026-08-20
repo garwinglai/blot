@@ -3,8 +3,8 @@
 import { useState, useMemo } from "react";
 import { Squares2X2Icon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { useMetaAds } from "@/hooks";
-import { SelectDropdown } from "@/components/ui";
-import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh, objectiveMetricLabel, STICKY_FIRST_COL } from "../shared";
+import { SelectDropdown, Toast } from "@/components/ui";
+import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh, objectiveMetricLabel, useEntityStatusToggle, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
 import { useAdsTableState } from "./useAdsTableState";
 import AdCard from "./AdCard";
 import AdRow from "./AdRow";
@@ -29,8 +29,13 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
   const [viewMode, setViewMode] = useState("table"); // "card" | "table"
   const [adSetFilter, setAdSetFilter] = useState("all");
   const tableScrollRef = useHorizontalWheelScroll();
-  const { ads, isLoading, error } = useMetaAds({ campaignId, datePreset });
+  const { ads, isLoading, error, mutate } = useMetaAds({ campaignId, datePreset });
   const { processedAds, sortConfig, handleSort, clearAllFilters } = useAdsTableState(ads, objective);
+
+  // On/off for every ad in this list. Owned here rather than per row so an
+  // in-flight change survives a sort, a filter or a refetch re-ordering the
+  // table underneath it. `mutate` is what settles each switch on Meta's answer.
+  const status = useEntityStatusToggle({ level: "ad", onSettled: mutate });
 
   // Ad-set filter options — every ad set this campaign's ads belong to, sorted
   // by spend (groupAdsByAdSet already orders that way), plus an "All" default.
@@ -108,7 +113,15 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
               <h3 className="text-sm font-medium text-ink mb-3">{group.adsetName}</h3>
               <div className="space-y-4">
                 {group.ads.map((ad) => (
-                  <AdCard key={ad.id} ad={ad} objective={objective} isTop={ad.id === winnerId} />
+                  <AdCard
+                    key={ad.id}
+                    ad={ad}
+                    objective={objective}
+                    isTop={ad.id === winnerId}
+                    onToggle={status.toggle}
+                    pendingOn={status.pendingFor(ad.id)}
+                    busy={status.isBusy(ad.id)}
+                  />
                 ))}
               </div>
             </section>
@@ -119,9 +132,11 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
           <table className="w-full text-sm min-w-[800px]">
             <thead>
               <tr className="border-b border-slate/10 bg-slate/5">
-                <th className={`p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap ${STICKY_FIRST_COL}`}>Creative</th>
+                {/* Status leads, and sorts On above Off, so "what is still
+                    running" is one click rather than a read down the table. */}
+                <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} className={STICKY_SWITCH_COL} />
+                <th className={`p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap ${STICKY_NAME_COL}`}>Creative</th>
                 <SortableTh label="Ad name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} />
-                <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Spend" columnId="spend" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label={objectiveMetricLabel(objective)} columnId="efficiency" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Frequency" columnId="frequency" sortConfig={sortConfig} onSort={handleSort} />
@@ -134,7 +149,14 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
             </thead>
             <tbody>
               {visibleAds.map((ad) => (
-                <AdRow key={ad.id} ad={ad} objective={objective} />
+                <AdRow
+                  key={ad.id}
+                  ad={ad}
+                  objective={objective}
+                  onToggle={status.toggle}
+                  pendingOn={status.pendingFor(ad.id)}
+                  busy={status.isBusy(ad.id)}
+                />
               ))}
             </tbody>
           </table>
@@ -144,6 +166,13 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
       {processedAds.length === 0 && ads.length > 0 && (
         <NoResultsMessage onClear={clearAllFilters} />
       )}
+
+      <Toast
+        message={status.toast?.message}
+        tone={status.toast?.tone}
+        isOpen={!!status.toast}
+        onDismiss={status.dismissToast}
+      />
     </div>
   );
 }

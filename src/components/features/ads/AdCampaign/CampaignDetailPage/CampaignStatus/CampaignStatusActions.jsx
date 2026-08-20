@@ -14,8 +14,9 @@ import { actionsForStatus } from "./statusOptions";
  * confirms, and the modal says what happens in money terms rather than platform
  * terms.
  *
- * Rendered in two places (the plan header and the campaign footer) off one
- * source of truth for which actions exist, so the two can't drift.
+ * Rendered in two places (the plan brief's header and the top of the campaign's
+ * Campaign view) off one source of truth for which actions exist, so the two
+ * can't drift. Both pass a key from controlKeyFor, never from the status dot.
  */
 export default function CampaignStatusActions({
   statusKey,

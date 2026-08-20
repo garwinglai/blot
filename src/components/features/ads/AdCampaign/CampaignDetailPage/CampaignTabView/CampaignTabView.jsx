@@ -21,7 +21,7 @@ const VIEWS = [
   { id: "assets", label: "Assets" },
 ];
 
-export default function CampaignTabView({ campaign, datePreset, activeView, onViewChange, accountStatus }) {
+export default function CampaignTabView({ campaign, datePreset, activeView, onViewChange, accountStatus, statusActions = null }) {
   // Warm the Ad Sets and Ads/Assets caches in the background the moment the
   // Campaign tab opens. The Campaign view renders instantly off the already-
   // loaded `campaign` prop, so these fetches don't block anything visible —
@@ -44,6 +44,13 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
       <div className="@container flex-1 min-w-0">
         {activeView === "campaign" && (
           <div className="space-y-8">
+            {/* The campaign's own on/off switch, at the top right of the view
+                that IS the campaign. It sits here rather than in a page-level
+                bar so that its scope is unmistakable: the Ad Sets and Ads views
+                carry their own per-row switches, and each control is beside the
+                thing it acts on. Renders nothing when there is nothing on Meta
+                to start or stop. */}
+            {statusActions && <div className="flex justify-end -mb-4">{statusActions}</div>}
             <DeliveryBanner campaign={campaign} accountStatus={accountStatus} />
             <ObjectiveCard campaign={campaign} />
             <TrendChart objectId={campaign.id} level="campaign" datePreset={datePreset} />

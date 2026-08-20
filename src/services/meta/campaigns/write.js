@@ -151,6 +151,32 @@ export async function setEntityStatus(accessToken, entityId, status) {
   return { success: true };
 }
 
+/**
+ * Set a status and read back what Meta actually stored.
+ *
+ * ⚠️ THE SWITCH THE OWNER FLIPPED AND THE THING META IS DOING ARE TWO DIFFERENT
+ * FACTS, and a toggle that reports the first while claiming the second lies.
+ * Turning an ad set on under a paused campaign stores configured_status=ACTIVE
+ * and leaves effective_status=CAMPAIGN_PAUSED: the switch is on, nothing
+ * delivers. So this returns both, and the caller says which one it means.
+ *
+ * Separate from setEntityStatus (rather than folded into it) because
+ * activateCampaignTree calls that one per child — up to 500 ad sets and 500 ads
+ * — and a read-back on each would double a launch's request count for a fact
+ * the tree activation re-reads once at the end anyway.
+ */
+export async function setEntityStatusVerified(accessToken, entityId, status) {
+  const client = createMetaClient(accessToken);
+  await client.request(`/${entityId}`, { method: "POST", body: { status } });
+  const read = await client.request(`/${entityId}`, {
+    params: { fields: "configured_status,effective_status" },
+  });
+  return {
+    configuredStatus: read?.configured_status || null,
+    effectiveStatus: read?.effective_status || null,
+  };
+}
+
 // Turn a paused campaign fully live. Push creates the whole tree PAUSED, so a
 // campaign's effective status stays paused until its ad sets AND ads are also
 // active — flipping only the campaign would deliver nothing. We fetch the live

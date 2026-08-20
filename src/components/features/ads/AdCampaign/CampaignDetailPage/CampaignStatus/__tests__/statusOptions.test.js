@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { actionsForStatus, CAMPAIGN_ACTIONS } from "../statusOptions";
+import { actionsForStatus, controlKeyFor, CAMPAIGN_ACTIONS } from "../statusOptions";
 
 const keys = (s) => actionsForStatus(s).map((a) => a.key);
 
@@ -45,5 +45,58 @@ describe("actionsForStatus", () => {
   it("names the resume button and its modal the way the owner asked for it", () => {
     expect(CAMPAIGN_ACTIONS.resume.label).toBe("Resume campaign");
     expect(CAMPAIGN_ACTIONS.resume.title).toBe("Resume campaign");
+  });
+
+  // Both buttons now sit above per-ad-set and per-ad switches, so neither can
+  // be a bare verb whose subject you have to infer from where it is.
+  it("names what each button acts on", () => {
+    expect(CAMPAIGN_ACTIONS.pause.label).toBe("Pause campaign");
+  });
+});
+
+describe("controlKeyFor", () => {
+  /**
+   * ⚠️ THE SWITCH READS INTENT, THE DOT READS DELIVERY. Meta parks a
+   * just-activated campaign in PENDING_REVIEW / IN_PROCESS, which the display
+   * mapping calls "Draft" — a state that offers no action at all. Keyed on
+   * delivery, the one control that stops a campaign spending vanished for the
+   * whole review window, right after the moment it was most likely wanted.
+   */
+  it("keeps offering Pause while Meta is still reviewing an activated campaign", () => {
+    for (const effective of ["PENDING_REVIEW", "IN_PROCESS", "PREAPPROVED"]) {
+      const key = controlKeyFor({ configuredStatus: "ACTIVE", status: "Draft", effectiveStatus: effective }, "2026-01-01");
+      expect(keys(key)).toEqual(["pause"]);
+    }
+  });
+
+  /**
+   * ⚠️ AND THE OTHER DIRECTION. An ACTIVE campaign whose ad sets are paused
+   * reports ADSET_PAUSED, which displays as "Paused" — so the button offered to
+   * resume a campaign that was already running.
+   */
+  it("does not offer Resume on a campaign that is already switched on", () => {
+    const key = controlKeyFor({ configuredStatus: "ACTIVE", status: "Paused", effectiveStatus: "ADSET_PAUSED" }, "2026-01-01");
+    expect(keys(key)).toEqual(["pause"]);
+  });
+
+  it("tells never-started apart from ran-and-stopped", () => {
+    const off = { configuredStatus: "PAUSED", status: "Paused" };
+    expect(controlKeyFor(off, null)).toBe("in_meta_drafts");
+    expect(controlKeyFor(off, "2026-01-01")).toBe("paused");
+  });
+
+  // Archived and deleted are removals. Nothing on this bar restarts them.
+  it("offers nothing on a removed campaign", () => {
+    for (const configured of ["ARCHIVED", "DELETED"]) {
+      expect(keys(controlKeyFor({ configuredStatus: configured }, "2026-01-01"))).toEqual([]);
+    }
+  });
+
+  // The plan brief passes the DB row, which has no Meta fields at all.
+  it("falls back to the row's own status when Meta has not been read", () => {
+    expect(controlKeyFor({ status: "paused" }, "2026-01-01")).toBe("paused");
+    expect(controlKeyFor({ status: "paused" }, null)).toBe("in_meta_drafts");
+    expect(keys(controlKeyFor({ status: "draft" }, null))).toEqual([]);
+    expect(controlKeyFor(null, null)).toBe("");
   });
 });

@@ -7,11 +7,15 @@ export function useAdsTableState(ads, objective) {
 
   const columns = useMemo(() => buildAdsColumns(objective), [objective]);
 
-  // Get unique values for select filters
+  // Unique values for select filters, drawn through the column's own accessor so
+  // the filter offers the same words the cells show (On / Off), not the Meta
+  // statuses they replaced.
   const statusOptions = useMemo(() => {
     if (!ads.length) return [];
-    return [...new Set(ads.map((ad) => ad.status))].sort();
-  }, [ads]);
+    const status = columns.find((c) => c.id === "status");
+    if (!status) return [];
+    return [...new Set(ads.map(status.accessor))].filter(Boolean).sort();
+  }, [ads, columns]);
 
   // Apply filters and sorting
   const processedAds = useMemo(() => {

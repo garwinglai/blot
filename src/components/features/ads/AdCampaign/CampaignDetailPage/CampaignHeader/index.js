@@ -1,1 +1,1 @@
-export { default, statusKey } from "./CampaignHeader";
+export { default } from "./CampaignHeader";

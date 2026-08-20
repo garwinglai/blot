@@ -12,8 +12,10 @@ import { PHASE_STATE_KEY, PHASE_STATUSES, getPhaseState } from "@/lib/ai/agents/
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
-import CampaignHeader, { statusKey } from "./CampaignHeader";
-import { CampaignStatusFooter } from "./CampaignStatus";
+import CampaignHeader from "./CampaignHeader";
+import { CampaignStatusActions, actionsForStatus, controlKeyFor } from "./CampaignStatus";
+import PlanLinkFooter from "./PlanLinkFooter";
+import { statusToastFor } from "./shared";
 import CampaignTabs from "./CampaignTabs";
 import { HeaderActionSlotProvider } from "./headerActionSlot";
 import ReportTab from "./ReportTab";
@@ -33,7 +35,7 @@ import LaunchProgressModal from "./LaunchProgressModal";
 import { INITIAL_STAGES, applyStage, successStages, consumeLaunchStream } from "./LaunchProgressModal/launchSteps";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
 import LinkProductModal from "./LinkProductModal";
-import { Modal, Button } from "@/components/ui";
+import { Modal, Button, Toast } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { gateCreditsOrSignal, freeLimitGateOrSignal } from "@/lib/billing/preflightClient";
 import { formatSchedule } from "./PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
@@ -129,7 +131,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const showBrief = planView || isDraft;
   const fetchMetaId = showBrief ? null : metaIdForFetch;
 
-  const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId, { datePreset });
+  const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError, mutate: mutateMetaCampaign } = useMetaCampaign(fetchMetaId, { datePreset });
   const { health, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted, analysisHistory, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
 
   // Report controls (window filter + Reanalyze) live in the tabs row; the body is
@@ -321,6 +323,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // ACTIVE on Meta. "idle" | "busy" | "done" | "error".
   const [goLiveStatus, setGoLiveStatus] = useState("idle");
   const [goLiveError, setGoLiveError] = useState(null);
+  // The transient confirmation for a start/stop. Says what Meta is doing now,
+  // not what we asked it to do — see statusToastFor.
+  const [statusToast, setStatusToast] = useState(null);
 
   // Creatives readiness — chat-driven model: every cohort row must reach
   // "complete" status before approve-creatives unlocks. Generated_ads only
@@ -605,6 +610,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
    * through the Meta id and often isn't loaded, so Resume did nothing at all,
    * silently, with no error and no request. Every surface that shows a campaign
    * has the campaign; only some of them have its plan.
+   *
+   * ⚠️ IT MUST REFETCH THE META CAMPAIGN, NOT JUST THE DB ROW. The button's
+   * state is derived from Meta's own status, and this used to refresh only the
+   * campaigns row and the plan — so after a successful Resume the page kept
+   * rendering the status Meta had BEFORE the change, and the button went on
+   * offering to resume an already-running campaign. The refetch is awaited so
+   * the button stays busy until Meta has confirmed, rather than flipping on our
+   * say-so and correcting itself a second later.
    */
   async function runStatusAction(actionKey) {
     const target = dbRecord?.id || (typeof campaignId === "string" ? campaignId : null);
@@ -625,21 +638,46 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || "Couldn't change the campaign on Meta. Try it in Ads Manager.");
       }
-      // ⚠️ AN ACTIVATION CAN HALF-SUCCEED. The tree activation switches the
-      // campaign on even when an ad refuses, so it would read live with
-      // something under it still paused. Say so rather than report a clean win.
-      if (data.child_failures?.length) {
-        setGoLiveError(`${data.child_failures.length} ad(s) stayed paused. Check them in Ads Manager.`);
-        setGoLiveStatus("error");
-      } else {
-        setGoLiveStatus("done");
+      // Pull Meta's own view back before releasing the busy state, so the
+      // button settles on what Meta says rather than on what we asked for. The
+      // returned payload is the fresh read, which is also what the confirmation
+      // is written from.
+      let fresh = null;
+      try {
+        fresh = await mutateMetaCampaign?.();
+      } catch {
+        /* the next revalidation corrects it */
       }
       mutatePlan();
       if (typeof mutateCampaign === "function") mutateCampaign();
       if (typeof refreshHealth === "function") refreshHealth();
+
+      // ⚠️ AN ACTIVATION CAN HALF-SUCCEED. The tree activation switches the
+      // campaign on even when an ad refuses, so it would read live with
+      // something under it still paused. Say so rather than report a clean win.
+      if (data.child_failures?.length) {
+        const n = data.child_failures.length;
+        setGoLiveError(`${n} ad(s) stayed paused. Check them in Ads Manager.`);
+        setGoLiveStatus("error");
+        setStatusToast({
+          message: `Campaign is on, but ${n} ${n === 1 ? "ad" : "ads"} stayed paused. Check them in Ads Manager.`,
+          tone: "warn",
+        });
+      } else {
+        setGoLiveStatus("done");
+        setStatusToast(
+          statusToastFor({
+            level: "campaign",
+            requested: actionKey === "pause" ? "PAUSED" : "ACTIVE",
+            effectiveStatus: fresh?.campaign?.effectiveStatus || null,
+          }),
+        );
+      }
     } catch (err) {
-      setGoLiveError(err?.message || "Couldn't change the campaign on Meta.");
+      const message = err?.message || "Couldn't change the campaign on Meta.";
+      setGoLiveError(message);
       setGoLiveStatus("error");
+      setStatusToast({ message, tone: "error" });
     }
   }
 
@@ -897,9 +935,27 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     if (id) openPanel("plan", { campaignId: id });
   }
 
-  // The one status vocabulary both the header and the pinned footer read, so a
-  // campaign can never offer "Resume" in one and "Pause" in the other.
-  const campaignStatusKey = campaign ? statusKey(campaign, dbRecord?.went_live_at) : null;
+  // What the campaign's own switch is set to, from Meta's configured_status —
+  // NOT the delivery status behind the header dot. See controlKeyFor for why
+  // running the switch off delivery took the stop button away mid-review.
+  const campaignStatusKey = campaign ? controlKeyFor(campaign, dbRecord?.went_live_at) : null;
+
+  // The campaign's start/stop control, rendered at the top right of the
+  // Campaign view. `error` is deliberately not passed: the toast is right there
+  // and carries the outcome, and two reports of one failure on one screen is a
+  // question about which of them is real.
+  //
+  // Resolved to null (not to a component that renders null) when there is
+  // nothing on Meta to start or stop, so the view doesn't reserve a row of
+  // whitespace for a button that isn't there.
+  const campaignStatusActions = actionsForStatus(campaignStatusKey).length ? (
+    <CampaignStatusActions
+      statusKey={campaignStatusKey}
+      status={goLiveStatus}
+      error={null}
+      onAction={runStatusAction}
+    />
+  ) : null;
 
   return (
     // @container establishes the width-query context for the whole detail tree.
@@ -988,6 +1044,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             activeView={activeView}
             onViewChange={setActiveView}
             accountStatus={accountStatus}
+            statusActions={campaignStatusActions}
           />
         )}
         {/* Brief surface (Plan → Creatives → Review). Drafts build here; once
@@ -1054,21 +1111,21 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           />
         </div>
       )}
-      {/* The campaign page has no wizard footer, and its header scrolls away
-          behind the metrics and the per-ad tables — so the one control that
-          starts or stops spending is pinned here instead of being something you
-          scroll back up to find. Same place on the panel as the plan's footer.
-          Renders nothing when there is nothing on Meta to start or stop. */}
+      {/* The way back to the plan this campaign was built from. The start/stop
+          control that used to sit here has moved to the views it acts on — see
+          PlanLinkFooter. */}
       {!showWizardFooter && (
-        <CampaignStatusFooter
-          statusKey={campaignStatusKey}
-          status={goLiveStatus}
-          error={goLiveError}
-          onAction={runStatusAction}
+        <PlanLinkFooter
           statusLabel={campaign?.name}
           onViewPlan={plan?.id ? handleViewPlan : null}
         />
       )}
+      <Toast
+        message={statusToast?.message}
+        tone={statusToast?.tone}
+        isOpen={!!statusToast}
+        onDismiss={() => setStatusToast(null)}
+      />
       {launchModal}
       {linkProductOpen && (
         <LinkProductModal

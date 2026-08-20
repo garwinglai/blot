@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, formatNumber, FlowBar, MetricStat, objectiveHeadline, objectiveResultLabel, adSetHealth } from "../shared";
+import { formatCurrency, formatNumber, FlowBar, MetricStat, objectiveHeadline, objectiveResultLabel, adSetHealth, StatusSwitch } from "../shared";
 
 // "Custom audience · US · 25–45" — the audience type up front, since the whole
 // reason there are multiple ad sets is usually audience testing.
@@ -22,17 +22,7 @@ function audienceDescriptor(t) {
   return parts.join(" · ");
 }
 
-function StatusPill({ status }) {
-  const active = status === "Active";
-  return (
-    <span className={`flex items-center gap-1.5 text-xs font-medium ${active ? "text-sage" : "text-slate"}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${active ? "bg-sage" : "bg-slate/40"}`} />
-      {status}
-    </span>
-  );
-}
-
-export default function AdSetCard({ adset, isTop, objective, recentSpend }) {
+export default function AdSetCard({ adset, isTop, objective, recentSpend, onToggle, pendingOn, busy = false }) {
   const { insights } = adset;
   const headline = objectiveHeadline(insights, objective);
   const descriptor = audienceDescriptor(adset.targeting);
@@ -52,7 +42,7 @@ export default function AdSetCard({ adset, isTop, objective, recentSpend }) {
         </div>
         <div className="shrink-0 flex items-center gap-3">
           {badge && <span className={`text-[10px] uppercase tracking-wide ${badge.tone}`}>{badge.label}</span>}
-          <StatusPill status={adset.status} />
+          <StatusSwitch entity={adset} onToggle={onToggle} pendingOn={pendingOn} busy={busy} />
         </div>
       </div>
 

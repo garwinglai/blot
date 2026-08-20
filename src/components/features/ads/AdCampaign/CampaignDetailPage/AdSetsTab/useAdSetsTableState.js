@@ -7,10 +7,14 @@ export function useAdSetsTableState(adsets, objective) {
 
   const columns = useMemo(() => buildAdsetsColumns(objective), [objective]);
 
+  // Drawn through the column's own accessor so the filter offers the same words
+  // the cells show (On / Off), not the Meta statuses they replaced.
   const statusOptions = useMemo(() => {
     if (!adsets.length) return [];
-    return [...new Set(adsets.map((a) => a.status))].filter(Boolean).sort();
-  }, [adsets]);
+    const status = columns.find((c) => c.id === "status");
+    if (!status) return [];
+    return [...new Set(adsets.map(status.accessor))].filter(Boolean).sort();
+  }, [adsets, columns]);
 
   const processedAdSets = useMemo(() => {
     let result = [...adsets];

@@ -4,7 +4,7 @@ import { PauseCircleIcon } from "@heroicons/react/24/solid";
 import StatusDot from "../../CampaignsPage/StatusDot";
 import HeaderProduct from "./HeaderProduct";
 import HeaderChatLink from "./HeaderChatLink";
-import { CampaignStatusActions } from "../CampaignStatus";
+import { CampaignStatusActions, controlKeyFor } from "../CampaignStatus";
 import { getDeliveryReason } from "./deliveryStatus";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 
@@ -12,7 +12,13 @@ import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 // drafts"; one that ran and stopped reads as "Paused". The `campaign` object is
 // Meta-derived (status "Paused"/"Active") for live campaigns and the DB row
 // (lowercase status) in the Plan-panel brief, so handle both casings.
-export function statusKey(campaign, wentLiveAt) {
+//
+// ⚠️ DISPLAY ONLY. This is delivery — what Meta is doing right now — and it is
+// what the dot shows. The start/stop button must NOT read it: a campaign in
+// Meta's review queue lands here as "draft", which offers no action, so keying
+// the button on this took the stop control away for the whole review window.
+// The button reads controlKeyFor, which is the switch the owner set.
+function statusKey(campaign, wentLiveAt) {
   if (campaign.status === "Active") return campaign.isSpending ? "live" : "idle";
   if (campaign.status === "Paused") return wentLiveAt ? "paused" : "in_meta_drafts";
   const s = (campaign.status || "").toLowerCase();
@@ -44,8 +50,11 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
             <span className="truncate">{campaign.name}</span>
           )}
         </h1>
-        <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs text-slate">
-          <StatusDot status={key} />
+        {/* The status reads as a pill, not as a caption. Whether a campaign is
+            spending right now is the first thing this page has to answer, and
+            it was answering it in the same 12px grey as everything else. */}
+        <div className="mt-2 flex items-center flex-wrap gap-x-2.5 gap-y-1.5 text-xs text-slate">
+          <StatusDot status={key} variant="pill" />
           {showNotSpending && (
             <>
               <span className="text-slate/30" aria-hidden>·</span>
@@ -64,11 +73,14 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
       <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
         <HeaderChatLink campaignId={chatCampaignId} />
         {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
-        {/* ⚠️ KEYED ON THE STATUS, NOT ON `wentLiveAt`. A plan that was never
-            pushed has nothing on Meta to start or stop, so it gets nothing.
-            Shares its action list with the campaign footer. */}
+        {/* ⚠️ KEYED ON controlKeyFor, NOT ON `key`. `key` is the delivery status
+            that drives the dot, and a campaign in Meta's review queue reads
+            "draft" there — which would take the stop button away for the whole
+            review window. The switch reads what the owner SET. A plan that was
+            never pushed still has nothing on Meta to start or stop, so it
+            correctly gets nothing. */}
         <CampaignStatusActions
-          statusKey={key}
+          statusKey={controlKeyFor(campaign, wentLiveAt)}
           status={goLive?.status}
           error={goLive?.error}
           onAction={goLive?.onAction}

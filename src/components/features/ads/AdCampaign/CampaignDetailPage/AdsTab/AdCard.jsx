@@ -1,20 +1,9 @@
 "use client";
 
-import { formatCurrency, formatNumber, FlowBar, MetricStat, objectiveHeadline, objectiveResultLabel } from "../shared";
+import { formatCurrency, formatNumber, FlowBar, MetricStat, objectiveHeadline, objectiveResultLabel, StatusSwitch } from "../shared";
 import CreativePreview from "./CreativePreview";
 
-function StatusPill({ status }) {
-  const tone = status === "Active" ? "text-sage" : status === "Rejected" ? "text-apricot-deep" : "text-slate";
-  const dot = status === "Active" ? "bg-sage" : status === "Rejected" ? "bg-apricot-deep" : "bg-slate/40";
-  return (
-    <span className={`flex items-center gap-1.5 text-xs font-medium ${tone}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
-      {status}
-    </span>
-  );
-}
-
-export default function AdCard({ ad, isTop, objective }) {
+export default function AdCard({ ad, isTop, objective, onToggle, pendingOn, busy = false }) {
   const { insights, creative } = ad;
   const metric = objectiveHeadline(insights, objective);
 
@@ -32,7 +21,7 @@ export default function AdCard({ ad, isTop, objective }) {
             </div>
             <div className="shrink-0 flex items-center gap-3">
               {ad.hasIssues && <span className="text-[10px] uppercase tracking-wide text-apricot-deep">Issue</span>}
-              <StatusPill status={ad.status} />
+              <StatusSwitch entity={ad} onToggle={onToggle} pendingOn={pendingOn} busy={busy} />
             </div>
           </div>
         </div>

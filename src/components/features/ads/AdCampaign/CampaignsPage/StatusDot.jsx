@@ -38,10 +38,51 @@ const LABELS = {
   ready: "Ready to push",
 };
 
-export default function StatusDot({ status }) {
+// The pill's fill, for the one place a campaign's status is the headline rather
+// than a cell in a list. Tinted from the same tone as the dot, kept light enough
+// that the label stays text-ink in both themes rather than needing a second
+// colour per state that would have to pass contrast twice.
+const PILL_FILL = {
+  live: "bg-sage/20",
+  idle: "bg-sage/12",
+  in_meta_drafts: "bg-grape/15",
+  pushed: "bg-grape/15",
+  paused: "bg-apricot/25",
+  archived: "bg-slate/10",
+  deleted: "bg-slate/10",
+  planning: "bg-slate/10",
+  draft: "bg-slate/10",
+  approved: "bg-slate/10",
+  creatives_approved: "bg-slate/10",
+  ready: "bg-slate/10",
+};
+
+/**
+ * @param {"inline"|"pill"} variant
+ *
+ * `inline` is the list-cell form: a small dot and quiet text, sized to sit in a
+ * table row without shouting over the campaign names beside it.
+ *
+ * `pill` is for the campaign's own page, where "is this thing spending my money
+ * right now" is the first question the page has to answer and a 12px grey line
+ * under the title was not answering it. Same words, same colour logic, given
+ * the weight the question actually has.
+ */
+export default function StatusDot({ status, variant = "inline" }) {
   const key = (status || "").toLowerCase();
   const tone = TONES[key] || "bg-slate/30";
   const label = LABELS[key] || status || "Unknown";
+
+  if (variant === "pill") {
+    return (
+      <span
+        className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${PILL_FILL[key] || "bg-slate/10"}`}
+      >
+        <span className={`w-2 h-2 shrink-0 rounded-full ${tone}`} aria-hidden />
+        <span className="text-[13px] font-medium text-ink whitespace-nowrap">{label}</span>
+      </span>
+    );
+  }
 
   return (
     <span className="inline-flex items-center gap-2" title={label}>

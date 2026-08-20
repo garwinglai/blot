@@ -43,7 +43,10 @@ export const CAMPAIGN_ACTIONS = {
   },
   pause: {
     key: "pause",
-    label: "Pause",
+    // Named the same way as Resume, and for the same reason: the control now
+    // sits above a page of per-ad-set and per-ad switches, where a bare "Pause"
+    // could plausibly mean any of them.
+    label: "Pause campaign",
     busyLabel: "Pausing…",
     title: "Pause campaign",
     body: "Meta stops delivering and spending stops. Nothing is deleted, and you can resume whenever you want.",
@@ -53,8 +56,47 @@ export const CAMPAIGN_ACTIONS = {
 };
 
 /**
- * @param {string} statusKey — from CampaignHeader's statusKey: in_meta_drafts |
- *   paused | live | idle | draft | planning…
+ * Which state the START/STOP SWITCH is in, which is NOT the same question as
+ * what the status dot shows.
+ *
+ * ⚠️ THE DOT REPORTS DELIVERY, THE SWITCH REPORTS INTENT, and running the
+ * switch off the delivery status breaks it in two ways that both cost money:
+ *
+ *   1. A campaign the owner just switched on reads PENDING_REVIEW or IN_PROCESS
+ *      on Meta for a while. Mapped for display that is "Draft", which offers no
+ *      action at all — so the one control that stops a campaign spending
+ *      DISAPPEARED for the entire review window, right after the moment it was
+ *      most likely to be needed.
+ *   2. A campaign that is ACTIVE with paused ad sets reads CAMPAIGN_PAUSED or
+ *      ADSET_PAUSED, which maps to "Paused" — so the button offered to Resume a
+ *      campaign that was already running.
+ *
+ * `configured_status` is the switch itself: what the owner set, unaffected by
+ * review queues and by whatever the children are doing. That is what this reads
+ * whenever Meta gave us one. The DB-row shape (the plan brief, which has no
+ * Meta fields yet) falls through to its own lowercase status.
+ *
+ * @param {object} campaign — Meta-derived (configuredStatus) or the DB row.
+ * @param {string|null} wentLiveAt — the tiebreaker between "never started" and
+ *   "ran and stopped". Both are switched off; they are not the same sentence.
+ */
+export function controlKeyFor(campaign, wentLiveAt) {
+  if (!campaign) return "";
+  const configured = campaign.configuredStatus;
+  if (configured === "ACTIVE") return "live";
+  if (configured === "PAUSED") return wentLiveAt ? "paused" : "in_meta_drafts";
+  // Archived or deleted: removed, not stopped. Nothing here can restart it.
+  if (configured) return "";
+
+  const s = (campaign.status || "").toLowerCase();
+  if (s === "active") return "live";
+  if (s === "paused") return wentLiveAt ? "paused" : "in_meta_drafts";
+  return s || "draft";
+}
+
+/**
+ * @param {string} statusKey — from controlKeyFor: in_meta_drafts | paused |
+ *   live | idle | draft | planning…
  * @returns {Array<object>} the actions to offer, in the order they should read.
  */
 export function actionsForStatus(statusKey) {

@@ -3,7 +3,8 @@
 import { useState, useMemo } from "react";
 import { Squares2X2Icon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { useMetaAdSets } from "@/hooks";
-import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh, objectiveMetricLabel, STICKY_FIRST_COL } from "../shared";
+import { Toast } from "@/components/ui";
+import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh, objectiveMetricLabel, useEntityStatusToggle, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
 import AdSetCard from "./AdSetCard";
 import AdSetRow from "./AdSetRow";
 import { useAdSetsTableState } from "./useAdSetsTableState";
@@ -11,8 +12,13 @@ import { useAdSetsTableState } from "./useAdSetsTableState";
 export default function AdSetsTab({ campaignId, datePreset, objective }) {
   const [viewMode, setViewMode] = useState("table"); // "card" | "table"
   const tableScrollRef = useHorizontalWheelScroll();
-  const { adsets, isLoading, error } = useMetaAdSets({ campaignId, datePreset });
+  const { adsets, isLoading, error, mutate } = useMetaAdSets({ campaignId, datePreset });
   const { processedAdSets, sortConfig, handleSort, clearAllFilters } = useAdSetsTableState(adsets, objective);
+
+  // On/off for every ad set in this list. Owned here rather than per row so an
+  // in-flight change survives a sort, a filter or a refetch re-ordering the
+  // table underneath it. `mutate` is what settles each switch on Meta's answer.
+  const status = useEntityStatusToggle({ level: "adset", onSettled: mutate });
 
   // Recent-window spend (yesterday — a full completed day) fetched alongside the
   // viewed range so the "Not spending" flag holds no matter which date filter is
@@ -79,6 +85,9 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
               objective={objective}
               isTop={adset.id === winnerId}
               recentSpend={recentSpendFor(adset.id)}
+              onToggle={status.toggle}
+              pendingOn={status.pendingFor(adset.id)}
+              busy={status.isBusy(adset.id)}
             />
           ))}
         </div>
@@ -87,9 +96,11 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
           <table className="w-full text-sm min-w-[800px]">
             <thead>
               <tr className="border-b border-slate/10 bg-slate/5">
-                <SortableTh label="Ad set name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} className={STICKY_FIRST_COL} />
+                {/* Status leads, and sorts On above Off, so "what is still
+                    running" is one click rather than a read down the table. */}
+                <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} className={STICKY_SWITCH_COL} />
+                <SortableTh label="Ad set name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} className={STICKY_NAME_COL} />
                 <th className="p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Targeting</th>
-                <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Budget" columnId="budget" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Spend" columnId="spend" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label={objectiveMetricLabel(objective)} columnId="efficiency" sortConfig={sortConfig} onSort={handleSort} />
@@ -103,7 +114,15 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
             </thead>
             <tbody>
               {processedAdSets.map((adset) => (
-                <AdSetRow key={adset.id} adset={adset} objective={objective} recentSpend={recentSpendFor(adset.id)} />
+                <AdSetRow
+                  key={adset.id}
+                  adset={adset}
+                  objective={objective}
+                  recentSpend={recentSpendFor(adset.id)}
+                  onToggle={status.toggle}
+                  pendingOn={status.pendingFor(adset.id)}
+                  busy={status.isBusy(adset.id)}
+                />
               ))}
             </tbody>
           </table>
@@ -118,6 +137,13 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
           </button>
         </div>
       )}
+
+      <Toast
+        message={status.toast?.message}
+        tone={status.toast?.tone}
+        isOpen={!!status.toast}
+        onDismiss={status.dismissToast}
+      />
     </div>
   );
 }

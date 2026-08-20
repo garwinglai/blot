@@ -1,4 +1,4 @@
-import { objectiveMetricLabel, objectiveMetricValue } from "../shared";
+import { objectiveMetricLabel, objectiveMetricValue, isSwitchedOn } from "../shared";
 
 // Column definitions for the Ads table (sort/filter) — must match the header and
 // the cells in AdRow. Built per-objective so the efficiency column reads ROAS for
@@ -6,7 +6,9 @@ import { objectiveMetricLabel, objectiveMetricValue } from "../shared";
 export function buildAdsColumns(objective) {
   return [
     { id: "name", label: "Ad name", align: "left", accessor: (ad) => ad.name || "", filterable: true, sortable: true },
-    { id: "status", label: "Status", align: "left", accessor: (ad) => ad.status || "", filterable: true, sortable: true, filterType: "select" },
+    // ⚠️ SORTS THE SWITCH, NOT THE DELIVERY. See the same note on the ad sets
+    // columns: the cell shows On/Off, so that is what the sort has to order by.
+    { id: "status", label: "Status", align: "left", accessor: (ad) => (isSwitchedOn(ad) ? "On" : "Off"), filterable: true, sortable: true, filterType: "select" },
     { id: "spend", label: "Spend", align: "right", accessor: (ad) => ad.insights?.spend ?? null, sortable: true },
     { id: "efficiency", label: objectiveMetricLabel(objective), align: "right", accessor: (ad) => objectiveMetricValue(ad.insights, objective), sortable: true },
     { id: "frequency", label: "Frequency", align: "right", accessor: (ad) => (ad.insights?.frequency != null ? Number(ad.insights.frequency) : null), sortable: true },
