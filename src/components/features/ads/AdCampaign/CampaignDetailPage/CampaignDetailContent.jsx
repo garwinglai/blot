@@ -87,7 +87,7 @@ function normalizeBlocker(blocker, fallbackBlocked) {
 
 export default function CampaignDetailContent({ campaignId, initialTab, navTick, planView = false }) {
   const searchParams = useSearchParams();
-  const { navigateToCampaign, setChatScopeCampaignName } = useWorkspace();
+  const { navigateToCampaign, setChatScopeCampaignName, openPanel } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState(() => {
     // initialTab (from the opening panelData, e.g. the chat "View report" card)
@@ -873,6 +873,20 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     );
   }
 
+  // ⚠️ PLAN VIEW ONLY. The campaign page keeps this in its pinned footer, and
+  // two buttons for one action on one screen is a question about which is real.
+  const goLiveForHeader = showBrief
+    ? { status: goLiveStatus, error: goLiveError, onAction: runStatusAction }
+    : null;
+
+  // Back to the plan this campaign was built from. The two panels are the same
+  // campaign seen from either end — what was decided, and what it is doing — so
+  // moving between them should not go through the list.
+  function handleViewPlan() {
+    const id = dbRecord?.id || campaignId;
+    if (id) openPanel("plan", { campaignId: id });
+  }
+
   // The one status vocabulary both the header and the pinned footer read, so a
   // campaign can never offer "Resume" in one and "Pause" in the other.
   const campaignStatusKey = campaign ? statusKey(campaign, dbRecord?.went_live_at) : null;
@@ -901,7 +915,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           onRename={handleRenameCampaign}
           canEditName={showBrief && plan?.status !== "pushed"}
           chatCampaignId={dbRecord?.id || campaignId}
-          goLive={{ status: goLiveStatus, error: goLiveError, onAction: runStatusAction }}
+          goLive={goLiveForHeader}
           rightSlot={showBrief ? <div ref={setHeaderActionEl} className="flex items-center" /> : null}
         />
         {!showBrief && (
@@ -1042,6 +1056,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           error={goLiveError}
           onAction={runStatusAction}
           statusLabel={campaign?.name}
+          onViewPlan={plan?.id ? handleViewPlan : null}
         />
       )}
       {launchModal}
