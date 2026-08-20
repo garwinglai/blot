@@ -63,45 +63,72 @@ import { createMetaClient } from "@/services/integrations/meta";
 export const PLATFORMS_WITHOUT_WHATSAPP = ["facebook", "instagram", "audience_network", "messenger", "threads"];
 
 /**
- * Does this Page have a WhatsApp number connected?
+ * ⚠️⚠️ WE CANNOT DETECT THIS. READ BEFORE TOUCHING THE CALLERS.
  *
- * ⚠️ FAILS TOWARD "NO". An unreadable answer means we cannot promise the ad can
- * run on WhatsApp, and the two mistakes are not the same size: leaving WhatsApp
- * Status out costs one placement out of thirty-one, while leaving it in when the
- * number is missing stops every ad in the campaign. So a permission error, a
- * dead network call or a field Meta stops returning all land on "exclude it".
+ * The first version of this file asked the Page for `whatsapp_number` and read a
+ * missing value as "no number". Probed properly on 2026-08-19, with both a user
+ * token and a Page token: the field is **absent from the response entirely** —
+ * `?fields=name` comes back, `?fields=whatsapp_number` returns `{id}` and
+ * nothing else. Not null. Absent. Our permission set cannot see it.
+ *
+ * So that check answered "no WhatsApp" for EVERY account including ones that
+ * have a number, and every campaign would have left Advantage+ placements
+ * forever on the strength of a field we never actually read. The bug was found
+ * by the owner asking whether a WhatsApp number was really required, which is
+ * the question the check had quietly assumed the answer to.
+ *
+ * Until there is a signal we can trust — a Page permission that returns the
+ * field, or the owner telling us — this is a STATED value, not a detected one,
+ * and `resolveWhatsAppPlacement` takes it from the caller rather than inventing
+ * it. Anything that claims to detect it is wrong.
+ *
+ * ## What is still solid, and what is not
+ *
+ * SOLID: WhatsApp Status is in the automatic placement set — Meta says so itself
+ * via `/{adset}/targetingsentencelines`. There is no automatic-minus-one.
+ * Excluding it means naming the other platforms, which is Manual placements.
+ *
+ * ⚠️ NOT PROVEN: that excluding it clears the "#2446880 WhatsApp number required"
+ * error. Meta reports that error NOWHERE in the API — `issues_info` and
+ * `ad_review_feedback` are empty, and creating the ad with
+ * `execution_options: ["validate_only"]` comes back clean on automatic
+ * placements. It exists only in Ads Manager. The one available proof is a human
+ * looking at the screen after the change.
  */
-export async function pageCanRunWhatsApp(accessToken, pageId) {
-  if (!accessToken || !pageId) return false;
-  try {
-    const res = await createMetaClient(accessToken).request(`/${pageId}`, {
-      params: { fields: "whatsapp_number" },
-    });
-    return Boolean(res?.whatsapp_number);
-  } catch (e) {
-    console.warn("[pageCanRunWhatsApp] could not read the Page's WhatsApp number:", e.message);
-    return false;
-  }
-}
 
 /**
- * The same answer for several Pages at once, as `{ [pageId]: boolean }`.
+ * The placements to send, given what we know about WhatsApp on this Page.
  *
- * One batched Graph call, because the plan brief asks this while rendering and a
- * request per Page would show up as a slow placements row. Fails toward "no" the
- * same way, per Page and for the whole call.
+ * @param {boolean|null} pageHasWhatsApp — `true` the owner told us there is a
+ *   number, `false` they told us there isn't, `null` nobody knows. ⚠️ There is
+ *   no fourth option where Blot works it out for itself; see above.
+ * @returns {{ publisherPlatforms: string[]|null, mode: "advantage_plus"|"manual", reason: string }}
+ *   `publisherPlatforms: null` means send nothing, which IS Advantage+.
  */
-export async function pagesCanRunWhatsApp(accessToken, pageIds = []) {
-  const ids = [...new Set((pageIds || []).filter((id) => typeof id === "string" && id))];
-  if (!accessToken || ids.length === 0) return {};
-  const none = Object.fromEntries(ids.map((id) => [id, false]));
-  try {
-    const res = await createMetaClient(accessToken).request("/", {
-      params: { ids: ids.join(","), fields: "whatsapp_number" },
-    });
-    return Object.fromEntries(ids.map((id) => [id, Boolean(res?.[id]?.whatsapp_number)]));
-  } catch (e) {
-    console.warn("[pagesCanRunWhatsApp] could not read WhatsApp numbers:", e.message);
-    return none;
+export function resolveWhatsAppPlacement(pageHasWhatsApp = null) {
+  if (pageHasWhatsApp === true) {
+    return {
+      publisherPlatforms: null,
+      mode: "advantage_plus",
+      reason: "Your Page can serve WhatsApp, so Meta picks freely across every placement.",
+    };
   }
+  if (pageHasWhatsApp === false) {
+    return {
+      publisherPlatforms: PLATFORMS_WITHOUT_WHATSAPP,
+      mode: "manual",
+      reason: "Your Page has no WhatsApp number, and Meta blocks an ad it can't deliver on WhatsApp Status. "
+        + "Blot names the other 30 placements instead.",
+    };
+  }
+  // ⚠️ UNKNOWN KEEPS ADVANTAGE+, which is the opposite of what the first cut
+  // did. Leaving Advantage+ is a mode change on every campaign Blot runs, and
+  // making it on a guess — one this file has already proved it cannot make — is
+  // worse than the error it was avoiding, which affects only accounts that
+  // genuinely have no number and is visible the moment they open Ads Manager.
+  return {
+    publisherPlatforms: null,
+    mode: "advantage_plus",
+    reason: "Advantage+ placements so Meta delivers wherever it converts.",
+  };
 }

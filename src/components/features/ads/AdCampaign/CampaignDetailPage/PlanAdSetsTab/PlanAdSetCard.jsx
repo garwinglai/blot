@@ -20,7 +20,6 @@ import { buildAdSetName } from "@/lib/ads/plan/naming";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
-import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
 import { attributionLabel } from "@/lib/ads/plan/attributionPresets";
 
@@ -39,14 +38,10 @@ export default function PlanAdSetCard({
   onSetDestination, onSave, onRemove,
 }) {
   const identity = buildAdSetName(adSet, { planData });
-  // ⚠️ THE PLAN HAS TO SAY WHAT THE PUSH WILL ACTUALLY SEND. Automatic placements
-  // include WhatsApp Status, and push strips them when the Page has no WhatsApp
-  // number — so a row that just says "Advantage+" would be Blot's plan
-  // disagreeing with the ad account the moment it lands. `null` = still loading,
-  // and it claims nothing until it knows. See services/meta/whatsappPlacement.js.
-  const { connectedPageId, whatsappByPageId } = useMetaPages();
-  const adsPageId = planData?.identity?.page_id || connectedPageId || null;
-  const whatsappReady = whatsappByPageId && adsPageId ? whatsappByPageId[adsPageId] === true : null;
+  // ⚠️ THE PLAN HAS TO SAY WHAT THE PUSH WILL ACTUALLY SEND, and the WhatsApp
+  // answer is STATED by the owner, never detected — Meta does not return the
+  // field (see services/meta/whatsappPlacement.js). Unset means Advantage+.
+  const whatsappReady = planData?.identity?.page_has_whatsapp ?? null;
   const isForm = destination === "INSTANT_FORM";
   // Instant Form vs website is a LEADS choice. A SALES / upper-funnel ad set
   // always sends to the website, so the destination row is read-only there —

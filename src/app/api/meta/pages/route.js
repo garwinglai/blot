@@ -8,7 +8,6 @@
 import { NextResponse } from "next/server";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { listAdvertisablePages } from "@/services/meta/pages";
-import { pagesCanRunWhatsApp } from "@/services/meta/whatsappPlacement";
 
 export async function GET() {
   try {
@@ -19,21 +18,13 @@ export async function GET() {
       integration.access_token,
       integration.ad_account_id || integration.metadata?.ad_account_id || null,
     );
-    // Which of these Pages can serve WhatsApp placements. The plan brief needs
-    // it to say what the push will ACTUALLY send: automatic placements include
-    // WhatsApp Status, and a Page with no number gets it stripped, so a brief
-    // that says "Advantage+" while Meta says "manual" is the plan disagreeing
-    // with the ad account. See services/meta/whatsappPlacement.js.
-    const connectedPageId = integration.metadata?.page_id || null;
-    const whatsappByPageId = await pagesCanRunWhatsApp(
-      integration.access_token,
-      [...pages.map((p) => p.id), connectedPageId].filter(Boolean),
-    );
+    // ⚠️ NO WHATSAPP ANSWER HERE. This route briefly reported which Pages could
+    // serve WhatsApp placements, off a Page field Meta does not actually return
+    // to us — so it said "none" for everyone. See services/meta/whatsappPlacement.js.
     return NextResponse.json({
       pages,
-      connectedPageId,
+      connectedPageId: integration.metadata?.page_id || null,
       connectedPageName: integration.metadata?.page_name || null,
-      whatsappByPageId,
     });
   } catch (err) {
     console.error("[meta/pages] error:", err);
