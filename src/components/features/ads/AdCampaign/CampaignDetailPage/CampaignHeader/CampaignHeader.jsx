@@ -6,6 +6,7 @@ import HeaderProduct from "./HeaderProduct";
 import HeaderChatLink from "./HeaderChatLink";
 import { CampaignStatusActions, controlKeyFor } from "../CampaignStatus";
 import { getDeliveryReason } from "./deliveryStatus";
+import ReviewChip from "./ReviewChip";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 
 // A paused campaign that has never gone live (no `wentLiveAt`) reads as "In Meta
@@ -26,7 +27,7 @@ function statusKey(campaign, wentLiveAt) {
   return s || "draft";
 }
 
-export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null, chatCampaignId = null, goLive = null }) {
+export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null, chatCampaignId = null, goLive = null, adReview = null }) {
   const key = statusKey(campaign, wentLiveAt);
   // Why isn't it delivering, from real signals (effective status + Meta issues)
   // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
@@ -55,6 +56,10 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
             it was answering it in the same 12px grey as everything else. */}
         <div className="mt-2 flex items-center flex-wrap gap-x-2.5 gap-y-1.5 text-xs text-slate">
           <StatusDot status={key} variant="pill" />
+          {/* Beside the status, never instead of it. Review is an ad-level fact:
+              a campaign mid-review is still live and still spending on whichever
+              ads already cleared. */}
+          <ReviewChip summary={adReview} />
           {showNotSpending && (
             <>
               <span className="text-slate/30" aria-hidden>·</span>

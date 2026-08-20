@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { useMetaCampaign, useCampaignHealth, useProducts } from "@/hooks";
+import { useMetaCampaign, useMetaAds, useCampaignHealth, useProducts } from "@/hooks";
 import { useCampaign, useCampaignPlan, useCampaignAnalysis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
@@ -37,6 +37,7 @@ import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageSt
 import LinkProductModal from "./LinkProductModal";
 import { Modal, Button, Toast } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
+import { summarizeAdReview } from "@/lib/ads/adReviewStatus";
 import { gateCreditsOrSignal, freeLimitGateOrSignal } from "@/lib/billing/preflightClient";
 import { formatSchedule } from "./PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
 import { pickCurrentCountry } from "./PlanBriefView/v5/PlanContext/planContextHelpers";
@@ -133,6 +134,34 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
 
   const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError, mutate: mutateMetaCampaign } = useMetaCampaign(fetchMetaId, { datePreset });
   const { health, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted, analysisHistory, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
+
+  // Meta review, live, for the header chip.
+  //
+  // ⚠️ THE COUNT COMES FROM THE ADS, BECAUSE THAT IS THE ONLY PLACE IT EXISTS.
+  // Probing a campaign mid-review returns campaign ACTIVE and ad set ACTIVE with
+  // one ad PENDING_REVIEW underneath — there is no campaign-level review status
+  // to read, and a chip driven off the campaign would say nothing was in review
+  // while an ad sat queued.
+  //
+  // Same SWR key CampaignTabView already preloads and AdsTab reads, so this
+  // shares their cache rather than adding a fetch on the campaign view. It polls
+  // ONLY while something is actually pending: review clears on Meta's schedule,
+  // not the owner's, so waiting for them to click would mean the chip lies for
+  // however long they leave the page open. The moment the summary comes back
+  // empty the interval goes to 0 and the polling stops on its own.
+  const { ads: liveAds } = useMetaAds({
+    campaignId: fetchMetaId,
+    datePreset,
+    // A function, not a number, so the poll is decided by the answer that just
+    // came back rather than by a flag we would have to keep in sync with it.
+    // The last ad clearing review sets this to 0 on the very next tick, so the
+    // polling ends itself and never needs turning off.
+    refreshInterval: (latest) => {
+      const pending = summarizeAdReview(latest?.ads);
+      return pending && pending.inReview > 0 ? 120_000 : 0;
+    },
+  });
+  const adReview = useMemo(() => summarizeAdReview(liveAds), [liveAds]);
 
   // Report controls (window filter + Reanalyze) live in the tabs row; the body is
   // ReportTab. The hook owns the state and only acts while the Report tab shows.
@@ -978,6 +1007,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           onLinkProduct={!showBrief ? () => setLinkProductOpen(true) : null}
           onRemoveProduct={!showBrief && linkedProduct ? () => handleLinkProduct(null) : null}
           wentLiveAt={dbRecord?.went_live_at}
+          adReview={adReview}
           onRename={handleRenameCampaign}
           canEditName={showBrief && plan?.status !== "pushed"}
           chatCampaignId={dbRecord?.id || campaignId}

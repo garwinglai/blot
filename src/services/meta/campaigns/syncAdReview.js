@@ -18,6 +18,7 @@
 
 import { createMetaClient } from "@/services/integrations/meta";
 import { AD_READ_STATUSES } from "../statusFilters";
+import { AD_REVIEW_PENDING_STATES } from "@/lib/ads/adReviewStatus";
 
 const LOOKBACK_MS = 4 * 86400000;
 const NOTIF_TYPE = "meta_review_approved";
@@ -30,7 +31,9 @@ const APPROVED_STATES = new Set([
 ]);
 // Ad is still in Meta's review queue. effective_status surfaces these even while
 // the ad is paused (review gates delivery), so their absence is our approval cue.
-const PENDING_STATES = new Set(["PENDING_REVIEW", "IN_PROCESS", "PREAPPROVED"]);
+// Shared with the header chip that reports review live, so the cron and the
+// screen can never disagree about which ads are still waiting.
+const PENDING_STATES = AD_REVIEW_PENDING_STATES;
 
 /**
  * Cheap gate for the cron: which users currently have a pushed campaign still in

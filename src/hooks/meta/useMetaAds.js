@@ -35,6 +35,12 @@ export function preloadMetaAds(options = {}) {
  * @param {string} options.status - Filter by status (e.g., "ACTIVE,PAUSED")
  * @param {string} options.datePreset - Date preset for insights
  * @param {boolean} options.includeInsights - Include performance insights (default: true)
+ * @param {number} options.refreshInterval - Poll Meta this often, in ms. 0 (the
+ *   default) never polls. Intended for a caller watching something that changes
+ *   on Meta's schedule rather than the user's — an ad in review clears when Meta
+ *   says so, and nobody should have to click to find out. SWR pauses the poll
+ *   while the tab is hidden, and callers are expected to pass 0 again the moment
+ *   they stop caring, so this never becomes a background drip.
  * @returns {Object} SWR response with ads
  */
 export function useMetaAds(options = {}) {
@@ -54,6 +60,7 @@ export function useMetaAds(options = {}) {
     revalidateOnReconnect: true,
     dedupingInterval: 0,
     revalidateIfStale: true,
+    refreshInterval: options.refreshInterval || 0,
   });
 
   return {
