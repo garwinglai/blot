@@ -42,7 +42,8 @@ describe("actionsForStatus", () => {
     }
   });
 
-  it("names the resume modal the way the owner asked for it", () => {
+  it("names the resume button and its modal the way the owner asked for it", () => {
+    expect(CAMPAIGN_ACTIONS.resume.label).toBe("Resume campaign");
     expect(CAMPAIGN_ACTIONS.resume.title).toBe("Resume campaign");
   });
 });

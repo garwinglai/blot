@@ -32,7 +32,9 @@ export const CAMPAIGN_ACTIONS = {
   },
   resume: {
     key: "resume",
-    label: "Resume",
+    // Names what it acts on. The bar sits under a page of metrics and per-ad
+    // tables, where a bare "Resume" could plausibly mean any row on the screen.
+    label: "Resume campaign",
     busyLabel: "Resuming…",
     title: "Resume campaign",
     body: "Meta starts delivering this campaign again and spending resumes. Ads you paused individually stay paused.",
