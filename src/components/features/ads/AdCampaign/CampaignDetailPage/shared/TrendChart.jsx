@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import {
   LineChart,
   Line,
@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useMetaInsights } from "@/hooks";
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { SelectDropdown } from "@/components/ui";
 import { TREND_METRICS, MAX_TREND_LINES, buildMultiTrend, padTrendToEnd, recentDomain, formatMetric, formatAxisValue } from "./trendSeries";
 import CheckboxDropdown from "./CheckboxDropdown";
@@ -171,11 +172,19 @@ export default function TrendChart({
   rows: rowsProp,
   defaultMetric = "results",
   defaultGranularity = "days",
+  defaultOpen = false,
   className = "",
 }) {
   const [metrics, setMetrics] = useState([defaultMetric]);
   const [entity, setEntity] = useState("all");
   const [granularity, setGranularity] = useState(defaultGranularity);
+  // ⚠️ CLOSED BY DEFAULT, AND THAT IS A FETCH DECISION AS WELL AS A LAYOUT ONE.
+  // This chart is the first thing on three separate tabs and it pushed the
+  // tables people actually came for below the fold. It also costs a Meta
+  // insights call with a time_increment breakdown on every one of those tabs.
+  // Collapsed, it costs nothing at all — see the objectId gate below.
+  const [open, setOpen] = useState(defaultOpen);
+  const panelId = useId();
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -190,10 +199,15 @@ export default function TrendChart({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+    // `open` is a dependency because the scroll container does not exist while
+    // collapsed — mount-only would leave horizontal wheel scrolling dead on
+    // every chart the user expands.
+  }, [open]);
 
   const fetched = useMetaInsights({
-    objectId: rowsProp ? null : objectId,
+    // A null objectId is how this hook is told not to fetch. Collapsed means
+    // nobody is looking, so nothing is asked of Meta until they open it.
+    objectId: rowsProp || !open ? null : objectId,
     level: level !== "campaign" ? level : undefined,
     timeIncrement: TIME_INCREMENT[granularity],
     datePreset: rowsProp ? undefined : datePreset,
@@ -236,22 +250,42 @@ export default function TrendChart({
     const perPoint = el.scrollWidth / total;
     const target = (lastDataIndex + 1) * perPoint - el.clientWidth + 32;
     el.scrollLeft = target > 0 ? target : 0;
-  }, [rows, granularity, datePreset, entity, metrics]);
+  }, [rows, granularity, datePreset, entity, metrics, open]);
 
   return (
     <div className={className}>
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <h2 className="text-sm font-semibold text-ink shrink-0">Over time</h2>
-        <div className="flex items-center gap-2">
-          <SelectDropdown value={granularity} onChange={setGranularity} options={GRANULARITIES} size="sm" />
-          {showEntity && (
-            <SelectDropdown value={entity} onChange={setEntity} options={entityOptions} size="sm" />
-          )}
-          <CheckboxDropdown value={metrics} onChange={setMetrics} options={TREND_METRICS} size="sm" disableUnchecked={atCap} />
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        {/* The whole title is the control. A separate chevron button beside a
+            non-clickable heading gives two targets for one action and a small
+            one for the action people want. */}
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="group flex min-w-0 items-center gap-1.5 text-sm font-semibold text-ink"
+        >
+          <ChevronDownIcon
+            className={`w-4 h-4 shrink-0 text-slate transition-transform duration-150 ${open ? "" : "-rotate-90"}`}
+            aria-hidden
+          />
+          <span className="group-hover:text-slate transition-colors">Over time</span>
+        </button>
+        {/* The dropdowns configure the chart, so they arrive with it. Left up
+            while collapsed they would be settings for something not on screen. */}
+        {open && (
+          <div className="flex items-center gap-2">
+            <SelectDropdown value={granularity} onChange={setGranularity} options={GRANULARITIES} size="sm" />
+            {showEntity && (
+              <SelectDropdown value={entity} onChange={setEntity} options={entityOptions} size="sm" />
+            )}
+            <CheckboxDropdown value={metrics} onChange={setMetrics} options={TREND_METRICS} size="sm" disableUnchecked={atCap} />
+          </div>
+        )}
       </div>
 
-      <div className="relative rounded-xl border border-slate/10 bg-paper py-4">
+      {!open ? null : (
+      <div id={panelId} className="relative mt-3 rounded-xl border border-slate/10 bg-paper py-4">
         {!hasData && (
           <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
             <span className="text-xs text-slate/50">{isLoading ? "Loading…" : "No data"}</span>
@@ -323,6 +357,7 @@ export default function TrendChart({
 
         {series.length > 1 && <TrendLegend series={series} atCap={atCap} />}
       </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,11 @@
 /**
- * Which start/stop actions a campaign offers, from its status.
+ * Which start/stop action a campaign offers, from its status, and the words for
+ * confirming it.
+ *
+ * ⚠️ NO BUTTON LABELS HERE ANYMORE. The control is a switch, in the same shape
+ * as the ones on every ad set and ad, so there is no button text to write —
+ * `title` is the switch's accessible label AND the confirmation's heading, which
+ * is why it names the campaign rather than just the verb.
  *
  * ⚠️ DO NOT RENAME THIS BACK TO campaignStatusActions.js. It sat beside
  * CampaignStatusActions.jsx, differing only in one letter's case, and macOS's
@@ -21,37 +27,27 @@
 export const CAMPAIGN_ACTIONS = {
   go_live: {
     key: "go_live",
-    label: "Go live",
-    busyLabel: "Going live…",
     title: "Go live",
     // Money starts moving. Say so in the words the owner will recognise from
     // their own plan, not in platform language.
     body: "Your campaign, ad sets and ads all switch on and Meta starts delivering. Spending begins as soon as it does.",
     confirm: "Go live",
-    variant: "primary",
   },
   resume: {
     key: "resume",
-    // Names what it acts on. The bar sits under a page of metrics and per-ad
-    // tables, where a bare "Resume" could plausibly mean any row on the screen.
-    label: "Resume campaign",
-    busyLabel: "Resuming…",
+    // Names what it acts on. The control sits above a page of per-ad-set and
+    // per-ad switches, so a bare "Resume" could mean any row on the screen. The
+    // title is the switch's accessible label as well as the modal's heading.
     title: "Resume campaign",
     body: "Meta starts delivering this campaign again and spending resumes. Ads you paused individually stay paused.",
     confirm: "Resume campaign",
-    variant: "primary",
   },
   pause: {
     key: "pause",
-    // Named the same way as Resume, and for the same reason: the control now
-    // sits above a page of per-ad-set and per-ad switches, where a bare "Pause"
-    // could plausibly mean any of them.
-    label: "Pause campaign",
-    busyLabel: "Pausing…",
+    // Named the same way as Resume, and for the same reason.
     title: "Pause campaign",
     body: "Meta stops delivering and spending stops. Nothing is deleted, and you can resume whenever you want.",
     confirm: "Pause campaign",
-    variant: "secondary",
   },
 };
 

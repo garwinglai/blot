@@ -42,15 +42,25 @@ describe("actionsForStatus", () => {
     }
   });
 
-  it("names the resume button and its modal the way the owner asked for it", () => {
-    expect(CAMPAIGN_ACTIONS.resume.label).toBe("Resume campaign");
+  /**
+   * ⚠️ THE CONTROL IS A SWITCH, SO `title` IS THE ONLY NAME IT HAS. It is the
+   * toggle's accessible label as well as the confirmation's heading, and the
+   * switch sits above a page of per-ad-set and per-ad switches — so a bare
+   * "Resume" would leave a screen reader announcing a control whose subject you
+   * could only infer from where it happens to be.
+   */
+  it("names what the switch acts on, not just the verb", () => {
     expect(CAMPAIGN_ACTIONS.resume.title).toBe("Resume campaign");
+    expect(CAMPAIGN_ACTIONS.pause.title).toBe("Pause campaign");
   });
 
-  // Both buttons now sit above per-ad-set and per-ad switches, so neither can
-  // be a bare verb whose subject you have to infer from where it is.
-  it("names what each button acts on", () => {
-    expect(CAMPAIGN_ACTIONS.pause.label).toBe("Pause campaign");
+  // Nothing renders a button label anymore, and a leftover one would be a
+  // second name for this action that no surface shows.
+  it("keeps no dead button text", () => {
+    for (const a of Object.values(CAMPAIGN_ACTIONS)) {
+      expect(a.label).toBeUndefined();
+      expect(a.busyLabel).toBeUndefined();
+    }
   });
 });
 

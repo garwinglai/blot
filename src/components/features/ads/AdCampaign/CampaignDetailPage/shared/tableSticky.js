@@ -7,12 +7,12 @@
 // which ad set each one belongs to.
 //
 // ⚠️ THE SEAM BETWEEN THEM LEAKED, AND EXACT ARITHMETIC WAS NEVER GOING TO FIX
-// IT. The pair was a declared width (84px) and a matching offset, which is
-// correct on paper and wrong on screen: browsers resolve table column widths to
-// fractions, so a column occupying 83.5px under a neighbour pinned at 84px
-// leaves half a pixel of the scrolling columns showing through, and the ad names
-// underneath flickered up the gap as the table moved. Chasing that with a
-// rounder number just moves which zoom level it shows up at.
+// IT. The pair was a declared width and a matching offset, which is correct on
+// paper and wrong on screen: browsers resolve table column widths to fractions,
+// so a column occupying 95.5px under a neighbour pinned at 96px leaves half a
+// pixel of the scrolling columns showing through, and the ad names underneath
+// flickered up the gap as the table moved. Chasing that with a rounder number
+// just moves which zoom level it shows up at.
 //
 // So the seam is closed structurally instead, by two things that don't depend on
 // the widths agreeing:
@@ -30,10 +30,16 @@
 // near-seamless over the table's bg-card/50 surface, and is opaque in both
 // themes — the leftward fill relies on that.
 //
+// ⚠️ THE WIDTH TRACKS THE SWITCH. OnOffSwitch decides how wide this cell's
+// contents are, so resizing the toggle means resizing this: 96px fits the
+// full-size switch (36px), its gap, an "Off" at text-sm and the cell's px-3
+// padding, with a little room so a font swap can't push the column past its own
+// offset and slide the pinned name column underneath it.
+//
 // ⚠️ WRITTEN OUT AS LITERALS ON PURPOSE. Tailwind scans source text for class
 // names, so a width composed from a constant (`w-[${W}]`) generates no CSS at
 // all and the column silently collapses.
-export const STICKY_SWITCH_COL = "sticky left-0 z-20 bg-card w-[84px] min-w-[84px]";
+export const STICKY_SWITCH_COL = "sticky left-0 z-20 bg-card w-[96px] min-w-[96px]";
 
 export const STICKY_NAME_COL =
-  "sticky left-[83px] z-10 bg-card shadow-[-24px_0_0_0_var(--color-card),2px_0_6px_-4px_rgba(15,23,42,0.12)]";
+  "sticky left-[95px] z-10 bg-card shadow-[-24px_0_0_0_var(--color-card),2px_0_6px_-4px_rgba(15,23,42,0.12)]";

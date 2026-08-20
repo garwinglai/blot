@@ -26,6 +26,7 @@ export { SelectDropdown } from "./SelectDropdown";
 export { LoadingSpinner } from "./LoadingSpinner";
 export { ProgressDots } from "./ProgressDots";
 export { Toggle } from "./Toggle";
+export { default as OnOffSwitch } from "./Toggle/OnOffSwitch";
 
 // Blottie with her blob trail — the app's mascot header
 export { BlobbyHeader } from "./BlobbyHeader";

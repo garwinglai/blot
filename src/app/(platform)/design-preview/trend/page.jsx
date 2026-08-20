@@ -57,7 +57,7 @@ export default function TrendPreview() {
         <p className="text-sm text-slate">14-day daily trend — one line per ad set, switch the metric.</p>
       </header>
 
-      <TrendChart level="adset" rows={ROWS} defaultGranularity="days" />
+      <TrendChart level="adset" rows={ROWS} defaultGranularity="days" defaultOpen />
     </div>
   );
 }

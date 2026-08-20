@@ -3,19 +3,27 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { OnOffSwitch } from "@/components/ui";
 import { actionsForStatus } from "./statusOptions";
 
 /**
- * Start / stop a campaign on Meta, with a confirmation step.
+ * The campaign's own on/off switch, in the same shape as the ones on every ad
+ * set and ad beneath it — one vocabulary for "is this running", whatever level
+ * you are looking at.
  *
- * ⚠️ EVERY ACTION HERE MOVES REAL MONEY, in one direction or the other, and
- * none of them is undoable by pressing the button again — a resumed campaign
- * has already spent, a paused one has already stopped collecting. So each one
- * confirms, and the modal says what happens in money terms rather than platform
- * terms.
+ * ⚠️ IT STILL CONFIRMS, AND THAT IS NOT AN INCONSISTENCY WITH THE ROWS. Pausing
+ * one ad stops one ad. This switch starts or stops the whole tree and every
+ * dollar under it, and PRODUCTION-GRADE names launching and killing campaigns as
+ * the actions that require approval. A per-ad toggle firing immediately and a
+ * campaign toggle asking first is the difference in blast radius, not a
+ * difference in the control.
+ *
+ * ⚠️ NONE OF IT IS UNDONE BY FLIPPING IT BACK — a resumed campaign has already
+ * spent, a paused one has already stopped collecting — so the modal says what
+ * happens in money terms rather than platform terms.
  *
  * Rendered in two places (the plan brief's header and the top of the campaign's
- * Campaign view) off one source of truth for which actions exist, so the two
+ * Campaign view) off one source of truth for which action exists, so the two
  * can't drift. Both pass a key from controlKeyFor, never from the status dot.
  */
 export default function CampaignStatusActions({
@@ -23,36 +31,37 @@ export default function CampaignStatusActions({
   status = "idle",
   error = null,
   onAction,
-  size = "sm",
   align = "end",
 }) {
   const [pending, setPending] = useState(null);
   const actions = actionsForStatus(statusKey);
   if (!actions.length || !onAction) return null;
 
+  // Exactly one action is ever offered: a campaign is either running or it
+  // isn't. Which one it is tells us where the switch currently sits — being
+  // offered "pause" means it is on.
+  const action = actions[0];
   const busy = status === "busy";
+  const on = action.key === "pause";
 
   const run = async () => {
-    const action = pending;
+    const chosen = pending;
     setPending(null);
-    if (action) await onAction(action.key);
+    if (chosen) await onAction(chosen.key);
   };
 
   return (
     <div className={`flex flex-col gap-1 ${align === "end" ? "items-end" : "items-start"}`}>
-      <div className="flex items-center gap-2">
-        {actions.map((a) => (
-          <Button
-            key={a.key}
-            size={size}
-            variant={a.variant}
-            disabled={busy}
-            onClick={() => setPending(a)}
-          >
-            {busy ? a.busyLabel : a.label}
-          </Button>
-        ))}
-      </div>
+      {/* Mid-change it shows the position that was asked for, not the one Meta
+          still reports, so the switch responds on click. runStatusAction holds
+          `busy` until Meta has confirmed, and a refusal leaves the key unchanged
+          so it snaps back. */}
+      <OnOffSwitch
+        on={busy ? !on : on}
+        busy={busy}
+        onChange={() => setPending(action)}
+        label={action.title}
+      />
       {status === "error" && error && (
         <p className={`max-w-[260px] text-[11px] leading-snug text-red-600 ${align === "end" ? "text-right" : ""}`}>
           {error}
