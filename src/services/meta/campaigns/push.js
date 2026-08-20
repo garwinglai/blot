@@ -41,6 +41,7 @@ import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/re
 import { angleLabelFromId } from "@/lib/ads/plan/naming";
 import { resolveUrlParams, applyUrlParams } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
+import { pageCanRunWhatsApp, PLATFORMS_WITHOUT_WHATSAPP } from "@/services/meta/whatsappPlacement";
 
 /** Fetch a Facebook Page the ad account can promote through. */
 export async function fetchPageId(accessToken, adAccountId) {
@@ -312,6 +313,17 @@ async function pushAdSetsAndAds({
   // it lands in (mixed form + website in one campaign). Single ad set → one entry.
   const adSetDestByMetaId = {};
 
+  // ⚠️ CAN THIS PAGE ACTUALLY SERVE WHATSAPP? Resolved ONCE for the whole push,
+  // before any ad set is built, because it changes the placements every ad set
+  // gets. Automatic placements now include WhatsApp Status, and an account with
+  // no connected number gets a red error on every ad in Ads Manager while the
+  // API reports nothing wrong. See services/meta/whatsappPlacement.js.
+  const canRunWhatsApp = await pageCanRunWhatsApp(accessToken, pageId);
+  log("whatsapp_placement_check", {
+    pageId, canRunWhatsApp,
+    placements: canRunWhatsApp ? "automatic" : PLATFORMS_WITHOUT_WHATSAPP.join(","),
+  });
+
   // Resolve any state targeting to Meta region keys up front (one cached lookup
   // for the unique set of states across every ad set). plan_data stores states
   // as bare codes ("CA"); Meta's geo_locations.regions needs opaque region keys
@@ -410,6 +422,13 @@ async function pushAdSetsAndAds({
       for (const key of ["facebook_positions", "instagram_positions", "audience_network_positions", "messenger_positions"]) {
         if (Array.isArray(t[key]) && t[key].length) targeting[key] = t[key];
       }
+    } else if (!canRunWhatsApp) {
+      // ⚠️ AUTOMATIC PLACEMENTS NOW INCLUDE WHATSAPP STATUS, and an ad there
+      // needs a WhatsApp number on the Page. Without one, Ads Manager puts a red
+      // "WhatsApp number required (#2446880)" on EVERY ad — while the API reports
+      // no issue at all. Naming the platforms that stay is the only way to leave
+      // it out. See services/meta/whatsappPlacement.js.
+      targeting.publisher_platforms = PLATFORMS_WITHOUT_WHATSAPP;
     }
 
     // Languages — Meta wants raw numeric locale keys. Empty/absent = all
