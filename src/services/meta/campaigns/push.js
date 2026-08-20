@@ -41,7 +41,6 @@ import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/re
 import { angleLabelFromId } from "@/lib/ads/plan/naming";
 import { resolveUrlParams, applyUrlParams } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
-import { resolveWhatsAppPlacement } from "@/services/meta/whatsappPlacement";
 
 /** Fetch a Facebook Page the ad account can promote through. */
 export async function fetchPageId(accessToken, adAccountId) {
@@ -313,20 +312,6 @@ async function pushAdSetsAndAds({
   // it lands in (mixed form + website in one campaign). Single ad set → one entry.
   const adSetDestByMetaId = {};
 
-  // Placements, resolved ONCE for the whole push because it applies to every ad
-  // set. ⚠️ THE WHATSAPP ANSWER IS STATED, NOT DETECTED — Meta does not let us
-  // read whether a Page has a number (see whatsappPlacement.js), so an unset
-  // plan keeps Advantage+ and only an explicit "no" drops to manual.
-  const whatsappPlacement = resolveWhatsAppPlacement(
-    planData?.identity?.page_has_whatsapp ?? null,
-  );
-  log("placements_resolved", {
-    pageId,
-    mode: whatsappPlacement.mode,
-    platforms: whatsappPlacement.publisherPlatforms?.join(",") || "automatic",
-    stated: planData?.identity?.page_has_whatsapp ?? null,
-  });
-
   // Resolve any state targeting to Meta region keys up front (one cached lookup
   // for the unique set of states across every ad set). plan_data stores states
   // as bare codes ("CA"); Meta's geo_locations.regions needs opaque region keys
@@ -425,14 +410,6 @@ async function pushAdSetsAndAds({
       for (const key of ["facebook_positions", "instagram_positions", "audience_network_positions", "messenger_positions"]) {
         if (Array.isArray(t[key]) && t[key].length) targeting[key] = t[key];
       }
-    } else if (whatsappPlacement.publisherPlatforms) {
-      // ⚠️ AUTOMATIC PLACEMENTS INCLUDE WHATSAPP STATUS, and an ad there needs a
-      // WhatsApp number on the Page. Without one, Ads Manager puts a red
-      // "WhatsApp number required (#2446880)" on EVERY ad while the API reports
-      // no issue at all. Naming the platforms that stay is the only way to leave
-      // it out — and it means leaving Advantage+, so it only happens when the
-      // owner has SAID there is no number. See services/meta/whatsappPlacement.js.
-      targeting.publisher_platforms = whatsappPlacement.publisherPlatforms;
     }
 
     // Languages — Meta wants raw numeric locale keys. Empty/absent = all

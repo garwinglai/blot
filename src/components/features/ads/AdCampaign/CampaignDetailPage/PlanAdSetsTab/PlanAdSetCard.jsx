@@ -38,10 +38,6 @@ export default function PlanAdSetCard({
   onSetDestination, onSave, onRemove,
 }) {
   const identity = buildAdSetName(adSet, { planData });
-  // ⚠️ THE PLAN HAS TO SAY WHAT THE PUSH WILL ACTUALLY SEND, and the WhatsApp
-  // answer is STATED by the owner, never detected — Meta does not return the
-  // field (see services/meta/whatsappPlacement.js). Unset means Advantage+.
-  const whatsappReady = planData?.identity?.page_has_whatsapp ?? null;
   const isForm = destination === "INSTANT_FORM";
   // Instant Form vs website is a LEADS choice. A SALES / upper-funnel ad set
   // always sends to the website, so the destination row is read-only there —
@@ -150,11 +146,11 @@ export default function PlanAdSetCard({
           <PlanContextRow
             label="Placements"
             info="Where Meta shows this ad set. Advantage+ delivers everywhere and usually performs best; restrict only if you have a reason."
-            aside={placementsCaption(adSet, whatsappReady)}
+            aside={placementsCaption(adSet)}
             complete
             onEdit={edit("placements")}
           >
-            <span className="text-ink">{placementsSummary(adSet, whatsappReady)}</span>
+            <span className="text-ink">{placementsSummary(adSet)}</span>
           </PlanContextRow>
           <PlanContextRow
             label="Detailed targeting"
@@ -346,20 +342,10 @@ function regionSummary(adSet) {
 
 // Deterministic reasoning behind the placements call. Advantage+ is the fixed
 // right default at nearly every budget; manual only when the user restricted it.
-function placementsCaption(adSet, whatsappReady = null) {
+function placementsCaption(adSet) {
   const p = adSet?.targeting?.publisher_platforms;
-  if (!Array.isArray(p) || !p.length) {
-    // ⚠️ Only when we KNOW there is no number. `null` is "still loading", and
-    // telling someone to connect a WhatsApp number they already have is worse
-    // than saying nothing.
-    if (whatsappReady === false) {
-      return "Meta has no way to run Advantage+ placements minus one, and WhatsApp Status is in that set — "
-        + "an ad there needs a WhatsApp number on your Page, which yours doesn't have. So Blot names the rest "
-        + "instead: 30 of the 31 placements, Meta still choosing between them. Connect a number to your Page "
-        + "and this goes back to Advantage+.";
-    }
+  if (!Array.isArray(p) || !p.length)
     return "Advantage+ placements so Meta delivers wherever it converts, which beats hand-picking.";
-  }
   const narrowed = p.some((x) => Array.isArray(adSet?.targeting?.[`${x}_positions`]) && adSet.targeting[`${x}_positions`].length);
   return narrowed
     ? "Delivering only on the platforms and positions you picked."
@@ -368,16 +354,9 @@ function placementsCaption(adSet, whatsappReady = null) {
 
 // Placements: Advantage+ (Meta delivers everywhere) or a manual platform list.
 // A "+ positions" tag flags any ad set narrowed below its full position set.
-function placementsSummary(adSet, whatsappReady = null) {
+function placementsSummary(adSet) {
   const p = adSet?.targeting?.publisher_platforms;
-  if (!Array.isArray(p) || p.length === 0) {
-    // ⚠️ "Advantage+, without WhatsApp" IS NOT A THING. Advantage+ placements is
-    // all-or-nothing: name any platform and Meta calls the ad set Manual, which
-    // is what Ads Manager will show. Inventing a hybrid label here would put the
-    // brief back in disagreement with the ad account, which is the whole reason
-    // this row learned about WhatsApp in the first place.
-    return whatsappReady === false ? "Manual" : "Advantage+";
-  }
+  if (!Array.isArray(p) || p.length === 0) return "Advantage+";
   const names = {
     facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network",
     messenger: "Messenger", threads: "Threads", whatsapp: "WhatsApp",

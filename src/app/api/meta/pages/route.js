@@ -18,9 +18,6 @@ export async function GET() {
       integration.access_token,
       integration.ad_account_id || integration.metadata?.ad_account_id || null,
     );
-    // ⚠️ NO WHATSAPP ANSWER HERE. This route briefly reported which Pages could
-    // serve WhatsApp placements, off a Page field Meta does not actually return
-    // to us — so it said "none" for everyone. See services/meta/whatsappPlacement.js.
     return NextResponse.json({
       pages,
       connectedPageId: integration.metadata?.page_id || null,
