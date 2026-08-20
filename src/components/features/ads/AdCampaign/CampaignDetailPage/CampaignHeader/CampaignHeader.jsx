@@ -5,27 +5,9 @@ import StatusDot from "../../CampaignsPage/StatusDot";
 import HeaderProduct from "./HeaderProduct";
 import HeaderChatLink from "./HeaderChatLink";
 import { CampaignStatusActions, controlKeyFor } from "../CampaignStatus";
-import { getDeliveryReason } from "./deliveryStatus";
+import { getDeliveryReason, statusKey } from "./deliveryStatus";
 import ReviewChip from "./ReviewChip";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
-
-// A paused campaign that has never gone live (no `wentLiveAt`) reads as "In Meta
-// drafts"; one that ran and stopped reads as "Paused". The `campaign` object is
-// Meta-derived (status "Paused"/"Active") for live campaigns and the DB row
-// (lowercase status) in the Plan-panel brief, so handle both casings.
-//
-// ⚠️ DISPLAY ONLY. This is delivery — what Meta is doing right now — and it is
-// what the dot shows. The start/stop button must NOT read it: a campaign in
-// Meta's review queue lands here as "draft", which offers no action, so keying
-// the button on this took the stop control away for the whole review window.
-// The button reads controlKeyFor, which is the switch the owner set.
-function statusKey(campaign, wentLiveAt) {
-  if (campaign.status === "Active") return campaign.isSpending ? "live" : "idle";
-  if (campaign.status === "Paused") return wentLiveAt ? "paused" : "in_meta_drafts";
-  const s = (campaign.status || "").toLowerCase();
-  if (s === "paused") return wentLiveAt ? "paused" : "in_meta_drafts";
-  return s || "draft";
-}
 
 export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null, chatCampaignId = null, goLive = null, adReview = null }) {
   const key = statusKey(campaign, wentLiveAt);

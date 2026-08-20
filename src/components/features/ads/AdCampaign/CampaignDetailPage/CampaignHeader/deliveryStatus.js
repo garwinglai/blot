@@ -73,11 +73,70 @@ const EFFECTIVE_STATUS_ALERTS = {
 // A campaign younger than this has no prior full day to be "not spending" over.
 const MIN_AGE_MS = 24 * 60 * 60 * 1000;
 
-function isEstablished(campaign) {
+function isEstablished(campaign, now = Date.now()) {
   if (!campaign.createdTime) return true;
   const created = new Date(campaign.createdTime).getTime();
   if (Number.isNaN(created)) return true;
-  return Date.now() - created > MIN_AGE_MS;
+  return now - created > MIN_AGE_MS;
+}
+
+/**
+ * The campaign's own status word: what the pill and the dot say.
+ *
+ * A paused campaign that has never gone live (no `wentLiveAt`) reads as "In Meta
+ * drafts"; one that ran and stopped reads as "Paused". The `campaign` object is
+ * Meta-derived (status "Paused"/"Active") for live campaigns and the DB row
+ * (lowercase status) in the Plan-panel brief, so handle both casings.
+ *
+ * ⚠️ DISPLAY ONLY. This is delivery — what Meta is doing right now. The
+ * start/stop button must NOT read it: a campaign in Meta's review queue lands
+ * here as "draft", which offers no action, so keying the button on this took the
+ * stop control away for the whole review window. The button reads controlKeyFor,
+ * which is the switch the owner set.
+ *
+ * ⚠️ "IDLE" IS AN ACCUSATION, NOT A NEUTRAL STATE. It means "Meta says this is
+ * running and it is charging you nothing", which points at a broken campaign —
+ * budget pulled, payment failed, every ad rejected. So it is only said when
+ * that is actually known to be true. Two cases are NOT that, and both used to
+ * land on it anyway:
+ *
+ *   - The spend check failed. Not knowing whether a campaign is spending is not
+ *     the same as knowing it isn't, and only one of those is worth alarming
+ *     someone about.
+ *   - The campaign only just went live. A campaign switched on ten minutes ago
+ *     has spent nothing because Meta has not started delivering yet, which is
+ *     the normal opening of every campaign's life, not a fault. It gets the same
+ *     24-hour grace the "Active but not spending" banner already gives it, so
+ *     the pill and the banner cannot contradict each other.
+ *
+ * @param {object} campaign
+ * @param {string|null} wentLiveAt — when the owner switched it on. Preferred
+ *   over createdTime for the grace window: a campaign built last week and
+ *   switched on a minute ago has had a minute, not a week.
+ * @param {number} now — injectable for tests.
+ */
+export function statusKey(campaign, wentLiveAt, now = Date.now()) {
+  if (!campaign) return "draft";
+  if (campaign.status === "Active") {
+    return isConfirmedNotSpending(campaign, wentLiveAt, now) ? "idle" : "live";
+  }
+  if (campaign.status === "Paused") return wentLiveAt ? "paused" : "in_meta_drafts";
+  const s = (campaign.status || "").toLowerCase();
+  if (s === "paused") return wentLiveAt ? "paused" : "in_meta_drafts";
+  return s || "draft";
+}
+
+function isConfirmedNotSpending(campaign, wentLiveAt, now) {
+  if (campaign.isSpending) return false;
+  // Couldn't check. Say the campaign is live, which is what Meta told us, rather
+  // than inventing a problem out of a failed request.
+  if (campaign.spendStatusUnknown) return false;
+
+  const startedAt = wentLiveAt || campaign.createdTime;
+  if (!startedAt) return isEstablished(campaign, now);
+  const started = new Date(startedAt).getTime();
+  if (Number.isNaN(started)) return isEstablished(campaign, now);
+  return now - started > MIN_AGE_MS;
 }
 
 export function resolveDeliveryAlert(campaign, accountStatus, recentSpend) {

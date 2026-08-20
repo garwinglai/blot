@@ -137,16 +137,53 @@ export async function getCampaignInsights(accessToken, campaignId, options = {})
   }
 }
 
+/**
+ * Has THIS one campaign charged anything in the last 7 days?
+ *
+ * Same window and same threshold as getRecentlySpendingCampaigns, which answers
+ * it for a whole account in one call. The list can afford that shape; a detail
+ * page looking at one campaign should not scan the account to find out about it.
+ *
+ * ⚠️ NO ROWS IS NOT A FAILURE. Meta returns an empty data set for a window with
+ * no delivery, which is precisely "spent nothing" — a real answer, not a missing
+ * one. Only a thrown request is unknown, and that stays unknown rather than
+ * collapsing into "not spending", because the two lead to opposite words on
+ * screen.
+ */
+export async function getCampaignSpendStatus(accessToken, campaignId) {
+  const client = createMetaClient(accessToken);
+  try {
+    const res = await client.request(`/${campaignId}/insights`, {
+      params: { date_preset: "last_7d", fields: "spend" },
+    });
+    const spend = parseFloat(res.data?.[0]?.spend || 0);
+    return { isSpending: spend > 0, spendStatusUnknown: false };
+  } catch (err) {
+    console.warn("[Meta] Failed to fetch campaign spend status:", err.message);
+    return { isSpending: false, spendStatusUnknown: true };
+  }
+}
+
+/**
+ * ⚠️ THE EXTRAS ARGUMENT IS NOT OPTIONAL HERE, WHATEVER THE SIGNATURE SAYS.
+ * This used to call transformCampaign with two arguments, so `isSpending` fell
+ * to its `|| false` default on every single-campaign read — and the campaign
+ * page derives its status pill from exactly that flag. The result was a page
+ * that could not display "Live on Meta" at all: every ACTIVE campaign, spending
+ * or not, resolved to "Idle on Meta". The list view had it right all along,
+ * which is why the two surfaces disagreed about the same campaign.
+ */
 export async function getCampaign(accessToken, campaignId, options = {}) {
   const client = createMetaClient(accessToken);
-  const campaign = await client.request(`/${campaignId}`, {
-    params: { fields: CAMPAIGN_FIELDS },
-  });
-  const insights = await getCampaignInsights(accessToken, campaignId, {
-    datePreset: options.datePreset,
-    timeRange: options.timeRange,
-  });
-  return transformCampaign(campaign, insights);
+  const [campaign, insights, spendStatus] = await Promise.all([
+    client.request(`/${campaignId}`, { params: { fields: CAMPAIGN_FIELDS } }),
+    getCampaignInsights(accessToken, campaignId, {
+      datePreset: options.datePreset,
+      timeRange: options.timeRange,
+    }),
+    getCampaignSpendStatus(accessToken, campaignId),
+  ]);
+  return transformCampaign(campaign, insights, spendStatus);
 }
 
 const ACCOUNT_FIELDS = [
