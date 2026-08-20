@@ -5,7 +5,7 @@ vi.mock("@/services/integrations/meta", () => ({
   createMetaClient: () => ({ request }),
 }));
 
-const { pageCanRunWhatsApp, PLATFORMS_WITHOUT_WHATSAPP } = await import("../whatsappPlacement");
+const { pageCanRunWhatsApp, pagesCanRunWhatsApp, PLATFORMS_WITHOUT_WHATSAPP } = await import("../whatsappPlacement");
 
 beforeEach(() => request.mockReset());
 
@@ -24,12 +24,37 @@ describe("pageCanRunWhatsApp", () => {
   // one placement of thirty-one; leaving it in without a number stops every ad
   // in the campaign. So anything we can't answer lands on "exclude it".
   it("fails toward excluding WhatsApp", async () => {
-    request.mockRejectedValue(new Error("(#200) permissions"));
+    request.mockImplementationOnce(() => { throw new Error("page read failed"); });
     expect(await pageCanRunWhatsApp("tok", "page")).toBe(false);
     request.mockResolvedValue({});
     expect(await pageCanRunWhatsApp("tok", "page")).toBe(false);
     expect(await pageCanRunWhatsApp(null, "page")).toBe(false);
     expect(await pageCanRunWhatsApp("tok", null)).toBe(false);
+  });
+});
+
+describe("pagesCanRunWhatsApp", () => {
+  it("answers for every Page in one call", async () => {
+    request.mockResolvedValue({ a: { whatsapp_number: "+1555" }, b: {} });
+    expect(await pagesCanRunWhatsApp("tok", ["a", "b"])).toEqual({ a: true, b: false });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("de-duplicates the ids it asks about", async () => {
+    request.mockResolvedValue({ a: { whatsapp_number: "+1555" } });
+    await pagesCanRunWhatsApp("tok", ["a", "a", null, ""]);
+    expect(request.mock.calls[0][1].params.ids).toBe("a");
+  });
+
+  it("skips the call entirely when there is nothing to ask about", async () => {
+    expect(await pagesCanRunWhatsApp("tok", [])).toEqual({});
+    expect(await pagesCanRunWhatsApp(null, ["a"])).toEqual({});
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("fails toward excluding, for every Page asked about", async () => {
+    request.mockImplementationOnce(() => { throw new Error("batch read failed"); });
+    expect(await pagesCanRunWhatsApp("tok", ["a", "b"])).toEqual({ a: false, b: false });
   });
 });
 

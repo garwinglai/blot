@@ -78,3 +78,25 @@ export async function pageCanRunWhatsApp(accessToken, pageId) {
     return false;
   }
 }
+
+/**
+ * The same answer for several Pages at once, as `{ [pageId]: boolean }`.
+ *
+ * One batched Graph call, because the plan brief asks this while rendering and a
+ * request per Page would show up as a slow placements row. Fails toward "no" the
+ * same way, per Page and for the whole call.
+ */
+export async function pagesCanRunWhatsApp(accessToken, pageIds = []) {
+  const ids = [...new Set((pageIds || []).filter((id) => typeof id === "string" && id))];
+  if (!accessToken || ids.length === 0) return {};
+  const none = Object.fromEntries(ids.map((id) => [id, false]));
+  try {
+    const res = await createMetaClient(accessToken).request("/", {
+      params: { ids: ids.join(","), fields: "whatsapp_number" },
+    });
+    return Object.fromEntries(ids.map((id) => [id, Boolean(res?.[id]?.whatsapp_number)]));
+  } catch (e) {
+    console.warn("[pagesCanRunWhatsApp] could not read WhatsApp numbers:", e.message);
+    return none;
+  }
+}

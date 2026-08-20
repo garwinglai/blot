@@ -20,6 +20,7 @@ import { buildAdSetName } from "@/lib/ads/plan/naming";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
+import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
 import { attributionLabel } from "@/lib/ads/plan/attributionPresets";
 
@@ -38,6 +39,14 @@ export default function PlanAdSetCard({
   onSetDestination, onSave, onRemove,
 }) {
   const identity = buildAdSetName(adSet, { planData });
+  // ⚠️ THE PLAN HAS TO SAY WHAT THE PUSH WILL ACTUALLY SEND. Automatic placements
+  // include WhatsApp Status, and push strips them when the Page has no WhatsApp
+  // number — so a row that just says "Advantage+" would be Blot's plan
+  // disagreeing with the ad account the moment it lands. `null` = still loading,
+  // and it claims nothing until it knows. See services/meta/whatsappPlacement.js.
+  const { connectedPageId, whatsappByPageId } = useMetaPages();
+  const adsPageId = planData?.identity?.page_id || connectedPageId || null;
+  const whatsappReady = whatsappByPageId && adsPageId ? whatsappByPageId[adsPageId] === true : null;
   const isForm = destination === "INSTANT_FORM";
   // Instant Form vs website is a LEADS choice. A SALES / upper-funnel ad set
   // always sends to the website, so the destination row is read-only there —
@@ -146,11 +155,11 @@ export default function PlanAdSetCard({
           <PlanContextRow
             label="Placements"
             info="Where Meta shows this ad set. Advantage+ delivers everywhere and usually performs best; restrict only if you have a reason."
-            aside={placementsCaption(adSet)}
+            aside={placementsCaption(adSet, whatsappReady)}
             complete
             onEdit={edit("placements")}
           >
-            <span className="text-ink">{placementsSummary(adSet)}</span>
+            <span className="text-ink">{placementsSummary(adSet, whatsappReady)}</span>
           </PlanContextRow>
           <PlanContextRow
             label="Detailed targeting"
@@ -342,10 +351,19 @@ function regionSummary(adSet) {
 
 // Deterministic reasoning behind the placements call. Advantage+ is the fixed
 // right default at nearly every budget; manual only when the user restricted it.
-function placementsCaption(adSet) {
+function placementsCaption(adSet, whatsappReady = null) {
   const p = adSet?.targeting?.publisher_platforms;
-  if (!Array.isArray(p) || !p.length)
+  if (!Array.isArray(p) || !p.length) {
+    // ⚠️ Only when we KNOW there is no number. `null` is "still loading", and
+    // telling someone to connect a WhatsApp number they already have is worse
+    // than saying nothing.
+    if (whatsappReady === false) {
+      return "Advantage+ placements everywhere except WhatsApp Status. Your Page has no WhatsApp number "
+        + "connected and Meta blocks an ad it can't deliver there, so Blot leaves that one out. Connect a "
+        + "number to your Page to include it.";
+    }
     return "Advantage+ placements so Meta delivers wherever it converts, which beats hand-picking.";
+  }
   const narrowed = p.some((x) => Array.isArray(adSet?.targeting?.[`${x}_positions`]) && adSet.targeting[`${x}_positions`].length);
   return narrowed
     ? "Delivering only on the platforms and positions you picked."
@@ -354,10 +372,15 @@ function placementsCaption(adSet) {
 
 // Placements: Advantage+ (Meta delivers everywhere) or a manual platform list.
 // A "+ positions" tag flags any ad set narrowed below its full position set.
-function placementsSummary(adSet) {
+function placementsSummary(adSet, whatsappReady = null) {
   const p = adSet?.targeting?.publisher_platforms;
-  if (!Array.isArray(p) || p.length === 0) return "Advantage+";
-  const names = { facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network", messenger: "Messenger" };
+  if (!Array.isArray(p) || p.length === 0) {
+    return whatsappReady === false ? "Advantage+, without WhatsApp" : "Advantage+";
+  }
+  const names = {
+    facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network",
+    messenger: "Messenger", threads: "Threads", whatsapp: "WhatsApp",
+  };
   const base = p.map((x) => names[x] || x).join(", ");
   const narrowed = p.some((x) => Array.isArray(adSet?.targeting?.[`${x}_positions`]) && adSet.targeting[`${x}_positions`].length);
   return narrowed ? `${base} · select positions` : base;

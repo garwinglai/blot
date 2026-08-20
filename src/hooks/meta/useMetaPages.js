@@ -16,6 +16,9 @@ export function useMetaPages() {
     pages: data?.pages || [],
     connectedPageId: data?.connectedPageId || null,
     connectedPageName: data?.connectedPageName || null,
+    // { [pageId]: boolean } — can that Page serve WhatsApp placements. Absent
+    // while loading, so callers must treat "unknown" as "don't claim either way".
+    whatsappByPageId: data?.whatsappByPageId || null,
     isLoading,
     error: data?.error || error || null,
   };
