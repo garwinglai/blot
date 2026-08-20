@@ -600,35 +600,45 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
    * modal, the plan header and the campaign footer share a single busy/error
    * state and cannot show three different answers at once.
    *
-   * ⚠️ THE FIRST START IS A DIFFERENT CALL. Push creates ad sets and ads PAUSED,
-   * so going live has to activate the whole tree (/go-live). Pause and resume
-   * touch the campaign only, leaving whatever the owner chose per ad intact.
+   * ⚠️ KEYED ON THE CAMPAIGN, NOT THE PLAN. This used to open with
+   * `if (!plan?.id) return;` — and on the campaign page the plan is resolved
+   * through the Meta id and often isn't loaded, so Resume did nothing at all,
+   * silently, with no error and no request. Every surface that shows a campaign
+   * has the campaign; only some of them have its plan.
    */
   async function runStatusAction(actionKey) {
-    if (!plan?.id) return;
-    const firstStart = actionKey === "go_live";
-    const verb = firstStart ? "take the campaign live" : `${actionKey} the campaign`;
+    const target = dbRecord?.id || (typeof campaignId === "string" ? campaignId : null);
+    if (!target) {
+      setGoLiveError("Blot can't tell which campaign this is. Reload and try again.");
+      setGoLiveStatus("error");
+      return;
+    }
     setGoLiveError(null);
     setGoLiveStatus("busy");
     try {
-      const res = await fetch(
-        firstStart ? `/api/plans/${plan.id}/go-live` : `/api/plans/${plan.id}/campaign-status`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          ...(firstStart ? {} : { body: JSON.stringify({ action: actionKey }) }),
-        },
-      );
+      const res = await fetch(`/api/campaigns/${target}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: actionKey }),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
-        throw new Error(data?.error || `Couldn't ${verb}. Try it in Meta Ads Manager.`);
+        throw new Error(data?.error || "Couldn't change the campaign on Meta. Try it in Ads Manager.");
       }
-      setGoLiveStatus("done");
+      // ⚠️ AN ACTIVATION CAN HALF-SUCCEED. The tree activation switches the
+      // campaign on even when an ad refuses, so it would read live with
+      // something under it still paused. Say so rather than report a clean win.
+      if (data.child_failures?.length) {
+        setGoLiveError(`${data.child_failures.length} ad(s) stayed paused. Check them in Ads Manager.`);
+        setGoLiveStatus("error");
+      } else {
+        setGoLiveStatus("done");
+      }
       mutatePlan();
       if (typeof mutateCampaign === "function") mutateCampaign();
       if (typeof refreshHealth === "function") refreshHealth();
     } catch (err) {
-      setGoLiveError(err?.message || `Couldn't ${verb}.`);
+      setGoLiveError(err?.message || "Couldn't change the campaign on Meta.");
       setGoLiveStatus("error");
     }
   }
