@@ -4,6 +4,7 @@ import { useState } from "react";
 import MediaTypeField from "./fields/MediaTypeField";
 import AssetField from "./fields/AssetField";
 import CarouselCardsField from "./fields/CarouselCardsField";
+import AiMediaField from "./fields/AiMediaField";
 import LandingUrlField from "./fields/LandingUrlField";
 import TextPlacementField from "./fields/TextPlacementField";
 import HeadlineField from "./fields/HeadlineField";
@@ -54,6 +55,10 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
       ) : (
         <AssetField {...shared} />
       )}
+      {/* Sits with the media because that is what it is about: whether the
+          pictures on this ad were made by AI. Meta keeps it in the same part of
+          the ad editor. */}
+      <AiMediaField creative={creative} />
       <LandingUrlField
         planId={planId}
         adIndex={adIndex}
