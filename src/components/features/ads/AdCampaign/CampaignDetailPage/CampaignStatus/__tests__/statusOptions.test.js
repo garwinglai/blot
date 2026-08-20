@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { actionsForStatus, CAMPAIGN_ACTIONS } from "../campaignStatusActions";
+import { actionsForStatus, CAMPAIGN_ACTIONS } from "../statusOptions";
 
 const keys = (s) => actionsForStatus(s).map((a) => a.key);
 

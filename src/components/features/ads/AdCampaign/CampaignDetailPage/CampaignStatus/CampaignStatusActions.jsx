@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { actionsForStatus } from "./campaignStatusActions";
+import { actionsForStatus } from "./statusOptions";
 
 /**
  * Start / stop a campaign on Meta, with a confirmation step.

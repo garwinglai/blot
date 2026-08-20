@@ -1,7 +1,7 @@
 "use client";
 
 import CampaignStatusActions from "./CampaignStatusActions";
-import { actionsForStatus } from "./campaignStatusActions";
+import { actionsForStatus } from "./statusOptions";
 
 /**
  * The pinned bar on the campaign page carrying its one lever: running or not.

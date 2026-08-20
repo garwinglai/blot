@@ -1,6 +1,13 @@
 /**
  * Which start/stop actions a campaign offers, from its status.
  *
+ * ⚠️ DO NOT RENAME THIS BACK TO campaignStatusActions.js. It sat beside
+ * CampaignStatusActions.jsx, differing only in one letter's case, and macOS's
+ * filesystem is case-insensitive — so the bundler resolved the two to one
+ * module and the component imported this file's (absent) default export. The
+ * page died with "Element type is invalid" pointing at a component whose export
+ * was perfectly fine.
+ *
  * Pure, and shared by the plan header and the campaign footer so the two
  * surfaces cannot disagree about whether a campaign can be started.
  *
