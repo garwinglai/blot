@@ -278,24 +278,21 @@ function ConfirmBody({ warning, onConfirm, onClose, busy }) {
 const PIXEL_HELPER_URL = "https://developers.facebook.com/docs/meta-pixel/support/pixel-helper/";
 const EVENTS_MANAGER_URL = "https://business.facebook.com/events_manager2/";
 
+// Two ways to check, and nothing else. The paragraph that used to sit on top of
+// these links explained why a pixel might be quiet — including "it isn't
+// installed yet", which flatly contradicted the sentence above it saying the
+// pixel is firing. Each warning's own `reason` says why it can happen now; this
+// box only has to answer "how would I check?".
 function PixelWarningDetail() {
   return (
-    <div className="mt-3 rounded-lg border border-ink/10 bg-coal/[0.02] p-3 space-y-2.5">
-      <p className="text-[12px] text-slate leading-snug">
-        This can happen for a few reasons: the pixel was just created, it's on a
-        different domain than your landing page, or it isn't installed yet. If you
-        know it's live, launch now and Meta will start recording conversions as
-        traffic arrives.
-      </p>
-      <div className="space-y-1.5">
-        <p className="text-[12px] font-medium text-ink">Not sure it's working? Check it:</p>
-        <PixelLink href={PIXEL_HELPER_URL} label="Meta Pixel Helper">
-          a free browser extension that shows whether your pixel fires when you visit your site.
-        </PixelLink>
-        <PixelLink href={EVENTS_MANAGER_URL} label="Events Manager">
-          open your pixel, send a test event, and watch live activity.
-        </PixelLink>
-      </div>
+    <div className="mt-3 rounded-lg border border-ink/10 bg-coal/[0.02] p-3 space-y-1.5">
+      <p className="text-[12px] font-medium text-ink">Not sure? Two ways to check:</p>
+      <PixelLink href={PIXEL_HELPER_URL} label="Meta Pixel Helper">
+        a free add-on that shows what your pixel sends when you visit your site.
+      </PixelLink>
+      <PixelLink href={EVENTS_MANAGER_URL} label="Events Manager">
+        send a test event and watch it show up.
+      </PixelLink>
     </div>
   );
 }

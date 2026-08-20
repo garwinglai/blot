@@ -877,6 +877,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           onRename={handleRenameCampaign}
           canEditName={showBrief && plan?.status !== "pushed"}
           chatCampaignId={dbRecord?.id || campaignId}
+          goLive={{ status: goLiveStatus, error: goLiveError, onGoLive: handleGoLive }}
           rightSlot={showBrief ? <div ref={setHeaderActionEl} className="flex items-center" /> : null}
         />
         {!showBrief && (

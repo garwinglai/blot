@@ -63,14 +63,20 @@ export async function checkOptimizationEventTracked(planData, objective, pixelId
   if (targetCount > 0) return null; // it's tracking the event — all good
 
   const label = EVENT_LABELS[canonicalEvent(expected)] || "conversion";
+  const a = /^[aeiou]/i.test(label) ? "an" : "a"; // "an add to cart", not "a add to cart"
   return {
     type: "pixel_event",
-    title: `Pixel isn't recording ${label} events`,
-    reason: `Your pixel is firing, but it hasn't recorded a single ${label} event in the last 28 days. Meta optimizes for whatever your pixel reports, so this campaign could end up optimizing for the wrong action. Confirm ${label} tracking is set up before launching, or launch and watch the first conversions closely.`,
+    // Short words, short sentences, and a fact instead of an alarm. The pixel IS
+    // working; we just haven't seen the one event this campaign gets graded on,
+    // and a brand-new pixel looks exactly like a broken one from here. So the
+    // last sentence is the whole point: the owner knows which it is, and they
+    // are safe to go.
+    title: `Your pixel hasn't seen ${a} ${label} yet`,
+    reason: `Your pixel works. It just hasn't sent Meta ${a} ${label} in the last 28 days. Meta learns from what your pixel sends, so your ads could chase the wrong thing. If your pixel is new, or you know it's connected, you're safe to launch.`,
     steps: [
-      `Open Meta Events Manager and check that your pixel receives ${label} events.`,
-      "If you use Shopify or another platform, confirm the conversion event is mapped in its Meta integration.",
-      "Trigger a test event on your site, then come back and launch.",
+      `Open Meta Events Manager. Check your pixel gets ${label} events.`,
+      "On Shopify or a site builder? Check the event is turned on in its Meta setup.",
+      "Or make one on your site, then come back and launch.",
     ],
   };
 }

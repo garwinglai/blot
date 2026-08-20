@@ -48,7 +48,10 @@ describe("warns only on a confirmed blind spot", () => {
     expect(warning.type).toBe("pixel_event");
     expect(warning.title).toMatch(/purchase/i);
     // Says WHY it matters in the owner's terms, not just that a number is zero.
-    expect(warning.reason).toMatch(/optimizes for whatever your pixel reports/i);
+    expect(warning.reason).toMatch(/Meta learns from what your pixel sends/i);
+    // And says they can go. A warning nobody can clear is a blocker wearing a
+    // warning's clothes — the owner is the one who knows if the pixel is new.
+    expect(warning.reason).toMatch(/safe to launch/i);
     expect(warning.steps.length).toBeGreaterThan(0);
   });
 

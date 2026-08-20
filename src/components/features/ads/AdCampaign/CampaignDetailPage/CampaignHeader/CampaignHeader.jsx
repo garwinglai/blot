@@ -4,6 +4,7 @@ import { PauseCircleIcon } from "@heroicons/react/24/solid";
 import StatusDot from "../../CampaignsPage/StatusDot";
 import HeaderProduct from "./HeaderProduct";
 import HeaderChatLink from "./HeaderChatLink";
+import HeaderGoLive from "./HeaderGoLive";
 import { getDeliveryReason } from "./deliveryStatus";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 
@@ -19,7 +20,7 @@ function statusKey(campaign, wentLiveAt) {
   return s || "draft";
 }
 
-export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null, chatCampaignId = null }) {
+export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null, chatCampaignId = null, goLive = null }) {
   const key = statusKey(campaign, wentLiveAt);
   // Why isn't it delivering, from real signals (effective status + Meta issues)
   // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
@@ -63,6 +64,15 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
       <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
         <HeaderChatLink campaignId={chatCampaignId} />
         {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
+        {/* ⚠️ GATED ON "IN META DRAFTS", the status that means pushed and never
+            started — not on `wentLiveAt` alone, which is also false for a plan
+            that was never pushed at all. */}
+        <HeaderGoLive
+          show={key === "in_meta_drafts" && !!goLive?.onGoLive}
+          status={goLive?.status}
+          error={goLive?.error}
+          onGoLive={goLive?.onGoLive}
+        />
       </div>
       {rightSlot}
     </header>
