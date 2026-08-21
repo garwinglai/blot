@@ -136,7 +136,7 @@ export default function PixelEventMapCard({ onConfirm, disabled }) {
       <div className="flex items-center justify-between gap-2 border-t border-ink/10 px-3 py-2.5">
         <span className="text-[12px] text-slate/70">
           {settled === "saved" ? "Saved."
-            : settled === "skipped" ? "Skipped."
+            : settled === "skipped" ? "Mapping skipped."
               : `${needed.filter((e) => entries[e.name]).length} of ${needed.length} answered`}
         </span>
         {!settled && (
@@ -147,7 +147,7 @@ export default function PixelEventMapCard({ onConfirm, disabled }) {
               disabled={busy || locked}
               className="text-[12px] text-slate transition-colors hover:text-ink disabled:opacity-50"
             >
-              Skip
+              Skip mapping
             </button>
             <button
               type="button"

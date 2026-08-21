@@ -7,7 +7,7 @@
  */
 
 import { createMetaClient } from "@/services/integrations";
-import { canonicalEvent } from "@/lib/ads/plan/optimizationEventLabels";
+import { canonicalEvent, STANDARD_EVENT_NAMES } from "@/lib/ads/plan/optimizationEventLabels";
 
 const PIXEL_EVENT_MAP = [
   { key: "offsite_conversion.fb_pixel_purchase", label: "PURCHASE" },
@@ -114,12 +114,7 @@ export async function getPixelEventNames(accessToken, pixelId, { days = 28 } = {
  * which Meta will only optimise on via custom_event_type OTHER + custom_event_str
  * (verified against the live API, v23.0 — it accepts the string verbatim).
  */
-export const STANDARD_EVENTS = new Set([
-  "PageView", "ViewContent", "Search", "AddToCart", "AddToWishlist",
-  "InitiateCheckout", "AddPaymentInfo", "Purchase", "Lead", "CompleteRegistration",
-  "Contact", "CustomizeProduct", "Donate", "FindLocation", "Schedule",
-  "StartTrial", "SubmitApplication", "Subscribe",
-]);
+export const STANDARD_EVENTS = new Set(STANDARD_EVENT_NAMES);
 
 /**
  * Every event a pixel fires that could plausibly BE a conversion — i.e. anything

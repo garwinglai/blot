@@ -71,7 +71,15 @@ function renderBrief(cs) {
    * can only say so if it is told the difference.
    */
   const totalFired = Object.values(meta.pixel_all_events_28d || {}).reduce((a, b) => a + b, 0);
-  const measurementLine = meta.pixel_has_no_conversion_event && totalFired > 0
+  /**
+   * ⚠️ "CONFIRMED NO CONVERSIONS" AND "NEVER ASKED" BOTH ARRIVE AS AN EMPTY MAP,
+   * and only one of them is a finding. Skipping the card leaves volumes empty
+   * too, so without the state check this claimed the owner "confirmed every
+   * event is a click" about someone who confirmed nothing — a fabricated
+   * confirmation, which is worse than the silence it replaced.
+   */
+  const measurementLine = meta.pixel_mapping_state === "resolved"
+    && meta.pixel_has_no_conversion_event && totalFired > 0
     ? `Pixel measurement: the pixel is ACTIVE (${totalFired} events in 28d) but records NO completed `
       + `conversion — the owner confirmed every event it fires is a click or a page view. So there is no `
       + `conversion history to reason from, and none will accrue until they fire a real event at the `

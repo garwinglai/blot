@@ -17,7 +17,7 @@ export default function IgnoreWarningModal({ open, onConfirm, onCancel, busy }) 
     <ModalPortal>
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
         <div className="w-full max-w-md rounded-lg bg-paper p-5 shadow-lg">
-          <h3 className="text-[15px] font-semibold text-ink">Skip this?</h3>
+          <h3 className="text-[15px] font-semibold text-ink">Skip mapping?</h3>
           <p className="mt-2 text-[13px] leading-relaxed text-slate">
             Then I do not know what your pixel counts. I will use industry averages for your budget
             instead of your own numbers.
@@ -44,7 +44,7 @@ export default function IgnoreWarningModal({ open, onConfirm, onCancel, busy }) 
               disabled={busy}
               className="rounded-md bg-ink px-3 py-1.5 text-[13px] font-medium text-cream transition-colors hover:bg-ink/90 disabled:opacity-50"
             >
-              {busy ? "Skipping" : "Skip anyway"}
+              {busy ? "Skipping" : "Skip mapping"}
             </button>
           </div>
         </div>

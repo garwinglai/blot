@@ -20,7 +20,7 @@ import { getAdSetsByAccount } from "@/services/meta/adsets/read";
 import { fetchAdsetInsightsBatched } from "@/services/meta/adsets/insightsBatched";
 import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
-import { standardEventVolumes, mappingState } from "@/lib/ads/pixel/pixelEventMap";
+import { standardEventVolumes, mappingState, eventsFromVolumes } from "@/lib/ads/pixel/pixelEventMap";
 
 /**
  * Top products by recency. Returns up to N entries with name, price, margin,
@@ -232,9 +232,9 @@ export async function loadMetaAccount({ supabase, userId }) {
      * signups, so volumes are resolved through the owner's own mapping and
      * anything unanswered counts toward nothing.
      */
-    const eventNames = rawVolumes
-      ? Object.entries(rawVolumes).map(([name, count]) => ({ name, count, standard: false }))
-      : null;
+    // standard flag recovered from the name — the cache stores counts only, and
+    // without it Meta's own PageView looks like an unidentified custom event.
+    const eventNames = rawVolumes ? eventsFromVolumes(rawVolumes) : null;
     const pixelMap = md.pixel_event_map || null;
     const conversionVolumes = eventNames
       ? standardEventVolumes(eventNames, pixelMap, resolvedPixelId)

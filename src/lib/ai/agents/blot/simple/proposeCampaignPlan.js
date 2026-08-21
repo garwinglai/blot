@@ -38,6 +38,7 @@ import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmi
 import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
 import { buildDestinationCheckNote } from "@/lib/ads/plan/checkPlanDestination";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { pixelMappingGate } from "@/lib/ads/pixel/pixelEventMap";
 
 /**
  * Fetch the user's Meta access token from any active meta integration row.
@@ -505,6 +506,26 @@ export async function runCampaignPlanEmit({ args, context }) {
   const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope, emitSSE } = context;
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation context to attach the plan to." });
+
+      /**
+       * ⚠️ THE MAPPING GATE, ENFORCED HERE RATHER THAN ASKED FOR IN THE PROMPT.
+       * Blot is told to point the user back to the card, and it mostly does —
+       * "mostly" is the problem. A budget sized on industry averages while the
+       * owner never knew a question was asked is the same silent-default failure
+       * the whole pixel effort exists to end. An explicit "Skip mapping" passes;
+       * only never-answered blocks, and it fails open on anything unknown.
+       */
+      {
+        const { data: metaRows } = await supabase
+          .from("user_integrations")
+          .select("metadata")
+          .eq("user_id", userId)
+          .eq("platform", "meta")
+          .eq("is_active", true);
+        const metaMeta = (metaRows || []).find((r) => r.metadata?.pixel_id)?.metadata || null;
+        const blocked = pixelMappingGate({ objective: args.objective, metadata: metaMeta });
+        if (blocked) return JSON.stringify({ error: blocked.message, code: blocked.code });
+      }
 
       // Upper-funnel objectives have no conversion value, so no break-even /
       // learning-floor math applies — the economics gates below relax for them.

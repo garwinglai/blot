@@ -8,6 +8,7 @@ import {
   splitCandidates,
   hasNoConversionEvent,
   isLegalTarget,
+  pixelMappingGate,
 } from "../pixelEventMap";
 
 /**
@@ -139,5 +140,78 @@ describe("legal answers", () => {
     expect(isLegalTarget("SIGNUP")).toBe(false);
     expect(isLegalTarget("")).toBe(false);
     expect(isLegalTarget(undefined)).toBe(false);
+  });
+});
+
+/**
+ * ⚠️ THE STORED ANSWERS AND THE CACHED COUNTS ARE TWO SPELLINGS OF ONE EVENT.
+ * The card saves the pixel's RAW name ("Lead | Try Free"). getPixelEventBreakdown
+ * strips to alphanumerics, so the strategist's cached volumes arrive as
+ * "LEADTRYFREE". A direct lookup missed every time and returned {} — which reads
+ * as "this pixel has no conversions", indistinguishable from the owner having
+ * said exactly that. It briefly produced the RIGHT answer on the dogfood pixel
+ * for the WRONG reason, which is how it nearly shipped.
+ */
+describe("answers match however the event name is spelled", () => {
+  const CANONICAL = [{ name: "LEADTRYFREE", count: 30, standard: false }];
+  const RAW_ANSWER = stored({ "Lead | Try Free": "COMPLETE_REGISTRATION" });
+
+  it("finds a raw-name answer from a canonical count", () => {
+    expect(standardEventVolumes(CANONICAL, RAW_ANSWER, PIXEL)).toEqual({ COMPLETE_REGISTRATION: 30 });
+  });
+
+  it("resolves state across the two spellings", () => {
+    expect(mappingState(RAW_ANSWER, PIXEL, CANONICAL)).toBe("resolved");
+  });
+
+  it("does not re-ask an event already answered under its raw name", () => {
+    expect(unmappedEvents(RAW_ANSWER, PIXEL, CANONICAL)).toEqual([]);
+  });
+
+  it("still reports no conversions when the answers really are all clicks", () => {
+    const clicks = stored({ "Lead | Try Free": NOT_A_CONVERSION });
+    expect(hasNoConversionEvent(CANONICAL, clicks, PIXEL)).toBe(true);
+  });
+});
+
+/**
+ * The gate forces a DECISION, not a mapping. Skip passes; only never-answered
+ * blocks. Everything unknown fails open, because blocking on our own missing
+ * information punishes the owner for a gap that is ours.
+ */
+describe("the build gate", () => {
+  const CACHED = { LEADTRYFREE: 30, PAGEVIEW: 900 };
+  const gate = (over = {}) => pixelMappingGate({
+    objective: "OUTCOME_LEADS",
+    metadata: { pixel_id: PIXEL, pixel_event_volumes_28d: CACHED, ...over },
+  });
+
+  it("blocks a Leads build while events are unanswered", () => {
+    expect(gate()?.code).toBe("pixel_events_unmapped");
+  });
+
+  it("passes once answered", () => {
+    expect(gate({ pixel_event_map: stored({ "Lead | Try Free": NOT_A_CONVERSION }) })).toBe(null);
+  });
+
+  /** The escape hatch that makes this a gate and not a hard block. */
+  it("passes on an explicit skip", () => {
+    expect(gate({ pixel_event_map: stored({}, { ignored_at: "2026-08-21T00:00:00Z" }) })).toBe(null);
+  });
+
+  it("never blocks upper funnel, which promotes no pixel event", () => {
+    for (const objective of ["OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_ENGAGEMENT"]) {
+      expect(pixelMappingGate({ objective, metadata: { pixel_id: PIXEL, pixel_event_volumes_28d: CACHED } })).toBe(null);
+    }
+  });
+
+  it("fails open with no pixel, and with a pixel we have never measured", () => {
+    expect(pixelMappingGate({ objective: "OUTCOME_SALES", metadata: {} })).toBe(null);
+    expect(pixelMappingGate({ objective: "OUTCOME_SALES", metadata: { pixel_id: PIXEL } })).toBe(null);
+    expect(gate({ pixel_event_volumes_28d: {} })).toBe(null);
+  });
+
+  it("tells the user both ways out", () => {
+    expect(gate().message).toMatch(/Skip mapping/);
   });
 });

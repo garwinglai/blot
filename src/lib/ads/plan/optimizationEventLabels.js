@@ -101,3 +101,26 @@ export const EVENT_GUIDE = Object.freeze({
   IMPRESSIONS: { what: "the most times shown, repeats included", signal: "repetition, not people", volume: "highest raw delivery" },
   AD_RECALL_LIFT: { what: "people Meta judges likely to remember the ad two days later", signal: "the closest awareness gets to a real result", volume: "moderate" },
 });
+
+/**
+ * Meta's own standard pixel events. Anything else a pixel sends is custom.
+ *
+ * ⚠️ LIVES IN LIB, NOT IN THE PIXEL SERVICE, because the pure planning code has
+ * to make this distinction too. Reconstructing events from cached volumes loses
+ * the `standard` flag the API response carried, and without a way to recover it
+ * PageView reads as an unidentified custom event — one nobody is ever asked
+ * about, so a mapping gate keyed off it can never be satisfied.
+ */
+export const STANDARD_EVENT_NAMES = Object.freeze([
+  "PageView", "ViewContent", "Search", "AddToCart", "AddToWishlist",
+  "InitiateCheckout", "AddPaymentInfo", "Purchase", "Lead", "CompleteRegistration",
+  "Contact", "CustomizeProduct", "Donate", "FindLocation", "Schedule",
+  "StartTrial", "SubmitApplication", "Subscribe",
+]);
+
+const STANDARD_BY_CANONICAL = new Set(STANDARD_EVENT_NAMES.map(canonicalEvent));
+
+/** True for one of Meta's own event names, in any spelling. */
+export function isStandardEventName(name) {
+  return STANDARD_BY_CANONICAL.has(canonicalEvent(name));
+}

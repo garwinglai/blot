@@ -21,7 +21,7 @@
  * clicks and page views, and saying so is the correct, complete answer.
  */
 
-import { canonicalEvent } from "@/lib/ads/plan/optimizationEventLabels";
+import { canonicalEvent, isStandardEventName } from "@/lib/ads/plan/optimizationEventLabels";
 import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 
 /** The owner's answer for an event that is a click or a view, not a conversion. */
@@ -38,6 +38,24 @@ const ALL_TARGETS = Object.freeze([
 const TARGET_BY_CANONICAL = Object.freeze(
   Object.fromEntries(ALL_TARGETS.map((t) => [canonicalEvent(t), t])),
 );
+
+
+/**
+ * The owner's answers, keyed canonically.
+ *
+ * ⚠️ THE ANSWERS ARE KEYED BY THE PIXEL'S RAW NAME ("Lead | Try Free") AND SOME
+ * CALLERS ONLY HAVE THE CANONICAL ONE ("LEADTRYFREE"). getPixelEventBreakdown
+ * strips to alphanumerics, so the cached volumes and the stored map are two
+ * spellings of the same event and a direct lookup silently misses every time —
+ * returning "no conversions", which is indistinguishable from the owner having
+ * said so. Match the way every other event comparison here matches.
+ */
+function entriesByCanonical(stored, pixelId) {
+  if (!stored || stored.pixel_id !== pixelId) return {};
+  const out = {};
+  for (const [name, target] of Object.entries(stored.entries || {})) out[canonicalEvent(name)] = target;
+  return out;
+}
 
 /** A mapping answer is legal if it is a real target or the explicit "no" answer. */
 export function isLegalTarget(value) {
@@ -73,14 +91,14 @@ export function mappingState(stored, pixelId, pixelEvents) {
   if (!needed.length) return "resolved";
   if (!stored || stored.pixel_id !== pixelId) return "unresolved";
   if (stored.ignored_at) return "ignored";
-  const entries = stored.entries || {};
-  return needed.every((e) => isLegalTarget(entries[e.name])) ? "resolved" : "unresolved";
+  const entries = entriesByCanonical(stored, pixelId);
+  return needed.every((e) => isLegalTarget(entries[canonicalEvent(e.name)])) ? "resolved" : "unresolved";
 }
 
 /** The events still unanswered, so the card can reopen on just those. */
 export function unmappedEvents(stored, pixelId, pixelEvents) {
-  const entries = (stored && stored.pixel_id === pixelId && stored.entries) || {};
-  return eventsNeedingMapping(pixelEvents).filter((e) => !isLegalTarget(entries[e.name]));
+  const entries = entriesByCanonical(stored, pixelId);
+  return eventsNeedingMapping(pixelEvents).filter((e) => !isLegalTarget(entries[canonicalEvent(e.name)]));
 }
 
 /**
@@ -98,12 +116,12 @@ export function unmappedEvents(stored, pixelId, pixelEvents) {
  * Meta actually see".
  */
 export function standardEventVolumes(pixelEvents, stored, pixelId) {
-  const entries = (stored && stored.pixel_id === pixelId && stored.entries) || {};
+  const entries = entriesByCanonical(stored, pixelId);
   const out = {};
   for (const e of pixelEvents || []) {
     if (!e || !(e.count > 0)) continue;
     const self = TARGET_BY_CANONICAL[canonicalEvent(e.name)];
-    const target = self || entries[e.name];
+    const target = self || entries[canonicalEvent(e.name)];
     if (!target || target === NOT_A_CONVERSION) continue;
     out[target] = (out[target] || 0) + e.count;
   }
@@ -120,11 +138,11 @@ export function standardEventVolumes(pixelEvents, stored, pixelId) {
  * @returns {Array<{ target, names: string[], total, largest }>}
  */
 export function splitCandidates(pixelEvents, stored, pixelId) {
-  const entries = (stored && stored.pixel_id === pixelId && stored.entries) || {};
+  const entries = entriesByCanonical(stored, pixelId);
   const byTarget = {};
   for (const e of pixelEvents || []) {
     if (!e || !(e.count > 0)) continue;
-    const target = TARGET_BY_CANONICAL[canonicalEvent(e.name)] || entries[e.name];
+    const target = TARGET_BY_CANONICAL[canonicalEvent(e.name)] || entries[canonicalEvent(e.name)];
     if (!target || target === NOT_A_CONVERSION) continue;
     (byTarget[target] ||= []).push(e);
   }
@@ -160,5 +178,53 @@ export function buildStoredMap({ pixelId, entries, ignored = false, now }) {
     entries: entries || {},
     ignored_at: ignored ? now : null,
     updated_at: now,
+  };
+}
+
+/** Rebuild event records from cached {name: count} volumes, flag included. */
+export function eventsFromVolumes(volumes) {
+  return Object.entries(volumes || {}).map(([name, count]) => ({
+    name, count, standard: isStandardEventName(name),
+  }));
+}
+
+/**
+ * The build-time gate: may a Sales or Leads plan be built for this account yet?
+ *
+ * ⚠️ THIS IS A GATE, NOT A BLOCK, AND THE DIFFERENCE IS THE SKIP BUTTON. It does
+ * not force a mapping — it forces a DECISION, one click either way. What it
+ * prevents is skipping by ACCIDENT: scrolling past the card and getting a budget
+ * sized on industry averages without ever knowing a question was asked. An
+ * explicit "skip mapping" passes, because declining is the owner's call.
+ *
+ * Fails OPEN on anything unknown — no pixel, no cached events, upper funnel.
+ * A gate that blocks on missing information punishes people for our gaps.
+ *
+ * @returns {null | { code, message }} null when the build may proceed.
+ */
+export function pixelMappingGate({ objective, metadata }) {
+  const blot = String(objective || "").replace("OUTCOME_", "").toUpperCase();
+  // Upper funnel promotes no pixel event, so nothing here applies.
+  if (blot !== "SALES" && blot !== "LEADS") return null;
+
+  const pixelId = metadata?.pixel_id;
+  if (!pixelId) return null;                       // no pixel — a different problem
+  const cached = metadata?.pixel_event_volumes_28d;
+  if (!cached || !Object.keys(cached).length) return null;   // never measured — unknown, not unmapped
+
+  // Cached volumes are bare {name: count}; recover the standard flag the API
+  // response carried, or PageView reads as an unidentified custom event and the
+  // gate can never be satisfied.
+  const events = eventsFromVolumes(cached);
+  if (mappingState(metadata.pixel_event_map, pixelId, events) !== "unresolved") return null;
+
+  const pending = unmappedEvents(metadata.pixel_event_map, pixelId, events).length;
+  return {
+    code: "pixel_events_unmapped",
+    message:
+      `Your pixel is firing ${pending} event${pending === 1 ? "" : "s"} I can't identify, and I'd be `
+      + `sizing your budget off industry averages instead of your own numbers. Answer the pixel card `
+      + `above and I'll build straight after. If you'd rather not, hit "Skip mapping" on it and I'll `
+      + `plan without your pixel data.`,
   };
 }
