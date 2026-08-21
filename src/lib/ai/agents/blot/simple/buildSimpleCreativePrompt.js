@@ -150,7 +150,18 @@ function buildPlanContextLines(cp) {
   } else if (productImageCount > 0) {
     lines.push("- The product image is on file and used as the base automatically — you're ready to build, don't wait for anything. As a nice-to-have (not a blocker), invite the user to share a competitor or reference ad whose look they like so you can match that proven style; most users don't think to, so it's worth a brief mention. Never reach into their asset library or catalog for other assets on your own.");
   } else {
-    lines.push(`- THIS PRODUCT HAS NO IMAGE ON FILE and nothing's been shared, so there's nothing to build from yet. Resurface it now as your FIRST step: ask the user to add a clean product photo (a clear shot on a plain or white background), and give them this exact link to add it on the product — ${addImageLink}. When they tell you it's added or updated, you'll pull it in automatically and build. Don't ask them to paste it into chat, and never pull from their asset library on your own.`);
+    /**
+     * ⚠️ THIS SAID "there's nothing to build from yet" AND THAT IS FALSE.
+     * Text-to-image generation shipped (services/fal/generateImage.js) — Blot
+     * builds ads with no product image every day, and for software, services
+     * and most SaaS an ad without a product shot is the normal case, not a
+     * degraded one. Blot repeated the line to a live user planning a SaaS
+     * campaign: "no product image on file, which means I can't generate
+     * creatives yet", handing them homework to fix a blocker that does not
+     * exist. Same dead-end this prompt already forbids for service businesses
+     * ("it is work they don't need to do, and it isn't even true").
+     */
+    lines.push(`- NO PRODUCT IMAGE IS ON FILE and nothing's been shared. YOU CAN STILL BUILD — never say you can't make creatives without one, because you can, and it dead-ends a user who may have nothing to add. What a real photo buys is a more concrete ad, so mention it ONCE as a nice-to-have with this exact link — ${addImageLink} — and then get on with building. Weigh it by what they sell: for a PHYSICAL product people want to see the thing, so make the ask properly and say the ads will be stronger with it; for SOFTWARE, SaaS or a SERVICE a productless ad is completely standard, so mention a screenshot in passing and move on. If they add one later you'll pull it in automatically. Don't ask them to paste it into chat, and never pull from their asset library on your own.`);
   }
 
   // [CREATIVE FORMAT] the grounded decider — pick the format that fits each

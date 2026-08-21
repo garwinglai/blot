@@ -319,6 +319,16 @@ export async function* chatStreamUnified({
             reason: parsed.reason || "I'll use this to target your ads around your location.",
           };
           yield { promptForChoice };
+        } else if (part.toolName === "map_pixel_events" && parsed.prompt_for_choice) {
+          // What the pixel's events MEAN. Like the address card, this one loads
+          // its own data — event names and 28-day counts are far too heavy to
+          // echo through tool JSON, and scrolling back to an older card must
+          // show current counts. We carry only Blot's reason line, and
+          // deliberately no proposed mapping: see mapPixelEvents.js.
+          // No copy rides along: the card owns its own wording. This was a
+          // second fallback string that had already drifted from the tool's.
+          promptForChoice = { type: parsed.prompt_for_choice };
+          yield { promptForChoice };
         } else if (part.toolName === "set_budget_clarification" && parsed.budget_clarification) {
           budgetClarification = parsed.budget_clarification;
         } else if (part.toolName === "build_campaign" && parsed.plan_id) {

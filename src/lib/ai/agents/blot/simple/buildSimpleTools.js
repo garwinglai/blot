@@ -23,6 +23,7 @@ import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/
 import { createConsultBudgetAssessmentTool } from "@/lib/ai/agents/converse/tools/consultBudgetAssessment";
 import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
 import { createRequestBusinessAddressTool } from "@/lib/ai/agents/converse/tools/requestBusinessAddress";
+import { createMapPixelEventsTool } from "@/lib/ai/agents/converse/tools/mapPixelEvents";
 import { createConsultCampaignSummaryTool } from "@/lib/ai/agents/converse/tools/consultCampaignSummary";
 import { createResearchCompetitorAdsTool } from "@/lib/ai/agents/converse/tools/researchCompetitorAds";
 import { webSearchTool } from "@/lib/ai/shared/webSearch";
@@ -72,6 +73,7 @@ export function buildSimpleTools(ctx = {}) {
     // local radius — renders the inline address card. The confirmed address
     // rides back campaign-scoped so the plan can target it.
     request_business_address: createRequestBusinessAddressTool(),
+    map_pixel_events: createMapPixelEventsTool(),
   };
 
   // 3. Real work — research, web, image gen/edit, Meta reads + mutations.

@@ -20,6 +20,7 @@ import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
 import BusinessAddressChoice from "../BusinessAddressChoice";
+import PixelEventMapCard from "../PixelEventMapCard";
 
 import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard, { getPanelLink } from "../ApprovalCard/ToolErrorCard";
@@ -385,6 +386,15 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   // derived state replaces the live card with an italic recap — see below.
   const shouldShowBusinessAddressChoice =
     hasBusinessAddressChoice && !businessAddressResolution && !hiddenChoiceMessageIds?.has(message.id);
+  /**
+   * ⚠️ THE CARD STAYS INTERACTIVE AFTER THE CONVERSATION MOVES ON. Unlike the
+   * other choices, this one is deliberately NOT hidden once the user types past
+   * it: they are allowed to keep talking and come back to map later, and the
+   * card is the only place the mapping can be done. Hiding it would strand them
+   * with a question Blot keeps referring to and no way to answer it. The card
+   * locks itself once saved or skipped.
+   */
+  const hasPixelEventMap = message.metadata?.prompt_for_choice?.type === "pixel_event_map";
   const shouldShowProductSelectionChoice =
     hasProductSelectionChoice &&
     !hiddenProductSelectionMessageIds?.has(message.id);
@@ -474,6 +484,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               ? `Address entered: ${businessAddressResolution.display}`
               : "Address entered: skipped"}
           </p>
+        )}
+        {hasPixelEventMap && (
+          <PixelEventMapCard
+            onConfirm={(text) => onSendMessage?.(text)}
+            disabled={!onSendMessage}
+          />
         )}
         {shouldShowProductSelectionChoice && (
           <ProductSelectionChoice

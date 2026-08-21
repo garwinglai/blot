@@ -1,0 +1,137 @@
+/**
+ * Save what a pixel's events MEAN.
+ * POST /api/integrations/meta/pixel-event-map
+ *
+ * The owner is the only source for this. Blot cannot read it off the names —
+ * "Lead | Try Free" fires on a button click, before any account exists — and a
+ * guess here is how button clicks got reported as signups. See pixelEventMap.js.
+ *
+ * Body: { pixelId, entries: { [eventName]: TARGET | "NOT_A_CONVERSION" } }
+ *    or { pixelId, ignore: true }
+ *
+ * Stored on the integration row that owns the pixel, NOT on a plan: it describes
+ * the pixel, so every campaign, the review page and the analyst read one answer.
+ */
+
+import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/utils/withAuth";
+import { isLegalTarget, buildStoredMap, eventsNeedingMapping, mappingState } from "@/lib/ads/pixel/pixelEventMap";
+import { getPixelEventNames } from "@/services/meta/pixelStats";
+
+export async function POST(request) {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { pixelId, entries = null, ignore = false } = await request.json();
+    if (!pixelId) {
+      return NextResponse.json({ error: "pixelId is required" }, { status: 400 });
+    }
+
+    /**
+     * ⚠️ VALIDATED SERVER-SIDE, NOT JUST IN THE CARD. An unrecognised target
+     * would be stored, read back as a real answer, and counted as volume for an
+     * event nobody can push — a silent wrong number rather than a loud error.
+     */
+    if (!ignore) {
+      if (!entries || typeof entries !== "object") {
+        return NextResponse.json({ error: "entries is required unless ignoring" }, { status: 400 });
+      }
+      const bad = Object.entries(entries).find(([, v]) => !isLegalTarget(v));
+      if (bad) {
+        return NextResponse.json(
+          { error: `"${bad[0]}" was mapped to "${bad[1]}", which is not a valid conversion event.` },
+          { status: 400 },
+        );
+      }
+    }
+
+    // One integration row per granted ad account, so find the row that actually
+    // holds this pixel rather than assuming the first one does.
+    const { data: rows, error: fetchError } = await supabase
+      .from("user_integrations")
+      .select("id, metadata")
+      .eq("user_id", user.id)
+      .eq("platform", "meta")
+      .eq("is_active", true);
+
+    if (fetchError || !rows?.length) {
+      return NextResponse.json({ error: "Meta integration not found" }, { status: 404 });
+    }
+    const owning = rows.find((r) => r.metadata?.pixel_id === pixelId) || rows[0];
+
+    const stored = buildStoredMap({
+      pixelId,
+      entries: ignore ? (owning.metadata?.pixel_event_map?.entries || {}) : entries,
+      ignored: !!ignore,
+      now: new Date().toISOString(),
+    });
+
+    const { error: writeError } = await supabase
+      .from("user_integrations")
+      .update({ metadata: { ...(owning.metadata || {}), pixel_event_map: stored } })
+      .eq("id", owning.id);
+
+    if (writeError) {
+      console.error("[pixel-event-map] write failed:", writeError.message);
+      return NextResponse.json({ error: "Could not save" }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, pixel_event_map: stored });
+  } catch (err) {
+    console.error("[pixel-event-map] error:", err);
+    return NextResponse.json({ error: "Could not save" }, { status: 500 });
+  }
+}
+
+/**
+ * GET — what this pixel fires and what the owner has already said it means.
+ *
+ * The card loads its own data rather than riding in on the tool's JSON, matching
+ * BusinessAddressChoice. Two reasons: event names and counts are far too heavy
+ * to echo through tool output, and the card must show CURRENT counts when the
+ * owner scrolls back to a card from earlier in the conversation.
+ */
+export async function GET() {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { data: rows } = await supabase
+      .from("user_integrations")
+      .select("access_token, metadata")
+      .eq("user_id", user.id)
+      .eq("platform", "meta")
+      .eq("is_active", true);
+
+    const owning = (rows || []).find((r) => r.metadata?.pixel_id);
+    const pixelId = owning?.metadata?.pixel_id || null;
+    if (!owning || !pixelId) {
+      return NextResponse.json({ pixel_id: null, events: [], stored: null, state: "resolved" });
+    }
+
+    // null means the read FAILED, which is not the same as a pixel that fired
+    // nothing. Report it as unknown so the card can stay quiet rather than
+    // claiming an empty pixel.
+    const events = await getPixelEventNames(owning.access_token, pixelId);
+    if (!events) {
+      return NextResponse.json({ pixel_id: pixelId, events: null, stored: null, state: "unknown" });
+    }
+
+    const stored = owning.metadata?.pixel_event_map || null;
+    return NextResponse.json({
+      pixel_id: pixelId,
+      events,
+      needs_mapping: eventsNeedingMapping(events),
+      stored,
+      state: mappingState(stored, pixelId, events),
+    });
+  } catch (err) {
+    console.error("[pixel-event-map] read failed:", err);
+    return NextResponse.json({ error: "Could not load" }, { status: 500 });
+  }
+}
