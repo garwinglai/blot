@@ -508,6 +508,64 @@ export function computeSignificance(window, profile = SALES) {
 // reads from one place.
 export const MIN_LEARNING_DAYS = 3;
 
+/**
+ * When this campaign will have enough data to judge, at the pace it is running.
+ *
+ * ⚠️ "NOT ENOUGH DATA YET" IS A DEAD END AND A DATE IS NOT. A campaign one day in
+ * with 500 impressions gets the same honest verdict either way, but one of them
+ * leaves the owner with nothing to do except refresh the page and worry — which
+ * is exactly when people kill a campaign that was never given a chance, or double
+ * a budget off a single day's noise. The floors are already known and so is the
+ * daily pace, so the wait is arithmetic, and saying it out loud is the difference
+ * between "come back Thursday" and "I can't tell you anything".
+ *
+ * ⚠️ IT PROJECTS DELIVERY AND ECONOMICS SEPARATELY, because they become readable
+ * days or weeks apart. Delivery (is the creative landing) settles on impressions
+ * and clicks within a day or two; cost per result needs enough RESULTS, which on
+ * a small budget can be a fortnight away. Collapsing them into one "ready" flag
+ * either gags a creative read that was already valid, or blesses a cost-per-result
+ * verdict computed on two conversions.
+ *
+ * Rates are per day OF DELIVERY, not per calendar day, so a campaign that only
+ * spends on weekdays is not projected as if it ran through the weekend. `null`
+ * days_to_go means the metric is not accruing at all — no date can be honest then.
+ */
+export function projectReadiness(significance, daysWithSpend, profile = SALES) {
+  if (!daysWithSpend || daysWithSpend < 1) return null;
+  const gap = (measures, metric, have, need) => {
+    if (have >= need) return null;
+    const perDay = have / daysWithSpend;
+    return {
+      measures,
+      metric,
+      have,
+      need,
+      per_day: Math.round(perDay * 100) / 100,
+      days_to_go: perDay > 0 ? Math.ceil((need - have) / perDay) : null,
+    };
+  };
+  const gaps = [
+    gap("delivery", "impressions", significance.impressions, MIN_IMPRESSIONS),
+    profile.shallow ? null : gap("delivery", "clicks", significance.clicks, MIN_CLICKS),
+    gap("cost per result", "results", significance.conversions, MIN_CONVERSIONS_FOR_ECON),
+  ].filter(Boolean);
+  const waitFor = (measures) => {
+    const open = gaps.filter((g) => g.measures === measures);
+    if (!open.length) return { readable: true, days_to_go: 0 };
+    // One unknowable gap makes the whole projection unknowable — a date built by
+    // ignoring the metric that is not moving is the confident wrong answer.
+    if (open.some((g) => g.days_to_go == null)) return { readable: false, days_to_go: null };
+    return { readable: false, days_to_go: Math.max(...open.map((g) => g.days_to_go)) };
+  };
+  return {
+    days_of_delivery: daysWithSpend,
+    delivery: waitFor("delivery"),
+    economics: waitFor("cost per result"),
+    gaps,
+  };
+}
+
+
 // Objectives whose result is a discrete, off-platform conversion (pixel/SDK) —
 // their learning is a cost-per-result, so it needs enough RESULT events to not be
 // noise. Upper-funnel objectives (traffic/awareness/engagement) ride the delivery
@@ -1139,6 +1197,8 @@ export function gatherFacts(fresh, businessContext = {}) {
 
   const daily = fresh.dailyTrend?.daily || [];
   const significance = computeSignificance(recent, profile);
+  // How long until each half of the read is trustworthy, at the current pace.
+  significance.projection = projectReadiness(significance, fresh.dailyTrend?.daysWithSpend ?? 0, profile);
   const benchmarks = resolveBenchmarks(lifetime, profile, businessContext.industry_benchmark);
   const stages = funnelStages(recent, profile, daily);
   const bottleneck = detectBottleneck(stages, benchmarks.bands);

@@ -214,6 +214,48 @@ function finish(v, reportedResults, fires) {
 }
 
 /**
+ * What the pixel says about the WHOLE SITE, not just this campaign's traffic.
+ *
+ * ⚠️ THIS IS THE ONLY WAY TO TELL "THE ADS ARE BAD" FROM "THE SITE IS BAD". Every
+ * other number on the fact sheet is ad-attributed, so a campaign with a fine CTR
+ * and no conversions reads identically whether the creative is mismatched or the
+ * checkout is broken — and the recommended move is opposite in each case. The
+ * pixel counts every visitor from every source, so it can answer the one question
+ * the ad numbers structurally cannot: does this site convert ANYBODY?
+ *
+ * ⚠️ SITE-WIDE IS NOT AD-ATTRIBUTED, AND THE COMPARISON IS NOT LIKE FOR LIKE.
+ * These counts include organic, email, direct, and the owner's own visits, over a
+ * rolling 28 days that need not overlap the campaign's dates. It supports one
+ * shape of reasoning — "the site converts at X and this campaign's traffic at Y,
+ * so the gap is the ads" — and cannot be used to attribute a single conversion.
+ */
+export function readSiteFunnel({ pixelId, volumes, storedMap, event }) {
+  if (!volumes) return null;
+  const events = eventsFromVolumes(volumes);
+  const visitors = events
+    .filter((e) => canonicalEvent(e.name) === "PAGEVIEW")
+    .reduce((sum, e) => sum + (e.count || 0), 0);
+  if (!visitors) return null;
+  const byTarget = standardEventVolumes(events, storedMap, pixelId);
+  const per100 = (n) => Math.round((n / visitors) * 100 * 100) / 100;
+  const conversions = Object.fromEntries(
+    Object.entries(byTarget).map(([name, count]) => [name, { count, per_100_visitors: per100(count) }]),
+  );
+  return {
+    visitors_28d: visitors,
+    // Every completed conversion the site records, as a rate per 100 visitors.
+    // Empty means the site records no completed conversion from ANY source.
+    conversions_28d: conversions,
+    // The site-wide rate for THIS campaign's event, which is the number to hold
+    // against the campaign's own result rate.
+    campaign_event_per_100_visitors: event && byTarget[event] != null ? per100(byTarget[event]) : null,
+    caveat:
+      "Site-wide over 28 days, every traffic source included (organic, direct, email, and the owner's own "
+      + "visits), so it is not attributed to this campaign and cannot price a single conversion.",
+  };
+}
+
+/**
  * The measurement fact for one campaign, or null when the question does not apply.
  *
  * Null for anything that promotes no pixel event — an awareness campaign, or a
@@ -222,15 +264,26 @@ function finish(v, reportedResults, fires) {
  */
 export async function measureCampaign({ adminClient, userId, accessToken, fresh, reportedResults = 0 }) {
   const { eventCode, customEventStr, pixelId } = promotedEvent(fresh);
-  if (!eventCode) return null;
-  const { volumes, storedMap } = pixelId
-    ? await loadPixelReading({
-        adminClient,
-        userId,
-        accessToken,
-        accountId: fresh?.campaignDetail?.accountId || null,
-        pixelId,
-      })
-    : { volumes: null, storedMap: null };
-  return readMeasurement({ pixelId, eventCode, customEventStr, volumes, storedMap, reportedResults });
+  // No pixel anywhere on the ad sets. Only a finding when the campaign bids for a
+  // pixel event; an in-ad lead form converts on Meta and needs no pixel at all.
+  if (!pixelId) {
+    return eventCode
+      ? readMeasurement({ pixelId: null, eventCode, customEventStr, volumes: null, storedMap: null, reportedResults })
+      : null;
+  }
+  const { volumes, storedMap } = await loadPixelReading({
+    adminClient,
+    userId,
+    accessToken,
+    accountId: fresh?.campaignDetail?.accountId || null,
+    pixelId,
+  });
+  // An upper-funnel campaign promotes no conversion event, so there is no event to
+  // verify — but its pixel still answers "does this site convert anyone", which is
+  // most of what a traffic campaign's owner actually wants to know.
+  const base = eventCode
+    ? readMeasurement({ pixelId, eventCode, customEventStr, volumes, storedMap, reportedResults })
+    : { state: "not_applicable", trust: "unknown", pixel_id: pixelId, event: null, event_label: null };
+  const site = readSiteFunnel({ pixelId, volumes, storedMap, event: base.event });
+  return site ? { ...base, site } : base;
 }

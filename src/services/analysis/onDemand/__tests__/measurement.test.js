@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readMeasurement } from "../measurement";
+import { readMeasurement, readSiteFunnel } from "../measurement";
 import { NOT_A_CONVERSION } from "@/lib/ads/pixel/pixelEventMap";
 
 const PIXEL = "1111146234549821";
@@ -114,5 +114,40 @@ describe("a custom event chosen as the target", () => {
     const m = read({ eventCode: "OTHER", customEventStr: "Signup Complete" });
     expect(m.state).toBe("event_never_fires");
     expect(m.event_label).toBe("Signup Complete");
+  });
+});
+
+/**
+ * ⚠️ THE ONLY FIELD THAT SEPARATES "THE ADS ARE BAD" FROM "THE SITE IS BAD".
+ * Every other number on the fact sheet is ad-attributed, so both cases read the
+ * same while the fix is opposite.
+ */
+describe("the site's own funnel", () => {
+  const site = (over = {}) =>
+    readSiteFunnel({ pixelId: PIXEL, volumes: CLICKS_ONLY, storedMap: ALL_CLICKS, event: "LEAD", ...over });
+
+  it("rates every completed conversion against all site visitors", () => {
+    const s = site({ volumes: { PAGEVIEW: 4000, PURCHASE: 80 }, storedMap: null, event: "PURCHASE" });
+    expect(s.visitors_28d).toBe(4000);
+    expect(s.conversions_28d).toEqual({ PURCHASE: { count: 80, per_100_visitors: 2 } });
+    expect(s.campaign_event_per_100_visitors).toBe(2);
+  });
+
+  /** The site converts nobody from ANY source — no creative change fixes that. */
+  it("reports an empty conversion set when every event is a click", () => {
+    const s = site();
+    expect(s.visitors_28d).toBe(5680);
+    expect(s.conversions_28d).toEqual({});
+    expect(s.campaign_event_per_100_visitors).toBe(null);
+  });
+
+  it("says nothing when the pixel could not be read or has no page views", () => {
+    expect(site({ volumes: null })).toBe(null);
+    expect(site({ volumes: { LEADTRYFREE: 30 } })).toBe(null);
+  });
+
+  /** ⚠️ Never presentable as this campaign's traffic. The caveat travels with it. */
+  it("carries its own not-attributed warning", () => {
+    expect(site().caveat).toMatch(/not attributed/i);
   });
 });
