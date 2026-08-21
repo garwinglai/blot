@@ -16,25 +16,27 @@
  * events here — that's the one edit needed to let the strategist choose it.
  */
 import { supportedObjectives } from "./supportedObjectives";
+import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 
 // Meta-legal conversion/optimization events per objective, intersected with what
 // the per-objective builders consume today.
-const EVENTS_BY_OBJECTIVE = Object.freeze({
-  OUTCOME_SALES: ["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"],
-  // LEAD covers form fills and demo requests. COMPLETE_REGISTRATION is the
-  // standard event for an account signup or free-trial start — the terminal
-  // conversion for a signup-led business, which previously had no legal way to
-  // be expressed and got mislabelled as a form fill. SUBSCRIBE covers a paid
-  // subscription start where the charge happens on the landing path but the
-  // volume is too thin to run Sales. All three are OFFSITE_CONVERSIONS on the
-  // same promoted_object shape, so buildLeadsPlan handles them identically.
-  OUTCOME_LEADS: ["LEAD", "COMPLETE_REGISTRATION", "SUBSCRIBE"],
-  // Upper-funnel objectives (buildUpperFunnelPlan). Traffic clamps LPV→LINK_CLICK
-  // when no pixel; engagement/awareness need no pixel.
-  OUTCOME_TRAFFIC: ["LINK_CLICK", "LANDING_PAGE_VIEWS"],
-  OUTCOME_ENGAGEMENT: ["POST_ENGAGEMENT", "THRUPLAY"],
-  OUTCOME_AWARENESS: ["REACH", "THRUPLAY"],
-});
+/**
+ * ⚠️ THIS WAS A HAND-KEPT COPY AND IT IS WHY THE STRATEGIST'S MENU WENT STALE.
+ *
+ * legalOptionsFor() is literally the list of options handed to the LLM, so
+ * whatever is missing here Blot cannot choose — no error, it simply never
+ * appears. When resolveOptimization's lists grew to Meta's real upper-funnel
+ * goals, this file still said Traffic meant link clicks or landing page views,
+ * so the editor offered a human four options while the planner knew two. Derive
+ * from the same source push validates against and the two cannot part again.
+ *
+ * The commentary that used to live here on WHY each event is legal (signup-led
+ * conversions, the pixel clamp) now sits with the lists in resolveOptimization.
+ */
+const OBJECTIVES = ["OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_ENGAGEMENT"];
+const EVENTS_BY_OBJECTIVE = Object.freeze(
+  Object.fromEntries(OBJECTIVES.map((o) => [o, Object.freeze(optimizationEventOptions(o))])),
+);
 
 /**
  * The strategist's choice menu for a business. Returns the buildable objectives

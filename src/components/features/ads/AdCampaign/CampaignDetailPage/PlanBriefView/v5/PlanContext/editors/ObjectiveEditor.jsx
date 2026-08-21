@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import PlanFieldModal from "../PlanFieldModal";
 import RadioCard from "./RadioCard";
 
@@ -18,11 +18,10 @@ const OBJECTIVES = [
 ];
 
 export default function ObjectiveEditor({ isOpen, onClose, currentObjective, onSave }) {
-  const [objective, setObjective] = useState(currentObjective || "OUTCOME_SALES");
-
-  useEffect(() => {
-    if (isOpen) setObjective(currentObjective || "OUTCOME_SALES");
-  }, [isOpen, currentObjective]);
+  // Seeded once per open. Re-seeding on every prop change threw the owner's
+  // pick away when the previous save's revalidation landed mid-edit — see
+  // useSeedOnOpen.
+  const [objective, setObjective] = useSeedOnOpen(isOpen, currentObjective || "OUTCOME_SALES");
 
   return (
     <PlanFieldModal

@@ -53,6 +53,32 @@ export function resolveUrlParams(rows, { campaignName, angleId } = {}) {
   return out;
 }
 
+/**
+ * The resolved params as a Meta `url_tags` string.
+ *
+ * ⚠️ THIS IS WHERE THE TAGS BELONG, NOT ON THE LINK. `url_tags` is the field
+ * Ads Manager surfaces as Tracking → URL parameters; Meta merges it into the
+ * destination at click time. Baking the same tags into object_story_spec.link
+ * also works, but leaves that panel empty — so the tags look missing, and
+ * anything typed into the panel later collides with a link that already
+ * carries its own set.
+ *
+ * Format probed against the live API (v23.0), not read off the docs: Meta
+ * stores the string verbatim. So no leading "?" (it is kept literally, which
+ * would corrupt the first key) and every key and value percent-encoded here —
+ * a raw campaign name like "Blot | Leads | 2026-08" is stored with its spaces
+ * and pipes intact otherwise.
+ *
+ * Returns null when nothing resolves, so callers can omit the field entirely.
+ */
+export function buildUrlTags(rows, { campaignName, angleId } = {}) {
+  const resolved = resolveUrlParams(rows, { campaignName, angleId });
+  if (!resolved.length) return null;
+  return resolved
+    .map(({ key, value }) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join("&");
+}
+
 /** Append resolved params to a URL, preserving any params already on it. */
 export function applyUrlParams(url, resolvedParams) {
   if (!url) return url;

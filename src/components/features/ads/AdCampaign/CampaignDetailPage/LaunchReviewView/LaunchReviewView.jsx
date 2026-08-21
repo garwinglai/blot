@@ -11,6 +11,12 @@ import { countLaunchStructure } from "./utils";
 // Meta — budget, structure, and the hard checks that must pass first. Edits
 // happen by navigating back to Plan or Creatives via the wizard footer.
 //
+// ⚠️ IT KEEPS RENDERING AFTER THE PUSH. CampaignDetailContent leaves this page
+// up as the launched campaign's record, so `pushed` flips it read-only. Without
+// that, "Change" on the ad account or pixel rewrites the pin on a plan whose
+// campaign already exists in the OLD account, which changes nothing at Meta and
+// leaves the record disagreeing with the thing it is a record of.
+//
 // Compliance ack now lives inside the PreLaunchGates checklist (as a row)
 // rather than as a separate apricot block — one unified pre-flight list.
 //
@@ -34,6 +40,8 @@ export default function LaunchReviewView({
 }) {
   const planData = plan?.plan_data || null;
   const { campaignsCount, adSetsCount } = countLaunchStructure(planData);
+  // Same signal the rest of the brief locks on (PlanBriefV5's isEditable).
+  const pushed = plan?.status === "pushed";
 
   if (!planData) return null;
 
@@ -54,6 +62,8 @@ export default function LaunchReviewView({
 
       <PreLaunchGates
         planId={plan?.id}
+        planVersion={plan?.updated_at || null}
+        locked={pushed}
         complianceRequired={complianceRequired}
         complianceAck={complianceAck}
         onComplianceAck={onComplianceAck}
@@ -67,7 +77,7 @@ export default function LaunchReviewView({
       {/* The non-blocking half: what would cost money but doesn't stop the push, then what
           Blot checked and found fine. One source (buildPreLaunchAdvisories) so the page can't
           report "all clear" while a check it doesn't know about holds something. */}
-      <LaunchAdvisories planId={plan?.id} />
+      <LaunchAdvisories planId={plan?.id} planVersion={plan?.updated_at || null} />
 
       {planAudience?.list && (
         <section>

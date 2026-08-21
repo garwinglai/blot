@@ -88,7 +88,7 @@ function Toggle({ label, description, enabled, onChange }) {
         aria-checked={enabled}
         onClick={() => onChange(!enabled)}
         className={`relative w-9 h-5 rounded-full transition-colors shrink-0 mt-0.5 ${
-          enabled ? "bg-plum" : "bg-slate/25"
+          enabled ? "bg-apricot" : "bg-slate/25"
         }`}
       >
         <span

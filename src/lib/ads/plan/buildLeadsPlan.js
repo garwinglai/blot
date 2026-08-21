@@ -31,6 +31,7 @@ import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
 import { deriveGeoNameToken } from "./helpers/geoSummary";
 import { buildAdSetLabel } from "./naming";
+import { legalOptimizationEvent } from "./resolveOptimization";
 
 /**
  * @typedef {"INSTANT_FORM" | "WEBSITE"} LeadsConversionLocation
@@ -274,9 +275,6 @@ function computeLeadsOptimizationGoal(conversionLocation, hasCrmQualitySignal) {
   return "OFFSITE_CONVERSIONS";
 }
 
-/** Pixel events a Leads campaign may optimize on. See guardrails/legalOptions. */
-const LEADS_PIXEL_EVENTS = new Set(["LEAD", "COMPLETE_REGISTRATION", "SUBSCRIBE"]);
-
 /**
  * Resolve the pixel event this Leads campaign optimizes on.
  *
@@ -288,7 +286,9 @@ const LEADS_PIXEL_EVENTS = new Set(["LEAD", "COMPLETE_REGISTRATION", "SUBSCRIBE"
  */
 function resolveLeadsEvent(conversionLocation, conversionEvent) {
   if (conversionLocation === "INSTANT_FORM") return "LEAD";
-  return LEADS_PIXEL_EVENTS.has(conversionEvent) ? conversionEvent : "LEAD";
+  // legalOptimizationEvent IS this clamp: legal for Leads, else the LEADS
+  // default (LEAD). The local Set it replaced was a second copy of the list.
+  return legalOptimizationEvent("LEADS", conversionEvent);
 }
 
 function leadsEventLabel(event) {

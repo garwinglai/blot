@@ -31,7 +31,10 @@ export default function BudgetLevelEditor({ isOpen, onClose, currentLevel, adSet
 
   useEffect(() => {
     if (isOpen) setLevel(currentLevel || "campaign");
-  }, [isOpen, currentLevel]);
+      // Seeded on the OPEN transition only. Reacting to the value as well would
+    // re-seed mid-edit when the previous save's revalidation lands, throwing
+    // the owner's pick away — see hooks/ui/useSeedOnOpen.
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const singleAdSet = (Number(adSetCount) || 0) <= 1;
 

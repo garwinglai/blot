@@ -11,6 +11,17 @@ import { useCallback, useMemo } from "react";
  * plus a refresh() action for the manual-refresh button in the UI.
  *
  * Skips fetch on non-UUID planId (matches the rest of the plan hooks).
+ *
+ * ⚠️ PASS planVersion (the plan's updated_at) OR THE PAGE SHOWS A STALE ANSWER.
+ * These gates are derived from the plan, so editing the plan invalidates every
+ * one of them. Keyed on planId alone, SWR had a cached payload for that key and
+ * did what it is designed to do: render the OLD gates instantly, revalidate in
+ * the background, then swap. Changing the conversion event and walking to Review
+ * therefore showed the previous event sitting there, motionless, for as long as
+ * the re-check took (it reads 28 days of pixel history, several seconds) and
+ * then blinked to the new one — with no loading state, because isLoading is
+ * false whenever a cached value exists. Folding the version into the key makes
+ * an edited plan a genuinely new key: no cache, isLoading true, skeleton shown.
  */
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,14 +36,14 @@ async function fetchChecks(planId) {
   return res.json();
 }
 
-export function useLaunchChecks(planId) {
+export function useLaunchChecks(planId, planVersion = null) {
   const validId = isUuid(planId) ? planId : null;
   // revalidateOnFocus picks up changes made in another tab (e.g. user
   // connects Meta in Settings then comes back). Short dedupe lets manual
   // refresh + revalidate-on-mount actually re-hit the server while still
   // avoiding a thundering herd on first paint.
   const { data, error, isLoading, isValidating, mutate } = useSWR(
-    validId ? ["launch-checks", validId] : null,
+    validId ? ["launch-checks", validId, planVersion || ""] : null,
     () => fetchChecks(validId),
     {
       revalidateOnFocus: true,

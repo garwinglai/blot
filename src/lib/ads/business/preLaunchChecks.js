@@ -13,7 +13,8 @@
  */
 
 import { getPixelsForAdAccount, computePixelStatus } from "@/services/meta/pixel";
-import { getPixelEventBreakdown, canonicalEvent } from "@/services/meta/pixelStats";
+import { getPixelEventBreakdown, getPixelEventNames, conversionCandidates, likelyMatches, canonicalEvent } from "@/services/meta/pixelStats";
+import { legalOptimizationEvent } from "@/lib/ads/plan/resolveOptimization";
 import { resolvePixel, checkPixelHealth } from "./pixelResolution";
 import { planNeedsPixel } from "./planNeedsPixel";
 import { getPlanLandingUrl, getPlanPixelId } from "@/lib/ads/plan/planAccessors";
@@ -30,6 +31,9 @@ const EVENT_LABELS = {
   INITIATECHECKOUT: "checkout",
   COMPLETEREGISTRATION: "registration",
   VIEWCONTENT: "content view",
+  SUBSCRIBE: "subscription",
+  LANDINGPAGEVIEWS: "landing page view",
+  LINKCLICK: "link click",
 };
 
 /**
@@ -49,9 +53,24 @@ const EVENT_LABELS = {
  * @returns {Promise<Object|null>} a warning entry, or null.
  */
 export async function checkOptimizationEventTracked(planData, objective, pixelId, accessToken) {
-  const expected = objective === "OUTCOME_LEADS"
-    ? "LEAD"
-    : canonicalEvent(planData.optimization_event || "PURCHASE");
+  /**
+   * ⚠️ THIS USED TO HARDCODE "LEAD" FOR EVERY LEADS CAMPAIGN, discarding the
+   * plan's own choice. A signup-led business that correctly optimised on
+   * CompleteRegistration was still checked against a form-fill LEAD, so doing
+   * the right thing looked like a failure and the gate never closed. Read what
+   * the plan actually chose; fall back only when it named nothing.
+   */
+  /**
+   * ⚠️ THIS USED TO HARDCODE "LEAD" FOR EVERY LEADS CAMPAIGN, discarding the
+   * plan's own choice. A signup-led business that correctly optimised on
+   * CompleteRegistration was still checked against a form-fill LEAD, so doing
+   * the right thing looked like a failure and the gate never closed. Read the
+   * plan's choice, but only when it is legal for this objective — a stale
+   * PURCHASE left over from a Sales plan must still fall back to LEAD.
+   */
+  const expected = canonicalEvent(
+    legalOptimizationEvent(objective, planData?.optimization_event),
+  );
 
   const breakdown = await getPixelEventBreakdown(accessToken, pixelId);
   if (!breakdown) return null; // unknown — don't warn
@@ -64,8 +83,41 @@ export async function checkOptimizationEventTracked(planData, objective, pixelId
 
   const label = EVENT_LABELS[canonicalEvent(expected)] || "conversion";
   const a = /^[aeiou]/i.test(label) ? "an" : "a"; // "an add to cart", not "a add to cart"
+
+  /**
+   * ⚠️ SAY WHAT THE PIXEL IS ACTUALLY FIRING. This used to stop at "we haven't
+   * seen a lead" and then guess at why — closing with "if you know it's
+   * connected, you're safe to launch". For a pixel whose buttons fire CUSTOM
+   * events (Lead | Try Free, 30 in 28 days) every word of that was true and the
+   * conclusion was wrong: the owner did know it was connected, launched, and
+   * Meta optimised for a standard event the pixel had never sent. The candidate
+   * names were sitting in the same breakdown the warning was built from.
+   */
+  const named = conversionCandidates(await getPixelEventNames(accessToken, pixelId) || []);
+  if (named.length) {
+    // The sentence counts only the real look-alikes; the picker still offers
+    // every event, because the owner knows which of their buttons is the one.
+    const close = likelyMatches(named, label);
+    const n = close.length;
+    const lead = n
+      ? `Your pixel is firing ${n === 1 ? "an event" : `${n} events`} that look${n === 1 ? "s" : ""} like ${a} ${label}` +
+        ` (${close.slice(0, 3).map((e) => `${e.name}, ${e.count} in 28 days`).join("; ")})`
+      : `Your pixel is firing ${named.length} other event${named.length === 1 ? "" : "s"}`;
+    return {
+      type: "pixel_event",
+      candidates: named,
+      title: n ? `Your pixel tracks a different name for ${label}s` : `Your pixel has no standard ${label} event`,
+      reason:
+        `${lead}, but not the standard ${label} event this campaign optimizes for. Meta matches the ` +
+        `name exactly, so it will never count ${n === 1 ? "that one" : "those"}. Pick which event counts ` +
+        `as your ${label}, or leave it and Meta keeps waiting for a ${label} that may never arrive.`,
+      steps: [],
+    };
+  }
+
   return {
     type: "pixel_event",
+    candidates: [],
     // Short words, short sentences, and a fact instead of an alarm. The pixel IS
     // working; we just haven't seen the one event this campaign gets graded on,
     // and a brand-new pixel looks exactly like a broken one from here. So the

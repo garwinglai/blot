@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveOptimization } from "../push";
+import { optimizationEventOptions, legalOptimizationEvent } from "@/lib/ads/plan/resolveOptimization";
 
 // Decide-once-passthrough regression: the plan's chosen upper-funnel
 // optimization event must survive to Meta. Before this, TRAFFIC always pushed
@@ -115,5 +116,76 @@ describe("resolveOptimization — LEADS signup events pass through to Meta", () 
     const res = resolveOptimization(websitePlan("COMPLETE_REGISTRATION"), "px_1");
     expect(res.optimizationGoal).toBe("OFFSITE_CONVERSIONS");
     expect(res.destinationType).toBe("WEBSITE");
+  });
+});
+
+describe("optimizing on the pixel's OWN event name", () => {
+  // ⚠️ META MATCHES EXACTLY. A pixel whose buttons fire "Lead | Try Free" never
+  // satisfies a standard LEAD target, so the campaign optimised against an event
+  // that had never once fired and Meta bid blind at a $119 CPM.
+  const WEBSITE_LEADS = { objective: "LEADS", optimization_event: "LEAD", lead_conversion_location: "WEBSITE" };
+
+  it("ships the standard enum when nothing was picked", () => {
+    expect(resolveOptimization(WEBSITE_LEADS, "px_1", "page_1").promotedObject)
+      .toEqual({ pixel_id: "px_1", custom_event_type: "LEAD" });
+  });
+
+  it("ships OTHER + the exact string once the owner picks their event", () => {
+    const out = resolveOptimization(
+      { ...WEBSITE_LEADS, optimization_custom_event: "Lead | Try Free" }, "px_1", "page_1");
+    expect(out.promotedObject).toEqual({
+      pixel_id: "px_1", custom_event_type: "OTHER", custom_event_str: "Lead | Try Free",
+    });
+  });
+
+  it("ignores a blank pick rather than sending an empty name", () => {
+    expect(resolveOptimization({ ...WEBSITE_LEADS, optimization_custom_event: "   " }, "px_1", "page_1").promotedObject)
+      .toEqual({ pixel_id: "px_1", custom_event_type: "LEAD" });
+  });
+});
+
+describe("the menu and push read one list", () => {
+  // ⚠️ THE SIXTH LAYER. The value survived legalOptions, the LLM schema,
+  // buildLeadsPlan, both edit transforms and push — then died at the dropdown,
+  // which kept its own copy offering Leads a single option. Every objective's
+  // menu now comes from here, so it cannot drift from what push validates.
+  it("offers Leads all three events push accepts", () => {
+    expect(optimizationEventOptions("OUTCOME_LEADS"))
+      .toEqual(["SUBSCRIBE", "COMPLETE_REGISTRATION", "LEAD"]);
+  });
+
+  it("never offers Sales an event validSalesEvent would discard", () => {
+    // "Link click" was on the menu and silently became PURCHASE at push.
+    expect(optimizationEventOptions("OUTCOME_SALES")).not.toContain("LINK_CLICK");
+    for (const e of optimizationEventOptions("OUTCOME_SALES")) {
+      expect(resolveOptimization({ objective: "SALES", optimization_event: e }, "px").promotedObject.custom_event_type).toBe(e);
+    }
+  });
+
+  it("gives every upper-funnel objective its second option", () => {
+    expect(optimizationEventOptions("OUTCOME_TRAFFIC")).toContain("LANDING_PAGE_VIEWS");
+    expect(optimizationEventOptions("OUTCOME_AWARENESS")).toContain("THRUPLAY");
+    expect(optimizationEventOptions("OUTCOME_ENGAGEMENT")).toContain("THRUPLAY");
+  });
+
+  it("takes either objective spelling", () => {
+    expect(optimizationEventOptions("LEADS")).toEqual(optimizationEventOptions("OUTCOME_LEADS"));
+  });
+});
+
+describe("legalOptimizationEvent", () => {
+  it("keeps a deliberate choice that is legal here", () => {
+    expect(legalOptimizationEvent("OUTCOME_LEADS", "COMPLETE_REGISTRATION")).toBe("COMPLETE_REGISTRATION");
+  });
+
+  // Flip a Sales plan to Leads and optimization_event may still read PURCHASE.
+  it("drops a stale event carried over from another objective", () => {
+    expect(legalOptimizationEvent("OUTCOME_LEADS", "PURCHASE")).toBe("LEAD");
+  });
+
+  it("falls back to what Meta can always deliver, not the top of the list", () => {
+    // SUBSCRIBE leads the Leads list by signal quality, but a new pixel has none.
+    expect(legalOptimizationEvent("OUTCOME_LEADS", null)).toBe("LEAD");
+    expect(legalOptimizationEvent("OUTCOME_SALES", undefined)).toBe("PURCHASE");
   });
 });

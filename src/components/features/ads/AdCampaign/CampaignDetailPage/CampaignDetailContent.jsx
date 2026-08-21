@@ -13,7 +13,6 @@ import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import CampaignHeader from "./CampaignHeader";
-import { CampaignStatusActions, actionsForStatus, controlKeyFor } from "./CampaignStatus";
 import PlanLinkFooter from "./PlanLinkFooter";
 import { statusToastFor } from "./shared";
 import CampaignTabs from "./CampaignTabs";
@@ -28,6 +27,7 @@ import PlanAdSetsTab from "./PlanAdSetsTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
 import GeneratingBanner from "./GeneratingBanner";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
+import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
@@ -53,6 +53,26 @@ function isPlanComplete(planData) {
   const scheduleOk = formatSchedule(planData.schedule) !== "—";
   const regionOk = !!pickCurrentCountry(planData);
   return budgetOk && scheduleOk && regionOk;
+}
+
+/**
+ * Every ad set has the fields its own card marks as required.
+ *
+ * ⚠️ "AT LEAST ONE AD SET EXISTS" IS NOT COMPLETENESS. The footer step read
+ * length > 0, so it stayed checked while a row on the page sat visibly
+ * unchecked — and changing the objective clears the conversion event on every
+ * ad set precisely to produce that state. A step that says done while the page
+ * under it says otherwise teaches the owner to stop trusting the footer.
+ *
+ * Mirrors the `complete` prop on PlanAdSetCard's conversion-event row: required
+ * only where the objective actually has a pixel conversion to choose.
+ */
+function areAdSetsComplete(planData) {
+  const adSets = getAdSets(planData);
+  if (!adSets.length) return false;
+  const objective = planData?.campaigns?.[0]?.objective || planData?.objective || null;
+  if (optimizationEventOptions(objective).length <= 1) return true;
+  return adSets.every((a) => !!(a?.optimization_event || planData?.optimization_event));
 }
 
 const VALID_TABS = ["campaign", "report"];
@@ -253,7 +273,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // available throughout draft rather than only at a "creatives_approved" gate.
   const launchChecksPlanId =
     plan?.id && plan?.status && plan.status !== "pushed" ? plan.id : null;
-  const { allHardGatesPassed } = useLaunchChecks(launchChecksPlanId);
+  // Versioned on the plan's updated_at so an edit can't be answered from cache.
+  const { allHardGatesPassed, isLoading: launchChecksLoading } =
+    useLaunchChecks(launchChecksPlanId, plan?.updated_at || null);
   const hardGateBlocked = !!launchChecksPlanId && allHardGatesPassed === false;
   const { brandKit } = useBrandKit();
 
@@ -410,7 +432,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const resolvedStep = viewedStep || defaultViewedStep();
 
   const planComplete = !!plan?.plan_data && isPlanComplete(plan.plan_data);
-  const adSetsReady = !!plan?.plan_data && getAdSets(plan.plan_data).length > 0;
+  const adSetsReady = !!plan?.plan_data && areAdSetsComplete(plan.plan_data);
   // Per-ad-set coverage — every ad set must carry at least one complete ad
   // before launch. Closes the gap where a manually-added ad set with no ads
   // still passed the loose length>0 checks. Only enforced with >1 ad set; a
@@ -950,11 +972,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     );
   }
 
-  // ⚠️ PLAN VIEW ONLY. The campaign page keeps this in its pinned footer, and
-  // two buttons for one action on one screen is a question about which is real.
-  const goLiveForHeader = showBrief
-    ? { status: goLiveStatus, error: goLiveError, onAction: runStatusAction }
-    : null;
+  // The campaign's start/stop switch, now the header's on both surfaces — the
+  // plan brief and the live campaign — so there is one switch per screen and no
+  // question about which is real.
+  //
+  // `error` is deliberately not passed: the toast fires on every failure in both
+  // views and carries the outcome, and two reports of one failure on one screen
+  // is a question about which of them is real.
+  const goLiveForHeader = { status: goLiveStatus, error: null, onAction: runStatusAction };
 
   // Back to the plan this campaign was built from. The two panels are the same
   // campaign seen from either end — what was decided, and what it is doing — so
@@ -963,28 +988,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     const id = dbRecord?.id || campaignId;
     if (id) openPanel("plan", { campaignId: id });
   }
-
-  // What the campaign's own switch is set to, from Meta's configured_status —
-  // NOT the delivery status behind the header dot. See controlKeyFor for why
-  // running the switch off delivery took the stop button away mid-review.
-  const campaignStatusKey = campaign ? controlKeyFor(campaign, dbRecord?.went_live_at) : null;
-
-  // The campaign's start/stop control, rendered at the top right of the
-  // Campaign view. `error` is deliberately not passed: the toast is right there
-  // and carries the outcome, and two reports of one failure on one screen is a
-  // question about which of them is real.
-  //
-  // Resolved to null (not to a component that renders null) when there is
-  // nothing on Meta to start or stop, so the view doesn't reserve a row of
-  // whitespace for a button that isn't there.
-  const campaignStatusActions = actionsForStatus(campaignStatusKey).length ? (
-    <CampaignStatusActions
-      statusKey={campaignStatusKey}
-      status={goLiveStatus}
-      error={null}
-      onAction={runStatusAction}
-    />
-  ) : null;
 
   return (
     // @container establishes the width-query context for the whole detail tree.
@@ -1005,7 +1008,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           vm={headerVm}
           product={!showBrief ? linkedProduct : null}
           onLinkProduct={!showBrief ? () => setLinkProductOpen(true) : null}
-          onRemoveProduct={!showBrief && linkedProduct ? () => handleLinkProduct(null) : null}
           wentLiveAt={dbRecord?.went_live_at}
           adReview={adReview}
           onRename={handleRenameCampaign}
@@ -1074,7 +1076,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             activeView={activeView}
             onViewChange={setActiveView}
             accountStatus={accountStatus}
-            statusActions={campaignStatusActions}
           />
         )}
         {/* Brief surface (Plan → Creatives → Review). Drafts build here; once
@@ -1138,6 +1139,19 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             complianceBlocked={complianceBlocksPush}
             adSetsReady={adSetsReady}
             adSetsCovered={adSetsCovered}
+            /**
+             * Each step resolves from its own source and they land at different
+             * times: plan + ad sets come off the plan row, Ads waits on the
+             * cohort draft, Review waits on live Meta checks (a 28-day pixel
+             * read among them). Showing an unchecked circle for a step that has
+             * not answered yet claims a "not done" we do not know.
+             */
+            stepLoading={{
+              plan: isPlanLoading,
+              adsets: isPlanLoading,
+              creative: readinessCohortLoading,
+              launch: !!launchChecksPlanId && launchChecksLoading,
+            }}
           />
         </div>
       )}

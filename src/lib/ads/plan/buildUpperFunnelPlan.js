@@ -28,46 +28,55 @@ import { ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting } from "./helpers/buildTargeting";
 import { deriveGeoNameToken } from "./helpers/geoSummary";
+import { UPPER_FUNNEL_GOALS } from "./resolveOptimization";
 
-// Per-objective config. `goal_by_event` maps the strategist's chosen event to
-// the Meta optimization_goal. `pixel_events` need a pixel to fire (we clamp to
+// Per-objective config. `goal_by_event` comes from resolveOptimization — it was
+// a hand-kept copy, and line 109 clamps anything missing from it to
+// `default_event`, so an event the copy had not heard of came back as link
+// clicks with no error rather than as a rejected choice. `pixel_events` need a pixel to fire (we clamp to
 // `default_event` when none). `needs_page` campaigns promote a Page (engagement
 // acts on your posts). `result_noun` is for the plain-language audit copy.
 const UPPER_FUNNEL = Object.freeze({
   OUTCOME_TRAFFIC: {
     label: "Traffic",
     default_event: "LINK_CLICK",
-    goal_by_event: { LINK_CLICK: "LINK_CLICKS", LANDING_PAGE_VIEWS: "LANDING_PAGE_VIEWS" },
+    goal_by_event: UPPER_FUNNEL_GOALS.TRAFFIC,
     pixel_events: ["LANDING_PAGE_VIEWS"],
     needs_page: false,
     result_noun: "clicks",
     explain_by_event: {
       LINK_CLICK: "Optimizing for link clicks — maximize traffic to your destination.",
       LANDING_PAGE_VIEWS: "Optimizing for landing page views — Meta finds people who actually load your page, not just tap. Filters out accidental clicks.",
+      REACH: "Optimizing for reach — show the ad to as many different people as possible rather than chasing the click. Cheapest way to be seen, weakest intent.",
+      IMPRESSIONS: "Optimizing for impressions — the most times shown, even if that means the same people again. Use it for repetition, not for traffic.",
     },
   },
   OUTCOME_ENGAGEMENT: {
     label: "Engagement",
     default_event: "POST_ENGAGEMENT",
-    goal_by_event: { POST_ENGAGEMENT: "POST_ENGAGEMENT", THRUPLAY: "THRUPLAY" },
+    goal_by_event: UPPER_FUNNEL_GOALS.ENGAGEMENT,
     pixel_events: [],
     needs_page: true,
     result_noun: "engagements",
     explain_by_event: {
       POST_ENGAGEMENT: "Optimizing for post engagement — reactions, comments, shares, and saves on your content.",
       THRUPLAY: "Optimizing for ThruPlay — people who watch your video through (or to 15s). The real video-attention signal, not 3-second skims.",
+      REACH: "Optimizing for reach — put the post in front of as many different people as possible rather than chasing interactions.",
+      IMPRESSIONS: "Optimizing for impressions — the most times shown, repetition over unique people.",
     },
   },
   OUTCOME_AWARENESS: {
     label: "Awareness",
     default_event: "REACH",
-    goal_by_event: { REACH: "REACH", THRUPLAY: "THRUPLAY" },
+    goal_by_event: UPPER_FUNNEL_GOALS.AWARENESS,
     pixel_events: [],
     needs_page: false,
     result_noun: "people reached",
     explain_by_event: {
       REACH: "Optimizing for reach — show the ad to the most unique people in your audience, controlling frequency.",
       THRUPLAY: "Optimizing for ThruPlay — maximize completed video views to build memorable awareness.",
+      AD_RECALL_LIFT: "Optimizing for ad recall — Meta finds people it judges likely to remember seeing your ad two days later. The closest awareness gets to a real result.",
+      IMPRESSIONS: "Optimizing for impressions — the most times shown, even if that means the same people again.",
     },
   },
 });

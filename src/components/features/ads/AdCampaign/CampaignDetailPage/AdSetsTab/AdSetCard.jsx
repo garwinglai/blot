@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, formatNumber, FlowBar, MetricStat, objectiveHeadline, objectiveResultLabel, adSetHealth, StatusSwitch } from "../shared";
+import { CardStats, adSetHealth, StatusSwitch } from "../shared";
 
 // "Custom audience · US · 25–45" — the audience type up front, since the whole
 // reason there are multiple ad sets is usually audience testing.
@@ -24,7 +24,6 @@ function audienceDescriptor(t) {
 
 export default function AdSetCard({ adset, isTop, objective, recentSpend, onToggle, pendingOn, busy = false }) {
   const { insights } = adset;
-  const headline = objectiveHeadline(insights, objective);
   const descriptor = audienceDescriptor(adset.targeting);
   const badge = adSetHealth(adset, recentSpend);
 
@@ -46,17 +45,7 @@ export default function AdSetCard({ adset, isTop, objective, recentSpend, onTogg
         </div>
       </div>
 
-      <div className="grid grid-cols-2 @min-[440px]:grid-cols-4 gap-3">
-        <MetricStat label="Spend" value={formatCurrency(insights?.spend)} />
-        <MetricStat label={headline.label} value={headline.value} />
-        <MetricStat label={objectiveResultLabel(objective)} value={formatNumber(insights?.conversions)} />
-        <MetricStat label="CTR" value={insights?.ctr != null ? `${Number(insights.ctr).toFixed(2)}%` : "—"} />
-      </div>
-
-      <div className="pt-1 border-t border-slate/10">
-        <p className="text-[10px] uppercase tracking-wide text-slate/60 pt-3 mb-2">Conversion flow</p>
-        <FlowBar insights={insights} objective={objective} />
-      </div>
+      <CardStats insights={insights} objective={objective} />
     </article>
   );
 }

@@ -77,9 +77,19 @@ describe("runPreLaunchChecks — objective gating", () => {
       {
         objective: "OUTCOME_LEADS",
         lead_conversion_location: "INSTANT_FORM",
+        // A finished form, so the only thing left that could block is the pixel
+        // — which is the point of this test. An Instant Form with no form is a
+        // real blocker, covered separately.
+        lead_form_id: "form1",
         campaign: { promoted_object: { page_id: "pg1" } },
       },
-      META,
+      // The Page comes in as an OPTION, exactly as the push route supplies it
+      // (identity.page_id || the account's Page). push.js resolves its own Page
+      // the same way and never reads campaign.promoted_object.page_id, so
+      // feeding this gate a plan-derived Page would let review pass on a Page
+      // the launch ignores — the review-versus-launch split this file exists
+      // to end. An Instant Form still needs a Page; it just doesn't need a pixel.
+      { ...META, pageId: "pg1" },
     );
     expect(getPixelsForAdAccount).not.toHaveBeenCalled();
     expect(r.pass).toBe(true);
@@ -152,7 +162,11 @@ describe("runPreLaunchChecks — pixel health", () => {
 
   it("downgrades Meta API failure to warning (don't punish user for network issue)", async () => {
     getPixelsForAdAccount.mockRejectedValue(new Error("network down"));
-    const r = await runPreLaunchChecks(SALES_PLAN, META);
+    // The plan PINS a pixel, which is what makes this a network problem rather
+    // than a setup problem: we know which pixel to use, we just couldn't verify
+    // it. A Sales plan with no pixel anywhere is genuinely unlaunchable and is
+    // blocked above — being unable to reach Meta is not a reason to wave it through.
+    const r = await runPreLaunchChecks({ ...SALES_PLAN, pixel_id: "px2" }, META);
     expect(r.pass).toBe(true);
     expect(r.warnings.length).toBe(1);
     expect(r.warnings[0].type).toBe("pixel_check_failed");

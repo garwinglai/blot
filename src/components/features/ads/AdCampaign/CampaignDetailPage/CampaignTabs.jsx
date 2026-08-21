@@ -20,10 +20,18 @@ export default function CampaignTabs({
   // its own analyze freshness + reanalyze control.
   const showDatePicker = activeTab === "campaign";
 
-  // Sliding pill: a single plum indicator that slides between tabs on click.
+  // Sliding underline: a single plum bar that slides between tabs on click.
   // Tabs have different widths ("Meta's Data" vs "Blot's Analysis"), so we measure
   // the active button's live offset/width and animate the indicator's transform
   // + width to match — fluid left-to-right motion instead of a hard swap.
+  //
+  // ⚠️ IT USED TO BE A SOLID PLUM PILL AND THAT MADE IT THE LOUDEST THING ON THE
+  // PAGE. A filled accent block spends the one accent colour on navigation, on a
+  // screen whose job is to show numbers — and the view-mode toggle two rows below
+  // already said "which of these is selected" with a quiet bg-plum/15. Two
+  // treatments for one idea, and the shoutier one was on the less important
+  // control. The measurement machinery is unchanged; only the indicator moved
+  // from behind the label to under it.
   const btnRefs = useRef({});
   const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
 
@@ -45,10 +53,10 @@ export default function CampaignTabs({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-      <div className="relative inline-flex items-center gap-1 rounded-xl bg-slate/10 p-1">
+      <div className="relative inline-flex items-center gap-5 border-b border-slate/15">
         <span
           aria-hidden="true"
-          className="absolute left-0 top-1 bottom-1 rounded-lg bg-plum shadow-sm transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="absolute left-0 bottom-0 h-0.5 rounded-full bg-plum transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             transform: `translateX(${pill.left}px)`,
             width: pill.width,
@@ -64,10 +72,8 @@ export default function CampaignTabs({
             type="button"
             onClick={() => onTabChange(tab.id)}
             aria-current={activeTab === tab.id ? "page" : undefined}
-            className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-lg transition-colors duration-300 ${
-              activeTab === tab.id
-                ? "text-white"
-                : "text-slate hover:text-ink"
+            className={`relative z-10 px-0.5 pt-1 pb-2 text-sm font-medium transition-colors duration-300 ${
+              activeTab === tab.id ? "text-ink" : "text-slate hover:text-ink"
             }`}
           >
             {tab.label}

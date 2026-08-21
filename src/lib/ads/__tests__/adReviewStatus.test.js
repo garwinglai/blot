@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { summarizeAdReview, reviewChipLabel, isAwaitingReview } from "../adReviewStatus";
+import { summarizeAdReview, reviewChipLabel, reviewChipDetail, isAwaitingReview } from "../adReviewStatus";
 
 const ad = (effectiveStatus) => ({ effectiveStatus });
 const label = (ads) => reviewChipLabel(summarizeAdReview(ads));
+const detail = (ads) => reviewChipDetail(summarizeAdReview(ads));
 
 describe("summarizeAdReview", () => {
   /**
@@ -16,8 +17,10 @@ describe("summarizeAdReview", () => {
   it("counts the ads in review, not the campaign", () => {
     const s = summarizeAdReview([ad("ACTIVE"), ad("PENDING_REVIEW"), ad("ACTIVE")]);
     expect(s).toEqual({ total: 3, inReview: 1, rejected: 0, allInReview: false });
-    expect(label([ad("ACTIVE"), ad("PENDING_REVIEW"), ad("ACTIVE")]))
-      .toBe("Meta is reviewing 1 of 3 ads, up to 24 hours");
+    // The count is the load-bearing half and stays in the visible label; the
+    // timing lives behind the help icon now.
+    expect(label([ad("ACTIVE"), ad("PENDING_REVIEW"), ad("ACTIVE")])).toBe("1 of 3 ads in review");
+    expect(detail([ad("ACTIVE"), ad("PENDING_REVIEW"), ad("ACTIVE")])).toMatch(/24 hours/);
   });
 
   // Meta reviews at creation, even while everything is paused, so all three of
@@ -49,10 +52,8 @@ describe("summarizeAdReview", () => {
   });
 
   it("says all when it is all of them, and stays singular for one ad", () => {
-    expect(label([ad("PENDING_REVIEW"), ad("PENDING_REVIEW")]))
-      .toBe("Meta is reviewing all 2 ads, up to 24 hours");
-    expect(label([ad("PENDING_REVIEW")]))
-      .toBe("Meta is reviewing this ad, up to 24 hours");
+    expect(label([ad("PENDING_REVIEW"), ad("PENDING_REVIEW")])).toBe("All 2 ads in review");
+    expect(label([ad("PENDING_REVIEW")])).toBe("Ad in review");
   });
 
   /**
@@ -61,23 +62,44 @@ describe("summarizeAdReview", () => {
    * on an ad Meta has already refused.
    */
   it("never puts a clock on a rejection", () => {
-    expect(label([ad("DISAPPROVED"), ad("ACTIVE"), ad("ACTIVE")]))
-      .toBe("Meta rejected 1 of 3 ads");
-    expect(label([ad("DISAPPROVED")])).toBe("Meta rejected this ad");
-    expect(label([ad("DISAPPROVED"), ad("DISAPPROVED")])).toBe("Meta rejected all 2 ads");
-    for (const l of [
+    expect(label([ad("DISAPPROVED"), ad("ACTIVE"), ad("ACTIVE")])).toBe("1 of 3 ads rejected");
+    expect(label([ad("DISAPPROVED")])).toBe("Ad rejected");
+    expect(label([ad("DISAPPROVED"), ad("DISAPPROVED")])).toBe("All 2 ads rejected");
+    // ⚠️ THE GUARD HAS TO COVER THE TOOLTIP TOO. The timing moved behind the
+    // help icon, so this is now the surface where a clock could wrongly appear
+    // on something time does not fix.
+    for (const text of [
       label([ad("DISAPPROVED")]),
       label([ad("DISAPPROVED"), ad("ACTIVE")]),
+      detail([ad("DISAPPROVED")]),
+      detail([ad("DISAPPROVED"), ad("ACTIVE")]),
+      detail([ad("DISAPPROVED"), ad("DISAPPROVED")]),
     ]) {
-      expect(l).not.toMatch(/24 hours/);
+      expect(text).not.toMatch(/24 hours/);
     }
+  });
+
+  // The chip shrank, so the detail carries what the label used to. It still has
+  // to answer "how long" and say what the ads NOT in the queue are doing.
+  it("explains the wait and accounts for every other ad", () => {
+    expect(detail([ad("PENDING_REVIEW"), ad("ACTIVE"), ad("ACTIVE")]))
+      .toBe("Meta checks new ads before they can run, usually within 24 hours. 2 ads are already delivering.");
+    expect(detail([ad("PENDING_REVIEW"), ad("ACTIVE")]))
+      .toBe("Meta checks new ads before they can run, usually within 24 hours. 1 ad is already delivering.");
+    // Nothing has cleared, so there is no "already delivering" clause to add.
+    expect(detail([ad("PENDING_REVIEW"), ad("PENDING_REVIEW")]))
+      .toBe("Meta checks new ads before they can run, usually within 24 hours.");
+    // Queued AND rejected: both get accounted for, the rejection without a clock.
+    expect(detail([ad("PENDING_REVIEW"), ad("DISAPPROVED"), ad("ACTIVE")]))
+      .toBe("Meta checks new ads before they can run, usually within 24 hours. 1 ad is already delivering. 1 was rejected and cannot run.");
+    expect(detail(null)).toBeNull();
   });
 
   // Still queued AND something rejected: the wait is the actionable half, and
   // the rejected ad surfaces on its own row in the Ads table.
   it("leads with the wait when both are true", () => {
     expect(label([ad("PENDING_REVIEW"), ad("DISAPPROVED"), ad("ACTIVE")]))
-      .toBe("Meta is reviewing 1 of 3 ads, up to 24 hours");
+      .toBe("1 of 3 ads in review");
   });
 
   // House style: no em dashes or semicolons in copy the owner reads.
@@ -86,6 +108,9 @@ describe("summarizeAdReview", () => {
       label([ad("PENDING_REVIEW"), ad("ACTIVE")]),
       label([ad("PENDING_REVIEW")]),
       label([ad("DISAPPROVED"), ad("ACTIVE")]),
+      detail([ad("PENDING_REVIEW"), ad("ACTIVE")]),
+      detail([ad("PENDING_REVIEW")]),
+      detail([ad("DISAPPROVED"), ad("ACTIVE")]),
     ];
     for (const l of all) {
       expect(l).toMatch(/\S/);

@@ -8,6 +8,10 @@ export const AD_FIELDS = [
   "campaign_id",
   "adset_id",
   "adset{id,name}",
+  // The objective travels WITH the ad so its result count can be the thing the
+  // objective actually promises. Without it an ad on a traffic campaign has no
+  // way to know its clicks are the result — see lib/ads/metrics/adResults.js.
+  "campaign{id,objective}",
   "name",
   "status",
   "configured_status",
@@ -54,7 +58,12 @@ export const AD_INSIGHTS_FIELDS = [
   "ctr",
   "unique_ctr",
   "inline_link_clicks",
+  // Meta's own link CTR + its cost. See adsets/fields.js for why we never
+  // divide these ourselves.
+  "inline_link_click_ctr",
+  "cost_per_inline_link_click",
   "outbound_clicks",
+  "outbound_clicks_ctr",
   // v5 (Phase D): per master §18 — outbound + video funnel fields for v5 funnel taxonomy.
   // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
   "unique_outbound_clicks",

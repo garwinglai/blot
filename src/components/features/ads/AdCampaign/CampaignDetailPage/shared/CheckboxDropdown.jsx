@@ -3,11 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { ChevronUpDownIcon } from "@heroicons/react/24/outline";
 import { CheckIcon } from "@heroicons/react/24/solid";
-
-const SIZES = {
-  sm: "pl-2.5 pr-7 py-1 text-xs",
-  md: "pl-3 pr-8 py-1.5 text-sm",
-};
+import { FILTER_TRIGGER, FILTER_SIZES, FILTER_ICON } from "@/components/ui";
 
 /**
  * Multi-select dropdown with checkboxes. Returns the selected keys in the
@@ -44,10 +40,10 @@ export default function CheckboxDropdown({ value = [], onChange, options = [], s
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`relative appearance-none bg-silver/30 border border-silver/50 rounded-lg text-ink outline-none hover:border-slate/70 transition-colors ${SIZES[size]}`}
+        className={`relative ${FILTER_TRIGGER} ${FILTER_SIZES[size]}`}
       >
         {display}
-        <ChevronUpDownIcon className="absolute top-1/2 -translate-y-1/2 right-1.5 w-3.5 h-3.5 text-slate pointer-events-none" />
+        <ChevronUpDownIcon className={`absolute top-1/2 -translate-y-1/2 text-slate pointer-events-none ${FILTER_ICON[size]}`} />
       </button>
 
       {open && (

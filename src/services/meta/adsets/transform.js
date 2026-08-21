@@ -2,21 +2,22 @@
  * Meta Marketing API - Ad set transform helpers (internal)
  */
 
-function extractConversions(actions) {
-  if (!actions || !Array.isArray(actions)) return 0;
-  const conversionTypes = ["purchase", "complete_registration", "lead", "subscribe"];
-  for (const type of conversionTypes) {
-    const action = actions.find((a) => a.action_type === type);
-    if (action) return parseInt(action.value, 10);
-  }
-  const click = actions.find((a) => a.action_type === "link_click");
-  return click ? parseInt(click.value, 10) : 0;
+import { resultForRow } from "@/lib/ads/metrics/adResults";
+
+/**
+ * ⚠️ THIS FELL BACK TO link_click AND CALLED IT A RESULT. On a leads campaign
+ * the Ad sets table read "Leads 8" when eight was the LINK CLICK count and the
+ * real lead count was zero. The objective decides the tier now, and 0 is
+ * allowed to be the answer.
+ */
+function extractConversions(actions, objective) {
+  return resultForRow(actions, objective).count;
 }
 
-function calculateCostPerResult(insights) {
+function calculateCostPerResult(insights, objective) {
   if (!insights) return 0;
   const spend = parseFloat(insights.spend || 0);
-  const conversions = extractConversions(insights.actions);
+  const conversions = extractConversions(insights.actions, objective);
   if (conversions === 0) return 0;
   return Math.round((spend / conversions) * 100);
 }
@@ -169,12 +170,19 @@ export function transformAdSet(adset, insights = null) {
           clicks: parseInt(insights.clicks || 0, 10),
           uniqueClicks: parseInt(insights.unique_clicks || 0, 10),
           ctr: parseFloat(insights.ctr || 0),
+          // Meta's OWN link CTR, not ours. `ctr` above counts every click
+          // including reactions and expands; this is the one Ads Manager shows.
+          linkCtr: insights.inline_link_click_ctr != null ? parseFloat(insights.inline_link_click_ctr) : null,
+          linkClicks: parseInt(insights.inline_link_clicks || 0, 10),
+          costPerLinkClick: insights.cost_per_inline_link_click != null
+            ? Math.round(parseFloat(insights.cost_per_inline_link_click) * 100)
+            : null,
           uniqueCtr: parseFloat(insights.unique_ctr || 0),
           cpc: Math.round(parseFloat(insights.cpc || 0) * 100),
           cpm: Math.round(parseFloat(insights.cpm || 0) * 100),
           cpp: Math.round(parseFloat(insights.cpp || 0) * 100),
-          conversions: extractConversions(insights.actions),
-          costPerResult: calculateCostPerResult(insights),
+          conversions: extractConversions(insights.actions, adset.campaign?.objective),
+          costPerResult: calculateCostPerResult(insights, adset.campaign?.objective),
           qualityRanking: insights.quality_ranking || null,
           engagementRateRanking: insights.engagement_rate_ranking || null,
           conversionRateRanking: insights.conversion_rate_ranking || null,

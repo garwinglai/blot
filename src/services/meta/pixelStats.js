@@ -7,6 +7,7 @@
  */
 
 import { createMetaClient } from "@/services/integrations";
+import { canonicalEvent } from "@/lib/ads/plan/optimizationEventLabels";
 
 const PIXEL_EVENT_MAP = [
   { key: "offsite_conversion.fb_pixel_purchase", label: "PURCHASE" },
@@ -19,12 +20,10 @@ const PIXEL_EVENT_MAP = [
   { key: "offsite_conversion.fb_pixel_add_payment_info", label: "ADD_PAYMENT_INFO" },
 ];
 
-// Standard pixel event names come back PascalCase from /stats ("Purchase",
-// "AddToCart"), while our optimization_event is UPPER_SNAKE ("PURCHASE",
-// "ADD_TO_CART"). Normalize both to an alnum-uppercase key so they compare.
-export function canonicalEvent(name) {
-  return String(name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-}
+// Imported from lib so the pixel service and the pure planning modules compare
+// event names by the SAME rule. One copy, in lib. Re-exported because this
+// module is where the existing callers already reach for it.
+export { canonicalEvent };
 
 /**
  * Per-event fire counts for a pixel over the last `days`, from the pixel's OWN
@@ -61,6 +60,112 @@ export async function getPixelEventBreakdown(accessToken, pixelId, { days = 28 }
     console.warn("[getPixelEventBreakdown]", err.message);
     return null;
   }
+}
+
+/**
+ * The same 28-day read, but keeping Meta's ORIGINAL event names.
+ *
+ * ⚠️ THE CANONICAL MAP THROWS AWAY THE ONLY STRING META WILL ACCEPT BACK.
+ * canonicalEvent() strips to alphanumerics, so "Lead | Try Free" becomes
+ * LEADTRYFREE — fine for comparing against our UPPER_SNAKE enum, useless for
+ * asking Meta to optimise on it, because promoted_object.custom_event_str needs
+ * the name spelled exactly as the pixel sends it. A pixel whose only conversion
+ * events are custom-named therefore looked empty to every caller, and the
+ * campaign optimised on a standard event that had never once fired.
+ *
+ * @returns {Promise<Array<{ name: string, count: number, standard: boolean }>|null>}
+ *   sorted by volume, or null when the call fails (callers must read null as
+ *   "unknown" and stay quiet, never as "nothing fired").
+ */
+export async function getPixelEventNames(accessToken, pixelId, { days = 28 } = {}) {
+  if (!accessToken || !pixelId) return null;
+  const client = createMetaClient(accessToken);
+  try {
+    const startTime = Math.floor((Date.now() - days * 86400000) / 1000);
+    const counts = {};
+    let after = null;
+    let pages = 0;
+    do {
+      const params = { aggregation: "event", start_time: startTime, limit: 500 };
+      if (after) params.after = after;
+      const res = await client.request(`/${pixelId}/stats`, { params });
+      for (const row of res?.data || []) {
+        if (!Array.isArray(row?.data)) continue;
+        for (const entry of row.data) {
+          const name = entry?.value;
+          if (!name) continue;
+          counts[name] = (counts[name] || 0) + (parseInt(entry.count, 10) || 0);
+        }
+      }
+      after = res?.paging?.next ? res?.paging?.cursors?.after : null;
+    } while (after && ++pages < 10);
+
+    return Object.entries(counts)
+      .map(([name, count]) => ({ name, count, standard: STANDARD_EVENTS.has(name) }))
+      .sort((a, b) => b.count - a.count);
+  } catch (err) {
+    console.warn("[getPixelEventNames]", err.message);
+    return null;
+  }
+}
+
+/**
+ * Meta's own standard events. Anything else a pixel sends is a custom event,
+ * which Meta will only optimise on via custom_event_type OTHER + custom_event_str
+ * (verified against the live API, v23.0 — it accepts the string verbatim).
+ */
+export const STANDARD_EVENTS = new Set([
+  "PageView", "ViewContent", "Search", "AddToCart", "AddToWishlist",
+  "InitiateCheckout", "AddPaymentInfo", "Purchase", "Lead", "CompleteRegistration",
+  "Contact", "CustomizeProduct", "Donate", "FindLocation", "Schedule",
+  "StartTrial", "SubmitApplication", "Subscribe",
+]);
+
+/**
+ * Every event a pixel fires that could plausibly BE a conversion — i.e. anything
+ * except pure traffic. Deliberately generous, because this feeds the PICKER and
+ * the owner knows their own site better than a keyword list does. Hiding a name
+ * is what caused the original miss.
+ */
+export function conversionCandidates(events) {
+  if (!Array.isArray(events)) return [];
+  /**
+   * ⚠️ ViewContent WAS IN HERE AND IS A LEGAL SALES TARGET. Meta accepts
+   * VIEW_CONTENT as a Sales optimization event — it is the step-down small
+   * budgets use when purchases are too rare to learn from — so hiding it meant
+   * the one option a low-volume store actually needed was missing from the menu
+   * it was supposed to pick from. PageView and Search stay out: neither is an
+   * optimization target Blot can push.
+   */
+  const NOT_A_CONVERSION = new Set(["PageView", "Search"]);
+  return events.filter((e) => e.count > 0 && !NOT_A_CONVERSION.has(e.name));
+}
+
+// Words that mean the same thing as each standard event we optimise for, so
+// "Lead | Try Free" and "Signup - trial" both read as a lead.
+const EVENT_SYNONYMS = {
+  lead: ["lead", "signup", "sign up", "register", "trial", "demo", "contact", "quote", "apply", "book"],
+  purchase: ["purchase", "buy", "order", "checkout complete"],
+  registration: ["register", "registration", "signup", "sign up", "account", "trial"],
+  "add to cart": ["add to cart", "addtocart", "cart"],
+  checkout: ["checkout", "begin checkout"],
+  "content view": ["view content", "viewcontent"],
+};
+
+/**
+ * The subset of candidates whose NAME reads like the conversion we're after.
+ *
+ * ⚠️ THIS DRIVES COPY ONLY, NEVER THE PICKER. Saying "5 events look like a lead"
+ * when two of them are "See Details" and "View More" is the same over-claiming
+ * that a keyword match always invites — so the sentence counts only the real
+ * look-alikes while the picker still offers everything.
+ */
+export function likelyMatches(candidates, label) {
+  const words = EVENT_SYNONYMS[String(label || "").toLowerCase()] || [String(label || "").toLowerCase()];
+  return (candidates || []).filter((c) => {
+    const n = c.name.toLowerCase();
+    return words.some((w) => w && n.includes(w));
+  });
 }
 
 /**

@@ -137,7 +137,7 @@ function destinationEntries(planData) {
  * @param {string|null} [params.pixelId]         the pixel this plan will launch on, when resolved
  * @returns {Promise<{ advisories: Array, verified: Array }>}
  */
-export async function buildPreLaunchAdvisories({ planData, integration, instagramIntegration = null, pixelId = null }) {
+export async function buildPreLaunchAdvisories({ planData, integration, instagramIntegration = null, pixelId = null, skipPixelEventAdvisory = false }) {
   const advisories = [];
   const verified = [];
 
@@ -146,13 +146,22 @@ export async function buildPreLaunchAdvisories({ planData, integration, instagra
   // reports, so the entire budget can chase the wrong action while every gate reads green.
   // The check is deliberately quiet when unsure (call failed, pixel cold, event present), so
   // anything it returns is a confirmed blind spot.
-  if (pixelId && integration?.access_token) {
+  if (pixelId && integration?.access_token && !skipPixelEventAdvisory) {
     try {
       const warning = await checkOptimizationEventTracked(
         planData, planNeedsPixel(planData).objective, pixelId, integration.access_token,
       );
       if (warning) {
-        advisories.push({ id: warning.type, title: warning.title, why: warning.reason, steps: warning.steps || [] });
+        advisories.push({
+          id: warning.type,
+          title: warning.title,
+          why: warning.reason,
+          steps: warning.steps || [],
+          // The pixel's own event names, so the Review page can offer them as a
+          // pick instead of leaving the owner to guess which one Meta needs.
+          candidates: warning.candidates || [],
+          currentEvent: planData?.optimization_custom_event || null,
+        });
       } else {
         verified.push({ id: "pixel_event", title: "Your pixel", detail: "It's recording the conversion this campaign optimizes for." });
       }

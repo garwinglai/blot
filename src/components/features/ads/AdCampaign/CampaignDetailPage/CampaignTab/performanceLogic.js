@@ -6,6 +6,7 @@
 // React components the barrel re-exports.
 import { formatCurrency } from "../shared/utils";
 import { objectiveFamily } from "../shared/funnelStages";
+import { displayCtr } from "../shared/utils";
 
 function pct(value, decimals = 1) {
   if (value == null || isNaN(value)) return "—";
@@ -57,13 +58,17 @@ const BARS_BY_FAMILY = {
 export function buildBenchmarks(campaign, insights, bench) {
   if (!bench) return [];
 
-  const reach = insights.reach || insights.impressions || 0;
   const clicks = insights.clicks || 0;
   const results = insights.conversions || 0;
   const spend = insights.spend || 0;
 
   const actuals = {
-    ctrPct: clicks && reach ? (clicks / reach) * 100 : null,
+    /**
+     * ⚠️ THIS DIVIDED CLICKS BY REACH. CTR is per IMPRESSION, and the clicks
+     * were all-clicks rather than link clicks, so the figure graded against the
+     * ctr_pct benchmark was neither. Meta publishes the rate — read it.
+     */
+    ctrPct: displayCtr(insights),
     cvrPct: results && clicks ? (results / clicks) * 100 : null,
     cpcCents: clicks && spend ? Math.round(spend / clicks) : null,
     cpaCents: results && spend ? Math.round(spend / results) : null,
@@ -72,7 +77,7 @@ export function buildBenchmarks(campaign, insights, bench) {
   };
 
   const specs = [
-    { label: "CTR", benchKey: "ctr_pct", actualKey: "ctrPct", higherBetter: true, format: (v) => pct(v, 2) },
+    { label: "Link CTR", benchKey: "ctr_pct", actualKey: "ctrPct", higherBetter: true, format: (v) => pct(v, 2) },
     ...(BARS_BY_FAMILY[objectiveFamily(campaign.objective)] || BARS_BY_FAMILY.default),
   ];
 

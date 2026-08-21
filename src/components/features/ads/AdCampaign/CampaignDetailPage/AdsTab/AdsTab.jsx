@@ -26,7 +26,10 @@ function groupAdsByAdSet(ads) {
 }
 
 export default function AdsTab({ campaignId, datePreset, objective }) {
-  const [viewMode, setViewMode] = useState("table"); // "card" | "table"
+  // Cards lead: the funnel and the four headline numbers are the read people
+  // actually come for, and a table row can only show them as columns. The
+  // table stays one tap away for comparing many rows at once.
+  const [viewMode, setViewMode] = useState("card"); // "card" | "table"
   const [adSetFilter, setAdSetFilter] = useState("all");
   const tableScrollRef = useHorizontalWheelScroll();
   const { ads, isLoading, error, mutate } = useMetaAds({ campaignId, datePreset });
@@ -82,19 +85,19 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
         <div className="flex items-center gap-1 shrink-0 h-[34px]">
           <button
             type="button"
-            onClick={() => setViewMode("table")}
-            title="Table view"
-            className={`flex items-center justify-center h-[34px] w-9 rounded-lg transition-colors ${viewMode === "table" ? "bg-plum/15 text-plum" : "text-slate hover:bg-slate/10"}`}
-          >
-            <TableCellsIcon className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
             onClick={() => setViewMode("card")}
             title="Card view"
             className={`flex items-center justify-center h-[34px] w-9 rounded-lg transition-colors ${viewMode === "card" ? "bg-plum/15 text-plum" : "text-slate hover:bg-slate/10"}`}
           >
             <Squares2X2Icon className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("table")}
+            title="Table view"
+            className={`flex items-center justify-center h-[34px] w-9 rounded-lg transition-colors ${viewMode === "table" ? "bg-plum/15 text-plum" : "text-slate hover:bg-slate/10"}`}
+          >
+            <TableCellsIcon className="w-5 h-5" />
           </button>
         </div>
         <SelectDropdown
@@ -140,7 +143,7 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
                 <SortableTh label="Spend" columnId="spend" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label={objectiveMetricLabel(objective)} columnId="efficiency" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Frequency" columnId="frequency" sortConfig={sortConfig} onSort={handleSort} />
-                <SortableTh label="CTR" columnId="ctr" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Link CTR" columnId="ctr" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Impressions" columnId="impressions" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Reach" columnId="reach" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Clicks" columnId="clicks" sortConfig={sortConfig} onSort={handleSort} />

@@ -22,6 +22,7 @@ import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/busines
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { planRevenuePerOrderCents } from "@/lib/ads/business/planRevenue";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
+import { legalOptimizationEvent, mergedAdSetEvent } from "@/lib/ads/plan/resolveOptimization";
 import { planRequiresReapproval } from "@/lib/ads/business/planRequiresReapproval";
 import { shouldSkipDegradedStructureRegen, hasStrategicEdit } from "@/lib/ads/business/restrategizeDiff";
 import { mergeLedger } from "@/lib/ads/business/editLedger";
@@ -148,15 +149,43 @@ export async function PATCH(request, { params }) {
         const targetCpaCents = pd.success_metrics?.break_even_cpa_cents
           || (aovCents && marginPercent ? calculateBreakEvenCPA(aovCents, marginPercent) : null);
 
-        // Recompute optimization event when objective or budget changes
-        let optimizationEvent = pd.optimization_event || "PURCHASE";
+        /**
+         * Recompute the optimization event when the objective changes.
+         *
+         * ⚠️ THIS HELD AN EIGHTH COPY OF THE OBJECTIVE→EVENT MAP, and it ran
+         * AFTER buildObjectiveUpdate had deliberately cleared the event — so the
+         * unchecked row the owner was meant to see was immediately refilled by
+         * the server with a default they never picked. For an upper-funnel
+         * campaign that is harmless (there is no pixel conversion to get wrong).
+         * For Sales and Leads it is the whole failure: the event decides what
+         * Meta optimises toward, and a silent default is how a campaign ends up
+         * chasing an event the pixel has never sent.
+         *
+         * So: upper-funnel gets its default from the shared source; Sales and
+         * Leads stay null and the launch gate asks.
+         */
         const blotObj = (pd.objective || "SALES").replace("OUTCOME_", "");
+        let optimizationEvent = pd.optimization_event || null;
         if (regenerate.includes("goal")) {
-          if (blotObj === "LEADS") { optimizationEvent = "LEAD"; }
-          else if (blotObj === "TRAFFIC") { optimizationEvent = "LINK_CLICK"; }
-          else if (blotObj === "AWARENESS") { optimizationEvent = "REACH"; }
-          else if (blotObj === "ENGAGEMENT") { optimizationEvent = "POST_ENGAGEMENT"; }
-          else { optimizationEvent = "PURCHASE"; }
+          /**
+           * ⚠️ EVERY OBJECTIVE IS TREATED THE SAME HERE, AND IT DID NOT USE TO BE.
+           * Sales and Leads kept a legal event and cleared an illegal one, while
+           * Traffic / Awareness / Engagement were handed defaultOptimizationEvent
+           * unconditionally — twice, by this branch and by a second refill below.
+           * So changing the objective to Traffic silently re-checked the row the
+           * change had just cleared: the footer stayed complete, the ad-set card
+           * showed a goal nobody chose, and upper-funnel campaigns behaved like a
+           * different product from the two that ask.
+           *
+           * A delivery goal is a real decision — link clicks and landing page
+           * views buy genuinely different traffic — so it gets the same clearing
+           * rule. Push still falls back to the objective's default if the plan
+           * reaches it unset, which keeps a never-edited plan launchable.
+           */
+          optimizationEvent =
+            legalOptimizationEvent(blotObj, pd.optimization_event) === pd.optimization_event
+              ? pd.optimization_event
+              : null;
         }
         // For SALES: KEEP the optimization event the strategist/user already
         // decided (stored on the plan). A budget edit does NOT silently flip it —
@@ -369,7 +398,10 @@ export async function PATCH(request, { params }) {
             name: leg.name ?? prev.name,
             audience_role: getAdSetAudienceRole(leg),
             targeting: leg.targeting ?? prev.targeting,
-            optimization_event: leg.optimization_event ?? prev.optimization_event,
+            // A rebuild may not pick the conversion event for Sales/Leads — the
+            // owner does, and an objective change deliberately leaves it null.
+            // One copy of that rule, in resolveOptimization.
+            optimization_event: mergedAdSetEvent(metaObj, leg.optimization_event, prev.optimization_event),
             budget_split_pct: leg.budget_split_pct ?? prev.budget_split_pct,
             budget_cents: leg.budget_cents ?? prev.budget_cents,
           };

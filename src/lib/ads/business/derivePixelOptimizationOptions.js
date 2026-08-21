@@ -41,19 +41,20 @@
  */
 
 import { SAAS_FUNNEL_TAXONOMY_ID } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
+import { canonicalEvent } from "@/lib/ads/plan/optimizationEventLabels";
 
 const ECOM_EVENT_HIERARCHY = [
-  { event: "PURCHASE", volume_key: "Purchase", min_threshold: 10, name: "Purchase" },
-  { event: "INITIATE_CHECKOUT", volume_key: "InitiateCheckout", min_threshold: 10, name: "Initiate Checkout" },
-  { event: "ADD_TO_CART", volume_key: "AddToCart", min_threshold: 25, name: "Add to Cart" },
-  { event: "VIEW_CONTENT", volume_key: "ViewContent", min_threshold: 50, name: "View Content" },
+  { event: "PURCHASE", min_threshold: 10, name: "Purchase" },
+  { event: "INITIATE_CHECKOUT", min_threshold: 10, name: "Initiate Checkout" },
+  { event: "ADD_TO_CART", min_threshold: 25, name: "Add to Cart" },
+  { event: "VIEW_CONTENT", min_threshold: 50, name: "View Content" },
 ];
 
 const SIGNUP_EVENT_HIERARCHY = [
-  { event: "SUBSCRIBE", volume_key: "Subscribe", min_threshold: 10, name: "Subscribe" },
-  { event: "COMPLETE_REGISTRATION", volume_key: "CompleteRegistration", min_threshold: 25, name: "Complete Registration" },
-  { event: "LEAD", volume_key: "Lead", min_threshold: 25, name: "Lead" },
-  { event: "VIEW_CONTENT", volume_key: "ViewContent", min_threshold: 50, name: "View Content" },
+  { event: "SUBSCRIBE", min_threshold: 10, name: "Subscribe" },
+  { event: "COMPLETE_REGISTRATION", min_threshold: 25, name: "Complete Registration" },
+  { event: "LEAD", min_threshold: 25, name: "Lead" },
+  { event: "VIEW_CONTENT", min_threshold: 50, name: "View Content" },
 ];
 
 /** @deprecated Kept as the ecom ladder's old name for existing importers. */
@@ -66,8 +67,28 @@ export function derivePixelOptimizationOptions(eventVolumes28d, { funnelTaxonomy
     ? SIGNUP_EVENT_HIERARCHY
     : ECOM_EVENT_HIERARCHY;
 
-  const available = hierarchy.map(({ event, volume_key, min_threshold }) => {
-    const count = Number(eventVolumes28d[volume_key]) || 0;
+  /**
+   * ⚠️ THE KEYS DID NOT MATCH, AND A MISS LOOKS EXACTLY LIKE A ZERO.
+   *
+   * getPixelEventBreakdown returns canonical keys — PURCHASE, ADDTOCART,
+   * COMPLETEREGISTRATION (uppercase, separators stripped). This read PascalCase
+   * `volume_key`s: "Purchase", "AddToCart", "CompleteRegistration". Every lookup
+   * would have returned undefined → 0, so a pixel firing hundreds of purchases
+   * would have reported "No pixel events fired in last 28 days. Pixel may be
+   * misconfigured" — a confident, specific, wrong answer, with no error anywhere.
+   * It never surfaced only because nothing wrote the volumes in the first place.
+   *
+   * Comparing canonically removes the third spelling entirely: the hierarchy's
+   * own `event` enum is now the only name, and either casing on the way in
+   * resolves to the same bucket.
+   */
+  const byCanonical = {};
+  for (const [k, v] of Object.entries(eventVolumes28d)) {
+    byCanonical[canonicalEvent(k)] = (byCanonical[canonicalEvent(k)] || 0) + (Number(v) || 0);
+  }
+
+  const available = hierarchy.map(({ event, min_threshold }) => {
+    const count = byCanonical[canonicalEvent(event)] || 0;
     return {
       event,
       events_28d: count,

@@ -21,6 +21,7 @@ import { SAAS_FUNNEL_TAXONOMY_ID } from "@/lib/ads/plan/v5/funnelTaxonomy.consta
 import { getAdSetsByAccount } from "@/services/meta/adsets/read";
 import { fetchAdsetInsightsBatched } from "@/services/meta/adsets/insightsBatched";
 import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
+import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
 
 /**
  * Top products by recency. Returns up to N entries with name, price, margin,
@@ -156,7 +157,7 @@ export async function loadMetaAccount({ supabase, userId }) {
     // ad account, matching getMetaIntegration's default resolution.
     const { data: rows } = await supabase
       .from("user_integrations")
-      .select("ad_account_id, metadata, access_token")
+      .select("id, ad_account_id, metadata, access_token")
       .eq("user_id", userId)
       .eq("platform", "meta")
       .eq("is_active", true)
@@ -208,9 +209,26 @@ export async function loadMetaAccount({ supabase, userId }) {
     // this — so handing it only the checkout ladder is what made a
     // signup-led business look like it had no pixel events at all. Give it
     // both and let it choose against real volume on either side.
-    const pixel_optimization_options = derivePixelOptimizationOptions(md.pixel_event_volumes_28d);
+    /**
+     * ⚠️ THIS IS WHERE THE VOLUMES COME FROM NOW. `md.pixel_event_volumes_28d`
+     * was read here and written nowhere, so both ladders below received null on
+     * every plan ever built and reported "No pixel events fired in last 28
+     * days" regardless of what the pixel was doing. Read-through cache: fetch
+     * when stale, reuse for six hours, fall back to whatever is cached on
+     * failure. Never throws — a pixel read must not be able to fail a plan.
+     */
+    const resolvedPixelId = md.pixel_id || (pixels.length === 1 ? pixels[0].id : null);
+    const pixelVolumes = await getPixelVolumes({
+      supabase,
+      integrationId: data.id,
+      accessToken: data.access_token,
+      pixelId: resolvedPixelId,
+      metadata: md,
+    });
+
+    const pixel_optimization_options = derivePixelOptimizationOptions(pixelVolumes);
     const pixel_signup_optimization_options = derivePixelOptimizationOptions(
-      md.pixel_event_volumes_28d,
+      pixelVolumes,
       { funnelTaxonomyId: SAAS_FUNNEL_TAXONOMY_ID },
     );
 
@@ -227,9 +245,9 @@ export async function loadMetaAccount({ supabase, userId }) {
       // account there is no real choice to make — auto-resolve to it so the
       // plan pins it and the user never sees a one-option picker. Accounts
       // with 2+ pixels stay null here; the Review-page picker owns that call.
-      pixel_id: md.pixel_id || (pixels.length === 1 ? pixels[0].id : null),
+      pixel_id: resolvedPixelId,
       pixels,                         // [] when fetch failed; gap classifier checks length
-      pixel_event_volumes_28d: md.pixel_event_volumes_28d || null,
+      pixel_event_volumes_28d: pixelVolumes || null,
       pixel_optimization_options,            // checkout ladder; null when no volumes available
       pixel_signup_optimization_options,     // registration ladder; same source data
       capi_status: md.capi_status || null,

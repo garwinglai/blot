@@ -22,7 +22,7 @@ import {
 } from "@/services/meta/ads/write";
 import { createMetaClient } from "@/services/integrations/meta";
 import { normalizeAdAccountId } from "@/services/meta/utils";
-import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
+import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
 import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCustomization";
@@ -39,7 +39,7 @@ import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAcc
 // the thing that broke a launch.
 import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/resolveOptimization";
 import { angleLabelFromId } from "@/lib/ads/plan/naming";
-import { resolveUrlParams, applyUrlParams } from "@/lib/ads/plan/trackingParams";
+import { buildUrlTags } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
 
 /** Fetch a Facebook Page the ad account can promote through. */
@@ -97,14 +97,18 @@ function defaultCta(objective) {
 }
 
 /**
- * Append the campaign's tracking parameters (UTMs) to a URL. `urlParams` is the
- * plan's editable template (null → Blot's default four UTMs); {campaign} / {ad}
- * tokens resolve to the campaign name and this ad's angle id.
+ * The campaign's tracking parameters (UTMs) as a Meta `url_tags` string.
+ * `urlParams` is the plan's editable template (null → Blot's default four
+ * UTMs); {campaign} / {ad} resolve to the campaign name and this ad's angle id.
+ *
+ * ⚠️ THESE USED TO BE APPENDED TO THE LINK. That tracked fine, but it left the
+ * Ads Manager URL-parameters panel empty, so the tags read as missing to anyone
+ * checking the ad — and a tag typed into that panel later would ride on TOP of
+ * a link that already carried its own. One field, one place. url_tags rides on
+ * the creative, which is per-ad, so utm_content still varies by angle.
  */
-function appendUtms(url, campaignName, angleId, urlParams = null) {
-  if (!url) return url;
-  const resolved = resolveUrlParams(urlParams, { campaignName, angleId });
-  return applyUrlParams(url, resolved);
+function utmTags(campaignName, angleId, urlParams = null) {
+  return buildUrlTags(urlParams, { campaignName, angleId });
 }
 
 /**
@@ -146,7 +150,10 @@ export async function pushPlanToMeta({
     const igUserId = igUserIdOverride || (await fetchInstagramUserId(accessToken, pageId));
     log("instagram_resolved", { igUserId: igUserId || null, fromOverride: !!igUserIdOverride });
 
-    const metaObjective = toPlatformObjective(planData.objective, "meta");
+    // toMetaObjective, NOT toPlatformObjective: the latter is a Blot→Meta table
+    // whose miss case returns OUTCOME_LEADS, so a plan carrying Meta form would
+    // have launched a Sales campaign as Leads. This one accepts either spelling.
+    const metaObjective = toMetaObjective(planData.objective);
     const ctaType = defaultCta(planData.objective);
     // brandKit carries { industry, sub_niche }. sub_niche is the per-campaign
     // answer (from plan_data) for the 5 ambiguous industries. Together they
@@ -656,12 +663,12 @@ async function pushDcoCreatives({
   // here in preference to the plan-level fallback. DCO's link_urls accepts
   // multiple website_url entries — but Meta's component-rotation semantics
   // need verification before we ship mixed-destination DCO ads.
-  // Tracking (UTMs) on the shared DCO link. Components rotate, so there's no
-  // single ad angle — the {ad}/utm_content row resolves empty and drops, leaving
-  // the campaign-level tags (source/medium/campaign).
-  const dcoLinkUrl = appendUtms(landingPageUrl, label, null, urlParams);
+  // Tracking (UTMs) for the shared DCO creative. Components rotate, so there's
+  // no single ad angle — the {ad}/utm_content row resolves empty and drops,
+  // leaving the campaign-level tags (source/medium/campaign).
+  const dcoUrlTags = utmTags(label, null, urlParams);
   const { assetFeedSpec, objectStorySpec } = buildAssetFeedSpec({
-    generatedAds: readyAds, experiments, landingPageUrl: dcoLinkUrl, ctaType, pageId,
+    generatedAds: readyAds, experiments, landingPageUrl, ctaType, pageId,
   });
   // Give IG placements an identity (DCO serves across IG too). Harmless when null.
   if (igUserId) objectStorySpec.instagram_user_id = igUserId;
@@ -670,6 +677,7 @@ async function pushDcoCreatives({
     name: `${label} — DCO Creative`,
     objectStorySpec,
     assetFeedSpec,
+    urlTags: dcoUrlTags,
   });
   log("dco_creative_created", { creativeId: creative.id, components: readyAds.length });
 
@@ -768,7 +776,11 @@ async function pushFixedCreatives({
     const adLeadFormId = dest?.destinationType === "ON_AD"
       ? (ad.metadata?.lead_form_id || dest?.leadFormId || null)
       : null;
-    const adLinkUrl = appendUtms(dest?.landingUrl || landingPageUrl, label, angleId, urlParams);
+    // The bare destination. Its UTMs ride on the creative's url_tags below, so
+    // the link stays clean and the Ads Manager URL-parameters panel is the one
+    // place the tags live.
+    const adLinkUrl = dest?.landingUrl || landingPageUrl;
+    const adUrlTags = utmTags(label, angleId, urlParams);
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
 
@@ -809,6 +821,7 @@ async function pushFixedCreatives({
       creative = await createCreative(accessToken, adAccountId, {
         name: `${label} — ${angleName || "Video"} — ${ad.id.slice(0, 8)}`,
         objectStorySpec,
+        urlTags: adUrlTags,
       });
       log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "video" });
     } else if (isCarousel) {
@@ -824,7 +837,7 @@ async function pushFixedCreatives({
           imageHash,
           headline: card.headline || headline,
           description: card.description || undefined,
-          link: appendUtms(card.landing_url || dest?.landingUrl || landingPageUrl, label, angleId, urlParams),
+          link: card.landing_url || dest?.landingUrl || landingPageUrl,
           ctaType: card.cta || ctaType,
         });
       }
@@ -840,6 +853,8 @@ async function pushFixedCreatives({
       creative = await createCreative(accessToken, adAccountId, {
         name: `${label} — ${angleName || "Carousel"} — ${ad.id.slice(0, 8)}`,
         objectStorySpec,
+        // One creative, several card links — Meta tags whichever card is clicked.
+        urlTags: adUrlTags,
       });
       log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "carousel", cards: resolvedCards.length });
     } else {
@@ -896,6 +911,7 @@ async function pushFixedCreatives({
             name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
             objectStorySpec: feedSpec.objectStorySpec,
             assetFeedSpec: feedSpec.assetFeedSpec,
+            urlTags: adUrlTags,
             // Present only on the rotation path. Without it Meta stores every
             // wording and serves one.
             degreesOfFreedomSpec: feedSpec.degreesOfFreedomSpec || null,
@@ -906,6 +922,7 @@ async function pushFixedCreatives({
               pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
               message, headline, description, ctaType, leadFormId: adLeadFormId,
             }),
+            urlTags: adUrlTags,
           };
       creative = await createCreative(accessToken, adAccountId, creativeParams);
       log("creative_created", {

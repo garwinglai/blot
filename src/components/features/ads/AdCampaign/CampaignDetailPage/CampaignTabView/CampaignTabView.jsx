@@ -21,7 +21,7 @@ const VIEWS = [
   { id: "assets", label: "Assets" },
 ];
 
-export default function CampaignTabView({ campaign, datePreset, activeView, onViewChange, accountStatus, statusActions = null }) {
+export default function CampaignTabView({ campaign, datePreset, activeView, onViewChange, accountStatus }) {
   // Warm the Ad Sets and Ads/Assets caches in the background the moment the
   // Campaign tab opens. The Campaign view renders instantly off the already-
   // loaded `campaign` prop, so these fetches don't block anything visible —
@@ -44,13 +44,13 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
       <div className="@container flex-1 min-w-0">
         {activeView === "campaign" && (
           <div className="space-y-8">
-            {/* The campaign's own on/off switch, at the top right of the view
-                that IS the campaign. It sits here rather than in a page-level
-                bar so that its scope is unmistakable: the Ad Sets and Ads views
-                carry their own per-row switches, and each control is beside the
-                thing it acts on. Renders nothing when there is nothing on Meta
-                to start or stop. */}
-            {statusActions && <div className="flex justify-end -mb-4">{statusActions}</div>}
+            {/* ⚠️ THE CAMPAIGN'S ON/OFF SWITCH USED TO SIT HERE AND HAS MOVED TO
+                THE HEADER, beside the status pill it moves. It was only reachable
+                from this one sub-view, so stopping a campaign from Ad Sets or Ads
+                meant navigating back to find it — and its scope now reads off the
+                campaign name and status it sits next to. The Ad Sets and Ads views
+                still carry their own per-row switches, so every control is still
+                beside the thing it acts on. */}
             <DeliveryBanner campaign={campaign} accountStatus={accountStatus} />
             <ObjectiveCard campaign={campaign} />
             {/* Open by default here, unlike Ad Sets and Ads. This view IS the
@@ -60,8 +60,8 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
                 starts out of the way. */}
             <TrendChart objectId={campaign.id} level="campaign" datePreset={datePreset} defaultOpen />
             <PerformanceMetrics campaign={campaign} />
-            <DemographicsBreakdown campaignId={campaign.id} datePreset={datePreset} />
-            <GeographicBreakdown campaignId={campaign.id} datePreset={datePreset} />
+            <DemographicsBreakdown campaignId={campaign.id} datePreset={datePreset} objective={campaign.objective} />
+            <GeographicBreakdown campaignId={campaign.id} datePreset={datePreset} objective={campaign.objective} />
             <MetaSettingsCard campaign={campaign} />
           </div>
         )}

@@ -29,9 +29,11 @@ export default function LinkProductModal({ currentProductId, onLink, onClose }) 
 
   async function handlePick(p) {
     if (saving) return;
-    setSaving(p.dbId);
+    // `null` is the unlink row below. It shares this path so a failed unlink
+    // reports itself exactly like a failed link rather than closing silently.
+    setSaving(p ? p.dbId : "__none__");
     setFailed(false);
-    const ok = await onLink(p.dbId);
+    const ok = await onLink(p ? p.dbId : null);
     // On success the parent unmounts this modal, so only the failure path needs
     // to put the list back in a usable state.
     if (ok === false) {
@@ -85,6 +87,33 @@ export default function LinkProductModal({ currentProductId, onLink, onClose }) 
         )}
 
         <div className="max-h-80 overflow-y-auto">
+          {/* Unlinking lives here rather than as a trash icon in the header:
+              it is rare, it is destructive, and this is the one screen where
+              the alternatives to it are already on show. Only offered when
+              something is actually linked. */}
+          {currentProductId && (
+            <button
+              type="button"
+              onClick={() => handlePick(null)}
+              disabled={!!saving}
+              aria-busy={saving === "__none__" || undefined}
+              className={`w-full flex items-center gap-3 px-5 py-3 text-left border-b border-slate/10 transition-colors ${
+                saving && saving !== "__none__" ? "opacity-40" : "hover:bg-slate/5"
+              } ${saving ? "cursor-not-allowed" : ""}`}
+            >
+              <div className="w-10 h-10 rounded-md border border-dashed border-slate/30 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-[13px] font-medium text-ink">No product</p>
+                <p className="text-[12px] text-slate/60">Profit reads as return on ad spend only.</p>
+              </div>
+              {saving === "__none__" && (
+                <span className="flex items-center gap-2 shrink-0 text-[12px] text-slate/60">
+                  <span className="w-3.5 h-3.5 rounded-full border-2 border-slate/25 border-t-plum animate-spin" />
+                  Unlinking
+                </span>
+              )}
+            </button>
+          )}
           {isLoading ? (
             // Skeleton rows in the shape of the real list, so the modal doesn't
             // jump height the moment the products land.

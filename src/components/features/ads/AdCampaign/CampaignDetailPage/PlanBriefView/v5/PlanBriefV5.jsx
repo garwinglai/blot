@@ -8,6 +8,7 @@ import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
 import CampaignSetupBlock from "./CampaignSetupBlock";
+import OfferNote from "./OfferNote";
 // import BenchmarksBlock from "./BenchmarksBlock"; // hidden — see the Benchmarks section below
 import PriorKnowledge from "../../PriorKnowledge";
 import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
@@ -16,10 +17,10 @@ import { pickProductContext } from "./PlanContext/planContextHelpers";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
 // v5 plan brief — the "Campaign" tab. Summary preamble (industry + product
-// economics) then the Campaign setup section (campaign-level Meta mechanics +
-// offer). Audience + Region live per-ad-set on the Ad Sets tab now, mirroring
-// Meta's real structure. updatePlan owns the SWR cache write so sibling surfaces
-// re-derive from one place.
+// economics + the offer) then the Campaign setup section, which holds Meta
+// settings ONLY. Audience + Region live per-ad-set on the Ad Sets tab now,
+// mirroring Meta's real structure. updatePlan owns the SWR cache write so
+// sibling surfaces re-derive from one place.
 export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId }) {
   // Lock editing while the creative batch is generating (a half-built plan
   // shouldn't shift under the user), and once pushed to Meta (read-only record).
@@ -78,9 +79,10 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
         />
       </Section>
       {/* The "Plan" section is gone — its rows moved to where Meta actually keeps
-          them: Audience + Region are per-ad-set (Ad Sets tab), Offer folded into
-          Campaign setup above, Structure/Testing dropped (redundant with the Ad
-          Sets + Creatives tabs). The brief now mirrors Meta: Campaign → Ad sets →
+          them: Audience + Region are per-ad-set (Ad Sets tab), Structure/Testing
+          dropped (redundant with the Ad Sets + Creatives tabs). The offer is not
+          a Meta field at all, so it rides on the product card in the preamble
+          above — see OfferNote. The brief now mirrors Meta: Campaign → Ad sets →
           Creatives. */}
       {/* Benchmarks section hidden — restore by uncommenting this + the import:
       <Section id="benchmarks" title="Benchmarks">
@@ -144,33 +146,38 @@ function SummaryPreamble({ plan, vm, v5, brandKit, isEditable, updatePlan }) {
   return (
     <div className="space-y-4">
       <p className="text-[14px] text-ink leading-relaxed">{brief}</p>
-      <div className="flex items-center gap-4 p-4 rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper">
-        {thumbnail ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={thumbnail}
-            alt={productName}
-            className="w-14 h-14 rounded-md object-cover shrink-0 bg-slate/10"
-          />
-        ) : (
-          <div className="w-14 h-14 rounded-md bg-slate/10 shrink-0 flex items-center justify-center text-[10px] text-slate/60">
-            No image
+      {/* Product card. The offer rides here as a footer, next to the margin and
+          order size it moves, because Meta has no offer field to put it in. */}
+      <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper">
+        <div className="flex items-center gap-4 p-4">
+          {thumbnail ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={thumbnail}
+              alt={productName}
+              className="w-14 h-14 rounded-md object-cover shrink-0 bg-slate/10"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-md bg-slate/10 shrink-0 flex items-center justify-center text-[10px] text-slate/60">
+              No image
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-medium text-ink truncate">{productName}</p>
+            {economicsLine && <p className="text-[12px] text-slate mt-0.5">{economicsLine}</p>}
           </div>
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-medium text-ink truncate">{productName}</p>
-          {economicsLine && <p className="text-[12px] text-slate mt-0.5">{economicsLine}</p>}
+          {isEditable && product.priceCents != null && (
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="shrink-0 inline-flex items-center gap-1 text-[12px] text-slate hover:text-plum px-2 py-1 rounded-md hover:bg-plum/5 transition-colors"
+            >
+              <PencilSquareIcon className="w-3.5 h-3.5" />
+              Edit
+            </button>
+          )}
         </div>
-        {isEditable && product.priceCents != null && (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="shrink-0 inline-flex items-center gap-1 text-[12px] text-slate hover:text-plum px-2 py-1 rounded-md hover:bg-plum/5 transition-colors"
-          >
-            <PencilSquareIcon className="w-3.5 h-3.5" />
-            Edit
-          </button>
-        )}
+        <OfferNote offer={planData.offer} />
       </div>
       <ProductEditor
         isOpen={open}

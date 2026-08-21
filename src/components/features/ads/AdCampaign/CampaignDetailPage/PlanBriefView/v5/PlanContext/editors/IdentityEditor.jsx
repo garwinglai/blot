@@ -18,7 +18,10 @@ export default function IdentityEditor({ isOpen, planData, onClose, onSave }) {
   const [selectedId, setSelectedId] = useState(effectiveId);
   useEffect(() => {
     if (isOpen) setSelectedId(pinnedId || connectedPageId || null);
-  }, [isOpen, pinnedId, connectedPageId]);
+      // Seeded on the OPEN transition only. Reacting to the value as well would
+    // re-seed mid-edit when the previous save's revalidation lands, throwing
+    // the owner's pick away — see hooks/ui/useSeedOnOpen.
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selected = pages.find((p) => p.id === selectedId) || null;
   const changed = (selectedId || null) !== (pinnedId || null);

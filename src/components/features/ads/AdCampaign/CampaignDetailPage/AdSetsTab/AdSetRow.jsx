@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, formatNumber, formatAdSetBudget, FrequencyBadge, objectiveHeadline, adSetHealth, StatusSwitch, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
+import { formatCurrency, formatNumber, formatCtr, formatAdSetBudget, FrequencyBadge, objectiveHeadline, adSetHealth, StatusSwitch, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
 
 function targetingOneLiner(targeting) {
   if (!targeting) return "—";
@@ -55,7 +55,7 @@ export default function AdSetRow({ adset, objective, recentSpend, onToggle, pend
       <td className={`${cellClass} text-right`}>
         <FrequencyBadge frequency={insights?.frequency} />
       </td>
-      <td className={`${cellClass} text-right text-ink tabular-nums`}>{insights?.ctr != null ? `${Number(insights.ctr).toFixed(2)}%` : "—"}</td>
+      <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatCtr(insights)}</td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatNumber(insights?.impressions)}</td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatNumber(insights?.reach)}</td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatNumber(insights?.clicks)}</td>

@@ -33,6 +33,8 @@
 
 import { getPlanLeadDestination } from "./planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "./adSetAccessors";
+import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
+import { canonicalEvent } from "./optimizationEventLabels";
 
 /**
  * Upper-funnel plan event → Meta optimization_goal. Mirrors goal_by_event in
@@ -40,10 +42,19 @@ import { getAdSetDestination, getAdSetLeadFormId } from "./adSetAccessors";
  * landing-page views without a pixel never reach here). `default` covers plans
  * built before the event was persisted.
  */
-const UPPER_FUNNEL_GOALS = {
-  TRAFFIC: { LINK_CLICK: "LINK_CLICKS", LANDING_PAGE_VIEWS: "LANDING_PAGE_VIEWS", default: "LINK_CLICKS" },
-  ENGAGEMENT: { POST_ENGAGEMENT: "POST_ENGAGEMENT", THRUPLAY: "THRUPLAY", default: "POST_ENGAGEMENT" },
-  AWARENESS: { REACH: "REACH", THRUPLAY: "THRUPLAY", default: "REACH" },
+export const UPPER_FUNNEL_GOALS = {
+  TRAFFIC: {
+    LANDING_PAGE_VIEWS: "LANDING_PAGE_VIEWS", LINK_CLICK: "LINK_CLICKS",
+    REACH: "REACH", IMPRESSIONS: "IMPRESSIONS", default: "LINK_CLICKS",
+  },
+  ENGAGEMENT: {
+    POST_ENGAGEMENT: "POST_ENGAGEMENT", THRUPLAY: "THRUPLAY",
+    REACH: "REACH", IMPRESSIONS: "IMPRESSIONS", default: "POST_ENGAGEMENT",
+  },
+  AWARENESS: {
+    AD_RECALL_LIFT: "AD_RECALL_LIFT", REACH: "REACH",
+    THRUPLAY: "THRUPLAY", IMPRESSIONS: "IMPRESSIONS", default: "REACH",
+  },
 };
 
 /**
@@ -71,6 +82,7 @@ export class PlanSetupError extends Error {
 // first valid candidate, then PURCHASE, so a SALES campaign can never push a
 // non-sales conversion event regardless of how the plan got edited.
 const SALES_CONVERSION_EVENTS = new Set(["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"]);
+// Kept in lockstep with OBJECTIVE_EVENTS.SALES below — one list, asserted in tests.
 function validSalesEvent(...candidates) {
   for (const c of candidates) if (SALES_CONVERSION_EVENTS.has(c)) return c;
   return "PURCHASE";
@@ -89,15 +101,219 @@ function validLeadsEvent(...candidates) {
   return "LEAD";
 }
 
+/**
+ * The pixel conversion this plan is graded on, as Meta's promoted_object fields.
+ *
+ * ⚠️ META MATCHES THE EVENT NAME EXACTLY. A pixel whose buttons fire custom
+ * events — "Lead | Try Free" — never satisfies a standard LEAD target, so a
+ * campaign built that way optimises against something the pixel has never sent
+ * and Meta bids blind. When the owner has picked one of their own events, ship
+ * it as OTHER + custom_event_str (verified on the live API, v23.0: Meta stores
+ * the string verbatim). Otherwise fall back to the standard enum.
+ *
+ * ⚠️ A PICKED EVENT THAT IS ONE OF META'S OWN SHIPS AS THE ENUM, NOT AS OTHER.
+ * The picker lists whatever the pixel actually fires, and plenty of pixels fire
+ * the standard names — so an owner could pick "CompleteRegistration" from their
+ * own pixel and we would send custom_event_type OTHER with the name as a free
+ * string, describing Meta's own event to Meta as if it were bespoke. It reads
+ * fine in the plan and is the wrong target on the platform. Match against the
+ * objective's legal enums by canonical name (case and separators ignored, so
+ * "CompleteRegistration" meets "COMPLETE_REGISTRATION") and prefer the enum.
+ *
+ * @param {Object} source - plan or ad set carrying optimization_custom_event
+ * @param {string} standardEvent - the standard enum to use when no custom pick
+ * @param {string[]} legalStandardEvents - enums this objective may push
+ */
+function conversionTarget(source, standardEvent, legalStandardEvents = []) {
+  const custom = source?.optimization_custom_event;
+  if (typeof custom === "string" && custom.trim()) {
+    const name = custom.trim();
+    const asStandard = legalStandardEvents.find((e) => canonicalEvent(e) === canonicalEvent(name));
+    if (asStandard) return { custom_event_type: asStandard };
+    return { custom_event_type: "OTHER", custom_event_str: name };
+  }
+  return { custom_event_type: standardEvent };
+}
+
+
+/**
+ * The optimization events an objective may actually push, in funnel order:
+ * closest to revenue first, then the step-downs that trade signal for volume.
+ *
+ * ⚠️ THIS IS THE ONE LIST, AND IT EXISTS BECAUSE THERE WERE TWO. The ad-set
+ * editor kept its own copy, and the two drifted: it offered Leads a single
+ * option (Lead) while push had accepted CompleteRegistration and Subscribe for
+ * months, and it offered Sales a "Link click" that validSalesEvent silently
+ * coerced back to Purchase. A value that survives five layers of code still
+ * dies at the menu a human picks from, so the menu reads from the same sets
+ * push validates against — see optimizationEventOptions.
+ */
+/**
+ * ⚠️ UPPER-FUNNEL USED TO OFFER TWO OPTIONS EACH, WHICH IS NOT WHAT META OFFERS.
+ * Traffic, Awareness and Engagement each accept several delivery goals; showing
+ * two made those objectives feel like a lesser version of Sales and Leads rather
+ * than the same decision made at a different depth. Every value below maps to a
+ * real Meta optimization_goal in UPPER_FUNNEL_GOALS above — an option that has
+ * no mapping silently collapses to `default` at push, which is a menu that lies.
+ *
+ * Scoped to the website / feed ad sets Blot builds. Meta's messaging-only and
+ * page-only goals (CONVERSATIONS, PAGE_LIKES, EVENT_RESPONSES) are deliberately
+ * absent: they require a destination_type Blot does not set, so offering them
+ * would push a combination Meta rejects.
+ *
+ * PROBED, NOT READ OFF THE DOCS. All twelve upper-funnel pairs were validated
+ * against the live Marketing API (v25.0, 2026-08-21) with
+ * execution_options: ['validate_only'] — 12/12 accepted. Re-run after any change
+ * here: scripts/probeUpperFunnelGoals.mjs.
+ */
+const OBJECTIVE_EVENTS = {
+  SALES: ["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"],
+  LEADS: ["SUBSCRIBE", "COMPLETE_REGISTRATION", "LEAD"],
+  TRAFFIC: ["LANDING_PAGE_VIEWS", "LINK_CLICK", "REACH", "IMPRESSIONS"],
+  AWARENESS: ["AD_RECALL_LIFT", "REACH", "THRUPLAY", "IMPRESSIONS"],
+  ENGAGEMENT: ["POST_ENGAGEMENT", "THRUPLAY", "REACH", "IMPRESSIONS"],
+};
+
+/**
+ * What an objective falls back to when the plan names nothing. Deliberately NOT
+ * `options[0]`: the lists are ordered by signal quality, and the safe default is
+ * the one Meta can always deliver — a brand new pixel has no Subscribes to
+ * optimise toward, so a Leads plan starts on LEAD, not on the top of the list.
+ */
+const OBJECTIVE_DEFAULT_EVENT = {
+  SALES: "PURCHASE",
+  LEADS: "LEAD",
+  TRAFFIC: "LINK_CLICK",
+  AWARENESS: "REACH",
+  ENGAGEMENT: "POST_ENGAGEMENT",
+};
+
+/** Accepts either form — "LEADS" or "OUTCOME_LEADS". */
+function objectiveKey(objective) {
+  return normalizeToBlotObjective(objective);
+}
+
+/**
+ * The Meta optimization_goal an upper-funnel event resolves to, or null for the
+ * conversion objectives (which promote a pixel event instead of a delivery goal).
+ *
+ * ⚠️ EXPORTED SO buildUpperFunnelPlan STOPS KEEPING ITS OWN goal_by_event. That
+ * second map is what decided whether the STRATEGIST could choose an event at all:
+ * anything missing from it fell through to the objective's default_event, so a
+ * plan asking for Reach on a Traffic campaign came back as link clicks with no
+ * error. Expanding the editor menu without this would have produced options a
+ * human could pick and Blot could not.
+ */
+export function metaGoalForEvent(objective, event) {
+  const map = UPPER_FUNNEL_GOALS[objectiveKey(objective)];
+  if (!map) return null;
+  return map[event] || map.default;
+}
+
+/** Events this objective may push that need a pixel to fire at all. */
+export const PIXEL_BACKED_EVENTS = Object.freeze(["LANDING_PAGE_VIEWS"]);
+
+/** Every optimization event this objective can legally push, in funnel order. */
+export function optimizationEventOptions(objective) {
+  return OBJECTIVE_EVENTS[objectiveKey(objective)] || ["LINK_CLICK"];
+}
+
+/**
+ * The event this objective will actually be graded on.
+ *
+ * ⚠️ A PLAN CAN CARRY A STALE EVENT FROM A DIFFERENT OBJECTIVE. Flip a Sales
+ * plan to Leads and `optimization_event` may still read PURCHASE, so trusting it
+ * blindly would check a leads campaign against a purchase. Trust it only when it
+ * is legal here — which is what lets a deliberate CompleteRegistration through
+ * while a leftover PURCHASE still falls back to LEAD.
+ */
+export function legalOptimizationEvent(objective, event) {
+  return optimizationEventOptions(objective).includes(event)
+    ? event
+    : defaultOptimizationEvent(objective);
+}
+
+/**
+ * The signup event already on an ad set, clamped to something Leads can push.
+ *
+ * ⚠️ THIS AND buildLeadsPlan EACH KEPT THEIR OWN ["LEAD", "COMPLETE_REGISTRATION",
+ * "SUBSCRIBE"] — a seventh and eighth copy of a list that already exists above.
+ * Both were doing exactly what legalOptimizationEvent does: keep the event when
+ * it is legal for Leads, otherwise fall back to LEAD. Hand-kept membership sets
+ * are how COMPLETE_REGISTRATION stayed missing from the ad-set menu for months
+ * after push had started accepting it.
+ *
+ * Lives here rather than in optimizationEventLabels because that module is
+ * imported BY this one (canonicalEvent), so reaching back the other way would
+ * close a cycle.
+ *
+ * Used by the conversion-location transforms, which rebuild promoted_object from
+ * scratch and would otherwise reset a CompleteRegistration campaign to a generic
+ * form fill every time the user toggled Instant Form and back.
+ */
+export function preservedLeadsEvent(adSet) {
+  const current = adSet?.optimization_event || adSet?.promoted_object?.custom_event_type || null;
+  return legalOptimizationEvent("LEADS", current);
+}
+
+/**
+ * True when the objective optimises toward a pixel conversion the OWNER picks.
+ * Sales and Leads do; Traffic / Awareness / Engagement have no pixel conversion
+ * to get wrong, so they can safely take a computed default.
+ */
+export function isConversionObjective(objective) {
+  const key = objectiveKey(objective);
+  return key === "SALES" || key === "LEADS";
+}
+
+/**
+ * Which conversion event survives a structure rebuild.
+ *
+ * ⚠️ A REBUILD MAY NOT PICK THE CONVERSION EVENT. buildCampaignStructure returns
+ * an event for every objective (LEADS → "LEAD", SALES → "PURCHASE"). Fine at
+ * build time; wrong on an OBJECTIVE CHANGE, which regenerates the structure
+ * right after buildObjectiveUpdate deliberately nulled the event so the owner
+ * would see an unchecked row and choose. Preferring the rebuilt value refilled
+ * it with a default they never picked — the silent default arriving by a second
+ * door, on the chat path only, so the UI asked and chat quietly decided.
+ *
+ * ⚠️ THIS ONCE EXEMPTED UPPER-FUNNEL, letting a rebuild hand Traffic / Awareness
+ * / Engagement a goal on the grounds that they have no pixel conversion to get
+ * wrong. They don't — but they do have a real choice (link clicks and landing
+ * page views buy different traffic), and exempting them made those objectives
+ * re-check a row the objective change had just cleared. The plan's own value
+ * wins for every objective now, INCLUDING a deliberate null; push falls back to
+ * the objective's default only if a plan reaches it having never been asked.
+ */
+export function mergedAdSetEvent(objective, rebuiltEvent, planEvent) {
+  return planEvent ?? null;
+}
+
+/** The event to assume when a plan names none. Never guesses above the funnel. */
+export function defaultOptimizationEvent(objective) {
+  return OBJECTIVE_DEFAULT_EVENT[objectiveKey(objective)] || "LINK_CLICK";
+}
+
 /** Map Blot objective to Meta optimization_goal + promoted_object + destination_type. */
 export function resolveOptimization(planData, pixelId, pageId = null) {
-  const obj = planData.objective;
+  /**
+   * ⚠️ NORMALISE, DO NOT COMPARE RAW. The plan stores Blot form ("SALES") but an
+   * edit path once wrote Meta form ("OUTCOME_SALES") straight through, and a
+   * bare === matched no branch — so the plan fell to the upper-funnel default
+   * and a Sales campaign would have pushed as link clicks with no promoted
+   * object. One row in production carried exactly that. Readers here are
+   * deliberately tolerant of both spellings; the writer stays canonical.
+   */
+  const obj = normalizeToBlotObjective(planData.objective);
   const event = planData.optimization_event || "PURCHASE";
   if (obj === "SALES") {
     if (!pixelId) {
       throw new PlanSetupError("pixel_missing_sales", "SALES campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
     }
-    return { optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS", promotedObject: { pixel_id: pixelId, custom_event_type: validSalesEvent(planData.optimization_event) } };
+    return {
+      optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
+      promotedObject: { pixel_id: pixelId, ...conversionTarget(planData, validSalesEvent(planData.optimization_event), OBJECTIVE_EVENTS.SALES) },
+    };
   }
   if (obj === "LEADS") {
     // Two paths, keyed off the plan's lead destination (Campaign-setup editor).
@@ -120,7 +336,7 @@ export function resolveOptimization(planData, pixelId, pageId = null) {
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
       promotedObject: {
         pixel_id: pixelId,
-        custom_event_type: validLeadsEvent(planData.optimization_event),
+        ...conversionTarget(planData, validLeadsEvent(planData.optimization_event), OBJECTIVE_EVENTS.LEADS),
       },
       destinationType: "WEBSITE",
     };
@@ -150,7 +366,7 @@ export function resolveOptimization(planData, pixelId, pageId = null) {
  * @returns {{ optimizationGoal, billingEvent, promotedObject, destinationType, leadFormId, landingUrl }}
  */
 export function resolveAdSetOptimization(planData, adSet, { pixelId = null, pageId = null } = {}) {
-  const obj = planData.objective;
+  const obj = normalizeToBlotObjective(planData.objective);
   const label = adSet?.name || adSet?.role || "this ad set";
 
   if (obj === "SALES") {
@@ -164,7 +380,9 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
     const event = validSalesEvent(adSet?.optimization_event, planData.optimization_event);
     return {
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
-      promotedObject: { pixel_id: pixelId, custom_event_type: event },
+      // An ad set may name its OWN custom event; else the plan's. Same precedence
+      // as the standard enum above, so the pick survives to the last layer.
+      promotedObject: { pixel_id: pixelId, ...conversionTarget(adSet?.optimization_custom_event ? adSet : planData, event, OBJECTIVE_EVENTS.SALES) },
       destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
     };
   }
@@ -194,7 +412,11 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
       // a mixed plan can run one ad set on signups and another on form fills.
       promotedObject: {
         pixel_id: pixelId,
-        custom_event_type: validLeadsEvent(adSet?.optimization_event, planData.optimization_event),
+        ...conversionTarget(
+          adSet?.optimization_custom_event ? adSet : planData,
+          validLeadsEvent(adSet?.optimization_event, planData.optimization_event),
+          OBJECTIVE_EVENTS.LEADS,
+        ),
       },
       destinationType: "WEBSITE",
       leadFormId: null, landingUrl: adSet?.landing_url || null,

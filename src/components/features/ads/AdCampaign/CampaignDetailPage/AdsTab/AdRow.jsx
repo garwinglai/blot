@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, formatNumber, FrequencyBadge, objectiveHeadline, StatusSwitch, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
+import { formatCurrency, formatNumber, formatCtr, FrequencyBadge, objectiveHeadline, StatusSwitch, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
 import CreativePreview from "./CreativePreview";
 
 export default function AdRow({ ad, objective, onToggle, pendingOn, busy = false }) {
@@ -34,7 +34,7 @@ export default function AdRow({ ad, objective, onToggle, pendingOn, busy = false
       <td className={`${cellClass} text-right`}>
         <FrequencyBadge frequency={insights?.frequency} />
       </td>
-      <td className={`${cellClass} text-right text-ink tabular-nums`}>{insights?.ctr != null ? `${Number(insights.ctr).toFixed(2)}%` : "—"}</td>
+      <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatCtr(insights)}</td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatNumber(insights?.impressions)}</td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatNumber(insights?.reach)}</td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatNumber(insights?.clicks)}</td>

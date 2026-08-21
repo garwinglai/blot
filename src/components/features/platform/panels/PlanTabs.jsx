@@ -2,9 +2,16 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-// Sliding pill, same motion as the campaign detail tabs so the two surfaces
-// read as one system. Tab widths differ ("Drafts" vs "Pushed to Meta"), so the
-// indicator measures the active button and animates transform + width to match.
+// Sliding underline, same motion and treatment as the campaign detail tabs so
+// the two surfaces read as one system. Tab widths differ ("Pushed to Meta" vs
+// "Drafts"), so the indicator measures the active button and animates transform
+// + width to match.
+//
+// ⚠️ IT USED TO BE A SOLID PLUM PILL. A filled accent block spends the one
+// accent colour on navigation, and the campaign detail tabs had already moved
+// off it for the same reason. Two treatments for one idea is one too many. The
+// measurement machinery is unchanged; only the indicator moved from behind the
+// label to under it.
 export default function PlanTabs({ activeTab, onTabChange, tabs }) {
   const btnRefs = useRef({});
   const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
@@ -25,10 +32,10 @@ export default function PlanTabs({ activeTab, onTabChange, tabs }) {
   }, [activeTab]);
 
   return (
-    <div className="relative inline-flex items-center gap-1 rounded-xl bg-slate/10 p-1">
+    <div className="relative inline-flex items-center gap-5 border-b border-slate/15">
       <span
         aria-hidden="true"
-        className="absolute left-0 top-1 bottom-1 rounded-lg bg-plum shadow-sm transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="absolute left-0 bottom-0 h-0.5 rounded-full bg-plum transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           transform: `translateX(${pill.left}px)`,
           width: pill.width,
@@ -46,13 +53,13 @@ export default function PlanTabs({ activeTab, onTabChange, tabs }) {
             type="button"
             onClick={() => onTabChange(tab.id)}
             aria-current={active ? "page" : undefined}
-            className={`relative z-10 px-3.5 py-1.5 text-sm font-medium rounded-lg whitespace-nowrap transition-colors duration-300 ${
-              active ? "text-white" : "text-slate hover:text-ink"
+            className={`relative z-10 px-0.5 pt-1 pb-2 text-sm font-medium whitespace-nowrap transition-colors duration-300 ${
+              active ? "text-ink" : "text-slate hover:text-ink"
             }`}
           >
             {tab.label}
             {tab.count > 0 && (
-              <span className={active ? "ml-1.5 text-white/70" : "ml-1.5 text-slate/60"}>
+              <span className={active ? "ml-1.5 text-slate" : "ml-1.5 text-slate/60"}>
                 {tab.count}
               </span>
             )}

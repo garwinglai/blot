@@ -16,17 +16,17 @@ const METRICS = [
 // the section stays glanceable instead of a 40-row list.
 const TOP_N = 8;
 
-function getRowValue(row, metric) {
+function getRowValue(row, metric, objective) {
   if (metric === "impressions") return row.impressions || 0;
   if (metric === "clicks") return row.clicks || 0;
-  return extractResultsFromInsightRow(row);
+  return extractResultsFromInsightRow(row, objective);
 }
 
-function aggregate(insights, metric) {
+function aggregate(insights, metric, objective) {
   const map = {};
   insights.forEach((row) => {
     const key = row.region ?? "Unknown";
-    map[key] = (map[key] || 0) + getRowValue(row, metric);
+    map[key] = (map[key] || 0) + getRowValue(row, metric, objective);
   });
   return Object.entries(map)
     .map(([label, value]) => ({ label, value }))
@@ -47,7 +47,7 @@ function Frame({ children, action }) {
   );
 }
 
-export default function GeographicBreakdown({ campaignId, datePreset }) {
+export default function GeographicBreakdown({ campaignId, datePreset, objective }) {
   const [metric, setMetric] = useState("impressions");
   const { insights, isLoading, error } = useMetaRegionBreakdown(campaignId, datePreset);
 
@@ -61,7 +61,7 @@ export default function GeographicBreakdown({ campaignId, datePreset }) {
     );
   }
 
-  const byRegion = insights?.length ? aggregate(insights, metric) : [];
+  const byRegion = insights?.length ? aggregate(insights, metric, objective) : [];
 
   if (error || !byRegion.length) {
     return (

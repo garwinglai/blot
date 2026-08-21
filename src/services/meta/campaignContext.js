@@ -8,6 +8,7 @@
  * Used only by the chat stream route when conversation.metadata.campaign_id is set.
  */
 
+import { createMetaClient } from "@/services/integrations/meta";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
 import { getAdAccountSpendingStatus } from "./campaigns/read";
 import { buildAccountSpendBlock } from "@/services/analysis/campaignContextFormatters";
@@ -15,6 +16,14 @@ import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { getCampaign } from "./campaigns";
 import { getAdSets } from "./adsets";
 import { getAdsByCampaign } from "./ads";
+import {
+  FUNNEL_ORDER,
+  primaryTierKey,
+  tierActionType,
+  tierLabel,
+  tierUnit,
+  tierValue,
+} from "@/lib/ads/metrics/adResults";
 import {
   getInsightsByDemographics,
   getInsightsByCountry,
@@ -105,13 +114,24 @@ export async function fetchCampaignContext(campaignId, options = {}) {
 export async function buildBreakdownSections(accessToken, campaignId, options = {}) {
   if (!accessToken || !campaignId) return "";
   const datePreset = options.datePreset || "maximum";
+
   try {
-    const [demoRes, countryRes, regionRes, placementRes, deviceRes] = await Promise.all([
+    // The objective names which metric this campaign is FOR, so that column can
+    // be carried even when it is zero everywhere. Callers holding it pass it in;
+    // the rest resolve it here, in the same Promise.all as the five breakdown
+    // calls, so the extra field costs no wall-clock.
+    const [demoRes, countryRes, regionRes, placementRes, deviceRes, objective] = await Promise.all([
       getInsightsByDemographics(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
       getInsightsByCountry(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
       getInsightsByRegion(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
       getInsightsByPlacement(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
       getInsightsByDevice(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
+      options.objective
+        ? Promise.resolve(options.objective)
+        : createMetaClient(accessToken)
+            .request(`/${campaignId}`, { params: { fields: "objective" } })
+            .then((r) => r.objective || null)
+            .catch(() => null),
     ]);
     const demo = demoRes?.data || [];
     const country = countryRes?.data || [];
@@ -122,10 +142,10 @@ export async function buildBreakdownSections(accessToken, campaignId, options = 
       `[BLOT DOGFOOD] breakdown rows for ${campaignId}: demo=${demo.length} country=${country.length} region=${region.length} placement=${placement.length} device=${device.length}`,
     );
     const parts = [];
-    if (demo.length) parts.push(buildDemographicsSection(demo));
-    if (country.length || region.length) parts.push(buildGeographicReport(country, region));
-    if (placement.length) parts.push(buildPlacementSection(placement));
-    if (device.length) parts.push(buildDeviceSection(device));
+    if (demo.length) parts.push(buildDemographicsSection(demo, objective));
+    if (country.length || region.length) parts.push(buildGeographicReport(country, region, objective));
+    if (placement.length) parts.push(buildPlacementSection(placement, objective));
+    if (device.length) parts.push(buildDeviceSection(device, objective));
     return parts.join("\n\n");
   } catch (err) {
     console.error("[buildBreakdownSections] Failed:", err.message);
@@ -135,61 +155,70 @@ export async function buildBreakdownSections(accessToken, campaignId, options = 
 
 const fmt = (n) => (n == null || n === "" ? "—" : String(n));
 
-// Result action_types grouped into TIERS by priority (purchase > lead > registration > click > view).
-// Two bugs this fixes:
-//  1) Double-counting: Meta reports the same conversion under several aliases within a tier (e.g.
-//     "lead" and "onsite_conversion.lead_grouped"). The old code SUMMED everything matching a
-//     substring (`.includes("lead")`), inflating results ~5x. We take the FIRST alias present
-//     (exact match via extractActionValue), never summed.
-//  2) Metric mixing: the old per-row fallback let one placement count leads and another count
-//     link-clicks, all under a "Cost/Lead" label — so a cheap-click placement looked like a $0.05
-//     lead. We resolve ONE tier for the whole breakdown (the campaign's actual result) and count
-//     THAT for every row, so a placement that spent but produced no leads shows 0.
-const RESULT_TIERS = [
-  { noun: "purchases", types: [ACTION_TYPES.PURCHASE, ACTION_TYPES.OMNI_PURCHASE] },
-  { noun: "leads", types: [ACTION_TYPES.LEAD, ACTION_TYPES.ONSITE_LEAD_GROUPED, ACTION_TYPES.OFFSITE_PIXEL_LEAD] },
-  { noun: "registrations", types: [ACTION_TYPES.COMPLETE_REGISTRATION] },
-  { noun: "link clicks", types: [ACTION_TYPES.LINK_CLICK] },
-  { noun: "landing page views", types: [ACTION_TYPES.LANDING_PAGE_VIEW] },
-];
-
+/**
+ * The conversion metrics a breakdown carries, as NAMED columns.
+ *
+ * ⚠️ THIS USED TO SUBSTITUTE ONE NUMBER. It resolved a single "result" tier and
+ * printed each row's value under the bare word "Results" — so a leads campaign
+ * with no leads reported its LINK CLICKS as results, and the day the first lead
+ * landed the tier flipped and every row's "Results" fell ~90% while the
+ * campaign was in fact improving. The model was reading a metric whose meaning
+ * moved under it, and it could not tell, because it only ever saw one number.
+ *
+ * Every metric is now named and carried side by side. The objective's own
+ * result is ALWAYS a column even when it is zero everywhere — that zero IS the
+ * finding, and the model needs to see it next to the clicks that did happen to
+ * say anything useful about why. Any other conversion that fired anywhere joins
+ * it. Restricting the model to one pre-chosen number is what created the dead
+ * end; the whole funnel per row is what removes it.
+ */
 const rowActions = (row) => row.actions ?? row.raw?.actions ?? [];
 
-/** Highest-priority result tier present in ANY row — the breakdown's shared result metric. */
-function resolveResultTier(rows = []) {
-  for (const tier of RESULT_TIERS) {
-    for (const row of rows) {
-      for (const type of tier.types) {
-        if (extractActionValue(rowActions(row), type) > 0) return tier;
-      }
-    }
-  }
-  return null;
+function resolveMetricColumns(rows = [], objective) {
+  const primary = primaryTierKey(objective);
+  return FUNNEL_ORDER
+    .filter((key) => key === primary || rows.some((r) => tierValue(rowActions(r), key) > 0))
+    .map((key) => ({ key, label: tierLabel(key), primary: key === primary }));
 }
 
-/** One-line note telling the model exactly what "Results" means for this breakdown, and that 0 is real. */
-const resultsNote = (tier) =>
-  `Results below = ${tier ? tier.noun : "the campaign's primary result"} — the SAME metric on every row. A row with spend but 0 produced none of them (it did not convert; don't read its clicks as conversions).`;
+/** One line telling the model what the columns are and that a 0 is real. */
+function metricsNote(columns, objective) {
+  const primary = columns.find((c) => c.primary);
+  const names = columns.map((c) => c.label).join(", ");
+  return (
+    `Metrics per row: ${names}. Each is counted separately and named — nothing is ` +
+    `substituted for anything else.` +
+    (primary
+      ? ` ${primary.label} is what this campaign optimizes for, so a 0 there is a real ` +
+        `measurement (nobody converted), not missing data — read it against the clicks and ` +
+        `views on the same row.`
+      : "") +
+    ` Cost for any metric without its own cost column is spend ÷ that metric.`
+  );
+}
 
-/**
- * { results, costPerResultCents } for a row within a FIXED tier (so every row in a breakdown uses
- * the same metric). Picks the first alias present (never summed); cost anchored to that alias,
- * falling back to spend ÷ results so the row reconciles. Returns 0 when the row has none of the tier.
- */
-function extractRowResult(row, tier) {
+/** Cost per the primary metric, anchored to the alias its count came from. */
+function primaryCost(row, primaryKey) {
+  if (!primaryKey) return null;
   const actions = rowActions(row);
+  const count = tierValue(actions, primaryKey);
+  if (!count) return null;
+  const type = tierActionType(actions, primaryKey);
   const cpa = row.costPerActionType ?? row.raw?.cost_per_action_type ?? [];
-  const spendCents = typeof row.spend === "number" ? row.spend : null;
-  for (const type of (tier ? tier.types : RESULT_TIERS.flatMap((t) => t.types))) {
-    const results = extractActionValue(actions, type);
-    if (results > 0) {
-      const c = (cpa || []).find((x) => x.action_type === type);
-      const metaCost = c && c.value != null ? Math.round(parseFloat(c.value) * 100) : null;
-      const cost = metaCost ?? (spendCents != null ? Math.round(spendCents / results) : null);
-      return { results, costPerResultCents: cost };
-    }
+  const hit = (cpa || []).find((x) => x.action_type === type);
+  if (hit?.value != null) return Math.round(parseFloat(hit.value) * 100);
+  return typeof row.spend === "number" ? Math.round(row.spend / count) : null;
+}
+
+/** "Link clicks: 8 | Landing views: 3 | Leads: 0 | Cost/lead: —" */
+function renderMetrics(row, columns) {
+  const parts = columns.map((c) => `${c.label}: ${tierValue(rowActions(row), c.key)}`);
+  const primary = columns.find((c) => c.primary);
+  if (primary) {
+    const cents = primaryCost(row, primary.key);
+    parts.push(`Cost/${tierUnit(primary.key)}: ${cents != null ? `$${(cents / 100).toFixed(2)}` : "—"}`);
   }
-  return { results: 0, costPerResultCents: null };
+  return parts.join(" | ");
 }
 
 /**
@@ -204,6 +233,9 @@ function buildFullContextSummary(campaign, adSets, ads, breakdowns = {}) {
     accountSpend = null,
   } = breakdowns;
   const { country: countryRows = [], region: regionRows = [] } = geographic;
+  // Raw Meta objective (OUTCOME_LEADS…) — it names which metric the campaign is
+  // FOR, so that column is always carried even when it is zero.
+  const objective = campaign?.objectiveRaw || campaign?.objective || null;
   const parts = [];
 
   if (campaign) {
@@ -214,19 +246,19 @@ function buildFullContextSummary(campaign, adSets, ads, breakdowns = {}) {
   }
 
   if (demographics.length) {
-    parts.push(buildDemographicsSection(demographics));
+    parts.push(buildDemographicsSection(demographics, objective));
   }
 
   if (countryRows.length || regionRows.length) {
-    parts.push(buildGeographicReport(countryRows, regionRows));
+    parts.push(buildGeographicReport(countryRows, regionRows, objective));
   }
 
   if (placement.length) {
-    parts.push(buildPlacementSection(placement));
+    parts.push(buildPlacementSection(placement, objective));
   }
 
   if (device.length) {
-    parts.push(buildDeviceSection(device));
+    parts.push(buildDeviceSection(device, objective));
   }
 
   if (adSets?.length) {
@@ -241,24 +273,22 @@ function buildFullContextSummary(campaign, adSets, ads, breakdowns = {}) {
 }
 
 /** Single geographic performance report: country + region (state/province) for AI geo analysis. */
-function buildGeographicReport(countryRows, regionRows) {
-  const tier = resolveResultTier([...(countryRows || []), ...(regionRows || [])]);
+function buildGeographicReport(countryRows, regionRows, objective) {
+  const columns = resolveMetricColumns([...(countryRows || []), ...(regionRows || [])], objective);
   const lines = [
     "## Geographic performance report (user location)",
     "Use this to see where users are (country and region/state/province), who converts best by location, and efficiency by geography.",
-    resultsNote(tier),
+    metricsNote(columns, objective),
     "",
   ];
   if (countryRows.length) {
     lines.push("### By country", "");
     countryRows.forEach((row) => {
       const country = row.country ?? row.raw?.country ?? "—";
-      const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
       const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
-      const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
       const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
       lines.push(
-        `- ${country}: Spend ${spend} | Results: ${results} | Cost/result: ${cprStr} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr}`
+        `- ${country}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns)}`
       );
     });
     lines.push("");
@@ -267,71 +297,63 @@ function buildGeographicReport(countryRows, regionRows) {
     lines.push("### By region (state / province)", "");
     regionRows.forEach((row) => {
       const region = row.region ?? row.raw?.region ?? "—";
-      const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
       const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
-      const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
       const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
       lines.push(
-        `- ${region}: Spend ${spend} | Results: ${results} | Cost/result: ${cprStr} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr}`
+        `- ${region}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns)}`
       );
     });
   }
   return lines.join("\n");
 }
 
-function buildPlacementSection(rows) {
-  const tier = resolveResultTier(rows);
+function buildPlacementSection(rows, objective) {
+  const columns = resolveMetricColumns(rows, objective);
   const lines = [
     "## Campaign performance by placement (platform + position)",
     "e.g. Facebook Feed, Instagram Stories, Audience Network.",
-    resultsNote(tier),
+    metricsNote(columns, objective),
     "",
   ];
   rows.forEach((row) => {
     const platform = row.publisherPlatform ?? row.raw?.publisher_platform ?? "—";
     const position = row.platformPosition ?? row.raw?.platform_position ?? "—";
-    const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
     const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
-    const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
     lines.push(
-      `- ${platform} | ${position}: Spend ${spend} | Results: ${results} | Cost/result: ${cprStr} | Impressions: ${fmt(row.impressions)} | Clicks: ${fmt(row.clicks)} | CTR: ${row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—"}`
+      `- ${platform} | ${position}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Clicks: ${fmt(row.clicks)} | CTR: ${row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—"} | ${renderMetrics(row, columns)}`
     );
   });
   return lines.join("\n");
 }
 
-function buildDeviceSection(rows) {
-  const tier = resolveResultTier(rows);
-  const lines = ["## Campaign performance by device", resultsNote(tier), ""];
+function buildDeviceSection(rows, objective) {
+  const columns = resolveMetricColumns(rows, objective);
+  const lines = ["## Campaign performance by device", metricsNote(columns, objective), ""];
   rows.forEach((row) => {
     const deviceName = row.devicePlatform ?? row.raw?.device_platform ?? "—";
-    const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
     const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
-    const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
     lines.push(
-      `- ${deviceName}: Spend ${spend} | Results: ${results} | Cost/result: ${cprStr} | Impressions: ${fmt(row.impressions)} | Clicks: ${fmt(row.clicks)}`
+      `- ${deviceName}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Clicks: ${fmt(row.clicks)} | ${renderMetrics(row, columns)}`
     );
   });
   return lines.join("\n");
 }
 
-function buildDemographicsSection(rows) {
-  const tier = resolveResultTier(rows);
+function buildDemographicsSection(rows, objective) {
+  const columns = resolveMetricColumns(rows, objective);
   const lines = [
     "## Campaign performance by demographics (age, gender)",
-    "Use this to see who converts best (results/leads) and impression efficiency (CTR) by segment.",
-    resultsNote(tier),
+    "Use this to see who converts best and impression efficiency (CTR) by segment.",
+    metricsNote(columns, objective),
     "",
   ];
   rows.forEach((row) => {
     const age = row.age ?? row.raw?.age ?? "—";
     const gender = row.gender ?? row.raw?.gender ?? "—";
-    const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
     const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
-    const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
     const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
     lines.push(
-      `- ${age}, ${gender}: Spend ${spend} | Results (conversions/leads): ${results} | Cost/result: ${cprStr} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr}`
+      `- ${age}, ${gender}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns)}`
     );
   });
   return lines.join("\n");

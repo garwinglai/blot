@@ -11,26 +11,13 @@
  * See BLOT-AD-SETS-PAGE-PLAN.md.
  */
 
-import { getAdSets } from "./adSetAccessors";
-import { preservedLeadsEvent } from "./optimizationEventLabels";
+import { getAdSets, adSetContainerPartial } from "./adSetAccessors";
+import { CLEARED_ON_EVENT_CHANGE } from "./optimizationEventLabels";
+import { preservedLeadsEvent } from "./resolveOptimization";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { intentToPlanGeo } from "./planEditTransforms";
 import { ATTRIBUTION_DEFAULT } from "./attributionPresets";
 import { buildAdSetName } from "./naming";
-
-/** Build the minimal update partial that replaces the ad-set list in-shape. */
-function adSetContainerPartial(planData, nextAdSets) {
-  if (Array.isArray(planData?.ad_sets)) return { ad_sets: nextAdSets };
-  if (Array.isArray(planData?.campaigns?.[0]?.ad_sets)) {
-    return {
-      campaigns: planData.campaigns.map((c, i) => (i === 0 ? { ...c, ad_sets: nextAdSets } : c)),
-    };
-  }
-  if (Array.isArray(planData?.audience?.ad_sets)) {
-    return { audience: { ...planData.audience, ad_sets: nextAdSets } };
-  }
-  return {};
-}
 
 /** Even budget re-split across N ad sets (remainder to the first), as pct. */
 function evenSplit(n) {
@@ -120,8 +107,21 @@ export function buildAdSetDestinationUpdate(planData, index, location, landingUr
  * can cascade PURCHASE on the main set and a shallower event on a thin one).
  */
 export function buildAdSetOptimizationEventUpdate(planData, index, event) {
-  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, optimization_event: event } : a));
-  return adSetContainerPartial(planData, next);
+  const next = getAdSets(planData).map((a, i) =>
+    i === index ? { ...a, optimization_event: event, optimization_custom_event: null } : a
+  );
+  return {
+    ...adSetContainerPartial(planData, next),
+    /**
+     * ⚠️ THE REVIEW CONFIRMATION DIES WITH THE EVENT IT WAS MADE ABOUT. It
+     * survived this edit, so an owner could confirm "count Lead | Try Free as a
+     * lead" at Review, come back here and switch the ad set to purchases, and
+     * the gate stayed green — still pointing Meta at a signup button as the
+     * definition of a sale. Only the objective change cleared it; the narrower
+     * edit, which changes exactly the thing the answer was about, did not.
+     */
+    ...CLEARED_ON_EVENT_CHANGE,
+  };
 }
 
 /**
@@ -459,3 +459,6 @@ export function buildSetAdSetCount(planData, targetCount) {
   if (!target || target >= adSets.length) return {};
   return adSetContainerPartial(planData, withEvenSplit(adSets.slice(0, target)));
 }
+
+// Re-exported from adSetAccessors, which owns the shape knowledge.
+export { adSetContainerPartial };

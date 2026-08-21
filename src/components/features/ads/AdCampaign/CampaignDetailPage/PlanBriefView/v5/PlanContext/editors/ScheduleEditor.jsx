@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import PlanFieldModal from "../PlanFieldModal";
 
 // Schedule modal — start date, end date, duration days, ongoing toggle.
@@ -9,8 +10,7 @@ import PlanFieldModal from "../PlanFieldModal";
 // null AND duration_days null (no is_ongoing field persisted — see
 // strategist/proposePlanDocument).
 export default function ScheduleEditor({ isOpen, onClose, schedule, onSave }) {
-  const [draft, setDraft] = useState(() => normalize(schedule));
-  useEffect(() => { if (isOpen) setDraft(normalize(schedule)); }, [isOpen, schedule]);
+  const [draft, setDraft] = useSeedOnOpen(isOpen, normalize(schedule));
 
   const setStart = (next) => {
     if (!next) return;

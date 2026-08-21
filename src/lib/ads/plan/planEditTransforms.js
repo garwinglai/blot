@@ -15,7 +15,11 @@
  */
 
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { preservedLeadsEvent } from "./optimizationEventLabels";
+import { CLEARED_ON_EVENT_CHANGE } from "./optimizationEventLabels";
+import { preservedLeadsEvent } from "./resolveOptimization";
+import { getAdSets, adSetContainerPartial } from "./adSetAccessors";
+import { optimizationEventOptions } from "./resolveOptimization";
+import { normalizeToBlotObjective, toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 
 /**
  * Apply a per-ad-set transform across every ad-set structure on plan_data.
@@ -378,7 +382,11 @@ export function buildDestinationUpdate(planData, conversionLocation) {
 export function buildOptimizationEventUpdate(planData, event) {
   return {
     optimization_event: event,
-    ...fanOutAdSets(planData, (a) => ({ ...a, optimization_event: event })),
+    // A new event invalidates the review confirmation made about the old one.
+    ...CLEARED_ON_EVENT_CHANGE,
+    ...fanOutAdSets(planData, (a) => ({
+      ...a, optimization_event: event, optimization_custom_event: null,
+    })),
   };
 }
 
@@ -387,9 +395,50 @@ export function buildOptimizationEventUpdate(planData, event) {
  * campaign's copy. Pair with the PATCH `goal` regenerate flag.
  */
 export function buildObjectiveUpdate(planData, objective) {
-  const update = { objective };
-  if (Array.isArray(planData.campaigns)) {
-    update.campaigns = planData.campaigns.map((c) => ({ ...c, objective }));
+  /**
+   * ⚠️ TWO SPELLINGS, TWO HOMES, AND BOTH WERE WRONG.
+   *
+   * The plan stores its objective in BLOT form ("TRAFFIC") — resolveOptimization
+   * compares against exactly that — while each campaign entry stores META form
+   * ("OUTCOME_TRAFFIC"), which is what push sends and what the brief renders.
+   * The editor hands us Meta form, and writing it straight to both left
+   * `plan_data.objective = "OUTCOME_TRAFFIC"`, matching none of
+   * resolveOptimization's branches, so the plan would have pushed as link clicks.
+   *
+   * And the campaign stamp has to come LAST: adSetContainerPartial rebuilds
+   * `campaigns` from the ORIGINAL plan to re-home the ad sets, so anything
+   * written to campaigns before it is silently reverted. That is why the ad-set
+   * rows correctly went unchecked while the objective on screen never moved.
+   */
+  const blot = normalizeToBlotObjective(objective);
+  const meta = toMetaObjective(objective);
+  const update = { objective: blot };
+
+  const stale = planData?.optimization_event;
+  const keepsEvent = !!stale && optimizationEventOptions(blot).includes(stale);
+
+  if (!keepsEvent) {
+    // A pick made under the old objective means nothing here. Clear it so the
+    // row reads unchecked and the launch gate asks, rather than silently
+    // substituting a default the owner never chose.
+    update.optimization_event = null;
+    update.optimization_custom_event = null;
+    update.conversion_event_confirmed_at = null;
+    const adSets = getAdSets(planData);
+    if (adSets.length) {
+      const cleared = adSets.map((a) =>
+        optimizationEventOptions(blot).includes(a?.optimization_event)
+          ? a
+          : { ...a, optimization_event: null },
+      );
+      Object.assign(update, adSetContainerPartial(planData, cleared));
+    }
+  }
+
+  // LAST, and on top of whatever container shape the clearing produced.
+  const campaigns = update.campaigns || planData.campaigns;
+  if (Array.isArray(campaigns)) {
+    update.campaigns = campaigns.map((c) => ({ ...c, objective: meta }));
   }
   return update;
 }

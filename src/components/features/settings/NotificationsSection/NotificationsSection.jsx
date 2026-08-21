@@ -32,7 +32,7 @@ export default function NotificationsSection() {
               aria-checked={preferences[key]}
               onClick={() => updatePreference(key, !preferences[key])}
               className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ml-4 ${
-                preferences[key] ? "bg-plum" : "bg-silver"
+                preferences[key] ? "bg-apricot" : "bg-silver"
               }`}
             >
               <span

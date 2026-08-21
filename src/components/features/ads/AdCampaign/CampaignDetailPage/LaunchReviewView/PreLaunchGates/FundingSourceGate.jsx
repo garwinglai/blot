@@ -12,10 +12,13 @@ const META_BILLING_HREF =
 // Meta's billing hub. No in-app steps, just one short explanation and the
 // link. SWR's revalidateOnFocus catches the user when they return from
 // Meta, so the row auto-flips green once Meta reflects the new method.
-export default function FundingSourceGate({ gate }) {
+export default function FundingSourceGate({ gate, locked = false }) {
   const [modalOpen, setModalOpen] = useState(false);
 
   if (!gate) return null;
+  // Pushed: a record, not a to-do. A lapsed card on a LIVE campaign is real, but
+  // it belongs to the campaign's own health surfaces — this page stops acting.
+  if (locked) return <GateRow {...gate} locked />;
   if (gate.ok) return <GateRow {...gate} />;
 
   // Button visibility rule: only render when the underlying check returned

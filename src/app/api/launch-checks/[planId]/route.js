@@ -37,10 +37,12 @@ import {
   checkFundingSource,
   checkPixel,
   checkLeadForm,
+  checkConversionEvent,
 } from "@/services/meta/checks";
 import { savePixelSelection, pinPixelToPlan } from "@/services/meta/pixelSelection";
 import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 import { buildPreLaunchAdvisories } from "@/lib/ads/business/preLaunchAdvisories";
+import { planNeedsPixel } from "@/lib/ads/business/planNeedsPixel";
 
 // Live integration status — never serve a cached response. Without these,
 // the browser or Next.js's route-handler layer can serve a stale "page not
@@ -178,7 +180,24 @@ export async function GET(_request, { params }) {
 
     // Only surface hard, blocking gates — soft advisories are dropped so the
     // launch review shows just the gaps the user must fulfill.
-    const gates = [metaAccount, fbPage, fundingSource, pixelGate, leadForm].filter(
+    // Which pixel event counts as a result. Blocks only when the standard event
+    // has never fired AND the pixel offers something else it could be — see
+    // checkConversionEvent for why a soft warning was not enough.
+    const resolvedPixelId = pixelGate.ok ? pixelGate.meta?.current?.id || null : null;
+    let conversionEvent = { severity: "soft", ok: true };
+    try {
+      conversionEvent = await checkConversionEvent({
+        planData: plan.plan_data,
+        objective: planNeedsPixel(plan.plan_data).objective,
+        pixelId: resolvedPixelId,
+        accessToken: integration?.access_token || null,
+      });
+    } catch (err) {
+      // A reporting call must never be the reason a launch is blocked.
+      console.error("[launch-checks] conversion-event gate failed:", err?.message);
+    }
+
+    const gates = [metaAccount, fbPage, fundingSource, pixelGate, conversionEvent, leadForm].filter(
       (g) => g.severity === "hard",
     );
 
@@ -204,7 +223,11 @@ export async function GET(_request, { params }) {
         planData: plan.plan_data,
         integration,
         instagramIntegration,
-        pixelId: pixelGate.ok ? pixelGate.meta?.current?.id || null : null,
+        pixelId: resolvedPixelId,
+        // The gate above already asks this, with the picker attached. Saying it
+        // twice would read as two problems, and the copy that stays is the one
+        // the owner can act on.
+        skipPixelEventAdvisory: conversionEvent.severity === "hard",
       }));
     } catch (err) {
       console.error("[launch-checks] advisories failed:", err?.message);

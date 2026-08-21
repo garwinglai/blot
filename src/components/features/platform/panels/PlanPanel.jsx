@@ -46,6 +46,9 @@ export default function PlanPanel({ campaignId }) {
   // Two tabs, one list: a plan lives in Drafts until it exists on Meta, then it
   // moves to Pushed on its own. Nothing to toggle — the split is derived from
   // the plan's own state, so a push relocates the row on the next refetch.
+  // Pushed is listed first because a plan that reached Meta is the one with
+  // money on it, but Drafts stays the landing tab: a new user has drafts and no
+  // pushed plans, and opening them onto an empty tab hides their own work.
   const [activeTab, setActiveTab] = useState("drafts");
 
   const { draftPlans, pushedPlans } = useMemo(() => {
@@ -151,8 +154,8 @@ export default function PlanPanel({ campaignId }) {
             activeTab={activeTab}
             onTabChange={setActiveTab}
             tabs={[
-              { id: "drafts", label: "Drafts", count: draftPlans.length },
               { id: "pushed", label: "Pushed to Meta", count: pushedPlans.length },
+              { id: "drafts", label: "Drafts", count: draftPlans.length },
             ]}
           />
         </div>
@@ -188,11 +191,17 @@ export default function PlanPanel({ campaignId }) {
 
       {showingDetail && (
         <div className="absolute inset-0 flex flex-col overflow-hidden pt-3">
-          <div className="shrink-0 mb-3 px-3">
+          {/* The panel chrome row: the way out on the left, ContextPanel's close
+              on the right. The close is absolutely positioned (top-3 right-3, a
+              28px hit box), so this button is given the same 28px height and
+              centred to sit on its line rather than 7px above it, and pr-9 keeps
+              the label from ever running underneath it. Matches CampaignsPanel —
+              the two panels are the same chrome and must not drift. */}
+          <div className="shrink-0 mb-2 pl-3 pr-9">
             <button
               type="button"
               onClick={() => openPanel("plan", {})}
-              className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink transition-colors"
+              className="inline-flex h-7 items-center gap-1 text-[11px] text-slate/60 hover:text-ink transition-colors"
               aria-label="Back to all plans"
             >
               <ArrowLeftIcon className="w-3 h-3" />

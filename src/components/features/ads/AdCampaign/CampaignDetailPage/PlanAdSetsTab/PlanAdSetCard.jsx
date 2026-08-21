@@ -15,6 +15,7 @@ import AdSetDaypartingEditor from "./AdSetDaypartingEditor";
 import AdSetLanguagesEditor from "./AdSetLanguagesEditor";
 import AdSetAttributionEditor from "./AdSetAttributionEditor";
 import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
+import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, buildAdSetAttributionUpdate, buildAdSetNameUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
 import { buildAdSetName } from "@/lib/ads/plan/naming";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
@@ -43,11 +44,21 @@ export default function PlanAdSetCard({
   // always sends to the website, so the destination row is read-only there —
   // editing it would stamp the LEAD event and break the push.
   const isLeads = normalizeToBlotObjective(planData?.objective) === "LEADS";
-  // Meta objective (OUTCOME_SALES / OUTCOME_TRAFFIC…) — the OptimizationEventEditor
-  // keys its valid events off this. The conversion event is per ad set in Meta,
-  // so it lives on this card. Hidden for LEADS (the event is fixed to Lead).
+  /**
+   * Meta objective (OUTCOME_SALES / OUTCOME_TRAFFIC…) — the OptimizationEventEditor
+   * keys its valid events off this. The conversion event is per ad set in Meta,
+   * so it lives on this card.
+   *
+   * ⚠️ THIS ROW USED TO BE HIDDEN FOR LEADS, ON THE BELIEF THAT "the event is
+   * fixed to Lead". It is not: push has accepted CompleteRegistration and
+   * Subscribe for months (LEADS_CONVERSION_EVENTS), and a signup-led business
+   * optimising on a form-fill LEAD is measuring the wrong thing. Hiding the row
+   * meant the correct value could never be entered by hand no matter how many
+   * layers of code carried it. It shows for every objective that has more than
+   * one legal event, which is all of them.
+   */
   const metaObjective = planData?.campaigns?.[0]?.objective || null;
-  const showOptEvent = !!metaObjective && metaObjective !== "OUTCOME_LEADS";
+  const showOptEvent = !!metaObjective && optimizationEventOptions(metaObjective).length > 1;
   const [openModal, setOpenModal] = useState(null);
   const t = adSet?.targeting || {};
 

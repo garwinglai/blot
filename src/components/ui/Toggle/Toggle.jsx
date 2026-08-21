@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Toggle — a small accessible on/off switch. Plum when on, neutral track when off.
+ * Toggle — a small accessible on/off switch. Apricot when on, neutral track when off.
  * Controlled: pass `checked` and an `onChange(next)` handler.
  *
  * `busy` is for a switch whose change has to travel somewhere before it is real.
@@ -23,7 +23,7 @@ export default function Toggle({ checked = false, onChange, disabled = false, bu
       onClick={() => onChange?.(!checked)}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed ${
         busy ? "opacity-70" : "disabled:opacity-50"
-      } ${checked ? "bg-plum" : "bg-coal/15"}`}
+      } ${checked ? "bg-apricot" : "bg-coal/15"}`}
     >
       <span
         className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${

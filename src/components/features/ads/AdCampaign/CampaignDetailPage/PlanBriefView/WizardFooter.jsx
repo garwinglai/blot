@@ -62,6 +62,16 @@ export default function WizardFooter({
   // ads can't launch (Meta rejects an empty ad set), so this blocks launch on
   // top of creativesReady.
   adSetsCovered = true,
+  /**
+   * Which steps do not yet know their own answer, e.g. { creative: true }.
+   *
+   * ⚠️ EACH STEP RESOLVES FROM A DIFFERENT SOURCE, so they finish at different
+   * times: the plan is in hand immediately, creatives come from the cohort row,
+   * and Review waits on live Meta checks. Rendering an unchecked circle while a
+   * step is still loading claims an answer we do not have, and the owner reads
+   * it as work left to do. A step that does not know says so.
+   */
+  stepLoading = {},
 }) {
   const isLaunched = status === "pushed" || !!success;
   const onReviewStep = viewedStep === "launch";
@@ -71,7 +81,17 @@ export default function WizardFooter({
   const action = actionFor({
     onReview, onPush, onViewCampaign, isLaunched, onReviewStep,
     reviewReady: planComplete && adSetsReady && creativesReady,
-    launchBlocked: !creativesReady || !adSetsCovered || hardGateBlocked || complianceBlocked,
+    /**
+     * ⚠️ adSetsReady BELONGS HERE, NOT ONLY IN reviewReady. Every step is
+     * clickable by design (the wizard collapse), so gating an incomplete plan
+     * behind the Review BUTTON stops nobody — one click on the Review dot and
+     * Launch was live. It held together only because the conversion-event gate
+     * happened to hard-block the same condition for Sales and Leads; upper-funnel
+     * objectives return soft there, so once their goal could be cleared they had
+     * nothing stopping a launch with a decision nobody had made.
+     */
+    launchBlocked:
+      !creativesReady || !adSetsReady || !adSetsCovered || hardGateBlocked || complianceBlocked,
   });
   // Hint next to the button while Review is the action but still disabled
   // (creatives not complete). Tells the user what unlocks the button rather
@@ -119,16 +139,16 @@ export default function WizardFooter({
                   disabled={!clickable}
                   aria-current={isViewed ? "step" : undefined}
                   className={`flex items-center gap-2 rounded-full px-2 py-1 transition-colors ${
-                    isViewed
-                      ? "bg-plum/10"
-                      : clickable
-                        ? "hover:bg-slate/5 cursor-pointer"
-                        : "cursor-default"
+                    clickable && !isViewed ? "hover:bg-slate/5 cursor-pointer" : "cursor-default"
                   }`}
                 >
-                  <SectionDot viewed={isViewed} completed={completedFor(step.key)} />
+                  <SectionDot completed={completedFor(step.key)} loading={!!stepLoading[step.key]} />
                   <span
-                    className={`text-[12px] ${isViewed ? "font-semibold text-ink" : "text-slate"}`}
+                    className={`text-[12px] ${
+                      isViewed
+                        ? "font-semibold text-ink underline underline-offset-4 decoration-2 decoration-apricot"
+                        : "text-slate"
+                    }`}
                   >
                     {step.label}
                   </span>
@@ -164,24 +184,24 @@ export default function WizardFooter({
   );
 }
 
-function SectionDot({ viewed, completed }) {
-  // Four states:
-  //   active + complete   → plum ring with a check inside
-  //   active + incomplete → plum ring only (no dot, no ping)
-  //   done + inactive     → filled plum check
-  //   inactive            → quiet grey ring
-  if (viewed && completed) {
+/**
+ * The circle answers ONE question: is this step done?
+ *
+ * ⚠️ IT USED TO ALSO ENCODE "you are here", with four states across two
+ * meanings — so the marker changed shape when you navigated, and a done step
+ * looked different depending on whether you were standing on it. Which step is
+ * active is now carried entirely by the label (bold plus an underline), leaving
+ * the circle to mean exactly one thing.
+ */
+function SectionDot({ completed, loading }) {
+  if (loading) {
     return (
-      <span className="w-4 h-4 rounded-full border-2 border-apricot bg-paper flex items-center justify-center">
-        <CheckIcon className="w-2.5 h-2.5 text-apricot-deep" strokeWidth={3} />
-      </span>
+      <span
+        className="w-4 h-4 rounded-full border-2 border-slate/25 border-t-slate/60 animate-spin"
+        aria-label="Checking"
+      />
     );
   }
-  if (viewed) {
-    return <span className="w-4 h-4 rounded-full border-2 border-apricot bg-paper" />;
-  }
-  if (completed) {
-    return <CheckCircleIcon className="w-4 h-4 text-apricot" />;
-  }
+  if (completed) return <CheckCircleIcon className="w-4 h-4 text-apricot" />;
   return <span className="w-4 h-4 rounded-full border-2 border-slate/30" />;
 }

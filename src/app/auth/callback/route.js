@@ -53,6 +53,22 @@ export async function GET(request) {
           .single();
 
         destination = profile?.onboarding_completed ? "/home" : "/onboarding";
+        /**
+         * ⚠️ THE ONE MOMENT AN ACCOUNT ACTUALLY EXISTS, MARKED SO A PIXEL CAN SEE IT.
+         *
+         * Meta's Event Setup Tool can fire an event on a URL but cannot read our
+         * database, and every button upstream of here is a CLICK: "Try Free"
+         * opens a form, "Continue with Google" opens Google's consent screen, and
+         * either can be abandoned. Tracking those teaches Meta to find people who
+         * tap buttons and leave. `/onboarding` alone is not enough either — a
+         * returning user who quit onboarding lands there again and would
+         * re-register as a new signup.
+         *
+         * `isNewUser` comes from grantSignupCredits, which is idempotent per user,
+         * so this parameter appears exactly once in an account's lifetime. Point a
+         * CompleteRegistration event at `signup=1` and it counts real accounts.
+         */
+        if (isNewUser && destination === "/onboarding") destination = "/onboarding?signup=1";
       }
 
       // Check for forwarded host (production behind proxy)

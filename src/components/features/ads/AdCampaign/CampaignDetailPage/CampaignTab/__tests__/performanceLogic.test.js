@@ -13,11 +13,22 @@ const FULL_BENCH = {
   roas: 2.0,
 };
 
-// 1000 impressions, 20 clicks (2% CTR), 1 conversion (5% CVR), $10 spend.
+/**
+ * 1000 impressions, 35 clicks of which 20 went to the site, 1 conversion
+ * (5% CVR), $10 spend.
+ *
+ * ⚠️ BOTH CTRs, DELIBERATELY DIFFERENT. The benchmark's `ctr_pct` comes from
+ * `ctr_outbound_pct` (Triple Whale 2025) — an OUTBOUND click-through rate — so
+ * grading it against all-clicks CTR compares two different metrics. The bar
+ * must read the link figure (2.0), never the all-clicks one (3.5).
+ */
 const INSIGHTS = {
   impressions: 1000,
   reach: 1000,
-  clicks: 20,
+  clicks: 35,
+  ctr: 3.5,
+  linkClicks: 20,
+  linkCtr: 2.0,
   conversions: 1,
   spend: 1000,
   cpm: 1000,
@@ -30,11 +41,11 @@ const labels = (objective) =>
 describe("buildBenchmarks", () => {
   // Meta's current Ads Manager wording, which is what transform.js hands us.
   it("gives Sales its purchase bars", () => {
-    expect(labels("Sales")).toEqual(["CTR", "Purchase rate", "ROAS"]);
+    expect(labels("Sales")).toEqual(["Link CTR", "Purchase rate", "ROAS"]);
   });
 
   it("gives Leads its lead bars", () => {
-    expect(labels("Leads")).toEqual(["CTR", "Lead conv. rate", "Cost per lead"]);
+    expect(labels("Leads")).toEqual(["Link CTR", "Lead conv. rate", "Cost per lead"]);
   });
 
   // Legacy spellings still on older rows must resolve identically.
@@ -44,23 +55,23 @@ describe("buildBenchmarks", () => {
   });
 
   it("gives Traffic cost per click", () => {
-    expect(labels("Traffic")).toEqual(["CTR", "Cost per click"]);
+    expect(labels("Traffic")).toEqual(["Link CTR", "Cost per click"]);
   });
 
   it("gives brand objectives a CPM comparison", () => {
-    expect(labels("Awareness")).toEqual(["CTR", "CPM"]);
-    expect(labels("Engagement")).toEqual(["CTR", "CPM"]);
+    expect(labels("Awareness")).toEqual(["Link CTR", "CPM"]);
+    expect(labels("Engagement")).toEqual(["Link CTR", "CPM"]);
   });
 
   it("falls back to cost per purchase when the cell has no ROAS", () => {
     const bench = { ...FULL_BENCH, roas: null };
     const bars = buildBenchmarks({ objective: "Sales" }, INSIGHTS, bench);
-    expect(bars.map((b) => b.label)).toEqual(["CTR", "Purchase rate", "Cost per purchase"]);
+    expect(bars.map((b) => b.label)).toEqual(["Link CTR", "Purchase rate", "Cost per purchase"]);
   });
 
   it("skips bars the benchmark cell has no data for", () => {
     const bench = { ...FULL_BENCH, cvr_pct: null, roas: null, cpa_cents: null };
-    expect(buildBenchmarks({ objective: "Sales" }, INSIGHTS, bench).map((b) => b.label)).toEqual(["CTR"]);
+    expect(buildBenchmarks({ objective: "Sales" }, INSIGHTS, bench).map((b) => b.label)).toEqual(["Link CTR"]);
   });
 
   it("returns nothing when no benchmark resolved", () => {
@@ -80,5 +91,19 @@ describe("buildBenchmarks", () => {
     const roas = buildBenchmarks({ objective: "Sales" }, INSIGHTS, FULL_BENCH).find((b) => b.label === "ROAS");
     expect(roas.tone).toBe("good");
     expect(roas.ratioLabel).toBe("50% ahead");
+  });
+});
+
+describe("the CTR bar grades the metric the benchmark measures", () => {
+  // ⚠️ THIS USED TO BE clicks / reach. CTR is per IMPRESSION, the clicks were
+  // all-clicks, and the benchmark is outbound CTR — so the bar compared three
+  // mismatched things at once and the grade meant nothing.
+  it("reads Meta's link CTR, not all-clicks and not clicks/reach", () => {
+    const ctr = buildBenchmarks({ objective: "Sales" }, INSIGHTS, FULL_BENCH)
+      .find((b) => b.label === "Link CTR");
+    // linkCtr 2.0 against a 1.0 benchmark. All-clicks (3.5) or clicks/reach
+    // (35/1000 = 3.5%) would both have rendered 3.50% here instead.
+    expect(ctr.actualDisplay).toBe("2.00%");
+    expect(ctr.benchmarkDisplay).toBe("1.00%");
   });
 });

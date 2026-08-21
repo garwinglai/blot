@@ -10,6 +10,7 @@ import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanC
 import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidStrategyEditor";
 import SpendCapEditor, { formatSpendCap } from "./PlanContext/editors/SpendCapEditor";
 import TrackingParamsEditor, { formatTrackingParams } from "./PlanContext/editors/TrackingParamsEditor";
+import TrackingParamsSummary from "./PlanContext/editors/TrackingParamsSummary";
 import IdentityEditor, { formatIdentity } from "./PlanContext/editors/IdentityEditor";
 import TextPlacementEditor, { formatTextPlacement } from "./PlanContext/editors/TextPlacementEditor";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
@@ -19,8 +20,20 @@ import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildB
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
 // edit) inside a card with a thin plum top accent. Reads like settings,
-// scannable left-to-right. Plan section stays open-form so the contrast
-// reads as "settings vs. strategy" rather than two competing tables.
+// scannable left-to-right.
+//
+// ⚠️ EVERY ROW HERE IS A FIELD THAT GETS WRITTEN TO META. Strategy that never
+// reaches the API does not belong in a settings table — the offer used to sit
+// here and was the one row you could not act on, because it is not a Meta field
+// at any level (it lives on the product card now, see OfferNote).
+//
+// ⚠️ AND NOT EVERY META FIELD IS A CAMPAIGN FIELD. That is what splits the two
+// groups. Open by default: the campaign object's own fields, all of them, so the
+// visible table is the whole campaign. Behind "More options": Identity, Tracking
+// and Optimize text per person, which Meta writes on the AD CREATIVE and Ads
+// Manager edits per ad. Blot holds one value for the whole campaign and writes it
+// to every ad, which is the better default — the heading says so rather than
+// letting them pass as campaign settings.
 export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePlan }) {
   const planData = plan?.plan_data || {};
   const [openModal, setOpenModal] = useState(null);
@@ -59,9 +72,15 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   // bit: unset is nobody ruling (the copy decides per ad at launch), Blot's
   // ruling shows its reason, and only the owner's overrides the length check.
   const textPlacement = planData.creative_settings?.text_placement || null;
+  // The name {campaign} resolves to at push (push.js reads plan_data.campaign_name).
+  // A split plan suffixes each campaign "— Testing" / "— Scaling", so only a
+  // single combined campaign can show one concrete value without lying.
+  const trackingCampaignName =
+    v5?.campaigns?.length === 1 && (campaign?.purpose || "combined") === "combined"
+      ? planData.campaign_name || null
+      : null;
   // Lead destination is NOT here: Meta keeps the conversion location on the ad
   // set, so it's edited per ad set on the Ad sets tab (one source of truth).
-  const offerSummary = buildOfferSummary(planData.offer);
 
   const close = () => setOpenModal(null);
   const open = (name) => () => setOpenModal(name);
@@ -69,7 +88,11 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   return (
     <div>
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
-        {/* Essentials — the few things people actually decide. */}
+        {/* THE CAMPAIGN, in full and always open. Every one of these is a field
+            on Meta's campaign object, so the table you can see IS the campaign —
+            nothing about it is a click away. Conversion event / optimization goal
+            is not here: Meta keeps that per ad set, so it lives on the Ad sets
+            tab, same rule. */}
         {objective && (
           <PlanContextRow
             label="Objective"
@@ -96,63 +119,78 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         >
           <span className="text-ink">{formatSchedule(schedule)}</span>
         </PlanContextRow>
-        {offerSummary && (
+        {campaign && (
           <PlanContextRow
-            label="Offer"
-            info="The deal your ads run. Change it in chat and Blot recomputes the economics."
-            aside={offerSummary.aside || undefined}
+            label="Budget control"
+            info="Where the budget lives. Campaign-level lets Meta shift spend to the best ad set; ad-set-level holds a fixed split."
+            onEdit={isEditable ? open("budget_level") : null}
             complete
           >
-            <span className="text-ink">{offerSummary.value}</span>
+            <span className="text-ink">{budgetLevelShort(budgetLevel)}</span>
+          </PlanContextRow>
+        )}
+        {campaign && (
+          <PlanContextRow
+            label="Bid strategy"
+            info="How Meta bids in the auction. Automatic maximizes results for your budget; a cost or bid cap holds your cost per result."
+            aside={bidRationale || undefined}
+            onEdit={isEditable ? open("bid") : null}
+            complete
+          >
+            <span className="text-ink">{formatBidStrategy(bidStrategy, bidCapCents)}</span>
+          </PlanContextRow>
+        )}
+        {abTest && (
+          <PlanContextRow
+            label="A/B test"
+            info="Whether to split traffic to compare variants. Blot pools signal in one campaign unless the budget can reach a clean read."
+            aside={abTest.stale ? `${abTest.reason} (Meta guidance is due for a refresh.)` : abTest.reason}
+            complete
+          >
+            <span className="text-ink">{abTest.recommend ? "Recommended" : "Not recommended"}</span>
+          </PlanContextRow>
+        )}
+        <PlanContextRow
+          label="Spend cap"
+          info="Optional ceiling on total campaign spend. Leave blank and Meta limits spend by your budget alone."
+          onEdit={isEditable ? open("spend_cap") : null}
+          complete
+        >
+          <span className="text-ink">{formatSpendCap(spendCapCents)}</span>
+        </PlanContextRow>
+        {sacList?.length > 0 && (
+          <PlanContextRow label="Ad category" info="Required by Meta for this industry." complete>
+            <span className="text-ink">{sacList.map(sacLabel).join(", ")}</span>
           </PlanContextRow>
         )}
 
-        {/* Advanced — power settings Blot has already picked a sensible default
-            for. Conversion event / optimization goal is not here: Meta keeps it
-            per ad set, so it lives on the Ad sets tab. */}
         <MoreOptionsSection>
-          {campaign && (
-            <PlanContextRow
-              label="Budget control"
-              info="Where the budget lives. Campaign-level lets Meta shift spend to the best ad set; ad-set-level holds a fixed split."
-              onEdit={isEditable ? open("budget_level") : null}
-              complete
-            >
-              <span className="text-ink">{budgetLevelShort(budgetLevel)}</span>
-            </PlanContextRow>
-          )}
-          {campaign && (
-            <PlanContextRow
-              label="Bid strategy"
-              info="How Meta bids in the auction. Automatic maximizes results for your budget; a cost or bid cap holds your cost per result."
-              aside={bidRationale || undefined}
-              onEdit={isEditable ? open("bid") : null}
-              complete
-            >
-              <span className="text-ink">{formatBidStrategy(bidStrategy, bidCapCents)}</span>
-            </PlanContextRow>
-          )}
-          {abTest && (
-            <PlanContextRow
-              label="A/B test"
-              info="Whether to split traffic to compare variants. Blot pools signal in one campaign unless the budget can reach a clean read."
-              aside={abTest.stale ? `${abTest.reason} (Meta guidance is due for a refresh.)` : abTest.reason}
-              complete
-            >
-              <span className="text-ink">{abTest.recommend ? "Recommended" : "Not recommended"}</span>
-            </PlanContextRow>
-          )}
+          {/* Written on the AD CREATIVE, not the campaign — which is the whole
+              reason they are the ones folded away. Blot holds a single value per
+              campaign and pushes it to every ad, so this is still the place to
+              set them; the heading just refuses to call them campaign settings. */}
+          <RowGroupHeading
+            title="Applies to every ad"
+            note="Meta keeps these on the ad, not the campaign. Blot sets them once and writes the same value to every ad."
+          />
           <PlanContextRow
-            label="Spend cap"
-            info="Optional ceiling on total campaign spend. Leave blank and Meta limits spend by your budget alone."
-            onEdit={isEditable ? open("spend_cap") : null}
+            label="Identity"
+            info="The Page every ad posts as. Instagram runs from the account linked to this Page."
+            onEdit={isEditable ? open("identity") : null}
             complete
           >
-            <span className="text-ink">{formatSpendCap(spendCapCents)}</span>
+            <span className="text-ink">{formatIdentity(planData, connectedPageName)}</span>
           </PlanContextRow>
           <PlanContextRow
             label="Tracking"
-            info="UTMs added to every ad's link so clicks show in your analytics. Applies to every ad in the campaign."
+            info="UTMs added to every ad's link so clicks show in your analytics."
+            aside={
+              <TrackingParamsSummary
+                planData={planData}
+                campaignName={trackingCampaignName}
+                locked={!isEditable}
+              />
+            }
             onEdit={isEditable ? open("tracking") : null}
             complete
           >
@@ -168,19 +206,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
           >
             <span className="text-ink">{formatTextPlacement(textPlacement)}</span>
           </PlanContextRow>
-          <PlanContextRow
-            label="Identity"
-            info="The Page every ad posts as. Instagram runs from the account linked to this Page. Applies to every ad in the campaign."
-            onEdit={isEditable ? open("identity") : null}
-            complete
-          >
-            <span className="text-ink">{formatIdentity(planData, connectedPageName)}</span>
-          </PlanContextRow>
-          {sacList?.length > 0 && (
-            <PlanContextRow label="Ad category" info="Required by Meta for this industry." complete>
-              <span className="text-ink">{sacList.map(sacLabel).join(", ")}</span>
-            </PlanContextRow>
-          )}
         </MoreOptionsSection>
       </div>
 
@@ -247,24 +272,17 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   );
 }
 
-// The offer (the deal) as a read-only strategy lever. Value is the buyer-facing
-// copy; the aside carries what it costs — margin trimmed, order-size lift. The
-// user changes the offer in chat (Blot recomputes economics), not via a modal.
-function buildOfferSummary(offer) {
-  if (!offer || !offer.description) return null;
-  const econ = offer.economics || null;
-  const asideParts = [];
-  if (econ?.applied) {
-    if (econ.base_margin_pct != null && econ.margin_pct != null && econ.margin_pct !== econ.base_margin_pct) {
-      asideParts.push(`Trims margin ${Math.round(econ.base_margin_pct)}% to ${Math.round(econ.margin_pct)}%`);
-    }
-    if (econ.aov_delta_pct) {
-      const dir = econ.aov_delta_pct > 0 ? "Lifts" : "Lowers";
-      asideParts.push(`${dir} typical order about ${Math.abs(Math.round(econ.aov_delta_pct))}%`);
-    }
-  }
-  if (offer.new_customer_only) asideParts.push("New customers only");
-  return { value: offer.description, aside: asideParts.length ? asideParts.join(" · ") : null };
+// The heading on the "More options" group. One job: stop the rows below it from
+// reading as campaign settings. Meta writes those on the ad creative, which is
+// why Ads Manager edits them per ad; Blot holds one value per campaign instead,
+// and says so rather than quietly implying a campaign field exists.
+function RowGroupHeading({ title, note }) {
+  return (
+    <div className="pt-1 pb-3">
+      <p className="text-[12px] font-medium text-ink uppercase tracking-wide">{title}</p>
+      {note && <p className="text-[12px] text-slate leading-relaxed mt-1">{note}</p>}
+    </div>
+  );
 }
 
 function objectiveLabel(o) {

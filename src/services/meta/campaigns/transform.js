@@ -3,6 +3,8 @@
  * Maps API responses to UI-safe shape. No tokens or secrets in output.
  */
 
+import { resultForRow } from "@/lib/ads/metrics/adResults";
+
 function mapStatus(effectiveStatus) {
   const statusMap = {
     ACTIVE: "Active",
@@ -44,32 +46,20 @@ function mapObjective(objective) {
   return objectiveMap[objective] || objective;
 }
 
-function extractConversions(actions) {
-  if (!actions || !Array.isArray(actions)) return 0;
-  const priorityTypes = [
-    ["purchase", "omni_purchase"],
-    ["lead", "complete_registration"],
-    ["link_click", "landing_page_view"],
-  ];
-  for (const types of priorityTypes) {
-    const count = actions
-      .filter((a) => types.some((t) => a.action_type === t || a.action_type?.includes(t)))
-      .reduce((sum, a) => sum + parseInt(a.value || 0, 10), 0);
-    if (count > 0) return count;
+/**
+ * Cost per result, anchored to the SAME action type the result count came from.
+ *
+ * ⚠️ THIS USED TO FALL BACK TO costPerActionType[0]. That is whichever metric
+ * Meta happened to list first — post_engagement, say — rendered under a
+ * "Cost / lead" label. When the result count is 0 there is no cost per result;
+ * say so with 0 rather than borrowing an unrelated number.
+ */
+function extractCostPerResult(costPerActionType, actionType, spendCents, count) {
+  if (actionType && Array.isArray(costPerActionType)) {
+    const hit = costPerActionType.find((a) => a.action_type === actionType);
+    if (hit?.value != null) return Math.round(parseFloat(hit.value) * 100);
   }
-  return 0;
-}
-
-function extractCostPerResult(costPerActionType) {
-  if (!costPerActionType || !Array.isArray(costPerActionType)) return 0;
-  const priority = ["purchase", "lead", "complete_registration"];
-  for (const type of priority) {
-    const action = costPerActionType.find((a) => a.action_type?.includes(type));
-    if (action) return Math.round(parseFloat(action.value || 0) * 100);
-  }
-  if (costPerActionType.length > 0) {
-    return Math.round(parseFloat(costPerActionType[0].value || 0) * 100);
-  }
+  if (count > 0 && spendCents > 0) return Math.round(spendCents / count);
   return 0;
 }
 
@@ -89,6 +79,10 @@ function extractVideoViews(videoPlayActions) {
 }
 
 export function transformCampaign(campaign, insights = null, extras = {}) {
+  // Resolved once so the count and its cost anchor to the same action type.
+  // campaign.objective is Meta's raw value (OUTCOME_LEADS…), which is what
+  // objectiveFamily classifies.
+  const result = resultForRow(insights?.actions, campaign.objective);
   return {
     id: campaign.id,
     accountId: campaign.account_id,
@@ -127,8 +121,16 @@ export function transformCampaign(campaign, insights = null, extras = {}) {
       clicks: insights ? parseInt(insights.clicks || 0, 10) : 0,
       uniqueClicks: insights ? parseInt(insights.unique_clicks || 0, 10) : 0,
       ctr: insights ? parseFloat(insights.ctr || 0) : 0,
+      // Meta's OWN link CTR, not ours. `ctr` above counts every click including
+      // reactions and expands; this is the one Ads Manager shows.
+      linkCtr: insights?.inline_link_click_ctr != null ? parseFloat(insights.inline_link_click_ctr) : null,
+      costPerLinkClick: insights?.cost_per_inline_link_click != null
+        ? Math.round(parseFloat(insights.cost_per_inline_link_click) * 100)
+        : null,
       uniqueCtr: insights ? parseFloat(insights.unique_ctr || 0) : 0,
       inlineLinkClicks: insights ? parseInt(insights.inline_link_clicks || 0, 10) : 0,
+      // Alias so every surface reads the same key regardless of level.
+      linkClicks: insights ? parseInt(insights.inline_link_clicks || 0, 10) : 0,
       outboundClicks: insights?.outbound_clicks?.[0]?.value
         ? parseInt(insights.outbound_clicks[0].value, 10)
         : 0,
@@ -143,13 +145,22 @@ export function transformCampaign(campaign, insights = null, extras = {}) {
       costPerUniqueClick: insights
         ? Math.round(parseFloat(insights.cost_per_unique_click || 0) * 100)
         : 0,
-      conversions: insights ? extractConversions(insights.actions) : 0,
+      // The objective decides what a result IS here, so the number and the
+      // label on it can never disagree. See lib/ads/metrics/adResults.js.
+      conversions: result.count,
       conversionValue: insights?.conversion_values
         ? Math.round(
             insights.conversion_values.reduce((sum, v) => sum + parseFloat(v.value || 0), 0) * 100
           )
         : 0,
-      costPerResult: insights ? extractCostPerResult(insights.cost_per_action_type) : 0,
+      costPerResult: insights
+        ? extractCostPerResult(
+            insights.cost_per_action_type,
+            result.actionType,
+            Math.round(parseFloat(insights.spend || 0) * 100),
+            result.count,
+          )
+        : 0,
       purchaseRoas: insights ? extractRoas(insights.purchase_roas) : 0,
       websitePurchaseRoas: insights ? extractRoas(insights.website_purchase_roas) : 0,
       mobileAppPurchaseRoas: insights ? extractRoas(insights.mobile_app_purchase_roas) : 0,

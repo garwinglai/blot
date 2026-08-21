@@ -41,7 +41,10 @@ function safeRate(numerator, denominator) {
 /**
  * Resolve a funnel stage key to its raw count from a metrics window. Entry
  * metrics (impressions/clicks/reach) live at the top level; everything else is
- * a mid-funnel event inside `funnel`. purchases falls back to `conversions`.
+ * a mid-funnel event inside `funnel`.
+ *
+ * purchases falls back to `conversions` ONLY when the window predates `funnel`
+ * — see the stage itself for why that distinction is load-bearing.
  */
 function stageCount(window, key) {
   const f = window.funnel || {};
@@ -52,7 +55,16 @@ function stageCount(window, key) {
     // link clicks (older data / some objectives), never to 0.
     case "clicks": return window.linkClicks || window.clicks || 0;
     case "reach": return window.reach || 0;
-    case "purchases": return f.purchases || window.conversions || 0;
+    /**
+     * ⚠️ `??`, NOT `||`. `conversions` is purchases-then-LEADS-then-
+     * registrations (first non-zero), so on a `||` a Sales campaign with no
+     * purchases and five leads reported "Purchases: 5" — a lead count printed
+     * under the word purchases, which is the exact mislabel that made a dead
+     * campaign read as a winner elsewhere. The fallback exists for windows
+     * built before `funnel` did, so it must fire when the key is ABSENT and
+     * never when it is a real, measured 0.
+     */
+    case "purchases": return f.purchases ?? window.conversions ?? 0;
     default: return f[key] || 0; // landing_page_views, add_to_carts, leads, engagement, installs, ...
   }
 }

@@ -1,3 +1,5 @@
+import { resultForRow } from "@/lib/ads/metrics/adResults";
+
 /**
  * Meta Marketing API - Ad transform helpers (internal)
  */
@@ -114,21 +116,19 @@ export function extractCreativeDetails(creative) {
   return details;
 }
 
-function extractConversions(actions) {
-  if (!actions || !Array.isArray(actions)) return 0;
-  const conversionTypes = ["purchase", "complete_registration", "lead", "subscribe"];
-  for (const type of conversionTypes) {
-    const action = actions.find((a) => a.action_type === type);
-    if (action) return parseInt(action.value, 10);
-  }
-  const click = actions.find((a) => a.action_type === "link_click");
-  return click ? parseInt(click.value, 10) : 0;
+/**
+ * ⚠️ THIS FELL BACK TO link_click. An ad that converted nobody reported its
+ * clicks as "Results", which on a leads campaign reads as leads. The objective
+ * decides the tier now, and 0 is allowed to be the answer.
+ */
+function extractConversions(actions, objective) {
+  return resultForRow(actions, objective).count;
 }
 
-function calculateCostPerResult(insights) {
+function calculateCostPerResult(insights, objective) {
   if (!insights) return 0;
   const spend = parseFloat(insights.spend || 0);
-  const conversions = extractConversions(insights.actions);
+  const conversions = extractConversions(insights.actions, objective);
   if (conversions === 0) return 0;
   return Math.round((spend / conversions) * 100);
 }
@@ -193,14 +193,21 @@ export function transformAd(ad, insights = null, creativeDetails = null) {
           clicks: parseInt(insights.clicks || 0, 10),
           uniqueClicks: parseInt(insights.unique_clicks || 0, 10),
           ctr: parseFloat(insights.ctr || 0),
+          // Meta's OWN link CTR, not ours. `ctr` above counts every click
+          // including reactions and expands; this is the one Ads Manager shows.
+          linkCtr: insights.inline_link_click_ctr != null ? parseFloat(insights.inline_link_click_ctr) : null,
+          linkClicks: parseInt(insights.inline_link_clicks || 0, 10),
+          costPerLinkClick: insights.cost_per_inline_link_click != null
+            ? Math.round(parseFloat(insights.cost_per_inline_link_click) * 100)
+            : null,
           uniqueCtr: parseFloat(insights.unique_ctr || 0),
           cpc: Math.round(parseFloat(insights.cpc || 0) * 100),
           cpm: Math.round(parseFloat(insights.cpm || 0) * 100),
           cpp: Math.round(parseFloat(insights.cpp || 0) * 100),
           actions: insights.actions || [],
-          conversions: extractConversions(insights.actions),
+          conversions: extractConversions(insights.actions, ad.campaign?.objective),
           purchaseRoas: insights.purchase_roas?.[0]?.value ? parseFloat(insights.purchase_roas[0].value) : 0,
-          costPerResult: calculateCostPerResult(insights),
+          costPerResult: calculateCostPerResult(insights, ad.campaign?.objective),
           videoViews: insights.video_play_actions ? parseInt(insights.video_play_actions[0]?.value || 0, 10) : 0,
           // ThruPlays (watched to 15s or completion) — the video "hold"/retention signal,
           // read against impressions. 3-sec hook views ride in the `actions` array.

@@ -10,7 +10,11 @@ import { useGatePicker } from "@/hooks/launch/useGatePicker";
 // connect (you can't pick an account before granting access). Connected →
 // a quiet "Change" opens a modal picker of the user's accounts (no OAuth re-run),
 // mirroring the pixel/page pickers.
-export default function MetaAccountGate({ gate, onConnected, planId }) {
+//
+// ⚠️ `locked` DROPS BOTH ACTIONS. A pushed campaign lives in one specific ad
+// account; re-pinning the plan to another moves nothing at Meta and leaves the
+// plan pointing at an account the campaign was never in.
+export default function MetaAccountGate({ gate, onConnected, planId, locked = false }) {
   const [open, setOpen] = useState(false);
   const { connecting, error, connect } = useMetaEmbeddedConnect({
     onConnected,
@@ -35,6 +39,8 @@ export default function MetaAccountGate({ gate, onConnected, planId }) {
   });
 
   if (!gate) return null;
+  // Already on Meta: the account is settled history, so the row is just a fact.
+  if (locked) return <GateRow {...gate} locked />;
 
   // Connected: settled row + "Change" → account picker.
   if (gate.ok) {

@@ -31,14 +31,14 @@ export const TREND_COLORS = ["#795da5", "#b25a45", "#6fa388", "#7d8791", "#bba8c
 // checkboxes so the chart stays readable.
 export const MAX_TREND_LINES = 6;
 
-export function metricValue(row, metric) {
+export function metricValue(row, metric, objective) {
   switch (metric) {
     case "spend":
       return (row.spend || 0) / 100;
     case "results":
-      return extractResultsFromInsightRow(row);
+      return extractResultsFromInsightRow(row, objective);
     case "cpa": {
-      const r = extractResultsFromInsightRow(row);
+      const r = extractResultsFromInsightRow(row, objective);
       return r > 0 ? (row.spend || 0) / 100 / r : null;
     }
     case "roas": {

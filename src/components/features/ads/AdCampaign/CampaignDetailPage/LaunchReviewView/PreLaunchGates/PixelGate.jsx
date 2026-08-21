@@ -21,10 +21,16 @@ const EVENTS_MANAGER_HREF = "https://www.facebook.com/events_manager2";
 // Button visibility rule (matches funding/page): only render the gate-row
 // CTA when the underlying check returned a CTA. Cascade (Meta not
 // connected) returns cta:null and meta_account owns the Connect action.
-export default function PixelGate({ gate, onConnected, planId = null }) {
+//
+// ⚠️ `locked` DROPS BOTH THE PICKER AND THE SETUP CTA. Selecting a pixel writes
+// it into THIS plan, and the pushed campaign's ad sets already carry whatever
+// pixel they launched with — a later pin would only make the plan lie about it.
+export default function PixelGate({ gate, onConnected, planId = null, locked = false }) {
   const [modalOpen, setModalOpen] = useState(false);
 
   if (!gate) return null;
+  // Already on Meta: report the pixel, don't offer to swap it.
+  if (locked) return <GateRow {...gate} locked />;
 
   const modal = (
     <Modal

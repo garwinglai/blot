@@ -6,6 +6,9 @@ export const ADSET_FIELDS = [
   "id",
   "account_id",
   "campaign_id",
+  // The objective travels WITH the ad set so its result count means what the
+  // label says — see lib/ads/metrics/adResults.js.
+  "campaign{id,objective}",
   "name",
   "status",
   "configured_status",
@@ -53,7 +56,15 @@ export const ADSET_INSIGHTS_FIELDS = [
   "ctr",
   "unique_ctr",
   "inline_link_clicks",
+  // ⚠️ PULL THE RATE, DO NOT DIVIDE. `ctr` counts ALL clicks (reactions,
+  // comments, expands, profile taps); Ads Manager's CTR column is the LINK one,
+  // and the two differ enough to look like a bug (4.76% vs 2.93% on a live ad
+  // set). Meta publishes both, so we read its number rather than compute ours.
+  "inline_link_click_ctr",
+  "cost_per_inline_link_click",
   "outbound_clicks",
+  "outbound_clicks_ctr",
+  "unique_outbound_clicks",
   "cpc",
   "cpm",
   "cpp",

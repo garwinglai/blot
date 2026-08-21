@@ -12,7 +12,9 @@ import { useGatePicker } from "@/hooks/launch/useGatePicker";
 // path: an account with NO page can still pick one here, since Campaign Identity
 // has nothing to choose from until the account has at least one page.
 // onConnected refreshes the launch checks after that first-time selection.
-export default function FacebookPageGate({ gate, onConnected }) {
+// `locked` (plan already pushed) drops that connect path too — the launched ads
+// already post as a page, and picking one now would not reach them.
+export default function FacebookPageGate({ gate, onConnected, locked = false }) {
   const [open, setOpen] = useState(false);
 
   const picker = useGatePicker({
@@ -27,6 +29,7 @@ export default function FacebookPageGate({ gate, onConnected }) {
   });
 
   if (!gate) return null;
+  if (locked) return <GateRow {...gate} locked />;
 
   // Connected: readiness satisfied — plain green row. Picking WHICH page happens
   // in Campaign › Identity.

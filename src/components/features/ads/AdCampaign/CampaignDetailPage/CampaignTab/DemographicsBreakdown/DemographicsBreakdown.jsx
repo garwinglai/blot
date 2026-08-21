@@ -12,17 +12,17 @@ const METRICS = [
   { key: "results", label: "Results" },
 ];
 
-function getRowValue(row, metric) {
+function getRowValue(row, metric, objective) {
   if (metric === "impressions") return row.impressions || 0;
   if (metric === "clicks") return row.clicks || 0;
-  return extractResultsFromInsightRow(row);
+  return extractResultsFromInsightRow(row, objective);
 }
 
-function aggregate(insights, metric, getKey, compare) {
+function aggregate(insights, metric, objective, getKey, compare) {
   const map = {};
   insights.forEach((row) => {
     const key = getKey(row) ?? "Unknown";
-    map[key] = (map[key] || 0) + getRowValue(row, metric);
+    map[key] = (map[key] || 0) + getRowValue(row, metric, objective);
   });
   return Object.entries(map)
     .map(([label, value]) => ({ label, value }))
@@ -51,7 +51,7 @@ function Frame({ children, action }) {
   );
 }
 
-export default function DemographicsBreakdown({ campaignId, datePreset }) {
+export default function DemographicsBreakdown({ campaignId, datePreset, objective }) {
   const [metric, setMetric] = useState("impressions");
   const { insights, isLoading, error } = useMetaDemographics(campaignId, datePreset);
 
@@ -74,8 +74,8 @@ export default function DemographicsBreakdown({ campaignId, datePreset }) {
     );
   }
 
-  const byAge = aggregate(insights, metric, (r) => r.age, byAgeBracket);
-  const byGender = aggregate(insights, metric, (r) => r.gender);
+  const byAge = aggregate(insights, metric, objective, (r) => r.age, byAgeBracket);
+  const byGender = aggregate(insights, metric, objective, (r) => r.gender);
 
   return (
     <Frame

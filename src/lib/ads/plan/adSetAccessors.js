@@ -128,3 +128,18 @@ export function getCreativeAdSetIndex(creative, planData) {
   }
   return 0;
 }
+
+/** Build the minimal update partial that replaces the ad-set list in-shape. */
+export function adSetContainerPartial(planData, nextAdSets) {
+  if (Array.isArray(planData?.ad_sets)) return { ad_sets: nextAdSets };
+  if (Array.isArray(planData?.campaigns?.[0]?.ad_sets)) {
+    return {
+      campaigns: planData.campaigns.map((c, i) => (i === 0 ? { ...c, ad_sets: nextAdSets } : c)),
+    };
+  }
+  if (Array.isArray(planData?.audience?.ad_sets)) {
+    return { audience: { ...planData.audience, ad_sets: nextAdSets } };
+  }
+  return {};
+}
+

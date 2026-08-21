@@ -10,9 +10,9 @@ import { Button } from "@/components/ui";
  * One button pinned to the bottom of the page could only ever act on the whole
  * campaign, while the thing an owner actually wants to stop is usually one ad
  * set or one ad. So the switches moved to the rows they act on (Ad Sets and Ads)
- * and the campaign-level one moved to the top of the Campaign view, beside the
- * campaign it belongs to. Each switch now sits next to its own subject, and
- * none of them is a page-level button whose scope you have to guess.
+ * and the campaign-level one moved into the header, beside the campaign's name
+ * and its status pill. Each switch now sits next to its own subject, and none of
+ * them is a page-level button whose scope you have to guess.
  *
  * What is left is the one thing this bar was always good at: the two panels are
  * the same campaign seen from either end (what was decided, and what it is

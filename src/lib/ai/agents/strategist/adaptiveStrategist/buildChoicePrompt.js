@@ -17,6 +17,7 @@ import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEvent
 import { LEARNING_PHASE_EVENTS } from "@/lib/ads/business/learningPhaseViability";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderStrategyGuidance } from "@/playbooks/metaGuidance";
+import { EVENT_GUIDE } from "@/lib/ads/plan/optimizationEventLabels";
 
 const fmtList = (xs) => (Array.isArray(xs) && xs.length ? xs.join(", ") : "—");
 
@@ -88,10 +89,36 @@ function renderManifest(m) {
   return lines.join("\n");
 }
 
+/**
+ * ⚠️ THIS RENDERED BARE ENUM NAMES, AND THE ORDER WAS DOING THE CHOOSING.
+ *
+ * "events [SUBSCRIBE, COMPLETE_REGISTRATION, LEAD]" tells the model nothing
+ * about how those three differ, so the only thing separating them was their
+ * position — and any order we picked was a recommendation we had not thought
+ * through. Listing them by signal quality put the rarest event first; listing
+ * them any other way just hid the bias.
+ *
+ * So: each event now carries what it IS and its signal-versus-volume trade-off,
+ * and the list is sorted alphabetically precisely BECAUSE that carries no
+ * meaning — with the ordering stated as meaningless in the header, so position
+ * is not read as ranking. The model chooses on the facts and the business in
+ * front of it.
+ *
+ * Alphabetical rather than shuffled on purpose: a menu that changes between
+ * calls makes the prompt prefix volatile, and a volatile prefix defeats prompt
+ * caching for everything after it.
+ */
 function renderMenu(menu) {
-  const lines = (menu?.objectives || []).map(
-    (o) => `  - ${o}: events [${(menu.events_by_objective?.[o] || []).join(", ")}]`,
-  );
+  const lines = (menu?.objectives || []).map((o) => {
+    const events = [...(menu.events_by_objective?.[o] || [])].sort();
+    const rendered = events.map((e) => {
+      const g = EVENT_GUIDE[e];
+      if (!g) return `      - ${e}`;
+      const needs = g.needs_pixel ? ", needs a pixel" : "";
+      return `      - ${e}: ${g.what}. Signal: ${g.signal}. Volume: ${g.volume}${needs}.`;
+    });
+    return `  - ${o}\n${rendered.join("\n")}`;
+  });
   return lines.length ? lines.join("\n") : "  (no buildable objectives configured)";
 }
 
@@ -218,6 +245,10 @@ ${renderManifest(manifest)}
 
 ${funnelBlock ? `## How this business converts (facts — reason from these, they are not a rule)\n${funnelBlock}\n` : ""}
 ## Legal options you may choose from (objective → conversion events). Choose ONLY from these.
+Listed alphabetically. The order is NOT a ranking and carries no recommendation — pick on what each
+event is, the signal-versus-volume trade-off stated with it, and this specific business. How to
+weigh that trade-off is the conversion-event posture further down; the lines below are facts about
+the events, not advice on which to take.
 ${renderMenu(menu)}
 
 ## Economics already computed for you (reason over these — do NOT restate or invent any numbers)

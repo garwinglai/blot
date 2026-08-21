@@ -1,6 +1,6 @@
 "use client";
 
-import { funnelStages } from "./funnelStages";
+import { funnelStages, audienceContext } from "./funnelStages";
 
 // Precise, comma-grouped counts — the funnel is the data, so we don't abbreviate.
 function fmtCount(n) {
@@ -26,6 +26,7 @@ function fmtRate(rate) {
  */
 export default function FlowBar({ insights, objective, className = "" }) {
   const stages = funnelStages(insights, objective);
+  const audience = audienceContext(insights);
   if (!stages.length) {
     return <p className={`text-xs text-slate/60 ${className}`}>No funnel data yet.</p>;
   }
@@ -34,6 +35,15 @@ export default function FlowBar({ insights, objective, className = "" }) {
 
   return (
     <div className={`space-y-3 ${className}`}>
+      {/* Reach and frequency sit ABOVE the funnel, not in it: impressions =
+          reach x frequency, so a step between them would show a drop-off where
+          nobody dropped. They answer "how many people, how often". */}
+      {audience && (
+        <p className="text-[10px] uppercase tracking-wide text-slate/60">
+          {fmtCount(audience.reach)} people reached
+          {audience.frequency ? ` · seen ${audience.frequency.toFixed(1)}x each` : ""}
+        </p>
+      )}
       {stages.map((s) => {
         const pct = max ? (s.value / max) * 100 : 0;
         const rate = fmtRate(s.rate);

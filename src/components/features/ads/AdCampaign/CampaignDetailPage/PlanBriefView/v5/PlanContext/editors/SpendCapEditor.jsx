@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import PlanFieldModal from "../PlanFieldModal";
 
 /**
@@ -12,8 +13,7 @@ import PlanFieldModal from "../PlanFieldModal";
  */
 export default function SpendCapEditor({ isOpen, onClose, capCents, onSave }) {
   const initial = capCents > 0 ? Math.round(capCents / 100).toString() : "";
-  const [draft, setDraft] = useState(initial);
-  useEffect(() => { if (isOpen) setDraft(initial); }, [isOpen, initial]);
+  const [draft, setDraft] = useSeedOnOpen(isOpen, initial);
 
   const trimmed = draft.trim();
   const n = Number(trimmed);

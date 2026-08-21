@@ -31,7 +31,7 @@ export default function DesktopNotificationToggle() {
           disabled={!supported || blocked}
           onClick={() => setEnabled(!enabled)}
           className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ml-4 ${
-            on ? "bg-plum" : "bg-silver"
+            on ? "bg-apricot" : "bg-silver"
           } ${!supported || blocked ? "opacity-50 cursor-not-allowed" : ""}`}
         >
           <span

@@ -4,6 +4,7 @@ import {
   getPlanUrlParams,
   resolveUrlParams,
   applyUrlParams,
+  buildUrlTags,
 } from "../trackingParams";
 import { buildTrackingParamsUpdate } from "../planEditTransforms";
 
@@ -41,6 +42,29 @@ describe("resolveUrlParams", () => {
       {},
     );
     expect(out).toEqual([{ key: "utm_source", value: "a" }]);
+  });
+});
+
+describe("buildUrlTags", () => {
+  it("builds a bare query string with no leading ?", () => {
+    const tags = buildUrlTags(DEFAULT_URL_PARAMS, { campaignName: "Spring", angleId: "cozy" });
+    expect(tags).toBe("utm_source=meta&utm_medium=paid&utm_campaign=Spring&utm_content=cozy");
+    expect(tags.startsWith("?")).toBe(false);
+  });
+  // Meta stores url_tags verbatim (probed on v23.0), so an unencoded campaign
+  // name would ship its spaces and pipes straight into the destination URL.
+  it("percent-encodes values", () => {
+    const tags = buildUrlTags([{ key: "utm_campaign", value: "{campaign}" }], {
+      campaignName: "Blot | Leads | 2026-08",
+    });
+    expect(tags).toBe("utm_campaign=Blot%20%7C%20Leads%20%7C%202026-08");
+  });
+  it("drops the {ad} row when there is no angle (DCO)", () => {
+    expect(buildUrlTags(DEFAULT_URL_PARAMS, { campaignName: "S", angleId: "" }))
+      .toBe("utm_source=meta&utm_medium=paid&utm_campaign=S");
+  });
+  it("returns null when nothing resolves, so the field is omitted", () => {
+    expect(buildUrlTags([{ key: "utm_content", value: "{ad}" }], { angleId: "" })).toBe(null);
   });
 });
 

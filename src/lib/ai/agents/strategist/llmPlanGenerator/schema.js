@@ -17,6 +17,7 @@
  */
 
 import { z } from "zod";
+import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 
 // Allowed enum values — keep these aligned with downstream push.js translator
 export const DELIVERY_TYPES = z.enum([
@@ -27,24 +28,23 @@ export const DELIVERY_TYPES = z.enum([
   "MANUAL_ABO_PLAIN",
 ]);
 
-export const OPTIMIZATION_EVENTS = z.enum([
-  "PURCHASE",
-  "INITIATE_CHECKOUT",
-  "ADD_TO_CART",
-  "VIEW_CONTENT",
-  "LEAD",
-  // Signup-led conversions (Leads builder). An account signup or free-trial
-  // start is CompleteRegistration, not a form fill; Subscribe is a paid
-  // subscription start. legalOptions gates which objective may use them.
-  "COMPLETE_REGISTRATION",
-  "SUBSCRIBE",
-  // Upper-funnel optimization goals (Traffic / Engagement / Awareness builders).
-  "LINK_CLICK",
-  "LANDING_PAGE_VIEWS",
-  "POST_ENGAGEMENT",
-  "THRUPLAY",
-  "REACH",
-]);
+/**
+ * ⚠️ DERIVED, BECAUSE A HAND-KEPT ENUM IS A THIRD PLACE TO FORGET. The
+ * strategist's choice passes three gates — this enum, legalOptionsFor(), and the
+ * builder's own map — and a value missing from ANY of them is a value Blot
+ * cannot choose. When the upper-funnel lists grew to Meta's real goals, an enum
+ * frozen at the old seven would have rejected the plan after the LLM picked one,
+ * which reads as the model misbehaving rather than as a stale list.
+ *
+ * Union of every objective's legal events, from the same source push validates
+ * against. Sorted so the enum is stable across runs.
+ */
+export const OPTIMIZATION_EVENTS = z.enum(
+  [...new Set(
+    ["OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_ENGAGEMENT"]
+      .flatMap((o) => optimizationEventOptions(o)),
+  )].sort(),
+);
 
 export const OBJECTIVES = z.enum([
   "OUTCOME_SALES",

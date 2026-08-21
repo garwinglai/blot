@@ -20,7 +20,10 @@ export default function TrackingParamsEditor({ isOpen, planData, onClose, onSave
 
   useEffect(() => {
     if (isOpen) setRows(getPlanUrlParams(planData));
-  }, [isOpen, planData]);
+      // Seeded on the OPEN transition only. Reacting to the value as well would
+    // re-seed mid-edit when the previous save's revalidation lands, throwing
+    // the owner's pick away — see hooks/ui/useSeedOnOpen.
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setRow = (i, patch) => setRows((cur) => cur.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const addRow = () => setRows((cur) => [...cur, { key: "", value: "" }]);

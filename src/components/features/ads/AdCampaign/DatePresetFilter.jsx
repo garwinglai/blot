@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDownIcon, CalendarIcon } from "@heroicons/react/24/outline";
+import { ChevronUpDownIcon } from "@heroicons/react/24/outline";
+import { FILTER_TRIGGER, FILTER_SIZES, FILTER_ICON } from "@/components/ui";
 
 const PRESETS = [
   { id: "maximum", label: "All Time" },
@@ -171,11 +172,16 @@ export default function DatePresetFilter({ value, onChange, startDate }) {
       <button
         ref={triggerRef}
         onClick={toggleOpen}
-        className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate hover:text-ink bg-slate/5 hover:bg-slate/10 rounded-lg transition-colors"
+        // Same control as the trend chart's granularity and metric dropdowns —
+        // see FILTER_TRIGGER. It used to be a slate-tinted borderless button
+        // with a calendar glyph and a rotating chevron, sitting a few pixels
+        // from two silver-filled bordered selects doing the identical job. The
+        // calendar went with it: "All Time" and "Last 7 Days" already say they
+        // are dates, and none of the filters beside it carries a leading icon.
+        className={`relative ${FILTER_TRIGGER} ${FILTER_SIZES.md} whitespace-nowrap`}
       >
-        <CalendarIcon className="w-4 h-4" />
-        <span>{displayLabel}</span>
-        <ChevronDownIcon className={`w-3 h-3 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        {displayLabel}
+        <ChevronUpDownIcon className={`absolute top-1/2 -translate-y-1/2 text-slate pointer-events-none ${FILTER_ICON.md}`} />
       </button>
       {menu}
     </div>

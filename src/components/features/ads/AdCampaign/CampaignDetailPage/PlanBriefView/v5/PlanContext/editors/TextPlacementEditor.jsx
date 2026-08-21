@@ -50,7 +50,10 @@ export default function TextPlacementEditor({ isOpen, onClose, placement, onSave
 
   useEffect(() => {
     if (isOpen) setChoice(current);
-  }, [isOpen, current]);
+      // Seeded on the OPEN transition only. Reacting to the value as well would
+    // re-seed mid-edit when the previous save's revalidation lands, throwing
+    // the owner's pick away — see hooks/ui/useSeedOnOpen.
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const blotSaid = placement?.decided_by === "blot" && placement?.reason ? placement.reason : null;
 

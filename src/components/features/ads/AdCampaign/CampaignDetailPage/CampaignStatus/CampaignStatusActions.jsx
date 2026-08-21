@@ -22,9 +22,10 @@ import { actionsForStatus } from "./statusOptions";
  * spent, a paused one has already stopped collecting — so the modal says what
  * happens in money terms rather than platform terms.
  *
- * Rendered in two places (the plan brief's header and the top of the campaign's
- * Campaign view) off one source of truth for which action exists, so the two
- * can't drift. Both pass a key from controlKeyFor, never from the status dot.
+ * Rendered once per screen, in CampaignHeader, on both surfaces (the plan brief
+ * and the live campaign) — beside the status pill it moves, off one source of
+ * truth for which action exists. The key always comes from controlKeyFor, never
+ * from the status dot.
  */
 export default function CampaignStatusActions({
   statusKey,
@@ -56,11 +57,18 @@ export default function CampaignStatusActions({
           still reports, so the switch responds on click. runStatusAction holds
           `busy` until Meta has confirmed, and a refusal leaves the key unchanged
           so it snaps back. */}
+      {/* No word. This one sits in the header immediately left of the campaign
+          name and a status pill that already reads "Live on Meta" / "Paused on
+          Meta" — a word here would be that fact a third time on one line. The
+          ad set and ad rows keep theirs, because a table cell has nothing else
+          nearby saying what "on" means. `label` still names the action for
+          screen readers and on hover. */}
       <OnOffSwitch
         on={busy ? !on : on}
         busy={busy}
         onChange={() => setPending(action)}
         label={action.title}
+        showWord={false}
       />
       {status === "error" && error && (
         <p className={`max-w-[260px] text-[11px] leading-snug text-red-600 ${align === "end" ? "text-right" : ""}`}>

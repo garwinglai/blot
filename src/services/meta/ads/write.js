@@ -374,6 +374,13 @@ export async function createCreative(accessToken, adAccountId, params) {
         ? params.degreesOfFreedomSpec
         : JSON.stringify(params.degreesOfFreedomSpec);
   }
+  /**
+   * Tracking (UTMs). Meta merges this into whichever URL the person clicks, and
+   * Ads Manager reads and writes it as Tracking → URL parameters. It has to be
+   * a bare query string — see buildUrlTags, which is the only thing that should
+   * be producing this value.
+   */
+  if (params.urlTags) body.url_tags = params.urlTags;
   if (params.linkUrl) body.link_url = params.linkUrl;
   if (params.imageHash) body.image_hash = params.imageHash;
   if (!body.object_story_spec && !body.asset_feed_spec) {

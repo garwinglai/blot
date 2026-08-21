@@ -57,6 +57,21 @@ describe("funnelStages", () => {
     const stages = funnelStages({ impressions: 0, clicks: 0, funnel: {} });
     expect(stages.find((s) => s.key === "clicks").rate).toBeNull();
   });
+
+  // `conversions` is purchases-then-LEADS-then-registrations (first non-zero),
+  // so on the old `||` a measured 0 fell through and printed a lead count under
+  // the word "Purchases".
+  it("keeps a measured zero purchases at zero, even when leads did fire", () => {
+    const stages = funnelStages(
+      recentWindow({ conversions: 5, funnel: { landing_page_views: 600, add_to_carts: 0, initiate_checkouts: 0, purchases: 0 } }),
+    );
+    expect(stages.find((s) => s.key === "purchases").count).toBe(0);
+  });
+
+  it("still falls back to conversions for a window built before `funnel` existed", () => {
+    const stages = funnelStages({ impressions: 50000, clicks: 750, conversions: 30 });
+    expect(stages.find((s) => s.key === "purchases").count).toBe(30);
+  });
 });
 
 describe("detectBottleneck", () => {

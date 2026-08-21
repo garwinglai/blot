@@ -1,4 +1,4 @@
-import { objectiveMetricLabel, objectiveMetricValue, isSwitchedOn } from "../shared";
+import { objectiveMetricLabel, objectiveMetricValue, isSwitchedOn, displayCtr } from "../shared";
 
 // Column definitions for Ad Sets (sort/filter) — must match the header and the
 // cells in AdSetRow. Built per-objective so the efficiency column reads ROAS for
@@ -15,7 +15,7 @@ export function buildAdsetsColumns(objective) {
     { id: "spend", label: "Spend", accessor: (a) => a.insights?.spend ?? null, sortable: true },
     { id: "efficiency", label: objectiveMetricLabel(objective), accessor: (a) => objectiveMetricValue(a.insights, objective), sortable: true },
     { id: "frequency", label: "Frequency", accessor: (a) => (a.insights?.frequency != null ? Number(a.insights.frequency) : null), sortable: true },
-    { id: "ctr", label: "CTR", accessor: (a) => (a.insights?.ctr != null ? Number(a.insights.ctr) : null), sortable: true },
+    { id: "ctr", label: "Link CTR", accessor: (a) => displayCtr(a.insights), sortable: true },
     { id: "impressions", label: "Impressions", accessor: (a) => a.insights?.impressions ?? null, sortable: true },
     { id: "reach", label: "Reach", accessor: (a) => a.insights?.reach ?? null, sortable: true },
     { id: "clicks", label: "Clicks", accessor: (a) => a.insights?.clicks ?? null, sortable: true },

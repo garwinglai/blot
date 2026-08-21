@@ -93,3 +93,28 @@ describe("resolveAdSetOptimization — mixed destinations in one plan", () => {
     expect(r.promotedObject).toEqual({ pixel_id: "px1", custom_event_type: "PURCHASE" });
   });
 });
+
+describe("the picked event survives to the ad set", () => {
+  // ⚠️ THIS IS THE LAYER A PICK DIES AT. push.js reads the AD SET resolver, and
+  // a value that only reaches the plan-level one is discarded at the last step —
+  // the same way a hardcoded custom_event_type once threw away every objective
+  // upstream had chosen.
+  const WEBSITE_LEADS = {
+    objective: "LEADS", optimization_event: "LEAD", lead_conversion_location: "WEBSITE",
+    optimization_custom_event: "Lead | Try Free",
+  };
+
+  it("carries the plan's pick onto the ad set", () => {
+    const out = resolveAdSetOptimization(WEBSITE_LEADS, {}, { pixelId: "px_1", pageId: "page_1" });
+    expect(out.promotedObject).toEqual({
+      pixel_id: "px_1", custom_event_type: "OTHER", custom_event_str: "Lead | Try Free",
+    });
+  });
+
+  it("lets an ad set name its own event over the plan's", () => {
+    const out = resolveAdSetOptimization(
+      WEBSITE_LEADS, { optimization_custom_event: "Lead | Start Challenge" },
+      { pixelId: "px_1", pageId: "page_1" });
+    expect(out.promotedObject.custom_event_str).toBe("Lead | Start Challenge");
+  });
+});

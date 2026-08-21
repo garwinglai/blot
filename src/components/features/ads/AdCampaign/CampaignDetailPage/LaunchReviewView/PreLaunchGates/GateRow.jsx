@@ -5,14 +5,24 @@
 // unchecked. Kept on-brand: no apricot, no grape, no severity coloring.
 // CTA accepts either an href (external link) or an onClick (in-app action),
 // with optional loading state for async actions.
+//
+// ⚠️ `locked` (the plan is already pushed) STRIPS EVERY ACTION, AND IT IS
+// ENFORCED HERE ON PURPOSE. Callers spread the raw gate object — `<GateRow
+// {...gate} />` — and that object carries its own `cta` from the checks API, so
+// a gate that merely declined to pass one still renders the API's. Post-push
+// this list is a record of what shipped, not a to-do; the account-level repairs
+// (a deleted pixel, a lapsed card) belong to the live campaign's own surfaces.
 export default function GateRow({
   title,
   detail,
   ok,
   cta = null,
   action = null,
+  locked = false,
   children = null,
 }) {
+  const rowAction = locked ? null : action;
+  const rowCta = locked ? null : cta;
   return (
     <div className="rounded-lg border border-ink/10 bg-coal/[0.02] p-3 flex items-start gap-3">
       <Icon ok={ok} />
@@ -23,8 +33,8 @@ export default function GateRow({
       </div>
       {/* Right-aligned, vertically centered secondary action for passed rows
           (e.g. Change pixel). cta stays reserved for unchecked rows. */}
-      {action && <div className="self-center shrink-0">{action}</div>}
-      {cta && !ok && <CtaButton cta={cta} />}
+      {rowAction && <div className="self-center shrink-0">{rowAction}</div>}
+      {rowCta && !ok && <CtaButton cta={rowCta} />}
     </div>
   );
 }

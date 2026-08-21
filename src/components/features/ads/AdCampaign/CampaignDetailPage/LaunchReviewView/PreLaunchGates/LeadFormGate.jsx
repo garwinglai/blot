@@ -8,8 +8,9 @@ import GateRow from "./GateRow";
 // row blocks launch and sends the user to that editor with "Go to form". It
 // does NOT collect anything inline, so the review tab stays a read-only
 // pre-flight and there's exactly one place to edit the form.
-export default function LeadFormGate({ gate, onGoToForm = null }) {
+export default function LeadFormGate({ gate, onGoToForm = null, locked = false }) {
   if (!gate) return null;
+  if (locked) return <GateRow {...gate} locked />;
   if (gate.ok) return <GateRow {...gate} />;
 
   const cta =
