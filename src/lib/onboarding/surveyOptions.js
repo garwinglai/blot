@@ -1,6 +1,7 @@
 /*
- * The three questions asked at the very end of onboarding, after the user has
- * already invested in entering their business. Answers land in
+ * The three questions asked during onboarding, between the website step and
+ * the brand review — they cover the wait while the site is scraped, so the
+ * answers are captured before the review rather than after it. Answers land in
  * user_profiles.onboarding_state.survey (JSONB — no schema change).
  *
  * Query acquisition mix with:

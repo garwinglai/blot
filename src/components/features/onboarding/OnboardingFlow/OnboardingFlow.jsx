@@ -7,7 +7,6 @@ import { PageTransition } from "@/components/ui/PageTransition";
 import StepProgress from "./StepProgress";
 import WebsiteUrlStep from "./steps/WebsiteUrlStep";
 import SelectProductsStep from "./steps/SelectProductsStep";
-import ConnectMetaStep from "./steps/ConnectMetaStep";
 import ConfirmBusinessStep from "./steps/ConfirmBusinessStep";
 import SurveyStep from "./steps/SurveyStep";
 import PaywallStep from "@/components/features/onboarding/PaywallStep";
@@ -19,14 +18,26 @@ import { takePendingWebsite } from "@/lib/onboarding/pendingWebsite";
 
 /*
  * Step sequence (dynamic):
- *   Shopify:     website-url → shopify-products → connect-meta → confirm
- *   Non-Shopify: website-url → connect-meta → confirm
- *   Both then:   survey-source → survey-manager → survey-budget → paywall
+ *   Shopify:     website-url → shopify-products → survey ×3 → confirm → paywall
+ *   Non-Shopify: website-url → survey ×3 → confirm → paywall
  *
- * The survey questions sit at the very end, after the user has already
- * invested in entering their business, so they're far more likely to answer.
- * They count separately from the setup steps ("Question 1 of 3") so the
- * finish line the user was promised doesn't quietly move.
+ * Meta is deliberately NOT connected here. It used to sit between the website
+ * and the brand review, and it was where signups died — a Facebook OAuth
+ * demanded before the user had seen Blot do anything at all. Connecting now
+ * happens after onboarding, from the home Getting Started checklist or
+ * Settings → Integrations. Both read the real connection state from
+ * user_integrations, never from onboarding_state, so nothing downstream cared
+ * that this step existed.
+ *
+ * The survey sits between the website and the brand review to pay for the
+ * wait. Scraping a site and analysing the brand takes ~30 seconds, and the
+ * user used to spend it watching a skeleton; now they spend it answering three
+ * questions that were going to be asked anyway, and the review is ready by the
+ * time they arrive. It also means the answers are captured before the biggest
+ * remaining drop-off point rather than after it.
+ *
+ * The questions count separately from the setup steps ("Question 1 of 3") so
+ * the finish line the user was promised doesn't quietly move.
  *
  * The paywall is the last screen, reached on every path — filled in or skipped
  * — and is the only step that carries no progress header, since it isn't setup
@@ -45,14 +56,19 @@ import { takePendingWebsite } from "@/lib/onboarding/pendingWebsite";
 const SURVEY_STEPS = ["survey-source", "survey-manager", "survey-budget"];
 const PAYWALL_STEP = "paywall";
 
-function buildSetupSteps(state) {
+function buildSteps(state) {
   const steps = ["website-url"];
   if (state.shopify?.connected) {
     steps.push("shopify-products");
   }
-  steps.push("connect-meta", "confirm");
+  steps.push(...SURVEY_STEPS, "confirm", PAYWALL_STEP);
   return steps;
 }
+
+// The setup progress bar counts only real setup work. The survey carries its
+// own "Question N of 3" counter and the paywall carries none, so neither may
+// inflate the denominator the user was shown on step 1.
+const SETUP_STEPS = new Set(["website-url", "shopify-products", "confirm"]);
 
 // Top-aligned + scrollable. The survey cards are tall enough (6-7 options) to
 // clip against the progress header on a short window if vertically centered.
@@ -94,13 +110,22 @@ export default function OnboardingFlow() {
     );
   }
 
-  const setupSteps = buildSetupSteps(state);
-  const steps = [...setupSteps, ...SURVEY_STEPS, PAYWALL_STEP];
-  const currentStep = Math.min(state.currentStep || 1, steps.length);
+  const steps = buildSteps(state);
+  const setupSteps = steps.filter((id) => SETUP_STEPS.has(id));
+  // A currentStep stored against the old ordering (Meta step present, survey
+  // last) can land anywhere in the new one. The only landing spot that would
+  // actually cost the user something is the paywall, since finishing there
+  // writes a brand nobody reviewed — and the industry it carries drives Meta's
+  // special_ad_categories. Reaching the paywall legitimately requires "Looks
+  // good!", which sets businessConfirmed, so anyone past the review without it
+  // is mid-flight from the old numbering and gets put back on the review.
+  // Never fires for a user who started on the current flow.
+  const confirmStep = steps.indexOf("confirm") + 1;
+  const storedStep = Math.min(state.currentStep || 1, steps.length);
+  const currentStep = !state.businessConfirmed && storedStep > confirmStep ? confirmStep : storedStep;
   const currentStepId = steps[currentStep - 1];
-  // Survey questions get their own "Question 1 of 2" counter, so the setup
-  // progress bar still reads 1..N over the setup steps only.
   const surveyIndex = SURVEY_STEPS.indexOf(currentStepId);
+  const setupIndex = setupSteps.indexOf(currentStepId);
   const isSurvey = surveyIndex >= 0;
   const isPaywall = currentStepId === PAYWALL_STEP;
 
@@ -168,23 +193,6 @@ export default function OnboardingFlow() {
     await updateState({ currentStep: 2 });
   };
 
-  const handleMetaConnect = async (adAccountId, pixelStatus) => {
-    await updateState({ meta: { connected: true, adAccountId, pixelStatus, skipped: false } });
-  };
-
-  // Records the skip AND advances in a single write. Two sequential
-  // updateState calls would both build from the `state` captured at this
-  // render, so the second (currentStep) would overwrite the first (meta),
-  // silently dropping skipped:true. Matches handleShopifySkip, which also
-  // writes its flag and its step together.
-  const handleMetaSkip = async () => {
-    directionRef.current = "forward";
-    await updateState({
-      meta: { connected: false, adAccountId: null, pixelStatus: null, skipped: true },
-      currentStep: currentStep + 1,
-    });
-  };
-
   const handleProductsContinue = async (selectedProductIds) => {
     localSelectedProductsRef.current = selectedProductIds;
     await updateState({ selectedProductIds });
@@ -224,8 +232,16 @@ export default function OnboardingFlow() {
 
   const stepProps = { state, updateState };
   const importUrl = state.websiteUrl || (state.shopify?.shopDomain ? `https://${state.shopify.shopDomain}` : null);
-  const showImportBanner = currentStepId === "connect-meta" && brandImport.status !== "idle";
   const isScrollable = SCROLLABLE_STEPS.has(currentStepId);
+  // Shown over the survey, which is exactly the wait it's reporting on. It also
+  // answers the question the reordering invites ("why is it asking me this
+  // now?") and flips to "complete" so the next step doesn't arrive unannounced.
+  const showImportBanner = isSurvey && brandImport.status !== "idle";
+  const contentAlign = !isScrollable
+    ? "items-center"
+    : showImportBanner
+      ? "items-start pt-32 pb-8"
+      : "items-start pt-24 pb-8";
 
   return (
     <div className="w-full h-full relative">
@@ -249,9 +265,9 @@ export default function OnboardingFlow() {
           <div className="pointer-events-auto">
             {isSurvey ? (
               <StepProgress currentStep={surveyIndex + 1} totalSteps={SURVEY_STEPS.length} label="Question" />
-            ) : (
-              <StepProgress currentStep={currentStep} totalSteps={setupSteps.length} />
-            )}
+            ) : setupIndex >= 0 ? (
+              <StepProgress currentStep={setupIndex + 1} totalSteps={setupSteps.length} />
+            ) : null}
           </div>
         </div>
       </div>
@@ -260,7 +276,7 @@ export default function OnboardingFlow() {
           <ImportStatusBanner status={brandImport.status} />
         </div>
       )}
-      <div className={`h-full flex justify-center ${isScrollable ? "items-start pt-24 pb-8" : "items-center"}`}>
+      <div className={`h-full flex justify-center ${contentAlign}`}>
         {/* The paywall runs two plan columns, so it gets a wider column than the
             single-question steps. */}
         <div className={`w-full px-6 ${isPaywall ? "max-w-3xl" : "max-w-lg"}`}>
@@ -284,15 +300,6 @@ export default function OnboardingFlow() {
                 initialSelectedIds={localSelectedProductsRef.current}
               />
             )}
-            {currentStepId === "connect-meta" && (
-              <ConnectMetaStep
-                {...stepProps}
-                onConnect={handleMetaConnect}
-                onSkip={handleMetaSkip}
-                onContinue={goToNext}
-                onBack={goToPrev}
-              />
-            )}
             {currentStepId === "confirm" && (
               <ConfirmBusinessStep
                 brandImport={brandImport}
@@ -305,7 +312,11 @@ export default function OnboardingFlow() {
             {currentStepId === "survey-source" && (
               <SurveyStep
                 title="How did you find Blot?"
-                subtitle="Three quick questions, then you're in."
+                subtitle={
+                  brandImport.status === "idle"
+                    ? "Three quick questions to set Blot up."
+                    : "Three quick questions while Blot reads your site."
+                }
                 options={ACQUISITION_SOURCES}
                 freeTextFor="other"
                 freeTextPlaceholder="Where did you hear about us?"

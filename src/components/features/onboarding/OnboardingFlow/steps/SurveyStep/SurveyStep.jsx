@@ -4,7 +4,7 @@ import { useState } from "react";
 import OptionList from "./OptionList";
 
 /*
- * One question, one screen. Used for both end-of-onboarding questions.
+ * One question, one screen. Used for all three onboarding questions.
  * `freeTextFor` names the option that reveals an optional text box (e.g.
  * "Somewhere else") so the answer stays usable instead of a dead bucket.
  */

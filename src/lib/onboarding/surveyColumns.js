@@ -1,5 +1,5 @@
 /*
- * Maps the end-of-onboarding survey answers onto their first-class
+ * Maps the onboarding survey answers onto their first-class
  * user_profiles columns, so the answers survive independently of the
  * onboarding_state blob (which the client rewrites wholesale on every step)
  * and are easy to join against billing.

@@ -38,7 +38,9 @@ export async function GET() {
   // has no ad accounts, the callback still inserts a row (ad_account_id null,
   // setup_required true) so Settings can walk them through Events Manager.
   // Counting that as "connected" checks the box on a connection Blot can't
-  // actually spend through. Mirrors isConnected in ConnectMetaStep.
+  // actually spend through. Onboarding no longer asks for Meta at all, so this
+  // check is what actually gets the user connected: it keeps the checklist item
+  // open until Settings → Integrations produces a spendable account.
   const metaConnected = integrations.some(
     (i) => i.platform === "meta" && i.ad_account_id && !i.metadata?.setup_required
   );

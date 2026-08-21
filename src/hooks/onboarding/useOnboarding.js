@@ -6,9 +6,8 @@ const DEFAULT_STATE = {
   currentStep: 1,
   shopify: { connected: false, shopDomain: null, skipped: false },
   websiteUrl: null,
-  meta: { connected: false, adAccountId: null, pixelStatus: null, skipped: false },
   businessConfirmed: false,
-  // End-of-onboarding questions — see lib/onboarding/surveyOptions.js
+  // Onboarding survey questions — see lib/onboarding/surveyOptions.js
   survey: {
     acquisitionSource: null,
     acquisitionSourceOther: null,
