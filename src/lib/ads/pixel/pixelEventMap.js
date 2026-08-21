@@ -171,6 +171,28 @@ export function hasNoConversionEvent(pixelEvents, stored, pixelId) {
   return Object.keys(standardEventVolumes(pixelEvents, stored, pixelId)).length === 0;
 }
 
+/**
+ * The stored answers for a pixel, found across EVERY integration row.
+ *
+ * ⚠️ DO NOT RESOLVE THE MAP BY PICKING A ROW. An owner can hold several
+ * integration rows for one ad account carrying the same pixel (a re-grant makes
+ * a second one), and every rule for choosing "the" row is arbitrary — so the
+ * writer picked one, a later read picked the other, and answers that saved
+ * perfectly came back as unanswered. The map names the pixel it describes inside
+ * its own payload, so searching for that is unambiguous and does not care which
+ * row it was written to, or how many rows there are.
+ *
+ * Ties break on the most recently updated answer, which is the one the owner
+ * meant.
+ */
+export function findStoredMap(rows, pixelId) {
+  if (!pixelId) return null;
+  return (rows || [])
+    .map((r) => r?.metadata?.pixel_event_map)
+    .filter((m) => m && m.pixel_id === pixelId)
+    .sort((a, b) => Date.parse(b.updated_at || 0) - Date.parse(a.updated_at || 0))[0] || null;
+}
+
 /** The stored shape, ready to write to user_integrations.metadata. */
 export function buildStoredMap({ pixelId, entries, ignored = false, now }) {
   return {

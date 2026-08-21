@@ -9,6 +9,7 @@ import {
   hasNoConversionEvent,
   isLegalTarget,
   pixelMappingGate,
+  findStoredMap,
 } from "../pixelEventMap";
 
 /**
@@ -213,5 +214,41 @@ describe("the build gate", () => {
 
   it("tells the user both ways out", () => {
     expect(gate().message).toMatch(/Skip mapping/);
+  });
+});
+
+/**
+ * ⚠️ THE OWNER'S ANSWERS SAVED PERFECTLY AND CAME BACK AS UNANSWERED — TWICE.
+ *
+ * A re-grant leaves a SECOND integration row for the same ad account carrying the
+ * same pixel. Every rule for choosing "the" row is arbitrary, so the writer picked
+ * one and a later read picked the other, with nothing logged either time. The map
+ * names the pixel it describes inside its own payload, so search for that instead
+ * of choosing a row.
+ */
+describe("finding the answers when there are duplicate integration rows", () => {
+  const withMap = (pixel_id, entries, updated_at) => ({ metadata: { pixel_event_map: { pixel_id, entries, updated_at } } });
+
+  it("finds the answer on whichever row it was written to", () => {
+    const rows = [{ metadata: { pixel_id: PIXEL } }, withMap(PIXEL, { A: NOT_A_CONVERSION }, "2026-08-21T19:38:49Z")];
+    expect(findStoredMap(rows, PIXEL).entries).toEqual({ A: NOT_A_CONVERSION });
+  });
+
+  it("never returns another pixel's answers", () => {
+    expect(findStoredMap([withMap("px_other", { A: "LEAD" }, "2026-08-21T00:00:00Z")], PIXEL)).toBe(null);
+  });
+
+  it("prefers the most recent answer when two rows both hold one", () => {
+    const rows = [
+      withMap(PIXEL, { A: "LEAD" }, "2026-08-01T00:00:00Z"),
+      withMap(PIXEL, { A: NOT_A_CONVERSION }, "2026-08-21T19:38:49Z"),
+    ];
+    expect(findStoredMap(rows, PIXEL).entries).toEqual({ A: NOT_A_CONVERSION });
+  });
+
+  it("is null rather than undefined when nothing is stored anywhere", () => {
+    expect(findStoredMap([{ metadata: {} }], PIXEL)).toBe(null);
+    expect(findStoredMap([], PIXEL)).toBe(null);
+    expect(findStoredMap(null, null)).toBe(null);
   });
 });

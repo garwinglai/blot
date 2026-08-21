@@ -15,7 +15,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { isLegalTarget, buildStoredMap, eventsNeedingMapping, mappingState } from "@/lib/ads/pixel/pixelEventMap";
+import { isLegalTarget, buildStoredMap, eventsNeedingMapping, mappingState, findStoredMap } from "@/lib/ads/pixel/pixelEventMap";
 import { getPixelEventNames } from "@/services/meta/pixelStats";
 
 
@@ -70,15 +70,18 @@ function pickPixelId(rows) {
 }
 
 /**
- * The row to store this pixel's answers on. Prefers the row that NAMES the pixel,
- * then one that has measured it, then the first — so a pixel cached onto a
- * neighbouring row still resolves somewhere stable rather than to whatever the
- * database handed back first.
+ * The row to store this pixel's answers on.
+ *
+ * ⚠️ A ROW THAT ALREADY HOLDS ANSWERS FOR THIS PIXEL WINS EVERYTHING ELSE, so an
+ * edit lands on top of the previous answer instead of leaving two copies on two
+ * rows for the reader to choose between. Reads no longer depend on this choice at
+ * all (see findStoredMap) — this only keeps the write tidy.
  */
 function owningRow(rows, pixelId) {
   const list = rows || [];
   return (
-    list.find((r) => r.metadata?.pixel_id === pixelId)
+    list.find((r) => r.metadata?.pixel_event_map?.pixel_id === pixelId)
+    || list.find((r) => r.metadata?.pixel_id === pixelId)
     || list.find((r) => r.metadata?.pixel_event_volumes_meta?.pixel_id === pixelId)
     || list[0]
     || null
@@ -125,7 +128,7 @@ export async function POST(request) {
 
     const stored = buildStoredMap({
       pixelId,
-      entries: ignore ? (owning.metadata?.pixel_event_map?.entries || {}) : entries,
+      entries: ignore ? (findStoredMap(rows, pixelId)?.entries || {}) : entries,
       ignored: !!ignore,
       now: new Date().toISOString(),
     });
@@ -187,7 +190,9 @@ export async function GET() {
       return NextResponse.json({ pixel_id: pixelId, events: null, stored: null, state: "unknown" });
     }
 
-    const stored = owning.metadata?.pixel_event_map || null;
+    // Across every row, not just the one picked above — duplicate rows must not
+    // hide an answer the owner already gave.
+    const stored = findStoredMap(rows, pixelId);
     return NextResponse.json({
       pixel_id: pixelId,
       events,

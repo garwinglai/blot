@@ -19,7 +19,7 @@
 
 import { canonicalEvent, labelEvent } from "@/lib/ads/plan/optimizationEventLabels";
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
-import { eventsFromVolumes, mappingState, unmappedEvents, standardEventVolumes } from "@/lib/ads/pixel/pixelEventMap";
+import { eventsFromVolumes, mappingState, unmappedEvents, standardEventVolumes, findStoredMap } from "@/lib/ads/pixel/pixelEventMap";
 
 /**
  * Meta's promoted_object spelling where it differs from ours.
@@ -100,7 +100,10 @@ async function loadPixelReading({ adminClient, userId, accessToken, accountId, p
       pixelId,
       metadata: row.metadata,
     });
-    return { volumes, storedMap: row.metadata?.pixel_event_map || null };
+    // The answers are looked up across EVERY row by the pixel they name, not read
+    // off the row we happened to pick — a duplicate integration row must not hide
+    // an answer the owner already gave. See findStoredMap.
+    return { volumes, storedMap: findStoredMap(list, pixelId) };
   } catch (err) {
     console.warn("[measurement] pixel read failed:", err.message);
     return { volumes: null, storedMap: null };
