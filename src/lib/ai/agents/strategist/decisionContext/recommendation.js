@@ -222,7 +222,7 @@ function buildUpgradePaths({ currentState, feasibility, primary }) {
   // ── Upgrade 4: Pixel quality (if pixel volume is the blocker) ───────
   if (!primary?.expected_outcome
     || (primary?.optimization_event && primary?.optimization_event !== "PURCHASE")) {
-    const purchaseVol = currentState?.pixel?.events_28d?.Purchase || 0;
+    const purchaseVol = currentState?.pixel?.events_28d?.PURCHASE || 0;
     if (purchaseVol < 10) {
       paths.push({
         change: "Drive more pixel traffic OR improve pixel coverage (CAPI)",

@@ -61,6 +61,27 @@ function renderBrief(cs) {
           .join("; ")}`
       : `Pixel signal: ${meta.pixel_id ? "present, no recent conversion data" : "none on file"}`;
 
+  /**
+   * ⚠️ "FIRING NOTHING" AND "FIRING PLENTY, NONE OF IT A CONVERSION" NEED
+   * OPPOSITE ADVICE, and the signal line above cannot tell them apart. A live
+   * pixel logged 5,680 page views and 50 button clicks in 28 days with not one
+   * completed conversion among them: busy site, no measurement. Told only "no
+   * conversions", a strategist reasons about traffic it already has. The fix is
+   * not a bigger budget, it is firing a real event at the real moment, and Blot
+   * can only say so if it is told the difference.
+   */
+  const totalFired = Object.values(meta.pixel_all_events_28d || {}).reduce((a, b) => a + b, 0);
+  const measurementLine = meta.pixel_has_no_conversion_event && totalFired > 0
+    ? `Pixel measurement: the pixel is ACTIVE (${totalFired} events in 28d) but records NO completed `
+      + `conversion — the owner confirmed every event it fires is a click or a page view. So there is no `
+      + `conversion history to reason from, and none will accrue until they fire a real event at the `
+      + `moment a conversion completes. Say this plainly; do not size a budget around a cost per result `
+      + `you cannot ground, and do not read the absence as weak demand.`
+    : meta.pixel_mapping_state === "unresolved" || meta.pixel_mapping_state === "ignored"
+      ? "Pixel measurement: the owner has not said what their pixel's custom events mean, so conversion "
+        + "counts are UNKNOWN rather than zero. Treat them as unmeasured and say so in your caveats."
+      : null;
+
   return [
     `Business: ${biz.name || "—"} · industry: ${biz.industry || "unknown"} · model: ${biz.business_model || "unknown"}`,
     `Brand voice: ${brand.voice || brand.description || "—"}`,
@@ -70,6 +91,7 @@ function renderBrief(cs) {
     products.length ? `Products:\n${products.join("\n")}` : "Products: —",
     cohortLine,
     pixelLine,
+    ...(measurementLine ? [measurementLine] : []),
   ].join("\n");
 }
 

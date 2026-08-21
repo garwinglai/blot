@@ -426,7 +426,7 @@ export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextS
   // cascade (which downgrades PURCHASE → ATC/VIEW_CONTENT when the budget can't
   // clear ~50 events/week WITH a pixel present).
   const setupState = contextSnapshot?.setup_state || {};
-  const purchaseVolume = contextSnapshot?.meta?.pixel_event_volumes_28d?.Purchase ?? null;
+  const purchaseVolume = contextSnapshot?.meta?.pixel_event_volumes_28d?.PURCHASE ?? null;
   const accountPixels = contextSnapshot?.meta?.pixels || [];
   const userPickedPixel = workingDraft?.user_inputs?.pixel_id_choice != null;
   const isSalesObjective = primary.objective === "OUTCOME_SALES" || primary.objective === undefined;

@@ -507,6 +507,19 @@ function buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin }) {
  * onboarding-completion proxy via has_brand_kit) — flagged for a separate
  * session to compute from domain age + social + brand kit + follower count.
  */
+/**
+ * The biggest completed-conversion count the pixel has, or null when it has none.
+ *
+ * ⚠️ null IS UNKNOWN AND MUST STAY DISTINCT FROM 0. The estimator reads unknown
+ * as "we never measured this" and zero as "we measured, and nothing happened" —
+ * opposite conclusions, and collapsing them is how an unmeasured pixel got
+ * treated as a dead one.
+ */
+function strongestConversionVolume(volumes) {
+  const counts = Object.values(volumes || {}).filter((n) => Number.isFinite(n));
+  return counts.length ? Math.max(...counts) : null;
+}
+
 function buildFunnelEstimatorContext({ contextSnapshot }) {
   const business = contextSnapshot?.business || null;
   const economics = business?.economics || null;
@@ -538,7 +551,16 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
     pixel: {
       // Real data when Meta is connected; null when not — bucket function
       // maps null → "unknown" (distinct from verified-cold pixel).
-      event_count_lifetime: meta?.pixel_event_volumes_28d?.Purchase ?? null,
+      /**
+       * ⚠️ THIS READ .Purchase AND ONLY .Purchase, so a signup or lead business
+       * never got a pixel-informed budget no matter how healthy its pixel was —
+       * it read null, bucketed as "unknown", and fell back to industry averages.
+       * The key was also PascalCase against a differently-keyed map, so it read
+       * null for ecom too. Take the strongest CONVERSION signal the pixel has,
+       * whatever kind it is; a purchase and a signup are both evidence the
+       * pixel is measuring something real.
+       */
+      event_count_lifetime: strongestConversionVolume(meta?.pixel_event_volumes_28d),
       days_since_last_event: null, // not currently tracked; future enhancement
     },
   };

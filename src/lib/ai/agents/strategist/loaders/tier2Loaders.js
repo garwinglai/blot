@@ -16,12 +16,11 @@ import { resolveLandingUrl } from "@/lib/ads/business/normalizeUrl";
 import { getCampaigns } from "@/services/meta";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { getProductCatalogsForAdAccount } from "@/services/meta/catalogs";
-import { derivePixelOptimizationOptions } from "@/lib/ads/business/derivePixelOptimizationOptions";
-import { SAAS_FUNNEL_TAXONOMY_ID } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { getAdSetsByAccount } from "@/services/meta/adsets/read";
 import { fetchAdsetInsightsBatched } from "@/services/meta/adsets/insightsBatched";
 import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
+import { standardEventVolumes, mappingState } from "@/lib/ads/pixel/pixelEventMap";
 
 /**
  * Top products by recency. Returns up to N entries with name, price, margin,
@@ -211,14 +210,13 @@ export async function loadMetaAccount({ supabase, userId }) {
     // both and let it choose against real volume on either side.
     /**
      * ⚠️ THIS IS WHERE THE VOLUMES COME FROM NOW. `md.pixel_event_volumes_28d`
-     * was read here and written nowhere, so both ladders below received null on
-     * every plan ever built and reported "No pixel events fired in last 28
-     * days" regardless of what the pixel was doing. Read-through cache: fetch
-     * when stale, reuse for six hours, fall back to whatever is cached on
-     * failure. Never throws — a pixel read must not be able to fail a plan.
+     * was read in four places and written in none, so every plan ever built
+     * reasoned about a pixel it could not see. Read-through cache: fetch when
+     * stale, reuse for six hours, fall back to whatever is cached on failure.
+     * Never throws — a pixel read must not be able to fail a plan.
      */
     const resolvedPixelId = md.pixel_id || (pixels.length === 1 ? pixels[0].id : null);
-    const pixelVolumes = await getPixelVolumes({
+    const rawVolumes = await getPixelVolumes({
       supabase,
       integrationId: data.id,
       accessToken: data.access_token,
@@ -226,11 +224,25 @@ export async function loadMetaAccount({ supabase, userId }) {
       metadata: md,
     });
 
-    const pixel_optimization_options = derivePixelOptimizationOptions(pixelVolumes);
-    const pixel_signup_optimization_options = derivePixelOptimizationOptions(
-      pixelVolumes,
-      { funnelTaxonomyId: SAAS_FUNNEL_TAXONOMY_ID },
-    );
+    /**
+     * ⚠️ RAW COUNTS ARE NOT CONVERSIONS UNTIL THE OWNER SAYS SO. The cache holds
+     * every event the pixel fires, and on a real pixel most of them are clicks:
+     * "Lead | Try Free" fired 30 times and not one was a lead. Counting a name
+     * into a conversion bucket is exactly how button clicks got reported as
+     * signups, so volumes are resolved through the owner's own mapping and
+     * anything unanswered counts toward nothing.
+     */
+    const eventNames = rawVolumes
+      ? Object.entries(rawVolumes).map(([name, count]) => ({ name, count, standard: false }))
+      : null;
+    const pixelMap = md.pixel_event_map || null;
+    const conversionVolumes = eventNames
+      ? standardEventVolumes(eventNames, pixelMap, resolvedPixelId)
+      : null;
+    const mappingResolution = eventNames
+      ? mappingState(pixelMap, resolvedPixelId, eventNames)
+      : "unknown";
+
 
     return {
       ad_account_id: data.ad_account_id,
@@ -246,10 +258,33 @@ export async function loadMetaAccount({ supabase, userId }) {
       // plan pins it and the user never sees a one-option picker. Accounts
       // with 2+ pixels stay null here; the Review-page picker owns that call.
       pixel_id: resolvedPixelId,
-      pixels,                         // [] when fetch failed; gap classifier checks length
-      pixel_event_volumes_28d: pixelVolumes || null,
-      pixel_optimization_options,            // checkout ladder; null when no volumes available
-      pixel_signup_optimization_options,     // registration ladder; same source data
+      /**
+       * ⚠️ THE STRATEGIST PROMPT READS purchase_28d / lead_28d OFF THESE OBJECTS
+       * AND NOTHING EVER WROTE THEM. Both buildChoicePrompt and judgeChoice
+       * render a "Pixel signal" line from these two fields; the only place they
+       * were ever set was the eval fixtures, so the evals passed on numbers
+       * production cannot produce while every real user got "no recent
+       * conversions" regardless of what their pixel was doing.
+       */
+      pixels: pixels.map((p) => (p.id === resolvedPixelId && conversionVolumes
+        ? {
+            ...p,
+            purchase_28d: conversionVolumes.PURCHASE ?? null,
+            lead_28d: (conversionVolumes.LEAD ?? 0)
+              + (conversionVolumes.COMPLETE_REGISTRATION ?? 0)
+              + (conversionVolumes.SUBSCRIBE ?? 0) || null,
+          }
+        : p)),
+      // Enum-keyed (PURCHASE, COMPLETE_REGISTRATION), matching what every
+      // consumer optimises toward. The cache's own keys are canonical and the
+      // readers used PascalCase, so a miss read as a zero.
+      pixel_event_volumes_28d: conversionVolumes,
+      // What the pixel fires FULL STOP, conversions or not — so Blot can tell
+      // "nothing is happening on your site" from "plenty is happening and none
+      // of it is a completed conversion". Those need opposite advice.
+      pixel_all_events_28d: rawVolumes || null,
+      pixel_mapping_state: mappingResolution,
+      pixel_has_no_conversion_event: !!conversionVolumes && Object.keys(conversionVolumes).length === 0,
       capi_status: md.capi_status || null,
       catalog_id: md.catalog_id || null,  // legacy field (from OAuth-time metadata)
       product_catalog,                // fresh from API — preferred source going forward

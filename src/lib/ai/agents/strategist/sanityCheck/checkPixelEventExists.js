@@ -11,13 +11,14 @@
  * that and picked PURCHASE on a zero-purchase pixel.
  */
 
-const VOLUME_KEY_BY_EVENT = Object.freeze({
-  PURCHASE: "Purchase",
-  INITIATE_CHECKOUT: "InitiateCheckout",
-  ADD_TO_CART: "AddToCart",
-  VIEW_CONTENT: "ViewContent",
-  LEAD: "Lead",
-});
+/**
+ * ⚠️ THIS WAS A NINTH HAND-KEPT COPY OF THE EVENT LIST, IN PascalCase, READ
+ * AGAINST A MAP THAT WAS NEVER POPULATED. So this hard-reject judged every plan
+ * against an empty object: every event looked like zero volume, and only the
+ * recommendation-layer exemption below kept it from blocking outright. Volumes
+ * now arrive keyed by the same enum the ad set carries, so the translation
+ * table is gone and the lookup is direct.
+ */
 
 export function checkPixelEventExists(plan, ctx) {
   const errors = [];
@@ -32,9 +33,7 @@ export function checkPixelEventExists(plan, ctx) {
       // LEAD lives in promoted_object.custom_event_type, not the standard event-name set;
       // we don't gate on it here (no pixel volume key for it).
       if (event === "LEAD") return;
-      const volumeKey = VOLUME_KEY_BY_EVENT[event];
-      if (!volumeKey) return; // unknown event — let Zod / push.js catch it
-      const volume = Number(events28d[volumeKey]) || 0;
+      const volume = Number(events28d[event]) || 0;
       if (volume === 0) {
         // Respect the math layer's decision: if the ad set's event matches
         // decisionContext.recommendation.primary_path.optimization_event,
