@@ -2,6 +2,8 @@ import localFont from "next/font/local";
 import Script from "next/script";
 import { Analytics } from "@vercel/analytics/react";
 import { MetaPixel } from "@/components/features/analytics/MetaPixel";
+import { Suspense } from "react";
+import AttributionCapture from "@/components/features/analytics/AttributionCapture";
 import ReferralCapture from "@/components/features/billing/ReferralCapture";
 import "./globals.css";
 
@@ -80,6 +82,12 @@ export default function RootLayout({ children }) {
       </head>
       <body className={`${gtWalsheim.variable} font-sans flex flex-col max-h-screen`}>
         <MetaPixel />
+        {/* Our own record of where a visitor came from, so a signup can be
+            checked against what Meta claims. Suspense because useSearchParams
+            needs it; this must never be able to block a page. */}
+        <Suspense fallback={null}>
+          <AttributionCapture />
+        </Suspense>
         {/* Facebook JS SDK. This is the Meta ad-account connect flow (FB.login
             for embedded signup), not advertising measurement, so it is not
             covered by the pixel's opt-out. */}

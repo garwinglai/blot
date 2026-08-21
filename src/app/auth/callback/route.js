@@ -2,6 +2,7 @@ import { createServerClient } from "@/services";
 import { NextResponse } from "next/server";
 import { safeRedirect } from "@/lib/utils/safeRedirect";
 import { grantSignupCredits, attributeReferral } from "@/lib/billing/credits";
+import { ATTRIBUTION_COOKIE, parseAttribution } from "@/lib/utils/attribution";
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
@@ -42,6 +43,7 @@ export async function GET(request) {
       // default onboarding routing — navigation intent is independent of identity.
       const next = searchParams.get("next");
       let destination;
+      let clearAttribution = false;
       if (next) {
         destination = safeRedirect(next, "/home");
       } else {
@@ -80,6 +82,30 @@ export async function GET(request) {
          * way, so we run the same path our users run.
          */
         if (isNewUser && destination === "/onboarding") destination = "/onboarding?signup=1";
+
+        /**
+         * Stamp the account with where this person actually came from.
+         *
+         * ⚠️ WRITTEN ONCE, ON THE NEW-ACCOUNT TURN, AND NEVER AGAIN. It answers
+         * "which ad introduced this user", which is a fact about the signup, not
+         * about their latest session — overwriting it later would quietly
+         * re-attribute every existing customer to whatever they last clicked.
+         *
+         * Best effort by design: a failure here must never cost someone their
+         * signup. Losing one row of analytics is survivable; a redirect that
+         * throws on the way into onboarding is not.
+         */
+        if (isNewUser) {
+          try {
+            const attribution = parseAttribution(request.cookies.get(ATTRIBUTION_COOKIE)?.value);
+            if (attribution) {
+              await supabase.from("user_profiles").update({ attribution }).eq("user_id", user.id);
+              clearAttribution = true;
+            }
+          } catch (err) {
+            console.warn("[auth/callback] attribution stamp failed:", err.message);
+          }
+        }
       }
 
       // Check for forwarded host (production behind proxy)
@@ -97,6 +123,9 @@ export async function GET(request) {
 
       const response = NextResponse.redirect(redirectUrl);
       response.cookies.delete("blot_ref");
+      // Spent: it belongs to the account row now. Leaving it would re-stamp a
+      // second account created later in the same browser with the first one's ad.
+      if (clearAttribution) response.cookies.delete(ATTRIBUTION_COOKIE);
       return response;
     }
   }
