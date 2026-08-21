@@ -158,12 +158,41 @@ describe("resolveLandingPages", () => {
     expect(pages[0].skipped_reason).toBe("scrape_error");
   });
 
-  it("returns nothing when no ad leaks at a landing-or-deeper stage", async () => {
+  /**
+   * ⚠️ THE AUDIT USED TO WAIT FOR A LEAK, SO IT ONLY EVER ARRIVED LATE. By the time
+   * a stage grades badly enough to trigger a scrape, the owner has already paid for
+   * the diagnosis in wasted spend. With nothing leaking we read the page anyway, and
+   * flag it `proactive` so the prompt frames it as a check rather than as the
+   * explanation for a leak that does not exist.
+   */
+  it("reads the top-spend destination anyway when no ad leaks at a landing stage", async () => {
     const pages = await resolveLandingPages("tok", {
-      ads: [leaker({ funnel_graded: { weak_stage: "clicks", weak_shortfall: 0.9 } })],
+      ads: [
+        leaker({ name: "Small", spend: 10, linkUrl: "https://shop.com/small", funnel_graded: { weak_stage: "clicks" } }),
+        leaker({ name: "Big", spend: 900, linkUrl: "https://shop.com/big", funnel_graded: { weak_stage: "clicks" } }),
+      ],
     });
-    expect(pages).toEqual([]);
+    expect(pages).toHaveLength(1);
+    expect(pages[0].url).toBe("https://shop.com/big");
+    expect(pages[0].proactive).toBe(true);
+    expect(pages[0].weak_stage).toBe(null);
+  });
+
+  it("opens nothing when the campaign has no ads to point at a page", async () => {
+    expect(await resolveLandingPages("tok", { ads: [] })).toEqual([]);
     expect(scrapeMock).not.toHaveBeenCalled();
+  });
+
+  /** A real leak still owns the read, and is never labelled a routine check. */
+  it("prefers the leaking ad over the biggest spender", async () => {
+    const pages = await resolveLandingPages("tok", {
+      ads: [
+        leaker({ name: "Big", spend: 900, linkUrl: "https://shop.com/big", funnel_graded: { weak_stage: "clicks" } }),
+        leaker({ name: "Leaky", spend: 10, linkUrl: "https://shop.com/leaky", funnel_graded: { weak_stage: "purchases", weak_shortfall: 0.9 } }),
+      ],
+    });
+    expect(pages[0].url).toBe("https://shop.com/leaky");
+    expect(pages[0].proactive).toBe(false);
   });
 });
 

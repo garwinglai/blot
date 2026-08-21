@@ -285,6 +285,22 @@ const SYSTEM_PROMPT = [
   "  email and the owner's own visits over a window that need not match the campaign's dates. Never",
   "  price a conversion with it, never subtract it from the campaign's numbers, and never present",
   "  it as this campaign's traffic. On a low visitor count, treat the rate as directional only.",
+  "- `page_speed` (when present): how fast the destination loads on a PHONE. Speed is a leak the",
+  "  ad numbers cannot see — Meta counts a link click the moment someone taps, and never learns",
+  "  that a share of them left before the page drew, so it surfaces as a click-to-landing-page-view",
+  "  drop with no cause attached. If that drop is in the funnel AND this page is slow, name the",
+  "  speed as the cause and do NOT prescribe new creative for it. `field` is REAL VISITORS over 28",
+  "  days and is the number to quote; `lab` is one simulated run, a prediction, and the only thing",
+  "  available for a page with too little traffic — never present lab as what visitors experienced",
+  "  (`source` says which you have). Each vital carries its own verdict against Chrome's thresholds,",
+  "  so quote the verdict, not the raw milliseconds, to an owner. A page that is `good` on every",
+  "  vital is not a finding: say nothing about speed at all rather than filling space with it.",
+  "- `plausibility` (present ONLY when something is wrong, so its existence IS the finding): numbers",
+  "  on this sheet that CANNOT both be true — more clicks than impressions, more page loads than",
+  "  clicks, more results than visitors. These are arithmetic impossibilities, not unusual values,",
+  "  so there is nothing to weigh: something upstream is counting wrong. LEAD with it, quote the two",
+  "  numbers, and treat everything computed from results as suspect for the rest of the read (the",
+  "  delivery half is unaffected — judge it normally). Do NOT explain it away as a good campaign.",
   "- `ad_sets` and `ads`: the tree (ads link to parents via `adset_ref`), each with its own",
   "  CPA/ROAS/significance/budget share, its `conversion_event` (read its result as '$2 per",
   "  Purchase', never compare a Purchase cost to an Add-to-cart cost), and its own `funnel_graded`:",
@@ -726,15 +742,24 @@ export function leanFactsForPrompt(factSheet) {
 // The text half of the landing-page audit (the screenshot tiles ride as image parts). When the
 // page couldn't be read, we still say so + which leak it was, so the model advises a manual check.
 function buildOneLandingPageBlock(lp, { index, total }) {
-  const who = lp.ad_name || lp.ad_ref || "the worst-leaking ad";
+  const who = lp.ad_name || lp.ad_ref || (lp.proactive ? "the highest-spend ad" : "the worst-leaking ad");
   const stage = lp.weak_stage || "landing";
   // Label each page when there are several, so a finding can name WHICH destination it's about
   // and the owner knows which page to go fix.
   const label = total > 1 ? `PAGE ${index + 1} of ${total} — ` : "";
+  // ⚠️ WHY WE OPENED THE PAGE CHANGES WHAT MAY BE CLAIMED ABOUT IT. Told "this ad
+  // leaks here, diagnose it" when nothing is leaking, a model will find something —
+  // it was handed a premise, not a question. The routine read has to ASK, and has to
+  // be explicitly allowed to answer "the page is fine".
+  const why = lp.proactive
+    ? `Nothing in the numbers points at this page — it is being read because it is where most of the money lands, which is the routine check an agency runs on day one.`
+    : `This ad leaks at the ${stage} stage.`;
   if (!lp.scrapeable) {
     return [
       `## LANDING PAGE — ${label}could not be read`,
-      `${who} leaks at the ${stage} stage, but its destination (${lp.url || "no URL on the ad"}) could not be opened (${lp.skipped_reason}). You cannot see the page — emit an ADVISORY telling the owner to open it and check the leak themselves (does it deliver the ad's promise, is the offer + CTA clear, does it load fast).`,
+      lp.proactive
+        ? `${who}'s destination (${lp.url || "no URL on the ad"}) could not be opened (${lp.skipped_reason}), and nothing in the numbers points at the page. Say nothing about it unless something else in the read raises it.`
+        : `${who} leaks at the ${stage} stage, but its destination (${lp.url || "no URL on the ad"}) could not be opened (${lp.skipped_reason}). You cannot see the page — emit an ADVISORY telling the owner to open it and check the leak themselves (does it deliver the ad's promise, is the offer + CTA clear, does it load fast).`,
     ].join("\n");
   }
   // Secondary pages ship their text plus only the phone's first screen (token budget), so tell the
@@ -746,9 +771,12 @@ function buildOneLandingPageBlock(lp, { index, total }) {
     : present.length
       ? `the page is attached as it renders on ${present.map((k) => (k === "mobile" ? "a PHONE" : "a DESKTOP")).join(" and ")}, in top-to-bottom sections of about one screen each, labelled by device (section 1 is what a visitor sees before scrolling, and the numbering restarts for each device)`
       : "no screenshot came back, so judge nothing about the layout";
+  const task = lp.proactive
+    ? `Audit it against the ad's promise and report ONLY what would actually move a number — a broken promise, a buried or missing CTA, an offer that is not stated, friction that costs conversions. Say plainly that the page is fine if it is; an invented finding here costs the owner real work and costs you their trust in the rest of this read.`
+    : `Audit the page against the ad's promise and diagnose the leak.`;
   return [
     `## LANDING PAGE — ${label}destination for ${who} (${lp.url})`,
-    `This ad leaks at the ${stage} stage. Below is the page's TEXT; ${shots}. Audit the page against the ad's promise and diagnose the leak.${lp.markdown_truncated ? " (text truncated to the top of the page; the screenshots cover the rest)" : ""}`,
+    `${why} Below is the page's TEXT; ${shots}. ${task}${lp.markdown_truncated ? " (text truncated to the top of the page; the screenshots cover the rest)" : ""}`,
     "",
     lp.markdown || "(no text extracted — rely on the screenshot sections)",
   ].join("\n");

@@ -17,6 +17,7 @@ import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
 import { resolveImageBytes } from "./imageBytes";
 import { resolveLandingPages } from "./landingPage";
+import { resolvePageSpeed } from "./pageSpeed";
 import { gatherFacts, isRecordableLearning } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
@@ -163,7 +164,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows, measurement] = await Promise.all([
+  const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows, measurement, pageSpeed] = await Promise.all([
     // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
@@ -195,12 +196,17 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // bids against and checks that its event has ever fired. Rides in this batch so
     // the check costs no wall-clock; null when no pixel event is promoted at all.
     synthetic ? Promise.resolve(null) : measureCampaign({ adminClient, userId, accessToken, fresh, reportedResults: facts.campaign?.results || 0 }),
+    // How fast the destination loads for real people on phones — a leak Meta's
+    // numbers cannot see, since a link click is counted the moment someone taps.
+    // Null without PAGESPEED_API_KEY, and the read proceeds exactly as before.
+    synthetic ? Promise.resolve(null) : resolvePageSpeed(accessToken, facts),
   ]);
   // ⚠️ ATTACHED TO THE FACTS, NOT USED TO GATE THEM. A campaign whose conversions
   // cannot be believed still gets a full read — its CPM, CTR and creative verdicts
   // never touched conversions. What this stops is a confident profit verdict
   // computed from button clicks.
   if (measurement) facts.measurement = measurement;
+  if (pageSpeed) facts.page_speed = pageSpeed;
 
   // Fold the open worklist into CONTINUITY so the analyzer sees exactly what the owner still has
   // open (by short handle) and can re-rank or clear each — the read that makes the board persist.

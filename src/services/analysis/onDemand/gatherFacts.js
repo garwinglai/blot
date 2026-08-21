@@ -509,6 +509,63 @@ export function computeSignificance(window, profile = SALES) {
 export const MIN_LEARNING_DAYS = 3;
 
 /**
+ * Numbers that cannot both be true.
+ *
+ * ⚠️ THE FACT SHEET HAS NEVER ONCE CHECKED ITS OWN ARITHMETIC, AND A LIE IN THE
+ * INPUT SURVIVES EVERY STAGE OF THE READ. A campaign reporting more results than
+ * clicks to the site produces a beautiful cost per result, a healthy funnel and a
+ * confident verdict, all of them downstream of a number that is impossible. The
+ * model will not catch it: given a fact sheet, its job is to interpret it, and an
+ * impossible ratio interprets as an excellent one.
+ *
+ * ⚠️ ONLY IMPOSSIBILITIES LIVE HERE, NEVER "UNUSUAL". A ceiling on what counts as
+ * a believable click rate would be a number we made up, and a made-up threshold
+ * that fires on a genuinely great campaign teaches the owner to ignore the ones
+ * that are real. Judging whether a possible number is also a plausible one is the
+ * model's job, and it already has the benchmarks to do it.
+ *
+ * Returns null when everything is consistent, so the field's PRESENCE is the
+ * signal and a healthy campaign spends no prompt on it.
+ */
+export function checkPlausibility(window, profile = SALES) {
+  const impressions = window.impressions || 0;
+  const linkClicks = stageCount(window, "clicks");
+  const lpv = stageCount(window, "landing_page_views");
+  const results = stageCount(window, profile.resultStage);
+  const flags = [];
+  const impossible = (what, detail) => flags.push({ what, detail });
+
+  if (linkClicks > impressions && impressions > 0) {
+    impossible(
+      "more clicks than impressions",
+      `${linkClicks} clicks against ${impressions} impressions. Nobody can click an ad they were never shown.`,
+    );
+  }
+  if (lpv > linkClicks && linkClicks > 0) {
+    impossible(
+      "more page loads than clicks",
+      `${lpv} landing page views against ${linkClicks} link clicks. The page loaded more often than anyone tapped through to it, which usually means the pixel is firing on something other than a real arrival.`,
+    );
+  }
+  // Not for a shallow objective: on awareness/engagement the "result" IS the
+  // impression-side event, so it outnumbering clicks is normal, not broken.
+  if (!profile.shallow && profile.resultStage !== "clicks" && results >= linkClicks && results > 0 && linkClicks > 0) {
+    impossible(
+      `at least as many ${(profile.resultLabel || "result").toLowerCase()}s as clicks`,
+      `${results} results against ${linkClicks} link clicks — every single visitor converting, or more. View-through conversions can lift this above the click count honestly, but it is far more often an event firing on a click or a page view rather than on a completed conversion.`,
+    );
+  }
+  if (!flags.length) return null;
+  return {
+    flags,
+    verdict:
+      "At least one number here contradicts another, so the conversion figures cannot be taken at face value "
+      + "until it is explained. Read delivery normally and treat anything computed from results as suspect.",
+  };
+}
+
+
+/**
  * When this campaign will have enough data to judge, at the pace it is running.
  *
  * ⚠️ "NOT ENOUGH DATA YET" IS A DEAD END AND A DATE IS NOT. A campaign one day in
@@ -1199,6 +1256,8 @@ export function gatherFacts(fresh, businessContext = {}) {
   const significance = computeSignificance(recent, profile);
   // How long until each half of the read is trustworthy, at the current pace.
   significance.projection = projectReadiness(significance, fresh.dailyTrend?.daysWithSpend ?? 0, profile);
+  // Numbers that contradict each other. Null (and absent from the sheet) when they don't.
+  const plausibility = checkPlausibility(recent, profile);
   const benchmarks = resolveBenchmarks(lifetime, profile, businessContext.industry_benchmark);
   const stages = funnelStages(recent, profile, daily);
   const bottleneck = detectBottleneck(stages, benchmarks.bands);
@@ -1280,6 +1339,9 @@ export function gatherFacts(fresh, businessContext = {}) {
   return {
     status,
     campaign_state: campaignState,
+    // Present ONLY when the reported numbers contradict each other, so its very
+    // existence is the finding. See checkPlausibility.
+    ...(plausibility ? { plausibility } : {}),
     objective_profile: objectiveProfile,
     window: { source: fresh.window || (recent === fresh.last7Days ? "last_7d" : "maximum") },
     significance,

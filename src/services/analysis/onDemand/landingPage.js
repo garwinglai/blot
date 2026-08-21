@@ -84,6 +84,26 @@ export function pickCandidate(facts) {
   return pickCandidates(facts)[0] || null;
 }
 
+/**
+ * The page to read when NOTHING is leaking: wherever the money is going.
+ *
+ * ⚠️ THE AUDIT USED TO WAIT FOR A LEAK, WHICH MEANT IT ONLY EVER ARRIVED LATE. A
+ * page is the half of the funnel Blot does not control and cannot see from Meta's
+ * numbers, and by the time a stage grades badly enough to trigger a scrape the
+ * owner has already paid for the diagnosis in wasted spend. An agency reads the
+ * destination on day one, every time, because most page problems (a broken
+ * promise, a buried CTA, a form that asks for eight fields) are visible before
+ * any metric moves.
+ *
+ * Exactly ONE page, and only when there is no leak to chase — the ranked walk
+ * above still owns the multi-page case. `proactive` rides along so the read is
+ * framed as a check, not as an explanation for a leak that isn't there.
+ */
+export function proactiveCandidate(facts) {
+  const top = [...(facts.ads || [])].sort((a, b) => (b.spend || 0) - (a.spend || 0))[0];
+  return top ? [{ ...top, proactive: true }] : [];
+}
+
 // Params that identify WHO SENT the visitor, never WHAT THEY SEE. Meta appends these to
 // practically every ad link, so leaving them in the dedupe key means the common case — several
 // ads pointing at one product page with different UTMs — reads as several different pages.
@@ -110,11 +130,19 @@ export function destinationKey(url) {
   }
 }
 
+/**
+ * The stage a PAGE can explain. Null on a proactive read: that ad's weakest step may
+ * well be "clicks", which is an ad problem, not a page one, and passing it through
+ * would have the prompt diagnose a leak on the wrong side of the click.
+ */
+const pageStage = (c) => (c.proactive ? null : c.funnel_graded?.weak_stage || null);
+
 function marker(candidate, url, extra) {
   return {
     scrapeable: false,
     url: url || null,
-    weak_stage: candidate.funnel_graded?.weak_stage || null,
+    proactive: !!candidate.proactive,
+    weak_stage: pageStage(candidate),
     ad_ref: candidate.ref || null,
     ad_name: candidate.name || null,
     ...extra,
@@ -147,7 +175,9 @@ async function resolveOne(accessToken, candidate, url, { fullTiles }) {
     return {
       scrapeable: true,
       url,
-      weak_stage: candidate.funnel_graded?.weak_stage || null,
+      // No leak sent us here — this is the routine read of where the money lands.
+      proactive: !!candidate.proactive,
+      weak_stage: pageStage(candidate),
       ad_ref: candidate.ref || null,
       ad_name: candidate.name || null,
       markdown: scraped.markdown,
@@ -177,12 +207,16 @@ async function resolveOne(accessToken, candidate, url, { fullTiles }) {
  * Best-effort throughout: any single failure degrades to a marker instead of losing the analysis.
  */
 export async function resolveLandingPages(accessToken, facts) {
-  const candidates = pickCandidates(facts);
+  const leaking = pickCandidates(facts);
+  // Nothing leaking is not a reason to skip the page — it is the cheapest moment to
+  // read it. Falls back to the single highest-spend destination.
+  const candidates = leaking.length ? leaking : proactiveCandidate(facts);
   if (!candidates.length) {
-    // The common "nothing happened" case: no ad leaks where a page could explain it.
-    dogfoodLog("[BLOT DOGFOOD] LP audit: no ad leaks at a landing-or-deeper stage — nothing to audit");
+    // Genuinely nothing to open: no ads on the campaign at all.
+    dogfoodLog("[BLOT DOGFOOD] LP audit: no ads with a destination — nothing to audit");
     return [];
   }
+  if (!leaking.length) dogfoodLog("[BLOT DOGFOOD] LP audit: no leak — reading the top-spend destination as a routine check");
   dogfoodLog(
     `[BLOT DOGFOOD] LP audit: ${candidates.length} leaking ad(s), worst money-loss first:\n`
       + candidates
