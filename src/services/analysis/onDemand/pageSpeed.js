@@ -28,14 +28,38 @@ import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 const PSI_URL = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
 
 /**
- * How long we will hold the analysis waiting for a speed number.
+ * How long the ANALYSIS will wait, and how long the request itself gets.
  *
- * PSI runs a real Lighthouse pass, which takes 10-30 seconds on a heavy page. The
- * read is worth having and is never worth delaying: it rides in the same parallel
- * batch as the creative fetch and the page scrape, so this budget only bites when
- * PSI is slower than all of them.
+ * ⚠️ MEASURED, NOT GUESSED. A cold Lighthouse pass on blot.dev took 34s and then
+ * 20s; Google caches its own result, so the two calls after that came back in
+ * ~180ms. The rest of this batch (the landing-page scrape and its screenshots)
+ * runs about 16s, so anything over that makes the speed read the one thing the
+ * owner waits on — and a page-load number is never worth thirty seconds of dead
+ * air in front of their report.
+ *
+ * So the analysis waits DEADLINE_MS and no longer. When the request is slower it
+ * keeps running in the background and fills the cache, which means the very first
+ * analysis of a cold URL goes without a speed read and every one after it gets
+ * the number instantly. Sitting through the cold run once, on the report you were
+ * actually waiting for, is the worse trade.
  */
-const TIMEOUT_MS = 20000;
+const DEADLINE_MS = 8000;
+const REQUEST_TIMEOUT_MS = 60000;
+
+/**
+ * Speed by URL, memoized. Same shape and reasoning as the landing-page scrape
+ * cache: module-level, so a warm Fluid instance serves later analyses from it.
+ * Six hours because a page's load profile does not move faster than that, and it
+ * matches the pixel-volume cache so the two stay legible together.
+ */
+const SPEED_TTL_MS = 6 * 60 * 60 * 1000;
+const SPEED_CACHE_MAX = 20;
+const speedCache = new Map();
+
+/** Test seam — the cache is module-level, so suites asserting fetch counts need a reset. */
+export function clearSpeedCache() {
+  speedCache.clear();
+}
 
 /** Chrome's own thresholds for the Core Web Vitals, in the units PSI reports. */
 const VITALS = Object.freeze({
@@ -131,9 +155,32 @@ export async function resolvePageSpeed(accessToken, facts) {
   const url = await topDestination(accessToken, facts);
   if (!url) return null;
 
+  const hit = speedCache.get(url);
+  if (hit && Date.now() - hit.at < SPEED_TTL_MS) return hit.promise;
+
+  const promise = runPageSpeed(url, key);
+  speedCache.set(url, { at: Date.now(), promise });
+  // A failure must not be cached for six hours — that turns one flaky call into a
+  // dead reading for the rest of the day. Evict only OUR entry; a later caller may
+  // already have replaced it.
+  promise
+    .then((v) => { if (v === null && speedCache.get(url)?.promise === promise) speedCache.delete(url); })
+    .catch(() => { if (speedCache.get(url)?.promise === promise) speedCache.delete(url); });
+  if (speedCache.size > SPEED_CACHE_MAX) {
+    const oldest = speedCache.keys().next().value;
+    if (oldest !== url) speedCache.delete(oldest);
+  }
+
+  // Wait only as long as the rest of the batch would have taken anyway. The
+  // request carries on either way and its result lands in the cache.
+  return Promise.race([promise, new Promise((r) => setTimeout(() => r(null), DEADLINE_MS))]);
+}
+
+/** The request itself, cached by URL. Never throws — every failure is a null. */
+async function runPageSpeed(url, key) {
   const params = new URLSearchParams({ url, strategy: "mobile", category: "PERFORMANCE", key });
   try {
-    const res = await fetch(`${PSI_URL}?${params}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetch(`${PSI_URL}?${params}`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     const payload = await res.json();
     if (!res.ok || payload?.error) {
       dogfoodLog(`[BLOT DOGFOOD] pagespeed: ${url} failed — ${payload?.error?.message || res.status}`);
