@@ -65,8 +65,19 @@ export async function GET(request) {
          * re-register as a new signup.
          *
          * `isNewUser` comes from grantSignupCredits, which is idempotent per user,
-         * so this parameter appears exactly once in an account's lifetime. Point a
-         * CompleteRegistration event at `signup=1` and it counts real accounts.
+         * so this parameter appears exactly once in an account's lifetime.
+         *
+         * ⚠️ THIS IS THE TARGET FOR A META EVENTS MANAGER URL RULE, AND IT EXISTS
+         * ONLY FOR THAT. A URL-based conversion is only trustworthy when the page
+         * is reachable ONLY AFTER the action completes, which is exactly what the
+         * isNewUser guard buys: bare `/onboarding` fails that test because a
+         * returning user who quit onboarding lands there again and would count as
+         * a fresh signup. Do not drop the parameter, and do not strip it client
+         * side — the rule fires on the page load that carries it.
+         *
+         * Deliberately set up in Events Manager rather than with fbq() here: Blot
+         * has no access to a customer's code and tells them to do it the no-code
+         * way, so we run the same path our users run.
          */
         if (isNewUser && destination === "/onboarding") destination = "/onboarding?signup=1";
       }
