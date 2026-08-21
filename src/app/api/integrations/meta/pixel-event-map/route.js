@@ -40,12 +40,49 @@ function rowsForUser(supabase, userId, columns) {
     .eq("user_id", userId)
     .eq("platform", "meta")
     .eq("is_active", true)
-    .order("created_at", { ascending: true });
+    // `id` breaks the tie: rows granted in one OAuth call share a created_at to
+    // the microsecond, so created_at alone still leaves their order to the heap.
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
 }
 
-/** The row holding this pixel, or the first row when none names it. */
+/**
+ * WHICH pixel the card should ask about.
+ *
+ * ⚠️ NOT "THE FIRST ROW THAT NAMES ONE". This account has four integration rows,
+ * and the oldest belongs to an entirely different business — so the card opened
+ * asking about that pixel's events while every live campaign runs on another. The
+ * owner would have answered a real questionnaire about the wrong pixel, saved it,
+ * and seen nothing change.
+ *
+ * A pixel someone has recently MEASURED is a pixel in play: the volume cache only
+ * fills for a pixel a plan or an analysis actually asked about. That is a far
+ * better signal of "the one that matters" than row age, and it needs no context
+ * threaded in from the caller.
+ */
+function pickPixelId(rows) {
+  const measured = (rows || [])
+    .map((r) => r.metadata?.pixel_event_volumes_meta)
+    .filter((m) => m?.pixel_id && m.fetched_at)
+    .sort((a, b) => Date.parse(b.fetched_at) - Date.parse(a.fetched_at))[0];
+  if (measured) return measured.pixel_id;
+  return (rows || []).find((r) => r.metadata?.pixel_id)?.metadata?.pixel_id || null;
+}
+
+/**
+ * The row to store this pixel's answers on. Prefers the row that NAMES the pixel,
+ * then one that has measured it, then the first — so a pixel cached onto a
+ * neighbouring row still resolves somewhere stable rather than to whatever the
+ * database handed back first.
+ */
 function owningRow(rows, pixelId) {
-  return (rows || []).find((r) => r.metadata?.pixel_id === pixelId) || (rows || [])[0] || null;
+  const list = rows || [];
+  return (
+    list.find((r) => r.metadata?.pixel_id === pixelId)
+    || list.find((r) => r.metadata?.pixel_event_volumes_meta?.pixel_id === pixelId)
+    || list[0]
+    || null
+  );
 }
 
 export async function POST(request) {
@@ -135,9 +172,8 @@ export async function GET() {
     }
 
     const { data: rows } = await rowsForUser(supabase, user.id, "access_token, metadata");
-    // The first row that names a pixel, under the stable order — then owningRow()
-    // resolves that SAME pixel back to the SAME row the POST will write to.
-    const pixelId = (rows || []).find((r) => r.metadata?.pixel_id)?.metadata?.pixel_id || null;
+    // Pick the pixel first, then resolve it to the SAME row the POST will write to.
+    const pixelId = pickPixelId(rows);
     const owning = owningRow(rows, pixelId);
     if (!owning || !pixelId) {
       return NextResponse.json({ pixel_id: null, events: [], stored: null, state: "resolved" });

@@ -76,11 +76,22 @@ async function loadPixelReading({ adminClient, userId, accessToken, accountId, p
       .eq("user_id", userId)
       .eq("platform", "meta")
       .eq("is_active", true)
-      .not("ad_account_id", "is", null);
-    // One row PER ad account, so match the campaign's own account — a
-    // multi-account owner must never be measured against another account's pixel.
+      .not("ad_account_id", "is", null)
+      // ⚠️ ORDERED, because an unordered select is not a stable order: Postgres
+      // moves a row on every update, so an account with two rows would resolve to
+      // a different one from request to request — and the owner's stored answers
+      // live on exactly one of them.
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
+    // Prefer the row that NAMES this pixel (it holds that pixel's stored answers),
+    // then the campaign's own ad account. A multi-account owner must never be
+    // measured against another account's pixel.
     const list = rows || [];
-    const row = list.find((r) => sameAccount(r.ad_account_id, accountId)) || list[0] || null;
+    const row =
+      list.find((r) => r.metadata?.pixel_id === pixelId)
+      || list.find((r) => sameAccount(r.ad_account_id, accountId))
+      || list[0]
+      || null;
     if (!row) return { volumes: null, storedMap: null };
     const volumes = await getPixelVolumes({
       supabase: adminClient,
