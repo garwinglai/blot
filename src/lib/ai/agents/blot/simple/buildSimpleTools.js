@@ -100,9 +100,10 @@ export function buildSimpleTools(ctx = {}) {
   // creatives, and an ad hand-made in chat is bound to nothing. See
   // holdStudioToolsDuringBuild for the turn it cost.
   const images = holdStudioToolsDuringBuild(buildImageTools(ctx), ctx);
-  // Analyst: list_campaigns + run_campaign_report, plus action tools (pause /
-  // scale / resume / duplicate / archive) when a campaign is in scope, else the
-  // picker. Mutations all surface as approval cards (human-in-the-loop).
+  // Analyst: list_campaigns, plus action tools (pause / scale / resume /
+  // duplicate / archive) when a campaign is in scope, else the picker. Mutations
+  // all surface as approval cards (human-in-the-loop). Analysis itself is NOT a
+  // chat tool — the picker opens the campaign panel and the owner runs it there.
   const analyst = buildAnalystTools("analyze", ctx);
 
   // The single structured output. Edit-an-open-plan stays available too.

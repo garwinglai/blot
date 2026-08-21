@@ -5,7 +5,6 @@
 
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createAnalyzeAdPerformanceTool } from "./tools/analyzeAdPerformance";
-import { createRunCampaignReportTool } from "./tools/runCampaignReport";
 import { createListCampaignsTool } from "./tools/listCampaigns";
 import { createPauseEntityTool } from "./tools/pauseEntity";
 import { createResumeEntityTool } from "./tools/resumeEntity";
@@ -95,20 +94,20 @@ export function buildAnalystTools(mode, context = {}) {
   // analyze mode
   // When campaign context is already injected into the system prompt (via
   // assembleCampaignContext), the AI has all campaign/ad set/ad data, so we skip the
-  // data-reading tools. We deliberately do NOT register run_campaign_report here: the owner
-  // is already viewing this report, so a re-read should update it IN PLACE via the panel's
-  // Reanalyze control, not spawn a fresh report + link card in chat. Blot records new info
-  // (record_analysis_outcome) and points the owner to Reanalyze — see CAMPAIGN_ANALYST_DISCIPLINE.
+  // data-reading tools. A re-read updates the report IN PLACE via the panel's Reanalyze
+  // control; Blot records new info (record_analysis_outcome) and points the owner at that
+  // button — see CAMPAIGN_ANALYST_DISCIPLINE.
   if (context.hasCampaignContext) {
     return { ...planEditTool, ...campaignActionTools, ...notificationTools };
   }
   return {
     list_campaigns: createListCampaignsTool(context),
-    // The analysis path — runs the full report (campaign-level lifetime, all ad
-    // statuses, works for ended campaigns) and persists it. Replaces the old
-    // analyze_ad_performance tool, which queried level=ad and returned no data
-    // for ended campaigns whose ads are archived/deleted.
-    run_campaign_report: createRunCampaignReportTool({ timeZone: context.timeZone }),
+    // ⚠️ NO ANALYSIS TOOL HERE, DELIBERATELY. Chat used to run the whole report
+    // itself and hand back a link to the place the answer actually lives — two
+    // doors to one analysis, and the worse door spent the owner's credits without
+    // them pressing anything. The analyze path is now ask_campaign_for_action with
+    // NO intent: the picker opens the campaign's panel and Blot points at the
+    // Analyze button, so running it stays the owner's call.
     ...planEditTool,
     ...campaignPickerTool,
     ...accountTools,

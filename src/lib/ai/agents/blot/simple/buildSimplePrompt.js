@@ -35,6 +35,7 @@ import {
   UNIFIED_BUILD_BLOCK,
   MANAGING_BLOCK,
   CAMPAIGN_ANALYST_DISCIPLINE,
+  ANALYSIS_LIVES_IN_THE_PANEL,
 } from "./planningBlocks";
 
 
@@ -290,6 +291,10 @@ export function buildSimplePromptParts({
   if (mode !== "analyze") parts.push(UNIFIED_BUILD_BLOCK);
 
   if (hasCampaignContext) parts.push(MANAGING_BLOCK);
+  // No campaign open → the full read is behind the panel's Analyze button, and there
+  // is no chat tool that can produce it. Says so, so Blot routes there instead of
+  // improvising a shallow read off whatever numbers happen to be in context.
+  if (!hasCampaignContext) parts.push(ANALYSIS_LIVES_IN_THE_PANEL);
   // Adding an ad set to an in-scope plan is a strategist move (weigh → target →
   // build its ads WITH the user → one card). Only on planning/converse turns —
   // the pinned analyze route manages a live campaign, not plan edits.

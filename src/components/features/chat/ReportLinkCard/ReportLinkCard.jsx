@@ -4,7 +4,10 @@ import { ChartBarIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
- * Rendered in chat after run_campaign_report finishes. Opens the campaign's
+ * Rendered for older messages that carry a `campaign_report` payload, from back when
+ * chat ran the analysis itself. Nothing produces one now (the picker opens the panel
+ * and the owner presses Analyze there), so this is a HISTORY renderer — deleting it
+ * would blank those cards in past conversations. Opens the campaign's
  * Report tab (the 2-column analysis + recommended actions view).
  */
 export default function ReportLinkCard({ campaignEntityId, headline }) {

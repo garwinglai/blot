@@ -7,6 +7,14 @@
  * picker. The user taps a campaign; the next turn carries that campaign's
  * context so the real action tool (pause_entity, scale_budget, etc.) fires.
  *
+ * ⚠️ IT ALSO OWNS "ANALYZE MY CAMPAIGN", WITH NO INTENT. Chat used to run the
+ * whole report itself: the owner asked a casual question, waited in silence
+ * through a fetch, a page scrape and an Opus read, and got back a link to the
+ * place the answer actually lives. Two doors to one analysis, and the worse door
+ * spent their credits without them ever pressing anything. Now the picker opens
+ * the campaign's panel and Blot points at the Analyze button, so running it stays
+ * the owner's decision and the result appears where it belongs.
+ *
  * Only registered when hasCampaignContext is FALSE. When a campaign panel is
  * already open, the real action tools are already available and this tool
  * would be redundant.
@@ -16,6 +24,9 @@ import { tool } from "ai";
 import { z } from "zod";
 
 const ACTION_INTENTS = ["pause", "resume", "scale", "duplicate", "archive"];
+
+/** Shown when the owner wants to LOOK at a campaign rather than change one. */
+const VIEW_QUESTION = "Which campaign do you want me to look at?";
 
 const INTENT_DEFAULT_QUESTION = {
   pause: "Which campaign do you want to pause?",
@@ -30,14 +41,18 @@ export function createAskCampaignForActionTool(context) {
 
   return tool({
     description:
-      "Call this when the user asks to take an action (pause, resume, scale, duplicate, archive) on " +
-      "a campaign but no specific campaign is in context. Surfaces a campaign picker; the user taps " +
-      "their choice; the next turn carries that campaign's context so the actual action tool fires. " +
-      "Do NOT call when a campaign is already open — the action tools are directly available then.",
+      "Surfaces a campaign picker when no specific campaign is in context. Two uses. (1) With an " +
+      "`intent`: the user asked to pause, resume, scale, duplicate or archive a campaign — they tap " +
+      "their choice and the next turn fires the real action tool. (2) With NO `intent`: the user " +
+      "asked you to ANALYZE a campaign, or how one is doing, or whether to scale or kill it — they " +
+      "tap their choice, the campaign's panel opens, and they run the analysis from its Analyze " +
+      "button. This is the ONLY way to analyze a campaign; never try to produce the analysis " +
+      "yourself from metrics in chat. Do NOT call when a campaign is already open.",
     inputSchema: z.object({
       intent: z
         .enum(ACTION_INTENTS)
-        .describe("What the user wants to do once they pick a campaign"),
+        .optional()
+        .describe("What the user wants to do once they pick a campaign. OMIT for analyze/review — that opens the campaign's report panel instead of firing an action."),
       question: z
         .string()
         .min(1)
@@ -89,8 +104,10 @@ export function createAskCampaignForActionTool(context) {
         return JSON.stringify({
           prompt_for_choice: "campaign_selection",
           campaigns,
-          display_text: question || INTENT_DEFAULT_QUESTION[intent],
-          intent,
+          display_text: question || INTENT_DEFAULT_QUESTION[intent] || VIEW_QUESTION,
+          // Absent for the analyze case ON PURPOSE: the client branches on it, and
+          // no intent is what opens the panel instead of firing an action tool.
+          ...(intent ? { intent } : {}),
         });
       } catch (err) {
         console.error("[askCampaignForAction] error:", err?.message);

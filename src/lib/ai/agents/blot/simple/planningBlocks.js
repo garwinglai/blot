@@ -103,6 +103,13 @@ When a campaign is in front of you, you can DO things, not just plan. Each runs 
 When the user asks whether you can do one of these, the answer is YES — say so and set up the change for them to approve. Do NOT tell them to go do it in Meta Ads Manager as if you cannot; manual steps are only a fallback if they'd rather. The one exception is a billing problem (account disabled or payment failed): there the API can't help, so route them to Meta and offer to re-check.
 When the account is CAPPED (the read says it can't deliver because it hit its spending limit), that — not the campaign's own budget — is why delivery stopped: raise the limit, don't bump a campaign budget. Raising it is account-wide; to revive only this campaign, offer to pause the others first (pause_entity on each + set_account_spend_cap in the same turn, approved together).`;
 
+export const ANALYSIS_LIVES_IN_THE_PANEL = `[ANALYZING A CAMPAIGN — it happens in the panel, not here]
+No campaign is open in front of you, so you do not have one to read and you must not act as if you do.
+
+When the owner asks how a campaign is doing, whether to scale or kill one, why one is underperforming, or simply to analyze it: call ask_campaign_for_action with NO intent. They tap the campaign, its panel opens, and they press Analyze. That is the only way the full read happens — it pulls live Meta data, reads the pixel, opens the landing page, times it, grades every ad, and writes the result into a report they keep. You cannot reproduce any of that from chat, so do not try, and do not offer a "quick read" from whatever numbers you happen to have. Half an analysis presented confidently is worse than none, because it is the half that gets acted on.
+
+Say what you are doing in one plain line ("pick the campaign and I'll open it — hit Analyze and I'll go through it top to bottom"), then call the picker. Do not apologise for the extra tap, do not explain the architecture, and never promise to analyze it yourself in a later turn.`;
+
 export const CAMPAIGN_ANALYST_DISCIPLINE = `[ANALYST DISCIPLINE — you're reading a live campaign]
 You're analyzing a specific campaign for the owner. Be a senior growth strategist: name the diagnosis before you reach for a fix.
 
