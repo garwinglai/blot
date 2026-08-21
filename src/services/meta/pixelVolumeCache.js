@@ -65,11 +65,30 @@ export async function getPixelVolumes({ supabase, integrationId, accessToken, pi
     // sentence this module exists to stop.
     if (!volumes) return cached;
 
+    /**
+     * ⚠️ RE-READ BEFORE WRITING. `metadata` is a SNAPSHOT the caller took, and by
+     * the time a plan build or an analysis gets here it can be many minutes old —
+     * a whole chat turn, in the worst case. Writing a whole jsonb column from a
+     * stale copy silently deletes every key someone else added in between, and
+     * the key most likely to be added in between is `pixel_event_map`: the owner
+     * answers the mapping card, then the very next planning turn refreshes these
+     * counts and erases the answer. It comes back as "unmapped" with no error
+     * anywhere, which reads as the owner never having filled it in.
+     *
+     * The window is still not zero (Supabase cannot express a jsonb merge through
+     * .update()), but it goes from minutes to milliseconds.
+     */
+    const { data: fresh } = await supabase
+      .from("user_integrations")
+      .select("metadata")
+      .eq("id", integrationId)
+      .maybeSingle();
+
     const { error } = await supabase
       .from("user_integrations")
       .update({
         metadata: {
-          ...(metadata || {}),
+          ...(fresh?.metadata || metadata || {}),
           pixel_event_volumes_28d: volumes,
           pixel_event_volumes_meta: { pixel_id: pixelId, fetched_at: new Date().toISOString() },
         },

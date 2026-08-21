@@ -5,16 +5,32 @@ vi.mock("@/services/meta/pixelStats", () => ({ getPixelEventBreakdown: (...a) =>
 const { getPixelVolumes, isStale, PIXEL_VOLUME_TTL_MS } = await import("../pixelVolumeCache");
 
 const NOW = Date.parse("2026-08-21T12:00:00Z");
-const fresh = (pixelId = "px1") => ({
+/**
+ * ⚠️ `at` DEFAULTS TO THE REAL CLOCK ON PURPOSE. This used to stamp `fetched_at`
+ * relative to the fixed NOW above while getPixelVolumes checks staleness against
+ * Date.now(), so the "cache is fresh" case only passed during the six real hours
+ * either side of that timestamp — it started failing on its own the afternoon it
+ * was written. The staleness tests below pass NOW explicitly because they also
+ * pass NOW to isStale; anything going through getPixelVolumes must use real time.
+ */
+const fresh = (pixelId = "px1", at = Date.now()) => ({
   pixel_event_volumes_28d: { PURCHASE: 40 },
-  pixel_event_volumes_meta: { pixel_id: pixelId, fetched_at: new Date(NOW - 1000).toISOString() },
+  pixel_event_volumes_meta: { pixel_id: pixelId, fetched_at: new Date(at - 1000).toISOString() },
 });
 
-function fakeSupabase() {
+/**
+ * `rowNow` is what the row holds AT WRITE TIME, which is deliberately separate
+ * from the `metadata` snapshot the caller passes in — the gap between those two
+ * is the bug this module had, so the fake has to be able to represent it.
+ */
+function fakeSupabase(rowNow = undefined) {
   const captured = {};
   return {
     captured,
     from: () => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: rowNow === undefined ? null : { metadata: rowNow } }) }),
+      }),
       update: (payload) => {
         captured.payload = payload;
         return { eq: (col, val) => { captured.eq = [col, val]; return { error: null }; } };
@@ -45,11 +61,11 @@ describe("staleness", () => {
   });
 
   it("is fresh inside the TTL", () => {
-    expect(isStale(fresh(), "px1", NOW)).toBe(false);
+    expect(isStale(fresh("px1", NOW), "px1", NOW)).toBe(false);
   });
 
   it("goes stale past the TTL", () => {
-    expect(isStale(fresh(), "px1", NOW + PIXEL_VOLUME_TTL_MS + 1)).toBe(true);
+    expect(isStale(fresh("px1", NOW), "px1", NOW + PIXEL_VOLUME_TTL_MS + 1)).toBe(true);
   });
 
   /**
@@ -57,7 +73,7 @@ describe("staleness", () => {
    * user switches pixels and keeps planning against the old one's history.
    */
   it("is stale when the counts belong to a different pixel", () => {
-    expect(isStale(fresh("px_old"), "px1", NOW)).toBe(true);
+    expect(isStale(fresh("px_old", NOW), "px1", NOW)).toBe(true);
   });
 });
 
@@ -74,8 +90,37 @@ describe("fetching and caching", () => {
 
   it("keeps the rest of the metadata", async () => {
     breakdown.mockResolvedValue({ PURCHASE: 1 });
-    const supabase = fakeSupabase();
+    const supabase = fakeSupabase({ page_id: "pg1", pixel_id: "px1" });
     await call({ supabase, metadata: { page_id: "pg1", pixel_id: "px1" } });
+    expect(supabase.captured.payload.metadata.page_id).toBe("pg1");
+  });
+
+  /**
+   * ⚠️ THE OWNER'S PIXEL MAPPING USED TO DISAPPEAR HERE, SILENTLY.
+   *
+   * `metadata` is a SNAPSHOT the caller took, and by the time a plan build or an
+   * analysis reaches this write it can be a whole chat turn old. This update
+   * replaces the entire jsonb column, so writing from that stale copy deleted
+   * every key added in between — and the key most likely to be added in between
+   * is `pixel_event_map`, saved seconds earlier by the mapping card. It came back
+   * as "unmapped" with nothing logged anywhere, indistinguishable from an owner
+   * who never filled it in.
+   */
+  it("does not delete a key written after the caller took its snapshot", async () => {
+    breakdown.mockResolvedValue({ PURCHASE: 1 });
+    const snapshotTakenEarlier = { page_id: "pg1", pixel_id: "px1" };
+    const rowRightNow = { ...snapshotTakenEarlier, pixel_event_map: { pixel_id: "px1", entries: { "Lead | Try Free": "NOT_A_CONVERSION" } } };
+    const supabase = fakeSupabase(rowRightNow);
+    await call({ supabase, metadata: snapshotTakenEarlier });
+    expect(supabase.captured.payload.metadata.pixel_event_map).toEqual(rowRightNow.pixel_event_map);
+    expect(supabase.captured.payload.metadata.pixel_event_volumes_28d).toEqual({ PURCHASE: 1 });
+  });
+
+  /** A re-read that comes back empty must not wipe what the caller did hold. */
+  it("falls back to the caller's snapshot when the row cannot be re-read", async () => {
+    breakdown.mockResolvedValue({ PURCHASE: 1 });
+    const supabase = fakeSupabase();
+    await call({ supabase, metadata: { page_id: "pg1" } });
     expect(supabase.captured.payload.metadata.page_id).toBe("pg1");
   });
 

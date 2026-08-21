@@ -18,6 +18,36 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { isLegalTarget, buildStoredMap, eventsNeedingMapping, mappingState } from "@/lib/ads/pixel/pixelEventMap";
 import { getPixelEventNames } from "@/services/meta/pixelStats";
 
+
+/**
+ * The integration row that owns a pixel — resolved the SAME way by both handlers.
+ *
+ * ⚠️ AN UNORDERED SELECT IS NOT A STABLE ORDER. Postgres rewrites a row at a new
+ * heap position every time it is updated, so `rows[0]` and a bare `.find()` return
+ * different rows on different requests once anything touches the table. This
+ * account genuinely has two rows carrying the same pixel (one per granted ad
+ * account, plus a duplicate), so the read could load its state from one row while
+ * the save wrote to another — the answer stored fine and the card still showed
+ * "unmapped", with nothing logged anywhere.
+ *
+ * Ordering by `created_at` fixes it because, unlike `updated_at` or heap order, it
+ * never changes.
+ */
+function rowsForUser(supabase, userId, columns) {
+  return supabase
+    .from("user_integrations")
+    .select(columns)
+    .eq("user_id", userId)
+    .eq("platform", "meta")
+    .eq("is_active", true)
+    .order("created_at", { ascending: true });
+}
+
+/** The row holding this pixel, or the first row when none names it. */
+function owningRow(rows, pixelId) {
+  return (rows || []).find((r) => r.metadata?.pixel_id === pixelId) || (rows || [])[0] || null;
+}
+
 export async function POST(request) {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
@@ -50,17 +80,11 @@ export async function POST(request) {
 
     // One integration row per granted ad account, so find the row that actually
     // holds this pixel rather than assuming the first one does.
-    const { data: rows, error: fetchError } = await supabase
-      .from("user_integrations")
-      .select("id, metadata")
-      .eq("user_id", user.id)
-      .eq("platform", "meta")
-      .eq("is_active", true);
-
+    const { data: rows, error: fetchError } = await rowsForUser(supabase, user.id, "id, metadata");
     if (fetchError || !rows?.length) {
       return NextResponse.json({ error: "Meta integration not found" }, { status: 404 });
     }
-    const owning = rows.find((r) => r.metadata?.pixel_id === pixelId) || rows[0];
+    const owning = owningRow(rows, pixelId);
 
     const stored = buildStoredMap({
       pixelId,
@@ -69,9 +93,18 @@ export async function POST(request) {
       now: new Date().toISOString(),
     });
 
+    // Re-read immediately before writing: this replaces the whole jsonb column, so
+    // a snapshot taken even seconds ago can delete a cached pixel volume written in
+    // between. Same reason as pixelVolumeCache — see the note there.
+    const { data: current } = await supabase
+      .from("user_integrations")
+      .select("metadata")
+      .eq("id", owning.id)
+      .maybeSingle();
+
     const { error: writeError } = await supabase
       .from("user_integrations")
-      .update({ metadata: { ...(owning.metadata || {}), pixel_event_map: stored } })
+      .update({ metadata: { ...(current?.metadata || owning.metadata || {}), pixel_event_map: stored } })
       .eq("id", owning.id);
 
     if (writeError) {
@@ -101,15 +134,11 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { data: rows } = await supabase
-      .from("user_integrations")
-      .select("access_token, metadata")
-      .eq("user_id", user.id)
-      .eq("platform", "meta")
-      .eq("is_active", true);
-
-    const owning = (rows || []).find((r) => r.metadata?.pixel_id);
-    const pixelId = owning?.metadata?.pixel_id || null;
+    const { data: rows } = await rowsForUser(supabase, user.id, "access_token, metadata");
+    // The first row that names a pixel, under the stable order — then owningRow()
+    // resolves that SAME pixel back to the SAME row the POST will write to.
+    const pixelId = (rows || []).find((r) => r.metadata?.pixel_id)?.metadata?.pixel_id || null;
+    const owning = owningRow(rows, pixelId);
     if (!owning || !pixelId) {
       return NextResponse.json({ pixel_id: null, events: [], stored: null, state: "resolved" });
     }
