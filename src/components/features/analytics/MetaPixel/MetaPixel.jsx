@@ -22,8 +22,26 @@ const PIXEL_ID = "1111146234549821";
  * signal, so it would track precisely the readers we promise not to. It only
  * ever reached visitors with JavaScript off, who cannot use the product anyway,
  * so keeping the promise costs nothing.
+ *
+ * ⚠️ PRODUCTION ONLY, AND IT DID NOT USED TO BE. With no environment guard the
+ * pixel loaded on localhost and on every preview deploy, so development traffic
+ * counted as real: the dogfood pixel logged 5,838 PageViews, an unknown share of
+ * them the team reloading their own dev server. That inflates the denominator of
+ * every rate the analyst computes — a site-wide conversion rate measured against
+ * developer refreshes reads as a website that cannot convert.
+ *
+ * Written as a BLOCKLIST rather than an allowlist on purpose. Requiring
+ * VERCEL_ENV === "production" would silently disable all measurement anywhere
+ * that variable is missing, and losing production tracking is far worse than
+ * including a stray environment. So: block what we can positively identify as
+ * not-production, and default to measuring.
  */
+function isNonProductionHost() {
+  return process.env.NODE_ENV === "development" || process.env.VERCEL_ENV === "preview";
+}
+
 export default function MetaPixel() {
+  if (isNonProductionHost()) return null;
   return (
     <Script
       id="facebook-pixel"

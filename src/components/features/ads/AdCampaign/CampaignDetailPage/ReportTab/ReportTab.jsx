@@ -11,6 +11,7 @@ import { ReportEmpty, AnalysisThinker } from "./ReportStates";
 import ReanalyzeCooldownModal from "./ReanalyzeCooldownModal";
 import { useStreamAutoScroll } from "./useStreamAutoScroll";
 import { formatDateTime } from "@/lib/utils/dateFormat";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const VERDICT = {
   healthy: { label: "On track", dot: "bg-emerald-500", text: "text-emerald-600", tip: "Working and efficient. No action needed right now." },
@@ -56,6 +57,7 @@ function deriveView({ health, stream }) {
  */
 export default function ReportTab({ campaignId, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], refreshing = false, onRefresh, onLinkProduct, report }) {
   const { running, error, stream, cooldown = null, dismissCooldown = () => {} } = report;
+  const { setChecklistPrefill } = useWorkspace();
 
   // Follow the analysis to the bottom as it streams — scrolls col 1's own container
   // (yields when the user scrolls up). Col 2 scrolls independently.
@@ -64,6 +66,10 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
 
   function handlePlatformCta(cta) {
     if (cta?.type === "link_product") onLinkProduct?.();
+    // A tech fix (a pixel recording the wrong thing) is not a button we can press for
+    // the owner — it lives in THEIR Events Manager. So hand them to Blot with the
+    // question already typed, which is the only part that is actually hard.
+    if (cta?.type === "ask_blot" && cta.prompt) setChecklistPrefill({ key: cta.key || "report_fix", prompt: cta.prompt });
   }
 
   if (!health && !running && !readLoading) return <ReportEmpty error={error} />;
@@ -78,7 +84,9 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
   // The account spend-cap-reached check is the one operational block Blot can fix itself, so
   // it leaves the col-1 alerts and becomes a dedicated, clickable action card in the moves column.
   const accountCap = streaming ? null : diagnoses.find((d) => d.signal_data?.key === "account_spend_cap_reached") || null;
-  const isAlert = (d) => d.severity === "critical" || d.signal_data?.operational;
+  // A platform finding carries its own action card in the moves column, so it must not
+  // also render here — one problem, one card, wherever its button is.
+  const isAlert = (d) => (d.severity === "critical" || d.signal_data?.operational) && !d.signal_data?.platform_cta;
   const alerts = streaming ? [] : diagnoses.filter(isAlert).filter((d) => d.signal_data?.key !== "account_spend_cap_reached");
   const platformFindings = streaming ? [] : diagnoses.filter((d) => d.signal_data?.platform_cta);
   const recs = streaming ? [] : actions || [];

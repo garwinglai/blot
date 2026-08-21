@@ -1,16 +1,22 @@
 "use client";
 
-import { ArrowRightIcon, LinkIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, LinkIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 
 /**
  * A platform move — something the owner fixes on Blot (e.g. link a product), not on Meta.
  * Lives in the moves sidebar as a compact action card: the title + an in-app CTA button.
+ *
+ * A critical one (the pixel is not recording the campaign's conversion) sits in the same
+ * card, marked only by its icon and colour: it invalidates every conversion number in the
+ * report, so it must not read as one more housekeeping nudge.
  */
 export default function ReportPlatformItem({ finding, onAction }) {
   const cta = finding.signal_data?.platform_cta || {};
+  const critical = finding.severity === "critical";
+  const Icon = critical ? ExclamationTriangleIcon : LinkIcon;
   return (
     <div className="flex gap-2.5">
-      <LinkIcon className="w-4 h-4 shrink-0 mt-px text-slate/70" aria-hidden="true" />
+      <Icon className={`w-4 h-4 shrink-0 mt-px ${critical ? "text-red-500" : "text-slate/70"}`} aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <p className="text-[13px] font-semibold text-ink leading-snug">{finding.title}</p>
         {finding.description && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{finding.description}</p>}

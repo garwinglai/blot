@@ -264,6 +264,13 @@ function summarizeOptimization(entity) {
   return {
     goal, // what Meta bids to get (Conversions / Value / Link clicks / Landing page views ...)
     conversion_event: event, // the identity of the "result"; null for non-conversion goals
+    // ⚠️ THE RAW ENUM AND THE PIXEL ID, NOT JUST THE PRETTY LABEL. Asking "has this
+    // campaign's event ever actually fired" means looking up ONE event on ONE pixel,
+    // and "Complete Registration" matches nothing on either side of that lookup.
+    // See services/analysis/onDemand/measurement.js.
+    event_code: po?.custom_event_type || null,
+    custom_event_str: po?.custom_event_str || null,
+    pixel_id: po?.pixel_id || null,
     destination: entity.destinationType ? humanizeCode(entity.destinationType) : null,
     attribution_window: formatAttributionWindow(entity.attributionSpec),
     has_pixel: !!po?.pixel_id,

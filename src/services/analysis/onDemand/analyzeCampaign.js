@@ -30,6 +30,7 @@ import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/c
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
+import { measureCampaign } from "./measurement";
 import { persistLivingState } from "./persistLivingState";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { profileForObjective } from "./objectiveProfiles";
@@ -162,7 +163,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows] = await Promise.all([
+  const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows, measurement] = await Promise.all([
     // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
@@ -190,7 +191,16 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // owner opened. Grouped by angle downstream so the EXECUTION COUNT is visible — one
     // failed shot is not a dead angle, three are.
     synthetic ? Promise.resolve([]) : fetchCreativeLedger(adminClient, userId, metaCampaignId),
+    // Is this campaign measuring anything? Reads the pixel this campaign actually
+    // bids against and checks that its event has ever fired. Rides in this batch so
+    // the check costs no wall-clock; null when no pixel event is promoted at all.
+    synthetic ? Promise.resolve(null) : measureCampaign({ adminClient, userId, accessToken, fresh, reportedResults: facts.campaign?.results || 0 }),
   ]);
+  // ⚠️ ATTACHED TO THE FACTS, NOT USED TO GATE THEM. A campaign whose conversions
+  // cannot be believed still gets a full read — its CPM, CTR and creative verdicts
+  // never touched conversions. What this stops is a confident profit verdict
+  // computed from button clicks.
+  if (measurement) facts.measurement = measurement;
 
   // Fold the open worklist into CONTINUITY so the analyzer sees exactly what the owner still has
   // open (by short handle) and can re-rank or clear each — the read that makes the board persist.
@@ -1013,6 +1023,38 @@ async function readPersistedBenchmark(adminClient, userId, metaCampaignId) {
 // ── Platform findings (owner acts on Blot, not on Meta) ─────────────
 
 /**
+ * The "your numbers are not measuring anything" card, when that is true.
+ *
+ * ⚠️ DETERMINISTIC ON PURPOSE. This is the finding the owner MUST see, so it
+ * cannot depend on the model choosing to write about it — a model that leads with
+ * cost per lead on a campaign whose lead event never fires has buried the only
+ * thing that mattered. The read still describes it in prose (the prompt says so);
+ * this guarantees the clickable fix exists either way.
+ *
+ * The CTA opens chat with the question already typed, because "fix your pixel" is
+ * not a thing anyone knows how to do — the whole value is Blot walking them
+ * through Events Manager for THEIR site.
+ */
+function measurementFinding(m) {
+  if (!m || m.trust === "reliable" || m.trust === "unknown") return null;
+  const title =
+    m.state === "unmapped"
+      ? `I can't tell if your pixel records ${m.event_label}`
+      : `Your pixel is not recording ${m.event_label}`;
+  return {
+    key: `measurement_${m.state}`,
+    severity: m.state === "unmapped" ? "warning" : "critical",
+    title,
+    detail: [m.contradiction, m.detail].filter(Boolean).join(" "),
+    platform_cta: {
+      type: "ask_blot",
+      label: "Fix this with Blot",
+      prompt: `My pixel is not recording ${m.event_label} properly, so this campaign's results can't be trusted. Walk me through fixing it step by step.`,
+    },
+  };
+}
+
+/**
  * Deterministic findings the OWNER resolves on the Blot platform. Unlike lifecycle
  * actions (which execute on Meta), these carry a `platform_cta` the Report renders
  * as a navigation button. Guaranteed to surface — the model never sees or drops them.
@@ -1024,6 +1066,9 @@ async function readPersistedBenchmark(adminClient, userId, metaCampaignId) {
  */
 function buildPlatformFindings(facts, entity) {
   const out = [];
+  const broken = measurementFinding(facts.measurement);
+  // First, because it decides how much of the rest of the report is worth acting on.
+  if (broken) out.push(broken);
   const econ = facts.economics || {};
   const prof = facts.objective_profile || {};
   const hasProduct = !!entity?.product_id;
