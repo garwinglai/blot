@@ -28,23 +28,34 @@ import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 const PSI_URL = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
 
 /**
- * How long the ANALYSIS will wait, and how long the request itself gets.
+ * How long the ANALYSIS will wait for a speed number.
  *
- * ⚠️ MEASURED, NOT GUESSED. A cold Lighthouse pass on blot.dev took 34s and then
- * 20s; Google caches its own result, so the two calls after that came back in
- * ~180ms. The rest of this batch (the landing-page scrape and its screenshots)
- * runs about 16s, so anything over that makes the speed read the one thing the
- * owner waits on — and a page-load number is never worth thirty seconds of dead
- * air in front of their report.
+ * ⚠️ MEASURED, NOT GUESSED, AND NOT A FIXED CLOCK. A cold Lighthouse pass on
+ * blot.dev took 34s, then 18.6s; Google caches its own result, so every call after
+ * that came back in under 200ms. Meanwhile the rest of the enrichment batch (the
+ * landing-page scrape and its screenshots) takes about 16s.
  *
- * So the analysis waits DEADLINE_MS and no longer. When the request is slower it
- * keeps running in the background and fills the cache, which means the very first
- * analysis of a cold URL goes without a speed read and every one after it gets
- * the number instantly. Sitting through the cold run once, on the report you were
- * actually waiting for, is the worse trade.
+ * A fixed timeout gets this wrong in both directions. Shorter than the batch and
+ * it throws away seconds that were already free, missing the cold read every time
+ * — which is the FIRST analysis of a page, exactly when a slow page is most worth
+ * catching. Longer than the batch and a page-load number becomes the one thing the
+ * owner sits waiting on.
+ *
+ * So the caller hands over `until` — the rest of the batch — and the speed read
+ * gets however long that actually takes, plus GRACE_MS. It costs at most the grace
+ * in added wall-clock, and on a normal run that is enough to land a cold
+ * Lighthouse pass. HARD_CAP_MS stops a pathological page stalling the report.
+ *
+ * When it does run out of time the request carries on and fills the cache, so a
+ * Reanalyze has the number immediately.
  */
-const DEADLINE_MS = 8000;
+const GRACE_MS = 6000;
+const HARD_CAP_MS = 30000;
+/** Used only when the caller hands over no batch to ride along with. */
+const SOLO_DEADLINE_MS = 8000;
 const REQUEST_TIMEOUT_MS = 60000;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Speed by URL, memoized. Same shape and reasoning as the landing-page scrape
@@ -149,7 +160,7 @@ export function readPageSpeed(url, payload) {
  * or a page Google cannot reach all return null, and the analysis proceeds without
  * a speed read rather than without a report.
  */
-export async function resolvePageSpeed(accessToken, facts) {
+export async function resolvePageSpeed(accessToken, facts, { until = null } = {}) {
   const key = process.env.PAGESPEED_API_KEY;
   if (!key) return null;
   const url = await topDestination(accessToken, facts);
@@ -171,9 +182,15 @@ export async function resolvePageSpeed(accessToken, facts) {
     if (oldest !== url) speedCache.delete(oldest);
   }
 
-  // Wait only as long as the rest of the batch would have taken anyway. The
+  // Wait only as long as the rest of the batch was going to take anyway. The
   // request carries on either way and its result lands in the cache.
-  return Promise.race([promise, new Promise((r) => setTimeout(() => r(null), DEADLINE_MS))]);
+  return Promise.race([promise, deadline(until)]);
+}
+
+/** Resolves to null when the speed read has had all the time it is going to get. */
+function deadline(until) {
+  const rideAlong = until ? Promise.resolve(until).then(() => sleep(GRACE_MS)) : sleep(SOLO_DEADLINE_MS);
+  return Promise.race([rideAlong, sleep(HARD_CAP_MS)]).then(() => null);
 }
 
 /** The request itself, cached by URL. Never throws — every failure is a null. */

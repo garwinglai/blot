@@ -164,7 +164,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows, measurement, pageSpeed] = await Promise.all([
+  const enrichment = [
     // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
@@ -196,11 +196,21 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // bids against and checks that its event has ever fired. Rides in this batch so
     // the check costs no wall-clock; null when no pixel event is promoted at all.
     synthetic ? Promise.resolve(null) : measureCampaign({ adminClient, userId, accessToken, fresh, reportedResults: facts.campaign?.results || 0 }),
-    // How fast the destination loads for real people on phones — a leak Meta's
-    // numbers cannot see, since a link click is counted the moment someone taps.
-    // Null without PAGESPEED_API_KEY, and the read proceeds exactly as before.
-    synthetic ? Promise.resolve(null) : resolvePageSpeed(accessToken, facts),
-  ]);
+  ];
+  // How fast the destination loads for real people on phones — a leak Meta's numbers
+  // cannot see, since a link click is counted the moment someone taps.
+  //
+  // ⚠️ IT RIDES ALONG WITH THE BATCH ABOVE RATHER THAN ON A CLOCK OF ITS OWN. A cold
+  // Lighthouse pass takes 18-34s while this batch takes about 16s, so a fixed timeout
+  // is either shorter than the batch (throwing away seconds that were free, and missing
+  // the cold read every time) or longer than it (making a page-load number the one thing
+  // the owner waits on). Handing it the batch's own duration plus a short grace takes
+  // whatever slack actually exists on the day. Null without PAGESPEED_API_KEY.
+  const pageSpeedSlot = synthetic
+    ? Promise.resolve(null)
+    : resolvePageSpeed(accessToken, facts, { until: Promise.allSettled(enrichment) });
+  const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows, measurement, pageSpeed] =
+    await Promise.all([...enrichment, pageSpeedSlot]);
   // ⚠️ ATTACHED TO THE FACTS, NOT USED TO GATE THEM. A campaign whose conversions
   // cannot be believed still gets a full read — its CPM, CTR and creative verdicts
   // never touched conversions. What this stops is a confident profit verdict
