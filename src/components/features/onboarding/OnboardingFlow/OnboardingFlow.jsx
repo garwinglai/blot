@@ -9,10 +9,20 @@ import WebsiteUrlStep from "./steps/WebsiteUrlStep";
 import SelectProductsStep from "./steps/SelectProductsStep";
 import ConfirmBusinessStep from "./steps/ConfirmBusinessStep";
 import SurveyStep from "./steps/SurveyStep";
+import NameStep from "./steps/NameStep";
 import PaywallStep from "@/components/features/onboarding/PaywallStep";
 import useBackgroundImport from "@/hooks/onboarding/useBackgroundImport";
 import useBackgroundShopifyHydration from "@/hooks/onboarding/useBackgroundShopifyHydration";
 import ImportStatusBanner from "./steps/ImportStatusBanner";
+import {
+  SURVEY_STEPS,
+  PAYWALL_STEP,
+  NAME_STEP,
+  SETUP_STEPS,
+  resolveStep,
+} from "@/lib/onboarding/steps";
+import { splitFullName } from "@/lib/onboarding/personName";
+import { useUser } from "@/hooks/auth/useUser";
 import { ACQUISITION_SOURCES, ADS_MANAGED_BY, MONTHLY_AD_BUDGETS } from "@/lib/onboarding/surveyOptions";
 import { takePendingWebsite } from "@/lib/onboarding/pendingWebsite";
 
@@ -53,22 +63,6 @@ import { takePendingWebsite } from "@/lib/onboarding/pendingWebsite";
  * Assets panel. Logo extraction still runs because it's independent of the
  * image classification step.
  */
-const SURVEY_STEPS = ["survey-source", "survey-manager", "survey-budget"];
-const PAYWALL_STEP = "paywall";
-
-function buildSteps(state) {
-  const steps = ["website-url"];
-  if (state.shopify?.connected) {
-    steps.push("shopify-products");
-  }
-  steps.push(...SURVEY_STEPS, "confirm", PAYWALL_STEP);
-  return steps;
-}
-
-// The setup progress bar counts only real setup work. The survey carries its
-// own "Question N of 3" counter and the paywall carries none, so neither may
-// inflate the denominator the user was shown on step 1.
-const SETUP_STEPS = new Set(["website-url", "shopify-products", "confirm"]);
 
 // Top-aligned + scrollable. The survey cards are tall enough (6-7 options) to
 // clip against the progress header on a short window if vertically centered.
@@ -82,6 +76,7 @@ const SCROLLABLE_STEPS = new Set([
 export default function OnboardingFlow() {
   const router = useRouter();
   const { state, updateState, completeOnboarding, loading } = useOnboarding();
+  const { userName } = useUser();
   const brandImport = useBackgroundImport();
   const shopifyHydrate = useBackgroundShopifyHydration();
   const directionRef = useRef("forward");
@@ -110,20 +105,8 @@ export default function OnboardingFlow() {
     );
   }
 
-  const steps = buildSteps(state);
+  const { steps, currentStep, currentStepId } = resolveStep(state);
   const setupSteps = steps.filter((id) => SETUP_STEPS.has(id));
-  // A currentStep stored against the old ordering (Meta step present, survey
-  // last) can land anywhere in the new one. The only landing spot that would
-  // actually cost the user something is the paywall, since finishing there
-  // writes a brand nobody reviewed — and the industry it carries drives Meta's
-  // special_ad_categories. Reaching the paywall legitimately requires "Looks
-  // good!", which sets businessConfirmed, so anyone past the review without it
-  // is mid-flight from the old numbering and gets put back on the review.
-  // Never fires for a user who started on the current flow.
-  const confirmStep = steps.indexOf("confirm") + 1;
-  const storedStep = Math.min(state.currentStep || 1, steps.length);
-  const currentStep = !state.businessConfirmed && storedStep > confirmStep ? confirmStep : storedStep;
-  const currentStepId = steps[currentStep - 1];
   const surveyIndex = SURVEY_STEPS.indexOf(currentStepId);
   const setupIndex = setupSteps.indexOf(currentStepId);
   const isSurvey = surveyIndex >= 0;
@@ -215,6 +198,12 @@ export default function OnboardingFlow() {
     });
   };
 
+  // Save the name and move on in one write, same as a survey answer.
+  const answerName = async (name) => {
+    directionRef.current = "forward";
+    await updateState({ name, currentStep: currentStep + 1 });
+  };
+
   const handleComplete = async () => {
     await completeOnboarding();
     try { sessionStorage.removeItem("blot:pendingConvId"); } catch {}
@@ -230,6 +219,9 @@ export default function OnboardingFlow() {
     router.replace("/home");
   };
 
+  // Google returns one `full_name` string and no given/family fields, so the
+  // split happens here. Anything the user already typed wins over it.
+  const googleName = splitFullName(userName);
   const stepProps = { state, updateState };
   const importUrl = state.websiteUrl || (state.shopify?.shopDomain ? `https://${state.shopify.shopDomain}` : null);
   const isScrollable = SCROLLABLE_STEPS.has(currentStepId);
@@ -298,6 +290,13 @@ export default function OnboardingFlow() {
                 onContinue={handleProductsContinue}
                 onBack={goToPrev}
                 initialSelectedIds={localSelectedProductsRef.current}
+              />
+            )}
+            {currentStepId === NAME_STEP && (
+              <NameStep
+                initialFirst={state.name?.first ?? googleName.first}
+                initialLast={state.name?.last ?? googleName.last}
+                onSubmit={answerName}
               />
             )}
             {currentStepId === "confirm" && (

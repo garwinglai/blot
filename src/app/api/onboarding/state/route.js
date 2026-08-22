@@ -1,6 +1,7 @@
 import { createClient } from "@/services/database/server";
 import { NextResponse } from "next/server";
 import { surveyColumns } from "@/lib/onboarding/surveyColumns";
+import { nameColumns } from "@/lib/onboarding/personName";
 import { recordSurveyResponse } from "@/lib/onboarding/surveyResponse";
 
 export async function POST(request) {
@@ -24,6 +25,9 @@ export async function POST(request) {
       onboarding_state,
       updated_at: new Date().toISOString(),
       ...surveyColumns(onboarding_state.survey),
+      // f_name / l_name / full_name, mirrored off the same blob for the same
+      // reason: the columns outlive a state rewrite and are easy to join on.
+      ...nameColumns(onboarding_state.name),
     })
     .eq("user_id", user.id);
 

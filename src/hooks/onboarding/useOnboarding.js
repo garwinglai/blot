@@ -7,6 +7,8 @@ const DEFAULT_STATE = {
   shopify: { connected: false, shopDomain: null, skipped: false },
   websiteUrl: null,
   businessConfirmed: false,
+  // Their own name — prefilled from Google when there is one.
+  name: { first: null, last: null },
   // Onboarding survey questions — see lib/onboarding/surveyOptions.js
   survey: {
     acquisitionSource: null,
