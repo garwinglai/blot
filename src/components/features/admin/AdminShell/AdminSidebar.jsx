@@ -16,6 +16,7 @@ import {
   ScaleIcon,
   StarIcon,
   TrophyIcon,
+  UsersIcon,
 } from "@heroicons/react/24/outline";
 import { getPlaybookSlugs } from "@/lib/admin/playbookRegistry";
 
@@ -35,6 +36,20 @@ export default function AdminSidebar() {
       transition={{ duration: 0.2, ease: "easeInOut" }}
       className="shrink-0 flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm py-3 px-1.5 overflow-hidden"
     >
+      {/* Everyone who signed up, and how far they got */}
+      <Link
+        href="/admin/users"
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          pathname.startsWith("/admin/users") ? "nav-glow-text" : "text-slate hover:text-ink"
+        }`}
+      >
+        {pathname.startsWith("/admin/users") && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+        )}
+        <UsersIcon className="w-5 h-5 shrink-0" />
+        {expanded && <span className="flex-1 text-left truncate">Users</span>}
+      </Link>
+
       {/* Revenue */}
       <Link
         href="/admin/revenue"
