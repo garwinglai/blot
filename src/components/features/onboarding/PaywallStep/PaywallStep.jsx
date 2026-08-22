@@ -90,16 +90,25 @@ export default function PaywallStep({ onSkip, onSubscribed }) {
         <p className="mt-4 text-center text-sm text-apricot-deep">{checkout.error}</p>
       ) : null}
 
+      {/* A real button, not an underlined link. Leaving without the offer is a
+          legitimate choice and hiding it as small grey text made the screen feel
+          like it had only one door.
+
+          Apricot-TINTED rather than solid, for two reasons. Solid would out-shout
+          the plum CTAs above, and this screen is selling those. And --color-apricot
+          is #F4A798, a light peach: cream text on it lands around 1.9:1, which is
+          unreadable. The tint + --color-apricot-deep pairing is the same one the
+          urgency pill at the top of this screen already uses. */}
       <div className="mt-7 text-center">
         <button
           type="button"
           onClick={handleSkip}
           disabled={skipping || !!checkout.busyPlan}
-          className="inline-flex items-center gap-2 text-sm text-slate underline underline-offset-4 transition-colors hover:text-ink disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60 disabled:hover:text-slate"
+          className="inline-flex items-center gap-2 rounded-lg border border-apricot/50 bg-apricot/15 px-6 py-3 text-sm font-medium text-apricot-deep transition-colors hover:bg-apricot/25 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-apricot/15"
         >
           {skipping ? (
             <>
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate border-t-transparent" />
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-apricot-deep border-t-transparent" />
               Setting up your account...
             </>
           ) : (
