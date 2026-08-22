@@ -197,6 +197,14 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# The signup confirmation email. This entry only governs LOCAL `supabase start`
+# — production reads the copy pasted into Dashboard > Authentication > Emails.
+# It is wired anyway so the template is version controlled and a local run sends
+# the same branded email production does, instead of GoTrue's bare default.
+[auth.email.template.confirmation]
+subject = "Confirm your email"
+content_path = "./supabase/templates/confirmation.html"
+
 [auth.sms]
 # Allow/disallow new user signups via SMS to your project.
 enable_signup = false

@@ -1,6 +1,5 @@
 // Email services - Resend
 export {
-  sendVerificationEmail,
   sendReferralInviteEmail,
   sendContactQuestionEmail,
   sendRefundRequestEmail,
