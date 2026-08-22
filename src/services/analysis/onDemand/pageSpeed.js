@@ -30,10 +30,16 @@ const PSI_URL = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
 /**
  * How long the ANALYSIS will wait for a speed number.
  *
- * ⚠️ MEASURED, NOT GUESSED, AND NOT A FIXED CLOCK. A cold Lighthouse pass on
- * blot.dev took 34s, then 18.6s; Google caches its own result, so every call after
- * that came back in under 200ms. Meanwhile the rest of the enrichment batch (the
- * landing-page scrape and its screenshots) takes about 16s.
+ * ⚠️ MEASURED, NOT GUESSED, AND NOT A FIXED CLOCK. Cold Lighthouse passes on
+ * blot.dev measured 17.6, 18.6, 20.1, 23.1, 26.3, 29.9, 30.3 and 34.5 seconds —
+ * a median near 25s with a long tail. Meanwhile the rest of the enrichment batch
+ * (the landing-page scrape and its screenshots) takes about 16s.
+ *
+ * ⚠️ GOOGLE'S OWN CACHE IS NOT A BACKSTOP. Back-to-back calls return in under
+ * 200ms, which looks like durable caching and is not: probed at 60s, 120s, 300s
+ * and 600s after a cold run, every single one paid full price again. The cache
+ * below is the only warm path there is, and it lives in one process — so a second
+ * analysis is only instant when the same instance serves it.
  *
  * A fixed timeout gets this wrong in both directions. Shorter than the batch and
  * it throws away seconds that were already free, missing the cold read every time
@@ -161,13 +167,46 @@ export function readPageSpeed(url, payload) {
  * a speed read rather than without a report.
  */
 export async function resolvePageSpeed(accessToken, facts, { until = null } = {}) {
+  const started = await startPageSpeed(accessToken, facts);
+  if (!started) return null;
+  // Wait only as long as the rest of the batch was going to take anyway. The
+  // request carries on either way and its result lands in the cache.
+  return Promise.race([started.promise, deadline(until)]);
+}
+
+/**
+ * Start the request as early as the analysis can name a destination, rather than
+ * when the enrichment batch runs.
+ *
+ * ⚠️ IT IS THE SLOWEST SINGLE THING IN THE ANALYSIS AND IT DEPENDS ON ALMOST
+ * NOTHING. Everything between the Meta fetch and the enrichment batch — the
+ * benchmark estimator's own LLM round trip, the ledger writes — is time this
+ * request could already have been running. Starting it there costs the owner
+ * nothing at all, unlike widening the grace, and on the measured numbers it is
+ * the difference between usually missing a cold Lighthouse pass and usually
+ * catching one. All it needs is the ads, which the Meta fetch already returned.
+ */
+export function primePageSpeed(accessToken, fresh) {
+  try {
+    startPageSpeed(accessToken, { ads: fresh?.adSummaries || [] }).catch(() => {});
+  } catch {}
+}
+
+/**
+ * The cached in-flight request for this campaign's destination.
+ *
+ * ⚠️ RETURNS THE PROMISE INSIDE AN OBJECT. An async function flattens a promise
+ * it returns, so handing the bare one back would await the full Lighthouse pass
+ * here and defeat the entire deadline. The wrapper keeps it unawaited.
+ */
+async function startPageSpeed(accessToken, facts) {
   const key = process.env.PAGESPEED_API_KEY;
   if (!key) return null;
   const url = await topDestination(accessToken, facts);
   if (!url) return null;
 
   const hit = speedCache.get(url);
-  if (hit && Date.now() - hit.at < SPEED_TTL_MS) return hit.promise;
+  if (hit && Date.now() - hit.at < SPEED_TTL_MS) return { promise: hit.promise };
 
   const promise = runPageSpeed(url, key);
   speedCache.set(url, { at: Date.now(), promise });
@@ -182,9 +221,7 @@ export async function resolvePageSpeed(accessToken, facts, { until = null } = {}
     if (oldest !== url) speedCache.delete(oldest);
   }
 
-  // Wait only as long as the rest of the batch was going to take anyway. The
-  // request carries on either way and its result lands in the cache.
-  return Promise.race([promise, deadline(until)]);
+  return { promise };
 }
 
 /** Resolves to null when the speed read has had all the time it is going to get. */

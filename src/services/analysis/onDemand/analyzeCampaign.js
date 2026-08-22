@@ -17,7 +17,7 @@ import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
 import { resolveImageBytes } from "./imageBytes";
 import { resolveLandingPages } from "./landingPage";
-import { resolvePageSpeed } from "./pageSpeed";
+import { resolvePageSpeed, primePageSpeed } from "./pageSpeed";
 import { gatherFacts, isRecordableLearning } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
@@ -110,6 +110,14 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     fresh = freshInitial;
     fresh.breakdowns = breakdowns;
     objective = fresh.campaignDetail?.objective || null;
+    // Kick the page-speed request off at the FIRST moment a destination is knowable,
+    // not in the enrichment batch far below. It is the slowest single call in the
+    // analysis and it needs nothing but the ads, so everything between here and there
+    // — the benchmark estimator's own LLM round trip, the ledger writes, the creative
+    // fetch — is time it can already be running. Free runway, unlike making the owner
+    // wait longer. Widening the window later cannot change the destination, so the
+    // first read of the ads is the right one to start from. See primePageSpeed.
+    primePageSpeed(accessToken, fresh);
     const industryBenchmark = await resolveProductBenchmark({
       context: business.context,
       campaignDetail: fresh.campaignDetail,
