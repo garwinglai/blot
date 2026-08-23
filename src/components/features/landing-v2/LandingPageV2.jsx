@@ -169,12 +169,12 @@ export default function LandingPageV2() {
       />
 
       <BackToTop />
-      {/* On screen from the first paint, every size. This is the offer that gets
-          someone to sign up, so it does not wait to be scrolled to. Desktop
-          opens it, where it sits in the empty column beside the hero and can
-          afford to say what it is; a phone gets the one-line bar, which shares
-          the fold with the hero instead of covering it. */}
-      <ChallengeWidget onOpenSignup={openSignup} defaultExpanded />
+      {/* On screen from the first paint, every size, and closed. The offer
+          announces itself in one line of plum and opens only when someone taps
+          it — an open card covers a band of the page nobody asked it to cover,
+          and on a phone that band is the hero. The bar says enough to earn the
+          tap; the tap is the reader's. */}
+      <ChallengeWidget onOpenSignup={openSignup} />
     </>
   );
 }

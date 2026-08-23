@@ -14,21 +14,18 @@ import ChallengeModal from "./ChallengeModal";
 // gone, entrance animation included: a thing that is always there has nothing to
 // animate, and with the cookie banner deleted it has nothing to dodge either.
 //
-// `defaultExpanded` for the landing page, where the offer IS the pitch and a
-// closed bar asks for a click before it says anything. In the app it stays a bar
-// until asked, because there it sits over work someone came here to do.
+// ⚠️ IT OPENS CLOSED, EVERYWHERE. The bar is the whole offer until someone taps
+// it. It used to open expanded on the landing page, and open it covers a band of
+// the bottom right for as long as the reader stays — on a phone, the hero. A
+// card that plants itself over the page unasked is a popup wearing a corner, and
+// the bar already says the offer in one line, so the tap costs the reader
+// nothing and the page keeps its own space. Anything that expands this without a
+// tap is bringing the popup back.
 //
-// ⚠️ IT OPENS EXPANDED ON EVERY SCREEN SIZE, PHONES INCLUDED, and once open it
-// stays open until the reader closes it. There was an effect here that collapsed
-// it on phones one frame after mount, so the offer that is supposed to be the
-// pitch arrived as a one-line bar and then appeared to shut itself. Anything
-// that closes this card without a tap is the same bug wearing a new hat — a
-// reader who did not ask for it to close reads it as the page taking the offer
-// away.
-//
-// The cost is real and accepted: open, the card covers a band of the bottom
-// right for as long as the reader stays. On a phone that overlaps the hero.
-// The offer is worth the overlap; that is the trade this line is making.
+// The other half of that rule still holds: once open it stays open until the
+// reader closes it. There was an effect here that collapsed it on phones one
+// frame after mount, and a card that appears to shut itself reads as the page
+// taking the offer away.
 //
 // `onOpenPlans` turns this into the in-app version: the details modal's CTA and
 // a button on the card both go to billing instead of signup. `onDismiss` adds
@@ -38,14 +35,12 @@ export default function ChallengeWidget({
   onOpenPlans,
   onDismiss,
   expiresAt,
-  defaultExpanded = false,
 }) {
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // No effect here on purpose. `isExpanded` starts at `defaultExpanded` and only
-  // ever changes through onToggle below — which is to say, only when a person
-  // taps it.
+  // No effect here on purpose. `isExpanded` starts closed and only ever changes
+  // through onToggle below — which is to say, only when a person taps it.
 
   return (
     <>
