@@ -154,6 +154,44 @@ input[type="range"], input[type="color"], input[type="file"] {
   .animate-hero-prompts { animation: none; }
 }
 
+@keyframes web-flicker {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+/* Every strand of the hero web runs this, and each one carries its OWN duration
+   and its own negative delay from HeroWeb — the class holds only what they all
+   share. That is the whole trick: one keyframe, ~80 different clocks, so the web
+   is always brightening somewhere and dimming somewhere else and never anywhere
+   in unison.
+
+   ⚠️ This REPLACED a single `web-breathe` on the parent layer. One animation on
+   the wrapper could only ever fade the entire web at once, which is a pulse, and
+   a pulse behind a headline is the "AI shimmer" the design rules rule out. The
+   same total amount of motion, scattered across independent strands, reads as a
+   thing that is alive rather than as an effect running on a schedule.
+
+   ⚠️ Do NOT put an animation back on the parent. It would multiply with these
+   and the two rates would beat against each other — the web would go visibly
+   dark on the crossings, which is the one thing a background must never do.
+
+   9 to 24 seconds per strand, from HeroWeb. Long enough that no single strand
+   can be watched changing; short enough that the field as a whole is never
+   still. ease-in-out because a linear opacity ramp turns around sharply at both
+   ends and that corner is the part the eye catches. */
+.web-strand {
+  animation-name: web-flicker;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+/* Held at full strength, not at the average. The web is the point, the flicker
+   is not, so switching motion off should leave every strand at its brightest
+   rather than at a dimmer mean. */
+@media (prefers-reduced-motion: reduce) {
+  .web-strand { animation: none; opacity: 1; }
+}
+
 @keyframes dot-pulse {
   0%, 25%, 100% { transform: scale(1); }
   6% { transform: scale(2); }

@@ -11,7 +11,16 @@ export const HERO_V2 = {
   // Meta, so Meta goes first and the glyph lands next to the word it belongs to.
   // Uppercased in the component, so the casing here is only for reading the
   // source.
-  metaEyebrow: { pre: "Your", post: "Meta Ads AI Copilot" },
+  // ⚠️ NEITHER "META" NOR "AI" APPEARS HERE ANY MORE, and the glyph is now the
+  // only thing naming the platform. It read "Your [glyph] Meta Ads AI Copilot",
+  // which said Meta twice — once as a word and once as the mark right beside it
+  // — and spent its other word on "AI", which is true of every product in this
+  // market and therefore narrows nothing.
+  //
+  // The mark stays because it is not a word: it puts the platform in the fold at
+  // a glance, in the one spot of brand blue on the page, without the eyebrow
+  // having to spend type on it.
+  metaEyebrow: { pre: "Your", post: "Ads Copilot" },
   // One sentence, and a long one: 71 characters against the 39 of the headline
   // before it. It is three rows of type on every phone, where the last two
   // headlines were two, and that is the single biggest fact about this fold.
@@ -178,22 +187,28 @@ export const HERO_V2 = {
     {
       kind: "plan",
       id: "plan-shoes",
-      title: "Campaign plan",
+      intro: "I built this campaign for you",
       rows: [
         { label: "Goal", value: "Sales" },
         { label: "Budget", value: "$50 a day" },
         { label: "Who", value: "Runners, 25 to 40" },
+        { label: "Where", value: "Feed and Reels" },
+        { label: "Ads", value: "3 to test" },
       ],
     },
     { kind: "ad", src: "/landing/hero/ad-soda.webp", alt: "Ad Blot generated for a prebiotic soda" },
     {
       kind: "analysis",
       id: "analysis-soda",
-      title: "How it is doing",
+      intro: "I checked how your ads are doing",
       bars: [
         { label: "Views", pct: 82 },
         { label: "Clicks", pct: 46 },
         { label: "Leads", pct: 28 },
+      ],
+      rows: [
+        { label: "Spent", value: "$840" },
+        { label: "Cost a lead", value: "$27" },
       ],
       note: "Add new ads. These ones are worn out.",
     },
@@ -201,22 +216,28 @@ export const HERO_V2 = {
     {
       kind: "plan",
       id: "plan-gym",
-      title: "Campaign plan",
+      intro: "I built this campaign for you",
       rows: [
         { label: "Goal", value: "Leads" },
         { label: "Budget", value: "$40 a day" },
         { label: "Who", value: "Gym goers near you" },
+        { label: "Where", value: "Feed and Stories" },
+        { label: "Ads", value: "4 to test" },
       ],
     },
     { kind: "ad", src: "/landing/hero/ad-skincare.webp", alt: "Ad Blot generated for a face serum" },
     {
       kind: "analysis",
       id: "analysis-skincare",
-      title: "How it is doing",
+      intro: "I checked how your ads are doing",
       bars: [
         { label: "Views", pct: 71 },
         { label: "Clicks", pct: 58 },
         { label: "Sales", pct: 39 },
+      ],
+      rows: [
+        { label: "Spent", value: "$610" },
+        { label: "Cost a sale", value: "$19" },
       ],
       note: "Put more money here. This ad wins.",
     },
@@ -224,18 +245,20 @@ export const HERO_V2 = {
     {
       kind: "plan",
       id: "plan-pet",
-      title: "Campaign plan",
+      intro: "I built this campaign for you",
       rows: [
         { label: "Goal", value: "Sales" },
         { label: "Budget", value: "$80 a day" },
         { label: "Who", value: "Past buyers" },
+        { label: "Where", value: "Feed and Reels" },
+        { label: "Ads", value: "3 to test" },
       ],
     },
     { kind: "ad", src: "/landing/hero/ad-fashion.webp", alt: "Ad Blot generated for a linen blazer" },
     {
       kind: "analysis",
       id: "analysis-fashion",
-      title: "How it is doing",
+      intro: "I checked how your ads are doing",
       bars: [
         { label: "Views", pct: 64 },
         { label: "Clicks", pct: 19 },
