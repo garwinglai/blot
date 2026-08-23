@@ -6,10 +6,11 @@ import { StartCta } from "../StartCta";
  * have to scroll back up to start, and shouldn't meet a different-shaped CTA
  * when they get here — so this renders the hero's control, not a copy of it.
  *
- * The LABEL differs from the hero's, though the control does not. The hero asks
- * a stranger to create a campaign; this sits under "Is Blot right for you?" at
- * the end of an FAQ, where the honest next step is to find out rather than to
- * commit. Same button, same destination, question it is actually answering.
+ * The label MATCHES the hero's now. It used to differ on purpose — the hero
+ * asked a stranger to create a campaign, and this, sitting under "Is Blot right
+ * for you?" at the end of an FAQ, asked them to find out instead. Every signup
+ * control on the page says the same thing today, so the reader who scrolled the
+ * whole page is answered by the same button they scrolled past.
  */
 export default function CTAV2({ onOpenSignup, onOpenContact }) {
   return (
@@ -19,13 +20,20 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
           Is Blot right for you?
         </p>
         <div className="flex flex-col items-center gap-3">
-          {/* ⚠️ An EXPLICIT label, not HERO_V2.ctaPrimary. That constant is
-              shared with the hero and the nav button, so editing it there to
-              change this one would silently retitle both. The wording differs on
-              purpose: the hero sells the action ("Create a campaign"), and this
-              block, which has just asked whether Blot is right for you, sells
-              finding out. */}
-          <StartCta label="Try it - it's free" onClick={onOpenSignup} fullWidth />
+          {/* ⚠️ Still an EXPLICIT label rather than HERO_V2.ctaPrimary, even
+              though it is now the same string. Keeping it literal keeps the
+              option of this block asking a different question again — the FAQ is
+              the one place on the page where "find out" beats "start" — without
+              having to unpick a shared constant to get it back.
+
+              The cost of that is drift, so: ⚠️ this string, HERO_V2.ctaPrimary
+              and PRICING_V2.cta are three copies of one label. Change them
+              together. */}
+          <StartCta
+            label="Let me test it for free"
+            onClick={onOpenSignup}
+            fullWidth
+          />
           <button
             onClick={onOpenContact}
             className="w-full px-8 py-3.5 bg-paper text-ink text-base font-medium rounded-md border border-ink/20 transition-all duration-200 hover:border-ink hover:bg-silver/5"

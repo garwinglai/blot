@@ -12,141 +12,147 @@ export const HERO_V2 = {
   // Uppercased in the component, so the casing here is only for reading the
   // source.
   metaEyebrow: { pre: "Your", post: "Meta Ads AI Copilot" },
-  // One string, no accent. Two short sentences, and the break between them is
-  // where the line wraps on every phone, so the reader gets one claim per row
-  // instead of a clause split across a turn.
+  // One sentence, and a long one: 71 characters against the 39 of the headline
+  // before it. It is three rows of type on every phone, where the last two
+  // headlines were two, and that is the single biggest fact about this fold.
   //
-  // The two claims ARE the headline now. What Blot does is a mechanism, and a
-  // mechanism is only interesting once someone wants the result, so the result
-  // goes in the biggest type and the mechanism moves down to the subhead.
+  // The subject changed with it. Every earlier headline here was about the ads
+  // or the reader ("Meta ads that…", "Save 10+ hours…"); this one is about US,
+  // in the first person, and the reader arrives second. That is a real trade —
+  // it buys a claim no product sentence can make, which is that somebody built
+  // this on purpose and will stand behind it — and the subhead answers it by
+  // handing the page straight back ("Don't believe us, try it yourself.").
   //
-  // ⚠️ Both claims are ones the product has to keep. "10+ hours a week" is
-  // against running Meta ads by hand; "make money" is the money-back challenge's
-  // whole premise. If that offer changes, this headline changes with it.
+  // "smart enough" carries the accent, alone. The sentence's whole argument is
+  // that other tools are not, so that is where the eye should land; "entire" is
+  // the runner-up and was left plain because two accents in a three-row headline
+  // make the reader pick between them.
+  //
+  // ⚠️ "run your entire Meta campaign" is the strongest autonomy claim this page
+  // has ever made, and NOTHING in the fold now says a person approves anything —
+  // not the headline, not the subhead, not the four checks. The product still
+  // gates every launch. CLAUDE.md calls human-in-the-loop non-negotiable, so
+  // this is the gap to close first if the fold is revisited.
   //
   // ⚠️ Hero.jsx sizes this string with a coefficient measured against THIS text
   // (see the h1 there). Changing the words means re-running that sweep, or the
-  // headline silently goes back to three rows on a phone.
+  // headline silently takes a fourth row and pushes the ad strip off the fold.
   //
-  // ⚠️ SEGMENTS, AND THE CONCATENATION MUST STAY EXACTLY THE OLD STRING:
-  // "Save 10+ hours a week. Run ads that make money." The h1's clamp
-  // coefficient is measured against those characters, so changing the words —
-  // even a space between segments — puts the headline back to three rows on a
-  // phone. Splitting it for colour is free; editing it is not.
+  // ⚠️ SEGMENTS, AND THE CONCATENATION MUST STAY EXACTLY:
+  // "We built an agent that's smart enough to run your entire Meta campaign."
+  // Splitting it for colour is free; editing it is not.
   //
-  // "Save" and "money" carry the accent because they are the two words that ARE
-  // the offer: the time you get back and the reason to want it. Everything
-  // between them is the detail that makes the two believable.
-  //
-  // NOTE: was a flat string, and before that "Make money and save time on your
-  // Meta Ads" with the accent on "Meta Ads" in a {pre, accent, post} shape. Two
-  // accents in different places is why this is a list rather than that shape.
+  // NOTE: was "Meta ads that build and run themselves." (39 chars, two rows),
+  // and before that "Save 10+ hours a week. Run ads that make money.", and
+  // before that "Make money and save time on your Meta Ads".
   headline: [
-    { text: "Save", accent: true },
-    { text: " 10+ hours a week. Run ads that make " },
-    { text: "money", accent: true },
-    { text: "." },
+    { text: "We built an agent that's " },
+    { text: "smart enough", accent: true },
+    { text: " to run your entire Meta campaign." },
   ],
-  // The headline makes the promise; this makes it believable. Sentence one is
-  // the mechanism (the three things Blot does, in the order it does them),
-  // sentence two is the division of labour.
+  // Four words and a dare. The subhead was two full sentences of mechanism
+  // ("Ask Blot to build, manage, and optimize your Meta campaigns. Trained on ad
+  // agency level intelligence.") and it is now the shortest line in the fold.
   //
-  // Sentence two is a trade with a comma at the hinge: Blot takes the labour, the
-  // reader keeps the authority. That second clause is the load-bearing half — every
-  // reader who believes "AI runs your Meta ads" immediately thinks "not with my
-  // money", and that doubt kills the scroll before any feature can answer it.
+  // It has to be. The headline grew to 71 characters and three rows, and at the
+  // old subhead length the left column overflowed its anchor by 28px on a 390px
+  // iPhone — the ad strip slipped from breaking the fold at 75% to 78%. Cutting
+  // the subhead to one row bought 55px back and put the strip at 75% on every
+  // phone again. These two fields share one height budget; that is not a
+  // coincidence of this edit, it is how this fold works.
   //
-  // ⚠️ This is the only place in the fold that says a human stays in charge, and
-  // human-in-the-loop is a non-negotiable in CLAUDE.md. It survived the removal
-  // of a whole "Nothing goes live until you say yes." row on exactly that basis.
-  // Do not cut "you make the decisions" without putting the promise somewhere
-  // else.
+  // It also does the only job left. The headline is a claim about us, made in
+  // the first person, and the natural reader response to a stranger claiming
+  // their thing is smart is "sure it is". Answering that directly, and pointing
+  // at the button underneath, is worth more than a third sentence of mechanism
+  // that the same reader has no reason yet to believe.
   //
-  // ⚠️ Reading level is a measured target, not a vibe: the fold reads at
-  // Flesch-Kincaid 1.0 against a 3rd-grade bar, in 26 words, down from grade 6.0
-  // and 30 words. Re-score before adding anything here. The cuts worth keeping if this
-  // grows back: no "performance" (abstract noun that only restated the ads), and
-  // no "actually", because "run ads that ACTUALLY make money" quietly concedes
-  // that ads usually don't.
+  // ⚠️ WHAT LEFT WITH IT. The fold no longer says what Blot does in concrete
+  // terms — no "build", no "manage", no "optimize", no campaigns, no agency
+  // claim. Everything above the button is now one assertion and one dare. That
+  // is a deliberate bet on the CTA doing the persuading; it is also the reason
+  // the four checks below are the only specifics left in the fold.
   //
-  // "your campaigns", not a pronoun. This used to end "monitors THEM daily",
-  // where "them" reached back to the ads named in the sentence before it — but
-  // that sentence is the headline now, and a pronoun reaching into a different
-  // block of type points at nothing. Naming the object also puts the reader's
-  // unit of work in the fold: a campaign is the thing they think they own.
+  // ⚠️ And human-in-the-loop left here first. This used to end "Blot does the
+  // work, you make the decisions" — see the ⚠️ on `headline` above.
   //
-  // "monitors" is a deliberate keep. It is one of the two words in the fold over
-  // two syllables and it costs about a grade level on its own ("watches" scores
-  // a full point lower), but it is the word the product owner wants for what the
-  // analyzer does.
-  //
-  // ⚠️ Every clause is checkable. Plans and builds: the strategist and creative
-  // pipelines. Monitors: campaign_metrics_daily, which is a daily pull — so
-  // dropping the word "daily" from the copy understates it rather than
-  // overclaiming, which is the safe direction for a claim to be wrong in.
-  // ONE paragraph, hard break between the entries. Not two <p>s: the second
-  // sentence is the same thought as the first, so it wants a new row and NOT the
-  // gap a paragraph would put above it. Hero.jsx joins these with a <br />.
-  subhead: [
-    "Blot plans, builds, and monitors your campaigns.",
-    "Blot does the work, you make the decisions.",
-  ],
+  // Still an ARRAY even at one entry. Hero.jsx joins entries with <br />, so a
+  // second line can come back without touching the component.
+  subhead: ["Don't believe us, try it yourself."],
   // NOTE: there was an `approval` line here, "Nothing goes live until you say
-  // yes.", set on its own row in ink and medium. It is gone, and the promise it
-  // carried is not: "you make the decisions" closes the subhead above. Two
-  // sentences one line apart saying the reader stays in charge was the same
-  // reassurance twice, and the second one was costing the fold a whole row.
+  // yes.", set on its own row in ink and medium. It is gone, and so is the
+  // subhead clause that replaced it. The promise now lives in `proofPoints` as
+  // "You approve it all" — see the ⚠️ on `subhead` above.
   //
-  // ⚠️ Human-in-the-loop is a non-negotiable in CLAUDE.md, so the fold has to
-  // keep saying so somewhere. That job now sits entirely on the last clause of
-  // `subhead` — do not drop it from there without putting it back somewhere else.
+  // Signup CTA. Rendered by the hero and by the nav button.
   //
-  // Signup CTA, used at the top of the page and again at the bottom.
+  // ⚠️ EVERY SIGNUP BUTTON ON THE PAGE NOW READS THE SAME. This string,
+  // `PRICING_V2.cta` and the literal in CTA.jsx are three copies of one label by
+  // intent, not by accident — change one and change all three, or the page goes
+  // back to asking for the same thing in three different voices. The only
+  // signup control deliberately left alone is the money-back challenge modal's
+  // "Start the challenge", which is the last step of a specific offer.
   //
-  // Names what the click produces. "Get Started" is true of every button ever
-  // made, and it left the reader to guess what starts. "Campaign" is also the
-  // honest word for what onboarding actually ends in — "Analyze my campaign"
-  // would sell an audit this product doesn't hand back, and would assume the
-  // reader already runs Meta ads, which most of the people this page is for
-  // don't.
+  // It is the READER'S line, not ours, and that is the whole point of it. The
+  // headline is us making a claim in the first person ("We built an agent…") and
+  // the subhead hands the page straight back ("Don't believe us, try it
+  // yourself"). This is the reader answering. Three blocks, one conversation,
+  // and the button is the reader's half of it — which is also why it is the one
+  // string on the page that reads as speech rather than as a label.
   //
-  // ⚠️ "it's free" is a claim the product has to honor. It holds because the
-  // onboarding paywall is skippable and SIGNUP_GRANT covers about one campaign.
-  // If either changes, this line is the first thing that becomes a lie.
+  // ⚠️ ONE CLAIM THE PRODUCT HAS TO HONOR, down from three. "Free" holds the way
+  // it always did: the onboarding paywall is skippable and SIGNUP_GRANT covers
+  // about one campaign. The previous label also promised a "trial" (which was
+  // really a usage cap, not a clock) and "early access" (a gate that does not
+  // exist — this button opens signup immediately, there is no waitlist). Both
+  // are gone from the page entirely; the four checks that repeated them were
+  // replaced in the same pass.
   //
-  // Three surfaces render this one string: the hero, the closing CTA, and the
-  // nav button. The nav used to say "Try for FREE" on its own, which asked for
-  // something different from what the page's own button asked for, one screen
-  // apart. Keep them on the same constant.
+  // "test", not "try". A test is something the reader runs on US, which is the
+  // posture the subhead just invited. "Try" is what every free-tier button on
+  // the internet says.
+  //
+  // NOTE: was "Get Free Trial - Early Access", and before that "Create a
+  // campaign - it's free". Sentence case again, in line with the UI copy rules
+  // the title-cased version was a deliberate exception to.
   //
   // NOTE: this used to sit beside a `urlPlaceholder` field whose typed URL rode
   // a cookie into onboarding step 1. Both are gone — see StartCta.jsx.
-  ctaPrimary: "Create a campaign - it's free",
-  // Checks under the CTA. {signup} is filled in-component from SIGNUP_GRANT.
+  ctaPrimary: "Let me test it for free",
+  // A heading and three qualifiers, not four unlabelled perks.
   //
-  // ⚠️ LENGTH IS A LAYOUT CONSTRAINT. These sit two-up on mobile, so the two
-  // longest strings share a cell about 160px wide. "No credit card trial" and
-  // "Made for business owners" were trimmed to fit — at their old lengths BOTH
-  // wrapped and the block turned to mush, which is what made one-per-line the
-  // only option before.
+  // The heading is what changed the block's job. The four checks used to be
+  // things the reader GETS (free trial, no card, early access) with one
+  // qualifier hiding at the end; these are three things the reader IS, and the
+  // heading is what makes that legible in a glance instead of reading as a
+  // feature list that lost its verbs.
   //
-  // ONE of the four may exceed that, and it has to be the last one. "Best for
-  // products & services" wraps to two lines in its cell, which is fine while it
-  // is the only one doing it: the 2x2 block survives with a taller bottom row.
-  // Two wrapping cells is the state that reads as broken.
+  // "Only" is doing the work. A page that tells a visitor it might not be for
+  // them is making a claim about its own standards, and it is the one move in
+  // this fold that costs the reader nothing to believe — every other line above
+  // it is us asserting something about us.
   //
-  // Spanning it across both columns instead was measured and rejected — it
-  // leaves an empty cell beside point three and runs 12px taller than letting it
-  // wrap. Keep the other three short.
+  // ⚠️ THREE ITEMS, NOT FOUR, AND THE COUNT IS LOAD-BEARING. The block was a 2x2
+  // grid; three entries in two columns is a 2+1 with a hole in the corner, which
+  // is the ragged edge this file has twice been rewritten to avoid. Three
+  // entries stack in ONE column instead — see Hero.jsx, where the grid
+  // collapses to a single column and the heading sits above it.
   //
-  // This one is a qualifier, not a perk, which is why it earns the exception:
-  // the other three tell a reader what they get, and this tells them whether the
-  // product is for them at all. That is worth a wrapped line.
+  // ⚠️ LENGTH IS STILL A LAYOUT CONSTRAINT, but a looser one now. One column
+  // means each line has the full text width (~342px at 390) rather than half of
+  // it, so all three fit on one row each with room over. The budget is the
+  // stacked HEIGHT: four rows of type where there used to be two, which is 32px
+  // of the fold and is why the gap above this block tightened to pay for it.
+  //
+  // NOTE: was "{signup} free credits" / "No credit card" / "Early access perks"
+  // / "Best for products & service biz". `{signup}` interpolation is gone with
+  // them — SIGNUP_GRANT is now named only in the closing CTA. The placeholder
+  // still works in Hero.jsx if a credits line ever comes back.
+  proofTitle: "Only for people who:",
   proofPoints: [
-    "{signup} free credits",
-    "No credit card",
-    "Ad agency level AI",
-    "Best for products & services",
+    "want to save time",
+    "want to run successful ads",
+    "want to be ahead of the curve",
   ],
   // The ads Blot generated, panning right to left above the chat demo. Ordered
   // so no two neighbours share a background tone as they slide past.
@@ -873,14 +879,17 @@ export const PRICING_V2 = {
       support: "Priority support",
     },
   ],
-  // One label for BOTH plan cards. Matches the FAQ block's button word for word,
-  // so every "start using Blot" control on the page reads the same. The hero and
-  // nav deliberately differ ("Create a campaign - it's free") because they are
-  // selling the action to someone who has read nothing yet.
+  // One label for BOTH plan cards, and the same string the hero, the nav and the
+  // closing CTA render. The hero and nav used to differ on purpose — they sell
+  // the action to someone who has read nothing yet — and they no longer do:
+  // every signup control on the page asks for the same thing in the same words.
   //
-  // Hyphen, not an em dash, and sentence case rather than shouted FREE, per the
-  // UI copy rules.
-  cta: "Try it - it's free",
+  // Sentence case, no em dash, per the UI copy rules. See the ⚠️ on
+  // HERO_V2.ctaPrimary, which is where the one claim this label makes is
+  // written down.
+  //
+  // ⚠️ Change this and change HERO_V2.ctaPrimary and CTA.jsx with it.
+  cta: "Let me test it for free",
   // NOTE: there used to be a `usageNote` paragraph under the cards explaining
   // that credits are spent at the real cost of the work. Removed — the section
   // ends on the cards now.

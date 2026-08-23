@@ -131,6 +131,29 @@ input[type="range"], input[type="color"], input[type="file"] {
   .animate-hero-marquee { animation: none; }
 }
 
+@keyframes marquee-vertical {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+
+/* Hero composer prompts: same duplicate-the-list trick as the ad strip, turned
+   90 degrees. 19s over six 28px rows is ~9px a second, so a sentence spends
+   about 9s inside the 84px window and can be read at a glance rather than
+   chased. Faster than this and the strip demands attention the headline needs;
+   slower and it looks stalled.
+
+   ⚠️ The duration is derived, not chosen: it is (rows x row height) / 9. The
+   rows got shorter (36px -> 28px) so the cycle got shorter with them, and 24s
+   would have dropped the strip to 7px a second and made it read as stalled.
+   Change the row height in HeroChatPrompts and this has to move with it. */
+.animate-hero-prompts {
+  animation: marquee-vertical 19s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-prompts { animation: none; }
+}
+
 @keyframes dot-pulse {
   0%, 25%, 100% { transform: scale(1); }
   6% { transform: scale(2); }

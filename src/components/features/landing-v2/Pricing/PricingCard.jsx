@@ -61,9 +61,20 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
         <span className="font-semibold">{fmt(config.monthlyGrant)} credits</span> every month
       </p>
 
+      {/* px-3 below sm, not px-8. The button is w-full and the label is centred,
+          so horizontal padding here buys nothing visually — it only decides how
+          much room the text gets. Keeping it tight is free headroom.
+
+          It was a FIX before it was headroom. A 29-character label needed 273px
+          at px-8 while the card hands it 246px at 360 and 261px at 375, so the
+          CTA broke onto two lines on the two most common phone widths. The
+          current label is 22 characters and needs 220px, which px-8 would also
+          clear from 360 up — but not at 320, and not at the next label that
+          grows. This has now been rewritten three times in a day; the padding
+          stays low so the fourth one is a copy change and not a layout bug. */}
       <button
         onClick={onOpenSignup}
-        className="mt-6 w-full rounded-md bg-coal px-8 py-3 text-base font-medium text-cream transition-all duration-200 hover:opacity-90"
+        className="mt-6 w-full rounded-md bg-coal px-3 py-3 text-base font-medium text-cream transition-all duration-200 hover:opacity-90 sm:px-8"
       >
         {PRICING_V2.cta}
       </button>

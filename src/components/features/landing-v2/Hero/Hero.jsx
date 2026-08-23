@@ -18,6 +18,7 @@ export default function HeroV2({ onOpenSignup }) {
     headline,
     subhead,
     ctaPrimary,
+    proofTitle,
     proofPoints,
     marquee,
   } = HERO_V2;
@@ -71,7 +72,12 @@ export default function HeroV2({ onOpenSignup }) {
           min-height. Once the column is taller than the anchor, content height
           wins, the anchor stops doing anything, and every extra line is paid for
           in ad strip. Every phone currently sits inside it, measured rather than
-          assumed: 360/375/390/412/430 come in at 20/26/3/52/89px of headroom.
+          assumed: 360/375/390/412/430 come in at 74/79/27/74/82px of headroom,
+          re-measured after the headline grew to three rows and the subhead
+          shrank to one. Those two moves nearly cancel: the headline alone put
+          390 at -28px and the ad strip slipped to 78%, and the one-line subhead
+          bought 55px back. Earlier copy read 48/54/3/52/62, and 20/26/3/52/89
+          before that.
 
           390 is the binding case, and it is binding by 3px — re-measure it
           before adding a word or a pixel anywhere above. It is the width where
@@ -81,10 +87,24 @@ export default function HeroV2({ onOpenSignup }) {
           That headroom is also why the gaps are two-tier. Slack does not become
           air BETWEEN the blocks, it pools above and below them, because this
           column is centred — so a wide phone was showing 172px of empty paper
-          wrapped around a tight clump of text. The base gaps (mb-8/mb-8/mb-12
-          and mt-9 on the checklist) spend that headroom on rhythm, and
-          `max-[380px]:` runs a tighter set on the narrow phones that cannot
-          afford them.
+          wrapped around a tight clump of text. The base gaps spend that headroom
+          on rhythm, and `max-[380px]:` runs a tighter set on the narrow phones
+          that cannot afford them.
+
+          The scale is 24 / 20 / 40 / 32 (eyebrow, headline, subhead, checklist)
+          and it is ordered, not uniform. The eyebrow labels the headline and the
+          headline runs straight into the subhead, so those two gaps are the
+          small ones; the 40 under the subhead is the column's one real break,
+          where the claim stops and the thing to do about it starts. It was
+          32/32/48/36, which gave the two halves of one sentence more air than
+          the break between the two halves of the page.
+
+          ⚠️ The narrow tier is 20 / 16 / 32 / 24, which is much closer to the
+          base than it used to be. It ran 16/16/24/20 — near-uniform, so 360 and
+          375 lost the rhythm entirely — and that was set when those widths had
+          about 20px of headroom. They have 37 and 42 now, because the subhead
+          collapsed to one row, so the tier can afford to be a scale instead of a
+          squeeze. Re-measure it whenever the subhead's row count changes.
 
           ⚠️ 3px at 390 is the entire budget. An avatar-and-count pill under the
           CTA was built and then pulled, and it cost ~53px on its own — enough to
@@ -109,7 +129,7 @@ export default function HeroV2({ onOpenSignup }) {
             It still must not compete with the h1 below it: this stays uppercase
             at 13px against a 44px headline, so it reads as a label on the page,
             not a second headline. */}
-        <div className="mb-8 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-4 py-2 shadow-sm backdrop-blur-md max-[380px]:mb-4 md:mb-6">
+        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-4 py-2 shadow-sm backdrop-blur-md max-[380px]:mb-5 md:mb-6">
           <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink md:text-[13px]">
             {metaEyebrow.pre}
           </span>
@@ -130,11 +150,25 @@ export default function HeroV2({ onOpenSignup }) {
             on every phone narrower than a Pro Max. The size a phone can carry in
             two rows is a function of how wide it is, so it is written as one.
 
-            0.087 is measured, not chosen: sweeping this string a pixel at a time
-            against the compiled stylesheet, the largest size that still holds two
-            rows is 8.8-9.0% of the text column at every width from 312px to
-            382px, and the coefficient takes the low end of that band so the
-            narrowest phone is the one that fits rather than the one that breaks.
+            0.087 is measured, not chosen, and it now survives BOTH constraints
+            at once rather than being decided by either.
+
+            WRAP: the headline is 71 characters and takes three rows on every
+            phone. Sweeping the compiled page a thousandth at a time, three rows
+            hold from 0.087 up to 0.092 and break to four somewhere before
+            0.095, at every width from 360 to 440. Going the other way does not
+            help — the 1.5rem floor stops the type at 24px and it is STILL three
+            rows there, so there is no size at which this string is two.
+
+            FOLD: 0.087 leaves +27px at the binding 390x844 case, and every
+            4-row coefficient blows it (0.095 is -15px, 0.100 is -23px). So the
+            two limits agree for once, and the safe band is 0.087-0.092.
+
+            It stays at the BOTTOM of that band deliberately. The top would buy
+            1.7px of type at 390 and spend the entire margin doing it — one
+            added word would then take a fourth row silently. The low end is
+            what the original sweep chose for the same reason: let the narrowest
+            phone be the one that fits rather than the one that breaks.
 
             Clamped at both ends. The floor holds down to a ~324px viewport, below
             which two rows stop being possible at a readable size; nothing that
@@ -142,10 +176,14 @@ export default function HeroV2({ onOpenSignup }) {
             the formula keeps growing through the 430-767px gap below md and lands
             at 70px on a small tablet.
 
-            ⚠️ 0.087 is tuned to THIS string, and it moved from 0.098 when the
-            headline changed. Change the words and re-run the sweep, or it
-            silently goes back to three rows on a phone. */}
-        <h1 className="mb-8 text-balance text-[clamp(1.5rem,(100vw-3rem)*0.087,2.375rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-ink max-[380px]:mb-4 md:mb-6 md:text-[2.75rem] lg:text-[2.5rem] xl:text-[2.75rem]">
+            ⚠️ 0.087 is tuned to THIS string, which is now three rows rather than
+            two. It has held through four headlines — 0.098 originally, 0.087
+            for "Save 10+ hours a week…", unchanged through "Meta ads that build
+            and run themselves." on the fold argument, and unchanged again here
+            because 3 rows at 0.087 is the only arrangement that clears 390.
+            Change the words and re-run both sweeps; the margin is one row, and
+            a fourth row costs the ad strip about 25px of its fold break. */}
+        <h1 className="mb-5 text-balance text-[clamp(1.5rem,(100vw-3rem)*0.087,2.375rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-ink max-[380px]:mb-4 md:mb-6 md:text-[2.75rem] lg:text-[2.5rem] xl:text-[2.75rem]">
           {headline.map((seg, i) =>
             seg.accent ? (
               <span key={i} className="text-plum">
@@ -162,7 +200,23 @@ export default function HeroV2({ onOpenSignup }) {
             not the gap a paragraph would open above it. A <br /> is the right
             tool precisely because it carries no semantics: the block stays one
             paragraph to a screen reader and to selection. */}
-        <p className="mb-12 max-w-xl text-[17px] leading-relaxed text-slate max-[380px]:mb-6 md:mb-9 md:text-[18px]">
+        {/* ⚠️ 19px, up from 17px, because the copy shrank to four words. A short
+            line at body size reads as a caption under the headline rather than
+            as the second half of it, and this one is the reader's half of the
+            conversation the headline starts — it has to be heard.
+
+            19 and not 22: the h1 is 27.1px at a 360px viewport, so 22 would put
+            the two within 1.2x of each other and the fold would have two
+            headlines. At 19 the ratio is 1.43 and the rest of the hierarchy is
+            carried by weight and colour (semibold ink against regular slate)
+            rather than by size alone.
+
+            mb-10 rather than mb-12. This is the one real break in the column —
+            everything above it is the claim, everything below is what to do
+            about it — but 48px was set when the subhead was three rows and
+            needed the distance to separate from the button. At one row it just
+            read as a hole. */}
+        <p className="mb-10 max-w-xl text-[19px] leading-relaxed text-slate max-[380px]:mb-8 md:mb-9 md:text-[20px]">
           {subhead.map((line, i) => (
             <Fragment key={line}>
               {i > 0 && <br />}
@@ -183,27 +237,54 @@ export default function HeroV2({ onOpenSignup }) {
             Kept at text-sm while the headline and subhead grew: these are the
             two longest strings sharing a ~160px column, and a size up is what
             starts them wrapping. */}
-        <ul className="mt-9 mx-auto grid w-fit grid-cols-2 gap-x-5 gap-y-3 max-[380px]:mt-5 sm:flex sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-y-2 lg:justify-start">
-          {/* text-left overrides the column's text-center, which the phone
-              layout sets for everything above. Centred, the one point long
-              enough to wrap broke into two centred lines and the second sat
-              indented under the first with the tick stranded to its left; left
-              aligned it reads as one item that happens to take two lines.
+        {/* A heading and a single stacked column, where this was a bare 2x2.
+            Three entries cannot be two columns: 2+1 leaves a hole in the corner,
+            and this file has twice been rewritten to get rid of exactly that
+            ragged edge. One column also gives every line the full text width
+            instead of half of it, so all three fit on one row each at 360 with
+            room to spare — the old block had an entry wrapping on every phone
+            but the widest.
 
-              items-start rather than items-center for the same reason: on a
-              wrapping item a vertically centred tick floats between the two
-              lines instead of marking the start of the point. mt-0.5 is the 2px
-              that optically centres a 16px icon on the first 20px line. */}
-          {proofPoints.map((point) => (
-            <li
-              key={point}
-              className="flex items-start gap-1.5 text-left text-sm text-slate"
-            >
-              <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-plum" />
-              {point.replace("{signup}", fmt(SIGNUP_GRANT))}
-            </li>
-          ))}
-        </ul>
+            w-fit + mx-auto so the block centres as a UNIT while its contents
+            stay left aligned. Centring the lines themselves would put each tick
+            at a different x and the list would lose the edge that makes it read
+            as a list.
+
+            ⚠️ mt-6, down from mt-9. Four rows of type where there were two costs
+            the fold about 56px, and 390x844 only had 27px of headroom to give.
+            The gap above is what paid for most of it — see the fold note on the
+            column's min-height above, and re-measure before growing this. */}
+        <div className="mx-auto mt-8 w-fit text-left max-[380px]:mt-6 lg:mx-0">
+          {/* lg:mx-0 is what puts this back under the headline on desktop. The
+              block is w-fit, so mx-auto centred it inside a left-aligned column
+              and it sat indented from everything above it — the eyebrow, the
+              headline and the button all start at the column's left edge and
+              this one floated in the middle. On phones mx-auto is still right:
+              there the whole column is centred and the block goes with it.
+
+              ⚠️ The heading centres on phones and the LIST does not. That is
+              deliberate. Everything above here is a centred stack, so a heading
+              flush to a ragged left edge reads as a fragment of a different
+              layout; but centring the items themselves would put every tick at a
+              different x and the list would stop being scannable. Centred
+              heading over a left-aligned block is the one arrangement that
+              belongs to both. */}
+          <p className="mb-2.5 text-center text-sm font-medium text-ink lg:text-left">
+            {proofTitle}
+          </p>
+
+          <ul className="grid gap-y-2">
+            {proofPoints.map((point) => (
+              <li
+                key={point}
+                className="flex items-start gap-1.5 text-sm text-slate"
+              >
+                <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-plum" />
+                {point.replace("{signup}", fmt(SIGNUP_GRANT))}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
 
       {/* Right: what Blot made, and the chat it came out of. */}
