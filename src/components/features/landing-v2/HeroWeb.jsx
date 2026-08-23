@@ -1,7 +1,7 @@
 /*
  * The web behind the fold.
  *
- * A spider web, not a lattice: spokes fanning from an anchor off the top-left
+ * A spider web, not a lattice: spokes fanning from an anchor off the top-right
  * corner, and rings strung between them that SAG inward the way silk does under
  * its own weight. Both halves matter. The spokes and rings are the order — you
  * can see at a glance that it is one structure built from one point — and the
@@ -23,7 +23,7 @@
  * one in the browser, and warn about it. Change SEED to get a different web;
  * never change the source of the numbers.
  *
- * The anchor sits just OFF the top-left corner rather than on screen. Centred,
+ * The anchor sits just OFF the top-right corner rather than on screen. Centred,
  * the rings close into concentric circles and the whole thing reads as a target
  * — a graphic with a subject, competing with the headline. Anchored off-canvas
  * the reader gets a corner of a much larger web, which is structure without a
@@ -36,7 +36,12 @@ const VB = { w: 1000, h: 700 };
 
 // Off the corner, in the direction the sweep is strongest, so the dense middle
 // of the web lands where the mask lets the most through.
-const CX = -60;
+//
+// ⚠️ THE HUB AND THE SWEEP ARE ONE DECISION. Move the hub and the sweep angle
+// has to move with it, or the densest part of the web ends up under the faded
+// end of the mask and the whole thing goes quiet exactly where it should be
+// strongest. They were mirrored together when this flipped from left to right.
+const CX = VB.w + 60;
 const CY = -80;
 
 // ⚠️ COUNTS AND OPACITY WERE RAISED TOGETHER when this stopped being a gradient
@@ -84,8 +89,13 @@ const RADII = Array.from({ length: RINGS }, (_, k) => {
   return 190 + Math.pow(t, 1.35) * 1150 * jitter(0.1);
 });
 
+// Note the MINUS on x. That single sign is the horizontal flip: every angle,
+// radius and jitter below is untouched, and the whole web mirrors about the
+// vertical line through the hub. Rewriting the angle range to fan leftward
+// instead would have produced a different web, not the same one reversed, and
+// the jitter that makes this one look right would have been rerolled.
 const point = (angle, radius) => [
-  CX + Math.cos(angle) * radius,
+  CX - Math.cos(angle) * radius,
   CY + Math.sin(angle) * radius,
 ];
 
@@ -158,7 +168,7 @@ const timing = () => {
 const SPOKE_TIMING = SPOKE_PATHS.map(timing);
 const RING_TIMING = RING_PATHS.map(timing);
 
-// The visible band runs corner to corner, strongest through the upper left where
+// The visible band runs corner to corner, strongest through the upper right where
 // the hub is and gone before the bottom — the opposite diagonal to the aurora
 // glow that sits above this layer, so the two never fight for the same part of
 // the fold, and the web never lies over the warm gradient where it would read as
@@ -171,7 +181,7 @@ const RING_TIMING = RING_PATHS.map(timing);
 // hub end is roughly three times the far end — and the web is present corner to
 // corner.
 const SWEEP =
-  "linear-gradient(115deg, #000 0%, #000 34%, rgba(0,0,0,0.74) 62%, rgba(0,0,0,0.34) 86%, rgba(0,0,0,0.22) 100%)";
+  "linear-gradient(-115deg, #000 0%, #000 34%, rgba(0,0,0,0.74) 62%, rgba(0,0,0,0.34) 86%, rgba(0,0,0,0.22) 100%)";
 
 export default function HeroWeb() {
   return (
