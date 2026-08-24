@@ -30,7 +30,7 @@ export const HERO_V2 = {
   // in the first person, and the reader arrives second. That is a real trade —
   // it buys a claim no product sentence can make, which is that somebody built
   // this on purpose and will stand behind it — and the subhead answers it by
-  // handing the page straight back ("Don't believe us, try it yourself.").
+  // handing the page straight back ("Don't believe us? Try it yourself.").
   //
   // "smart enough" carries the accent, alone. The sentence's whole argument is
   // that other tools are not, so that is where the eye should land; "entire" is
@@ -87,7 +87,7 @@ export const HERO_V2 = {
   //
   // Still an ARRAY even at one entry. Hero.jsx joins entries with <br />, so a
   // second line can come back without touching the component.
-  subhead: ["Don't believe us, try it yourself."],
+  subhead: ["Don't believe us? Try it yourself."],
   // NOTE: there was an `approval` line here, "Nothing goes live until you say
   // yes.", set on its own row in ink and medium. It is gone, and so is the
   // subhead clause that replaced it. The promise now lives in `proofPoints` as
@@ -104,7 +104,7 @@ export const HERO_V2 = {
   //
   // It is the READER'S line, not ours, and that is the whole point of it. The
   // headline is us making a claim in the first person ("We built an agent…") and
-  // the subhead hands the page straight back ("Don't believe us, try it
+  // the subhead hands the page straight back ("Don't believe us? Try it
   // yourself"). This is the reader answering. Three blocks, one conversation,
   // and the button is the reader's half of it — which is also why it is the one
   // string on the page that reads as speech rather than as a label.
@@ -581,69 +581,6 @@ export const BEFORE_AFTER_V2 = {
   },
 };
 
-export const HOW_IT_WORKS_V2 = [
-  {
-    id: "plan",
-    eyebrow: "Step 1",
-    title: "Plan and launch campaigns with a single prompt",
-    titleAccent: "single prompt",
-    caption: "Blot creates, you approve. That's it.",
-    prompt: "Create a campaign for me, $100/day budget",
-  },
-  {
-    id: "brand",
-    eyebrow: "Step 2",
-    title: "Learns your business once, remembers forever",
-    titleAccent: "remembers forever",
-    caption:
-      "Share your website once, Blot remembers your business and voice forever.",
-    prompt: "Here's my store: website.com",
-  },
-  {
-    id: "create",
-    eyebrow: "Step 3",
-    title: "Research and generate on-brand ads, in seconds",
-    titleAccent: "in seconds",
-    caption:
-      "Generate ads from scratch or have Blot research and copy winning ads.",
-    // TWO asks, because this step does two jobs and one sentence kept having to
-    // say "and/or" to cover both. Research first, then generate from what it
-    // found — which is also the order a person actually does it in.
-    //
-    // No ad count in either ask. The carousel also carries ads for two other
-    // businesses, so a number here would only ever contradict what's on screen.
-    prompt: [
-      "Research winning ads for my product.",
-      "Generate ads for my product, copy winning ads.",
-    ],
-    promptImages: [
-      { label: "Your product", src: "/products/couch/couch_test.webp" },
-      { label: "Competitor ad", src: "/products/couch/Venicasa.jpg" },
-    ],
-    // Finished ads, not product renders: headline, benefit callouts, CTA. Two
-    // sofa angles the ask above calls for, then two more businesses so the
-    // section reads as "any product", not "furniture". Ordered so no two
-    // neighbours share a palette as they slide past.
-    generated: [
-      { label: "Sofa ad Blot generated, real leather angle", src: "/landing/create/ad-sofa-1.webp" },
-      { label: "Sofa ad Blot generated, durability angle", src: "/landing/create/ad-sofa-2.webp" },
-      { label: "Ad Blot generated for a greens powder", src: "/landing/create/ad-greens.webp" },
-      { label: "Ad Blot generated for a coffee subscription", src: "/landing/create/ad-coffee.webp" },
-    ],
-  },
-  {
-    id: "analyze",
-    eyebrow: "Step 4",
-    // ⚠️ titleAccent must stay an exact substring of title — StepTitle splits on
-    // it — so the two move together or the accent silently stops rendering.
-    title: "Monitors your campaigns, recommends next steps",
-    titleAccent: "recommends next steps",
-    caption:
-      "Blot watches and analyzes your campaign performance, then recommends next steps. Your call to approve or deny.",
-    prompt: "How are my ads doing?",
-  },
-];
-
 // Real research data for the Step 2 showcase. Two auto-rotating tabs:
 // Competitor Ads (real ads pulled from the Meta Ad Library for NomoHaus's
 // market) and Instagram Posts (NomoHaus's own posts, ranked by engagement).
@@ -724,48 +661,6 @@ export const RESEARCH_SHOWCASE = {
           comments: 41,
         },
       ],
-    },
-  ],
-};
-
-// Real brand-kit data for the Step 1 showcase (NomoHaus, a live customer).
-// Mirrors the app's three brand-kit tabs: Business, Brand, Creative Voice.
-// Pulled from production business_profiles + branding.
-export const NOMOHAUS_BRAND = {
-  url: "nomohaus.com",
-  href: "https://nomohaus.com",
-  tabs: [
-    {
-      key: "business",
-      label: "Business",
-      name: "NomoHaus",
-      industry: "Pets & Animals",
-      description:
-        "Stylish pet accessories — washable pee pads, elevated beds, and memory jars — that blend into modern homes.",
-      audience:
-        "Design-conscious pet parents who want premium, functional accessories that match their decor.",
-    },
-    {
-      key: "brand",
-      label: "Brand",
-      tagline: "Playful pet goods for the design-obsessed",
-      colors: [
-        { hex: "#EFE3D6", label: "Sand" },
-        { hex: "#BF605B", label: "Clay" },
-      ],
-      typography: ["Sans-serif", "Modern", "Minimal"],
-    },
-    {
-      key: "creative",
-      label: "Creative Voice",
-      voice: ["Playful", "Conversational", "Approachable", "Refined"],
-      valueProps: [
-        "Ultra-absorbent core",
-        "Machine washable & reusable",
-        "Leak-proof protection",
-        "Design-forward aesthetics",
-      ],
-      wordsToAvoid: ["cheap", "boring", "plastic", "clinical"],
     },
   ],
 };

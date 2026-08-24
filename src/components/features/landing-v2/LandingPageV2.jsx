@@ -8,7 +8,7 @@ import { Footer } from "../landing/Footer";
 import { HeroV2 } from "./Hero";
 import { IntegrationsRibbon } from "./IntegrationsRibbon";
 import { BeforeAfterV2 } from "./BeforeAfter";
-import { HowItWorksV2 } from "./HowItWorks";
+import { Showcase } from "./Showcase";
 import { TaglineV2 } from "./Tagline";
 import { FAQV2 } from "./FAQ";
 import { PricingV2 } from "./Pricing";
@@ -142,9 +142,20 @@ export default function LandingPageV2() {
         <HeroSection onOpenSignup={openSignup} />
         <IntegrationsSection />
 
+        {/* The first thing under the fold. It replaced a four-step "How it
+            works" section that said the same thing across four rows of static
+            visuals, and the whole argument for the swap is that one carousel
+            carries all three jobs this band has to do: what Blot does (the
+            tabs), what the reader gets (the description), and evidence that
+            people actually do it (the operator on each scene).
+
+            ⚠️ IT SITS ABOVE BeforeAfter ON PURPOSE. BeforeAfter is the pitch and
+            it claims a whole screen; this is the demonstration. Showing the
+            thing working before arguing about it is what earns the argument. */}
+        <Showcase />
+
         <BeforeAfterV2 />
 
-        <HowItWorksV2 />
         <TaglineV2 />
         <FAQV2
           onOpenPricing={openPricing}
