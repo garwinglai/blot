@@ -37,8 +37,14 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "Blot";
   const options = {
     body: payload.body || "",
+    // Full colour, shown as the large icon on the notification itself.
     icon: "/pwa/icon-192.png",
-    badge: "/pwa/icon-192.png",
+    // ⚠️ MUST be the transparent badge, never one of the icons above. Android
+    // renders the status-bar icon as a SILHOUETTE — it discards colour and fills
+    // every opaque pixel white, keeping only alpha. The icons are flattened onto
+    // paper, so every pixel is opaque and the status bar showed a solid white
+    // square. badge-96.png is the mark on a transparent field.
+    badge: "/pwa/badge-96.png",
     // A tag collapses repeats in the tray. Signups pass a per-user tag so two
     // different people never overwrite each other.
     tag: payload.tag || "blot-admin",

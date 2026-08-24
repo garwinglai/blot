@@ -10,6 +10,13 @@
  *     circle/squircle and only the inner ~80% survives, so the mark is inset to
  *     60% on a paper-coloured field. Without this the launcher slices the logo.
  *
+ * And a fourth, for notifications specifically:
+ *   badge-96              ⚠️ MUST STAY TRANSPARENT. Android renders the small
+ *     notification icon as a SILHOUETTE: it discards colour entirely and fills
+ *     every opaque pixel white, keeping only the alpha channel. Hand it any of
+ *     the icons above — all flattened onto paper — and every pixel is opaque, so
+ *     the status bar shows a solid white square. Never .flatten() this one.
+ *
  * Run: node scripts/gen-pwa-icons.mjs
  */
 import sharp from "sharp";
@@ -40,4 +47,20 @@ await sharp({
   .png()
   .toFile("public/pwa/icon-maskable-512.png");
 
-console.log("wrote public/pwa/icon-{192,512}.png + icon-maskable-512.png");
+// Notification badge: silhouette source. Transparent field, mark inset to 80%
+// so Android's own padding doesn't clip it at 24dp in the status bar. Colour is
+// irrelevant here — only the alpha channel survives the mask.
+const badgeInner = Math.round(96 * 0.8);
+const badgeMark = await sharp(SVG, { density: 400 })
+  .resize(badgeInner, badgeInner, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  .png()
+  .toBuffer();
+
+await sharp({
+  create: { width: 96, height: 96, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+})
+  .composite([{ input: badgeMark, gravity: "center" }])
+  .png()
+  .toFile("public/pwa/badge-96.png");
+
+console.log("wrote public/pwa/icon-{192,512}.png + icon-maskable-512.png + badge-96.png");
