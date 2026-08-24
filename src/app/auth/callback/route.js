@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { safeRedirect } from "@/lib/utils/safeRedirect";
 import { grantSignupCredits, attributeReferral } from "@/lib/billing/credits";
 import { ATTRIBUTION_COOKIE, parseAttribution } from "@/lib/utils/attribution";
+import { sendAdminPush } from "@/services/push/sendAdminPush";
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
@@ -36,6 +37,30 @@ export async function GET(request) {
           } catch (err) {
             console.error("[auth/callback] referral attribution failed:", err?.message);
           }
+        }
+
+        /**
+         * Tell the team a real person just signed up, on their phone.
+         *
+         * ⚠️ AWAITED ON PURPOSE. Vercel freezes the function the instant the
+         * redirect below is returned, so a detached promise here would be killed
+         * mid-request and the notification would silently never arrive. The
+         * sender carries its own 4s socket timeout and swallows every error, so
+         * the worst case is a signup that takes 4s longer, never a signup that
+         * fails. Same reasoning as the attribution stamp: losing the alert is
+         * survivable, breaking the redirect into onboarding is not.
+         */
+        try {
+          await sendAdminPush({
+            title: "New signup",
+            body: user.email || "Someone just created an account.",
+            url: "/admin/users",
+            // Per-user tag so two signups in the same minute both show up
+            // instead of the second replacing the first in the tray.
+            tag: `signup-${user.id}`,
+          });
+        } catch (err) {
+          console.error("[auth/callback] admin push failed:", err?.message);
         }
       }
 

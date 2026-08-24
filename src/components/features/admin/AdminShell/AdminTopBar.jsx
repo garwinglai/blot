@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import PushToggle from "@/components/features/admin/PushToggle";
 
 export default function AdminTopBar({ email }) {
   return (
@@ -18,7 +19,11 @@ export default function AdminTopBar({ email }) {
         />
       </Link>
       <div className="flex items-center gap-3">
-        <span className="text-xs text-slate">{email}</span>
+        <PushToggle />
+        {/* Hidden on phones. In the installed home-screen app this bar is only
+            as wide as a handset, and knowing which account you are is worth
+            less there than the notification controls next to it. */}
+        <span className="hidden sm:inline text-xs text-slate">{email}</span>
         <Link
           href="/admin"
           className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors"
