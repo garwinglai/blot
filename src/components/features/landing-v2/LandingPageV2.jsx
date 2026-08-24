@@ -6,7 +6,6 @@ import { TopNav } from "../landing/TopNav";
 import { Footer } from "../landing/Footer";
 
 import { HeroV2 } from "./Hero";
-import HeroWeb from "./HeroWeb";
 import { IntegrationsRibbon } from "./IntegrationsRibbon";
 import { BeforeAfterV2 } from "./BeforeAfter";
 import { HowItWorksV2 } from "./HowItWorks";
@@ -65,22 +64,6 @@ function HeroSection({ onOpenSignup }) {
           then max-w-6xl keeps the glow itself the width of the hero column.
           Content stays outside this box and unclipped — the chat demo's mention
           menu floats past the card edge. */}
-      {/* ⚠️ THE WEB IS FULL BLEED AND THE GLOW IS NOT, which is why they are two
-          wrappers rather than one. The glow belongs to the hero COLUMN — it is
-          lit from under the content and its own comment explains why it is held
-          to max-w-6xl. The web belongs to the SCREEN: it was mounted inside the
-          glow's box for a while and so stopped at 1152px, which on any wide
-          display left the outer few hundred pixels as bare paper and made the
-          texture look like a panel behind the content rather than the ground the
-          page sits on.
-
-          inset-0 with no inset-x-6, so it runs under the hero's own padding to
-          the true edges. overflow-hidden is what keeps a full-bleed SVG from
-          widening the document. */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <HeroWeb />
-      </div>
-
       <div className="pointer-events-none absolute inset-x-6 inset-y-0 overflow-hidden">
         <div className="relative mx-auto h-full w-full max-w-6xl">
           <div
