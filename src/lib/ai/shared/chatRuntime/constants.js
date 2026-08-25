@@ -19,17 +19,11 @@ export const TOOL_THINKING_STEPS = {
   upscale_image: "Upscaling your image...",
 };
 
-// Modes/intents that benefit from extended thinking (advisory / "agency brain" mode)
-export const THINKING_INTENTS = new Set([
-  "converse",
-  "strategic_advice",
-  "performance_analysis",
-  "budget_strategy",
-  "competitive_market",
-  "creative_direction",
-  "education",
-]);
-
+// THINKING_INTENTS lived here: a set of modes that "benefit from extended
+// thinking". It was unreachable for its whole life — the gate that read it was
+// `hasTools ? disabled : !THINKING_INTENTS.has(mode)`, and tools are composed on
+// every turn. Thinking is now on for every chat turn and the depth dial is
+// `effort`, decided in shared/chatThinking.js, so there is nothing left to gate.
 // Build messages array from history + new user message.
 // Filter out empty content (Anthropic rejects it).
 //

@@ -321,9 +321,14 @@ async function defaultRepairText({ text }) {
 
 /**
  * Merge provider options. Caller-supplied options override config defaults
- * when tools are in play (e.g. disabling thinking for tool streams), and
- * vice-versa when there are no tools (config defaults like Anthropic
- * thinking budgets win).
+ * when tools are in play, and vice-versa when there are no tools (config
+ * defaults like Anthropic thinking config win).
+ *
+ * ⚠️ The spread is at the provider-NAMESPACE level, not per key: `{...{anthropic:A},
+ * ...{anthropic:B}}` is `{anthropic:B}` wholesale, not a deep merge. So a caller
+ * that names `anthropic` on a tool turn replaces the registry's entire anthropic
+ * block. That is why `providerOptionsFor` (below) has to hand back a COMPLETE
+ * per-model block rather than a patch.
  */
 function mergeProviderOptions(config, options) {
   const hasTools = options.tools && Object.keys(options.tools).length > 0;
@@ -364,6 +369,12 @@ function mergeProviderOptions(config, options) {
  *
  * @param {"chat"|"fast"|"vision"|"premium"} tier
  * @param {object} options — same options as Vercel AI SDK streamText (minus model + providerOptions)
+ * @param {function} [options.providerOptionsFor] — `(modelKey) => providerOptions | null`,
+ *   resolved PER CANDIDATE. Use this instead of a static `providerOptions` whenever the
+ *   right value depends on which model actually serves the turn — the attempt order is not
+ *   knowable here (a `preferredModel` can jump the chain, and a fallback can move us to a
+ *   different provider mid-attempt), so a fixed block is wrong by construction. A `null`
+ *   return means "nothing to say about this model", leaving its registry defaults alone.
  * @param {string} [preferredModel] — optional model key to try first
  */
 export function streamTextWithFallback(tier, options, preferredModel) {
@@ -373,8 +384,8 @@ export function streamTextWithFallback(tier, options, preferredModel) {
   // `meter` is a router concern, not an AI SDK option — strip before the call.
   // The main chat path does NOT pass a meter (runBlot debits it separately, so
   // metering here too would double-charge); this hook covers any other streaming
-  // caller that opts in.
-  const { meter, ...streamOptions } = options;
+  // caller that opts in. `providerOptionsFor` is likewise ours, not the SDK's.
+  const { meter, providerOptionsFor, ...streamOptions } = options;
   options = streamOptions;
 
   // Build the attempt order: preferred (if specified + valid) first, then
@@ -422,10 +433,27 @@ export function streamTextWithFallback(tier, options, preferredModel) {
     let lastErr = null;
     for (const key of attemptOrder) {
       const config = MODELS[key];
+      // Per-candidate provider options are applied LAST, over the merge, and only
+      // for the namespaces they name. Two traps here, both silent:
+      //
+      // 1. Not a replacement. generateObjectWithFallback's version of this hook
+      //    assigns `providerOptionsFor(key) || undefined` outright, which is safe
+      //    there because that path has one namespace in play. Here it is not:
+      //    discarding the other namespaces would take `openrouter.usage.include`
+      //    with it, and that flag is the ONLY source of real OpenRouter cost
+      //    (costFromProviderMetadata in lib/billing/usage.js). Losing it reprices
+      //    every OpenRouter fallback onto our own estimate table, with no error.
+      // 2. After the merge, not before. mergeProviderOptions flips precedence on
+      //    `hasTools`, so folding this in beforehand gets it clobbered by the
+      //    registry on any no-tools call (the no-output retry) while working fine
+      //    on tool turns. A per-candidate value is by definition more specific than
+      //    a registry default, so it wins in both branches.
+      const perCandidate = providerOptionsFor?.(key);
+      const merged = mergeProviderOptions(config, options);
       const candidate = streamText({
         ...options,
         model: config.model,
-        providerOptions: mergeProviderOptions(config, options),
+        providerOptions: perCandidate ? { ...merged, ...perCandidate } : merged,
         // Last seam before the provider. One tool call the SDK could not parse
         // into an object 400s the ENTIRE request, every step, for the rest of the
         // turn — so the invariant is enforced here rather than at any of the

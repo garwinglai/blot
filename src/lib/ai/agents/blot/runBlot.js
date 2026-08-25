@@ -730,9 +730,12 @@ async function runBlotImpl(args) {
   // Campaign analysis is the crown jewel: force the analyst's brain (Opus 4.8) on analyze turns
   // REGARDLESS of the user's chat-model pick or the Auto toggle, so the report and the follow-up
   // conversation are one analyst. Auto's smart routing already maps analyze→opus, but Auto defaults
-  // OFF, so a manual pick would otherwise silently downgrade the analysis to Sonnet/Flash. Thinking
-  // is disabled on tool-bearing turns (chatStreamUnified), so this runs Opus as a strong BASE model
-  // — snappy, no thinking+tools risk.
+  // OFF, so a manual pick would otherwise silently downgrade the analysis to Sonnet/Flash.
+  // An analyze turn also lands in the DEEP effort tier (shared/chatThinking.js), so this is Opus
+  // with adaptive thinking at max effort. That is the expensive corner of the product on purpose.
+  // ⚠️ Forcing a model here is exactly why the thinking dialect is resolved PER CANDIDATE in the
+  // router: Opus 4.8 400s on Sonnet's `enabled` dialect, so a single static providerOptions block
+  // for the whole chain cannot be correct.
   const resolvedModel = effectiveMode === "analyze"
     ? "claude-opus"
     : model === "auto"

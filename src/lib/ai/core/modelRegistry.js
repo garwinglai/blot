@@ -50,8 +50,15 @@ export const MODELS = {
     model: anthropic("claude-sonnet-4-6"),
     label: "Claude Sonnet 4.6",
     provider: "Anthropic",
+    // ADAPTIVE, not enabled+budgetTokens. The dialect is the whole feature on a
+    // tool-bearing turn: `adaptive` auto-enables INTERLEAVED thinking on 4.6-gen
+    // models (no beta header), which is what lets Claude reason again AFTER a
+    // tool_result. `enabled` does not — it buys one thinking block at step 1,
+    // before any grounding tool has answered, and then silence for the rest of a
+    // 12-step chain. `budgetTokens` is also deprecated on 4.6 and 400s on Opus 4.8.
+    // Effort is the depth knob and is set per turn — see shared/chatThinking.js.
     providerOptions: {
-      anthropic: { thinking: { type: "enabled", budgetTokens: 4000 } },
+      anthropic: { thinking: { type: "adaptive" } },
     },
     reasoningStreams: true,
     capabilities: { vision: true, video: false, tools: "strong", quality: QUALITY.HIGH },
@@ -63,10 +70,14 @@ export const MODELS = {
     model: anthropic("claude-opus-4-8"),
     label: "Claude Opus 4.8",
     provider: "Anthropic",
-    // Opus 4.8 uses ADAPTIVE thinking + an effort knob (NOT Sonnet's enabled+budgetTokens —
-    // passing `enabled` 400s on this model). This is the CHAT default used by campaign-pinned
-    // follow-ups (via preferredModel): kept at medium effort so replies stay responsive. The
-    // analyzer's one-shot read overrides effort to high for a deeper diagnosis.
+    // ADAPTIVE thinking + an effort knob. `adaptive` is the ONLY on-mode here:
+    // `enabled` 400s on this model and `budgetTokens` was removed outright. Same
+    // shape as Sonnet above now — the two models stopped needing different dialects
+    // when Sonnet moved off enabled+budgetTokens. Note Opus defaults thinking
+    // display to "omitted", so it reasons and bills but streams empty reasoning
+    // text; the provider gives us no way to ask for a summary. This is the CHAT
+    // default used by campaign-pinned follow-ups (via preferredModel): medium
+    // effort so replies stay responsive. Callers override effort per turn.
     providerOptions: {
       anthropic: { thinking: { type: "adaptive" }, effort: "medium" },
     },

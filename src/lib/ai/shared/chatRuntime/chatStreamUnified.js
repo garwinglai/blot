@@ -11,6 +11,7 @@
 import { stepCountIs } from "ai";
 import { streamTextWithFallback } from "../../core";
 import { isPromptCacheEnabled } from "../promptCacheFlag";
+import { chatThinkingProviderOptions } from "../chatThinking";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "@/lib/billing/usage";
@@ -19,7 +20,6 @@ import { addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "@/l
 import { PROMPT_CACHE_TTL } from "@/lib/billing/creditConfig";
 import {
   TOOL_THINKING_STEPS,
-  THINKING_INTENTS,
   toMessages,
 } from "./constants";
 
@@ -50,19 +50,20 @@ export async function* chatStreamUnified({
   const fullSystem = [stableSystem, volatileSystem].filter(Boolean).join("\n\n");
 
   const hasTools = Object.keys(tools).length > 0;
-  // Same gating as chatStreamWithTools: tool-bearing turns disable thinking
-  // (extended thinking + tool use + maxSteps causes silent post-tool failures
-  // on some SDK/provider combos).
-  const disableThinking = hasTools ? true : !THINKING_INTENTS.has(mode);
-  const reducedThinking = !disableThinking && mode === "converse" && !needsExtendedThinking;
-  const baseAnthropic = hasTools ? { disable_parallel_tool_use: false } : {};
-  const providerOptions = disableThinking
-    ? { anthropic: { ...baseAnthropic, thinking: { type: "disabled" } } }
-    : reducedThinking
-      ? { anthropic: { ...baseAnthropic, thinking: { type: "enabled", budgetTokens: 1024 } } }
-      : hasTools
-        ? { anthropic: baseAnthropic }
-        : undefined;
+  // Extended thinking, resolved PER CANDIDATE MODEL by the router (the dialect
+  // differs between Sonnet and Opus, and which one serves the turn isn't known
+  // here). See shared/chatThinking.js for the dialect table and for why `thinking`
+  // is constant while `effort` moves.
+  //
+  // This replaces a gate that read `hasTools ? disabled : ...`. Tools are composed
+  // on every turn, so that condition was always true: thinking was off for every
+  // chat turn including every campaign build, and `needsExtendedThinking` was
+  // computed and discarded. The gate blamed "thinking + tool use + maxSteps", but
+  // it was configuring `enabled + budgetTokens`, which does NOT enable interleaved
+  // thinking — so the model had exactly one legal place to reason (before the first
+  // tool call) and nowhere to put a thought after a tool_result. `adaptive` fixes
+  // that, and the multi-step chain is the case it exists for.
+  const providerOptionsFor = chatThinkingProviderOptions({ mode, needsExtendedThinking });
 
   // ── PROMPT CACHING ──
   //
@@ -159,8 +160,14 @@ export async function* chatStreamUnified({
       // "review the brief / Build the ads" message rendered with NO plan card.
       // 12 leaves headroom for the grounding chain plus the propose call.
       ...(hasTools && { tools: cachedTools, stopWhen: stepCountIs(12) }),
-      maxTokens: 16000,
-      ...(providerOptions && { providerOptions }),
+      // No output cap set on purpose. `maxTokens` used to sit here, which is not an
+      // AI SDK v6 option (v6 spells it `maxOutputTokens`) and was silently dropped,
+      // so the real ceiling has always been the provider's per-model default —
+      // 64k on Sonnet, 32k on Opus. Do NOT "fix" that by renaming the key to
+      // maxOutputTokens: 16000, which would cut the ceiling 4x at the exact moment
+      // thinking started drawing on it. If a cap is ever wanted, pick the number
+      // deliberately rather than inheriting a typo.
+      providerOptionsFor,
       ...(abortSignal && { abortSignal }),
     },
     preferredModel,
@@ -197,6 +204,14 @@ export async function* chatStreamUnified({
   let ttftLogged = false;
   let toolStepCount = 0;
   const toolStartAt = new Map();
+  // Reasoning volume, split at the first tool result. `postToolReasoningChars` is
+  // the number that says whether INTERLEAVED thinking actually happened: reasoning
+  // with none of it after a tool result means the model thought once, before any
+  // grounding tool answered, which is the shape thinking-with-tools has when
+  // interleaving is off. Without this split, "reasoning > 0" looks like success.
+  let reasoningChars = 0;
+  let postToolReasoningChars = 0;
+  let sawToolResult = false;
 
   for await (const part of result.fullStream) {
     if (!ttftLogged && (part.type === "reasoning-delta" || part.type === "text-delta" || part.type === "tool-call")) {
@@ -204,6 +219,8 @@ export async function* chatStreamUnified({
       ttftLogged = true;
     }
     if (part.type === "reasoning-delta") {
+      reasoningChars += part.text.length;
+      if (sawToolResult) postToolReasoningChars += part.text.length;
       yield { thinking_delta: part.text };
     } else if (part.type === "text-delta") {
       let text = part.text;
@@ -225,6 +242,7 @@ export async function* chatStreamUnified({
       });
       yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Processing your request..." };
     } else if (part.type === "tool-result") {
+      sawToolResult = true;
       const startedAt = toolStartAt.get(part.toolCallId);
       if (startedAt != null) {
         toolStepCount += 1;
@@ -516,7 +534,13 @@ export async function* chatStreamUnified({
           system: retrySystem,
           messages: toMessages(history, message, groundingBlock),
           maxTokens: 1000,
-          ...(providerOptions && { providerOptions }),
+          // Thinking stays OFF here, unlike the main stream. This is an
+          // acknowledgment task over tool results that already landed, not
+          // synthesis, and the forced-Haiku rationale above (reasoning models
+          // leaking tool calls as text) applies to the retry too. Explicit rather
+          // than inherited, so a fast-chain fallback to a thinking model can't
+          // quietly turn it on.
+          providerOptions: { anthropic: { thinking: { type: "disabled" } } },
           ...(abortSignal && { abortSignal }),
         },
         "claude-haiku",
@@ -553,8 +577,10 @@ export async function* chatStreamUnified({
         {
           system: fullSystem,
           messages: toMessages(history, message, groundingBlock),
-          maxTokens: 16000,
-          ...(providerOptions && { providerOptions }),
+          // Thinking ON here (same resolver as the main stream). A turn that
+          // produced literally nothing is the case reasoning most helps, and with
+          // no tools attached there is nothing for it to interleave around.
+          providerOptionsFor,
           ...(abortSignal && { abortSignal }),
         },
         preferredModel,
@@ -661,7 +687,10 @@ export async function* chatStreamUnified({
     );
   }
 
-  dogfoodLog(`[perf] chat turn TOTAL ${Date.now() - turnStart}ms (${toolStepCount} tool step${toolStepCount === 1 ? "" : "s"})`);
+  dogfoodLog(
+    `[perf] chat turn TOTAL ${Date.now() - turnStart}ms (${toolStepCount} tool step${toolStepCount === 1 ? "" : "s"},`
+    + ` reasoning=${reasoningChars}ch, post-tool=${postToolReasoningChars}ch)`,
+  );
   yield {
     content: fullContent,
     done: true,

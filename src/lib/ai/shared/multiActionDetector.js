@@ -5,9 +5,12 @@
  * first, then scale"). Prompt prose alone isn't reliable. Regex-detect the
  * verbs in the user message; if 2+ distinct action verbs appear, return a
  * structured [MULTI_ACTION_DETECTED] directive the model treats more
- * literally than free-text guidance. Complemented by
- * disable_parallel_tool_use: false in chatStreamWithTools so Claude is
- * free to emit multiple tool calls in one step.
+ * literally than free-text guidance.
+ *
+ * This used to cite a `disable_parallel_tool_use: false` in the stream layer as
+ * the other half. That key never reached the wire (snake_case against the
+ * provider's camelCase option, silently stripped) and has been removed — parallel
+ * tool use is the provider default anyway, so the intent held by accident.
  */
 
 const ACTION_VERBS_RE = /\b(pause|stop|turn\s*off|kill|resume|unpause|restart|turn\s*on|scale|increase|decrease|bump|raise|lower|duplicate|clone|copy|archive|revert)\b/gi;
