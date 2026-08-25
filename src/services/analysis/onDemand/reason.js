@@ -85,16 +85,30 @@ const URGENCY = ["now", "soon", "monitor"];
 // values are taught in the prompt; the guard validates action_type and we coerce
 // composite_health post-generation. Loosen here, enforce deterministically
 // downstream — same lesson as funnelEstimator (refinements/tight caps cascade).
+//
+// ⚠️ PERMISSIVE MEANS `.nullable()`, NEVER `.optional()`. Anthropic compiles a
+// grammar from this schema and REFUSES more than 24 optional parameters:
+//   400 "Schemas contains too many optional parameters (25), which would make
+//        grammar compilation inefficient ... (limit: 24)"
+// This sheet crossed the line at 25 and every analysis 400'd (2026-08-24). Note the
+// count is TOTAL across nested objects and array items, and `.default()` counts too
+// — a defaulted key is still absent from `required`. A required-but-nullable key
+// costs ZERO against the ceiling and buys the same permissiveness: grammar-constrained
+// decoding forces the key to be present, and the model writes `null` when it has
+// nothing, which coerce() below folds back into the old defaults. Arrays stay plain
+// required (a constrained model emits `[]`), which also keeps the JSON Schema free of
+// `anyOf`. Add fields freely — just never `.optional()`.
+
 // One executable move. Validated/resolved in guard, then persisted to
 // lifecycle_actions so the report's Approve button executes it on Meta.
 const RecommendationSchema = z.object({
   action_type: z.string(), // validated against ACTION_TYPES in guard
-  title: z.string().optional(), // a SHORT, specific card title — what makes THIS move distinct
-  target_ref: z.string().nullable().optional(), // "adset:0" | "ad:2" | null (campaign-level)
+  title: z.string().nullable(), // a SHORT, specific card title — what makes THIS move distinct
+  target_ref: z.string().nullable(), // "adset:0" | "ad:2" | null (campaign-level)
   why: z.string().min(1), // the move + the number that justifies it
-  goal: z.string().optional(), // the VALUE to the owner, in their terms (money/customers)
-  urgency: z.string().optional(), // coerced to now|soon|monitor downstream
-  priority_rank: z.number().optional(), // 1-based importance across ALL cards this run (see worklist)
+  goal: z.string().nullable(), // the VALUE to the owner, in their terms (money/customers)
+  urgency: z.string().nullable(), // coerced to now|soon|monitor downstream
+  priority_rank: z.number().nullable(), // 1-based importance across ALL cards this run (see worklist)
 });
 
 // A non-executable next-step — a check, a question, or a manual task the owner should do
@@ -109,13 +123,13 @@ const AdvisorySchema = z.object({
   why: z.string().min(1), // what to confirm or why it matters
   // 'check' (confirm something) | 'question' (you need a number only the owner has) |
   // 'manual_task' (an off-Meta fix Blot can't execute). Defaults to 'check' downstream.
-  kind: z.string().optional(),
+  kind: z.string().nullable(),
   // For a question whose answer changes the math, name the durable fact it captures
   // (e.g. 'lead_close_rate', 'avg_sale_value_cents') and the shape of the answer.
-  fact_key: z.string().nullable().optional(),
-  answer_kind: z.string().optional(), // ratio | dollars | number | text
+  fact_key: z.string().nullable(),
+  answer_kind: z.string().nullable(), // ratio | dollars | number | text
   // For a manual_task: what to watch once it's done (rides into monitoring next run).
-  monitor: z.string().nullable().optional(),
+  monitor: z.string().nullable(),
   // ── Landing-page anchoring (page fixes only) ──
   // Which page the fix belongs to, and which top-to-bottom screenshot section it's about
   // (1 = above the fold). Blot already reads the page in labelled sections, so asking for the
@@ -123,8 +137,8 @@ const AdvisorySchema = z.object({
   // exact slice of their page a finding refers to instead of making them hunt for it. Section
   // granularity on purpose: vision models are unreliable at pixel coordinates but solid at
   // "which of these N images". Null on every non-page advisory.
-  page_url: z.string().nullable().optional(),
-  priority_rank: z.number().optional(), // 1-based importance across ALL cards this run (see worklist)
+  page_url: z.string().nullable(),
+  priority_rank: z.number().nullable(), // 1-based importance across ALL cards this run (see worklist)
 });
 
 // A decision about an EXISTING open card the owner already sees (from `open_worklist` in
@@ -133,9 +147,9 @@ const AdvisorySchema = z.object({
 // view) and a recovered one leaves with a reason, but nothing is dropped by being forgotten.
 const WorklistUpdateSchema = z.object({
   ref: z.string(), // the open card's handle from open_worklist, e.g. "w1"
-  priority_rank: z.number().optional(), // its new importance in this run's ranking
-  cleared: z.boolean().optional(), // true = the latest data resolves it (leaves the active board)
-  clear_reason: z.string().optional(), // why it cleared, in plain words ("frequency recovered to 1.8x")
+  priority_rank: z.number().nullable(), // its new importance in this run's ranking
+  cleared: z.boolean().nullable(), // true = the latest data resolves it (leaves the active board)
+  clear_reason: z.string().nullable(), // why it cleared, in plain words ("frequency recovered to 1.8x")
 });
 
 // The living-plan update (P7). PERMISSIVE like the rest of this file — strings, no
@@ -144,38 +158,39 @@ const WorklistUpdateSchema = z.object({
 // (appended to history); `watching_for` = the CURRENT state-triggered decision points
 // (replaces the prior watch-list). See the "LIVING PLAN" prompt beat.
 const PlanUpdateSchema = z.object({
-  thesis_status: z.string().optional(), // too_early | holding | at_risk | broken | proven
-  phase: z.string().optional(),         // learning | reading | scaling | fixing | winding_down | holding
-  decided: z.array(z.string()).default([]), // new conclusions, e.g. "Killed the eco angle — 0 sales in 4 days"
-  watching_for: z
-    .array(z.object({ watch: z.string(), decision: z.string().optional() }))
-    .default([]), // e.g. { watch: "CPA stays above the $50 break-even 2 more days", decision: "kill it" }
+  thesis_status: z.string().nullable(), // too_early | holding | at_risk | broken | proven
+  phase: z.string().nullable(),         // learning | reading | scaling | fixing | winding_down | holding
+  decided: z.array(z.string()), // new conclusions, e.g. "Killed the eco angle — 0 sales in 4 days"
+  watching_for: z.array(
+    z.object({ watch: z.string(), decision: z.string().nullable() }),
+  ), // e.g. { watch: "CPA stays above the $50 break-even 2 more days", decision: "kill it" }
 });
 
 export const AnalysisSchema = z.object({
-  // Optional + coerced post-generation. Required would fail the WHOLE object when
-  // the model omits it (the "did not match schema" → fallback bug we hit); we
-  // default it downstream instead. The prompt still asks the model to emit it.
-  composite_health: z.string().optional(),
+  // Nullable + coerced post-generation. A non-null requirement would fail the WHOLE
+  // object on a stray value (the "did not match schema" → fallback bug we hit); we
+  // coerce it downstream instead. The prompt still asks the model to emit it.
+  composite_health: z.string().nullable(),
   headline: z.string().min(1), // the explanatory verdict (1-2 sentences)
   // The analysis itself, as free-form MARKDOWN — Blot owns the formatting (prose,
   // tables, lists, headings, ```chart and ```creative fences). This is the ONE place
   // the model's judgment is unconstrained: it writes the read however serves the owner.
-  body: z.string().default(""),
+  body: z.string().nullable(),
   // The executable moves — each rendered as an approval card (Approve acts on Meta).
   // No .max(): a tight cap fails the WHOLE object on overshoot; we slice downstream.
   // These are NEW moves this run; re-ranking/clearing existing ones rides in `worklist`.
-  recommendations: z.array(RecommendationSchema).default([]),
+  recommendations: z.array(RecommendationSchema),
   // Non-executable checks — render as cards without Approve, in the same section. NEW ones only.
-  advisories: z.array(AdvisorySchema).default([]),
+  advisories: z.array(AdvisorySchema),
   // Decisions about the cards the owner ALREADY has open (re-rank / clear), by handle. Empty on a
   // first analysis (no open cards yet). Lets the board persist and stay ranked across reanalyses.
-  worklist: z.array(WorklistUpdateSchema).default([]),
+  worklist: z.array(WorklistUpdateSchema),
   // The LIVING PLAN update (P7) — your evolved strategic thread, written back onto the plan so the
-  // NEXT read builds on it. Optional + permissive (coerced/validated downstream in livingState.js)
-  // so a stray value never fails the whole object. This is your ASSESSMENT, not an action: every
+  // NEXT read builds on it. Every field inside is nullable and permissive (coerced/validated
+  // downstream in livingState.js), and normalizeLivingStateUpdate returns null — a clean no-op —
+  // when the whole update is empty. This is your ASSESSMENT, not an action: every
   // real move still rides in `recommendations` → the owner's Approve button.
-  plan_update: PlanUpdateSchema.optional(),
+  plan_update: PlanUpdateSchema,
 });
 
 // ── Analyzer reasoning config ─────────────────────────────────────────
@@ -883,8 +898,12 @@ function coerce(object) {
   if (typeof object.body !== "string") object.body = "";
   // Loose backstops above the handful the prompt aims for (schema stays permissive so
   // an overshoot never fails the whole object). Guard validates each move downstream.
-  if (Array.isArray(object.recommendations)) object.recommendations = object.recommendations.slice(0, 8);
-  if (Array.isArray(object.advisories)) object.advisories = object.advisories.slice(0, 6);
+  // These also restore the shapes the schema's old `.default([])` used to guarantee —
+  // it now says `null` instead (see the .nullable() note above), and every caller
+  // downstream expects a real array.
+  object.recommendations = Array.isArray(object.recommendations) ? object.recommendations.slice(0, 8) : [];
+  object.advisories = Array.isArray(object.advisories) ? object.advisories.slice(0, 6) : [];
+  object.worklist = Array.isArray(object.worklist) ? object.worklist : [];
   return object;
 }
 
@@ -931,6 +950,9 @@ export async function reason(factSheet, context = {}) {
       lastError = err;
     }
   }
+  // Every attempt is gone. Leave a breadcrumb: the caller only reports
+  // "Couldn't finish reading this campaign just now", which says nothing about why.
+  console.error("[analyzer] reason exhausted all attempts:", lastError?.message || lastError);
   return { ok: false, error: lastError?.message };
 }
 
@@ -946,23 +968,46 @@ export async function streamReason(factSheet, context = {}, onPartial) {
   try {
     const { key, config } = resolveModelConfig("analysis");
     const po = analyzerProviderOptions(key);
+    // ⚠️ streamObject NEVER SETTLES `result.object` WHEN THE PROVIDER CALL FAILS.
+    // It resolves/rejects that promise only from the stream's `finish` chunk, so an
+    // error raised before the first token (a 400 on the schema, an auth failure, a
+    // refused request) produces no finish chunk, no rejection, and no throw — the
+    // error goes to `onError`, which DEFAULTS TO A BARE console.error. On 2026-08-24
+    // that turned a schema 400 into a request that sat on `await result.object` until
+    // Vercel killed it at the 300s ceiling: the fallback below never ran, the client
+    // got no `done` and no `error` event, and the Report tab showed "No report yet"
+    // with no reason. Capture the error and race it, so a dead stream reaches reason()
+    // in milliseconds instead of burning the whole function budget in silence.
+    let onStreamError;
+    const streamFailed = new Promise((_, reject) => { onStreamError = reject; });
+    streamFailed.catch(() => {}); // never an unhandled rejection when the stream succeeds
     const result = streamObject({
       model: config.model,
       schema: AnalysisSchema,
       // Caches the static system prefix at an ephemeral breakpoint (see systemPayload).
       ...systemPayload(system, messages),
       maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS,
+      onError: ({ error }) => onStreamError(error),
       ...(po ? { providerOptions: po } : { temperature: 0.3 }),
     });
-    for await (const partial of result.partialObjectStream) onPartial?.(partial);
-    const object = await result.object; // validated final (throws if the schema fails)
+    // Drain + final validation as ONE promise so the race also covers a stream that
+    // stalls mid-write, not just one that dies before it opens.
+    const streamed = (async () => {
+      for await (const partial of result.partialObjectStream) onPartial?.(partial);
+      return result.object; // validated final (throws if the schema fails)
+    })();
+    streamed.catch(() => {}); // it loses the race on failure; don't let it resurface
+    const object = await Promise.race([streamed, streamFailed]);
     // Raw streamObject bypasses the router, so meter here explicitly. `key` is the
     // registry key resolveModelConfig chose (LLM_PRICES key). Never blocks the return.
     try {
       await recordLLMUsage({ meter: context.meter, model: key, usage: await result.usage });
     } catch {}
     return { ok: true, analysis: coerce(object) };
-  } catch {
+  } catch (err) {
+    // Say WHY in the logs. This was a bare `catch {}`, so the one run that mattered
+    // left nothing to read but the SDK's own console.error and a timeout.
+    console.error("[analyzer] streamReason failed, falling back to non-streaming:", err?.message || err);
     const fb = await reason(factSheet, context);
     if (fb.ok) onPartial?.(fb.analysis);
     return fb;
