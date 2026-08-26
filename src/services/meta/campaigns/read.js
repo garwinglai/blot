@@ -173,14 +173,43 @@ export async function getCampaignSpendStatus(accessToken, campaignId) {
  * or not, resolved to "Idle on Meta". The list view had it right all along,
  * which is why the two surfaces disagreed about the same campaign.
  */
+/**
+ * ⚠️ THE THREE CALLS FAIL INDEPENDENTLY, AND ONLY THE FIRST ONE IS THE CAMPAIGN.
+ * This was a bare Promise.all of three requests, so a throttle on ANY of them
+ * rejected the whole thing — and the analyzer calls this as `.catch(() => null)`,
+ * which then discarded the objective, status, budget, bid strategy, promoted
+ * object and issues together. Losing the objective is not a degraded read: with
+ * no objective, profileForObjective falls to its Sales default, and a LEADS
+ * campaign gets graded on purchases it will never have. That shipped a "0
+ * conversions" verdict to a live account on 2026-08-26 while Meta reported 1 lead.
+ *
+ * getCampaigns (the list form, above) already had this right — per-campaign
+ * try/catch around insights, falling back to transformCampaign(campaign, null).
+ * The single-campaign read now matches it. The node request is deliberately NOT
+ * caught here: without it there is no campaign to return, and that is a real
+ * error the caller must see rather than a field to degrade.
+ *
+ * `skipInsights` is for callers that already hold this campaign's insights.
+ * transformCampaign only uses them for its `insights` block and `result`, so a
+ * caller reading node fields alone pays a whole extra Meta request for output it
+ * discards — and pays it inside the concurrency burst that causes the throttle in
+ * the first place.
+ */
 export async function getCampaign(accessToken, campaignId, options = {}) {
   const client = createMetaClient(accessToken);
   const [campaign, insights, spendStatus] = await Promise.all([
     client.request(`/${campaignId}`, { params: { fields: CAMPAIGN_FIELDS } }),
-    getCampaignInsights(accessToken, campaignId, {
-      datePreset: options.datePreset,
-      timeRange: options.timeRange,
-    }),
+    options.skipInsights
+      ? Promise.resolve(null)
+      : getCampaignInsights(accessToken, campaignId, {
+          datePreset: options.datePreset,
+          timeRange: options.timeRange,
+        }).catch((err) => {
+          // Insights are a metrics block on top of the campaign, not the campaign.
+          // Degrade to zeros rather than taking the identity down with them.
+          console.warn(`[Meta] getCampaign(${campaignId}): insights failed, returning node only:`, err.message);
+          return null;
+        }),
     getCampaignSpendStatus(accessToken, campaignId),
   ]);
   return transformCampaign(campaign, insights, spendStatus);

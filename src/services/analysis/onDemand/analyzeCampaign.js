@@ -131,7 +131,15 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
       metaObjective: objective,
       isoDate: new Date().toISOString().slice(0, 10),
     });
-    ctx = { ...business.context, industry_benchmark: industryBenchmark };
+    // `plan_objective` is the last link in resolveObjectiveProfile's recovery chain:
+    // Blot wrote this plan, so it is our own record of what we asked Meta for. It was
+    // already being fed to the analyzer as prose in the plan block while gatherFacts
+    // guessed Sales, which is the whole shape of the 2026-08-26 bug.
+    ctx = {
+      ...business.context,
+      industry_benchmark: industryBenchmark,
+      plan_objective: business.plan?.objective || null,
+    };
     // Widen the window to lifetime when the recent read is too thin to judge.
     const probe = gatherFacts(fresh, ctx);
     if (recentVerdict && (probe.status === "no_data" || probe.status === "data_insufficient")) {
@@ -159,6 +167,12 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   let facts = gatherFacts(fresh, ctx);
   if (facts.status === "no_data") {
     return fail(entity, metaCampaignId, "No performance data yet for this campaign.");
+  }
+  // Every source for the objective failed, so there is no correct way to count this
+  // campaign's results. Say that. The alternative — which is what shipped before — is a
+  // fluent verdict measured against an event the campaign never bought.
+  if (facts.status === "objective_unknown") {
+    return fail(entity, metaCampaignId, facts.reason);
   }
 
   // 4a. Chi-square within-ad-set winner detection, LIVE (not just post-mortem). Grades

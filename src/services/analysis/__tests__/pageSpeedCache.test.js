@@ -4,6 +4,7 @@ const measure = vi.fn();
 let rows = new Map();
 
 vi.mock("@/services/analysis/onDemand/pageSpeed", () => ({ measureUrl: (...a) => measure(...a) }));
+const PAID = "?utm_source=blot_speedcheck";
 vi.mock("@/services/database/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
@@ -18,7 +19,10 @@ vi.mock("@/services/database/admin", () => ({
 const { readSpeed, primeSpeed, clearInFlight, SPEED_TTL_MS } = await import("../pageSpeedCache");
 
 const URL_ = "https://blot.dev";
-const reading = (lcp) => ({ url: URL_, strategy: "mobile", source: "one simulated mobile run", field: null, lab: { largest_contentful_paint_ms: lcp } });
+const one = (lcp) => ({ url: URL_, strategy: "mobile", source: "one simulated mobile run", field: null, lab: { largest_contentful_paint_ms: lcp } });
+/** A stored reading is a PAIR: the direct path and the paid (tag-appended) path. */
+const reading = (paidLcp, directLcp = paidLcp) => ({ url: URL_, direct: one(directLcp), paid: one(paidLcp) });
+const lcp = (r) => r?.paid?.lab?.largest_contentful_paint_ms ?? null;
 const store = (lcp, agoMs = 0, prev = null) => rows.set(URL_, {
   url: URL_, metrics: reading(lcp),
   previous_metrics: prev ? reading(prev) : null, previous_measured_at: prev ? "2026-08-01T00:00:00Z" : null,
@@ -29,7 +33,7 @@ beforeEach(() => {
   rows = new Map();
   clearInFlight();
   measure.mockReset();
-  measure.mockImplementation(async () => reading(2100));
+  measure.mockImplementation(async (u) => one(u.includes(PAID) ? 2100 : 2100));
 });
 
 describe("a stored reading answers instantly", () => {
@@ -37,7 +41,7 @@ describe("a stored reading answers instantly", () => {
     store(7200);
     const out = await readSpeed(URL_);
     expect(measure).not.toHaveBeenCalled();
-    expect(out.lab.largest_contentful_paint_ms).toBe(7200);
+    expect(lcp(out)).toBe(7200);
     expect(out.stale).toBe(false);
   });
 
@@ -45,10 +49,10 @@ describe("a stored reading answers instantly", () => {
   it("serves a stale row immediately and refreshes behind it", async () => {
     store(7200, SPEED_TTL_MS + 1000);
     const out = await readSpeed(URL_);
-    expect(out.lab.largest_contentful_paint_ms).toBe(7200);
+    expect(lcp(out)).toBe(7200);
     expect(out.stale).toBe(true);
     expect(out.refreshing).toBe(true);
-    expect(measure).toHaveBeenCalledOnce();
+    expect(measure).toHaveBeenCalledTimes(2);
   });
 
   it("says how old it is, so nothing can present it as live", async () => {
@@ -66,22 +70,22 @@ describe("re-checking after a fix", () => {
   it("ignores a perfectly fresh row and measures for real", async () => {
     store(7200);
     const out = await readSpeed(URL_, { forceFresh: true, wait: 5000 });
-    expect(measure).toHaveBeenCalledOnce();
-    expect(out.lab.largest_contentful_paint_ms).toBe(2100);
+    expect(measure).toHaveBeenCalledTimes(2); // the direct path and the paid path
+    expect(lcp(out)).toBe(2100);
   });
 
   it("keeps the pre-fix reading so the report can show the change", async () => {
     store(7200);
     const out = await readSpeed(URL_, { forceFresh: true, wait: 5000 });
-    expect(out.previous.lab.largest_contentful_paint_ms).toBe(7200);
+    expect(lcp(out.previous)).toBe(7200);
   });
 
   /** A re-check that runs long must label what it hands back, never imply it is new. */
   it("falls back to the stored reading, marked refreshing, when the measurement runs long", async () => {
     store(7200);
-    measure.mockImplementation(() => new Promise((r) => setTimeout(() => r(reading(2100)), 200)));
+    measure.mockImplementation(() => new Promise((r) => setTimeout(() => r(one(2100)), 200)));
     const out = await readSpeed(URL_, { forceFresh: true, wait: 10 });
-    expect(out.lab.largest_contentful_paint_ms).toBe(7200);
+    expect(lcp(out)).toBe(7200);
     expect(out.refreshing).toBe(true);
   });
 });
@@ -94,15 +98,15 @@ describe("re-checking after a fix", () => {
 describe("what counts as the page having changed", () => {
   it("keeps the older reading when the new one is basically identical", async () => {
     store(7200, 0, 2000);
-    measure.mockImplementation(async () => reading(7300)); // ~1%, jitter
+    measure.mockImplementation(async () => one(7300)); // ~1%, jitter
     const out = await readSpeed(URL_, { forceFresh: true, wait: 5000 });
-    expect(out.previous.lab.largest_contentful_paint_ms).toBe(2000);
+    expect(lcp(out.previous)).toBe(2000);
   });
 
   it("shifts it when the page genuinely moved", async () => {
     store(7200, 0, 2000);
     const out = await readSpeed(URL_, { forceFresh: true, wait: 5000 }); // 2100ms, a real fix
-    expect(out.previous.lab.largest_contentful_paint_ms).toBe(7200);
+    expect(lcp(out.previous)).toBe(7200);
   });
 });
 
@@ -113,13 +117,13 @@ describe("nothing stored yet", () => {
 
   it("measures and answers when the caller can wait", async () => {
     const out = await readSpeed(URL_, { wait: 5000 });
-    expect(out.lab.largest_contentful_paint_ms).toBe(2100);
+    expect(lcp(out)).toBe(2100);
   });
 
   it("makes one request when several callers arrive together", async () => {
-    measure.mockImplementation(() => new Promise((r) => setTimeout(() => r(reading(2100)), 30)));
+    measure.mockImplementation(() => new Promise((r) => setTimeout(() => r(one(2100)), 30)));
     await Promise.all([readSpeed(URL_, { wait: 5000 }), readSpeed(URL_, { wait: 5000 }), readSpeed(URL_, { wait: 5000 })]);
-    expect(measure).toHaveBeenCalledOnce();
+    expect(measure).toHaveBeenCalledTimes(2); // one pair, not three
   });
 });
 
@@ -133,13 +137,14 @@ describe("the key is canonical", () => {
   it("measures a bare domain under its https spelling", async () => {
     await readSpeed("blot.dev", { wait: 5000 });
     expect(measure).toHaveBeenCalledWith(URL_);
+    expect(measure.mock.calls.some(([u]) => u.startsWith(URL_ + PAID))).toBe(true);
     expect(rows.has(URL_)).toBe(true);
   });
 
   it("shares one row between the two spellings", async () => {
     store(7200);
     const out = await readSpeed("blot.dev");
-    expect(out.lab.largest_contentful_paint_ms).toBe(7200);
+    expect(lcp(out)).toBe(7200);
     expect(measure).not.toHaveBeenCalled();
   });
 
@@ -153,7 +158,7 @@ describe("the key is canonical", () => {
 describe("priming", () => {
   it("measures a URL nobody has measured", async () => {
     primeSpeed(URL_);
-    await vi.waitFor(() => expect(measure).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(measure).toHaveBeenCalledTimes(2));
   });
 
   it("does nothing when a recent reading already exists", async () => {
@@ -167,6 +172,77 @@ describe("priming", () => {
   it("measures anyway when forced", async () => {
     store(2100);
     primeSpeed(URL_, { force: true });
-    await vi.waitFor(() => expect(measure).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(measure).toHaveBeenCalledTimes(2));
+  });
+});
+
+/**
+ * ⚠️ THE OWNER TYPES THEIR ADDRESS AND SEES A FAST SITE; EVERY PAID CLICK GETS A
+ * DIFFERENT PAGE. A CDN keyed on the full URL never finds its cached copy once
+ * Meta appends tracking tags, so it rebuilds for every ad click. Measured on
+ * blot.dev: 4381ms bare, 7320ms on the real ad link, 7314ms on the synthetic tag
+ * this uses — 0.08% apart, which is what makes one probe a fair stand-in for
+ * every campaign's tags.
+ */
+describe("the direct path and the paid path", () => {
+  it("measures both, and the verdict rests on the paid one", async () => {
+    measure.mockImplementation(async (u) => one(u.includes(PAID) ? 7314 : 4381));
+    const out = await readSpeed(URL_, { wait: 5000 });
+    expect(out.direct.lab.largest_contentful_paint_ms).toBe(4381);
+    expect(out.paid.lab.largest_contentful_paint_ms).toBe(7314);
+    expect(lcp(out)).toBe(7314);
+  });
+
+  /** A half-failure must still say something true rather than nothing. */
+  it("falls back to the direct reading when only the paid pass fails", async () => {
+    measure.mockImplementation(async (u) => (u.includes(PAID) ? null : one(4381)));
+    const out = await readSpeed(URL_, { wait: 5000 });
+    expect(out.paid).toBe(null);
+    expect(out.direct.lab.largest_contentful_paint_ms).toBe(4381);
+  });
+
+  it("stores nothing when both passes fail, so a flaky minute is not cached as an answer", async () => {
+    measure.mockImplementation(async () => null);
+    expect(await readSpeed(URL_, { wait: 5000 })).toBe(null);
+    expect(rows.size).toBe(0);
+  });
+});
+
+/**
+ * ⚠️ THE CAMPAIGN NAME RIDES IN utm_campaign. Keying on the real ad URL would give
+ * every campaign its own row for one page, re-measuring the same thing over and
+ * over, and a rename would silently invalidate the lot.
+ */
+describe("tracking tags never fragment the row", () => {
+  it("collapses a real ad link onto the same key as the bare address", async () => {
+    store(7314);
+    const adUrl = "https://blot.dev/?utm_source=meta&utm_medium=paid&utm_campaign=Blot+Leads+2026-08&fbclid=IwAR2xyz";
+    const out = await readSpeed(adUrl);
+    expect(lcp(out)).toBe(7314);
+    expect(measure).not.toHaveBeenCalled();
+  });
+
+  /** ⚠️ A param that changes what the page SHOWS is not tracking — it must survive. */
+  it("keeps a functional param, so two real pages stay two rows", async () => {
+    await readSpeed("https://blot.dev/?variant=red", { wait: 5000 });
+    expect(measure).toHaveBeenCalledWith("https://blot.dev/?variant=red");
+  });
+
+  /** ⚠️ A FIXED PROBE WOULD GET CACHED AND REPORT A BROKEN SITE AS FINE. */
+  it("uses a different probe each time, the way a real fbclid differs each click", async () => {
+    await readSpeed(URL_, { wait: 5000 });
+    clearInFlight();
+    rows = new Map();
+    await new Promise((r) => setTimeout(r, 2));
+    await readSpeed(URL_, { wait: 5000 });
+    const probes = measure.mock.calls.map(([u]) => u).filter((u) => u.includes(PAID));
+    expect(probes).toHaveLength(2);
+    expect(probes[0]).not.toBe(probes[1]);
+  });
+
+  it("does not let a root trailing slash become a second row", async () => {
+    store(7314);
+    expect(lcp(await readSpeed("https://blot.dev/"))).toBe(7314);
+    expect(measure).not.toHaveBeenCalled();
   });
 });

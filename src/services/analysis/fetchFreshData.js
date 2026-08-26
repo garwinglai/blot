@@ -9,6 +9,7 @@ import { readWordingResults } from "@/lib/ads/creative/wordingResults";
 import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta/campaigns";
 import { getAdSets } from "@/services/meta/adsets";
 import { getAdsByCampaign } from "@/services/meta/ads";
+import { standardEventCounts } from "./metaResultEvents";
 
 /**
  * @param {string} accessToken
@@ -32,7 +33,20 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "today" }).catch(() => null),
       // Selected-window totals. When all-time, reuse the lifetime fetch (no extra call).
       isAllTime ? Promise.resolve(null) : getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: window }),
-      getCampaign(accessToken, metaCampaignId, { datePreset: "maximum" }).catch(() => null),
+      // ⚠️ SAY SO WHEN THIS FAILS. summarizeCampaignDetail reads NODE fields only
+      // (objective, status, budgets, bid strategy, promoted object, issues) — the
+      // insights half is discarded here, and `lifetimeSpend` comes from the lifetime
+      // fetch above — so skipInsights removes a duplicate Meta request from a batch
+      // of twelve concurrent ones. That burst is what throttles, and this call losing
+      // the race used to cost the campaign's OBJECTIVE, which silently re-graded a
+      // leads campaign as ecom. It also nulls accountStatus below (keyed off
+      // campaignDetail.accountId), so a reached spend cap or disabled account goes
+      // unreported too. Still non-fatal — resolveObjective downstream recovers the
+      // objective from the ad sets or the plan — but it must never be silent again.
+      getCampaign(accessToken, metaCampaignId, { datePreset: "maximum", skipInsights: true }).catch((err) => {
+        console.warn(`[analysis] campaign detail unavailable for ${metaCampaignId} — objective falls back to ad sets/plan:`, err.message);
+        return null;
+      }),
       getAdSets(accessToken, metaCampaignId, { datePreset: window, includeInsights: true }).catch(() => null),
       getAdsByCampaign(accessToken, metaCampaignId, { datePreset: window, includeInsights: true }).catch(() => null),
       // Daily series follows the SELECTED window so the trend line + per-stage
@@ -175,6 +189,13 @@ export function extractFunnel(actions) {
       extractActionValue(actions, ACTION_TYPES.APP_INSTALL) ||
       extractActionValue(actions, ACTION_TYPES.MOBILE_APP_INSTALL),
     messaging: extractActionValue(actions, ACTION_TYPES.MESSAGING_FIRST_REPLY),
+    // Every standard conversion event this row reported, keyed by action name. The named
+    // stages above are the objective FAMILY's funnel; this is how the analyzer counts the
+    // event the campaign actually optimizes for, which may be none of them (a leads
+    // campaign buying Schedule, Contact or Start Trial). Only events with a real row are
+    // present, so an absent key is "Meta reported nothing" and not a measured zero.
+    // Consumed via stageCount's `event:` keys — see resolveResultProfile.
+    events: standardEventCounts(actions),
   };
 }
 

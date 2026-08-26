@@ -27,6 +27,7 @@
 import { createAdminClient } from "@/services/database/admin";
 import { measureUrl } from "./onDemand/pageSpeed";
 import { isWebUrl, normalizeWebUrl } from "./onDemand/landingPage";
+import { TRACKED_PARAMS } from "@/lib/utils/attribution";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 /** How old a reading may be before it is refreshed. Served stale meanwhile. */
@@ -46,7 +47,7 @@ export function clearInFlight() {
 
 function measureOnce(url) {
   if (inFlight.has(url)) return inFlight.get(url);
-  const promise = measureUrl(url)
+  const promise = measureBoth(url)
     .then(async (reading) => {
       if (reading) await save(url, reading);
       return reading;
@@ -70,7 +71,81 @@ function measureOnce(url) {
  */
 function canonical(url) {
   const u = normalizeWebUrl(url);
-  return isWebUrl(u) ? u : null;
+  if (!isWebUrl(u)) return null;
+  try {
+    const parsed = new URL(u);
+    // Strip only KNOWN tracking params. A param that changes what the page shows
+    // (?variant=red) must survive, or two genuinely different pages collapse onto
+    // one row. TRACKED_PARAMS is the same list attribution.js records at signup, so
+    // the two halves of "where did this visitor come from" cannot drift apart.
+    for (const p of TRACKED_PARAMS) parsed.searchParams.delete(p);
+    parsed.hash = "";
+    // ⚠️ new URL() APPENDS A ROOT SLASH ("https://blot.dev" → ".../"), which is a
+    // different string and therefore a different row for the same page. Drop it for
+    // the root path only — a trailing slash deeper in a path can legitimately be a
+    // different page, so leave those alone.
+    // ⚠️ "www." AND THE BARE HOST ARE ONE PAGE, AND products.product_url HOLDS BOTH
+    // SPELLINGS — "blot.dev" on one row, "www.blot.dev" on another. Left alone they
+    // become two readings of one site with two verdicts, which is the exact split
+    // this key exists to prevent. Confirmed against Google's own resolution: both
+    // spellings report the same finalUrl. A redirect between them is real and costs
+    // time, so it is REPORTED (see final_url) rather than hidden by this merge.
+    parsed.hostname = parsed.hostname.replace(/^www\./i, "");
+    return parsed.toString().replace(/\?$/, "").replace(/^(https?:\/\/[^/]+)\/$/, "$1");
+  } catch {
+    return u;
+  }
+}
+
+/**
+ * The tag we measure the paid path with.
+ *
+ * ⚠️ A SYNTHETIC PARAM, AND IT IS NOT A FICTION — IT IS VERIFIED. What makes the
+ * page slow is HAVING a query string at all, not which one: a CDN keyed on the
+ * full URL misses its cached copy and rebuilds from scratch. Measured on blot.dev,
+ * the real live ad link came back at 7320ms and this synthetic tag at 7314ms, a
+ * 0.08% difference, with a bare fbclid at 7242ms and the untagged page at 4381ms.
+ *
+ * Using the REAL ad URL instead would key every campaign to its own row (the
+ * campaign NAME rides in utm_campaign), so one page would be measured over and
+ * over and a rename would invalidate it. One tag, one row, same answer.
+ */
+const PAID_PROBE = "utm_source=blot_speedcheck";
+
+/**
+ * ⚠️ THE PROBE MUST BE UNIQUE EVERY TIME, OR IT MEASURES ITSELF INTO A LIE. A fixed
+ * tag is a fixed address, so a CDN keyed on the full URL would cache OUR probe after
+ * the first run and every later measurement would come back fast — reporting "no
+ * problem" for a site that makes every real visitor wait. A real ad click carries a
+ * fresh fbclid and is therefore always a cache miss, so the probe has to be too.
+ */
+function paidUrl(key) {
+  const probe = `${PAID_PROBE}&_t=${Date.now().toString(36)}`;
+  return key.includes("?") ? `${key}&${probe}` : `${key}?${probe}`;
+}
+
+/**
+ * Both readings for a page: what a direct visitor gets, and what a paid click gets.
+ *
+ * ⚠️ THE PAID ONE IS THE VERDICT AND THE PAIR IS THE DIAGNOSIS. Every page this
+ * product looks at is one somebody pays to reach, so the honest number is the
+ * tagged one — checking the bare address is how a slow page passes inspection. But
+ * the DIFFERENCE is the actionable part: fine directly and slow from ads means the
+ * cache is not handling tracking params, which is a config change rather than a
+ * rebuild, and nothing else in the report can tell them that.
+ *
+ * Two Lighthouse passes, run where the time is free. Quota is 25,000 a day.
+ */
+async function measureBoth(key) {
+  const [direct, paid] = await Promise.all([measureUrl(key), measureUrl(paidUrl(key))]);
+  if (!direct && !paid) return null;
+  // Both readings describe the row's page, so they carry the row's URL. The probe
+  // token exists to defeat caching, not to be shown to anyone or compared later.
+  return {
+    url: key,
+    direct: direct && { ...direct, url: key },
+    paid: paid && { ...paid, url: key },
+  };
 }
 
 /**
@@ -204,8 +279,17 @@ async function load(url) {
  * The largest contentful paint a verdict actually rests on — the real-visitor
  * number when the page has enough traffic to have one, else the simulated run.
  */
+function lcpOf(reading) {
+  return reading?.field?.largest_contentful_paint_ms ?? reading?.lab?.largest_contentful_paint_ms ?? null;
+}
+
+/**
+ * The number a verdict rests on: what a PAID click experiences, since that is who
+ * every page here is bought for. Falls back to the direct reading when the paid
+ * pass failed, so a half-failure still says something true.
+ */
 function primaryLcp(metrics) {
-  return metrics?.field?.largest_contentful_paint_ms ?? metrics?.lab?.largest_contentful_paint_ms ?? null;
+  return lcpOf(metrics?.paid) ?? lcpOf(metrics?.direct) ?? null;
 }
 
 /**

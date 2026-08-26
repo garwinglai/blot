@@ -109,6 +109,11 @@ export function readPageSpeed(url, payload) {
   if (!field && !lab) return null;
   return {
     url,
+    // ⚠️ WHERE THE VISITOR ACTUALLY LANDED, WHICH IS NOT ALWAYS WHERE THE AD POINTS.
+    // blot.dev 301s to www.blot.dev, so every paid click pays a redirect hop before
+    // the page even begins. Nothing else in the report can see that, and the ad can
+    // simply be pointed at the final address.
+    final_url: payload?.lighthouseResult?.finalUrl || payload?.lighthouseResult?.finalDisplayedUrl || null,
     strategy: "mobile",
     // ⚠️ WHICH ONE THE VERDICT RESTS ON, STATED. Presenting a simulated run as
     // what visitors experienced is the one way this fact can mislead.

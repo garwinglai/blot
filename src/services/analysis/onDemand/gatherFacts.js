@@ -13,7 +13,7 @@
  */
 
 import { runOperationalChecks } from "./operationalChecks";
-import { OBJECTIVE_PROFILES, profileForObjective } from "./objectiveProfiles";
+import { OBJECTIVE_PROFILES, resolveObjectiveProfile, applyResultEvent } from "./objectiveProfiles";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { FATIGUE_THRESHOLDS } from "@/playbooks/creativeFatiguePlaybook";
 
@@ -65,7 +65,16 @@ function stageCount(window, key) {
      * never when it is a real, measured 0.
      */
     case "purchases": return f.purchases ?? window.conversions ?? 0;
-    default: return f[key] || 0; // landing_page_views, add_to_carts, leads, engagement, installs, ...
+    default:
+      // `event:<action>` — the campaign's ACTUAL optimization event, when it isn't the
+      // objective family's default result (applyResultEvent builds this key). The counts
+      // live in funnel.events, keyed by Meta action name, and an ABSENT key means Meta
+      // reported no row for that event rather than a measured zero. Both read as 0 here
+      // because a stage count has to be a number; the distinction is preserved on the
+      // fact sheet itself (facts.result_identity.measured) so the prompt can tell the
+      // owner "no rows yet" instead of "zero results".
+      if (key.startsWith("event:")) return f.events?.[key.slice(6)] || 0;
+      return f[key] || 0; // landing_page_views, add_to_carts, leads, engagement, installs, ...
   }
 }
 
@@ -1229,8 +1238,37 @@ export function gatherFacts(fresh, businessContext = {}) {
   }
 
   // Objective profile drives the whole diagnosis: funnel, benchmarks, what counts
-  // as a "result", and whether revenue/ROAS even applies.
-  const profile = profileForObjective(fresh.campaignDetail?.objective);
+  // as a "result", and whether revenue/ROAS even applies. Getting it wrong does not
+  // degrade the analysis, it inverts it — so it is resolved from every source we hold
+  // rather than the one field that can lose a throttle race, and the campaign's real
+  // optimization event re-points the result when it isn't the family default.
+  //
+  // Computed here rather than at the fact-sheet assembly below because the profile
+  // depends on it. Refs are index-assigned exactly as buildEntityHierarchy assigns
+  // them over the same array, so `per_adset_events` still names the right ad set.
+  const optimization = buildOptimizationSummary(
+    fresh.campaignDetail,
+    (fresh.adSetSummaries || []).map((as, i) => ({ ref: `adset:${i}`, ...as })),
+  );
+  const resolvedObjective = resolveObjectiveProfile({
+    objective: fresh.campaignDetail?.objective,
+    optimization,
+    planObjective: businessContext.plan_objective,
+  });
+  // No profile at all means every source failed. Refusing here is the point: the old
+  // code guessed Sales, and a guessed profile produces a confident verdict on a metric
+  // the campaign never optimized for. `status` is a label the prompt reads, so the
+  // owner is told the campaign could not be identified instead of being shown a
+  // purchase funnel for a lead-gen campaign.
+  if (!resolvedObjective.profile) {
+    return {
+      status: "objective_unknown",
+      reason:
+        "Could not determine what this campaign optimizes for (the campaign, its ad sets, and the plan all came back without an objective), so its results cannot be counted or judged.",
+      campaign_state: null,
+    };
+  }
+  const profile = applyResultEvent(resolvedObjective.profile, optimization);
 
   // The window the report reads. When the fetch ran for an explicit window,
   // `current` is set (the key is present even if the window had no delivery, in
@@ -1297,6 +1335,16 @@ export function gatherFacts(fresh, businessContext = {}) {
     key: profile.key,
     label: profile.label,
     revenue: profile.revenue,
+    // Where the objective came from. `meta_campaign` is the normal case; anything else
+    // means the campaign node was unreadable and this was recovered from the ad sets or
+    // Blot's own plan. The prompt says so rather than presenting a recovered objective
+    // with the same confidence as a read one.
+    objective: resolvedObjective.objective,
+    objective_source: resolvedObjective.source,
+    // Present only when the campaign optimizes for something other than its family's
+    // default result (a leads campaign buying Schedule, say) — so its existence tells
+    // the reader the result was re-pointed, and to what.
+    ...(profile.resultEvent ? { result_event: profile.resultEvent } : {}),
     result_label: profile.resultLabel,
     result_rate_label: profile.resultRateLabel,
     cost_label: profile.costLabel,
@@ -1357,7 +1405,7 @@ export function gatherFacts(fresh, businessContext = {}) {
     // of the "result" counted in economics/funnel — so the model can judge whether the
     // setup fits the objective (a Sales campaign optimizing for Add to Cart, not
     // Purchase, buys cheap shallow events that look efficient but don't drive revenue).
-    optimization: buildOptimizationSummary(fresh.campaignDetail, adSets),
+    optimization,
     learning_state: learningState,
     // Is it delivering NOW, and when did it last spend. When delivering_now is false
     // the campaign is dormant — its "recent" trends below are its last active days.

@@ -271,27 +271,66 @@ function dismissedLine(dismissed) {
  */
 function speedLine(speed) {
   if (!speed) return "";
-  const lcp = speed.field?.largest_contentful_paint_ms ?? speed.lab?.largest_contentful_paint_ms ?? null;
-  if (lcp == null) return "";
-  const seconds = (lcp / 1000).toFixed(1);
-  // Chrome's own thresholds, so the verdict is Google's and not one we invented.
-  const verdict = lcp <= 2500 ? "good" : lcp <= 4000 ? "needs work" : "poor";
-  const when = speed.stale
-    ? ` Measured ${speed.age_hours >= 24 ? `${Math.round(speed.age_hours / 24)} day(s)` : `${Math.round(speed.age_hours)}h`} ago${speed.refreshing ? ", a fresh check is running" : ""} — say so rather than presenting it as current.`
-    : "";
+  const lcpOf = (r) => r?.field?.largest_contentful_paint_ms ?? r?.lab?.largest_contentful_paint_ms ?? null;
+  // The PAID reading is the verdict: every page here is one somebody pays to reach.
+  const paid = lcpOf(speed.paid) ?? lcpOf(speed.direct);
+  if (paid == null) return "";
+  const secs = (ms) => (ms / 1000).toFixed(1);
+  // Chrome's own thresholds, so the verdict is Google's rather than one we invented.
+  const verdict = paid <= 2500 ? "good" : paid <= 4000 ? "needs work" : "poor";
+  const source = speed.paid?.source || speed.direct?.source || "a simulated mobile run";
+
+  const lines = [
+    `LOAD SPEED: ${secs(paid)}s to draw the main content on a phone for someone arriving FROM AN AD (${verdict} by Chrome's thresholds: good under 2.5s, poor over 4s). Source: ${source}.`,
+  ];
+
+  // ⚠️ THE GAP IS THE ACTIONABLE HALF AND NOTHING ELSE IN THE REPORT CAN SEE IT. A
+  // CDN keyed on the full URL never finds its cached copy when Meta appends tracking
+  // tags, so it rebuilds the page for every paid click while the owner, typing the
+  // bare address, sees a fast site and concludes the page is fine. It is a caching
+  // config change, not a rebuild, which makes it the cheapest real fix on the page.
+  const direct = lcpOf(speed.direct);
+  if (direct != null && paid - direct >= 1000) {
+    lines.push(
+      `⚠️ The same page loads in ${secs(direct)}s when typed directly, so ad traffic pays ${secs(paid - direct)}s more.`
+      + ` That is the site's cache missing because Meta appends tracking tags to the address. Say this plainly:`
+      + ` it is a hosting/CDN setting (ignore tracking params when caching), not a page rebuild, and it is worth`
+      + ` more than any creative change.`,
+    );
+  }
+
+  // ⚠️ A REDIRECT IS A HOP EVERY PAID CLICK PAYS BEFORE THE PAGE STARTS, and it is
+  // invisible everywhere else. Pointing the ad at the final address is a one-field
+  // edit, which makes it the cheapest fix on this list.
+  const landed = speed.paid?.final_url || speed.direct?.final_url || null;
+  const asked = speed.paid?.url || speed.direct?.url || null;
+  try {
+    if (landed && asked && new URL(landed).host !== new URL(asked).host) {
+      lines.push(
+        `⚠️ ${new URL(asked).host} redirects to ${new URL(landed).host}, so every click pays a hop before the page begins.`
+        + ` Tell the owner to point the ad straight at ${new URL(landed).host}.`,
+      );
+    }
+  } catch {}
+
   // ⚠️ THE BEFORE/AFTER IS THE PAYOFF. Telling someone their page is slow only
-  // matters if they can fix it and see that it worked, so when the page has
-  // actually changed, LEAD with the change instead of restating the number.
-  const prev = speed.previous?.field?.largest_contentful_paint_ms ?? speed.previous?.lab?.largest_contentful_paint_ms ?? null;
-  const change =
-    prev != null && Math.abs(prev - lcp) / (prev || 1) >= 0.2
-      ? ` It was ${(prev / 1000).toFixed(1)}s before, so this page has genuinely changed — lead with that.`
-      : "";
-  return [
-    `LOAD SPEED: this page's largest content paints in ${seconds}s on a phone (${verdict} by Chrome's thresholds: good under 2.5s, poor over 4s).`
-    + ` Source: ${speed.source}.${change}${when}`,
-    `Judge it: over 4s is a real leak that no creative change fixes, and it is worth saying plainly. Under 2.5s, do not raise speed at all.`,
-  ].join(" ");
+  // matters if they can fix it and see it worked, so lead with the change when the
+  // page has genuinely moved.
+  const prev = lcpOf(speed.previous?.paid) ?? lcpOf(speed.previous?.direct);
+  if (prev != null && Math.abs(prev - paid) / (prev || 1) >= 0.2) {
+    lines.push(`It was ${secs(prev)}s before, so this page has genuinely changed — lead with that.`);
+  }
+
+  if (speed.stale) {
+    const age = speed.age_hours >= 24 ? `${Math.round(speed.age_hours / 24)} day(s)` : `${Math.round(speed.age_hours)}h`;
+    lines.push(`Measured ${age} ago${speed.refreshing ? ", a fresh check is running" : ""} — say so rather than presenting it as current.`);
+  }
+
+  lines.push(
+    `Judge it: over 4s is a real leak no creative change fixes. Under 2.5s, do not raise speed at all.`
+    + ` If the fact sheet shows a click-to-landing-page-view gap, that gap COUNTS the people this cost you — lead with it, in their money.`,
+  );
+  return lines.join(" ");
 }
 
 export function buildPageModelText({ intro, situation, campaign = null, leakNote = null, viewports = {}, markdown, markdown_truncated = false, dismissed = [], speed = null }) {
