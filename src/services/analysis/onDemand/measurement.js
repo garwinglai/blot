@@ -243,7 +243,7 @@ function finish(v, reportedResults, fires) {
  * shape of reasoning — "the site converts at X and this campaign's traffic at Y,
  * so the gap is the ads" — and cannot be used to attribute a single conversion.
  */
-export function readSiteFunnel({ pixelId, volumes, storedMap, event }) {
+export function readSiteFunnel({ pixelId, volumes, storedMap, event, campaignLandings = null, campaignResults = null }) {
   if (!volumes) return null;
   const events = eventsFromVolumes(volumes);
   const visitors = events
@@ -266,6 +266,72 @@ export function readSiteFunnel({ pixelId, volumes, storedMap, event }) {
     caveat:
       "Site-wide over 28 days, every traffic source included (organic, direct, email, and the owner's own "
       + "visits), so it is not attributed to this campaign and cannot price a single conversion.",
+    ...judgePageEligibility({ visitors, campaignLandings, campaignResults }),
+  };
+}
+
+/**
+ * Can the site-wide rate be used to judge THIS campaign's landing experience?
+ *
+ * ⚠️ THIS IS A GATE BECAUSE THE CAVEAT WAS PROSE AND PROSE LOSES. The block above has
+ * always carried an honest `caveat` saying it is not attributed and not like-for-like. On
+ * 2026-08-26 the model read it and wrote anyway: "the page converts 0.3% of everyone who
+ * lands... swapping hooks or angles won't move it" — a page verdict, from a denominator
+ * that was almost entirely NOT landing-page traffic.
+ *
+ * The reason is structural, not a reading failure. Blot's own pixel sits in the root
+ * layout, so `PageView` fires on every screen of the app — signed-in sessions, /admin,
+ * settings, chat. 6,487 pageviews against 62 ad clicks. Most of that denominator is people
+ * already using the product, who can never "convert" to a lead. Any SaaS or membership
+ * site whose pixel covers the app has the same shape, and the site-wide rate there is
+ * "leads per app screen", which says nothing about a landing page.
+ *
+ * So we compute the campaign's SHARE of the denominator and refuse the comparison when it
+ * is a sliver. And we hand back the campaign's OWN landing→result rate, which is properly
+ * attributed and is the number a page verdict should rest on.
+ */
+const COMPARABLE_MIN_SHARE_PCT = 10;
+
+function judgePageEligibility({ visitors, campaignLandings, campaignResults }) {
+  const landings = Number.isFinite(campaignLandings) ? campaignLandings : null;
+  const results = Number.isFinite(campaignResults) ? campaignResults : null;
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  // The attributed number: of the people this campaign actually delivered to the page,
+  // how many converted. Small samples stay reported with their sample size attached
+  // rather than suppressed — "1 of 44" is honest and readable; a hidden 1 is not.
+  const campaign_page = landings != null && landings > 0 && results != null
+    ? {
+      landings,
+      results,
+      results_per_100_landings: round2((results / landings) * 100),
+      note:
+        "This campaign's OWN landing-page conversion, attributed to its clicks. Judge the page "
+        + "on this, not on the site-wide rate. Read it against its sample size: a handful of "
+        + "landings cannot establish a rate either way.",
+    }
+    : null;
+
+  const sharePct = landings != null && visitors > 0 ? round2((landings / visitors) * 100) : null;
+  const comparable = sharePct != null && sharePct >= COMPARABLE_MIN_SHARE_PCT;
+  return {
+    campaign_share_of_visitors_pct: sharePct,
+    // The gate the prompt keys off. False means the site-wide rate describes traffic this
+    // campaign did not send and cannot be turned into a verdict about its page.
+    can_judge_page: comparable,
+    page_verdict_basis: comparable ? "site_wide_comparable" : campaign_page ? "campaign_only" : "insufficient",
+    ...(comparable
+      ? {}
+      : {
+        not_comparable_reason:
+          sharePct == null
+            ? "This campaign's landing-page views are unknown, so its share of site traffic cannot be established."
+            : `This campaign accounts for about ${sharePct}% of the ${visitors} visitors counted here, so the `
+              + "site-wide rate is overwhelmingly other traffic — including, on any site whose pixel covers a "
+              + "signed-in product, people already using it who were never going to convert. It cannot be read "
+              + "as this campaign's page experience.",
+      }),
+    ...(campaign_page ? { campaign_page } : {}),
   };
 }
 
@@ -298,6 +364,17 @@ export async function measureCampaign({ adminClient, userId, accessToken, fresh,
   const base = eventCode
     ? readMeasurement({ pixelId, eventCode, customEventStr, volumes, storedMap, reportedResults })
     : { state: "not_applicable", trust: "unknown", pixel_id: pixelId, event: null, event_label: null };
-  const site = readSiteFunnel({ pixelId, volumes, storedMap, event: base.event });
+  // The campaign's own attributed landing→result numbers, so the site-wide block can be
+  // gated against them instead of standing in for them. `current` is the window the report
+  // reads; lifetime is the fallback when the fetch ran all-time.
+  const win = fresh?.current || fresh?.lifetime || null;
+  const site = readSiteFunnel({
+    pixelId,
+    volumes,
+    storedMap,
+    event: base.event,
+    campaignLandings: win?.funnel?.landing_page_views ?? null,
+    campaignResults: reportedResults ?? null,
+  });
   return site ? { ...base, site } : base;
 }
