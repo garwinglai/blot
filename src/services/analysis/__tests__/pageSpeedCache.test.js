@@ -52,7 +52,7 @@ describe("a stored reading answers instantly", () => {
     expect(lcp(out)).toBe(7200);
     expect(out.stale).toBe(true);
     expect(out.refreshing).toBe(true);
-    expect(measure).toHaveBeenCalledTimes(2);
+    expect(measure).toHaveBeenCalledTimes(4);
   });
 
   it("says how old it is, so nothing can present it as live", async () => {
@@ -70,7 +70,7 @@ describe("re-checking after a fix", () => {
   it("ignores a perfectly fresh row and measures for real", async () => {
     store(7200);
     const out = await readSpeed(URL_, { forceFresh: true, wait: 5000 });
-    expect(measure).toHaveBeenCalledTimes(2); // the direct path and the paid path
+    expect(measure).toHaveBeenCalledTimes(4); // one direct pass + three verdict samples
     expect(lcp(out)).toBe(2100);
   });
 
@@ -123,7 +123,7 @@ describe("nothing stored yet", () => {
   it("makes one request when several callers arrive together", async () => {
     measure.mockImplementation(() => new Promise((r) => setTimeout(() => r(one(2100)), 30)));
     await Promise.all([readSpeed(URL_, { wait: 5000 }), readSpeed(URL_, { wait: 5000 }), readSpeed(URL_, { wait: 5000 })]);
-    expect(measure).toHaveBeenCalledTimes(2); // one pair, not three
+    expect(measure).toHaveBeenCalledTimes(4); // one measurement, not three
   });
 });
 
@@ -158,7 +158,7 @@ describe("the key is canonical", () => {
 describe("priming", () => {
   it("measures a URL nobody has measured", async () => {
     primeSpeed(URL_);
-    await vi.waitFor(() => expect(measure).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(measure).toHaveBeenCalledTimes(4));
   });
 
   it("does nothing when a recent reading already exists", async () => {
@@ -172,7 +172,7 @@ describe("priming", () => {
   it("measures anyway when forced", async () => {
     store(2100);
     primeSpeed(URL_, { force: true });
-    await vi.waitFor(() => expect(measure).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(measure).toHaveBeenCalledTimes(4));
   });
 });
 
@@ -236,13 +236,55 @@ describe("tracking tags never fragment the row", () => {
     await new Promise((r) => setTimeout(r, 2));
     await readSpeed(URL_, { wait: 5000 });
     const probes = measure.mock.calls.map(([u]) => u).filter((u) => u.includes(PAID));
-    expect(probes).toHaveLength(2);
-    expect(probes[0]).not.toBe(probes[1]);
+    expect(probes).toHaveLength(6);
+    expect(new Set(probes).size).toBeGreaterThan(1);
   });
 
   it("does not let a root trailing slash become a second row", async () => {
     store(7314);
     expect(lcp(await readSpeed("https://blot.dev/"))).toBe(7314);
     expect(measure).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * ⚠️ ONE LIGHTHOUSE RUN IS NOT A TRUSTWORTHY NUMBER. blot.dev returned 4248, 4254,
+ * 4287 and 4381ms across four consecutive runs — which reads as 3% variance and an
+ * argument against repeating — then 7185, 7232 and 7334ms on the same untouched
+ * URL. A single sample lands in one state or the other, so a report could call a
+ * page poor one day and fine the next without anything having changed.
+ */
+describe("the verdict is a median, not a single run", () => {
+  const paidSamples = (...lcps) => {
+    let n = 0;
+    measure.mockImplementation(async (u) => (u.includes(PAID) ? one(lcps[n++]) : one(4250)));
+  };
+
+  it("throws out a lone wild run", async () => {
+    paidSamples(7200, 7100, 4200); // the 4200 is the outlier
+    const out = await readSpeed(URL_, { wait: 5000 });
+    expect(lcp(out)).toBe(7100);
+  });
+
+  it("reports how far the runs disagreed, rather than hiding it", async () => {
+    paidSamples(7200, 7100, 4200);
+    const out = await readSpeed(URL_, { wait: 5000 });
+    expect(out.paid.lcp_spread_ms).toBe(3000);
+    expect(out.paid.samples).toBe(3);
+  });
+
+  /** ⚠️ The kept sample must be a REAL run — a blend of three describes no page load. */
+  it("keeps one real run's metrics, not an average of three", async () => {
+    paidSamples(7200, 7100, 4200);
+    const out = await readSpeed(URL_, { wait: 5000 });
+    expect(out.paid.lab.largest_contentful_paint_ms).toBe(7100);
+  });
+
+  it("still answers when only one sample comes back", async () => {
+    let n = 0;
+    measure.mockImplementation(async (u) => (u.includes(PAID) ? (n++ === 0 ? one(7100) : null) : one(4250)));
+    const out = await readSpeed(URL_, { wait: 5000 });
+    expect(lcp(out)).toBe(7100);
+    expect(out.paid.lcp_spread_ms).toBe(null);
   });
 });

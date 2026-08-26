@@ -70,10 +70,20 @@ export function actionAliasesFor(actionName) {
   ];
 }
 
-/** The base action name for a Meta `custom_event_type`, or null when it has no standard row. */
+/**
+ * The base action name for a Meta `custom_event_type`, or null when it has no standard row.
+ *
+ * Accepts the humanized LABEL as well as the raw enum ("Complete Registration" alongside
+ * COMPLETE_REGISTRATION). summarizeOptimization derives that label with a pure
+ * underscore→space transform, so reversing it is exact — and it matters because the label
+ * (`conversion_event`) survives in places the raw code (`event_code`) does not. Without
+ * this, an ad set that surfaced only the label left the result pointed at the objective
+ * family's default while the sheet displayed a different event name beside it.
+ */
 export function actionForEventCode(eventCode) {
   if (!eventCode) return null;
-  return EVENT_CODE_TO_ACTION[String(eventCode).toUpperCase()] || null;
+  const key = String(eventCode).trim().toUpperCase().replace(/[\s-]+/g, "_");
+  return EVENT_CODE_TO_ACTION[key] || null;
 }
 
 /**

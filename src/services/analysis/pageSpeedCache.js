@@ -30,6 +30,10 @@ import { isWebUrl, normalizeWebUrl } from "./onDemand/landingPage";
 import { TRACKED_PARAMS } from "@/lib/utils/attribution";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
+function lcpOf(reading) {
+  return reading?.field?.largest_contentful_paint_ms ?? reading?.lab?.largest_contentful_paint_ms ?? null;
+}
+
 /** How old a reading may be before it is refreshed. Served stale meanwhile. */
 export const SPEED_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -136,8 +140,59 @@ function paidUrl(key) {
  *
  * Two Lighthouse passes, run where the time is free. Quota is 25,000 a day.
  */
+/**
+ * How many times the verdict path is measured. The median is kept.
+ *
+ * ⚠️ ONE LIGHTHOUSE RUN IS NOT A TRUSTWORTHY NUMBER, AND I LEARNED THAT THE
+ * EXPENSIVE WAY. blot.dev measured 4248, 4254, 4287, 4381 and 4399ms across four
+ * consecutive runs, which looked like 3% variance and an argument against
+ * repeating. Widen the window and the same URL returns 7185, 7232 and 7334ms — a
+ * three-second swing with no change to the page. A single sample lands in one
+ * state or the other, so a report could say "poor, 7.3s" one day and "4.2s" the
+ * next about an untouched page, and the owner would rightly stop believing it.
+ *
+ * Three is enough to throw out a lone outlier and cheap enough to be invisible:
+ * they run CONCURRENTLY, so wall-clock stays one run, and the quota is 25,000 a
+ * day against the handful this uses.
+ */
+const VERDICT_SAMPLES = 3;
+
+/** The middle value, which discards a single wild run in a way a mean cannot. */
+function median(values) {
+  const ok = values.filter((v) => v != null).sort((a, b) => a - b);
+  return ok.length ? ok[Math.floor(ok.length / 2)] : null;
+}
+
+/**
+ * The verdict reading: the median of several samples, carrying its own spread.
+ *
+ * The spread is reported, not hidden — a page that swings three seconds run to run
+ * is telling you something real about its hosting, and flattening that to one
+ * number throws the signal away.
+ */
+function medianReading(readings) {
+  const usable = readings.filter(Boolean);
+  if (!usable.length) return null;
+  const lcps = usable.map(lcpOf).filter((v) => v != null);
+  const mid = median(lcps);
+  // Keep the sample whose LCP IS the median, so every metric on it is internally
+  // consistent — a synthesised blend of three runs describes no real page load.
+  const chosen = usable.find((r) => lcpOf(r) === mid) || usable[0];
+  return {
+    ...chosen,
+    samples: lcps.length,
+    // Present only when the runs genuinely disagreed; the analyst is told to read
+    // a wide spread as instability rather than as a precise measurement.
+    lcp_spread_ms: lcps.length > 1 ? Math.max(...lcps) - Math.min(...lcps) : null,
+  };
+}
+
 async function measureBoth(key) {
-  const [direct, paid] = await Promise.all([measureUrl(key), measureUrl(paidUrl(key))]);
+  const [direct, ...samples] = await Promise.all([
+    measureUrl(key),
+    ...Array.from({ length: VERDICT_SAMPLES }, () => measureUrl(paidUrl(key))),
+  ]);
+  const paid = medianReading(samples);
   if (!direct && !paid) return null;
   // Both readings describe the row's page, so they carry the row's URL. The probe
   // token exists to defeat caching, not to be shown to anyone or compared later.
@@ -279,10 +334,6 @@ async function load(url) {
  * The largest contentful paint a verdict actually rests on — the real-visitor
  * number when the page has enough traffic to have one, else the simulated run.
  */
-function lcpOf(reading) {
-  return reading?.field?.largest_contentful_paint_ms ?? reading?.lab?.largest_contentful_paint_ms ?? null;
-}
-
 /**
  * The number a verdict rests on: what a PAID click experiences, since that is who
  * every page here is bought for. Falls back to the direct reading when the paid

@@ -321,6 +321,16 @@ function speedLine(speed) {
     lines.push(`It was ${secs(prev)}s before, so this page has genuinely changed — lead with that.`);
   }
 
+  // ⚠️ A WIDE SPREAD IS NOT A PRECISE NUMBER. When three runs of one URL disagree by
+  // seconds, the honest read is "this page is inconsistent", which is itself a
+  // hosting finding — not a decimal to quote with confidence.
+  if (speed.paid?.lcp_spread_ms >= 1500) {
+    lines.push(
+      `Runs of this same page disagreed by ${secs(speed.paid.lcp_spread_ms)}s (${speed.paid.samples} samples, median above).`
+      + ` Treat the figure as approximate and say the page loads INCONSISTENTLY — that swing is itself worth fixing.`,
+    );
+  }
+
   if (speed.stale) {
     const age = speed.age_hours >= 24 ? `${Math.round(speed.age_hours / 24)} day(s)` : `${Math.round(speed.age_hours)}h`;
     lines.push(`Measured ${age} ago${speed.refreshing ? ", a fresh check is running" : ""} — say so rather than presenting it as current.`);

@@ -14,6 +14,7 @@
 
 import { runOperationalChecks } from "./operationalChecks";
 import { OBJECTIVE_PROFILES, resolveObjectiveProfile, applyResultEvent } from "./objectiveProfiles";
+import { actionForEventCode } from "@/services/analysis/metaResultEvents";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { FATIGUE_THRESHOLDS } from "@/playbooks/creativeFatiguePlaybook";
 
@@ -536,7 +537,7 @@ export const MIN_LEARNING_DAYS = 3;
  * Returns null when everything is consistent, so the field's PRESENCE is the
  * signal and a healthy campaign spends no prompt on it.
  */
-export function checkPlausibility(window, profile = SALES) {
+export function checkPlausibility(window, profile = SALES, optimization = null) {
   const impressions = window.impressions || 0;
   const linkClicks = stageCount(window, "clicks");
   const lpv = stageCount(window, "landing_page_views");
@@ -563,6 +564,30 @@ export function checkPlausibility(window, profile = SALES) {
       `at least as many ${(profile.resultLabel || "result").toLowerCase()}s as clicks`,
       `${results} results against ${linkClicks} link clicks — every single visitor converting, or more. View-through conversions can lift this above the click count honestly, but it is far more often an event firing on a click or a page view rather than on a completed conversion.`,
     );
+  }
+  // ⚠️ THE SHEET CONTRADICTING ITS OWN IDENTITY, not just its arithmetic. On 2026-08-26 a
+  // fact sheet shipped `conversion_event: "Lead"` and `result_label: "Purchase"` in the
+  // same object: the campaign node had failed to load, the objective silently defaulted to
+  // ecom, and the analyzer counted purchases on a lead campaign and reported zero. The
+  // arithmetic checks above all passed, because zero purchases genuinely is zero purchases.
+  //
+  // resolveObjectiveProfile + applyResultEvent now make this state very hard to reach, so
+  // this exists as a tripwire rather than a workaround: if it ever fires, the result count
+  // is measuring something the campaign did not buy, and that is worth more than any
+  // verdict computed from it.
+  const eventLabel = optimization?.conversion_event || null;
+  const expected = actionForEventCode(optimization?.event_code || eventLabel);
+  const stage = String(profile.resultStage || "");
+  if (expected && eventLabel && !profile.shallow) {
+    const countingExpected = stage === `event:${expected}` || stage === expected || stage === `${expected}s`;
+    if (!countingExpected) {
+      impossible(
+        "the result being counted is not the result being bought",
+        `This campaign optimizes for ${eventLabel}, but its results are being counted as `
+        + `${(profile.resultLabel || stage || "something else").toLowerCase()}. Every cost-per-result, rate and `
+        + `verdict below is measured against an event the campaign never optimized for, so none of them describe it.`,
+      );
+    }
   }
   if (!flags.length) return null;
   return {
@@ -1295,7 +1320,7 @@ export function gatherFacts(fresh, businessContext = {}) {
   // How long until each half of the read is trustworthy, at the current pace.
   significance.projection = projectReadiness(significance, fresh.dailyTrend?.daysWithSpend ?? 0, profile);
   // Numbers that contradict each other. Null (and absent from the sheet) when they don't.
-  const plausibility = checkPlausibility(recent, profile);
+  const plausibility = checkPlausibility(recent, profile, optimization);
   const benchmarks = resolveBenchmarks(lifetime, profile, businessContext.industry_benchmark);
   const stages = funnelStages(recent, profile, daily);
   const bottleneck = detectBottleneck(stages, benchmarks.bands);

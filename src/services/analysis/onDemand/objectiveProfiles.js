@@ -144,10 +144,19 @@ export function profileForObjective(objective) {
   if (!o) return null;
   if (o.includes("LEAD")) return OBJECTIVE_PROFILES.leads;
   if (o.includes("APP")) return OBJECTIVE_PROFILES.app;
-  if (o.includes("SALES") || o.includes("CONVERSION") || o.includes("CATALOG")) return OBJECTIVE_PROFILES.sales;
-  if (o.includes("TRAFFIC") || o.includes("LINK_CLICK")) return OBJECTIVE_PROFILES.traffic;
-  if (o.includes("AWARENESS") || o.includes("REACH") || o.includes("BRAND")) return OBJECTIVE_PROFILES.awareness;
-  if (o.includes("ENGAGEMENT") || o.includes("VIDEO") || o.includes("MESSAGE") || o.includes("LIKE") || o.includes("POST"))
+  // The extra tokens are Meta OPTIMIZATION GOALS, not objectives — LANDING_PAGE_VIEWS,
+  // IMPRESSIONS, VALUE, THRUPLAY. resolveObjectiveProfile falls back to the ad set's bid
+  // goal when the campaign node is unreadable, and without these that recovery step
+  // silently fails for traffic, awareness, value-optimized and video campaigns. No real
+  // Meta objective string contains them, so they cannot shadow an objective match.
+  if (o.includes("SALES") || o.includes("CONVERSION") || o.includes("CATALOG") || o.includes("VALUE"))
+    return OBJECTIVE_PROFILES.sales;
+  if (o.includes("TRAFFIC") || o.includes("LINK_CLICK") || o.includes("LANDING_PAGE_VIEW") || o.includes("LANDING PAGE VIEW"))
+    return OBJECTIVE_PROFILES.traffic;
+  if (o.includes("AWARENESS") || o.includes("REACH") || o.includes("BRAND") || o.includes("IMPRESSION"))
+    return OBJECTIVE_PROFILES.awareness;
+  if (o.includes("ENGAGEMENT") || o.includes("VIDEO") || o.includes("MESSAGE") || o.includes("LIKE")
+    || o.includes("POST") || o.includes("THRUPLAY"))
     return OBJECTIVE_PROFILES.engagement;
   return null; // a real objective we have no profile for — say so rather than guess ecom
 }
@@ -205,7 +214,11 @@ export function resolveObjectiveProfile({ objective, optimization, planObjective
  */
 export function applyResultEvent(profile, optimization) {
   if (!profile) return profile;
-  const actionName = actionForEventCode(optimization?.event_code);
+  // `event_code` is the raw enum and the better source; `conversion_event` is the same
+  // value humanized, and it survives in rows where the code does not. Accepting both is
+  // what stops the sheet from displaying one event name while counting another.
+  const eventCode = optimization?.event_code || optimization?.conversion_event || null;
+  const actionName = actionForEventCode(eventCode);
   if (!actionName) return profile;
   // Already the family's own result (leads→lead, sales→purchase): nothing to re-point.
   if (profile.resultStage === actionName || profile.resultStage === `${actionName}s`) return profile;
@@ -213,7 +226,7 @@ export function applyResultEvent(profile, optimization) {
   // pixel event, so a promoted object on them is noise rather than a better answer.
   if (profile.shallow) return profile;
 
-  const label = humanizeEventCode(optimization.event_code);
+  const label = humanizeEventCode(eventCode);
   const stageKey = `event:${actionName}`;
   const stages = Array.isArray(profile.stages) ? [...profile.stages] : [];
   // Swap the TERMINAL stage only. The stages before it (impressions → clicks → landing
@@ -231,7 +244,7 @@ export function applyResultEvent(profile, optimization) {
     costLabel: `Cost per ${label.toLowerCase()}`,
     stages,
     // Carried so the fact sheet and the prompt can say WHY the result is labelled this way.
-    resultEvent: { code: optimization.event_code, action: actionName, label },
+    resultEvent: { code: eventCode, action: actionName, label },
   };
 }
 

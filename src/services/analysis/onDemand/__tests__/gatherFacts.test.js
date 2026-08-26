@@ -418,7 +418,11 @@ describe("buildBenchmarkComparison", () => {
 
 describe("gatherFacts (integration)", () => {
   it("returns data_insufficient for a low-volume campaign", () => {
-    const fresh = { last7Days: { impressions: 200, clicks: 5, funnel: {} }, lifetime: { impressions: 200, clicks: 5, funnel: {} } };
+    const fresh = {
+      last7Days: { impressions: 200, clicks: 5, funnel: {} },
+      lifetime: { impressions: 200, clicks: 5, funnel: {} },
+      campaignDetail: { objective: "OUTCOME_SALES" },
+    };
     const d = gatherFacts(fresh, {});
     expect(d.status).toBe("data_insufficient");
     expect(d.significance.sufficient).toBe(false);
@@ -431,7 +435,7 @@ describe("gatherFacts (integration)", () => {
       adSetSummaries: [{ name: "AS1", spend: 300, conversions: 20, roas: 3 }],
       adSummaries: [{ name: "Ad1", ctr: 1.5, spend: 200 }],
       dailyTrend: { roasTrend: 2, frequencyRecent: 1.8, frequencyPrior: 1.7, daysDormant: 0 },
-      campaignDetail: { effectiveStatus: "ACTIVE" },
+      campaignDetail: { effectiveStatus: "ACTIVE", objective: "OUTCOME_SALES" },
     };
     const d = gatherFacts(fresh, { margin_pct: 0.5 });
     expect(d.status).toBe("ok");
@@ -445,11 +449,55 @@ describe("gatherFacts (integration)", () => {
     expect(gatherFacts({}, {}).status).toBe("no_data");
   });
 
+  it("refuses to grade a campaign whose objective it cannot determine", () => {
+    // The old behaviour was to assume ecom here, which on 2026-08-26 graded a live LEADS
+    // campaign on purchases it could never have and reported 0 conversions against
+    // Meta's 1 lead. Refusing is the whole point: there is no correct way to count a
+    // result when we don't know what the result IS.
+    const fresh = {
+      lifetime: recentWindow({ impressions: 300000 }),
+      last7Days: recentWindow(),
+      campaignDetail: null, // the getCampaign throttle case
+      dailyTrend: {},
+    };
+    const d = gatherFacts(fresh, {});
+    expect(d.status).toBe("objective_unknown");
+    expect(d.reason).toMatch(/optimi[sz]es for/i);
+  });
+
+  it("recovers the objective from the ad sets when the campaign node is unreadable", () => {
+    // Same failed fetch, but the ad sets still say what they bid for — which is exactly
+    // what was sitting unused in the fact sheet during the outage.
+    const fresh = {
+      lifetime: recentWindow({ impressions: 300000 }),
+      last7Days: recentWindow(),
+      campaignDetail: null,
+      adSetSummaries: [{ name: "AS1", optimization: { goal: "Conversions", event_code: "LEAD", conversion_event: "Lead" } }],
+      dailyTrend: {},
+    };
+    const d = gatherFacts(fresh, {});
+    expect(d.status).not.toBe("objective_unknown");
+    expect(d.objective_profile.key).toBe("leads");
+    expect(d.objective_profile.objective_source).toBe("adset_event");
+  });
+
+  it("recovers the objective from Blot's own plan as the last resort", () => {
+    const fresh = {
+      lifetime: recentWindow({ impressions: 300000 }),
+      last7Days: recentWindow(),
+      campaignDetail: null,
+      dailyTrend: {},
+    };
+    const d = gatherFacts(fresh, { plan_objective: "LEADS" });
+    expect(d.objective_profile.key).toBe("leads");
+    expect(d.objective_profile.objective_source).toBe("blot_plan");
+  });
+
   it("marks a non-delivering campaign as ended (retrospective)", () => {
     const fresh = {
       lifetime: recentWindow({ impressions: 300000 }),
       last7Days: { impressions: 0, clicks: 0, funnel: {} }, // ended → no recent delivery
-      campaignDetail: { effectiveStatus: "PAUSED" },
+      campaignDetail: { effectiveStatus: "PAUSED", objective: "OUTCOME_SALES" },
       dailyTrend: {},
     };
     const d = gatherFacts(fresh, {});
@@ -461,7 +509,7 @@ describe("gatherFacts (integration)", () => {
     const fresh = {
       lifetime: recentWindow({ impressions: 300000 }),
       last7Days: recentWindow(),
-      campaignDetail: { effectiveStatus: "ACTIVE" },
+      campaignDetail: { effectiveStatus: "ACTIVE", objective: "OUTCOME_SALES" },
       dailyTrend: {},
     };
     expect(gatherFacts(fresh, {}).campaign_state).toBe("live");
@@ -472,7 +520,7 @@ describe("gatherFacts (integration)", () => {
       lifetime: recentWindow({ impressions: 300000 }),
       last7Days: null, // no spend in the last 7 days
       today: null,
-      campaignDetail: { effectiveStatus: "ACTIVE" },
+      campaignDetail: { effectiveStatus: "ACTIVE", objective: "OUTCOME_SALES" },
       dailyTrend: { daysDormant: 228, lastSpendDate: "2025-11-06" },
     };
     const d = gatherFacts(fresh, {});
