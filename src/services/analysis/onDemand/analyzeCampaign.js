@@ -246,7 +246,11 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // never touched conversions. What this stops is a confident profit verdict
   // computed from button clicks.
   if (measurement) facts.measurement = measurement;
-  if (pageSpeed) facts.page_speed = pageSpeed;
+  // ⚠️ THE TWO ARRIVE TOGETHER OR THE READ SPLITS IN HALF. Left apart, the model
+  // quotes a simulated "5.1 seconds" from one field and the click-to-page drop from
+  // another, and the owner gets a lab score to argue with instead of a count of the
+  // people it cost them. Same object, no recomputation — one source, two places.
+  if (pageSpeed) facts.page_speed = { ...pageSpeed, arrival: facts.funnel?.page_arrival || null };
 
   // Fold the open worklist into CONTINUITY so the analyzer sees exactly what the owner still has
   // open (by short handle) and can re-rank or clear each — the read that makes the board persist.

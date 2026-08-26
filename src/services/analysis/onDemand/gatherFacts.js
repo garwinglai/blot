@@ -513,6 +513,44 @@ export function computeSignificance(window, profile = SALES) {
   };
 }
 
+/**
+ * How many people you PAID FOR never reached the page at all.
+ *
+ * ⚠️ THIS IS THE ONLY MEASUREMENT OF PAGE SPEED THAT IS NOT A SIMULATION. A
+ * Lighthouse score is one robot's prediction on a throttled connection; this is
+ * the owner's own audience, on their own phones, on their own network, counted by
+ * Meta. Every one of these people cost money and none of them read a word.
+ *
+ * Paired with the speed reading on purpose. "Your page takes 5.1 seconds" invites
+ * an argument about test conditions; "18 of your 62 clicks left before it drew,
+ * about $99" does not, and it is the same finding with the receipt attached.
+ *
+ * ⚠️ DIVIDE BY LINK CLICKS, NEVER ALL CLICKS. `clicks` counts reactions, comments,
+ * expands and profile taps, none of which ever open the page, so using it would
+ * manufacture a leak on every campaign that got engagement.
+ *
+ * lpv ABOVE clicks is not an error and not a negative loss — Meta credits some
+ * landing page views to view-through and other click types. It means nobody was
+ * lost, which is worth saying rather than hiding.
+ */
+export const MIN_ARRIVAL_CLICKS = 25;
+
+export function pageArrivalLoss(window, spendCents = 0) {
+  const clicks = window?.linkClicks ?? window?.clicks ?? 0;
+  const views = window?.funnel?.landing_page_views ?? null;
+  // No landing-page-view event at all (an instant form, an app, an untagged page)
+  // is unknown, not zero. Saying "everyone bounced" there would be a lie.
+  if (views == null || clicks < MIN_ARRIVAL_CLICKS) return null;
+  const lost = Math.max(0, clicks - views);
+  return {
+    link_clicks: clicks,
+    page_views: views,
+    lost,
+    lost_pct: Math.round((lost / clicks) * 100),
+    wasted_cents: Math.round((spendCents * lost) / clicks),
+  };
+}
+
 // Minimum days of delivery before a campaign's numbers are a learning, not a
 // single-day blip. Kept with the other significance floors so the record gate
 // reads from one place.
@@ -1441,7 +1479,15 @@ export function gatherFacts(fresh, businessContext = {}) {
     // Today so far (partial day) — pacing + acute-breakage alert layer, not a verdict
     // driver. null when there's no delivery today.
     today,
-    funnel: { stages, cvr: resultRate(recent, profile), bottleneck },
+    funnel: {
+      stages,
+      cvr: resultRate(recent, profile),
+      bottleneck,
+      // People who paid to arrive and never did — the counted half of the page-speed
+      // read. null when Meta reports no landing-page-view event, or delivery is too
+      // thin for the ratio to mean anything.
+      page_arrival: pageArrivalLoss(recent, economics.spend_cents || 0),
+    },
     benchmark: benchmarks,
     // How delivery metrics (CPM / CTR / result rate) compare to typical ranges for
     // this business — your value vs the range, with the source/AI-estimate provenance.

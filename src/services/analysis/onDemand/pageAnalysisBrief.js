@@ -336,9 +336,20 @@ function speedLine(speed) {
     lines.push(`Measured ${age} ago${speed.refreshing ? ", a fresh check is running" : ""} — say so rather than presenting it as current.`);
   }
 
+  // ⚠️ THE COUNTED LOSS OUTRANKS THE SIMULATED SECONDS. A lab figure invites an
+  // argument about test conditions; "18 of your 62 clicks never reached the page"
+  // is the owner's own audience and cannot be argued with.
+  const a = speed.arrival;
+  if (a && a.lost > 0) {
+    lines.push(
+      `⚠️ ${a.lost} of the ${a.link_clicks} clicks you PAID FOR never reached this page (${a.lost_pct}%`
+      + `${a.wasted_cents ? `, about $${(a.wasted_cents / 100).toFixed(0)}` : ""}). That is counted by Meta, not simulated.`
+      + ` LEAD WITH THAT NUMBER in their money, and use the load time above only to explain it.`,
+    );
+  }
+
   lines.push(
-    `Judge it: over 4s is a real leak no creative change fixes. Under 2.5s, do not raise speed at all.`
-    + ` If the fact sheet shows a click-to-landing-page-view gap, that gap COUNTS the people this cost you — lead with it, in their money.`,
+    `Judge it: over 4s is a real leak no creative change fixes. Under 2.5s, do not raise speed at all.`,
   );
   return lines.join(" ");
 }

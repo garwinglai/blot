@@ -104,7 +104,15 @@ function readLab(lighthouseResult) {
  * a key or a network.
  */
 export function readPageSpeed(url, payload) {
-  const field = readField(payload?.loadingExperience);
+  // ⚠️ FALL BACK TO THE WHOLE SITE'S REAL VISITORS BEFORE GIVING UP ON REAL DATA.
+  // Chrome only reports a URL once it has enough traffic of its own, so a brand new
+  // ad landing page has none — while the DOMAIN it sits on often has plenty. Google
+  // returns both in the same response at no extra cost, and origin-level real
+  // visitors beat a simulation for judging whether a site is slow. Marked as
+  // site-wide so it is never quoted as this page's own measurement.
+  const urlField = readField(payload?.loadingExperience);
+  const originField = urlField ? null : readField(payload?.originLoadingExperience);
+  const field = urlField || (originField && { ...originField, scope: "whole site" });
   const lab = readLab(payload?.lighthouseResult);
   if (!field && !lab) return null;
   return {
@@ -117,7 +125,11 @@ export function readPageSpeed(url, payload) {
     strategy: "mobile",
     // ⚠️ WHICH ONE THE VERDICT RESTS ON, STATED. Presenting a simulated run as
     // what visitors experienced is the one way this fact can mislead.
-    source: field ? "real visitors (Chrome, last 28 days)" : "one simulated mobile run (no real-visitor data for this page yet)",
+    source: urlField
+      ? "real visitors to this page (Chrome, last 28 days)"
+      : originField
+        ? "real visitors to this SITE, not this page specifically (Chrome, last 28 days) — this page alone has too little traffic to report"
+        : "one simulated mobile run (no real-visitor data for this page or this site yet)",
     field,
     lab,
   };

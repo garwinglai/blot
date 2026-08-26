@@ -67,3 +67,41 @@ describe("nothing to say", () => {
     expect(readPageSpeed(URL, { loadingExperience: { overall_category: "FAST" } })).toBe(null);
   });
 });
+
+/**
+ * ⚠️ REAL VISITORS TO THE SITE BEAT A SIMULATION OF THE PAGE. Chrome only reports a
+ * URL once it has traffic of its own, so a brand new ad landing page has none while
+ * the domain under it often has plenty. Google returns both in one response, so
+ * ignoring the origin half threw away real-world data for free.
+ */
+describe("falling back to the whole site's real visitors", () => {
+  const originOnly = {
+    originLoadingExperience: {
+      overall_category: "SLOW",
+      metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: 5200, category: "SLOW" } },
+    },
+    lighthouseResult: { categories: { performance: { score: 0.5 } }, audits: {} },
+  };
+
+  it("uses origin data when the page itself has none", () => {
+    const out = readPageSpeed("https://blot.dev/new-lander", originOnly);
+    expect(out.field.largest_contentful_paint_ms).toBe(5200);
+    expect(out.field.scope).toBe("whole site");
+  });
+
+  /** ⚠️ It must never be quoted as this page's own measurement. */
+  it("says plainly that it is the site, not the page", () => {
+    expect(readPageSpeed("https://blot.dev/new-lander", originOnly).source).toMatch(/not this page specifically/);
+  });
+
+  it("prefers the page's own data whenever it exists", () => {
+    const both = {
+      loadingExperience: { overall_category: "FAST", metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: 1800, category: "FAST" } } },
+      ...originOnly,
+    };
+    const out = readPageSpeed("https://blot.dev", both);
+    expect(out.field.largest_contentful_paint_ms).toBe(1800);
+    expect(out.field.scope).toBeUndefined();
+    expect(out.source).toMatch(/real visitors to this page/);
+  });
+});
