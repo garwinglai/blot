@@ -25,9 +25,12 @@ const PLAYBOOK_ITEMS = getPlaybookSlugs();
 export default function AdminSidebar() {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(true);
-  const [playbooksOpen, setPlaybooksOpen] = useState(true);
-
+  // Collapsed by default — 16 sub-items is more nav than the rest of the admin
+  // put together, and playbooks are a reference surface, not a daily one. Opens
+  // on its own when you're actually inside a playbook.
   const isPlaybooksActive = pathname.startsWith("/admin/playbooks");
+  const [playbooksOpen, setPlaybooksOpen] = useState(isPlaybooksActive);
+
   const activeSlug = pathname.split("/admin/playbooks/")[1] || null;
 
   return (
@@ -148,13 +151,11 @@ export default function AdminSidebar() {
         {expanded && <span className="flex-1 text-left truncate">Testimonials</span>}
       </Link>
 
-      {/* Playbooks directory */}
-      <button
-        type="button"
-        onClick={() => {
-          if (!expanded) setExpanded(true);
-          setPlaybooksOpen(!playbooksOpen);
-        }}
+      {/* Playbooks directory. The row navigates like every other nav row; the
+          chevron is the only thing that expands the list, so a collapsed section
+          never hides the dashboard from you. */}
+      <Link
+        href="/admin/playbooks"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
           isPlaybooksActive ? "nav-glow-text" : "text-slate hover:text-ink"
         }`}
@@ -174,11 +175,30 @@ export default function AdminSidebar() {
           </motion.span>
         )}
         {expanded && (
-          <ChevronDownIcon
-            className={`w-3.5 h-3.5 shrink-0 transition-transform ${playbooksOpen ? "" : "-rotate-90"}`}
-          />
+          <span
+            role="button"
+            tabIndex={0}
+            aria-label={playbooksOpen ? "Collapse playbooks" : "Expand playbooks"}
+            aria-expanded={playbooksOpen}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setPlaybooksOpen(!playbooksOpen);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" && e.key !== " ") return;
+              e.preventDefault();
+              e.stopPropagation();
+              setPlaybooksOpen(!playbooksOpen);
+            }}
+            className="shrink-0 -m-1 p-1 rounded hover:bg-coal/5"
+          >
+            <ChevronDownIcon
+              className={`w-3.5 h-3.5 transition-transform ${playbooksOpen ? "" : "-rotate-90"}`}
+            />
+          </span>
         )}
-      </button>
+      </Link>
 
       {/* Playbook sub-items */}
       {expanded && playbooksOpen && (

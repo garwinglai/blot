@@ -20,7 +20,7 @@
  * - Meta — Advantage+ Sales / Shopping + campaign consolidation guidance
  *   (Andromeda-era: fewer ad sets, pool signal, let the model allocate).
  * - Statistical power: a ~15% effect at p<0.05 needs on the order of ~100
- *   conversions per cell (ties to statisticalSignificancePlaybook's 15% / 0.05).
+ *   conversions per cell.
  */
 
 export const META_GUIDANCE = {

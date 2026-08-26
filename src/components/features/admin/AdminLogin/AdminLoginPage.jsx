@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Input, GoogleIcon, AnimatedBorder, ErrorMessage } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
 
-export default function AdminLoginPage({ next = "/admin/playbooks" }) {
+export default function AdminLoginPage({ next = "/admin/users" }) {
   const { signInWithGoogle, loading: googleLoading, error: googleError } = useGoogleAuth();
   const { signIn, loading: emailLoading, error: emailError, clearError } = useEmailAuth();
   const [email, setEmail] = useState("");

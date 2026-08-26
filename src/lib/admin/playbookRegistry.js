@@ -1,9 +1,5 @@
-import { PLAYBOOK_META as adIntent } from "@/playbooks/adIntentPlaybook";
-import { PLAYBOOK_META as awareness } from "@/playbooks/awarenessDirectionPlaybook";
 import { PLAYBOOK_META as budgetAdequacy } from "@/playbooks/budgetAdequacyPlaybook";
 import { PLAYBOOK_META as budgetStrategy } from "@/playbooks/budgetStrategyPlaybook";
-import { PLAYBOOK_META as campaignStrategy } from "@/playbooks/campaignStrategyPlaybooks";
-import { PLAYBOOK_META as campaignStructure } from "@/playbooks/campaignStructurePlaybook";
 import { PLAYBOOK_META as creativeDirection } from "@/playbooks/creativeDirectionPlaybook";
 import { PLAYBOOK_META as creativeFatigue } from "@/playbooks/creativeFatiguePlaybook";
 import { PLAYBOOK_META as creativePlacement } from "@/playbooks/creativePlacementPlaybook";
@@ -11,25 +7,17 @@ import { PLAYBOOK_META as creativePlaybooks } from "@/playbooks/creativePlaybook
 import { PLAYBOOK_META as education } from "@/playbooks/educationPlaybook";
 import { PLAYBOOK_META as funnelBenchmark } from "@/playbooks/funnelBenchmarkPlaybook";
 import { PLAYBOOK_META as funnelStrategy } from "@/playbooks/funnelStrategyPlaybook";
-import { PLAYBOOK_META as goalRecommendation } from "@/playbooks/goalRecommendationPlaybook";
 import { PLAYBOOK_META as hormozi } from "@/playbooks/hormoziCreativeConstraints";
-import { PLAYBOOK_META as landingPage } from "@/playbooks/landingPagePlaybook";
 import { PLAYBOOK_META as objectivePlacement } from "@/playbooks/objectivePlacementPlaybook";
 import { PLAYBOOK_META as platformBestPractices } from "@/playbooks/platformBestPracticesPlaybook";
 import { PLAYBOOK_META as scaling } from "@/playbooks/scalingPlaybook";
-import { PLAYBOOK_META as segmentEfficiency } from "@/playbooks/segmentEfficiencyPlaybook";
-import { PLAYBOOK_META as statisticalSignificance } from "@/playbooks/statisticalSignificancePlaybook";
 import { PLAYBOOK_META as strategicAdvice } from "@/playbooks/strategicAdvicePlaybook";
 import { PLAYBOOK_META as testingMethodology } from "@/playbooks/testingMethodologyPlaybook";
 import { BENCHMARKS } from "@/playbooks/benchmarks";
 
 const PLAYBOOKS = [
-  { slug: "ad-intent", name: "Ad Intent", file: "adIntentPlaybook.js", meta: adIntent },
-  { slug: "awareness-direction", name: "Awareness Direction", file: "awarenessDirectionPlaybook.js", meta: awareness },
   { slug: "budget-adequacy", name: "Budget Adequacy", file: "budgetAdequacyPlaybook.js", meta: budgetAdequacy },
   { slug: "budget-strategy", name: "Budget Strategy", file: "budgetStrategyPlaybook.js", meta: budgetStrategy },
-  { slug: "campaign-strategy", name: "Campaign Strategy", file: "campaignStrategyPlaybooks.js", meta: campaignStrategy },
-  { slug: "campaign-structure", name: "Campaign Structure", file: "campaignStructurePlaybook.js", meta: campaignStructure },
   { slug: "creative-direction", name: "Creative Direction", file: "creativeDirectionPlaybook.js", meta: creativeDirection },
   { slug: "creative-fatigue", name: "Creative Fatigue", file: "creativeFatiguePlaybook.js", meta: creativeFatigue },
   { slug: "creative-placement", name: "Creative Placement", file: "creativePlacementPlaybook.js", meta: creativePlacement },
@@ -37,14 +25,10 @@ const PLAYBOOKS = [
   { slug: "education", name: "Education", file: "educationPlaybook.js", meta: education },
   { slug: "funnel-benchmark", name: "Funnel Benchmark", file: "funnelBenchmarkPlaybook.js", meta: funnelBenchmark },
   { slug: "funnel-strategy", name: "Funnel Strategy", file: "funnelStrategyPlaybook.js", meta: funnelStrategy },
-  { slug: "goal-recommendation", name: "Goal Recommendation", file: "goalRecommendationPlaybook.js", meta: goalRecommendation },
   { slug: "hormozi-constraints", name: "Hormozi Creative Constraints", file: "hormoziCreativeConstraints.js", meta: hormozi },
-  { slug: "landing-page", name: "Landing Page", file: "landingPagePlaybook.js", meta: landingPage },
   { slug: "objective-placement", name: "Objective & Placement", file: "objectivePlacementPlaybook.js", meta: objectivePlacement },
   { slug: "platform-best-practices", name: "Platform Best Practices", file: "platformBestPracticesPlaybook.js", meta: platformBestPractices },
   { slug: "scaling", name: "Scaling", file: "scalingPlaybook.js", meta: scaling },
-  { slug: "segment-efficiency", name: "Segment Efficiency", file: "segmentEfficiencyPlaybook.js", meta: segmentEfficiency },
-  { slug: "statistical-significance", name: "Statistical Significance", file: "statisticalSignificancePlaybook.js", meta: statisticalSignificance },
   { slug: "strategic-advice", name: "Strategic Advice", file: "strategicAdvicePlaybook.js", meta: strategicAdvice },
   { slug: "testing-methodology", name: "Testing Methodology", file: "testingMethodologyPlaybook.js", meta: testingMethodology },
   {
