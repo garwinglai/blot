@@ -136,7 +136,7 @@ export default function UsageMeter() {
       {pulsing ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 animate-ping rounded-full bg-plum/40 motion-reduce:animate-none"
+          className="pointer-events-none absolute inset-0 animate-ping rounded-md bg-plum/40 motion-reduce:animate-none"
         />
       ) : null}
 

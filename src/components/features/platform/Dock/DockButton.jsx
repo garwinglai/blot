@@ -1,23 +1,25 @@
 "use client";
 
 const ACCENTS = {
-  plum: "hover:text-plum hover:border-plum/40",
-  apricot: "hover:text-apricot hover:border-apricot/40",
+  plum: "hover:text-plum",
+  apricot: "hover:text-apricot",
 };
 
 /**
- * Circular button in the fixed bottom-left dock, with a label that appears on
- * hover. Shared by the usage meter and the feedback button so the dock reads as
- * one cluster instead of three near-identical copies of the same markup.
+ * One row in the bottom-left dock card. The dock is cut into the viewport's
+ * left edge like the nav above it, so its buttons are full-width rows rather
+ * than free-floating circles — the three read as one rail, not two shapes.
+ *
+ * These rows carry no visible label (the dock stays short so the nav card above
+ * it keeps its height), so the hover chip is the only thing that names them.
  */
 export default function DockButton({ label, accent = "plum", children, ...rest }) {
   return (
     <button
       type="button"
       aria-label={label}
-      className={`group relative w-10 h-10 rounded-full bg-paper border border-silver/40
-                  shadow-md flex items-center justify-center text-slate ${ACCENTS[accent]}
-                  hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200`}
+      className={`group relative flex w-full items-center justify-center rounded-md py-2
+                  text-slate transition-colors duration-200 ${ACCENTS[accent]}`}
       {...rest}
     >
       {children}

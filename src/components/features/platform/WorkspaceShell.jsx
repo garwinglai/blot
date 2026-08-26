@@ -109,12 +109,12 @@ export default function WorkspaceShell() {
   // Single persistent container: animate width 0 ↔ panelPct based on whether
   // any panel is active. The container never unmounts, so the panels rendered
   // inside ContextPanel keep their state across open/close cycles.
-  // pr-4 only (no left padding): the left rail column already has 20px of right
-  // padding (its px-5), which alone matches the sidebar's 20px left margin — so
-  // the sidebar→panel gap stays even with the sidebar's own inset instead of
-  // doubling up. Applies to every panel (all render in here).
+  // No horizontal padding at all: the left rail column carries the gutter on
+  // that side (its pr-3), and the chat card on this side is cut into the
+  // viewport's right edge the same way the rail is cut into the left, so the
+  // workspace spans the whole width between them.
   return (
-    <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden pt-3 pr-4 pb-3">
+    <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden pt-3 pb-3">
       <motion.div
         animate={{ width: activePanel ? `calc(${panelPct}% - 0.5rem)` : 0, opacity: activePanel ? 1 : 0 }}
         transition={{ duration: isDragging ? 0 : 0.25, ease: "easeInOut" }}
@@ -181,7 +181,10 @@ export default function WorkspaceShell() {
         <div className="shrink-0 h-6 mb-1 flex items-center justify-center px-2 empty:hidden">
           <ChatContextChip />
         </div>
-        <div className="flex-1 min-h-0 overflow-hidden bg-paper rounded-xl border border-slate/20 shadow-sm">
+        {/* Cut into the right edge, mirroring the rail on the left: no right
+            border or radius, so the chat reads as a card peeking out of the
+            edge rather than one floating a gutter's width off it. */}
+        <div className="flex-1 min-h-0 overflow-hidden bg-paper rounded-l-xl border-y border-l border-slate/20 shadow-sm">
           <PersistentChatPanel />
         </div>
       </div>

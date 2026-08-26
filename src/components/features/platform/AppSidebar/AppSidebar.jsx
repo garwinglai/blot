@@ -13,6 +13,7 @@ import {
   Cog6ToothIcon,
 } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { RAIL_CARD } from "../railCard";
 import SidebarButton from "./SidebarButton";
 
 // `alwaysVisible` items stay pinned. Everything below the divider only appears
@@ -41,7 +42,7 @@ export default function AppSidebar() {
     // min-h-0 (not shrink-0) lets the card shrink within the left column's full
     // height, so an expanded menu caps at the viewport instead of running off the
     // bottom. z-[70] keeps the expanded card above the feedback widget (z-60).
-    <nav className="w-full min-h-0 flex flex-col bg-paper border border-slate/20 rounded-xl shadow-sm overflow-hidden relative z-[70]">
+    <nav className={`w-full min-h-0 flex flex-col ${RAIL_CARD} overflow-hidden relative z-[70]`}>
       {/* Scrollable item area — scrolls internally once the menu is taller than
           the space left below the New/History card. */}
       <div className="flex-1 min-h-0 overflow-y-auto py-1.5 px-1.5 [scrollbar-width:thin]">

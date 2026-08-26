@@ -7,7 +7,9 @@ import UsageBar from "./UsageBar";
 import ChallengeTab from "./ChallengeTab";
 
 // Opens up-and-right off the dock button, same as the notifications dropdown.
-const POSITION = "absolute left-full ml-2 bottom-0 w-72 z-50";
+// ml-4 clears the dock card's right edge — the row it hangs off is inset inside
+// that card, so ml-2 would leave the popover a pixel off the border.
+const POSITION = "absolute left-full ml-4 bottom-0 w-72 z-50";
 
 export default function UsagePopover({
   status,

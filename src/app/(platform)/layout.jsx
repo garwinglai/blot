@@ -149,16 +149,19 @@ export default function PlatformLayout({ children }) {
             {/* Col 1 — full-height left rail. Logo pinned at the top, then the
                 nav groups stacked top-down (New/History/Alerts + panel nav +
                 Settings/Docs). shrink-0 so it reserves horizontal space and the
-                workspace columns render to its right, running clean to the top. */}
+                workspace columns render to its right, running clean to the top.
+                No left padding: the cards are cut into the viewport's left edge
+                (see railCard.js), so the column is the 60px rail plus the gutter
+                that separates it from the workspace, and nothing else. */}
             {/* The bottom padding reserves exactly the fixed bottom-left dock
                 (FeedbackWidget) so the expanded sidebar grows to the largest
                 height that still clears it, then scrolls internally. Measured
-                bottom-up: bottom-6 (24) + feedback (40) + gap-1.5 (6) + usage
-                (40) + gap-1.5 (6) + bell (40) + the bell's unread badge overhang
-                (4) = 160, plus the same gap-2 (8) the rail cards use between
-                themselves = 168. Update this if a button is added to the dock or
-                the dock's own gap changes. */}
-            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-[168px] shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
+                bottom-up: bottom-6 (24) + the dock card's border-y (2) + its
+                py-1.5 (12) + three 36px rows (108) + two gap-0.5 (4) = 150, plus
+                the same gap-2 (8) the rail cards use between themselves = 158.
+                Update this if a button is added to the dock or a row's height
+                changes. */}
+            <div className="flex flex-col items-stretch justify-start gap-2 pr-3 pt-3 pb-[158px] shrink-0 min-h-0 w-[calc(60px+0.75rem)]">
               <div className="shrink-0 flex flex-col items-stretch gap-1">
                 <SidebarLogo />
                 <BetaBadge />

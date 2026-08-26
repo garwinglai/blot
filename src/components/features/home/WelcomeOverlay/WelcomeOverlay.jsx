@@ -45,12 +45,12 @@ export default function WelcomeOverlay() {
       exit={{ opacity: 0, scale: 0.35 }}
       style={{ originX: 1, originY: 0 }}
       transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
-      className="absolute inset-0 z-20 pt-3 pr-4 pb-3"
+      className="absolute inset-0 z-20 pt-3 pb-3"
       role="region"
       aria-label="Welcome to Blot"
     >
       <WelcomeConfetti />
-      <div className="h-full rounded-xl border border-slate/20 bg-paper shadow-sm overflow-hidden">
+      <div className="h-full rounded-l-xl border-y border-l border-slate/20 bg-paper shadow-sm overflow-hidden">
         {/* Dimmed, not disabled. A panel opened from step 1 shouldn't stop the
             user reaching step 2 in the strip of tour still showing beside it. */}
         <div

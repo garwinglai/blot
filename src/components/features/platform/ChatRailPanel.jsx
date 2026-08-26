@@ -2,6 +2,7 @@
 
 import { ChatBubbleOvalLeftIcon, ClockIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { RAIL_CARD } from "./railCard";
 
 // Single glass panel in the left rail holding two stacked rows: a plus button
 // that starts a fresh conversation (newChatSignal bridge) and a clock button
@@ -13,7 +14,7 @@ export default function ChatRailPanel() {
   const { triggerNewChat, triggerLibrary } = useWorkspace();
 
   return (
-    <div className="w-full shrink-0 flex flex-col bg-paper border border-slate/20 rounded-xl shadow-sm py-1.5 px-1.5 overflow-visible">
+    <div className={`w-full shrink-0 flex flex-col ${RAIL_CARD} py-1.5 px-1.5 overflow-visible`}>
       <div className="flex flex-col gap-0.5">
         <RailRow icon={ChatBubbleOvalLeftIcon} label="New" onClick={triggerNewChat} />
         <RailRow icon={ClockIcon} label="History" onClick={triggerLibrary} />

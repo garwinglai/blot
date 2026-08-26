@@ -10,8 +10,7 @@ import CriticalModal from "./CriticalModal";
 import DockButton from "../Dock/DockButton";
 
 export default function NotificationBell({ variant = "topbar" }) {
-  const isRail = variant === "rail";
-  const isCircle = variant === "circle";
+  const isDock = variant === "dock";
   const [open, setOpen] = useState(false);
   const [criticalNotif, setCriticalNotif] = useState(null);
   const ref = useRef(null);
@@ -71,41 +70,22 @@ export default function NotificationBell({ variant = "topbar" }) {
 
   return (
     <div ref={ref} className={`relative ${open ? "z-50" : ""}`}>
-      {isCircle ? (
-        // Circular dock button — the same DockButton the usage meter and the
-        // feedback button use, so the three sit as one bottom-left cluster and
-        // this one names itself on hover like its neighbours. It used to be a
-        // hand-copied version of the same markup, which is how it ended up the
-        // only button in the dock with no tooltip. Badge rides the top-right
-        // edge, inside the button so it travels with the hover lift.
+      {isDock ? (
+        // Dock row — the same DockButton the usage meter and the feedback
+        // button use, so the three sit as one card at the foot of the rail and
+        // this one names itself on hover like its neighbours. The badge rides
+        // the bell glyph rather than the row's corner: the row runs the full
+        // width of the rail, so a corner badge would sit on the card's edge.
         <DockButton label="Notifications" onClick={() => setOpen((prev) => !prev)} aria-expanded={open}>
-          <BellIcon className="w-5 h-5" />
-          {badge && (
-            <span className="absolute -top-1 -right-1 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
-              {badge}
-            </span>
-          )}
-        </DockButton>
-      ) : isRail ? (
-        // Rail row — icon over a thin label, matching the New/History rows. The
-        // badge rides the bell glyph itself so it stays visible above the label.
-        <button
-          onClick={() => setOpen((prev) => !prev)}
-          aria-label="Notifications"
-          className="relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 py-1.5 text-sm text-slate hover:text-ink transition-colors"
-        >
           <span className="relative">
-            <BellIcon className="w-5 h-5 shrink-0" />
+            <BellIcon className="w-5 h-5" />
             {badge && (
               <span className="absolute -top-1.5 -right-1.5 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
                 {badge}
               </span>
             )}
           </span>
-          <span className="w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap">
-            Alerts
-          </span>
-        </button>
+        </DockButton>
       ) : (
         <button
           onClick={() => setOpen((prev) => !prev)}
@@ -122,7 +102,7 @@ export default function NotificationBell({ variant = "topbar" }) {
       )}
 
       {open && (
-        <div className={`absolute ${isCircle ? "left-full ml-2 bottom-0" : isRail ? "left-full ml-2 top-0" : "right-0 top-full mt-2"} w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[570px] flex flex-col z-50 overflow-hidden`}>
+        <div className={`absolute ${isDock ? "left-full ml-4 bottom-0" : "right-0 top-full mt-2"} w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[570px] flex flex-col z-50 overflow-hidden`}>
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate/10 shrink-0">
             <div className="flex items-center gap-2">
               <button
