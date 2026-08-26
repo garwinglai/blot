@@ -17,7 +17,8 @@ import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
 import { resolveImageBytes } from "./imageBytes";
 import { resolveLandingPages } from "./landingPage";
-import { resolvePageSpeed, primePageSpeed } from "./pageSpeed";
+import { campaignDestination } from "./pageSpeed";
+import { readSpeed, primeSpeed, ROUTINE_WAIT_MS, RECHECK_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { gatherFacts, isRecordableLearning } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
@@ -76,7 +77,7 @@ export async function analyzeCampaign(args) {
   );
 }
 
-async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null }) {
+async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false }) {
   // Synthetic dev/test specimen — a fake LIVE campaign that flows through the REAL
   // pipeline (gatherFacts → reason → persist) with the live-Meta inputs faked. Gated by
   // a sentinel id AND ENABLE_SYNTHETIC_CAMPAIGNS=1 so it can never touch a real campaign.
@@ -88,6 +89,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // 2. Gather the inputs. Live path fetches Meta + DB in parallel; the synthetic path
   //    feeds the fixture straight in (no Meta, no DB benchmark estimator).
   let fresh, ctx, objective, business;
+  let destinationUrl = Promise.resolve(null);
   if (synthetic) {
     fresh = buildSyntheticFresh();
     ctx = syntheticContext();
@@ -110,14 +112,19 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     fresh = freshInitial;
     fresh.breakdowns = breakdowns;
     objective = fresh.campaignDetail?.objective || null;
-    // Kick the page-speed request off at the FIRST moment a destination is knowable,
-    // not in the enrichment batch far below. It is the slowest single call in the
-    // analysis and it needs nothing but the ads, so everything between here and there
-    // — the benchmark estimator's own LLM round trip, the ledger writes, the creative
-    // fetch — is time it can already be running. Free runway, unlike making the owner
-    // wait longer. Widening the window later cannot change the destination, so the
-    // first read of the ads is the right one to start from. See primePageSpeed.
-    primePageSpeed(accessToken, fresh);
+    // Resolve the destination and start measuring it at the FIRST moment it is
+    // knowable, not in the enrichment batch far below. A cold Lighthouse pass is the
+    // slowest single call in the analysis and it needs nothing but the ads, so
+    // everything between here and there — the benchmark estimator's own LLM round
+    // trip, the ledger writes, the creative fetch — is time it can already be
+    // running. Free runway, unlike making the owner wait longer. Widening the window
+    // later cannot change the destination, so the first read of the ads is the right
+    // one to start from.
+    destinationUrl = campaignDestination(accessToken, { ads: fresh.adSummaries || [] }).catch(() => null);
+    // ⚠️ `force` ON A RE-CHECK, or the prime skips a stored reading that is still
+    // fresh and the whole measurement starts 10 seconds late — on the one run where
+    // the owner is actually waiting for a NEW number.
+    destinationUrl.then((u) => primeSpeed(u, { force: isRecheck })).catch(() => {});
     const industryBenchmark = await resolveProductBenchmark({
       context: business.context,
       campaignDetail: fresh.campaignDetail,
@@ -208,15 +215,16 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // How fast the destination loads for real people on phones — a leak Meta's numbers
   // cannot see, since a link click is counted the moment someone taps.
   //
-  // ⚠️ IT RIDES ALONG WITH THE BATCH ABOVE RATHER THAN ON A CLOCK OF ITS OWN. A cold
-  // Lighthouse pass takes 18-34s while this batch takes about 16s, so a fixed timeout
-  // is either shorter than the batch (throwing away seconds that were free, and missing
-  // the cold read every time) or longer than it (making a page-load number the one thing
-  // the owner waits on). Handing it the batch's own duration plus a short grace takes
-  // whatever slack actually exists on the day. Null without PAGESPEED_API_KEY.
+  // A stored reading comes back instantly, so on almost every run this costs nothing
+  // and the wait below never applies. It only bites for a URL nobody has measured yet
+  // — and on a re-check, where waiting IS the point.
   const pageSpeedSlot = synthetic
     ? Promise.resolve(null)
-    : resolvePageSpeed(accessToken, facts, { until: Promise.allSettled(enrichment) });
+    : destinationUrl
+        .then((url) =>
+          url ? readSpeed(url, { forceFresh: isRecheck, wait: isRecheck ? RECHECK_WAIT_MS : ROUTINE_WAIT_MS }) : null,
+        )
+        .catch(() => null);
   const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows, measurement, pageSpeed] =
     await Promise.all([...enrichment, pageSpeedSlot]);
   // ⚠️ ATTACHED TO THE FACTS, NOT USED TO GATE THEM. A campaign whose conversions

@@ -13,6 +13,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { scrapeLandingPage, isWebUrl, isDeadPage, destinationKey } from "@/services/analysis/onDemand/landingPage";
+import { readSpeed, CHAT_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { buildPageModelText, buildPageModelContent, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
 import { getPlanProduct, getPlanProductName, getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
@@ -37,6 +38,9 @@ export function buildModelContent(r) {
     viewports: r.viewports || {},
     markdown: r.markdown,
     markdown_truncated: r.markdown_truncated,
+    // How fast it loads. Free here: the reading is already in the table, measured
+    // during planning when nobody was waiting on it. See services/analysis/pageSpeedCache.
+    speed: r.speed || null,
     // What was covering the page when Blot arrived. Reviewing a page with its popup silently
     // removed would have Blot describe a clear hero that no visitor ever gets.
     dismissed: r.dismissed || [],
@@ -186,6 +190,10 @@ export function createInspectLandingPageTool(context = {}) {
         // The objective decides what counts as "a way to convert" on this page — a leads page
         // needs a form, a sales page a price and a buy. Read off the plan in scope when there
         // is one; the brief falls back to a generic next-step when there isn't.
+        // ⚠️ SPEED IS THE ONE LEAK ON THIS PAGE THAT READING IT CANNOT REVEAL. The
+        // copy, the offer and the layout are all visible in the scrape; a 7-second
+        // load is not, and it costs more visitors than any of them. Nearly always
+        // free — planning measured this URL when nobody was waiting.
         cache.set(url, {
           ...scraped,
           url,
@@ -193,6 +201,7 @@ export function createInspectLandingPageTool(context = {}) {
           leakNote: leak || null,
           campaign: resolveCampaign(ad_promise),
           requestedUrl,
+          speed: await readSpeed(url, { wait: CHAT_WAIT_MS }).catch(() => null),
         });
         // Same trace as the pre-launch check and the analyzer's audit, so all four page-reading
         // surfaces say what they saw in one greppable format.

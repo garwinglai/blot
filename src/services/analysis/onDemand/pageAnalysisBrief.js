@@ -256,7 +256,45 @@ function dismissedLine(dismissed) {
  *   may be missing. Section numbers restart per viewport, which is why every finding has to name
  *   the device it belongs to.
  */
-export function buildPageModelText({ intro, situation, campaign = null, leakNote = null, viewports = {}, markdown, markdown_truncated = false, dismissed = [] }) {
+/**
+ * The page's load time, in the one sentence a decision rests on.
+ *
+ * ⚠️ SPEED IS A LEAK THE AD NUMBERS CANNOT SEE. Meta counts a link click the
+ * moment someone taps; it never learns that a third of them left before the page
+ * drew. Without this line the model reads a click-to-landing-page-view drop with
+ * no cause attached, blames the offer or the audience, and recommends new creative
+ * for a problem no creative can fix.
+ *
+ * It lives in the SHARED brief so chat, the pre-launch check and the analyzer all
+ * get it from one place — the same reason the rest of this file exists. A page
+ * cannot come back "fine" from one surface and slow from another.
+ */
+function speedLine(speed) {
+  if (!speed) return "";
+  const lcp = speed.field?.largest_contentful_paint_ms ?? speed.lab?.largest_contentful_paint_ms ?? null;
+  if (lcp == null) return "";
+  const seconds = (lcp / 1000).toFixed(1);
+  // Chrome's own thresholds, so the verdict is Google's and not one we invented.
+  const verdict = lcp <= 2500 ? "good" : lcp <= 4000 ? "needs work" : "poor";
+  const when = speed.stale
+    ? ` Measured ${speed.age_hours >= 24 ? `${Math.round(speed.age_hours / 24)} day(s)` : `${Math.round(speed.age_hours)}h`} ago${speed.refreshing ? ", a fresh check is running" : ""} — say so rather than presenting it as current.`
+    : "";
+  // ⚠️ THE BEFORE/AFTER IS THE PAYOFF. Telling someone their page is slow only
+  // matters if they can fix it and see that it worked, so when the page has
+  // actually changed, LEAD with the change instead of restating the number.
+  const prev = speed.previous?.field?.largest_contentful_paint_ms ?? speed.previous?.lab?.largest_contentful_paint_ms ?? null;
+  const change =
+    prev != null && Math.abs(prev - lcp) / (prev || 1) >= 0.2
+      ? ` It was ${(prev / 1000).toFixed(1)}s before, so this page has genuinely changed — lead with that.`
+      : "";
+  return [
+    `LOAD SPEED: this page's largest content paints in ${seconds}s on a phone (${verdict} by Chrome's thresholds: good under 2.5s, poor over 4s).`
+    + ` Source: ${speed.source}.${change}${when}`,
+    `Judge it: over 4s is a real leak that no creative change fixes, and it is worth saying plainly. Under 2.5s, do not raise speed at all.`,
+  ].join(" ");
+}
+
+export function buildPageModelText({ intro, situation, campaign = null, leakNote = null, viewports = {}, markdown, markdown_truncated = false, dismissed = [], speed = null }) {
   const present = presentViewports(viewports);
   const partialView = !present.length || present.some((k) => viewports[k].tiles_truncated);
   return [
@@ -265,6 +303,7 @@ export function buildPageModelText({ intro, situation, campaign = null, leakNote
       ? present.map((k) => viewportLine(k, viewports[k])).join("\n")
       : "No screenshot came back, so work from the text alone and make no claims about layout.",
     dismissedLine(dismissed),
+    speedLine(speed),
     "",
     buildPageAnalysisBrief({ situation, campaign, leakNote, partialView, hasVision: present.length > 0, viewports: present }),
     "",

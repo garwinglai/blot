@@ -28,6 +28,7 @@ import { resolveShotMenu } from "@/lib/ads/creative/shotMenu";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveProofInventory, hasUsableProof } from "@/lib/ads/creative/proofInventory";
 import { readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
+import { primeSpeed } from "@/services/analysis/pageSpeedCache";
 import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
@@ -89,6 +90,27 @@ async function fetchAssetTitles(supabase, userId, assetIds) {
     return new Map();
   }
   return new Map((rows || []).map((r) => [r.id, r.file_name]));
+}
+
+/**
+ * Start measuring a product's landing page in the background.
+ *
+ * Best effort in every direction: no product, no URL, or a failed lookup all mean
+ * nothing happens. The cache skips the work when a recent reading already exists,
+ * so this costs one indexed row read on the turns where it does nothing.
+ */
+function primeProductSpeed(supabase, userId, productId) {
+  if (!supabase || !userId || !productId) return;
+  try {
+    supabase
+      .from("products")
+      .select("product_url")
+      .eq("id", productId)
+      .eq("user_id", userId)
+      .maybeSingle()
+      .then(({ data }) => primeSpeed(data?.product_url || null))
+      .catch(() => {});
+  } catch {}
 }
 
 /**
@@ -411,6 +433,13 @@ async function runBlotImpl(args) {
     ? ([...(mentionScope?.current?.products || []), ...(mentionScope?.history?.products || [])]
         .find((p) => p?.id === activeProductId) || { id: activeProductId, title: null })
     : null;
+  // ⚠️ THE ONE MOMENT MEASURING A PAGE'S SPEED IS GENUINELY FREE. A cold Lighthouse
+  // pass takes 17-35 seconds, which is why load time only ever surfaced in the Analyze
+  // report and never in chat or before launch — the two places it is worth most. But
+  // the instant a product comes into focus we know its URL and nobody is waiting on a
+  // speed number, so measuring it HERE means every later surface reads a stored row
+  // instead of stalling. Fire and forget by contract: it must never delay this turn.
+  primeProductSpeed(supabase, userId, activeProductId);
   // GATHER-TIME IMAGE VISION. In the pre-plan gather (not the creative phase,
   // which has its own catalog), run a vision pass over the images the user has
   // shared so Blot can SEE them at angle time — telling a finished "money vs

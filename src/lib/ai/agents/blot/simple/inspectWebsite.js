@@ -13,6 +13,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { scrapeLandingPage, isWebUrl, normalizeWebUrl } from "@/services/analysis/onDemand/landingPage";
+import { readSpeed, CHAT_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { buildPageModelText, buildPageModelContent, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
@@ -28,6 +29,9 @@ export function buildModelContent(r) {
     viewports: r.viewports || {},
     markdown: r.markdown,
     markdown_truncated: r.markdown_truncated,
+    // How fast it loads. Free here: the reading is already in the table, measured
+    // during planning when nobody was waiting on it. See services/analysis/pageSpeedCache.
+    speed: r.speed || null,
     // What was covering the page when Blot arrived. Reviewing a page with its popup silently
     // removed would have Blot describe a clear hero that no visitor ever gets.
     dismissed: r.dismissed || [],
@@ -98,7 +102,15 @@ export function createInspectWebsiteTool(ctx = {}) {
           cache.set(target, { failed: true, url: target });
           return { ok: false, url: target, reason: "The page returned nothing readable." };
         }
-        cache.set(target, { ...scraped, url: target, goal: goal || null, campaign: await resolveProduct(product_id) });
+        // How fast it loads — invisible in the scrape, and the leak that costs the most.
+        // Nearly always free: planning measured this URL when nobody was waiting.
+        cache.set(target, {
+          ...scraped,
+          url: target,
+          goal: goal || null,
+          campaign: await resolveProduct(product_id),
+          speed: await readSpeed(target, { wait: CHAT_WAIT_MS }).catch(() => null),
+        });
         // The one page-reading surface that left no trace. What Blot SAW is the whole question
         // when a read comes back thin, and "did it get the desktop render" is invisible from the
         // reply — a page read on the phone alone answers differently and looks identical.
