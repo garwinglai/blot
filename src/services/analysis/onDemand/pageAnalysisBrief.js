@@ -339,12 +339,20 @@ function speedLine(speed) {
   // ⚠️ THE COUNTED LOSS OUTRANKS THE SIMULATED SECONDS. A lab figure invites an
   // argument about test conditions; "18 of your 62 clicks never reached the page"
   // is the owner's own audience and cannot be argued with.
+  // ⚠️ ONLY THE EXCESS OVER NORMAL IS A FINDING. Every campaign loses a slice of
+  // clicks before the page draws, so quoting the raw loss would raise an alarm about
+  // a page that is arriving fine — which is how a report loses its reader.
   const a = speed.arrival;
-  if (a && a.lost > 0) {
+  if (a?.worse_than_expected && a.excess_lost > 0) {
     lines.push(
-      `⚠️ ${a.lost} of the ${a.link_clicks} clicks you PAID FOR never reached this page (${a.lost_pct}%`
-      + `${a.wasted_cents ? `, about $${(a.wasted_cents / 100).toFixed(0)}` : ""}). That is counted by Meta, not simulated.`
-      + ` LEAD WITH THAT NUMBER in their money, and use the load time above only to explain it.`,
+      `⚠️ ${a.excess_lost} MORE clicks than normal never reached this page (${a.lost_pct}% lost against`
+      + ` ${a.expected_pct}% typical here${a.excess_wasted_cents ? `, about $${(a.excess_wasted_cents / 100).toFixed(0)}` : ""}).`
+      + ` Counted by Meta, not simulated. LEAD WITH THAT in their money and use the load time above to explain it.`,
+    );
+  } else if (a) {
+    lines.push(
+      `Clicks are arriving normally (${a.lost_pct}% lost vs ${a.expected_pct ?? "typical"}% typical), so do NOT`
+      + ` present anyone as lost to this page. Raise load time only if the seconds are bad on their own.`,
     );
   }
 

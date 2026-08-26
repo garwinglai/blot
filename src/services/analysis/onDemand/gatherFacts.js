@@ -535,19 +535,41 @@ export function computeSignificance(window, profile = SALES) {
  */
 export const MIN_ARRIVAL_CLICKS = 25;
 
-export function pageArrivalLoss(window, spendCents = 0) {
+export function pageArrivalLoss(window, spendCents = 0, expectedRate = null) {
   const clicks = window?.linkClicks ?? window?.clicks ?? 0;
   const views = window?.funnel?.landing_page_views ?? null;
   // No landing-page-view event at all (an instant form, an app, an untagged page)
   // is unknown, not zero. Saying "everyone bounced" there would be a lie.
   if (views == null || clicks < MIN_ARRIVAL_CLICKS) return null;
   const lost = Math.max(0, clicks - views);
+  const rate = views / clicks;
+  /**
+   * ⚠️ SOME OF THIS LOSS IS NORMAL AND SAYING OTHERWISE IS AN INVENTED FINDING.
+   * People mis-tap, change their mind, or lose signal; every campaign ever run
+   * loses a slice between the click and the page. The live campaign lost 28% and
+   * its benchmark is 30%, so it was performing ABOVE par — and an unconditional
+   * "17 clicks wasted, $93" would have opened its report with an alarm about a page
+   * that was doing fine. That is exactly the invented finding this file's own
+   * prompt warns costs the owner real work and costs Blot their trust.
+   *
+   * So the finding is the EXCESS over what the benchmark predicts, not the raw
+   * loss, and `worse_than_expected` is what licenses anyone to raise it at all.
+   * 10% relative keeps normal jitter from tripping it.
+   */
+  const excess = expectedRate > 0 ? Math.max(0, Math.round((expectedRate - rate) * clicks)) : null;
   return {
     link_clicks: clicks,
     page_views: views,
     lost,
     lost_pct: Math.round((lost / clicks) * 100),
     wasted_cents: Math.round((spendCents * lost) / clicks),
+    // What a normal page on this account loses, for comparison. null when unknown.
+    expected_pct: expectedRate > 0 ? Math.round((1 - expectedRate) * 100) : null,
+    worse_than_expected: expectedRate > 0 ? rate < expectedRate * 0.9 : null,
+    // People lost BEYOND normal, and what only they cost. The honest size of the
+    // problem when there is one.
+    excess_lost: excess,
+    excess_wasted_cents: excess != null && clicks > 0 ? Math.round((spendCents * excess) / clicks) : null,
   };
 }
 
@@ -1486,7 +1508,7 @@ export function gatherFacts(fresh, businessContext = {}) {
       // People who paid to arrive and never did — the counted half of the page-speed
       // read. null when Meta reports no landing-page-view event, or delivery is too
       // thin for the ratio to mean anything.
-      page_arrival: pageArrivalLoss(recent, economics.spend_cents || 0),
+      page_arrival: pageArrivalLoss(recent, economics.spend_cents || 0, benchmarks?.bands?.lpv_per_click ?? null),
     },
     benchmark: benchmarks,
     // How delivery metrics (CPM / CTR / result rate) compare to typical ranges for
