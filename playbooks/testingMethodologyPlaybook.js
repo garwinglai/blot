@@ -9,6 +9,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "How to run a fair test between ads. One idea per ad set, enough budget for each to get a real chance, and no declaring a winner before the numbers can actually support it.",
+  usedFor: "Feeds the testing strategy used when a plan is built, including how much budget a test needs and how much to trust an early result.",
   lastReviewed: "2026-03-27",
   nextReviewDue: "2026-06-27",
   sources: [

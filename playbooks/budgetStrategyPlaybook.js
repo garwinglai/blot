@@ -13,6 +13,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "How to split a budget across campaigns and how fast to raise it. The short version is go up 10 to 20 percent at a time and never double overnight, because a big jump throws Meta back into learning and restarts the guessing.",
+  usedFor: "Added to the chat when someone asks a budget question, so Blot answers from researched guidance instead of inventing a number.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [

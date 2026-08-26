@@ -30,6 +30,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "Typical results by industry at every step from seeing an ad to buying. Carries a low, middle, and high figure for each, plus adjustments for the season, the price of the product, and where the ad runs.",
+  usedFor: "The last resort for forecasting. Blot always prefers the user's own past campaigns and only falls back to these industry averages when there is no history to work from. It sets the projected range shown in the plan.",
   lastReviewed: "2026-05-01",
   nextReviewDue: "2026-08-01", // Triple Whale + MHI mid-year refresh window
   sources: [

@@ -27,6 +27,8 @@ import {
 import { BENCHMARKS, getEffectiveBenchmarks } from "./benchmarks";
 
 export const PLAYBOOK_META = {
+  summary: "Which goal a campaign should chase, and why picking a cheaper one usually backfires. A shop should optimise for sales even when that learns slowly, because the people who click are not the same people who buy.",
+  usedFor: "Picks the recommended goal for a new campaign and works out the effect when a budget or goal changes. It explains the tradeoff rather than refusing, so the user can still overrule it.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [

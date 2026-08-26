@@ -14,6 +14,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "Meta ads explained for someone running them for the first time. Covers the learning stage, how the ad auction decides who wins, and what a realistic budget looks like.",
+  usedFor: "Added to the chat when someone asks a beginner question, so the answer comes from Meta's own documentation rather than a guess.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [

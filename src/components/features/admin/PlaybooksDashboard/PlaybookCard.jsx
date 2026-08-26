@@ -8,20 +8,19 @@ const STATUS_DOT = {
   current: "bg-emerald-500",
 };
 
-const STATUS_LABEL = {
-  overdue: "Overdue",
-  "due-soon": "Due soon",
-  current: "Current",
+// Same one-sentence phrasing as the detail page's pill, so the label and the
+// number never say the same word twice.
+const STATUS_TEXT = {
+  overdue: (d) => `Overdue by ${Math.abs(d)} days`,
+  "due-soon": (d) => `Due in ${d} days`,
+  current: (d) => `Up to date for ${d} more days`,
 };
 
 export default function PlaybookCard({ playbook }) {
   const { slug, name, meta, status, daysUntilReview } = playbook;
   const sourceCount = meta.sources?.length || 0;
   const verifyCount = meta.valuesToVerify?.length || 0;
-  const daysText =
-    status === "overdue"
-      ? `${Math.abs(daysUntilReview)}d overdue`
-      : `${daysUntilReview}d until review`;
+  const daysText = (STATUS_TEXT[status] || STATUS_TEXT.current)(daysUntilReview);
 
   return (
     <Link
@@ -32,7 +31,10 @@ export default function PlaybookCard({ playbook }) {
         <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[status]}`} />
         <h3 className="text-sm font-medium text-ink truncate">{name}</h3>
       </div>
-      <p className="text-xs text-slate mb-1">{STATUS_LABEL[status]} — {daysText}</p>
+      {meta.summary && (
+        <p className="text-xs text-ink/80 leading-relaxed mb-2 line-clamp-2">{meta.summary}</p>
+      )}
+      <p className="text-xs text-slate mb-1">{daysText}</p>
       <div className="flex gap-3 text-xs text-slate/70">
         <span>Last: {meta.lastReviewed}</span>
         <span>{sourceCount} source{sourceCount !== 1 ? "s" : ""}</span>

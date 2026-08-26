@@ -4,6 +4,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "Two sets of copywriting rules written as direct instructions. Ogilvy on why the headline carries the whole ad, and Hormozi on making an offer feel clearly worth more than its price.",
+  usedFor: "Feeds Creative Direction, which is the one that actually reaches the chat. Nothing else reads this directly.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [

@@ -17,6 +17,8 @@ import { HOOK_PATTERNS_BY_ANGLE, HEADLINE_FORMULAS } from "./creativePlaybooks";
 import { OGILVY_PROMPT, HORMOZI_VALUE_EQUATION_PROMPT } from "./hormoziCreativeConstraints";
 
 export const PLAYBOOK_META = {
+  summary: "What separates an ad that works from one that does not. Built from Ogilvy on headlines, Hormozi on making an offer feel worth more than it costs, and Schwartz on how much the reader already knows about their problem.",
+  usedFor: "Added to the chat when someone asks how to make a better ad. It pulls the hook and headline patterns from Creative Playbooks and the copy rules from Hormozi Creative Constraints.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [

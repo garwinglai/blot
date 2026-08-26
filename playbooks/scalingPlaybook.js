@@ -9,6 +9,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "How to grow a campaign that is working without breaking it. Raise the budget 15 to 20 percent at a time, leave a gap between changes, and pull back if cost per result climbs more than 15 percent.",
+  usedFor: "Sets the limits Blot works within when it recommends raising a budget, and helps decide when a campaign has moved out of testing and into scaling.",
   lastReviewed: "2026-03-27",
   nextReviewDue: "2026-06-27",
   sources: [

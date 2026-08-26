@@ -9,6 +9,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "When an ad has been shown so often it stops working. Watches how many times the same person sees it and whether the click rate is sliding, and calls it early rather than waiting for cost per sale to spike.",
+  usedFor: "Runs during campaign analysis and behind the Things to watch list on the home screen, so a tired ad gets flagged before it quietly burns money.",
   lastReviewed: "2026-03-27",
   nextReviewDue: "2026-06-27",
   sources: [

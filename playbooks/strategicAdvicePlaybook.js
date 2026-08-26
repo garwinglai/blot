@@ -9,6 +9,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "How to choose a campaign goal and an overall approach. Walks the path from building awareness, to earning consideration, to asking for the sale, and shows where Advantage+ fits.",
+  usedFor: "Added to the chat when someone asks a strategy question rather than a how-to question.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [

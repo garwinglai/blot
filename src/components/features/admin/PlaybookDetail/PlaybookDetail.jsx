@@ -27,6 +27,25 @@ export default function PlaybookDetail({ playbook }) {
         <ReviewStatus status={status} daysUntilReview={daysUntilReview} />
       </div>
 
+      {/* What this playbook is, in plain language. Sits above the review dates
+          because "what am I looking at" comes before "is it stale". */}
+      {(meta.summary || meta.usedFor) && (
+        <div className="bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm px-5 py-4 mb-6 space-y-4">
+          {meta.summary && (
+            <div>
+              <p className="text-xs text-slate mb-1">What this is</p>
+              <p className="text-sm text-ink leading-relaxed">{meta.summary}</p>
+            </div>
+          )}
+          {meta.usedFor && (
+            <div>
+              <p className="text-xs text-slate mb-1">Where Blot uses it</p>
+              <p className="text-sm text-ink leading-relaxed">{meta.usedFor}</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Review dates */}
       <div className="bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm px-5 py-4 mb-6">
         <div className="flex gap-8">

@@ -36,6 +36,10 @@ const PLAYBOOKS = [
     name: "Market Benchmarks",
     file: "benchmarks.js",
     meta: {
+      // benchmarks.js holds numbers, not rules, so it has no PLAYBOOK_META of its
+      // own. Its description lives here instead.
+      summary: "Average costs across the market, like what a click, a lead, or a sale typically runs. Kept apart from the rules because these figures drift with the market and need checking every quarter.",
+      usedFor: "The fallback numbers Blot reaches for when it has nothing better. Anything the user's own ad account can tell us always wins over these.",
       lastReviewed: BENCHMARKS.lastReviewed,
       nextReviewDue: BENCHMARKS.nextReviewDue,
       sources: [

@@ -46,6 +46,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "Whether a daily budget is big enough to actually work. Meta needs roughly 50 conversions a week before it stops guessing, so a budget set too low never gets past that stage and most of it goes to waste.",
+  usedFor: "When Blot writes a campaign plan it checks the budget against this and says so if it looks too thin. It only ever suggests. It never blocks, and the final call is the user's.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [

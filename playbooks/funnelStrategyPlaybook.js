@@ -9,6 +9,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "How to move someone from never having heard of you, to interested, to ready to buy. Covers how long to keep showing ads to a past visitor and how much budget each stage deserves.",
+  usedFor: "Added to the chat when someone asks a general marketing or funnel question.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [

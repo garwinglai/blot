@@ -8,6 +8,8 @@
  */
 
 export const PLAYBOOK_META = {
+  summary: "The raw building blocks for ad copy. Five stages of how much a reader already knows about their problem, plus opening hooks, headline shapes, and the standard ad formats like testimonial, demo, or lifestyle.",
+  usedFor: "Feeds Creative Direction, which is the one that actually reaches the chat. Nothing else reads this directly.",
   lastReviewed: "2026-01-15",
   nextReviewDue: "2026-04-15",
   sources: [
