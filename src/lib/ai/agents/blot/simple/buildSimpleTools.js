@@ -73,7 +73,11 @@ export function buildSimpleTools(ctx = {}) {
     // local radius — renders the inline address card. The confirmed address
     // rides back campaign-scoped so the plan can target it.
     request_business_address: createRequestBusinessAddressTool(),
-    map_pixel_events: createMapPixelEventsTool(),
+    // Ungated ON PURPOSE, unlike consult_campaign_summary above: the tool needs
+    // to run even with no Meta connection, because "you have no pixel because
+    // you have no Meta account, here's the link" is the useful answer in that
+    // case. What used to be ungated was the CARD. See mapPixelEvents.js.
+    map_pixel_events: createMapPixelEventsTool(ctx),
   };
 
   // 3. Real work — research, web, image gen/edit, Meta reads + mutations.
