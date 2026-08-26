@@ -26,6 +26,7 @@ import { measureActionOutcomes } from "@/services/analysis/measureActionOutcomes
 import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
 import { maybeNudgeActivation } from "@/services/analysis/notifyActivation";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
+import { logEvent } from "@/lib/utils/eventLog";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
@@ -89,12 +90,40 @@ export async function processUserPipeline(adminClient, integration) {
 
   // Fetch & upsert Meta metrics — this fills the ledger the on-demand analyzer and
   // the severe-condition monitor both read.
-  const { coreRows, breakdownRows, funnelRows } = await syncMetaMetrics(
+  const { coreRows, breakdownRows, funnelRows, dropped } = await syncMetaMetrics(
     integration.access_token, integration.ad_account_id, userId, window
   );
-  await upsertCoreMetrics(adminClient, coreRows);
-  await upsertBreakdowns(adminClient, breakdownRows);
-  await upsertFunnelMetrics(adminClient, funnelRows);
+  const writes = {
+    core: await upsertCoreMetrics(adminClient, coreRows),
+    breakdowns: await upsertBreakdowns(adminClient, breakdownRows),
+    funnel: await upsertFunnelMetrics(adminClient, funnelRows),
+  };
+
+  // A rejected metrics batch used to be invisible: the upsert logged to console and
+  // returned void, the cron reported `ok, error_count: 0`, and the ledger's emptiness
+  // then pinned resolveSyncWindow to first-run forever, re-pulling the same rejected
+  // rows every day. Put it somewhere we actually look. Best-effort — a log failure
+  // must not break the sync.
+  const failed = Object.entries(writes).filter(([, w]) => w.error);
+  if (failed.length || dropped.core || dropped.breakdowns) {
+    await logEvent({
+      level: failed.length ? "error" : "warn",
+      source: "cron",
+      eventType: "sync_metrics.write",
+      message: failed.length
+        ? `Metrics write failed for ${failed.map(([t]) => t).join(", ")}`
+        : `Metrics write dropped ${dropped.core + dropped.breakdowns} unfilable rows`,
+      context: {
+        ad_account_id: integration.ad_account_id,
+        first_run: window.firstRun ?? null,
+        fetched: { core: coreRows.length, breakdowns: breakdownRows.length, funnel: funnelRows.length },
+        written: { core: writes.core.written, breakdowns: writes.breakdowns.written, funnel: writes.funnel.written },
+        dropped,
+        errors: Object.fromEntries(failed.map(([t, w]) => [t, w.error])),
+      },
+      userId,
+    });
+  }
 
   // Now that the ledger is fresh, measure any past move that has settled — writes the
   // "did it work?" verdict onto its decision_log row. Best-effort: a failure here must

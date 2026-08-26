@@ -52,6 +52,7 @@ export async function GET(request) {
   let notified = 0;
   let staleNudged = 0;
   let staleSkipped = 0;
+  let ledgerStale = 0;
   let syncStale = false;
 
   try {
@@ -144,6 +145,11 @@ export async function GET(request) {
           if (snapshot.data_age_days != null && snapshot.data_age_days > STALE_SKIP_DAYS) {
             staleSkipped++;
           } else {
+            // A ledger behind the funnel table can't answer "did it deliver?" — the
+            // snapshot withholds days_since_delivery so dormant stands down. Count it
+            // so a silent sync regression shows up in the run log instead of just
+            // producing quieter alerts.
+            if (snapshot.ledger_stale) ledgerStale++;
             metricTrips = evaluateWatchTriggers(metricConditions, snapshot);
           }
         }
@@ -175,7 +181,7 @@ export async function GET(request) {
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
   }
 
-  const summary = { processed, tripped, notified, staleNudged, staleSkipped, syncStale, errors: errors.length };
+  const summary = { processed, tripped, notified, staleNudged, staleSkipped, ledgerStale, syncStale, errors: errors.length };
   // A large share of per-plan failures is systemic — page the team.
   if (isDegradedRun({ processed, errorCount: errors.length })) {
     await alertOps(`daily sweep degraded: ${errors.length} of ${processed} plans errored`, { context: summary });
@@ -191,9 +197,9 @@ export async function GET(request) {
     processed,
     idle: processed === 0,
     errors,
-    details: { tripped, notified, stale_nudged: staleNudged, sync_stale: syncStale },
+    details: { tripped, notified, stale_nudged: staleNudged, ledger_stale: ledgerStale, sync_stale: syncStale },
   });
 
-  console.log(`[monitor] swept ${processed} live plans, ${tripped} tripped, ${notified} sent, ${staleNudged} stale-nudged, ${staleSkipped} stale-skipped, ${errors.length} errors`);
+  console.log(`[monitor] swept ${processed} live plans, ${tripped} tripped, ${notified} sent, ${staleNudged} stale-nudged, ${staleSkipped} stale-skipped, ${ledgerStale} ledger-stale, ${errors.length} errors`);
   return NextResponse.json({ ok: true, ...summary, errors });
 }

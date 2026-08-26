@@ -10,13 +10,20 @@
 
 import {
   getDailyInsights,
-  getInsightsByDemographics,
+  getInsightsByAge,
+  getInsightsByGender,
   getInsightsByPlacement,
   getInsightsByDevice,
 } from "@/services/meta/insights";
-import { transformCoreRow, transformBreakdownRow, transformFunnelRow } from "./transformMetrics";
+import {
+  transformCoreRow, transformBreakdownRow, transformFunnelRow,
+  dedupeRowsByKey, ledgerRowKey, breakdownRowKey,
+} from "./transformMetrics";
 
 const MS_DAY = 86400000;
+// Page size for every insights call. getInsightsWithBreakdowns pages past this;
+// the value just keeps the page count (and round trips) low.
+const INSIGHT_PAGE_LIMIT = 1000;
 const isoDay = (d) => d.toISOString().slice(0, 10);
 const BACKFILL_CAP_DAYS = 30;
 // Meta attributes conversions on a trailing window (account default is 7-day
@@ -67,13 +74,31 @@ export async function syncMetaMetrics(accessToken, adAccountId, userId, window =
     ? { timeRange: window.timeRange }
     : { datePreset: window?.datePreset || "last_30d" };
 
-  const [campaigns, adsets, ads, demos, placements, devices] = await Promise.allSettled([
-    getDailyInsights(accessToken, adAccountId, { ...opts, level: "campaign" }),
-    getDailyInsights(accessToken, adAccountId, { ...opts, level: "adset" }),
-    getDailyInsights(accessToken, adAccountId, { ...opts, level: "ad" }),
-    getInsightsByDemographics(accessToken, adAccountId, opts),
-    getInsightsByPlacement(accessToken, adAccountId, opts),
-    getInsightsByDevice(accessToken, adAccountId, opts),
+  // `limit` clears the largest realistic account in as few pages as possible;
+  // getInsightsWithBreakdowns follows Meta's cursor from there. Without it Meta
+  // defaults to 25 rows, and since insights come back date-ascending a truncated
+  // read drops the NEWEST days — which reads downstream as "stopped delivering".
+  //
+  // The breakdown calls carry level + timeIncrement for the same reason the core
+  // calls do: transformBreakdownRow files every row as entity_type "campaign", so
+  // it needs campaign_id (only returned at campaign level) and a real per-day date
+  // (without time_increment Meta returns ONE aggregate row for the whole window,
+  // which would then be stamped onto a single day).
+  const pageOpts = { ...opts, limit: INSIGHT_PAGE_LIMIT };
+  const breakdownOpts = { ...pageOpts, level: "campaign", timeIncrement: 1 };
+
+  const [campaigns, adsets, ads, ages, genders, placements, devices] = await Promise.allSettled([
+    getDailyInsights(accessToken, adAccountId, { ...pageOpts, level: "campaign" }),
+    getDailyInsights(accessToken, adAccountId, { ...pageOpts, level: "adset" }),
+    getDailyInsights(accessToken, adAccountId, { ...pageOpts, level: "ad" }),
+    // Age and gender are fetched SEPARATELY, not as one age+gender grid. The table
+    // stores one value per breakdown_type, so a grid row filed under "age" collapses
+    // every gender in that bucket onto one key and loses their spend. Two calls let
+    // Meta do the summing.
+    getInsightsByAge(accessToken, adAccountId, breakdownOpts),
+    getInsightsByGender(accessToken, adAccountId, breakdownOpts),
+    getInsightsByPlacement(accessToken, adAccountId, breakdownOpts),
+    getInsightsByDevice(accessToken, adAccountId, breakdownOpts),
   ]);
 
   const coreRows = [];
@@ -105,9 +130,10 @@ export async function syncMetaMetrics(accessToken, adAccountId, userId, window =
 
   // Breakdown rows (demographics, placement, device)
   const breakdownMap = [
-    { result: demos, types: [{ field: "age", type: "age" }, { field: "gender", type: "gender" }] },
-    { result: placements, types: [{ field: "publisherPlatform", type: "placement" }] },
-    { result: devices, types: [{ field: "devicePlatform", type: "device" }] },
+    { result: ages, types: [{ type: "age" }] },
+    { result: genders, types: [{ type: "gender" }] },
+    { result: placements, types: [{ type: "placement" }] },
+    { result: devices, types: [{ type: "device" }] },
   ];
 
   for (const { result, types } of breakdownMap) {
@@ -120,7 +146,18 @@ export async function syncMetaMetrics(accessToken, adAccountId, userId, window =
     }
   }
 
-  return { coreRows, breakdownRows, funnelRows };
+  // Guard both batches before they reach Postgres. A single undated or
+  // unidentifiable row would otherwise reject the whole upsert, and the upsert
+  // helper only logs — so the good rows would vanish with it.
+  const core = dedupeRowsByKey(coreRows, ledgerRowKey);
+  const breakdowns = dedupeRowsByKey(breakdownRows, breakdownRowKey);
+
+  return {
+    coreRows: core.rows,
+    breakdownRows: breakdowns.rows,
+    funnelRows,
+    dropped: { core: core.dropped.length, breakdowns: breakdowns.dropped.length },
+  };
 }
 
 /**
@@ -142,15 +179,19 @@ export async function fetchCampaignBreakdownRows(accessToken, metaCampaignId, us
     ? { timeRange: options.timeRange }
     : { datePreset: options.datePreset || "maximum" };
 
-  const [demos, placements, devices] = await Promise.allSettled([
-    getInsightsByDemographics(accessToken, metaCampaignId, opts),
+  // Age and gender split into their own calls for the same reason as the cron sync:
+  // one row per breakdown VALUE, so an age bucket isn't collapsed across genders.
+  const [ages, genders, placements, devices] = await Promise.allSettled([
+    getInsightsByAge(accessToken, metaCampaignId, opts),
+    getInsightsByGender(accessToken, metaCampaignId, opts),
     getInsightsByPlacement(accessToken, metaCampaignId, opts),
     getInsightsByDevice(accessToken, metaCampaignId, opts),
   ]);
 
   const rows = [];
   const breakdownMap = [
-    { result: demos, types: ["age", "gender"] },
+    { result: ages, types: ["age"] },
+    { result: genders, types: ["gender"] },
     { result: placements, types: ["placement"] },
     { result: devices, types: ["device"] },
   ];
@@ -163,5 +204,5 @@ export async function fetchCampaignBreakdownRows(accessToken, metaCampaignId, us
       }
     }
   }
-  return rows;
+  return dedupeRowsByKey(rows, breakdownRowKey).rows;
 }

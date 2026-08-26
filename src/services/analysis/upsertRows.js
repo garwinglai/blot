@@ -1,30 +1,42 @@
 /**
  * Batch upsert rows into data tables using admin client.
- * Each upsert wrapped in try/catch to prevent one bad row from crashing the pipeline.
+ * A failed write never throws — one bad table must not crash the pipeline.
+ *
+ * The metrics writers RETURN their outcome rather than swallowing it. They used to
+ * console.error and return void, which is how campaign_metrics_daily sat empty for
+ * every user while the cron logged `ok, error_count: 0`: a NOT NULL violation on one
+ * malformed row rejected the whole batch, nobody upstream could see it, and the
+ * ledger's own emptiness then forced a permanent first-run re-pull of the same bad
+ * rows. Callers are expected to surface `error` somewhere durable.
+ *
+ * @returns {Promise<{ written: number, error: string|null }>}
  */
 
 export async function upsertCoreMetrics(adminClient, rows) {
-  if (!rows.length) return;
+  if (!rows.length) return { written: 0, error: null };
   const { error } = await adminClient
     .from("campaign_metrics_daily")
     .upsert(rows, { onConflict: "user_id,date,entity_type,entity_id" });
   if (error) console.error("[upsertCoreMetrics]", error.message);
+  return { written: error ? 0 : rows.length, error: error?.message || null };
 }
 
 export async function upsertBreakdowns(adminClient, rows) {
-  if (!rows.length) return;
+  if (!rows.length) return { written: 0, error: null };
   const { error } = await adminClient
     .from("campaign_metrics_breakdowns")
     .upsert(rows, { onConflict: "user_id,date,entity_type,entity_id,breakdown_type,breakdown_value" });
   if (error) console.error("[upsertBreakdowns]", error.message);
+  return { written: error ? 0 : rows.length, error: error?.message || null };
 }
 
 export async function upsertFunnelMetrics(adminClient, rows) {
-  if (!rows.length) return;
+  if (!rows.length) return { written: 0, error: null };
   const { error } = await adminClient
     .from("campaign_funnel_daily")
     .upsert(rows, { onConflict: "user_id,date,ad_id" });
   if (error) console.error("[upsertFunnelMetrics]", error.message);
+  return { written: error ? 0 : rows.length, error: error?.message || null };
 }
 
 export async function upsertShopifyOrders(adminClient, userId, row) {

@@ -18,7 +18,7 @@
  * Blot decides at every grain, so it has to remember at every grain.
  */
 
-import { transformCoreRow } from "./transformMetrics";
+import { transformCoreRow, dedupeRowsByKey, ledgerRowKey } from "./transformMetrics";
 import { upsertCoreMetrics } from "./upsertRows";
 
 /**
@@ -41,19 +41,17 @@ import { upsertCoreMetrics } from "./upsertRows";
  * @returns {object[]} campaign_metrics_daily-ready rows
  */
 export function buildLedgerRows({ dailyRaw, adSetDailyRaw, adDailyRaw, userId, metaCampaignId = null }) {
-  const byKey = new Map();
+  const rows = [];
 
   const add = (insights, entityType) => {
     for (const insight of Array.isArray(insights) ? insights : []) {
       const row = transformCoreRow(insight, userId, entityType);
-      if (!row.date) continue; // a ledger fact must be dated
       row.campaign_id = row.campaign_id || metaCampaignId || null;
       // Only the campaign grain can fall back to the queried id — an ad or ad-set row
       // with no id of its own is unidentifiable, and defaulting it to the campaign id
       // would file it under the wrong entity and corrupt every later read of it.
       if (entityType === "campaign") row.entity_id = row.entity_id || metaCampaignId;
-      if (!row.entity_id) continue;
-      byKey.set(`${row.date}|${row.entity_type}|${row.entity_id}`, row);
+      rows.push(row);
     }
   };
 
@@ -61,7 +59,9 @@ export function buildLedgerRows({ dailyRaw, adSetDailyRaw, adDailyRaw, userId, m
   add(adSetDailyRaw, "adset");
   add(adDailyRaw, "ad");
 
-  return [...byKey.values()];
+  // dedupeRowsByKey drops undated / unidentifiable rows and collapses repeats —
+  // the same guard the cron sync applies, so both writers are protected alike.
+  return dedupeRowsByKey(rows, ledgerRowKey).rows;
 }
 
 /**

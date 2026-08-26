@@ -33,7 +33,7 @@ const UPPER_FUNNEL = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
  * without a live call, and the real learning read happens in Analyze (gatherFacts).
  *
  * @typedef {Object} MonitorSnapshot
- * @property {"live"|"dormant"|"ended"} campaign_state
+ * @property {"live"|"dormant"|"ended"|"unknown"} campaign_state  // "unknown" when ledger_stale
  * @property {number|null} spend_cents_lifetime
  * @property {number|null} spend_cents_7d
  * @property {number|null} results_lifetime      // objective-aware unified result count
@@ -41,7 +41,9 @@ const UPPER_FUNNEL = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
  * @property {number|null} result_cost_cents_7d  // spend_7d / results_7d, null when 0 results
  * @property {number|null} frequency_recent      // avg frequency over recent days
  * @property {number|null} days_running          // since campaigns.went_live_at
- * @property {number|null} days_since_delivery   // days since the last day with spend
+ * @property {number|null} days_since_delivery   // days since the last day with spend; null when unknowable
+ * @property {boolean} [ledger_stale]            // true when the ledger is behind the funnel table,
+ *                                               // i.e. missing rows mean "we didn't look", not "no spend"
  * @property {boolean} conversions_sufficient    // results_lifetime >= 10 (economics-trust gate)
  * @property {number|null} days_until_end        // plan end_date minus today (deadline watch)
  * @property {number|null} result_cost_cents_recent   // cost/result over the last ~3 delivering days (anomaly)

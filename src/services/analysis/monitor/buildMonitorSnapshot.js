@@ -31,6 +31,35 @@ const MS_DAY = 86400000;
 const dayMs = (d) => new Date(`${d}T00:00:00Z`).getTime();
 
 /**
+ * Is the core ledger behind the funnel table for this campaign?
+ *
+ * campaign_metrics_daily and campaign_funnel_daily are written by the SAME cron pass
+ * from the SAME Meta fetch, so under normal operation their freshest date matches. If
+ * the funnel has a day the ledger doesn't, the ledger write failed or was skipped —
+ * its missing rows mean "we didn't look", not "the campaign didn't spend".
+ *
+ * That distinction is not recoverable from the ledger alone: the table has no
+ * per-bucket sync timestamp (created_at survives an upsert untouched), and Meta omits
+ * zero-delivery days entirely, so absence is the only encoding of "no spend". This is
+ * the cheapest corroborating signal available without a schema change.
+ *
+ * Fails OPEN (returns false) on a query error — a monitor that can't check should
+ * behave as it did before, not go permanently silent.
+ */
+async function isLedgerBehindFunnel(adminClient, { userId, campaignId, ledgerMaxDate }) {
+  const { data, error } = await adminClient
+    .from("campaign_funnel_daily")
+    .select("date")
+    .eq("user_id", userId)
+    .eq("campaign_id", campaignId)
+    .order("date", { ascending: false })
+    .limit(1);
+
+  if (error || !Array.isArray(data) || data.length === 0) return false;
+  return data[0].date > ledgerMaxDate;
+}
+
+/**
  * @param {Object} adminClient - service-role supabase client
  * @param {{
  *   userId: string, campaignId: string, objective: string|null,
@@ -119,9 +148,24 @@ export async function buildMonitorSnapshot(adminClient, { userId, campaignId, ob
   const recent = windowCost(recentWin);
   const baseline = windowCost(baselineWin);
 
+  // "No row for a date" is NOT the same fact as "zero delivery on that date", and
+  // this table cannot tell them apart — it has no per-bucket sync timestamp, and an
+  // upsert leaves created_at untouched. So corroborate against campaign_funnel_daily,
+  // which is written by the same cron pass from the same fetch: if the funnel knows
+  // about a day the ledger doesn't, the ledger is behind and its silence means "we
+  // didn't look", not "nothing ran". Withholding days_since_delivery (rather than
+  // reporting a number we don't trust) makes the dormant trigger stand down via its
+  // existing null guard, and leaves the deadline triggers untouched.
+  const ledgerStale = await isLedgerBehindFunnel(adminClient, {
+    userId, campaignId, ledgerMaxDate: rows[rows.length - 1].date,
+  });
+
   return {
-    campaign_state: daysSinceDelivery != null && daysSinceDelivery <= 1 ? "live" : "dormant",
+    campaign_state: ledgerStale
+      ? "unknown"
+      : daysSinceDelivery != null && daysSinceDelivery <= 1 ? "live" : "dormant",
     data_age_days: dataAgeDays,
+    ledger_stale: ledgerStale,
     spend_cents_lifetime: spendLifetime,
     spend_cents_7d: spend7d,
     results_lifetime: track ? resultsLifetime : null,
@@ -132,7 +176,7 @@ export async function buildMonitorSnapshot(adminClient, { userId, campaignId, ob
     results_baseline: baseline.results,
     frequency_recent: frequencyRecent,
     days_running: daysRunning,
-    days_since_delivery: daysSinceDelivery,
+    days_since_delivery: ledgerStale ? null : daysSinceDelivery,
     conversions_sufficient: track ? resultsLifetime >= 10 : false,
   };
 }

@@ -144,6 +144,12 @@ export const DATE_PRESETS = {
   MAXIMUM: "maximum", // Up to 37 months
 };
 
+// Backstop on insights pagination so a pathological response can't hang a cron
+// inside Vercel's 300s budget. At the limit:1000 the sync passes, 20 pages is
+// 20k daily rows — far past any real ad account, so hitting this means something
+// is wrong, and we log rather than fail silently.
+const MAX_INSIGHT_PAGES = 20;
+
 /**
  * Get insights with optional breakdowns
  * @param {string} accessToken - Meta access token
@@ -154,15 +160,23 @@ export const DATE_PRESETS = {
 export async function getInsightsWithBreakdowns(accessToken, objectId, options = {}) {
   const client = createMetaClient(accessToken);
 
-  // When aggregating by ad / ad set, request the id + name fields too. Meta
+  // Request the id + name fields for whatever grain we're aggregating at. Meta
   // omits them unless asked, which collapses every row to an unidentifiable
   // group (one line instead of one per ad / ad set). campaign_id is requested at
-  // every level so a persisted ad / ad-set row can be joined back to its campaign.
+  // EVERY level so a persisted row can be joined back to its campaign.
+  //
+  // The campaign branch is load-bearing, not cosmetic: transformCoreRow derives
+  // entity_id as `adId || adsetId || campaignId`, and campaign_metrics_daily.entity_id
+  // is NOT NULL. Without campaign_id here, every campaign-grain row is unidentifiable
+  // and rejects the whole batch it ships in — which is exactly how that ledger sat
+  // empty while the cron reported success.
   let fields = options.fields || ALL_METRICS;
   if (!options.fields && options.level === "ad") {
     fields = `ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,${ALL_METRICS}`;
   } else if (!options.fields && options.level === "adset") {
     fields = `adset_id,adset_name,campaign_id,campaign_name,${ALL_METRICS}`;
+  } else if (!options.fields && options.level === "campaign") {
+    fields = `campaign_id,campaign_name,${ALL_METRICS}`;
   }
 
   const params = {
@@ -210,12 +224,42 @@ export async function getInsightsWithBreakdowns(accessToken, objectId, options =
   }
 
   try {
-    const response = await client.request(`/${objectId}/insights`, { params });
+    // Follow Meta's cursor pagination. A time_increment=1 pull returns one row per
+    // entity PER DAY, so an account-wide 30-day sync blows past Meta's default page
+    // size (25) immediately — and because insights come back date-ascending, a
+    // truncated read silently drops the NEWEST days. That reads downstream as "the
+    // campaign stopped delivering". Callers can still cap the page size via
+    // options.limit; we page until Meta stops handing back a cursor.
+    const rows = [];
+    let paging = null;
+    let summary = null;
+    let after = null;
+
+    for (let page = 0; page < MAX_INSIGHT_PAGES; page++) {
+      const pageParams = after ? { ...params, after } : params;
+      const response = await client.request(`/${objectId}/insights`, { params: pageParams });
+
+      rows.push(...(response.data || []));
+      paging = response.paging || null;
+      if (page === 0) summary = response.summary || null;
+
+      // Meta signals "more results" with paging.next. It keeps returning a cursor on
+      // the last page, so `next` is the only reliable terminator.
+      after = paging?.next ? paging?.cursors?.after : null;
+      if (!after) break;
+
+      if (page === MAX_INSIGHT_PAGES - 1) {
+        console.warn(
+          `[Meta] Insights pagination hit the ${MAX_INSIGHT_PAGES}-page cap for ${objectId} ` +
+          `(${rows.length} rows); results are truncated.`
+        );
+      }
+    }
 
     return {
-      data: transformInsightsData(response.data || []),
-      paging: response.paging || null,
-      summary: response.summary || null,
+      data: transformInsightsData(rows),
+      paging,
+      summary,
     };
   } catch (err) {
     console.error(`[Meta] Failed to fetch insights for ${objectId}:`, err.message);
@@ -242,13 +286,35 @@ export async function getInsightsByAsset(accessToken, objectId, assetField, opti
 }
 
 /**
- * Get insights broken down by age and gender
+ * Get insights broken down by age AND gender together — the full demographic grid,
+ * one row per (age, gender) pair.
+ *
+ * ⚠️ For DISPLAY, not for persistence. campaign_metrics_breakdowns stores one value
+ * per breakdown_type, so filing this grid under `age` collapses every gender within
+ * an age bucket onto one key (and vice versa), silently dropping their spend. Persist
+ * from getInsightsByAge / getInsightsByGender instead, which let Meta do the
+ * aggregation.
  */
 export async function getInsightsByDemographics(accessToken, objectId, options = {}) {
   return getInsightsWithBreakdowns(accessToken, objectId, {
     ...options,
     breakdowns: ["age", "gender"],
   });
+}
+
+/**
+ * Age only — already summed across genders by Meta, so each date+entity yields one
+ * row per age bucket. Safe to persist.
+ */
+export async function getInsightsByAge(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, { ...options, breakdowns: ["age"] });
+}
+
+/**
+ * Gender only — already summed across age buckets by Meta. Safe to persist.
+ */
+export async function getInsightsByGender(accessToken, objectId, options = {}) {
+  return getInsightsWithBreakdowns(accessToken, objectId, { ...options, breakdowns: ["gender"] });
 }
 
 /**

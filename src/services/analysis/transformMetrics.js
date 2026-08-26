@@ -41,6 +41,47 @@ function v5FunnelColumns(insight) {
 }
 
 /**
+ * Collapse duplicate keys and drop rows the table can't file — the two ways a
+ * metrics batch silently kills itself.
+ *
+ * Both metrics tables have a UNIQUE key with NOT NULL parts. A single row missing
+ * `date` or `entity_id` makes Postgres reject the ENTIRE upsert, and a repeated key
+ * inside one upsert fails with "cannot affect row a second time". The upsert helpers
+ * only log the error, so either case silently drops every row in the run — the good
+ * ones included. Guard the batch here so one bad row costs one row.
+ *
+ * Last write wins on a repeated key. Returns the dropped rows so the caller can
+ * report them instead of losing them quietly.
+ *
+ * @param {object[]} rows
+ * @param {(row: object) => string|null} keyFn - null for a row that can't be filed
+ * @returns {{ rows: object[], dropped: object[] }}
+ */
+export function dedupeRowsByKey(rows, keyFn) {
+  const byKey = new Map();
+  const dropped = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const key = row ? keyFn(row) : null;
+    if (!key) {
+      dropped.push(row);
+      continue;
+    }
+    byKey.set(key, row);
+  }
+  return { rows: [...byKey.values()], dropped };
+}
+
+/** Unique key of campaign_metrics_daily (user_id is constant within a batch). */
+export const ledgerRowKey = (r) =>
+  r.date && r.entity_id ? `${r.date}|${r.entity_type}|${r.entity_id}` : null;
+
+/** Unique key of campaign_metrics_breakdowns. */
+export const breakdownRowKey = (r) =>
+  r.date && r.entity_id && r.breakdown_type && r.breakdown_value
+    ? `${r.date}|${r.entity_type}|${r.entity_id}|${r.breakdown_type}|${r.breakdown_value}`
+    : null;
+
+/**
  * Transform a single insight row into a campaign_metrics_daily row.
  */
 export function transformCoreRow(insight, userId, entityType) {

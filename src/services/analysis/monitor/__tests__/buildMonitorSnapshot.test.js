@@ -1,14 +1,23 @@
 import { describe, it, expect } from "vitest";
 import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "../buildMonitorSnapshot";
 
-// Stub the campaign_metrics_daily query chain: .from().select().eq().eq().eq().order() → { data }
-function clientWithRows(rows) {
-  const chain = {
-    select: () => chain,
-    eq: () => chain,
-    order: () => Promise.resolve({ data: rows, error: null }),
+// Stub the two query chains buildMonitorSnapshot reads:
+//   campaign_metrics_daily : .from().select().eq().eq().eq().order()          → { data }
+//   campaign_funnel_daily  : .from().select().eq().eq().order().limit(1)      → { data }
+// Default funnel is empty, which reads as "no corroborating signal" → not stale.
+function clientWithRows(rows, funnelRows = []) {
+  return {
+    from: (table) => {
+      const isFunnel = table === "campaign_funnel_daily";
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        order: () => (isFunnel ? chain : Promise.resolve({ data: rows, error: null })),
+        limit: () => Promise.resolve({ data: funnelRows, error: null }),
+      };
+      return chain;
+    },
   };
-  return { from: () => chain };
 }
 
 const NOW = new Date("2026-07-10T12:00:00Z");
@@ -92,6 +101,31 @@ describe("buildMonitorSnapshot", () => {
     // last spend was 2026-07-07 → 3 days before 07-10
     expect(snap.days_since_delivery).toBe(3);
     expect(snap.campaign_state).toBe("dormant");
+    expect(snap.ledger_stale).toBe(false);
+  });
+
+  // Regression: the ledger silently stopped filling while campaign_funnel_daily kept
+  // up, so a delivering campaign looked dormant and users got "stopped delivering".
+  // A missing row means "we didn't look" whenever the funnel knows about a later day.
+  it("withholds days_since_delivery when the funnel is fresher than the ledger", async () => {
+    const rows = conversionRows().slice(0, 7); // ledger stops at 2026-07-07
+    const snap = await buildMonitorSnapshot(
+      clientWithRows(rows, [{ date: "2026-07-09" }]), // funnel saw 07-09
+      { userId: "u", campaignId: "c", objective: "OUTCOME_SALES", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW }
+    );
+    expect(snap.ledger_stale).toBe(true);
+    expect(snap.days_since_delivery).toBeNull();
+    expect(snap.campaign_state).toBe("unknown");
+  });
+
+  it("still reports delivery when the funnel agrees with the ledger", async () => {
+    const rows = conversionRows(); // ledger through 2026-07-10
+    const snap = await buildMonitorSnapshot(
+      clientWithRows(rows, [{ date: "2026-07-10" }]),
+      { userId: "u", campaignId: "c", objective: "OUTCOME_SALES", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW }
+    );
+    expect(snap.ledger_stale).toBe(false);
+    expect(snap.days_since_delivery).toBe(0);
   });
 });
 
