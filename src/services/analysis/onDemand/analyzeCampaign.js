@@ -20,7 +20,7 @@ import { resolveLandingPages } from "./landingPage";
 import { campaignDestination } from "./pageSpeed";
 import { readSpeed, primeSpeed, ROUTINE_WAIT_MS, RECHECK_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { gatherFacts, isRecordableLearning } from "./gatherFacts";
-import { reason, streamReason, leanFactsForPrompt } from "./reason";
+import { reason, streamReason, leanFactsForPrompt, splitRead } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { persistCampaignLedger } from "@/services/analysis/persistLedger";
@@ -305,9 +305,19 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // writing sooner (cache read at 0.1x). Compare a cold run vs a warm re-run here.
   const reasonStart = Date.now();
   const result = onEvent
-    ? await streamReason(facts, reasonCtx, (partial) =>
-        onEvent({ type: "analysis", composite_health: partial.composite_health, headline: partial.headline, body: partial.body }),
-      )
+    ? await streamReason(facts, reasonCtx, (partial) => {
+        // The verdict is the read's opening paragraph, not a field of its own (see splitRead).
+        // Split the PARTIAL the same way coerce() splits the final object, so the streaming
+        // report and the saved one show the same shape: while the first paragraph is still
+        // being written there is no blank line yet, so it streams as body and hops up into the
+        // verdict slot the moment the paragraph closes.
+        // ⚠️ streamReason's fallback emits an ALREADY-COERCED analysis through this same
+        // callback (once, after the stream dies), and that object is already split — splitting
+        // it again would promote its second paragraph to the verdict and drop it from the read.
+        // A raw streaming partial has no `headline` key at all, which is exactly the tell.
+        const { headline, body } = typeof partial.headline === "string" ? partial : splitRead(partial.body);
+        onEvent({ type: "analysis", composite_health: partial.composite_health, headline, body });
+      })
     : await reason(facts, reasonCtx);
   dogfoodLog(`[perf] analyzer reason ${Date.now() - reasonStart}ms`);
   const analysis = result.ok ? result.analysis : fallbackAnalysis(facts);
@@ -380,8 +390,10 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     ok: true,
     campaign_id: metaCampaignId,
     campaign_entity_id: entity?.id || null,
-    headline: analysis.headline,
-    summary: analysis.headline,
+    // Both `|| null` because the verdict is now LIFTED from the body rather than written as its
+    // own field, and splitRead returns "" when the read opens with something it won't promote.
+    headline: analysis.headline || null,
+    summary: analysis.headline || null,
     composite_health: compositeHealth,
     status: facts.status,
   };
@@ -1400,14 +1412,20 @@ async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
     const [moves, ledger] = await Promise.all([
       adminClient
         .from("lifecycle_actions")
-        .select("id, entity_type, entity_id, action_type, priority_rank, signal_data, created_at")
+        // `reasoning`/`detail` are the WHY each card still shows the owner. They are selected so
+        // Blot can see whether this read has outdated one and amend it (worklist.revised_why) —
+        // it cannot correct a reason it was never shown.
+        .select("id, entity_type, entity_id, action_type, priority_rank, signal_data, reasoning, created_at")
         .eq("user_id", userId)
         .eq("campaign_id", metaCampaignId)
         .eq("status", "pending")
         .eq("signal_data->>source", "on_demand_report"),
       adminClient
         .from("analysis_ledger")
-        .select("id, kind, title, fact_key, priority_rank, created_at")
+        // `signal_data` carries the fact_key the model DECLARED when it wrote the card; the
+        // top-level `fact_key` column only fills in once the owner answers. ledgerDedupeKey needs
+        // the declared one or a re-emitted question duplicates its own open card.
+        .select("id, kind, title, detail, fact_key, signal_data, priority_rank, created_at")
         .eq("user_id", userId)
         .eq("campaign_id", metaCampaignId)
         .eq("status", "open")
@@ -1422,14 +1440,14 @@ async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
       const ref = `w${++n}`;
       byRef[ref] = { id: m.id, table: "lifecycle_actions" };
       moveKeys.add(lifecycleDedupeKey(m.entity_type, m.entity_id, m.action_type));
-      items.push({ ref, type: "move", title: m.signal_data?.title || m.action_type, priority_rank: m.priority_rank ?? null, age_days: daysSince(m.created_at) });
+      items.push({ ref, type: "move", title: m.signal_data?.title || m.action_type, why: cardWhy(m.reasoning), priority_rank: m.priority_rank ?? null, age_days: daysSince(m.created_at) });
     }
     for (const l of ledger.data || []) {
       const ref = `w${++n}`;
       byRef[ref] = { id: l.id, table: "analysis_ledger" };
       ledgerKeys.add(ledgerDedupeKey(l));
       const type = l.kind === "question" ? "question" : l.kind === "manual_task" ? "task" : "check";
-      items.push({ ref, type, title: l.title, priority_rank: l.priority_rank ?? null, age_days: daysSince(l.created_at) });
+      items.push({ ref, type, title: l.title, why: cardWhy(l.detail), priority_rank: l.priority_rank ?? null, age_days: daysSince(l.created_at) });
     }
     return { items, byRef, moveKeys, ledgerKeys };
   } catch {
@@ -1437,15 +1455,36 @@ async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
   }
 }
 
-// Apply Blot's re-rank / clear decisions (analysis.worklist) to the open cards it was shown.
-// A cleared card leaves the active board with a reason (kept as history); a kept card gets its
-// new rank. A card Blot ruled on nothing for is left untouched — the board never drops by omission.
+// The why a card shows the owner, trimmed for the prompt. Bounded because it is spent on EVERY
+// open card every run and its only job is to let Blot notice a reason this read has outdated —
+// a sentence or two is enough to recognise a stale claim, and the full text buys nothing.
+function cardWhy(text) {
+  const s = (text || "").trim();
+  if (!s) return null;
+  return s.length > 240 ? `${s.slice(0, 240)}…` : s;
+}
+
+// The column each table keeps a card's stated REASON in. They disagree by table, so an amendment
+// has to route: ledgerUpsert writes `detail` (from an advisory's `why`), lifecycleUpsert writes
+// `reasoning`. Writing the wrong one would silently no-op the amendment.
+const WHY_COLUMN = { analysis_ledger: "detail", lifecycle_actions: "reasoning" };
+
+// Apply Blot's re-rank / amend / clear decisions (analysis.worklist) to the open cards it was
+// shown. A cleared card leaves the active board with a reason (kept as history); a kept card gets
+// its new rank, and its stated why rewritten when this read changed it. A card Blot ruled on
+// nothing for is left untouched — the board never drops by omission.
 async function applyWorklistDecisions(adminClient, userId, worklist = [], byRef = {}, runAt) {
   for (const w of worklist || []) {
     const target = byRef[w?.ref];
     if (!target) continue;
     const update = {};
     if (Number.isFinite(w.priority_rank)) update.priority_rank = w.priority_rank;
+    // Amend the why on a card we are KEEPING. Skipped when clearing: a cleared card's reason for
+    // leaving is `clear_reason`, and rewriting the why it carried on the way out would edit
+    // history rather than correct the board.
+    const whyColumn = WHY_COLUMN[target.table];
+    if (!w.cleared && whyColumn && typeof w.revised_why === "string" && w.revised_why.trim())
+      update[whyColumn] = w.revised_why.trim();
     if (w.cleared) {
       update.status = "cleared";
       update.resolved_at = runAt;

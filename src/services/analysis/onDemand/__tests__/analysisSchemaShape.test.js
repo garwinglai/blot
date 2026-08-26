@@ -110,7 +110,10 @@ describe("AnalysisSchema — the shape Anthropic has to compile", () => {
   });
 
   it("still demands the fields a report is worthless without", () => {
-    expect(json.required).toContain("headline");
+    // `body` carries BOTH the read and the verdict now — its opening paragraph is lifted out as
+    // the headline (see splitRead), so there is no separate headline field to require.
+    expect(json.required).toContain("body");
+    expect(json.required).toContain("composite_health");
     expect(json.properties.recommendations.items.required).toContain("action_type");
     expect(json.properties.recommendations.items.required).toContain("why");
   });

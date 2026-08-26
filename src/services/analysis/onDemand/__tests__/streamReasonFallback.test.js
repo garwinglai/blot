@@ -46,8 +46,10 @@ beforeEach(() => {
   generateObjectWithFallback.mockResolvedValue({
     object: {
       composite_health: "warning",
-      headline: "Fallback read",
-      body: "written by reason()",
+      // No `headline` field: the model writes ONE composition and coerce() lifts the opening
+      // paragraph out of it (see splitRead). The fixtures below are shaped the way the model
+      // actually replies now, so these tests keep exercising the real path.
+      body: "Fallback read\n\nwritten by reason()",
       recommendations: [],
       advisories: [],
       worklist: [],
@@ -71,6 +73,7 @@ describe("streamReason — a provider error must not cost the whole function bud
 
     expect(result.ok).toBe(true);
     expect(result.analysis.headline).toBe("Fallback read");
+    expect(result.analysis.body).toBe("written by reason()");
     expect(generateObjectWithFallback).toHaveBeenCalled();
     // The fallback's finished read is emitted once, so the UI is not left mid-write.
     expect(partials.at(-1)?.headline).toBe("Fallback read");
@@ -79,7 +82,7 @@ describe("streamReason — a provider error must not cost the whole function bud
   it("does not wait on a stream that stalls after it has started writing", async () => {
     streamObject.mockImplementation(({ onError }) => ({
       partialObjectStream: (async function* () {
-        yield { headline: "half a thought" };
+        yield { body: "half a thought" };
       })(),
       object: NEVER, // wrote, then went quiet forever
       usage: NEVER,
@@ -109,11 +112,11 @@ describe("streamReason — a provider error must not cost the whole function bud
   it("still streams and returns the live read when nothing goes wrong", async () => {
     streamObject.mockReturnValue({
       partialObjectStream: (async function* () {
-        yield { headline: "forming" };
-        yield { headline: "Live read", body: "streamed" };
+        yield { body: "Live read" };
+        yield { body: "Live read\n\nstreamed" };
       })(),
       object: Promise.resolve({
-        composite_health: "healthy", headline: "Live read", body: "streamed",
+        composite_health: "healthy", body: "Live read\n\nstreamed",
         recommendations: [], advisories: [], worklist: [],
         plan_update: { thesis_status: null, phase: null, decided: [], watching_for: [] },
       }),
@@ -125,6 +128,7 @@ describe("streamReason — a provider error must not cost the whole function bud
 
     expect(result.ok).toBe(true);
     expect(result.analysis.headline).toBe("Live read");
+    expect(result.analysis.body).toBe("streamed");
     expect(partials).toHaveLength(2);
     expect(generateObjectWithFallback).not.toHaveBeenCalled(); // no needless second call
   }, 5000);

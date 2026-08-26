@@ -174,6 +174,17 @@ const WorklistUpdateSchema = z.object({
   priority_rank: z.number(), // its new importance in this run's ranking
   cleared: z.boolean(), // true = the latest data resolves it (leaves the active board)
   clear_reason: z.string(), // why it cleared, in plain words ("frequency recovered to 1.8x")
+  // ⚠️ A CARD OUTLIVES THE READ THAT CREATED IT. Re-rank and clear were the only two verbs
+  // here, and neither fits the case that actually happened on 2026-08-26: a card said "the
+  // page converts only 0.32% of all visitors, so it, not the ads, is capping this campaign",
+  // and the next read RETRACTED that number (0.32% was the whole site; this campaign's own
+  // share of visitors was 0.66%, too small to judge the page from). The card was still the
+  // right move — but its stated reason was now a claim Blot had just walked back, sitting at
+  // priority 1 above a body that disowned it. Clearing it would have been wrong (the move
+  // stands), re-ranking says nothing about the why, and prose in the body cannot reach a
+  // card. So a read may also AMEND the reason on a card it is keeping.
+  // "" = leave the existing why alone, which is the common case.
+  revised_why: z.string(),
 });
 
 // The living-plan update (P7). PERMISSIVE like the rest of this file — strings, no
@@ -194,16 +205,32 @@ const PlanUpdateSchema = z.object({
 });
 
 export const AnalysisSchema = z.object({
-  // Plain required string, coerced post-generation. Left un-enumerated (not z.enum)
-  // so a stray value can never fail the whole object — coerce() maps anything outside
-  // COMPOSITE to "unknown". That is the permissiveness that matters here; a union
-  // would only add a null the coercion already handles, at the cost of a union slot.
-  composite_health: z.string(),
-  headline: z.string().min(1), // the explanatory verdict (1-2 sentences)
   // The analysis itself, as free-form MARKDOWN — Blot owns the formatting (prose,
   // tables, lists, headings, ```chart and ```creative fences). This is the ONE place
   // the model's judgment is unconstrained: it writes the read however serves the owner.
+  //
+  // ⚠️ BODY FIRST, AND THERE IS NO SEPARATE `headline` FIELD. There used to be one, declared
+  // above the body, and that ORDER was the bug: the grammar-compiled output path emits keys in
+  // schema order, so the model wrote a one-sentence verdict BEFORE the analysis meant to
+  // justify it, then developed the argument as it wrote the body. On 2026-08-26 that shipped a
+  // read whose headline said the owner "paused it at the right time" over a body concluding she
+  // paused before spending enough to learn anything. Both were the model's own words, written
+  // minutes apart, about the same decision. Two independently-composed verdicts on one campaign
+  // will eventually disagree, and the reader has no way to tell which one Blot means — worse,
+  // the headline is the half that gets quoted onward (the campaigns overview, chat context, the
+  // next run's snapshots), so the drifted one outlives the read that contradicted it.
+  //
+  // The fix is ONE composition, not two: the body opens with the verdict as its own short
+  // paragraph, and coerce() lifts that paragraph into `headline` (see splitRead). The verdict on
+  // screen is then a SLICE of the argument instead of a second guess at it, and it cannot
+  // contradict the body because it IS the body's first line.
   body: z.string(),
+  // The grade, emitted AFTER the body for the same reason — a judgment should follow the
+  // reasoning, not lead it. Plain required string, coerced post-generation. Left un-enumerated
+  // (not z.enum) so a stray value can never fail the whole object — coerce() maps anything
+  // outside COMPOSITE to "unknown". That is the permissiveness that matters here; a union
+  // would only add a null the coercion already handles, at the cost of a union slot.
+  composite_health: z.string(),
   // The executable moves — each rendered as an approval card (Approve acts on Meta).
   // No .max(): a tight cap fails the WHOLE object on overshoot; we slice downstream.
   // These are NEW moves this run; re-ranking/clearing existing ones rides in `worklist`.
@@ -566,9 +593,13 @@ const SYSTEM_PROMPT = [
   "    without new evidence).",
   "  - `open_worklist`: the cards STILL OPEN on the owner's board right now — moves and checks you",
   "    raised on a prior read that they have not acted on yet, each with a short `ref` handle (w1, w2),",
-  "    its title, type, current rank, and how many days it has been open. These already exist; your job",
+  "    its title, type, current rank, how many days it has been open, and `why` — THE REASON THAT CARD",
+  "    STILL SHOWS THE OWNER, written by a past read. Check each `why` against what you now know: a",
+  "    reason built on a number you are correcting in this read is stale, and the card is arguing it on",
+  "    screen right beside you. These already exist; your job",
   "    is to keep the board honest, NOT to re-list them. In your `worklist` output, give EACH open card",
-  "    a decision by its ref: re-rank it for this run, or clear it if the latest data has resolved it",
+  "    a decision by its ref: re-rank it for this run, amend its `revised_why` if this read outdated the",
+  "    reason, or clear it if the latest data has resolved it",
   "    (the metric recovered, or the owner changed something that fixed it). Do NOT re-emit an open card",
   "    as a new recommendation/advisory — that duplicates it; only NEW problems go in those arrays. A",
   "    card you neither rank nor clear simply stays as-is, so nothing you raised is ever lost silently.",
@@ -618,26 +649,34 @@ const SYSTEM_PROMPT = [
   "   so the next read builds the program, not a fresh diagnosis. This is judgment, not a schedule:",
   "   never manufacture a test on thin data, in learning, or for a dormant/ended campaign.",
   "",
-  "── OUTPUT: composite_health, headline, body, recommendations (+ advisories), worklist. Never omit",
-  "composite_health or headline. ──",
+  "── OUTPUT: body, composite_health, recommendations (+ advisories), worklist. Never omit body or",
+  "composite_health. ──",
   "",
   "composite_health: one word — healthy | watch | warning | critical | unknown. When",
   "  `measurement.trust` is `unreliable`, grade on what IS readable (delivery, creative, structure)",
   "  and let the broken measurement itself weigh on the grade — a campaign that cannot tell you",
   "  whether it worked is not `healthy`, however good its CPM looks.",
   "",
-  "headline: the verdict in 1-2 sentences, graded AND explained — good/okay/bad, the one number that",
-  "  drives it, and what is at stake. The owner sees the raw numbers; your job is what they MEAN.",
-  "  Good: 'Solid economics, fragile structure: $7.57 a lead is strong for a $1,900 product, but 93%",
-  "  of it rides one ad, so if that ad stalls your cost per lead spikes.' Bad: 'Okay but improvable.'",
-  "  (a label, not a read).",
-  "",
   "body: your full written analysis, in MARKDOWN, and the formatting is YOURS — compose it the way a",
   "  great analyst would for THIS campaign and THIS owner. It is a WORKLIST, not a report: the owner",
   "  can already see campaign totals on the dashboard, so do not re-narrate them; your value is pulling",
   "  out the few ADS or ad sets that need attention and saying what to do. Principles, not a template:",
-  "  - Lead with the verdict (a couple of lines: winning or not vs break-even, the number that drives",
-  "    it, where the action is), then go where the action is.",
+  "  - ⚠️ YOUR FIRST PARAGRAPH IS THE VERDICT, and it is lifted out and shown on its own line at the",
+  "    top of the report, so write it to stand alone: 1-2 sentences of PLAIN PROSE (no heading above",
+  "    it, no bullet, no table, nothing before it), then a blank line. Do NOT open with a",
+  "    scene-setter about the read itself ('this is a retrospective', 'this is your first full read',",
+  "    'here is what happened over the six days') and do NOT file the verdict under a '## The verdict'",
+  "    heading further down — the owner knows what they clicked, and whatever you write first is what",
+  "    they see as the verdict. The very first words are the judgment. Graded AND explained —",
+  "    winning or not vs break-even, the one number that drives it, and what is at stake. The owner",
+  "    sees the raw numbers; your job is what they MEAN. Good: 'Solid economics, fragile structure:",
+  "    $7.57 a lead is strong for a $1,900 product, but 93% of it rides one ad, so if that ad stalls",
+  "    your cost per lead spikes.' Bad: 'Okay but improvable.' (a label, not a read).",
+  "  - That verdict and the read below it are ONE piece of writing, not a summary and a report, so",
+  "    everything after it must be CONSISTENT with it. If working through the read changes your mind,",
+  "    go back and rewrite the verdict — never leave an opening that the rest of the read disowns",
+  "    (e.g. 'you paused at the right time' over a read concluding she paused before learning",
+  "    anything). Then go where the action is.",
   "  - DIAGNOSE, never just describe: not 'the ad shows a chat UI under a headline', but 'it converts",
   "    because the hook is legible in a second — a 5.9% CTR vs the 2.1% norm'.",
   "  - Use the whole palette where it makes the read FASTER, not longer: short '## Headers' of 2-4",
@@ -765,6 +804,12 @@ const SYSTEM_PROMPT = [
   "  resolved it — the owner acted, or the metric recovered (say which, plainly). Leave `worklist` empty",
   "  only when there are no open cards. Never clear a card just because it is old; clear it because it",
   "  is genuinely no longer a problem.",
+  "  A card carries the REASON it was written, and that reason can go stale even when the move does not.",
+  "  Whenever THIS read contradicts, corrects or outgrows the why on an open card — you retract a number",
+  "  it was built on, or you now understand the cause differently — keep the card and set `revised_why`",
+  "  to the reason as you would state it NOW. The owner reads the card and your read side by side, so a",
+  "  card still arguing something you just walked back reads as Blot contradicting itself. Set it ONLY",
+  "  when the why actually changed; leave it \"\" otherwise.",
   "",
   "plan_update (the LIVING PLAN — always emit when a CAMPAIGN PLAN is present): restate your strategic",
   "  thread on this plan so the next read builds on it. Four fields, all your judgment:",
@@ -904,7 +949,7 @@ export function buildReasonRequest(factSheet, context = {}) {
         ? "This campaign is not actively delivering. Write the body as a RETROSPECTIVE in past tense: how it performed, where the funnel leaked, what worked and what did not. Do NOT emit live recommendations (scaling budget, killing ads) — any recommendation is about what to do differently next time (new angle, new audience, refreshed creative)."
         : factSheet.campaign_state === "dormant"
           ? "This campaign is DORMANT: Meta lists it ACTIVE but it has not spent in over a week (see `recency.days_since_last_delivery`). LEAD the headline and the body with that — it is the most important fact. The numbers below are its LIFETIME picture and its LAST ACTIVE days (the `metric_trends` ranges show when), NOT current performance — treat them as history, never as 'this week' or 'this month' momentum. Then diagnose: how it did while it ran, what worked (use the creative images), and what to fix BEFORE relaunching. Do NOT emit live budget or kill moves; recommendations are about relaunch readiness (refresh the fatigued/weak creative, fix the single-ad dependency, confirm budget/targeting). Nothing is delivering, so NOTHING is urgent today: use urgency 'soon' or 'monitor', never 'now'."
-          : "Run the method and produce the verdict (composite_health + headline), the written read (body), and the recommendations.",
+          : "Run the method and produce the written read (body — its FIRST PARAGRAPH is the verdict), the grade (composite_health), and the recommendations.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -952,12 +997,57 @@ export function buildReasonRequest(factSheet, context = {}) {
   };
 }
 
-// Coerce the free-string health field onto the allowed set, default each finding's
-// severity, and cap the list (schema stays permissive so an overshoot never fails the
-// whole object). 8 is a loose backstop above the ~6 the prompt aims for.
+// A verdict is 1-2 sentences. Past this a paragraph is part of the read, not a headline for it.
+const VERDICT_MAX_CHARS = 420;
+// Markdown structure at the start of any line in the lead: heading, quote, table row, fence, a
+// bullet (`-`/`*`/`+` FOLLOWED BY A SPACE, so `**bold**` and a hyphenated word both pass) or a
+// numbered item (`1.`/`1)`, so a verdict opening "3 of your 4 ads..." passes).
+const MD_STRUCTURE = /^\s*([#>|`]|[-*+]\s|\d+[.)]\s)/;
+
+/**
+ * Split the model's single written read into the verdict line + the rest.
+ *
+ * The report shows the verdict on its own line above the read, and the campaigns overview, chat
+ * context and the next run's snapshots all quote it. It is NOT a field the model writes
+ * separately — see the AnalysisSchema note for why that drifted — it is the body's opening
+ * paragraph, lifted out here.
+ *
+ * Extraction is deliberately CONSERVATIVE: it lifts only a paragraph that really looks like a
+ * standalone verdict, and returns an empty headline with the body untouched for anything else.
+ * The report's headline slot is conditional, so on a no-lift the read simply leads with its own
+ * first line and nothing is lost on screen. A wrong lift is the expensive outcome — it would
+ * either promote a table row to the verdict or print the same sentence twice.
+ */
+export function splitRead(body) {
+  if (typeof body !== "string") return { headline: "", body: "" };
+  const text = body.trim();
+  if (!text) return { headline: "", body: "" };
+  const brk = text.search(/\n[ \t]*\n/); // the first blank line = end of the opening paragraph
+  if (brk === -1) return { headline: "", body: text }; // one block; nothing to lift it from
+  const lead = text.slice(0, brk).trim();
+  const rest = text.slice(brk).trim();
+  if (!lead || !rest) return { headline: "", body: text };
+  if (lead.length > VERDICT_MAX_CHARS) return { headline: "", body: text };
+  if (lead.split("\n").some((l) => MD_STRUCTURE.test(l))) return { headline: "", body: text };
+  return { headline: lead, body: rest };
+}
+
+// Coerce the free-string health field onto the allowed set, lift the verdict out of the body,
+// default each finding's severity, and cap the list (schema stays permissive so an overshoot
+// never fails the whole object). 8 is a loose backstop above the ~6 the prompt aims for.
 function coerce(object) {
   if (!COMPOSITE.includes(object.composite_health)) object.composite_health = "unknown";
   if (typeof object.body !== "string") object.body = "";
+  // ONE composition, split into the verdict line + the read. Every return path in this file
+  // funnels through coerce(), so this is the single place `headline` comes into existence.
+  const split = splitRead(object.body);
+  object.headline = split.headline;
+  object.body = split.body;
+  if (!split.headline && object.body) {
+    // Not fatal (the body still leads with its verdict on screen) but it does leave the
+    // overview and chat context without a one-liner, so make it visible rather than silent.
+    console.warn("[analyzer] no verdict paragraph to lift from the read; headline left empty");
+  }
   // Loose backstops above the handful the prompt aims for (schema stays permissive so
   // an overshoot never fails the whole object). Guard validates each move downstream.
   // These also restore the shapes the schema's old `.default([])` used to guarantee —

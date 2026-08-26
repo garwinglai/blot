@@ -24,9 +24,20 @@ function mapKind(kind) {
 // Natural key for a ledger item — a durable question keys on its fact_key (stable across
 // runs), everything else on its normalized title. Lets a re-emitted advisory match the open
 // card it continues so the persistent worklist doesn't duplicate it. Works on both an advisory
-// from reason() and a DB row (both carry fact_key + title).
-export function ledgerDedupeKey({ fact_key, title }) {
-  if (fact_key) return `fact:${fact_key}`;
+// from reason() and a DB row.
+//
+// ⚠️ THE TWO SIDES KEEP fact_key IN DIFFERENT PLACES, which is why this reads both. An advisory
+// from reason() carries it top-level. A DB row has a top-level `fact_key` COLUMN too — but that
+// column is written only when the owner ANSWERS (recordAnalysisOutcome), so on an open,
+// unanswered question it is null while the model's declaration sits in `signal_data.fact_key`.
+// Reading only the column meant the two sides keyed differently for exactly the durable-question
+// case this function exists for: a re-emitted question keyed `fact:lead_close_rate` against an
+// open row keyed by its title, matched nothing, and inserted a duplicate card. Verified null-vs-
+// declared on live rows 2026-08-26 (the campaign kept its card via `worklist` that run, so the
+// duplicate never fired — the backstop was broken silently).
+export function ledgerDedupeKey({ fact_key, signal_data, title }) {
+  const declared = fact_key || signal_data?.fact_key;
+  if (declared) return `fact:${declared}`;
   return `title:${(title || "").trim().toLowerCase()}`;
 }
 
