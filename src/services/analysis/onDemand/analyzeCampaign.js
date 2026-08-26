@@ -1419,7 +1419,13 @@ async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
         .eq("user_id", userId)
         .eq("campaign_id", metaCampaignId)
         .eq("status", "pending")
-        .eq("signal_data->>source", "on_demand_report"),
+        .eq("signal_data->>source", "on_demand_report")
+        // ⚠️ An unordered select is not a stable order — Postgres relocates a row when it is
+        // updated, and applyWorklistDecisions updates these every run. The `w1/w2/w3` handles are
+        // assigned by iteration order, so without this a card silently changes ref between runs:
+        // the same board reshuffles, and the ledger of what Blot said about "w2" stops lining up.
+        .order("created_at")
+        .order("id"),
       adminClient
         .from("analysis_ledger")
         // `signal_data` carries the fact_key the model DECLARED when it wrote the card; the
@@ -1429,7 +1435,9 @@ async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
         .eq("user_id", userId)
         .eq("campaign_id", metaCampaignId)
         .eq("status", "open")
-        .eq("signal_data->>source", "on_demand_report"),
+        .eq("signal_data->>source", "on_demand_report")
+        .order("created_at")
+        .order("id"), // stable refs across runs — see the note above
     ]);
     const items = [];
     const byRef = {};
