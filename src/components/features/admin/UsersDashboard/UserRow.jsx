@@ -43,6 +43,15 @@ export default function UserRow({ user, onOpen }) {
       <td className="px-3 py-3 text-slate whitespace-nowrap text-xs">
         {relativeTime(user.createdAt)}
       </td>
+      {/* Their newest chat, not their newest sign-in — an admin opening this
+          account signs in as them and would otherwise show up here. */}
+      <td className="px-3 py-3 whitespace-nowrap text-xs">
+        {user.lastActiveAt ? (
+          <span className="text-slate">{relativeTime(user.lastActiveAt)}</span>
+        ) : (
+          <span className="text-slate/40">—</span>
+        )}
+      </td>
     </tr>
   );
 }

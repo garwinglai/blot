@@ -41,7 +41,9 @@ export async function gatherUsers(admin) {
     ),
     all("business_profiles", "user_id, business_name, created_at"),
     all("credit_ledger", "user_id, delta, est_cost_usd"),
-    all("conversations", "user_id"),
+    // updated_at rides along so "Last active" can be read off real activity
+    // rather than off a sign-in an admin visit would bump.
+    all("conversations", "user_id, updated_at"),
     all("campaign_plans", "user_id"),
     all("products", "user_id"),
     all("assets", "user_id"),

@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui";
 import DetailGrid from "./DetailGrid";
 import OnboardingTrail from "./OnboardingTrail";
 import PhasePill from "./PhasePill";
+import OpenAccountButton from "./OpenAccountButton";
 import {
   accountRows,
   onboardingRows,
@@ -35,6 +36,9 @@ export default function UserDetailModal({ user, onClose }) {
       heightClass="h-[85vh]"
     >
       <div className="space-y-4">
+        {/* First, because it is the only thing here you do rather than read. */}
+        <OpenAccountButton user={user} />
+
         <Section title="Account">
           <DetailGrid rows={accountRows(user)} />
         </Section>

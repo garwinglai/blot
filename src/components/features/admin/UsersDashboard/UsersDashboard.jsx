@@ -19,6 +19,7 @@ const COLUMNS = [
   { label: "Chats", className: "text-right" },
   { label: "Campaigns", className: "text-right" },
   { label: "Signed up", className: "text-left" },
+  { label: "Last active", className: "text-left" },
 ];
 
 /**

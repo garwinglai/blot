@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isAdminEmail } from "@/lib/admin/isAdminEmail";
+import { guardVisit } from "@/lib/admin/visitGuard";
 // Guarded routes are resolved BEFORE the static-asset escape hatch below,
 // because that hatch lets through any path containing a dot and a dot is
 // perfectly legal inside a dynamic segment — without this ordering,
@@ -13,13 +14,18 @@ import { signInPath } from "@/lib/utils/signInPath";
 export async function middleware(request) {
   const { pathname } = request.nextUrl;
 
-  // Framework internals, API routes (which gate themselves — middleware never
-  // runs auth for them), and the OAuth callback.
-  if (
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/api/") ||
-    pathname.startsWith("/auth/")
-  ) {
+  // Framework internals.
+  if (pathname.startsWith("/_next")) return NextResponse.next();
+
+  // An admin looking at a user's account may only look. This must run BEFORE
+  // the /api/ hatch below: every mutation in this app is an API call, so
+  // guarding after that hatch would guard nothing.
+  const blocked = guardVisit(request);
+  if (blocked) return blocked;
+
+  // API routes (which gate themselves — middleware never runs auth for them)
+  // and the OAuth callback.
+  if (pathname.startsWith("/api/") || pathname.startsWith("/auth/")) {
     return NextResponse.next();
   }
 

@@ -26,6 +26,25 @@ export function firstBusinessByUser(businesses) {
   return out;
 }
 
+/**
+ * When each user last did something, read off their newest conversation touch.
+ *
+ * Deliberately not `auth.users.last_sign_in_at`: an admin opening the account
+ * from this very tab mints a session and would bump that timestamp, so the
+ * column meant to answer "is this person still using Blot?" would start
+ * answering "did I look at them recently?". A conversation only moves when the
+ * user says something, and an admin visit is read-only, so it cannot move one.
+ */
+export function lastActivityByUser(conversations) {
+  const out = {};
+  for (const c of conversations || []) {
+    const at = c.updated_at || c.created_at;
+    if (!at) continue;
+    if (!out[c.user_id] || new Date(at) > new Date(out[c.user_id])) out[c.user_id] = at;
+  }
+  return out;
+}
+
 /** Credits moved on each account, split by direction, plus what it cost us. */
 export function creditTotals(ledger) {
   const out = {};

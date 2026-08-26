@@ -16,6 +16,7 @@ import AppSidebar from "@/components/features/platform/AppSidebar";
 import ChatRailPanel from "@/components/features/platform/ChatRailPanel";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import CanvasModal from "@/components/features/platform/CanvasModal";
+import AdminViewBar from "@/components/features/platform/AdminViewBar";
 import SidebarLogo from "./SidebarLogo";
 import BetaBadge from "./BetaBadge";
 import ResetWelcomeButton from "./ResetWelcomeButton";
@@ -126,6 +127,10 @@ export default function PlatformLayout({ children }) {
           {/* The money-back offer rides along through every onboarding step and
               holds the rules the paywall at the end points at. */}
           <ChallengeWidget />
+          {/* Renders only for an admin viewing this account, in their browser
+              alone. An account still in onboarding is a common thing to look at,
+              so it belongs on this branch too. */}
+          <AdminViewBar />
         </div>
       </ThemeProvider>
     );
@@ -180,6 +185,9 @@ export default function PlatformLayout({ children }) {
           {/* Bottom right too. Dev + preview only, so it never shares the
               corner with the dock on a real account. */}
           <ResetWelcomeButton />
+          {/* Top centre, clear of the logo and the checklist that floats top
+              right. Renders only for an admin viewing this account. */}
+          <AdminViewBar />
         </OnboardingGuard>
       </CanvasProvider>
     </WorkspaceProvider>

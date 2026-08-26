@@ -86,6 +86,29 @@ describe("rollupUsers", () => {
     expect(u.name).toBe("Austin Sheagley");
   });
 
+  it("reads last active off the newest conversation, not the newest sign-in", () => {
+    // An admin opening this account from the Users tab mints a session and bumps
+    // last_sign_in_at, so sourcing the column from there would turn "are they
+    // still using Blot?" into "did I look at them recently?".
+    const [u] = rollupUsers({
+      authUsers: [{ ...authUsers[1], last_sign_in_at: "2026-08-25T00:00:00Z" }],
+      conversations: [
+        { user_id: "u2", updated_at: "2026-08-11T00:00:00Z" },
+        { user_id: "u2", updated_at: "2026-08-14T00:00:00Z" },
+        { user_id: "u2", updated_at: "2026-08-12T00:00:00Z" },
+      ],
+    });
+    expect(u.lastActiveAt).toBe("2026-08-14T00:00:00Z");
+    expect(u.counts.conversations).toBe(3);
+  });
+
+  it("leaves last active null for an account that never chatted", () => {
+    const [u] = rollupUsers({
+      authUsers: [{ ...authUsers[1], last_sign_in_at: "2026-08-25T00:00:00Z" }],
+    });
+    expect(u.lastActiveAt).toBeNull();
+  });
+
   it("defaults an account with no credits row to the free plan at zero", () => {
     const [u] = rollupUsers({ authUsers: [authUsers[1]] });
     expect(u.plan).toBe("free");

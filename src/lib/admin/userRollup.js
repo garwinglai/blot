@@ -14,6 +14,7 @@ import {
   firstBusinessByUser,
   creditTotals,
   activeMetaByUser,
+  lastActivityByUser,
 } from "./userAggregates";
 
 export function rollupUsers({
@@ -33,6 +34,7 @@ export function rollupUsers({
   const businessBy = firstBusinessByUser(businesses);
   const totals = creditTotals(ledger);
   const convoCount = countBy(conversations);
+  const lastActive = lastActivityByUser(conversations);
   const planCount = countBy(campaignPlans);
   const productCount = countBy(products);
   const assetCount = countBy(assets);
@@ -58,6 +60,9 @@ export function rollupUsers({
         isAdmin: Boolean(profile?.is_admin),
         createdAt: au.created_at,
         lastSignInAt: au.last_sign_in_at || null,
+        // What the tab actually shows. See lastActivityByUser for why the
+        // sign-in timestamp above can't be trusted to answer this.
+        lastActiveAt: lastActive[au.id] || null,
         // A signup with no profile row can't have onboarded, and describing it
         // off `null` is what makes that read as "Never started" rather than
         // silently as step 1.

@@ -26,7 +26,13 @@ export function accountRows(user) {
       label: "Signed up",
       value: `${formatDateTime(user.createdAt)} (${relativeTime(user.createdAt)})`,
     },
-    { label: "Last seen", value: user.lastSignInAt ? relativeTime(user.lastSignInAt) : "Never" },
+    // Their newest chat, not their newest sign-in: opening this account from the
+    // admin tab signs in as them, so a sign-in timestamp would count our own
+    // visits as their activity.
+    {
+      label: "Last active",
+      value: user.lastActiveAt ? relativeTime(user.lastActiveAt) : "Never chatted",
+    },
     { label: "Admin", value: user.isAdmin ? "Yes" : null },
     { label: "User ID", value: user.userId, mono: true },
   ];
