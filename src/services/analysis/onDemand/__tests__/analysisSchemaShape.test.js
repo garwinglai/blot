@@ -3,76 +3,113 @@ import { zodSchema } from "@ai-sdk/provider-utils";
 import { AnalysisSchema } from "../reason";
 
 /**
- * Anthropic compiles a grammar from this schema and REFUSES more than 24 optional
- * parameters:
+ * Anthropic compiles a grammar from this schema and enforces TWO SEPARATE ceilings.
+ * Both are hard 400s, and they pull against each other:
  *
- *   400 "Schemas contains too many optional parameters (25), which would make grammar
- *        compilation inefficient ... (limit: 24)"
+ *   400 "too many optional parameters (25) ... (limit: 24)"
+ *   400 "too many parameters with union types (19 parameters with type arrays or
+ *        anyOf). This causes exponential compilation cost ... (limit: 16)"
  *
- * On 2026-08-24 the sheet sat at exactly 25 and EVERY analysis 400'd — for every user,
- * on every campaign, silently (see the streamReason hang it triggered). Nothing in the
- * type system or the test suite noticed, because the schema is valid zod; only the
- * provider objects. This test is the tripwire that was missing.
+ * The history is the reason this file asserts both. On 2026-08-24 the sheet sat at 25
+ * optionals and every analysis 400'd, for every user, on every campaign. The fix
+ * converted all of them to `.nullable()` — which cleared the optional ceiling and
+ * landed straight on the union one at 19, so analysis stayed broken for another day.
+ * A test that had only ever known about one limit would have passed both times.
  *
- * It asserts on the JSON Schema the AI SDK actually hands the provider — not on the zod
- * source — because the gap between them is exactly where the bug lived: `.default([])`
- * reads like a value but compiles to an ABSENT `required` entry, so it counts as optional.
+ * The lesson encoded here: the two budgets are spent from the same schema, so a test
+ * that guards one number invites the next fix to push the other over. Guard both, and
+ * keep real headroom in each rather than optimising to the edge of either.
+ *
+ * All assertions read the JSON Schema the AI SDK actually hands the provider, never the
+ * zod source, because the gap between them is where both bugs lived: `.default([])`
+ * reads like a value but compiles to an ABSENT `required` entry, and `.nullable()`
+ * reads like a type refinement but compiles to a `type: [T, "null"]` union.
  */
 describe("AnalysisSchema — the shape Anthropic has to compile", () => {
   const json = zodSchema(AnalysisSchema).jsonSchema;
 
-  /** Walk every nested object + array item; collect keys missing from their `required`. */
-  function optionalParams(node, path = "", found = []) {
-    if (!node || typeof node !== "object") return found;
+  /**
+   * Walk every nested object and array item once, collecting both budgets.
+   * Anthropic counts TOTALS across the whole schema, not per level, so the walk has
+   * to descend through `properties`, `items`, `$defs`, and anyOf branches alike.
+   */
+  function budgets(node, path = "", acc = { optional: [], union: [] }) {
+    if (!node || typeof node !== "object") return acc;
     if (node.properties) {
       const required = new Set(node.required || []);
       for (const [key, child] of Object.entries(node.properties)) {
-        if (!required.has(key)) found.push(`${path}${key}`);
-        optionalParams(child, `${path}${key}.`, found);
+        const at = `${path}${key}`;
+        if (!required.has(key)) acc.optional.push(at);
+        if (Array.isArray(child?.type) || child?.anyOf || child?.oneOf) acc.union.push(at);
+        budgets(child, `${at}.`, acc);
       }
     }
-    if (node.items) optionalParams(node.items, `${path}[].`, found);
+    if (node.items) budgets(node.items, `${path}[].`, acc);
     for (const branch of ["anyOf", "oneOf", "allOf"]) {
-      if (Array.isArray(node[branch])) node[branch].forEach((n) => optionalParams(n, path, found));
+      if (Array.isArray(node[branch])) node[branch].forEach((n) => budgets(n, path, acc));
     }
     for (const defs of [node.$defs, node.definitions]) {
-      if (defs) for (const [k, v] of Object.entries(defs)) optionalParams(v, `${k}.`, found);
+      if (defs) for (const [k, v] of Object.entries(defs)) budgets(v, `${k}.`, acc);
     }
-    return found;
+    return acc;
   }
 
-  it("has NO optional parameters, so it can never approach the 24 ceiling", () => {
-    // Not "< 24" on purpose. Permissiveness here is spelled `.nullable()` (a required key
-    // whose value may be null), which costs nothing against the ceiling. A single
-    // `.optional()` or `.default()` creeping back in should fail loudly at zero, while
-    // there is still 24 slots of runway, rather than quietly at 25 in production.
-    expect(optionalParams(json)).toEqual([]);
+  const { optional, union } = budgets(json);
+
+  it("spends nothing from the optional budget (ceiling 24)", () => {
+    // Zero, not "under 24", because permissiveness here never needs an absent key:
+    // grammar-constrained decoding forces every required key to be present, so a
+    // required field cannot produce the "did not match schema" failure this schema's
+    // looseness exists to prevent. A single `.optional()` or `.default()` creeping
+    // back in should fail here while the whole budget is still free.
+    expect(optional).toEqual([]);
   });
 
-  it("keeps the permissive contract: every non-array leaf may be null", () => {
-    // The whole point of the .optional() → .nullable() swap. If these became strictly
-    // typed, a stray null would fail the WHOLE object and we'd lose the verdict AND the
-    // recommendations — the exact failure the permissive schema exists to prevent.
-    expect(json.properties.composite_health.type).toEqual(["string", "null"]);
-    expect(json.properties.body.type).toEqual(["string", "null"]);
-    const rec = json.properties.recommendations.items.properties;
-    for (const key of ["title", "target_ref", "goal", "urgency"]) {
-      expect(rec[key].type, `recommendations[].${key}`).toEqual(["string", "null"]);
-    }
-    expect(rec.priority_rank.type).toEqual(["number", "null"]);
+  it("keeps the union budget to fields where null is part of the meaning (ceiling 16)", () => {
+    // An exact list, not a count. Every entry is a field whose null carries
+    // information the code reads — not a field the model might skip. Adding a
+    // `.nullable()` for convenience has to fail this and be justified, because 12
+    // such conveniences are what took the count to 19 and broke production.
+    expect(union.sort()).toEqual([
+      "advisories.[].answer_kind", // null = not a question
+      "advisories.[].fact_key", //    null = not a question
+      "advisories.[].monitor", //     null = not a manual_task
+      "advisories.[].page_url", //    null = not a page finding; findPriorDestinationCheck MATCHES on it
+      "plan_update.phase", //         null = no change (applyLivingStateUpdate keeps the prior)
+      "plan_update.thesis_status", // null = no change (same)
+      "recommendations.[].target_ref", // null = campaign-level, not a missing answer
+    ]);
   });
 
-  it("keeps the lists plain required arrays, so the grammar stays anyOf-free", () => {
+  it("leaves real headroom in both budgets, so the next field is free", () => {
+    // The failure mode this guards is optimising to the edge: at 24/24 and 16/16 the
+    // schema is correct and the next commit breaks production. Both ceilings are
+    // asserted here so neither can be traded away to satisfy the other.
+    expect(optional.length).toBeLessThanOrEqual(12);
+    expect(union.length).toBeLessThanOrEqual(12);
+  });
+
+  it("keeps the permissive contract that actually matters: no enums, no caps", () => {
+    // This is where the looseness lives now that most fields are plain required. A
+    // z.enum or a .max() is what fails a WHOLE object on one stray value, losing the
+    // verdict AND every recommendation. Values are taught in the prompt and coerced
+    // downstream instead.
+    const raw = JSON.stringify(json);
+    expect(raw).not.toMatch(/"enum"/);
+    expect(raw).not.toMatch(/"maxItems"/);
+    expect(json.properties.composite_health.type).toBe("string");
+    expect(json.properties.body.type).toBe("string");
+  });
+
+  it("keeps the lists plain required arrays", () => {
     // A constrained model emits [] when it has nothing, so nullable arrays would buy
-    // nothing and cost an anyOf branch in the compiled grammar. coerce() restores [] if
-    // one ever arrives null anyway.
+    // nothing and cost a union slot each. coerce() restores [] if one arrives null.
     for (const key of ["recommendations", "advisories", "worklist"]) {
       expect(json.properties[key].type, key).toBe("array");
     }
-    expect(JSON.stringify(json)).not.toMatch(/"anyOf"|"oneOf"|"allOf"/);
   });
 
-  it("still demands the two fields a report is worthless without", () => {
+  it("still demands the fields a report is worthless without", () => {
     expect(json.required).toContain("headline");
     expect(json.properties.recommendations.items.required).toContain("action_type");
     expect(json.properties.recommendations.items.required).toContain("why");

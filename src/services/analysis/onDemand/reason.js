@@ -86,29 +86,46 @@ const URGENCY = ["now", "soon", "monitor"];
 // composite_health post-generation. Loosen here, enforce deterministically
 // downstream — same lesson as funnelEstimator (refinements/tight caps cascade).
 //
-// ⚠️ PERMISSIVE MEANS `.nullable()`, NEVER `.optional()`. Anthropic compiles a
-// grammar from this schema and REFUSES more than 24 optional parameters:
-//   400 "Schemas contains too many optional parameters (25), which would make
-//        grammar compilation inefficient ... (limit: 24)"
-// This sheet crossed the line at 25 and every analysis 400'd (2026-08-24). Note the
-// count is TOTAL across nested objects and array items, and `.default()` counts too
-// — a defaulted key is still absent from `required`. A required-but-nullable key
-// costs ZERO against the ceiling and buys the same permissiveness: grammar-constrained
-// decoding forces the key to be present, and the model writes `null` when it has
-// nothing, which coerce() below folds back into the old defaults. Arrays stay plain
-// required (a constrained model emits `[]`), which also keeps the JSON Schema free of
-// `anyOf`. Add fields freely — just never `.optional()`.
+// ⚠️ TWO SEPARATE ANTHROPIC CEILINGS, AND FIXING ONE CAN BREAK THE OTHER.
+// The grammar compiled from this schema is rejected outright by BOTH of:
+//   400 "too many optional parameters (25) ... (limit: 24)"
+//   400 "too many parameters with union types (19 ... type arrays or anyOf).
+//        This causes exponential compilation cost ... (limit: 16 with unions)"
+// Both are TOTAL counts across nested objects AND array items, not per level.
+//   - OPTIONAL = absent from `required`. `.optional()` AND `.default()` both count.
+//   - UNION = a JSON-Schema type array or anyOf. Every `.nullable()` is one.
+// So the two budgets pull against each other: on 2026-08-24 this sheet sat at 25
+// optionals and every analysis 400'd; converting all of them to `.nullable()`
+// cleared that and immediately hit the union ceiling at 19 (2026-08-25). Chasing
+// one number into the other is the trap — spend BOTH budgets deliberately.
+//
+// The rule that keeps both low: default to a PLAIN REQUIRED field, and reach for
+// `.nullable()` only where absence is genuinely part of the meaning (target_ref
+// null = campaign-level, page_url null = not a page finding, thesis_status null =
+// no change). "The model might not bother filling this in" is NOT such a case —
+// grammar-constrained decoding forces every required key to be present, so a
+// required field cannot cause the "did not match schema" failure this file's
+// permissiveness exists to prevent. It can only carry a junk value, and coerce()
+// below plus the guard already absorb those (every consumer downstream reads these
+// through `|| null` / `|| "info"` / a default-mapping, so "" is safe).
+// Arrays stay plain required — a constrained model emits [] when it has nothing.
+//
+// Current spend: 0 / 24 optional, 7 / 16 union. The tripwire in
+// __tests__/analysisSchemaShape.test.js asserts both, so a new field cannot
+// quietly walk either budget to the edge again.
 
 // One executable move. Validated/resolved in guard, then persisted to
 // lifecycle_actions so the report's Approve button executes it on Meta.
 const RecommendationSchema = z.object({
   action_type: z.string(), // validated against ACTION_TYPES in guard
-  title: z.string().nullable(), // a SHORT, specific card title — what makes THIS move distinct
-  target_ref: z.string().nullable(), // "adset:0" | "ad:2" | null (campaign-level)
+  title: z.string(), // a SHORT, specific card title — what makes THIS move distinct
+  // NULLABLE, and one of only seven: null is the campaign-level target, not a
+  // missing answer. "adset:0" | "ad:2" | null.
+  target_ref: z.string().nullable(),
   why: z.string().min(1), // the move + the number that justifies it
-  goal: z.string().nullable(), // the VALUE to the owner, in their terms (money/customers)
-  urgency: z.string().nullable(), // coerced to now|soon|monitor downstream
-  priority_rank: z.number().nullable(), // 1-based importance across ALL cards this run (see worklist)
+  goal: z.string(), // the VALUE to the owner, in their terms (money/customers)
+  urgency: z.string(), // coerced to now|soon|monitor in guard (URGENCY_SEVERITY[x] || "info")
+  priority_rank: z.number(), // 1-based importance across ALL cards this run (see worklist)
 });
 
 // A non-executable next-step — a check, a question, or a manual task the owner should do
@@ -123,13 +140,15 @@ const AdvisorySchema = z.object({
   why: z.string().min(1), // what to confirm or why it matters
   // 'check' (confirm something) | 'question' (you need a number only the owner has) |
   // 'manual_task' (an off-Meta fix Blot can't execute). Defaults to 'check' downstream.
-  kind: z.string().nullable(),
+  kind: z.string(), // mapKind() downstream defaults anything unrecognised to 'advisory'
   // For a question whose answer changes the math, name the durable fact it captures
   // (e.g. 'lead_close_rate', 'avg_sale_value_cents') and the shape of the answer.
+  // Both NULLABLE: null means "this advisory is not a question", which is a real
+  // distinction the ledger reads, not an unfilled slot.
   fact_key: z.string().nullable(),
   answer_kind: z.string().nullable(), // ratio | dollars | number | text
   // For a manual_task: what to watch once it's done (rides into monitoring next run).
-  monitor: z.string().nullable(),
+  monitor: z.string().nullable(), // NULLABLE: null = not a manual_task, nothing to watch
   // ── Landing-page anchoring (page fixes only) ──
   // Which page the fix belongs to, and which top-to-bottom screenshot section it's about
   // (1 = above the fold). Blot already reads the page in labelled sections, so asking for the
@@ -137,8 +156,10 @@ const AdvisorySchema = z.object({
   // exact slice of their page a finding refers to instead of making them hunt for it. Section
   // granularity on purpose: vision models are unreliable at pixel coordinates but solid at
   // "which of these N images". Null on every non-page advisory.
+  // NULLABLE on purpose: null on every non-page advisory, and findPriorDestinationCheck
+  // MATCHES on this value to void a stale pre-launch read. "" would silently break that.
   page_url: z.string().nullable(),
-  priority_rank: z.number().nullable(), // 1-based importance across ALL cards this run (see worklist)
+  priority_rank: z.number(), // 1-based importance across ALL cards this run (see worklist)
 });
 
 // A decision about an EXISTING open card the owner already sees (from `open_worklist` in
@@ -147,9 +168,12 @@ const AdvisorySchema = z.object({
 // view) and a recovered one leaves with a reason, but nothing is dropped by being forgotten.
 const WorklistUpdateSchema = z.object({
   ref: z.string(), // the open card's handle from open_worklist, e.g. "w1"
-  priority_rank: z.number().nullable(), // its new importance in this run's ranking
-  cleared: z.boolean().nullable(), // true = the latest data resolves it (leaves the active board)
-  clear_reason: z.string().nullable(), // why it cleared, in plain words ("frequency recovered to 1.8x")
+  // No unions here: applyWorklistDecisions already treats falsy as "no decision"
+  // (`if (w.cleared)`, `if (w.clear_reason)`), so false and "" carry the same meaning
+  // null would, for free.
+  priority_rank: z.number(), // its new importance in this run's ranking
+  cleared: z.boolean(), // true = the latest data resolves it (leaves the active board)
+  clear_reason: z.string(), // why it cleared, in plain words ("frequency recovered to 1.8x")
 });
 
 // The living-plan update (P7). PERMISSIVE like the rest of this file — strings, no
@@ -158,24 +182,28 @@ const WorklistUpdateSchema = z.object({
 // (appended to history); `watching_for` = the CURRENT state-triggered decision points
 // (replaces the prior watch-list). See the "LIVING PLAN" prompt beat.
 const PlanUpdateSchema = z.object({
+  // Both NULLABLE, and load-bearing: applyLivingStateUpdate KEEPS the prior value on
+  // null (`norm.thesis_status ?? prev.thesis_status`). "" would fail the enum check and
+  // read as null anyway, but null is what the merge semantics are written against.
   thesis_status: z.string().nullable(), // too_early | holding | at_risk | broken | proven
   phase: z.string().nullable(),         // learning | reading | scaling | fixing | winding_down | holding
   decided: z.array(z.string()), // new conclusions, e.g. "Killed the eco angle — 0 sales in 4 days"
   watching_for: z.array(
-    z.object({ watch: z.string(), decision: z.string().nullable() }),
+    z.object({ watch: z.string(), decision: z.string() }),
   ), // e.g. { watch: "CPA stays above the $50 break-even 2 more days", decision: "kill it" }
 });
 
 export const AnalysisSchema = z.object({
-  // Nullable + coerced post-generation. A non-null requirement would fail the WHOLE
-  // object on a stray value (the "did not match schema" → fallback bug we hit); we
-  // coerce it downstream instead. The prompt still asks the model to emit it.
-  composite_health: z.string().nullable(),
+  // Plain required string, coerced post-generation. Left un-enumerated (not z.enum)
+  // so a stray value can never fail the whole object — coerce() maps anything outside
+  // COMPOSITE to "unknown". That is the permissiveness that matters here; a union
+  // would only add a null the coercion already handles, at the cost of a union slot.
+  composite_health: z.string(),
   headline: z.string().min(1), // the explanatory verdict (1-2 sentences)
   // The analysis itself, as free-form MARKDOWN — Blot owns the formatting (prose,
   // tables, lists, headings, ```chart and ```creative fences). This is the ONE place
   // the model's judgment is unconstrained: it writes the read however serves the owner.
-  body: z.string().nullable(),
+  body: z.string(),
   // The executable moves — each rendered as an approval card (Approve acts on Meta).
   // No .max(): a tight cap fails the WHOLE object on overshoot; we slice downstream.
   // These are NEW moves this run; re-ranking/clearing existing ones rides in `worklist`.
