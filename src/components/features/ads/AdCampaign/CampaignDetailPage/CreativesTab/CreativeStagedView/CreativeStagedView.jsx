@@ -67,7 +67,7 @@ function applyOverlay(creative, overlay) {
  * "Generating ad N of M" so the user has a clear progress signal alongside
  * the streaming nav items. Pass null when not in the generating phase.
  */
-export default function CreativeStagedView({ draft, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, generationProgress = null, readOnly = false }) {
+export default function CreativeStagedView({ draft, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, generationProgress = null, readOnly = false, hideNav = false }) {
   const creatives = draft?.creatives || [];
   // Collapse state lives here so the column width can shrink when the
   // user hides the nav — no point keeping a 112px empty column visible.
@@ -307,7 +307,13 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
     <div className="h-full flex flex-col @md/creative:flex-row overflow-hidden">
       {/* CSS var carries the draggable width; the container query decides whether
           to use it (wide, side-by-side) or full-width (narrow, stacked strip). */}
+      {/* ⚠️ HIDDEN INSIDE THE DRAFT BUILDER, which lists every ad in its own
+          tree — two ad menus a few pixels apart, one of them also showing the
+          campaign and the ad sets, is one menu too many. Focus still travels
+          through `?ad=`, which both write, so the tree and this pane cannot
+          disagree about which ad is open. */}
       <div
+        hidden={hideNav}
         style={{ "--nav-w": `${navWidth}px` }}
         className={`shrink-0 w-full max-h-[110px] @md/creative:max-h-none border-b border-slate/10 @md/creative:border-b-0 @md/creative:border-r bg-paper/40 ${
           navDragging ? "" : "transition-[width] duration-150"
@@ -330,7 +336,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
       </div>
       {/* Draggable divider — wide layout only, hidden when the nav is collapsed.
           Sits on the nav's right border; the line lights up on hover/drag. */}
-      {!isNavCollapsed && (
+      {!isNavCollapsed && !hideNav && (
         <div
           role="separator"
           aria-orientation="vertical"

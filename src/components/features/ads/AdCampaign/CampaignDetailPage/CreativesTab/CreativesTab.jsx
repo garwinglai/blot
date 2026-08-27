@@ -35,7 +35,7 @@ import AddAdButton from "./AddAdButton";
  * creative_experiments + generated_ads (for Meta push) happens at
  * approve-creatives in Phase C.
  */
-export default function CreativesTab({ campaign }) {
+export default function CreativesTab({ campaign, hideNav = false }) {
   const { plan, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
@@ -169,7 +169,7 @@ export default function CreativesTab({ campaign }) {
       {/* "Add ad" lives in the campaign header (page-title row) via the header
           action slot — see headerActionSlot.js — so it stays out of the content
           and the same header button reads "Add an ad set" on the Ad sets step. */}
-      {!readOnly && !isGenerating && headerActionEl && createPortal(
+      {!readOnly && !isGenerating && !hideNav && headerActionEl && createPortal(
         <AddAdButton adSetNames={adSetNames} onAdd={handleAddAd} loading={addingAd} />,
         headerActionEl,
       )}
@@ -178,6 +178,7 @@ export default function CreativesTab({ campaign }) {
       )}
       <div className="flex-1 min-h-0">
         <CreativeStagedView
+          hideNav={hideNav}
           draft={cohortDraft}
           brand={brandForPreview}
           products={productsForPreview}

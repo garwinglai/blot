@@ -13,7 +13,7 @@ import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 /**
  * Launch-step audience recheck row.
  *
- * Renders inside WizardFooter above the Push button, only when the plan
+ * Renders inside the builder's footer above the launch button, only when the plan
  * references a customer audience and the user is on the "launch" step.
  * Lets the user re-poll Meta for the audience's match status right before
  * pushing — covers the case where the audience was still matching at

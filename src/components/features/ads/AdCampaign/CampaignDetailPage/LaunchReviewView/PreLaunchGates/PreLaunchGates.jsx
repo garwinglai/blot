@@ -17,7 +17,7 @@ import GateRowSkeleton from "./GateRowSkeleton";
 // requirements. Every row always renders — unchecked rows simply stay
 // outlined so the user can see exactly what's left.
 //
-// The launch-disable wiring lives on WizardFooter — this component just
+// The launch-disable wiring lives on the builder's footer — this component just
 // SHOWS the state; the footer reads useLaunchChecks(planId) too.
 //
 // ⚠️ `locked` (the plan is already pushed) STRIPS EVERY ROW ACTION. Once the

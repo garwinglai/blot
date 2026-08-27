@@ -34,7 +34,7 @@ const RAIL_WIDTH_KEY = "adSetRailWidth";
  *
  * See BLOT-AD-SETS-PAGE-PLAN.md.
  */
-export default function PlanAdSetsTab({ campaign }) {
+export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexProp, hideRail = false }) {
   const { plan, mutate } = useCampaignPlan(campaign?.id);
   const { draft } = useCohortDraft(campaign?.id ? plan?.id : null);
   // The "Add an ad set" button renders in the campaign header (page-title row)
@@ -78,11 +78,15 @@ export default function PlanAdSetsTab({ campaign }) {
   // One ad set per page — the rail switches which set is shown (not a scroll).
   // Seed from the ?adset= URL param so the view is deep-linkable and survives a
   // refresh, mirroring the Ads page's ?ad= pattern.
-  const [selectedIndex, setSelectedIndex] = useState(() => {
+  // When the builder's tree owns navigation it passes the selected index down;
+  // this local state is the standalone fallback for the rail below.
+  const [internalIndex, setInternalIndex] = useState(() => {
     if (typeof window === "undefined") return 0;
     const n = Number(new URL(window.location.href).searchParams.get("adset"));
     return Number.isInteger(n) && n >= 0 ? n : 0;
   });
+  const selectedIndex = Number.isInteger(selectedIndexProp) ? selectedIndexProp : internalIndex;
+  const setSelectedIndex = setInternalIndex;
 
   // Reflect the selected ad set in the URL (replaceState — no router push) so the
   // page behaves like a page: back/forward + refresh land on the same set.
@@ -169,7 +173,7 @@ export default function PlanAdSetsTab({ campaign }) {
     // Campaign brief's width (max-w-2xl) so the card doesn't stretch with the
     // panel — it stays readable, docked against the rail.
     <div className="min-w-0 w-full pb-8 flex">
-      {adSets.length > 0 && (
+      {adSets.length > 0 && !hideRail && (
         <>
           <div className="shrink-0 min-w-0" style={{ width: railWidth }}>
             <AdSetNavRail adSets={adSets} planData={planData} activeIndex={activeIndex} onSelect={selectAdSet} />
@@ -193,7 +197,7 @@ export default function PlanAdSetsTab({ campaign }) {
           header action slot — see headerActionSlot.js — so it stays out of the
           content and the same header button switches to "Add ad" on the Ads
           step. Only the section title sits here. */}
-      {isEditable && headerActionEl && createPortal(
+      {isEditable && !hideRail && headerActionEl && createPortal(
         <Button
           variant="primary"
           size="sm"

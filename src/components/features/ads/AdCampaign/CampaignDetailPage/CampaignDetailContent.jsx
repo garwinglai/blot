@@ -24,7 +24,7 @@ import CampaignTabView from "./CampaignTabView";
 import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import PlanAdSetsTab from "./PlanAdSetsTab";
-import WizardFooter from "./PlanBriefView/WizardFooter";
+import DraftBuilder from "./DraftBuilder";
 import GeneratingBanner from "./GeneratingBanner";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
@@ -822,6 +822,38 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     }
   }
 
+  /**
+   * Blot is writing into this draft from chat right now (fill_campaign_draft).
+   *
+   * A window event rather than a prop or a poll: the write happens in a stream
+   * running in the chat panel, a different tree entirely, and the same pattern
+   * already carries blot:plan-step and blot:ledger-updated between them. Ends on
+   * `blot:plan-filled` — and also on a safety timeout, because a stream that
+   * dies mid-write would otherwise leave the form dimmed forever with no way
+   * back except a reload.
+   */
+  const [blotFilling, setBlotFilling] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    let timer = null;
+    const start = () => {
+      setBlotFilling(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setBlotFilling(false), 120000);
+    };
+    const stop = () => {
+      clearTimeout(timer);
+      setBlotFilling(false);
+    };
+    window.addEventListener("blot:plan-filling", start);
+    window.addEventListener("blot:plan-filled", stop);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("blot:plan-filling", start);
+      window.removeEventListener("blot:plan-filled", stop);
+    };
+  }, []);
+
   // Cohort emptiness drives which footer confirm shows: build-the-ads (empty)
   // vs launch-to-Meta (creatives staged). Read off the same live cohort the
   // readiness check uses.
@@ -837,6 +869,16 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const autoStartedRef = useRef(null);
   useEffect(() => {
     if (!showBrief) return;
+    /**
+     * ⚠️ NEVER ON A HAND-BUILT CAMPAIGN. This fires a creative batch — real
+     * credits, real images — the moment a plan reads complete, with no click.
+     * That is right for a Blot-built plan: the owner asked Blot to build the
+     * whole thing and the ads are part of it. It is wrong for someone filling
+     * the form in themselves, who has not asked for anything to be generated
+     * and may be planning to upload their own. A manual ad box stays empty
+     * until they pick an image or ask Blot for one.
+     */
+    if (plan?.plan_data?.source === "manual") return;
     if (!plan?.id || !planComplete) return;
     // WAIT for the cohort fetch to settle before deciding. On a reload the draft
     // loads as null, so cohortEmpty reads true and creativePhaseStarted reads
@@ -851,9 +893,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     // handleStartCreatives is a stable closure over plan; the ref guard makes
     // re-runs no-ops, so we intentionally don't list it as a dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showBrief, plan?.id, planComplete, readinessCohortLoading, cohortEmpty, creativePhaseStarted, startingCreatives]);
+  }, [showBrief, plan?.id, plan?.plan_data?.source, planComplete, readinessCohortLoading, cohortEmpty, creativePhaseStarted, startingCreatives]);
 
-  const showWizardFooter = activeTab === "plan" && showBrief && !!plan;
   // Compliance ack surfaces inline on the live plan panel for any draft that
   // needs it (the same ack also appears in the Review section's pre-launch
   // gates). No status gate — drafts are always editable now.
@@ -893,12 +934,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     window.history.replaceState(null, "", url.toString());
   }, [activeTab, activeView, viewedStep, showBrief]);
 
-  // The brief surface (drafts, and launched plans in the Plan panel) hides the
-  // tab row — the WizardFooter drives the view, so force the plan tab so the
-  // brief renders and the footer is visible.
-  useEffect(() => {
-    if (showBrief && activeTab !== "plan") setActiveTab("plan");
-  }, [showBrief, activeTab]);
+  // ⚠️ A "plan" TAB USED TO BE FORCED HERE so the hidden tab row would still
+  // render the brief. The builder renders off showBrief directly and owns its
+  // own navigation, so forcing a tab that was never in VALID_TABS steered
+  // nothing and only wrote tab=plan into the URL.
 
   // When a fresh open requests a tab (e.g. the chat "View report" card while the
   // campaign panel is already open), switch to it. Keyed on navTick so each
@@ -1038,8 +1077,66 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           />
         )}
       </div>
+      {/* The DRAFT BUILDER — the campaign as a tree, whatever is selected beside
+          it, one action at the bottom. It owns its own scrolling and footer, so
+          it sits outside the live-campaign scroll container below. Drafts build
+          here; once launched, the draft view keeps showing it as a read-only
+          record with a "View campaign" footer. */}
+      {showBrief && (
+        <div className="flex-1 min-h-0 px-3">
+          <DraftBuilder
+            plan={plan}
+            planData={plan?.plan_data}
+            creatives={readinessCohort?.creatives || []}
+            completeness={completeness}
+            loading={isPlanLoading || readinessCohortLoading}
+            isEditable={plan?.status !== "pushed" && !generatingCreatives}
+            viewedStep={resolvedStep}
+            setViewedStep={setViewedStep}
+            filling={blotFilling}
+            onLaunch={handlePush}
+            onViewCampaign={handleViewCampaign}
+            isLaunched={plan?.status === "pushed" || !!pushSuccess}
+            launchBlocked={!creativesReady || !adSetsReady || !adSetsCovered || hardGateBlocked || complianceBlocksPush}
+            busy={busy || startingCreatives || applyingPlanEdit}
+            renderCampaign={() => (
+              <PlanTab
+                campaign={campaign}
+                isDraft={isDraft}
+                showComplianceAck={showComplianceAck}
+                onComplianceAck={() => setComplianceAck(true)}
+              />
+            )}
+            renderAdSet={(index) => <PlanAdSetsTab campaign={campaign} selectedIndex={index} hideRail />}
+            renderAd={() => <CreativesTab campaign={campaign} hideNav />}
+            renderReview={() => (
+              <LaunchReviewView
+                plan={plan}
+                planAudience={planAudience}
+                complianceRequired={complianceRequired}
+                complianceAck={complianceAck}
+                onComplianceAck={() => setComplianceAck(true)}
+                onAudienceRefresh={refreshCustomerLists}
+                creativesReady={creativesReady}
+                creativesCompleteCount={creativesCompleteCount}
+                creativesTotal={creativesTotal}
+                adSetCoverage={adSetCoverage}
+                onGoToForm={() => setViewedStep("creative")}
+              />
+            )}
+            banner={generatingCreatives ? (
+              <GeneratingBanner
+                // Already on Ads: the button would go nowhere, so it drops out.
+                onViewAds={resolvedStep === "creative" ? null : () => setViewedStep("creative")}
+                onCancel={handleCancelGeneration}
+              />
+            ) : null}
+          />
+        </div>
+      )}
       <div
         ref={scrollRef}
+        hidden={showBrief}
         className={`flex-1 px-3 ${
           activeTab === "report" ? "overflow-y-auto @min-[760px]:overflow-hidden" : "overflow-y-auto"
         }`}
@@ -1076,87 +1173,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             accountStatus={accountStatus}
           />
         )}
-        {/* Brief surface (Plan → Creatives → Review). Drafts build here; once
-            launched, the Plan panel keeps showing it (read-only) with a "View
-            Campaign" footer. The tab row is hidden; activeTab is forced to
-            "plan" by the effect above. */}
-        {activeTab === "plan" && showBrief && (
-          resolvedStep === "launch" ? (
-            <LaunchReviewView
-              plan={plan}
-              planAudience={planAudience}
-              complianceRequired={complianceRequired}
-              complianceAck={complianceAck}
-              onComplianceAck={() => setComplianceAck(true)}
-              onAudienceRefresh={refreshCustomerLists}
-              creativesReady={creativesReady}
-              creativesCompleteCount={creativesCompleteCount}
-              creativesTotal={creativesTotal}
-              adSetCoverage={adSetCoverage}
-              onGoToForm={() => setViewedStep("creative")}
-            />
-          ) : resolvedStep === "adsets" ? (
-            <PlanAdSetsTab campaign={campaign} />
-          ) : resolvedStep === "creative" ? (
-            <CreativesTab campaign={campaign} />
-          ) : (
-            <PlanTab
-              campaign={campaign}
-              isDraft={isDraft}
-              showComplianceAck={showComplianceAck}
-              onComplianceAck={() => setComplianceAck(true)}
-            />
-          )
-        )}
       </div>
-      {showWizardFooter && (
-        // relative so the generating card can anchor to the top edge of the
-        // footer (bottom-full) whatever height the footer renders at.
-        <div className="relative">
-          {generatingCreatives && (
-            <GeneratingBanner
-              // Already on Ads: the button would go nowhere, so it drops out.
-              onViewAds={resolvedStep === "creative" ? null : () => setViewedStep("creative")}
-              onCancel={handleCancelGeneration}
-            />
-          )}
-          <WizardFooter
-            status={plan.status || "draft"}
-            onReview={handleReview}
-            onPush={handlePush}
-            onViewCampaign={handleViewCampaign}
-            busy={busy || startingCreatives || applyingPlanEdit}
-            success={pushSuccess}
-            creativesReady={creativesReady}
-            cohortEmpty={cohortEmpty}
-            creativePhaseStarted={creativePhaseStarted}
-            planComplete={planComplete}
-            viewedStep={resolvedStep}
-            onStepClick={setViewedStep}
-            hardGateBlocked={hardGateBlocked}
-            complianceBlocked={complianceBlocksPush}
-            adSetsReady={adSetsReady}
-            adSetsCovered={adSetsCovered}
-            /**
-             * Each step resolves from its own source and they land at different
-             * times: plan + ad sets come off the plan row, Ads waits on the
-             * cohort draft, Review waits on live Meta checks (a 28-day pixel
-             * read among them). Showing an unchecked circle for a step that has
-             * not answered yet claims a "not done" we do not know.
-             */
-            stepLoading={{
-              plan: isPlanLoading,
-              adsets: isPlanLoading,
-              creative: readinessCohortLoading,
-              launch: !!launchChecksPlanId && launchChecksLoading,
-            }}
-          />
-        </div>
-      )}
       {/* The way back to the plan this campaign was built from. The start/stop
           control that used to sit here has moved to the views it acts on — see
           PlanLinkFooter. */}
-      {!showWizardFooter && (
+      {!showBrief && (
         <PlanLinkFooter
           statusLabel={campaign?.name}
           onViewPlan={plan?.id ? handleViewPlan : null}

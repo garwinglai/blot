@@ -9,7 +9,7 @@ import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  * by the three Meta-audience-id columns (past_customers_audience_id,
  * value_based_audience_id, lookalike_audience_id).
  *
- * Used by the pre-launch audience check row in WizardFooter to know which
+ * Used by the pre-launch audience check row in the builder's footer to know which
  * list to recheck. Plans don't carry the customer_lists.id directly — only
  * Meta audience ids — so this mapping has to happen at render time against
  * the live customer_lists cache.

@@ -4,7 +4,7 @@ import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 /**
  * Compute whether the cohort draft is ready for approve-creatives. Used by
- * WizardFooter to gate the "Approve creatives" button.
+ * the builder's footer to gate the launch button.
  *
  * Chat-driven editor model (Phase B6+): readiness is derived from
  * creative_cohort_drafts, not from generated_ads (which now only exist
