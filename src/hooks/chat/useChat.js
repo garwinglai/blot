@@ -7,6 +7,7 @@ import { useStreamReveal } from "./useStreamReveal";
 import { pipelineStepsAfterFirstChunk } from "./pipelineVisibility";
 import { fetchConversation, isMissingConversation } from "./conversationFetch";
 import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
+import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
 
 /**
  * Hook for managing chat messages within a conversation
@@ -345,6 +346,12 @@ export function useChat(conversationId) {
           onPlanDocument: (data) => {
             if (isStale()) return;
             if (data?.plan_id) {
+              // Blot just saved a campaign + plan row. The Campaigns panel's
+              // list stays mounted behind whatever is on screen, so without
+              // this the new draft doesn't exist as far as the Drafts tab is
+              // concerned until something else refetches — and the "Blot is
+              // building this" row waits on the same count.
+              refreshCampaignsList();
               setActivePlanId(data.plan_id);
               setStreamingPlanData(data);
               // Plan data is now live — drop the loading skeleton so the

@@ -9,7 +9,7 @@ export { GlowEffect } from "./GlowEffect";
 export { GradientTile } from "./GradientTile";
 export { SectionHeader } from "./SectionHeader";
 export { Modal } from "./Modal";
-export { ChoiceModal } from "./ChoiceModal";
+export { ChoiceModal, ChoicePicker } from "./ChoiceModal";
 export { Toast } from "./Toast";
 export { PriceBlock } from "./PriceBlock";
 export { RollingNumber } from "./RollingNumber";

@@ -3,6 +3,7 @@
 import useSWR, { mutate as globalMutate } from "swr";
 import { useCallback } from "react";
 import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
+import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
 
 const fetcher = (url) =>
   fetch(url).then((r) => {
@@ -84,7 +85,7 @@ export function usePlan(planId) {
       // open brief reflects the edit and the plan re-sorts to the top.
       const briefKey = campaignPlanKey(planCacheId({ plan: data.plan }));
       if (briefKey) globalMutate(briefKey, { plan: data.plan }, { revalidate: false });
-      globalMutate("campaigns-list");
+      refreshCampaignsList();
       // Manual strategic edits are recorded in the edit ledger by the PATCH. This
       // hook powers the chat-apply path (edit_source: "chat"), which the server
       // never ledgers (the propose card already showed the rethink), so there's

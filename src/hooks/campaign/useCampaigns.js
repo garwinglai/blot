@@ -1,5 +1,6 @@
 import useSWR from "swr";
 import { useCallback } from "react";
+import { CAMPAIGNS_LIST_KEY } from "./campaignsListKey";
 
 async function fetchCampaigns() {
   const res = await fetch("/api/campaigns");
@@ -9,7 +10,7 @@ async function fetchCampaigns() {
 }
 
 export function useCampaigns() {
-  const { data, error, isLoading, isValidating, mutate } = useSWR("campaigns-list", fetchCampaigns);
+  const { data, error, isLoading, isValidating, mutate } = useSWR(CAMPAIGNS_LIST_KEY, fetchCampaigns);
 
   // Delete one or many campaigns. Optimistically drops the rows so the UI
   // updates instantly, fires the bulk DELETE, and writes the filtered list

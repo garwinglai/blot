@@ -3,6 +3,7 @@
 import { useState } from "react";
 import PlanContextRow from "./PlanContext/PlanContextRow";
 import MoreOptionsSection from "./PlanContext/MoreOptionsSection";
+import ObjectiveSetupCard from "./ObjectiveSetupCard";
 import BudgetEditor, { formatBudgetSummary } from "./PlanContext/editors/BudgetEditor";
 import ScheduleEditor, { formatSchedule } from "./PlanContext/editors/ScheduleEditor";
 import ObjectiveEditor from "./PlanContext/editors/ObjectiveEditor";
@@ -85,8 +86,31 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   const close = () => setOpenModal(null);
   const open = (name) => () => setOpenModal(name);
 
+  /**
+   * Save an objective, cascading the conversion event.
+   *
+   * ⚠️ NO `regenerate` UNTIL THERE IS A BUDGET. The server's "goal" pass
+   * recomputes every budget-derived field off `pd.budget_cents || 5000`, so on a
+   * hand-built draft where nobody has entered a budget yet, picking an objective
+   * would stamp a $50/day budget the owner never chose — and the Budget row
+   * would then read as decided, which is precisely the failure the blank fields
+   * exist to prevent. buildObjectiveUpdate already clears the stale conversion
+   * event on the client, which is the only part of that pass this needs.
+   */
+  const saveObjective = (next) => {
+    const hasBudget = Number(planData.daily_budget_cents || planData.budget_cents || 0) > 0;
+    return updatePlan(
+      buildObjectiveUpdate(planData, next),
+      hasBudget ? { regenerate: ["goal"] } : {},
+    );
+  };
+
   return (
-    <div>
+    <div className="space-y-3">
+      {/* The first decision, asked here rather than in a modal on the way in —
+          see ObjectiveSetupCard. It stands in for the Objective row below until
+          there is an objective for that row to show. */}
+      {!objective && isEditable && <ObjectiveSetupCard onSave={saveObjective} />}
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
         {/* THE CAMPAIGN, in full and always open. Every one of these is a field
             on Meta's campaign object, so the table you can see IS the campaign —
@@ -228,7 +252,7 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         isOpen={openModal === "objective"}
         onClose={close}
         currentObjective={objective}
-        onSave={(next) => updatePlan(buildObjectiveUpdate(planData, next), { regenerate: ["goal"] })}
+        onSave={saveObjective}
       />
       <BudgetLevelEditor
         isOpen={openModal === "budget_level"}

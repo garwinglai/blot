@@ -2,8 +2,7 @@
 
 import Modal from "../Modal/Modal";
 import Button from "../Button/Button";
-import ChoiceOption from "./ChoiceOption";
-import ChoiceDetail from "./ChoiceDetail";
+import ChoicePicker from "./ChoicePicker";
 
 /**
  * The one shape every "pick one of these" step uses: a title, a radio list on
@@ -48,7 +47,6 @@ export default function ChoiceModal({
   isLoading = false,
 }) {
   const selected = options.find((o) => o.key === value) || null;
-  const showEmpty = !isLoading && options.length === 0 && emptyState;
 
   const footer = (
     <div className="flex items-center justify-between gap-3">
@@ -79,42 +77,29 @@ export default function ChoiceModal({
       title={title}
       showCloseButton
       maxWidth="max-w-3xl"
-      heightClass="max-h-[85vh]"
+      // ⚠️ ONE FIXED SIZE, NOT max-h. Sized to content, the box grew and shrank
+      // as you moved between options and between steps — the Continue button
+      // walked up and down the screen under the cursor, and a two-step flow
+      // looked like two different modals. A choice reads as one decision, so it
+      // gets one frame. Capped against short viewports; the body scrolls when a
+      // list outgrows it.
+      heightClass="h-[min(520px,85vh)]"
       footer={footer}
     >
       {description && (
         <p className="text-[13px] text-slate leading-relaxed mb-4">{description}</p>
       )}
-
-      {showEmpty ? (
-        emptyState
-      ) : (
-        // Stacks on a narrow viewport: the detail column drops below the list
-        // rather than squeezing to an unreadable measure.
-        <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="min-w-0">
-            <div className="space-y-2" role="radiogroup" aria-label={title}>
-              {isLoading
-                ? [0, 1, 2].map((i) => (
-                    <div key={i} className="h-14 rounded-lg bg-slate/8 animate-pulse" />
-                  ))
-                : options.map((o) => (
-                    <ChoiceOption
-                      key={o.key}
-                      option={o}
-                      selected={o.key === value}
-                      onSelect={() => onChange?.(o.key)}
-                      disabled={busy || o.disabled}
-                    />
-                  ))}
-            </div>
-            {leftFooter && <div className="mt-3">{leftFooter}</div>}
-          </div>
-          <div className="min-w-0 sm:border-l sm:border-slate/10 sm:pl-6">
-            <ChoiceDetail detail={selected?.detail} placeholder={detailPlaceholder} />
-          </div>
-        </div>
-      )}
+      <ChoicePicker
+        options={options}
+        value={value}
+        onChange={onChange}
+        disabled={busy}
+        isLoading={isLoading}
+        leftFooter={leftFooter}
+        emptyState={emptyState}
+        detailPlaceholder={detailPlaceholder}
+        label={title}
+      />
     </Modal>
   );
 }

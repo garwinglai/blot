@@ -18,18 +18,37 @@
  * genuine decision empty, where lib/ads/plan/completeness will report it as
  * missing and the builder will mark it with a ⚠.
  *
+ * That now includes the OBJECTIVE. The draft is saved before it is chosen, so
+ * the owner can leave and come back to it, and so the choice can be made on the
+ * campaign page with the chat beside it rather than in a modal on the way in.
+ *
  * Pure — no IO.
  */
 
+import { normalizeToBlotObjective, toMetaObjective } from "@/lib/ads/business/objectiveMapping";
+
 /**
  * @param {Object} args
- * @param {string} args.objective — Meta objective enum (OUTCOME_SALES, …)
+ * @param {string} [args.objective] — Meta objective enum (OUTCOME_SALES, …).
+ *   NORMALLY ABSENT: the objective is chosen on the campaign page, where Blot is
+ *   reachable, rather than on the way to it (see ObjectiveSetupCard).
  * @param {Object} [args.product] — the useProducts row this campaign advertises
  * @param {string} [args.brandName] — for the campaign's default name
  * @returns {Object} plan_data
  */
-export function seedManualPlan({ objective, product = null, brandName = null } = {}) {
+export function seedManualPlan({ objective = null, product = null, brandName = null } = {}) {
   const productName = product?.title || product?.name || null;
+
+  /**
+   * ⚠️ TWO SPELLINGS, TWO HOMES. The plan stores its objective in BLOT form
+   * ("SALES") because resolveOptimization compares against exactly that, while
+   * each campaign entry stores META form ("OUTCOME_SALES"), which is what push
+   * sends and what the brief renders. Writing the same string to both is how a
+   * Traffic plan pushes as link clicks — see buildObjectiveUpdate, which does
+   * this correctly and is the path the objective normally arrives by.
+   */
+  const blotObjective = objective ? normalizeToBlotObjective(objective) : null;
+  const metaObjective = objective ? toMetaObjective(objective) : null;
   const campaignName = [brandName, productName].filter(Boolean).join(" — ")
     || productName
     || "New campaign";
@@ -43,7 +62,7 @@ export function seedManualPlan({ objective, product = null, brandName = null } =
     // on it — the push and the editors treat both kinds identically.
     source: "manual",
 
-    objective,
+    objective: blotObjective,
     constraint_regime: "standard",
     special_ad_categories: [],
 
@@ -55,7 +74,7 @@ export function seedManualPlan({ objective, product = null, brandName = null } =
       purpose: "combined",
       campaign_role: "primary",
       structure_type: "MANUAL",
-      objective,
+      objective: metaObjective,
       // Meta's own defaults, and the ones that qualify a campaign for
       // Advantage+ budget. Every one is editable on the Campaign page.
       buying_type: "AUCTION",

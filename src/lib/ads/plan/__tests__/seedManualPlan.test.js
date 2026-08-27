@@ -4,7 +4,7 @@ import { buildCompleteness } from "../completeness";
 import { isV5Plan } from "@/hooks/plan/planViewModel";
 import { getAdSets } from "../adSetAccessors";
 import { buildAdSetGeoUpdate } from "../adSetEditTransforms";
-import { deepMergePlanData } from "../planEditTransforms";
+import { deepMergePlanData, buildObjectiveUpdate } from "../planEditTransforms";
 
 const product = {
   dbId: "11111111-1111-1111-1111-111111111111",
@@ -28,9 +28,25 @@ describe("seedManualPlan", () => {
     expect(seedManualPlan({ objective: "OUTCOME_SALES" }).source).toBe("manual");
   });
 
-  it("carries the objective the owner picked", () => {
+  // The normal case. The objective is asked on the campaign page, where Blot is
+  // reachable, so the draft is saved before it has one.
+  it("starts with no objective, and reports it as the first thing missing", () => {
+    const pd = seedManualPlan({ product });
+    expect(pd.objective).toBeNull();
+    expect(pd.campaigns[0].objective).toBeNull();
+    const r = buildCompleteness({ planData: pd });
+    expect(r.campaign.missing.map((m) => m.key)).toContain("objective");
+  });
+
+  /**
+   * ⚠️ TWO SPELLINGS, TWO HOMES. resolveOptimization compares the PLAN's
+   * objective against the Blot form; push sends the CAMPAIGN's, which is the
+   * Meta form. Writing one string to both is how a Traffic plan pushes as link
+   * clicks.
+   */
+  it("stores a given objective in the form each home expects", () => {
     const pd = seedManualPlan({ objective: "OUTCOME_LEADS" });
-    expect(pd.objective).toBe("OUTCOME_LEADS");
+    expect(pd.objective).toBe("LEADS");
     expect(pd.campaigns[0].objective).toBe("OUTCOME_LEADS");
   });
 
@@ -99,6 +115,18 @@ describe("seedManualPlan", () => {
     const t = getAdSets(next)[0].targeting;
     expect(t.geo_unresolved).toBe(false);
     expect(t.countries).toEqual(["US"]);
+  });
+
+  // The path a hand-built campaign actually takes now: saved blank, objective
+  // answered on the page. It must close that gap and open no others — a picker
+  // that also stamped a budget would answer a question nobody asked.
+  it("answering the objective on the page fills that gap and only that gap", () => {
+    const pd = seedManualPlan({ product });
+    const next = deepMergePlanData(pd, buildObjectiveUpdate(pd, "OUTCOME_SALES"));
+    expect(next.objective).toBe("SALES");
+    expect(next.campaigns[0].objective).toBe("OUTCOME_SALES");
+    const r = buildCompleteness({ planData: next });
+    expect(r.campaign.missing.map((m) => m.key).sort()).toEqual(["budget", "schedule"]);
   });
 
   it("reports exactly the gaps the builder will mark", () => {

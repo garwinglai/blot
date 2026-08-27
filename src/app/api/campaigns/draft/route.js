@@ -13,8 +13,12 @@
  * hands Blot the product and starts the chat; nothing is written until there is
  * a plan worth writing.
  *
- * Body: { objective, product_id?, brand_name? }
+ * Body: { product_id?, brand_name?, objective? }
  * Returns: { campaign_id, plan_id }
+ *
+ * The objective is normally ABSENT and that is deliberate: it is chosen on the
+ * campaign page, where the owner can ask Blot about it (ObjectiveSetupCard).
+ * The draft exists from this call onward so it survives them walking away.
  */
 
 import { NextResponse } from "next/server";
@@ -41,9 +45,11 @@ export async function POST(request) {
 
     // ⚠️ VALIDATED AGAINST THE SAME LIST THE PICKER OFFERS. App promotion is not
     // on it, and the push rejects it — accepting one here would walk someone
-    // through building a whole campaign that can never launch.
-    if (!objective || !VALID_OBJECTIVES.has(objective)) {
-      return NextResponse.json({ error: "Pick a campaign objective" }, { status: 400 });
+    // through building a whole campaign that can never launch. An ABSENT
+    // objective is fine (the normal case): the page asks for it, and
+    // completeness reports it missing until it is answered.
+    if (objective && !VALID_OBJECTIVES.has(objective)) {
+      return NextResponse.json({ error: "That campaign objective isn't supported" }, { status: 400 });
     }
 
     // Read the product server-side rather than trusting the client's copy — its

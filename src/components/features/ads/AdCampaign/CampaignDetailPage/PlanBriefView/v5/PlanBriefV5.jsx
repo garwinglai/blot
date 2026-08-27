@@ -7,6 +7,7 @@ import { useProducts } from "@/hooks/products/useProducts";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
+import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
 import CampaignSetupBlock from "./CampaignSetupBlock";
 import OfferNote from "./OfferNote";
 // import BenchmarksBlock from "./BenchmarksBlock"; // hidden — see the Benchmarks section below
@@ -45,10 +46,10 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.plan) throw new Error(data?.error || `Save failed (${res.status})`);
     if (cacheKey) globalMutate(cacheKey, { plan: data.plan }, { revalidate: false });
-    // The plans list keys on "campaigns-list" and sorts by plan_updated_at.
-    // The PATCH bumps that timestamp, so refetch the list to re-sort the edited
-    // plan to the top — switching panel→list in-app won't refetch on its own.
-    globalMutate("campaigns-list");
+    // The campaign list sorts by plan_updated_at and the PATCH bumps it, so
+    // refetch to re-sort the edited plan to the top — switching panel→list
+    // in-app won't refetch on its own.
+    refreshCampaignsList();
     // A manual strategic edit is recorded in the edit LEDGER (not an immediate
     // re-analysis). Nudge the chat's ledger card to reflect the new entry.
     if (data.edit_ledger && typeof window !== "undefined") {
