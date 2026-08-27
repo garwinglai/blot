@@ -338,6 +338,10 @@ async function runBlotImpl(args) {
     activePlan = null,
     activePlanId = null,
     activePlanIsLive = false,
+    // The plan row's own status. Distinct from activePlanIsLive, which folds
+    // "pushed" into a single flag — the fill tool needs the raw value so a
+    // pushed plan stops being writable.
+    activePlanStatus = null,
     pageContextSnapshot = null,
     activeCampaignId = null,
     newChatNudge = null,
@@ -476,11 +480,37 @@ async function runBlotImpl(args) {
     priorKnowledge = await fetchPriorKnowledgeForProduct({ adminClient: supabase, userId, productId: activeProductId }).catch(() => null);
   }
 
+  // The ad boxes on this plan, for the STILL MISSING half of the structure block.
+  // An ad missing its image or its headline is a gap the owner has to close
+  // before launch, and it lives on the cohort row rather than on plan_data — so
+  // without this read Blot can only report what the campaign and ad sets are
+  // short of, and answers "what's left?" with half the list.
+  //
+  // One indexed read by plan_id, best-effort: a failure costs the ad lines, not
+  // the turn. Skipped on a live campaign (nothing left to fill in) and in the
+  // creative phase, which loads the cohort itself.
+  let planCreatives = [];
+  if (activePlanId && !activePlanIsLive && !creativePhase) {
+    try {
+      const { data: cohort } = await supabase
+        .from("creative_cohort_drafts")
+        .select("creatives")
+        .eq("user_id", userId)
+        .eq("plan_id", activePlanId)
+        .maybeSingle();
+      planCreatives = Array.isArray(cohort?.creatives) ? cohort.creatives : [];
+    } catch {}
+  }
+
   // The live plan structure — the authoritative CURRENT setup (ad-set count,
-  // targeting, budget, objective). Injected at the TAIL of the turn (right before
-  // the user's message) so recency beats stale "2 ad sets" claims in the chat
-  // history; the system prompt only carries the RULE to trust it (see buildSimplePrompt).
-  const planStateBlock = renderPlanStructure(activePlan, { isLive: activePlanIsLive });
+  // targeting, budget, objective) and, on a draft, what it is still short of.
+  // Injected at the TAIL of the turn (right before the user's message) so
+  // recency beats stale "2 ad sets" claims in the chat history; the system
+  // prompt only carries the RULE to trust it (see buildSimplePrompt).
+  const planStateBlock = renderPlanStructure(activePlan, {
+    isLive: activePlanIsLive,
+    creatives: planCreatives,
+  });
 
   // Competitor searches this conversation has already paid for, read back off the
   // messages that carry them. A tool result never survives into the next turn's
@@ -585,6 +615,9 @@ async function runBlotImpl(args) {
         // Whether that plan is launched (live) or still a draft — drives the plan
         // awareness directive (no learning-phase advice on a draft).
         planIsLive: activePlanIsLive,
+        // A draft the OWNER is filling in by hand. Swaps the build guidance for
+        // the copilot block — see buildSimplePrompt.
+        planIsManual: activePlan?.source === "manual" && !activePlanIsLive,
         // Whether a live plan-state block is attached to this turn — buildSimplePrompt
         // renders the "trust the attached state, not the chat history" directive.
         hasPlanState: !!planStateBlock,
@@ -605,6 +638,9 @@ async function runBlotImpl(args) {
     emitSSE,
     plan: activePlan,
     planId: activePlanId,
+    // Whether that plan has already been pushed. fill_campaign_draft is offered
+    // only on a draft that is still being built — a pushed plan is a record.
+    planStatus: activePlanStatus,
     mode: state.hasWorkingDraft ? "plan" : mode,
     metaAccessToken,
     pixelId,

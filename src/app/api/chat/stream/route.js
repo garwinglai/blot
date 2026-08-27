@@ -1144,6 +1144,7 @@ export async function POST(request) {
               // being planned. Drives the lifecycle stage in the plan structure block
               // (no learning-phase advice on a draft).
               activePlanIsLive: activePlanStatus === "pushed",
+              activePlanStatus,
               pageContextSnapshot,
               needsExtendedThinking,
               model: model || null,

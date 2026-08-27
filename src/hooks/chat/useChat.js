@@ -6,6 +6,7 @@ import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
 import { pipelineStepsAfterFirstChunk } from "./pipelineVisibility";
 import { fetchConversation, isMissingConversation } from "./conversationFetch";
+import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 
 /**
  * Hook for managing chat messages within a conversation
@@ -372,6 +373,30 @@ export function useChat(conversationId) {
                 }),
               );
             }
+          },
+          onPlanFilling: (data) => {
+            // Blot is writing into the draft the owner has open beside the chat.
+            // The builder dims its pane on this and clears on plan_filled — see
+            // CampaignDetailContent's blotFilling. Deliberately NOT stale-gated:
+            // the write happens whatever chat the user is looking at, and a
+            // panel left dimmed because they switched tabs mid-turn is worse
+            // than a dim they did not need.
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("blot:plan-filling", { detail: data || {} }));
+            }
+          },
+          onPlanFilled: (data) => {
+            // Write the new plan_data straight into the caches the panel reads,
+            // so the form shows the filled fields the moment they land rather
+            // than on SWR's next revalidation. Same fan-out the manual edit path
+            // uses, so one write updates the brief, the ad sets, and the tree.
+            if (typeof window === "undefined") return;
+            if (data?.plan_data && data?.planId) {
+              broadcastPlanAdsUpdate(data.planId, {
+                plan: { id: data.planId, plan_data: data.plan_data },
+              });
+            }
+            window.dispatchEvent(new CustomEvent("blot:plan-filled", { detail: data || {} }));
           },
           onCampaignHealthDirty: (data) => {
             // A chat tool (record_analysis_outcome) just wrote ledger/health data. Tell the

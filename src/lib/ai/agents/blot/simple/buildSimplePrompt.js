@@ -34,6 +34,7 @@ import {
   PLANNING_BLOCK,
   UNIFIED_BUILD_BLOCK,
   MANAGING_BLOCK,
+  MANUAL_BUILD_BLOCK,
   CAMPAIGN_ANALYST_DISCIPLINE,
   ANALYSIS_LIVES_IN_THE_PANEL,
 } from "./planningBlocks";
@@ -257,6 +258,10 @@ export function buildSimplePromptParts({
   sharedImages = [],
   plan = null,
   planIsLive = false,
+  // The in-scope plan is one the OWNER is filling in by hand, not one Blot
+  // authored. Flips the campaign guidance from "build it" to "help them build
+  // it" — see MANUAL_BUILD_BLOCK.
+  planIsManual = false,
   // A live CURRENT PLAN STATE block is attached to the user's latest message this
   // turn (injected by runBlot → chatStreamUnified for recency). When true we add
   // the directive telling Blot to trust it over the chat history.
@@ -286,9 +291,18 @@ export function buildSimplePromptParts({
     WEBSITE_BLOCK,
   );
 
-  // How the build itself runs. Not for analyze turns — those manage a live
-  // campaign rather than build a new one.
-  if (mode !== "analyze") parts.push(UNIFIED_BUILD_BLOCK);
+  /**
+   * How the build itself runs. Not for analyze turns — those manage a live
+   * campaign rather than build a new one.
+   *
+   * ⚠️ THE TWO ARE EXCLUSIVE. UNIFIED_BUILD_BLOCK tells Blot to gather what it
+   * needs and then build the whole campaign in one call; on a draft the owner is
+   * filling in themselves, that is the wrong instinct entirely — it would have
+   * Blot reach for build_campaign over a plan that already exists, and treat
+   * their half-finished form as a gap to close on its own. A campaign has one
+   * author at a time.
+   */
+  if (mode !== "analyze") parts.push(planIsManual ? MANUAL_BUILD_BLOCK : UNIFIED_BUILD_BLOCK);
 
   if (hasCampaignContext) parts.push(MANAGING_BLOCK);
   // No campaign open → the full read is behind the panel's Analyze button, and there

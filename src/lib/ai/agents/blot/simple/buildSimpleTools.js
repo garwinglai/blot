@@ -32,6 +32,7 @@ import { holdStudioToolsDuringBuild } from "@/lib/ai/agents/blot/imageTools/hold
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createReevaluatePlanTool } from "./reevaluatePlan";
+import { createFillCampaignDraftTool } from "./fillCampaignDraft";
 import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
@@ -119,6 +120,16 @@ export function buildSimpleTools(ctx = {}) {
   const reevaluate =
     ctx.plan && ctx.planId ? { reevaluate_plan: createReevaluatePlanTool(ctx) } : {};
 
+  // Fill in a draft the OWNER is building by hand. Writes straight through, no
+  // approval card — see fillCampaignDraft's header for why that is right HERE
+  // and nowhere else. Only offered on a manual draft that has not been pushed:
+  // on a Blot-authored plan the card is the correct gate, and on a pushed plan
+  // there is nothing left to fill in.
+  const fillDraft =
+    ctx.plan && ctx.planId && ctx.plan.source === "manual" && ctx.planStatus !== "pushed"
+      ? { fill_campaign_draft: createFillCampaignDraftTool(ctx) }
+      : {};
+
   // "Add one more ad" asked for in chat. Same server path as the Ads page's
   // "Add ad" button, so the plan's ad count moves with the box and the change
   // lands in the edit ledger. Consent-gated by the prompt, not by the tool —
@@ -160,6 +171,7 @@ export function buildSimpleTools(ctx = {}) {
     ...analyst,
     ...planEdit,
     ...reevaluate,
+    ...fillDraft,
     ...addAd,
     ...interestSearch,
     ...leadForm,

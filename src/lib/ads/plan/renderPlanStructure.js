@@ -14,6 +14,7 @@
 
 import { getAdSets, getAdSetDestination } from "./adSetAccessors";
 import { buildAdSetName, audienceLabel, geoLabel, objectiveLabel } from "./naming";
+import { buildCompleteness, describeMissing } from "./completeness";
 
 const dollars = (c) => (typeof c === "number" && c > 0 ? `$${Math.round(c / 100)}` : null);
 
@@ -39,7 +40,7 @@ function adSetLine(adSet, i, planData, budgetLevel, isLeads) {
   return `  ${i + 1}. Ad set ${i + 1} | ${name} — ${parts.filter(Boolean).join(", ")}`;
 }
 
-export function renderPlanStructure(planData, { isLive = false } = {}) {
+export function renderPlanStructure(planData, { isLive = false, creatives = [] } = {}) {
   if (!planData) return "";
   const adSets = getAdSets(planData);
   if (!adSets.length) return "";
@@ -81,5 +82,34 @@ export function renderPlanStructure(planData, { isLive = false } = {}) {
     ...header,
     `Ad sets (${adSets.length}):`,
     ...adSets.map((a, i) => adSetLine(a, i, planData, budgetLevel, isLeads)),
+    ...(isLive ? [] : missingLines(planData, creatives)),
   ].join("\n");
+}
+
+/**
+ * What this draft is still short of, from the SAME check the builder's warning
+ * markers and its launch gate read (lib/ads/plan/completeness).
+ *
+ * ⚠️ WITHOUT THIS, BLOT HAD THE WHOLE STRUCTURE AND STILL HAD TO GUESS WHICH
+ * BLANKS MATTERED. Asked "what's left?", it would reason from the fields it
+ * could see and answer plausibly — and a plausible answer about which settings
+ * are required is exactly the kind that gets believed and is wrong. Now the
+ * question has one answer and every surface gives the same one.
+ *
+ * Live campaigns skip it: there is nothing left to fill in on something already
+ * running, and Meta is the truth for those anyway.
+ */
+function missingLines(planData, creatives) {
+  const gaps = describeMissing(buildCompleteness({ planData, creatives }));
+  if (!gaps.length) {
+    return [
+      "",
+      "STILL MISSING: nothing — every required field is filled in. The owner can launch this whenever the pre-launch checks pass.",
+    ];
+  }
+  return [
+    "",
+    "STILL MISSING — the exact fields this draft cannot launch without. This is the SAME check the form's own warning markers use, so it is the one right answer to \"what's left?\". Answer that question from here and nowhere else, and never call a field required that is not on this list:",
+    ...gaps.map((g) => `- ${g}`),
+  ];
 }

@@ -13,6 +13,8 @@
  * @param {Function} handlers.onDone - Called with final message
  * @param {Function} handlers.onOutOfCredits - Called when a mid-turn generation
  *   is refused for lack of credits ({ plan, heldBack, purchasedDollars })
+ * @param {Function} handlers.onPlanFilling - Blot started writing into the open draft
+ * @param {Function} handlers.onPlanFilled - …and finished (data.failed when it didn't)
  * @param {Function} handlers.onError - Called with error message
  * @returns {Promise<{userMessage: Object|null, assistantMessage: Object|null}>}
  */
@@ -67,6 +69,13 @@ export async function parseSSEStream(reader, handlers) {
           // price). Side-channel, not an error: the turn keeps streaming and the
           // model still explains itself in chat — this just opens the modal too.
           handlers.onOutOfCredits?.(data);
+        } else if (data.type === "plan_filling") {
+          // Blot is writing settings into the open draft (fill_campaign_draft).
+          handlers.onPlanFilling?.(data);
+        } else if (data.type === "plan_filled") {
+          // …and it landed (or failed). Carries the merged plan_data so the
+          // panel can render the new values without a refetch.
+          handlers.onPlanFilled?.(data);
         } else if (data.type === "campaign_health_dirty") {
           // A chat tool just wrote campaign health/ledger data — the open report should refetch.
           handlers.onCampaignHealthDirty?.(data);
