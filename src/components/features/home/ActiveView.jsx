@@ -18,7 +18,6 @@ export default function ActiveView({
   ackContent,
   streamingPromptForChoice,
   thinkingStep,
-  thinkingContent,
   pipelineSteps,
   conversationId,
   scrollContainerRef,
@@ -88,7 +87,6 @@ export default function ActiveView({
             ackContent={ackContent}
             streamingPromptForChoice={streamingPromptForChoice}
             thinkingStep={thinkingStep}
-            thinkingContent={thinkingContent}
             pipelineSteps={pipelineSteps}
             conversationId={conversationId}
             onRefetchMessages={onRefetchMessages}

@@ -189,7 +189,6 @@ function ChatView({ o }) {
           ackContent={o.ackContent}
           streamingPromptForChoice={o.streamingPromptForChoice}
           thinkingStep={o.effectiveThinkingStep}
-          thinkingContent={o.thinkingContent}
           pipelineSteps={o.pipelineSteps}
           conversationId={o.currentId}
           scrollContainerRef={o.scrollContainerRef}

@@ -324,7 +324,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, showCaret = true, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hiddenChoiceMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, showCaret = true, variant, thinkingStep, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hiddenChoiceMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
   const isUser = message?.role === "user";
 
   // Hooks run BEFORE any early return, always. This component returns early for
@@ -341,7 +341,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   if (isThinking) {
     return (
       <div className="py-3">
-        <ThinkingIndicator step={thinkingStep} content={thinkingContent} cycling pipelineSteps={pipelineSteps} />
+        <ThinkingIndicator step={thinkingStep} cycling pipelineSteps={pipelineSteps} />
       </div>
     );
   }

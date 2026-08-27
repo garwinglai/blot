@@ -219,9 +219,20 @@ export async function* chatStreamUnified({
       ttftLogged = true;
     }
     if (part.type === "reasoning-delta") {
+      /**
+       * ⚠️ COUNTED, NOT FORWARDED. The reasoning itself never leaves the server:
+       * it is Blot's working-out, not its answer, and streaming it put a live
+       * gray box of half-formed sentences above every reply — naming internal
+       * tools ("let me call map_pixel_events") and reading as plumbing rather
+       * than thought. The cycling status line says the same thing calmly.
+       *
+       * The COUNTERS stay. `post-tool=Nch` in the perf log below is the only
+       * proof that interleaved thinking is actually running: drop these and the
+       * next time the thinking gate silently breaks (it did once, for three
+       * months) there is nothing to notice it with.
+       */
       reasoningChars += part.text.length;
       if (sawToolResult) postToolReasoningChars += part.text.length;
-      yield { thinking_delta: part.text };
     } else if (part.type === "text-delta") {
       let text = part.text;
       if (needsSeparator && hasEmittedText && text.length > 0 && !/^\s/.test(text)) {

@@ -852,20 +852,15 @@ async function runBlotImpl(args) {
 
     for await (const chunk of stream) {
       // thinking → thinking_done transition: when the next chunk isn't a
-      // thinking marker, tell the client to retire the indicator.
-      if (hadThinking && !chunk.thinking_delta && !chunk.thinking) {
+      // thinking marker, tell the client to retire the indicator. Only the STEP
+      // label marks thinking now — the raw reasoning stays on the server (see
+      // chatStreamUnified's reasoning-delta branch).
+      if (hadThinking && !chunk.thinking) {
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
         hadThinking = false;
       }
 
-      if (chunk.thinking_delta) {
-        hadThinking = true;
-        safeEnqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({ type: "thinking_delta", content: chunk.thinking_delta })}\n\n`,
-          ),
-        );
-      } else if (chunk.thinking) {
+      if (chunk.thinking) {
         hadThinking = true;
         safeEnqueue(
           encoder.encode(

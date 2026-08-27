@@ -34,7 +34,6 @@ export function useChat(conversationId) {
     reset: resetReveal,
   } = useStreamReveal();
   const [thinkingStep, setThinkingStep] = useState(null);
-  const [thinkingContent, setThinkingContent] = useState("");
   // Pre-LLM acknowledgement chunk (separate from streamingContent so the
   // ThinkingIndicator stays visible BELOW the ack bubble until the LLM
   // actually starts streaming). See runStrategist.js → emitSSE({ type: "ack" }).
@@ -101,7 +100,6 @@ export function useChat(conversationId) {
       setStreamingPlanData(null);
       setStreamingPlanPending(false);
       setThinkingStep(null);
-      setThinkingContent("");
       setAckContent("");
       setPipelineSteps([]);
       setError(null);
@@ -235,7 +233,6 @@ export function useChat(conversationId) {
       setStreamingPlanData(null);
       setStreamingPlanPending(false);
       setThinkingStep(null);
-      setThinkingContent("");
       setAckContent("");
       setPipelineSteps([]);
       setError(null);
@@ -308,15 +305,9 @@ export function useChat(conversationId) {
           onThinking: (step) => {
             if (isStale()) return;
             setThinkingStep(step);
-            setThinkingContent("");
-          },
-          onThinkingDelta: (delta) => {
-            if (isStale()) return;
-            setThinkingContent((prev) => prev + delta);
           },
           onPipelinePlan: (steps) => {
             if (isStale()) return;
-            setThinkingContent(""); // Hide thinking text box when checklist appears
             // runId (image/video tools) identifies one generation, so the step
             // timers restart when a turn runs a second one.
             setPipelineSteps(
@@ -336,7 +327,6 @@ export function useChat(conversationId) {
           },
           onThinkingDone: () => {
             if (isStale()) return;
-            setThinkingContent("");
             setThinkingStep(null);
           },
           onPlanPending: () => {
@@ -426,7 +416,6 @@ export function useChat(conversationId) {
             if (isStale()) return;
             if (!streamedContent) {
               setThinkingStep(null);
-              setThinkingContent("");
               // A FINISHED checklist goes away the moment Blot starts talking.
               // See pipelineVisibility for why the client owns this call.
               setPipelineSteps(pipelineStepsAfterFirstChunk);
@@ -437,7 +426,6 @@ export function useChat(conversationId) {
           onDone: (message) => {
             if (isStale()) return;
             setThinkingStep(null);
-            setThinkingContent("");
             setPipelineSteps([]);
             // Clear streaming text BEFORE adding final message — React 18 batches
             // both state updates into one render, so the streaming ghost
@@ -506,7 +494,6 @@ export function useChat(conversationId) {
         // reload, matching the "you stopped me mid-thought" mental model.
         if (isAbort && userStopRef.current) {
           setThinkingStep(null);
-          setThinkingContent("");
           setPipelineSteps([]);
           resetReveal();
           setAckContent("");
@@ -533,7 +520,6 @@ export function useChat(conversationId) {
           setError(err.message);
         }
         setThinkingStep(null);
-        setThinkingContent("");
         setPipelineSteps([]);
         resetReveal();
         setStreamingPromptForChoice(null);
@@ -683,7 +669,6 @@ export function useChat(conversationId) {
     streamingPlanData,
     streamingPlanPending,
     thinkingStep,
-    thinkingContent,
     pipelineSteps,
     error,
     activePlanId,

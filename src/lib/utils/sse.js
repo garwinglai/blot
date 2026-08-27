@@ -42,8 +42,6 @@ export async function parseSSEStream(reader, handlers) {
         if (data.type === "user_message") {
           userMessage = data.message;
           handlers.onUserMessage?.(data.message);
-        } else if (data.type === "thinking_delta") {
-          handlers.onThinkingDelta?.(data.content);
         } else if (data.type === "thinking") {
           handlers.onThinking?.(data.step);
         } else if (data.type === "pipeline_plan") {
