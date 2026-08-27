@@ -47,7 +47,7 @@ export function fanOutAdSets(planData, transform) {
 function applyGeo(adSet, geo) {
   return {
     ...adSet,
-    targeting: { ...(adSet?.targeting || {}), geo_locations: geo },
+    targeting: { ...(adSet?.targeting || {}), geo_locations: geo, geo_unresolved: false },
   };
 }
 
@@ -112,6 +112,15 @@ function applyGeoFull(adSet, geo, localAddress) {
       ...(adSet?.targeting || {}),
       ...flat,
       geo_locations: { ...flat },
+      /**
+       * ⚠️ CLEARING THIS IS NOT OPTIONAL. `geo_unresolved` is the flag that says
+       * "nobody has chosen a location", and preLaunchChecks blocks launch on it.
+       * The spread above preserves it, so setting a region left the flag behind
+       * and the campaign stayed un-launchable with a region visibly set. False
+       * rather than deleted: the PATCH deep-merges, so an omitted key keeps the
+       * old value.
+       */
+      geo_unresolved: false,
       // Only meaningful for a local radius; null on every other geo so a plan
       // switched away from local doesn't carry a stale address (null clears it
       // through the PATCH deep-merge, where an omitted key would not).

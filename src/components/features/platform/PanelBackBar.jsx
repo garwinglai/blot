@@ -4,8 +4,7 @@ import { ArrowLeftIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const PANEL_LABELS = {
-  campaigns: "Ads",
-  plan: "Plans",
+  campaigns: "Campaigns",
   assets: "Assets",
   research: "Research",
   products: "Products",

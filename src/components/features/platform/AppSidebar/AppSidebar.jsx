@@ -7,7 +7,6 @@ import {
   ShoppingBagIcon,
   PhotoIcon,
   PaintBrushIcon,
-  ClipboardDocumentListIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   Cog6ToothIcon,
@@ -19,8 +18,7 @@ import SidebarButton from "./SidebarButton";
 // `alwaysVisible` items stay pinned. Everything below the divider only appears
 // once the menu is expanded — the chevron pulls the extra rows down/up.
 const MENU_ITEMS = [
-  { id: "campaigns", icon: RectangleStackIcon, label: "Ads", alwaysVisible: true },
-  { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
+  { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns", alwaysVisible: true },
   { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
   { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },

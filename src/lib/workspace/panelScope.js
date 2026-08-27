@@ -21,14 +21,10 @@
 export function deriveChatScope(panel, data = {}) {
   switch (panel) {
     case "campaigns":
-      // A specific campaign opens the detail (assembleCampaignContext); the bare list opens the
-      // account overview (assembleCampaignsOverview) — both have context, so both scope.
-      return data.campaignId
-        ? { panel, campaignId: data.campaignId, campaignName: data.campaignName || null }
-        : { panel };
-    case "plan":
-      // A specific plan opens the detail (assembleCampaignContext); the bare list opens the plans
-      // overview (assemblePlansOverview) — both have context, so both scope.
+      // A specific campaign or draft opens the detail (assembleCampaignContext); the bare list
+      // opens the account overview (assembleCampaignsOverview) — both have context, so both scope.
+      // The old "plan" panel resolves to this one before it ever reaches here (see
+      // WorkspaceContext's resolvePanel), which is why there is no separate case for it.
       return data.campaignId
         ? { panel, campaignId: data.campaignId, campaignName: data.campaignName || null }
         : { panel };
@@ -64,14 +60,6 @@ export function chatScopeLabel(scope, campaigns = []) {
         (c) => c.id === scope.campaignId || c.meta_campaign_id === scope.campaignId,
       );
       return match?.name || "Campaign";
-    }
-    case "plan": {
-      if (scope.campaignName) return scope.campaignName;
-      if (!scope.campaignId) return "Plans"; // the plans list overview
-      const match = (campaigns || []).find(
-        (c) => c.id === scope.campaignId || c.meta_campaign_id === scope.campaignId,
-      );
-      return match?.name || "Plan";
     }
     case "products":
       return "Products";

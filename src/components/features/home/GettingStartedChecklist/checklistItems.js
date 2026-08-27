@@ -22,7 +22,7 @@ export function buildItems(checklist) {
     // there to review. With an empty library the step is "upload something",
     // which the assets panel marks when an upload lands.
     { id: "assets", label: items.has_onboarding_assets ? "Review assets" : "Upload assets", completed: !!items.assets_uploaded, action: "panel", panel: "assets", panelData: { fromChecklist: true }, key: items.has_onboarding_assets ? "assets_uploaded" : null },
-    { id: "plans", label: "See your plans", completed: !!items.plans_viewed, action: "panel", panel: "plan", key: "plans_viewed" },
+    { id: "plans", label: "See your drafts", completed: !!items.plans_viewed, action: "panel", panel: "campaigns", panelData: { listTab: "drafts" }, key: "plans_viewed" },
     // No key: this one ticks only when the integrations table says Meta is
     // really connected, never because the user opened the tab and left.
     { id: "meta", label: "Connect Meta", completed: !!integrations.meta, action: "panel", panel: "settings", panelData: { tab: "integrations" } },

@@ -187,6 +187,9 @@ export function buildAdSetGeoUpdate(planData, index, intent) {
         ...t,
         ...flat,
         geo_locations: { ...flat },
+        // Choosing a region RESOLVES the location — see applyGeoFull. Without
+        // this the flag survives the edit and the launch gate keeps refusing.
+        geo_unresolved: false,
         local_address: flat.custom_locations.length ? localAddress : null,
       },
     };

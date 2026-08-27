@@ -17,14 +17,16 @@ describe("deriveChatScope", () => {
     expect(deriveChatScope("assets")).toEqual({ panel: "assets" });
   });
 
-  it("scopes a plan DETAIL (by id) and the plans LIST (both have context)", () => {
-    expect(deriveChatScope("plan", { campaignId: "c9" })).toEqual({ panel: "plan", campaignId: "c9", campaignName: null });
-    expect(deriveChatScope("plan", { campaignId: "c9", campaignName: "Summer Push" })).toEqual({
-      panel: "plan",
+  // "plan" is no longer a panel — WorkspaceContext's resolvePanel rewrites it to
+  // the Campaigns panel's draft view before the scope is ever derived, so a
+  // draft scopes exactly like any other campaign.
+  it("scopes a DRAFT the same as a campaign — it reaches here as 'campaigns'", () => {
+    expect(deriveChatScope("campaigns", { campaignId: "c9", draftView: true })).toEqual({
+      panel: "campaigns",
       campaignId: "c9",
-      campaignName: "Summer Push",
+      campaignName: null,
     });
-    expect(deriveChatScope("plan", {})).toEqual({ panel: "plan" }); // plans list overview
+    expect(deriveChatScope("plan", { campaignId: "c9" })).toBeNull();
   });
 
   it("CLEARS the scope for panels with no context builder (the stale-chip fix)", () => {
@@ -56,15 +58,9 @@ describe("chatScopeLabel", () => {
     expect(chatScopeLabel({ panel: "assets" })).toBe("Assets");
   });
 
-  it("resolves a plan's name like a campaign, falling back to 'Plan'", () => {
+  it("labels a draft by its own name — a draft IS a campaign row", () => {
     const list = [{ id: "c9", name: "Summer Push" }];
-    expect(chatScopeLabel({ panel: "plan", campaignId: "c9", campaignName: "Carried" })).toBe("Carried");
-    expect(chatScopeLabel({ panel: "plan", campaignId: "c9" }, list)).toBe("Summer Push");
-    expect(chatScopeLabel({ panel: "plan", campaignId: "unknown" })).toBe("Plan");
-  });
-
-  it("labels the plans LIST (no id) as 'Plans'", () => {
-    expect(chatScopeLabel({ panel: "plan" })).toBe("Plans");
+    expect(chatScopeLabel({ panel: "campaigns", campaignId: "c9" }, list)).toBe("Summer Push");
   });
 
   it("returns null for no scope or an unlabeled panel (hides the chip)", () => {

@@ -32,7 +32,6 @@ function importWithRetry(loader) {
 }
 
 const CampaignsPanel = dynamic(importWithRetry(() => import("./panels/CampaignsPanel")), { loading: () => <PanelSkeleton /> });
-const PlanPanel = dynamic(importWithRetry(() => import("./panels/PlanPanel")), { loading: () => <PanelSkeleton /> });
 const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPanel/ResearchPanel")), { loading: () => <PanelSkeleton /> });
 const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton /> });
 const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton /> });
@@ -102,9 +101,14 @@ class PanelErrorBoundary extends Component {
 function renderPersistentPanel(id, data) {
   switch (id) {
     case "campaigns":
-      return <CampaignsPanel campaignId={data?.campaignId} initialTab={data?.tab} />;
-    case "plan":
-      return <PlanPanel campaignId={data?.campaignId} />;
+      return (
+        <CampaignsPanel
+          campaignId={data?.campaignId}
+          tab={data?.tab}
+          listTab={data?.listTab}
+          draftView={!!data?.draftView}
+        />
+      );
     case "research":
       return <ResearchPanel />;
     case "products":

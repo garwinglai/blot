@@ -22,7 +22,6 @@ const DEFAULT_PANEL_PCT = 50;
 const DEFAULT_MIN_PANEL_PX = 400;
 const MIN_PANEL_PX_BY_PANEL = {
   campaigns: 480,
-  plan: 480,
   research: 420,
   products: 360,
   assets: 360,
@@ -47,8 +46,7 @@ function minPanelPct(containerWidth, panel) {
 // drag to resize once it's open — this is just the initial value each
 // time the panel opens.
 const PANEL_OPEN_DEFAULTS = {
-  campaigns: 70, // campaign detail has dense plan/launch tables
-  plan: 63, // plan brief has the same dense math/table layout
+  campaigns: 70, // campaign detail + the draft builder carry dense tables
   docs: 62, // index rail + prose + on-this-page, read side by side with chat
 };
 

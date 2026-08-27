@@ -45,6 +45,11 @@ export function useChatOrchestration() {
   );
   const { products } = useProducts();
   const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openConvRequest, openPanel, closePanel, setActiveConversationId } = useWorkspace();
+  // Is the draft already on screen? The Plans panel merged into Campaigns, so
+  // "the panel showing this draft" is the Campaigns panel in its draft view —
+  // NOT a panel of its own. Every auto-open below asks this before sliding the
+  // panel open over something the user is already looking at.
+  const draftPanelOpen = activePanel === "campaigns" && !!panelData?.draftView;
   const newChatSignalRef = useRef(newChatSignal);
   const librarySignalRef = useRef(librarySignal);
   const openConvSeqRef = useRef(openConvRequest?.seq ?? 0);
@@ -250,14 +255,22 @@ export function useChatOrchestration() {
               ...(focusIntent ? { focus_intent: focusIntent } : {}),
             }
           : null;
+      // Already-resolved mentions (e.g. the product picked in "+ Campaign"), so
+      // Blot gets the real UUID rather than having to match a title out of the
+      // text — which is where it starts inventing product ids.
+      const mentions = e?.detail?.mentions && typeof e.detail.mentions === "object"
+        ? e.detail.mentions
+        : {};
       const scopeMetaObj = {
         ...(planId ? { scopePlanId: planId } : {}),
         ...(adIndex != null ? { scopeAdIndex: adIndex } : {}),
         ...(hidden ? { seed_hidden: true } : {}),
         ...(displayText ? { display_text: displayText } : {}),
+        // See handleSend: this one steers the client and never leaves it.
+        ...(e?.detail?.newChat ? { force_new_conversation: true } : {}),
       };
       const scopeMeta = Object.keys(scopeMetaObj).length ? scopeMetaObj : null;
-      handleSendRef.current?.(text, {}, null, null, null, [], null, null, scopeMeta, null, extraBody);
+      handleSendRef.current?.(text, mentions, null, null, null, [], null, null, scopeMeta, null, extraBody);
     }
     window.addEventListener("blot:auto-send", onAutoSend);
     return () => window.removeEventListener("blot:auto-send", onAutoSend);
@@ -378,10 +391,33 @@ export function useChatOrchestration() {
         return;
       }
 
-      const wasNew = !currentId;
-      if (!currentId) setPendingMessage(content);
+      /**
+       * Start a FRESH conversation instead of continuing this one.
+       *
+       * "+ Campaign → Blot builds it" means a new campaign, and the chat it
+       * happens in has to be new too: build_campaign refuses to run when a plan
+       * is already in scope, so sending it into whatever thread is open lands
+       * the owner on an "edit the existing plan?" card they never asked for.
+       * Routed through here rather than by calling handleNewChat first, because
+       * the reset is a re-render away — this closure would still read the OLD
+       * currentId and send into the very conversation it just left.
+       *
+       * Stripped from the metadata before it goes out: it steers this client,
+       * it is not something the message carries.
+       */
+      const forceNew = !!extraMetadata?.force_new_conversation;
+      if (forceNew) {
+        const { force_new_conversation: _drop, ...rest } = extraMetadata;
+        extraMetadata = Object.keys(rest).length ? rest : null;
+        resetConversation();
+        setHomeResetKey((k) => k + 1);
+      }
+      const startingId = forceNew ? null : currentId;
+
+      const wasNew = !startingId;
+      if (!startingId) setPendingMessage(content);
       try {
-        let convId = currentId;
+        let convId = startingId;
         if (!convId) {
           const newConv = await createConversation({ navigate: false });
           if (!newConv) { setPendingMessage(null); return; }
@@ -522,7 +558,7 @@ export function useChatOrchestration() {
         }
       }
     },
-    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets, ensureNotifyPermission, followNow]
+    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets, ensureNotifyPermission, followNow, resetConversation]
   );
 
   // Keep the self-ref pointed at the latest closure so the queue-flush in
@@ -658,10 +694,10 @@ export function useChatOrchestration() {
     if (prevConvIdForPanelCloseRef.current !== currentId) {
       //   - New chat (currentId → null): the user clicked "New" in the rail, not a
       //     conversation. Whatever they were reading stays open.
-      if (currentId && !hasPlan && activePanel === "plan") closePanel();
+      if (currentId && !hasPlan && draftPanelOpen) closePanel();
       prevConvIdForPanelCloseRef.current = currentId;
     }
-  }, [currentId, hasPlan, activePanel, closePanel]);
+  }, [currentId, hasPlan, draftPanelOpen, closePanel]);
 
   // Auto-open plan panel when a fresh update_plan pending action arrives.
   // The user shouldn't have to remember to open the panel before asking Blot
@@ -680,8 +716,8 @@ export function useChatOrchestration() {
     if (status !== "pending") return;
     if (autoOpenedRef.current === lastMsg.id) return;
     autoOpenedRef.current = lastMsg.id;
-    if (activePanel === "plan") return;
-    // The Plan panel renders by campaign id (CampaignDetailContent), so resolve
+    if (draftPanelOpen) return;
+    // The draft view renders by campaign id (CampaignDetailContent), so resolve
     // campaign_entity_id to deep-link the plan being edited — from the loaded
     // plan first, else the latest CampaignLinkCard metadata in the thread.
     let campaignId = plan?.campaign_entity_id || null;
@@ -691,8 +727,8 @@ export function useChatOrchestration() {
         if (cid) { campaignId = cid; break; }
       }
     }
-    if (campaignId) openPanel("plan", { campaignId, tab: "plan" });
-  }, [msgs, activePanel, openPanel, resolvedPlanId, plan]);
+    if (campaignId) openPanel("campaigns", { campaignId, draftView: true });
+  }, [msgs, draftPanelOpen, openPanel, resolvedPlanId, plan]);
 
   // Auto-open the plan panel when a freshly BUILT plan lands (build_campaign or
   // propose_plan_document). The "View plan" pill still shows, but the user
@@ -709,7 +745,7 @@ export function useChatOrchestration() {
     if (!meta.plan_id || !meta.plan_data) return;
     if (autoOpenedPlanDocRef.current === lastMsg.id) return;
     autoOpenedPlanDocRef.current = lastMsg.id;
-    if (activePanel === "plan") return;
+    if (draftPanelOpen) return;
     let campaignId = meta.campaign_entity_id || plan?.campaign_entity_id || null;
     if (!campaignId) {
       for (let i = msgs.length - 1; i >= 0; i--) {
@@ -718,9 +754,9 @@ export function useChatOrchestration() {
       }
     }
     if (!campaignId) return;
-    openPanel("plan", { campaignId, tab: "plan" });
+    openPanel("campaigns", { campaignId, draftView: true });
     setPlanViewed(true);
-  }, [msgs, activePanel, openPanel, plan, setPlanViewed]);
+  }, [msgs, draftPanelOpen, openPanel, plan, setPlanViewed]);
 
   // Reset auto-open tracking when switching conversations so a new conversation
   // can re-trigger the auto-open if it has its own update_plan card.
@@ -751,13 +787,13 @@ export function useChatOrchestration() {
       }
     }
     if (!campaignId) return;
-    if (activePanel === "plan" && panelData?.campaignId === campaignId) {
+    if (draftPanelOpen && panelData?.campaignId === campaignId) {
       closePanel();
     } else {
-      openPanel("plan", { campaignId, tab: "plan" });
+      openPanel("campaigns", { campaignId, draftView: true });
       setPlanViewed(true);
     }
-  }, [resolvedPlanId, plan, msgs, activePanel, panelData?.campaignId, openPanel, closePanel, setPlanViewed]);
+  }, [resolvedPlanId, plan, msgs, draftPanelOpen, panelData?.campaignId, openPanel, closePanel, setPlanViewed]);
 
   // ── Edit ledger (BLOT-EDIT-LEDGER) ──────────────────────────────────────────
   // Manual strategic edits accumulate in conversations.metadata.edit_ledger and

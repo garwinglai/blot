@@ -9,15 +9,11 @@ const VARIANTS = {
   },
   metaEmpty: {
     title: "Nothing live on Meta yet",
-    body: "Push a plan from the Plan tab or create a campaign in Meta to see it here.",
+    body: "Campaigns show up here once you launch a draft, or if you already run them in Ads Manager.",
   },
   draftsEmpty: {
     title: "No drafts yet",
-    body: "Start a chat with Blot to plan your first campaign. Approved plans live here until you push them to Meta.",
-  },
-  pushedEmpty: {
-    title: "Nothing pushed to Meta yet",
-    body: "Plans show up here once you push them to Meta. Until then they stay in Drafts, where you can still edit them.",
+    body: "Start a campaign and Blot can plan the whole thing with you, or you can fill it in yourself with Blot on hand. Either way it stays here until you launch it.",
   },
 };
 

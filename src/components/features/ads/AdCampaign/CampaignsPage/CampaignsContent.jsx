@@ -66,26 +66,21 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
     setSyncing(false);
   }, [mutateMeta]);
 
+  // ⚠️ THE AD ACCOUNT SWITCHER USED TO LIVE HERE. It moved to the Campaigns
+  // panel's title row, because it scopes the WHOLE panel (both tabs) rather than
+  // this table — a control that sits above one tab but governs both reads as if
+  // switching tabs would leave it behind. The account id still arrives as a
+  // controlled prop; only the control moved.
   return (
     <div>
       {isConnected && (
-        <div className="pb-1 flex items-center justify-between gap-2">
-          {metaAccounts.length > 0 ? (
-            <AdAccountSwitcher
-              accounts={metaAccounts}
-              selectedAccountId={selectedAccountId}
-              onSelect={setSelectedAccountId}
-              isLoading={accountsLoading}
-            />
-          ) : (
-            <span />
-          )}
+        <div className="pb-1 flex items-center justify-end">
           <button
             type="button"
             onClick={handleRefresh}
             disabled={syncing}
             title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : undefined}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
           >
             <ArrowPathIcon className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Syncing..." : "Refresh"}
@@ -93,7 +88,7 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
         </div>
       )}
 
-      <div className="mt-6">
+      <div className="mt-3">
         <MetaCampaigns
           isConnected={isConnected}
           isLoading={metaLoading}

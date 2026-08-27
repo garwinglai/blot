@@ -20,7 +20,29 @@ const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit",
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
 // re-opening is instant. Other panels (chat-card / deep-link openers) mount and
 // unmount as before.
-const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "brandkit", "plan"]);
+const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "brandkit"]);
+
+/**
+ * "plan" is an ALIAS for the Campaigns panel's draft view, not a panel.
+ *
+ * The Plans panel merged into Campaigns, but "plan" is the id in every deep
+ * link the app has ever emitted (`?panel=plan&cid=…`), in the chat's View Draft
+ * pill, and in a dozen chat cards. Rewriting it here means every one of those
+ * keeps landing on the right screen — and means there is exactly one place that
+ * knows the two used to be separate.
+ *
+ * ⚠️ IT STAYS IN VALID_PANELS. That list is what the URL restore checks, so
+ * dropping the id would make old links open nothing at all.
+ */
+function resolvePanel(panel, data) {
+  if (panel !== "plan") return { panel, data };
+  const next = { ...(data || {}) };
+  // A bare open ("show me my drafts") lands on the Drafts tab; an open with an
+  // id opens that draft.
+  if (next.campaignId) next.draftView = true;
+  else next.listTab = "drafts";
+  return { panel: "campaigns", data: next };
+}
 
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);
@@ -78,17 +100,23 @@ export function WorkspaceProvider({ children }) {
 
   // Sync panel state from URL (on mount and when searchParams change via router.push)
   useEffect(() => {
-    const panel = searchParams.get("panel");
-    if (panel && VALID_PANELS.includes(panel)) {
+    const rawPanel = searchParams.get("panel");
+    if (rawPanel && VALID_PANELS.includes(rawPanel)) {
       const cid = searchParams.get("cid");
       const pid = searchParams.get("pid");
       const tab = searchParams.get("tab");
       const section = searchParams.get("section");
-      const next = {};
-      if (cid) next.campaignId = cid;
-      else if (pid) next.planId = pid;
-      if (tab) next.tab = tab;
-      if (section) next.section = section;
+      const listTab = searchParams.get("list");
+      const restored = {};
+      if (cid) restored.campaignId = cid;
+      else if (pid) restored.planId = pid;
+      if (tab) restored.tab = tab;
+      if (section) restored.section = section;
+      if (listTab) restored.listTab = listTab;
+      if (searchParams.get("draft") === "1") restored.draftView = true;
+      // An old ?panel=plan link resolves to the Campaigns panel's draft view,
+      // exactly as a click would — see resolvePanel.
+      const { panel, data: next } = resolvePanel(rawPanel, restored);
       setActivePanel(panel);
       setPanelDataByPanel((prev) => ({ ...prev, [panel]: next }));
       // A URL restore is where the session STARTS, not a step within it — record it
@@ -117,12 +145,21 @@ export function WorkspaceProvider({ children }) {
       if (data?.tab) url.searchParams.set("tab", data.tab);
       if (data?.section) url.searchParams.set("section", data.section);
       else url.searchParams.delete("section");
+      // Which Campaigns tab (On Meta / Drafts), and whether the open id is a
+      // draft rather than a live Meta campaign. Both have to survive a refresh
+      // or the user lands on a different screen than the one they linked.
+      if (data?.listTab) url.searchParams.set("list", data.listTab);
+      else url.searchParams.delete("list");
+      if (data?.draftView) url.searchParams.set("draft", "1");
+      else url.searchParams.delete("draft");
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");
       url.searchParams.delete("tab");
       url.searchParams.delete("section");
       url.searchParams.delete("view");
+      url.searchParams.delete("list");
+      url.searchParams.delete("draft");
     }
     window.history.replaceState(null, "", url.toString());
   }, []);
@@ -130,16 +167,22 @@ export function WorkspaceProvider({ children }) {
   // The one place a panel actually becomes active. `record: false` is the back
   // button's escape hatch — replaying a popped entry must not push the view it
   // just left, or Back would bounce between two places forever.
-  const applyPanel = useCallback((panel, data, { record = true } = {}) => {
-    if (!VALID_PANELS.includes(panel)) return;
+  const applyPanel = useCallback((rawPanel, rawData, { record = true } = {}) => {
+    if (!VALID_PANELS.includes(rawPanel)) return;
+    // "plan" resolves to the Campaigns panel's draft view — see resolvePanel.
+    // Done BEFORE anything reads panel/data so the trail, the URL, and the chat
+    // scope all record the panel the user actually ends up on.
+    const { panel, data } =
+      rawData === undefined && rawPanel === "plan"
+        // A bare openPanel("plan") is the old "show me my plans" — send it to
+        // the Drafts tab rather than restoring whatever draft was last open.
+        ? resolvePanel(rawPanel, {})
+        : resolvePanel(rawPanel, rawData);
     // Preserve the panel's existing data when caller omits the data arg — this
     // is how the sidebar / chat-card "switch back" returns the user to their
     // last sub-view. Callers that mean "reset this panel" must pass {}.
-    // EXCEPTION: the Plans panel always opens to its LIST on a bare open (no data)
-    // — sidebar click, switch-back, or reopen. An explicit open with a campaignId
-    // (chat "View plan" pill, deep link) still jumps straight to that plan.
     const nextData = data === undefined
-      ? (panel === "plan" ? {} : (panelDataByPanelRef.current[panel] ?? {}))
+      ? (panelDataByPanelRef.current[panel] ?? {})
       : (data ?? {});
     // `record: false` is the back/forward escape hatch — a replay must not push
     // the view it just left, or a step would bounce between two places forever.
@@ -281,7 +324,7 @@ export function WorkspaceProvider({ children }) {
   const setChatScopeCampaignName = useCallback((campaignId, name) => {
     if (!campaignId || typeof name !== "string" || !name) return;
     setChatScope((prev) =>
-      (prev?.panel === "campaigns" || prev?.panel === "plan")
+      prev?.panel === "campaigns"
       && prev.campaignId === campaignId && prev.campaignName !== name
         ? { ...prev, campaignName: name }
         : prev,

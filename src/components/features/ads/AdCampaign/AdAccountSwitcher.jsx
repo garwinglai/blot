@@ -3,11 +3,19 @@
 import { useState, useRef, useEffect } from "react";
 import { ChevronDownIcon, CheckIcon } from "@heroicons/react/24/outline";
 
+/**
+ * Which Meta ad account the Campaigns panel is looking at.
+ *
+ * `compact` is the panel-title variant: it sits on the title's line, so it
+ * drops the "Ad Account:" prefix and the filled chip and reads as a quiet
+ * control rather than a second heading competing with the real one.
+ */
 export default function AdAccountSwitcher({
   accounts,
   selectedAccountId,
   onSelect,
   isLoading,
+  compact = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -27,18 +35,20 @@ export default function AdAccountSwitcher({
   }, []);
 
   if (isLoading) {
-    return (
-      <div className="h-10 w-48 bg-slate/10 rounded-lg animate-pulse" />
-    );
+    return <div className={compact ? "h-7 w-32 bg-slate/10 rounded-md animate-pulse" : "h-10 w-48 bg-slate/10 rounded-lg animate-pulse"} />;
   }
 
   if (!accounts.length) {
     return null;
   }
 
-  // If only one account, just show it without dropdown
+  // One account is a fact, not a choice — show it, don't offer a menu of one.
   if (accounts.length === 1) {
-    return (
+    return compact ? (
+      <span className="min-w-0 truncate text-[13px] text-slate" title={accounts[0].name}>
+        {accounts[0].name}
+      </span>
+    ) : (
       <div className="flex items-center gap-2 px-3 py-2 bg-slate/5 rounded-lg">
         <span className="text-sm text-slate">Ad Account:</span>
         <span className="text-sm font-medium text-ink">{accounts[0].name}</span>
@@ -47,22 +57,27 @@ export default function AdAccountSwitcher({
   }
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative min-w-0" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-2 bg-slate/5 hover:bg-slate/10 rounded-lg transition-colors"
+        className={
+          compact
+            ? "flex items-center gap-1 min-w-0 max-w-[200px] px-2 py-1 -mr-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
+            : "flex items-center gap-2 px-3 py-2 bg-slate/5 hover:bg-slate/10 rounded-lg transition-colors"
+        }
+        aria-label="Switch ad account"
       >
-        <span className="text-sm text-slate">Ad Account:</span>
-        <span className="text-sm font-medium text-ink">
+        {!compact && <span className="text-sm text-slate">Ad Account:</span>}
+        <span className={compact ? "min-w-0 truncate text-[13px]" : "text-sm font-medium text-ink"}>
           {selectedAccount?.name || "Select account"}
         </span>
         <ChevronDownIcon
-          className={`w-4 h-4 text-slate transition-transform ${isOpen ? "rotate-180" : ""}`}
+          className={`w-4 h-4 shrink-0 transition-transform ${compact ? "" : "text-slate"} ${isOpen ? "rotate-180" : ""}`}
         />
       </button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 mt-1 w-64 bg-paper border border-slate/20 rounded-lg shadow-lg z-50 overflow-hidden">
+        <div className="absolute top-full right-0 mt-1 w-64 bg-paper border border-slate/20 rounded-lg shadow-lg z-50 overflow-hidden">
           <div className="py-1">
             {accounts.map((account) => {
               const isSelected = account.id === selectedAccountId;
