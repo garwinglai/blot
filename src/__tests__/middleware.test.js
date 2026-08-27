@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 // The Supabase client stands in for the real one so the tests can say who is
 // signed in, and can simulate the token rotation that getUser() performs.
-const state = vi.hoisted(() => ({ user: null, refreshedCookies: [] }));
+const state = vi.hoisted(() => ({ user: null, refreshedCookies: [], authFailure: null }));
 
 vi.mock("@supabase/ssr", () => ({
   createServerClient: (_url, _key, options) => ({
@@ -12,6 +12,16 @@ vi.mock("@supabase/ssr", () => ({
         // This is what a real refresh does: write the rotated tokens onto the
         // response the caller handed over.
         options.cookies.setAll(state.refreshedCookies);
+        // An unreachable auth service. auth-js reports it as a null user plus
+        // an AuthRetryableFetchError with status 0 — the same null user a real
+        // sign-out produces, which is exactly why it needs telling apart.
+        if (state.authFailure === "throw") throw new Error("fetch failed");
+        if (state.authFailure) {
+          const error = new Error("fetch failed");
+          error.name = "AuthRetryableFetchError";
+          error.status = 0;
+          return { data: { user: null }, error };
+        }
         return { data: { user: state.user } };
       },
     },
@@ -32,6 +42,7 @@ const locationOf = (res) => {
 beforeEach(() => {
   state.user = null;
   state.refreshedCookies = [];
+  state.authFailure = null;
 });
 
 describe("middleware — returning users", () => {
@@ -117,6 +128,39 @@ describe("middleware — unconfirmed email", () => {
   it("lets that user see the landing page so they can read the error", async () => {
     state.user = UNCONFIRMED;
     const res = await middleware(request("/?error=email_not_confirmed"));
+    expect(res.headers.get("location")).toBeNull();
+  });
+});
+
+/**
+ * ⚠️ AN OUTAGE IS NOT A SIGN-OUT. Both arrive as a null user, and middleware
+ * used to say "You were signed out" for either — pointing someone at a password
+ * problem they do not have while their session cookie sat there, valid.
+ */
+describe("middleware — the auth service is unreachable", () => {
+  it("still refuses the guarded page, but says the service was unreachable", async () => {
+    state.authFailure = "error";
+    const res = await middleware(request("/brand"));
+    expect(locationOf(res)).toBe("/?next=%2Fbrand&error=auth_unreachable");
+  });
+
+  it("does not blame a sign-out the user did not do", async () => {
+    state.authFailure = "error";
+    const res = await middleware(request("/brand"));
+    expect(locationOf(res)).not.toContain("session_expired");
+  });
+
+  // The matcher covers every path, so an uncaught throw here is a 500 on the
+  // whole app — including the sign-in page someone would use to recover.
+  it("survives a throw rather than 500ing every page in the app", async () => {
+    state.authFailure = "throw";
+    const res = await middleware(request("/brand"));
+    expect(locationOf(res)).toBe("/?next=%2Fbrand&error=auth_unreachable");
+  });
+
+  it("leaves the landing page reachable so there is somewhere to recover", async () => {
+    state.authFailure = "error";
+    const res = await middleware(request("/"));
     expect(res.headers.get("location")).toBeNull();
   });
 });

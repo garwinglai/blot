@@ -10,6 +10,7 @@ import { isGuarded } from "@/lib/utils/guardedRoutes";
 import { withSessionCookies } from "@/lib/utils/sessionCookies";
 import { safeRedirect } from "@/lib/utils/safeRedirect";
 import { signInPath } from "@/lib/utils/signInPath";
+import { readSessionUser } from "@/lib/utils/readSessionUser";
 
 export async function middleware(request) {
   const { pathname } = request.nextUrl;
@@ -81,9 +82,12 @@ export async function middleware(request) {
   // Get current user. This is also what refreshes an expired access token, and
   // the new tokens land on `response` — so every redirect below must carry them
   // over or the browser keeps a refresh token the server already rotated away.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  //
+  // `authUnavailable` means we could not reach Supabase at all, which is NOT the
+  // same as signed out even though both arrive here as a null user. It changes
+  // only what the sign-in page is told to say; the access rules below are
+  // identical either way.
+  const { user, unavailable: authUnavailable } = await readSessionUser(supabase);
 
   const redirect = (url) => withSessionCookies(response, NextResponse.redirect(url));
 
@@ -129,7 +133,13 @@ export async function middleware(request) {
   if (isGuarded(pathname)) {
     const target = pathname + request.nextUrl.search;
     if (!user) {
-      return redirect(new URL(signInPath(target), request.url));
+      // Same bounce either way — we cannot serve a guarded page to a request we
+      // could not verify. But an outage is not a sign-out, and telling someone
+      // they were signed out when the network dropped sends them hunting for a
+      // password problem that does not exist.
+      return redirect(
+        new URL(signInPath(target, authUnavailable ? "auth_unreachable" : undefined), request.url),
+      );
     }
     if (!user.email_confirmed_at) {
       return redirect(new URL(signInPath(target, "email_not_confirmed"), request.url));

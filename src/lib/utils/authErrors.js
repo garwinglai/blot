@@ -11,6 +11,9 @@ const ERROR_MESSAGES = {
   signup_disabled: "Sign up is currently disabled",
   otp_expired: "Your verification link has expired. Please request a new one below.",
   session_expired: "You were signed out. Sign in to pick up where you left off.",
+  // Distinct from session_expired on purpose: the session may be perfectly
+  // valid and we simply could not reach the service to check it.
+  auth_unreachable: "We couldn't reach the sign-in service. Check your connection and try again.",
   auth_failed: "That sign-in link didn't work. Sign in again below.",
 };
 
