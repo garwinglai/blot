@@ -1,0 +1,253 @@
+import { describe, it, expect } from "vitest";
+import { buildCompleteness, describeMissing } from "../completeness";
+import { optimizationEventOptions } from "../resolveOptimization";
+
+// A finished ad needs angle + asset + cta + copy (cohortDraftShape's
+// REQUIRED_FOR_COMPLETE). Anything less and the ad reports what it's short of.
+const completeAd = (ad_index, ad_set_index = 0) => ({
+  ad_index,
+  ad_set_index,
+  angle: { label: "Speed" },
+  asset_id: "11111111-1111-1111-1111-111111111111",
+  cta: "SHOP_NOW",
+  copy: { primary_texts: [{ text: "hi" }], headlines: [{ text: "yo" }] },
+});
+
+const adSet = (overrides = {}) => ({
+  role: "prospecting",
+  optimization_event: "PURCHASE",
+  targeting: { geo_locations: { countries: ["US"] } },
+  ...overrides,
+});
+
+const plan = (overrides = {}) => ({
+  plan_version: "5.0",
+  objective: "OUTCOME_SALES",
+  daily_budget_cents: 2500,
+  schedule: { start_date: "2026-09-01", duration_days: 14 },
+  campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet()] }],
+  ...overrides,
+});
+
+describe("buildCompleteness", () => {
+  it("a filled plan with one finished ad is ok", () => {
+    const r = buildCompleteness({ planData: plan(), creatives: [completeAd(0)] });
+    expect(r.ok).toBe(true);
+    expect(r.campaign.missing).toEqual([]);
+    expect(r.adSets[0].missing).toEqual([]);
+    expect(r.ads[0].missing).toEqual([]);
+  });
+
+  it("no plan data is not ok", () => {
+    expect(buildCompleteness({ planData: null }).ok).toBe(false);
+  });
+
+  it("a plan with no ad sets is not ok — there is nothing to launch", () => {
+    const r = buildCompleteness({ planData: plan({ campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [] }] }) });
+    expect(r.ok).toBe(false);
+    expect(r.adSets).toEqual([]);
+  });
+
+  describe("campaign level", () => {
+    it("flags a missing budget", () => {
+      const r = buildCompleteness({
+        planData: plan({ daily_budget_cents: 0, budget_cents: 0 }),
+        creatives: [completeAd(0)],
+      });
+      expect(r.campaign.missing.map((m) => m.key)).toEqual(["budget"]);
+      expect(r.ok).toBe(false);
+    });
+
+    it("accepts a lifetime budget", () => {
+      const r = buildCompleteness({
+        planData: plan({ daily_budget_cents: 0, budget_period: "lifetime", lifetime_budget_cents: 50000 }),
+        creatives: [completeAd(0)],
+      });
+      expect(r.campaign.missing).toEqual([]);
+    });
+
+    it("flags a missing objective", () => {
+      const r = buildCompleteness({
+        planData: plan({ objective: null, campaigns: [{ ad_sets: [adSet()] }] }),
+        creatives: [completeAd(0)],
+      });
+      expect(r.campaign.missing.map((m) => m.key)).toContain("objective");
+    });
+
+    it("flags a schedule with neither a start date nor a duration", () => {
+      const r = buildCompleteness({ planData: plan({ schedule: {} }), creatives: [completeAd(0)] });
+      expect(r.campaign.missing.map((m) => m.key)).toEqual(["schedule"]);
+    });
+
+    it("a duration with no start date IS a schedule — campaigns start when you launch", () => {
+      const r = buildCompleteness({
+        planData: plan({ schedule: { duration_days: 14 } }),
+        creatives: [completeAd(0)],
+      });
+      expect(r.campaign.missing).toEqual([]);
+    });
+  });
+
+  describe("ad set level", () => {
+    it("flags an ad set nobody chose a region for", () => {
+      // ⚠️ The old check read pickCurrentCountry, which falls back to "US" — so
+      // it could never fail and a manual draft silently targeted the States.
+      const r = buildCompleteness({
+        planData: plan({ campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet({ targeting: {} })] }] }),
+        creatives: [completeAd(0)],
+      });
+      expect(r.adSets[0].missing.map((m) => m.key)).toEqual(["geo"]);
+      expect(r.ok).toBe(false);
+    });
+
+    it("reads geo off targeting_core as well as targeting", () => {
+      const r = buildCompleteness({
+        planData: plan({
+          campaigns: [{
+            objective: "OUTCOME_SALES",
+            ad_sets: [adSet({ targeting: {}, targeting_core: { geo_locations: { countries: ["CA"] } } })],
+          }],
+        }),
+        creatives: [completeAd(0)],
+      });
+      expect(r.adSets[0].missing).toEqual([]);
+    });
+
+    it("flags a missing conversion event when the objective has more than one", () => {
+      const r = buildCompleteness({
+        planData: plan({
+          campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet({ optimization_event: null })] }],
+        }),
+        creatives: [completeAd(0)],
+      });
+      expect(r.adSets[0].missing.map((m) => m.key)).toEqual(["optimization_event"]);
+    });
+
+    // The gate here is the SAME expression PlanAdSetCard uses to decide whether
+    // to render the conversion-event row. Every objective currently has more
+    // than one legal event, so the row always shows and the check always
+    // applies — but if a single-event objective is ever added, the tree must not
+    // demand a field the page gives you no way to fill in.
+    it("asks for a conversion event exactly when the ad set card offers the row", () => {
+      for (const objective of [
+        "OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_ENGAGEMENT",
+      ]) {
+        const rowIsOffered = optimizationEventOptions(objective).length > 1;
+        const r = buildCompleteness({
+          planData: plan({
+            objective,
+            campaigns: [{ objective, ad_sets: [adSet({ optimization_event: null, conversion_location: "WEBSITE" })] }],
+          }),
+          creatives: [completeAd(0)],
+        });
+        const asks = r.adSets[0].missing.some((m) => m.key === "optimization_event");
+        expect(asks, objective).toBe(rowIsOffered);
+      }
+    });
+
+    it("flags an ad set with no finished ad", () => {
+      const twoSets = plan({
+        campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet(), adSet()] }],
+      });
+      const r = buildCompleteness({ planData: twoSets, creatives: [completeAd(0, 0)] });
+      expect(r.adSets[0].missing).toEqual([]);
+      expect(r.adSets[1].missing.map((m) => m.key)).toEqual(["ads"]);
+      expect(r.ok).toBe(false);
+    });
+
+    it("a retention set is covered without ads of its own — it reuses the pool", () => {
+      const withRetention = plan({
+        campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet(), adSet({ role: "retention" })] }],
+      });
+      const r = buildCompleteness({ planData: withRetention, creatives: [completeAd(0, 0)] });
+      expect(r.adSets[1].missing).toEqual([]);
+      expect(r.ok).toBe(true);
+    });
+
+    it("flags a leads ad set where nobody picked a destination", () => {
+      // getAdSetDestination resolves INSTANT_FORM for everything by default, so
+      // an explicit-signal check is the only way this can read as unanswered.
+      const leads = plan({
+        objective: "OUTCOME_LEADS",
+        campaigns: [{ objective: "OUTCOME_LEADS", ad_sets: [adSet({ optimization_event: "LEAD" })] }],
+      });
+      const r = buildCompleteness({ planData: leads, creatives: [completeAd(0)] });
+      expect(r.adSets[0].missing.map((m) => m.key)).toContain("destination");
+    });
+
+    it("accepts a leads ad set with an explicit destination", () => {
+      const leads = plan({
+        objective: "OUTCOME_LEADS",
+        campaigns: [{
+          objective: "OUTCOME_LEADS",
+          ad_sets: [adSet({ optimization_event: "LEAD", conversion_location: "WEBSITE" })],
+        }],
+      });
+      const r = buildCompleteness({ planData: leads, creatives: [completeAd(0)] });
+      expect(r.adSets[0].missing.map((m) => m.key)).not.toContain("destination");
+    });
+  });
+
+  describe("ad level", () => {
+    it("names every row an empty ad is short of", () => {
+      const r = buildCompleteness({ planData: plan(), creatives: [{ ad_index: 0, ad_set_index: 0 }] });
+      expect(r.ads[0].missing.map((m) => m.key).sort()).toEqual(["angle", "asset", "copy", "cta"]);
+    });
+
+    it("copy needs both a primary text and a headline", () => {
+      const halfWritten = { ...completeAd(0), copy: { primary_texts: [{ text: "hi" }], headlines: [] } };
+      const r = buildCompleteness({ planData: plan(), creatives: [halfWritten] });
+      expect(r.ads[0].missing.map((m) => m.key)).toEqual(["copy"]);
+    });
+
+    it("an Instant Form ad needs a privacy policy before it can run", () => {
+      const leads = plan({
+        objective: "OUTCOME_LEADS",
+        campaigns: [{
+          objective: "OUTCOME_LEADS",
+          ad_sets: [adSet({ optimization_event: "LEAD", conversion_location: "INSTANT_FORM" })],
+        }],
+      });
+      const r = buildCompleteness({ planData: leads, creatives: [completeAd(0)] });
+      expect(r.ads[0].missing.map((m) => m.key)).toEqual(["lead_form"]);
+
+      const withPolicy = buildCompleteness({
+        planData: { ...leads, lead_form_spec: { privacy_policy_url: "https://x.com/privacy" } },
+        creatives: [completeAd(0)],
+      });
+      expect(withPolicy.ads[0].missing).toEqual([]);
+    });
+
+    it("a website ad set's ads are not asked for a form", () => {
+      const leads = plan({
+        objective: "OUTCOME_LEADS",
+        campaigns: [{
+          objective: "OUTCOME_LEADS",
+          ad_sets: [adSet({ optimization_event: "LEAD", conversion_location: "WEBSITE" })],
+        }],
+      });
+      const r = buildCompleteness({ planData: leads, creatives: [completeAd(0)] });
+      expect(r.ads[0].missing).toEqual([]);
+    });
+  });
+});
+
+describe("describeMissing", () => {
+  it("names the level and the fields, one line per gap", () => {
+    const r = buildCompleteness({
+      planData: plan({ schedule: {}, campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet({ optimization_event: null })] }] }),
+      creatives: [{ ad_index: 0, ad_set_index: 0, angle: { label: "Speed" }, cta: "SHOP_NOW", copy: { primary_texts: [{ text: "hi" }], headlines: [{ text: "yo" }] } }],
+    });
+    const lines = describeMissing(r);
+    expect(lines[0]).toBe("Campaign: Schedule");
+    expect(lines[1]).toContain("Ad set 1");
+    expect(lines[1]).toContain("Conversion event");
+    expect(lines[2]).toContain("Ad 1");
+    expect(lines[2]).toContain("Media");
+  });
+
+  it("says nothing when nothing is missing", () => {
+    const r = buildCompleteness({ planData: plan(), creatives: [completeAd(0)] });
+    expect(describeMissing(r)).toEqual([]);
+  });
+});

@@ -27,8 +27,8 @@ import PlanAdSetsTab from "./PlanAdSetsTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
 import GeneratingBanner from "./GeneratingBanner";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
-import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
+import { buildCompleteness } from "@/lib/ads/plan/completeness";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
 import LaunchProgressModal from "./LaunchProgressModal";
@@ -39,41 +39,16 @@ import { Modal, Button, Toast } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { summarizeAdReview } from "@/lib/ads/adReviewStatus";
 import { gateCreditsOrSignal, freeLimitGateOrSignal } from "@/lib/billing/preflightClient";
-import { formatSchedule } from "./PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
-import { pickCurrentCountry } from "./PlanBriefView/v5/PlanContext/planContextHelpers";
 
-// Plan-step completeness — mirrors the per-row `complete` conditions the v5
-// brief renders (CampaignSetupBlock + PlanBlock). The always-present rows
-// (objective, optimization event, structure, audience, testing) are complete by
-// construction; the three that can be empty are budget, schedule (needs a start
-// date), and region. The footer's Plan check only lights when all three pass.
-function isPlanComplete(planData) {
-  if (!planData) return false;
-  const budgetOk = Number(planData.daily_budget_cents || planData.budget_cents || 0) > 0;
-  const scheduleOk = formatSchedule(planData.schedule) !== "—";
-  const regionOk = !!pickCurrentCountry(planData);
-  return budgetOk && scheduleOk && regionOk;
-}
-
-/**
- * Every ad set has the fields its own card marks as required.
- *
- * ⚠️ "AT LEAST ONE AD SET EXISTS" IS NOT COMPLETENESS. The footer step read
- * length > 0, so it stayed checked while a row on the page sat visibly
- * unchecked — and changing the objective clears the conversion event on every
- * ad set precisely to produce that state. A step that says done while the page
- * under it says otherwise teaches the owner to stop trusting the footer.
- *
- * Mirrors the `complete` prop on PlanAdSetCard's conversion-event row: required
- * only where the objective actually has a pixel conversion to choose.
- */
-function areAdSetsComplete(planData) {
-  const adSets = getAdSets(planData);
-  if (!adSets.length) return false;
-  const objective = planData?.campaigns?.[0]?.objective || planData?.objective || null;
-  if (optimizationEventOptions(objective).length <= 1) return true;
-  return adSets.every((a) => !!(a?.optimization_event || planData?.optimization_event));
-}
+// ⚠️ THE TWO LOCAL COMPLETENESS HELPERS THAT USED TO LIVE HERE ARE GONE.
+// isPlanComplete and areAdSetsComplete each re-derived "is this filled in?" from
+// plan_data, while the nav derived it a third way from the cohort — so the
+// footer could report a step done over a page showing an unchecked row. They now
+// come from lib/ads/plan/completeness, which the builder's nav tree and the chat
+// prompt read too. One answer, three surfaces.
+//
+// (isPlanComplete also had a check that could never fail: it read region through
+// pickCurrentCountry, which falls back to "US" so a display row always renders.)
 
 const VALID_TABS = ["campaign", "report"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
@@ -431,8 +406,31 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // navigation, not a status-gated lock.
   const resolvedStep = viewedStep || defaultViewedStep();
 
-  const planComplete = !!plan?.plan_data && isPlanComplete(plan.plan_data);
-  const adSetsReady = !!plan?.plan_data && areAdSetsComplete(plan.plan_data);
+  /**
+   * What this draft is still short of, at every level.
+   *
+   * ⚠️ THIS USED TO BE THREE SEPARATE READS — a local isPlanComplete, a local
+   * areAdSetsComplete, and a per-ad check inside the nav. They answered the same
+   * question from different data and could disagree, which is how the footer
+   * came to say "done" over a page showing an unchecked row. lib/ads/plan/
+   * completeness is now the single answer, shared with the builder's nav tree
+   * and with what Blot is told is missing in chat.
+   */
+  const completeness = useMemo(
+    () => buildCompleteness({
+      planData: plan?.plan_data,
+      creatives: readinessCohort?.creatives || [],
+    }),
+    [plan?.plan_data, readinessCohort?.creatives],
+  );
+  const planComplete = completeness.campaign.missing.length === 0 && !!plan?.plan_data;
+  const adSetsReady =
+    !!plan?.plan_data
+    && completeness.adSets.length > 0
+    // "Has an ad" is the coverage gate below, not a reason the SET is
+    // incomplete — keep the two separate so the footer's Ad sets dot still
+    // means "the ad set's own settings are filled in".
+    && completeness.adSets.every((a) => a.missing.every((m) => m.key === "ads"));
   // Per-ad-set coverage — every ad set must carry at least one complete ad
   // before launch. Closes the gap where a manually-added ad set with no ads
   // still passed the loose length>0 checks. Only enforced with >1 ad set; a
