@@ -28,7 +28,7 @@ export default function PlanLinkFooter({ statusLabel, onViewPlan }) {
     <div className="shrink-0 border-t border-ink/10 bg-paper/95 px-3 py-2.5 backdrop-blur">
       <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 truncate text-[12px] text-slate">{statusLabel}</p>
-        <Button size="sm" variant="secondary" onClick={onViewPlan}>View plan</Button>
+        <Button size="sm" variant="secondary" onClick={onViewPlan}>View draft</Button>
       </div>
     </div>
   );

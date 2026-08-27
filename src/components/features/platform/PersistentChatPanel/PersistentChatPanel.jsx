@@ -163,7 +163,7 @@ function ChatView({ o }) {
             compact={!!o.plan}
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
-            // View Plan rides the image row above the composer so the pill and
+            // View Draft rides the image row above the composer so the pill and
             // the draft thumbnails share one line instead of stacking.
             planAction={
               o.hasPlan ? (

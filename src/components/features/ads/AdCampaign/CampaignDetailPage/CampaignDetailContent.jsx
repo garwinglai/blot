@@ -39,6 +39,7 @@ import { Modal, Button, Toast } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { summarizeAdReview } from "@/lib/ads/adReviewStatus";
 import { gateCreditsOrSignal, freeLimitGateOrSignal } from "@/lib/billing/preflightClient";
+import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 
 // ⚠️ THE TWO LOCAL COMPLETENESS HELPERS THAT USED TO LIVE HERE ARE GONE.
 // isPlanComplete and areAdSetsComplete each re-derived "is this filled in?" from
@@ -755,6 +756,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // modal can keep itself open and say so rather than closing on a failed save.
   async function handleLinkProduct(productId) {
     if (!dbRecord?.id) return false;
+    const linked = productId ? (products.find((p) => p.dbId === productId) || null) : null;
     try {
       const res = await fetch(`/api/campaigns/${dbRecord.id}`, {
         method: "PATCH",
@@ -762,10 +764,50 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         body: JSON.stringify({ product_id: productId }),
       });
       if (!res.ok) throw new Error("Failed to link product");
+
+      /**
+       * ⚠️ A DRAFT KEEPS THE PRODUCT IN TWO PLACES, AND BOTH HAVE TO MOVE.
+       * The campaigns row carries the durable link; plan_data.product_focus is
+       * what the ads are written from, what the landing URL comes from, and what
+       * the break-even math reads. Writing only the row would leave the header
+       * naming one product over a campaign still being built for another —
+       * silently, because nothing on screen compares them. Same reason
+       * handleRenameCampaign writes the name to both.
+       *
+       * Only on a draft: a launched campaign's plan is a record of what shipped,
+       * and rewriting it to match a late product link would falsify it.
+       */
+      if (showBrief && plan?.id && plan.status !== "pushed") {
+        const productUpdate = linked
+          ? {
+              product_focus: {
+                product_id: linked.dbId,
+                name: linked.title || null,
+                price_cents: linked.price_cents ?? null,
+                margin_percent: linked.margin_percent ?? null,
+                image_url: linked.images?.[0]?.url || null,
+                landing_url: linked.product_url || null,
+              },
+              price_cents: linked.price_cents ?? null,
+              aov_cents: linked.aov_cents ?? null,
+              margin_percent: linked.margin_percent ?? null,
+            }
+          : { product_focus: null };
+        const planRes = await fetch(`/api/plans/${plan.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan_data: productUpdate }),
+        });
+        const planBody = await planRes.json().catch(() => ({}));
+        if (!planRes.ok || !planBody?.plan) throw new Error("Failed to move the plan to that product");
+        broadcastPlanAdsUpdate(plan.id, { plan: planBody.plan });
+      }
+
       setLinkProductOpen(false);
       if (typeof mutateCampaign === "function") mutateCampaign();
-      if (productId) {
-        const linked = products.find((p) => p.dbId === productId) || null;
+      // The re-analysis offer is for a LIVE campaign whose report can now judge
+      // real profit. A draft has no analysis to re-run.
+      if (productId && !showBrief) {
         setReanalyzeAfterLink({ id: productId, name: linked?.title || null });
       }
       return true;
@@ -1043,8 +1085,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         <CampaignHeader
           campaign={campaign}
           vm={headerVm}
-          product={!showBrief ? linkedProduct : null}
-          onLinkProduct={!showBrief ? () => setLinkProductOpen(true) : null}
+          // Shown on the draft as well as the live campaign: while building, the
+          // product is the one piece of context every other decision hangs off,
+          // and it stays one click from being changed.
+          product={linkedProduct}
+          onLinkProduct={plan?.status === "pushed" ? null : () => setLinkProductOpen(true)}
           wentLiveAt={dbRecord?.went_live_at}
           adReview={adReview}
           onRename={handleRenameCampaign}

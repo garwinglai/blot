@@ -224,7 +224,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
                 // in its metadata), so options only appear once the reply is complete.
                 //
                 // plan_id/plan_data drive the "Revising plan..." status text on
-                // the bubble. The View Plan pill above the composer (gated on
+                // the bubble. The View Draft pill above the composer (gated on
                 // hasPlan) is the affordance for opening the plan itself.
                 ...(streamingPlanData?.plan_id && {
                   plan_id: streamingPlanData.plan_id,

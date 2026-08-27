@@ -6,10 +6,15 @@ import { GLOW_COLORS, GLOW_COLORS_LIGHT } from "@/constants/glowColors";
 import { useTheme } from "@/contexts/ThemeContext";
 
 /**
- * Glass-panel "View Plan" pill shown on the chat input's image row once a plan
- * exists. A rotating-conic GlowEffect border blinks until the plan is opened,
- * then settles to a hover-only reveal. Restored from the removed PlanningPill
- * VIEW PLAN MODE (commit c4a11b0e dropped it with the legacy intake machine).
+ * Glass-panel "View Draft" pill shown on the chat input's image row once a
+ * campaign exists in this conversation. A rotating-conic GlowEffect border
+ * blinks until it is opened, then settles to a hover-only reveal.
+ *
+ * ⚠️ IT SAYS DRAFT, NOT PLAN. "Plan" was the name of a panel that no longer
+ * exists, and it described a document — a thing to read. What this opens is the
+ * campaign itself, editable and one button from launching, sitting in the
+ * Campaigns panel next to everything already on Meta. Draft is what the rest of
+ * the app calls it, so this calls it that too.
  */
 export default function ViewPlanPill({ onClick, viewed = false }) {
   const { isDark } = useTheme();
@@ -47,10 +52,10 @@ export default function ViewPlanPill({ onClick, viewed = false }) {
         type="button"
         onClick={onClick}
         className="relative inline-flex items-center gap-2 px-4 py-2 text-[12px] font-medium text-ink bg-paper/60 backdrop-blur-md border border-ink/10 rounded-2xl shadow-sm hover:bg-paper/75 transition-colors"
-        aria-label="View campaign plan"
+        aria-label="View campaign draft"
       >
         <DocumentTextIcon className="w-3.5 h-3.5" />
-        <span>View Plan</span>
+        <span>View Draft</span>
       </button>
     </div>
   );

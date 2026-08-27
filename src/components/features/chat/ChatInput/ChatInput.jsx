@@ -39,7 +39,7 @@ export default function ChatInput({
   onUploadFile = null,
   compact = false,
   // Rendered right-aligned on the same row as the image thumbnails, so the
-  // View Plan pill sits inline with draft images instead of stacked above
+  // View Draft pill sits inline with draft images instead of stacked above
   // the composer.
   planAction = null,
 }) {
@@ -176,7 +176,7 @@ export default function ChatInput({
         }`}
       >
         {/* min-w-0 all the way down: without it the thumbnail strip's intrinsic
-            width wins the flex negotiation and pushes View Plan off the row
+            width wins the flex negotiation and pushes View Draft off the row
             instead of letting the strip shrink and scroll. */}
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="min-w-0">
