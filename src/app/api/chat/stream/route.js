@@ -23,6 +23,8 @@ import {
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
+import { runBuildMethodChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/buildMethodChoice";
+import { shouldAskBuildMethod } from "./shouldAskBuildMethod";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { persistSharedAssetIds } from "@/lib/ai/agents/blot/stateHelpers/persistSharedAssetIds";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
@@ -321,6 +323,30 @@ export async function POST(request) {
     const effectiveAdAccountId =
       pickedAdAccountId || conversation?.metadata?.selected_ad_account_id || null;
 
+    // Which side of the build-method card was clicked ("Have Blot generate" /
+    // "You build the campaign"). Recorded on the conversation so the question is
+    // asked once and later turns know who is holding the pen. The manual button
+    // opens the builder without sending a turn, so it arrives here only from the
+    // "+ Campaign" modal's handoff and the Blot-builds button.
+    const pickedBuildMethod =
+      extraMetadata?.buildMethod === "blot" || extraMetadata?.buildMethod === "manual"
+        ? extraMetadata.buildMethod
+        : null;
+    if (pickedBuildMethod && conversation) {
+      conversation.metadata = {
+        ...(conversation.metadata || {}),
+        build_method: {
+          ...(conversation.metadata?.build_method || {}),
+          choice: pickedBuildMethod,
+        },
+      };
+      supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata })
+        .eq("id", conversationId)
+        .then(() => {});
+    }
+
     const campaignIdForRouting = conversation?.metadata?.campaign_id || null;
 
     // ── Mode classification ──
@@ -414,6 +440,54 @@ export async function POST(request) {
         },
       });
       return new Response(ncStream, { headers: SSE_HEADERS });
+    }
+
+    // ── Who builds this campaign? ──
+    // The owner asked for a campaign in chat and nothing has been started here
+    // yet. Offer the same fork the "+ Campaign" button opens with — Blot builds
+    // it, or they do with Blot alongside — instead of the chat quietly assuming
+    // the first. Asked ONCE per conversation (build_method is written the moment
+    // the card goes up), so the intake turns that follow, which classify as plan
+    // intent one after another, are never interrupted by it again.
+    // Skipped while a draft is open in the builder: that campaign already has an
+    // owner holding the pen, and a turn there is copilot work, not a new campaign.
+    const buildingADraftOnScreen = !!viewedCampaignId && pageContext?.draftView === true;
+    if (
+      shouldAskBuildMethod({
+        classifiedMode: earlyClassification?.mode,
+        campaignId: campaignIdForRouting,
+        midPlanLock,
+        hasPlanInConversation,
+        buildingADraftOnScreen,
+        alreadyAsked: !!conversation?.metadata?.build_method,
+        pickedThisTurn: !!pickedBuildMethod,
+      })
+    ) {
+      const bmEncoder = new TextEncoder();
+      const bmStream = new ReadableStream({
+        async start(controller) {
+          try {
+            await runBuildMethodChoiceTrigger({
+              controller,
+              encoder: bmEncoder,
+              supabase,
+              userId: user.id,
+              conversationId,
+              content,
+              mentions: mentions || {},
+              conversationMetadata: conversation?.metadata || {},
+            });
+          } catch (err) {
+            try {
+              controller.enqueue(
+                bmEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
+              );
+              controller.close();
+            } catch (_) {}
+          }
+        },
+      });
+      return new Response(bmStream, { headers: SSE_HEADERS });
     }
 
     // Normalize image URLs from request
@@ -845,11 +919,14 @@ export async function POST(request) {
                 safeContext.campaignId && /^[\w-]+$/.test(safeContext.campaignId)
                   ? safeContext.campaignId
                   : null;
+              const safeAuditId =
+                safeContext.auditId && /^[\w-]+$/.test(safeContext.auditId) ? safeContext.auditId : null;
               const panelResult = await assemblePanelContext({
                 supabase,
                 userId: user.id,
                 panel: safeContext.panel,
                 campaignId: safeCid,
+                auditId: safeAuditId,
                 accessToken: metaIntegration?.access_token || null,
                 adAccountId: metaIntegration?.ad_account_id || null,
                 includeBreakdowns: classifiedMode === MODES.ANALYZE,

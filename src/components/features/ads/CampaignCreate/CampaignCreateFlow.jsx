@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useBrandKit } from "@/hooks/brand";
-import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
 import ProductChoiceModal from "@/components/features/ads/ProductChoiceModal";
 import MethodChoiceModal from "./MethodChoiceModal";
+import { useCreateManualDraft } from "./useCreateManualDraft";
 
 /**
  * "+ Campaign" — two questions, then a campaign.
@@ -19,6 +18,10 @@ import MethodChoiceModal from "./MethodChoiceModal";
  * it alone. It is now the first thing on the campaign page, where Blot is
  * reachable (ObjectiveSetupCard). Ask only what the draft cannot exist without.
  *
+ * `initialMethod` skips question 1 — chat asks the same fork with its own card
+ * (BuildMethodChoice) and opens this already answered, so the owner is never
+ * made to pick the same option twice.
+ *
  * The two paths diverge at the end:
  *   - Blot builds it → NOTHING IS WRITTEN. Blot creates the campaign itself
  *     once it has a plan worth saving (see /api/campaigns/draft's header), so
@@ -27,32 +30,27 @@ import MethodChoiceModal from "./MethodChoiceModal";
  *     and the panel opens it on the builder. Saved before anything is filled in,
  *     on purpose: the owner can leave mid-build and find it in Drafts.
  */
-export default function CampaignCreateFlow({ isOpen, onCancel, onDraftCreated, onBlotStarted }) {
-  const { brandKit } = useBrandKit();
-  const [step, setStep] = useState("method");
-  const [method, setMethod] = useState(null);
+export default function CampaignCreateFlow({ isOpen, initialMethod = null, onCancel, onDraftCreated, onBlotStarted }) {
+  const { createDraft, busy, error, reset } = useCreateManualDraft();
+  const [step, setStep] = useState(initialMethod ? "product" : "method");
+  const [method, setMethod] = useState(initialMethod);
   const [product, setProduct] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
 
   // Every open starts at the top. Reopening onto a half-answered flow from
   // last time would silently carry a product the owner has moved on from.
   useEffect(() => {
     if (!isOpen) return;
-    setStep("method");
-    setMethod(null);
+    setStep(initialMethod ? "product" : "method");
+    setMethod(initialMethod);
     setProduct(null);
-    setBusy(false);
-    setError(null);
-  }, [isOpen]);
+    reset();
+  }, [isOpen, initialMethod, reset]);
 
   if (!isOpen) return null;
 
-  const brandName = brandKit?.business?.name || brandKit?.business_name || null;
-
   function handleProductChosen(chosen) {
     setProduct(chosen);
-    if (method === "manual") return createDraft(chosen);
+    if (method === "manual") return startManualDraft(chosen);
     // Blot's path: hand it the product by id and let it run its own gather.
     // A fresh chat, because build_campaign refuses to run with a plan already
     // in scope — see handleSend's force_new_conversation.
@@ -60,36 +58,20 @@ export default function CampaignCreateFlow({ isOpen, onCancel, onDraftCreated, o
       detail: {
         newChat: true,
         mentions: { products: [chosen.dbId] },
+        // The fork was just answered in the modal. Without this the fresh chat
+        // reads "build me a campaign" as an unanswered ask and puts the same two
+        // buttons up again (see the route's build-method short-circuit).
+        buildMethod: "blot",
         text: `I want to run a new campaign for ${chosen.title}. Ask me whatever you need, then build it.`,
       },
     }));
     onBlotStarted?.(chosen);
   }
 
-  async function createDraft(chosen) {
+  async function startManualDraft(chosen) {
     if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/campaigns/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          product_id: chosen?.dbId || null,
-          brand_name: brandName,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.campaign_id) throw new Error(data?.error || `Couldn't create the campaign (${res.status})`);
-      // The draft is saved the moment this returns, and the Drafts tab has to
-      // agree — its list is mounted behind the builder the owner is about to
-      // land in, so nothing would refetch it and Back would show an empty tab.
-      refreshCampaignsList();
-      onDraftCreated?.({ campaignId: data.campaign_id, planId: data.plan_id, product: chosen });
-    } catch (err) {
-      setError(err?.message || "Couldn't create the campaign. Try again.");
-      setBusy(false);
-    }
+    const created = await createDraft(chosen);
+    if (created) onDraftCreated?.(created);
   }
 
   return (

@@ -9,6 +9,7 @@ import AdAccountSwitcher from "@/components/features/ads/AdCampaign/AdAccountSwi
 import CampaignsContent from "@/components/features/ads/AdCampaign/CampaignsPage/CampaignsContent";
 import CampaignDetailContent from "@/components/features/ads/AdCampaign/CampaignDetailPage/CampaignDetailContent";
 import CampaignCreateFlow from "@/components/features/ads/CampaignCreate";
+import { useCreateManualDraft } from "@/components/features/ads/CampaignCreate/useCreateManualDraft";
 import PlanTabs from "../PlanTabs";
 import DraftsList from "./DraftsList";
 import BlotBuildingRow from "./BlotBuildingRow";
@@ -34,20 +35,37 @@ const STORAGE_KEY = "blot.campaigns.selectedAccountId";
  *   this panel's list tab. Deep links have carried this key for a long time.
  * @param {"meta"|"drafts"} [listTab] — which list tab to land on
  * @param {boolean} [draftView] — the id is a Blot draft, not a Meta campaign
+ * @param {"manual"} [create] — open the create flow on that method's first
+ *   unanswered question. Chat's build-method card sends "manual" here so the
+ *   owner lands on "what are you advertising?" and then the builder.
  */
-export default function CampaignsPanel({ campaignId, tab, listTab, draftView = false }) {
+export default function CampaignsPanel({ campaignId, tab, listTab, draftView = false, create = null }) {
   const { navigateToCampaign, openPanel, openTick } = useWorkspace();
   const { accounts, isLoading: accountsLoading } = useMetaAccounts();
   const { campaigns } = useCampaigns();
   const [selectedAccountId, setSelectedAccountId] = useState(null);
   const [activeTab, setActiveTab] = useState(listTab === "meta" ? "meta" : "drafts");
   const [createOpen, setCreateOpen] = useState(false);
+  const [createMethod, setCreateMethod] = useState(null);
+  const { createDraft, busy: draftBusy, error: draftError } = useCreateManualDraft();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored) setSelectedAccountId(stored);
   }, []);
+
+  // Chat's "You build the campaign" button opens this panel with create="manual".
+  // Keyed on openTick — the panel stays mounted, so without it the flow would
+  // reopen every time the panel was shown again with the same panelData.
+  const createTickRef = useRef(null);
+  useEffect(() => {
+    if (create !== "manual") return;
+    if (createTickRef.current === openTick) return;
+    createTickRef.current = openTick;
+    setCreateMethod("manual");
+    setCreateOpen(true);
+  }, [create, openTick]);
 
   const handleSelectAccount = (id) => {
     setSelectedAccountId(id);
@@ -57,6 +75,9 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   // Only the count is computed here — DraftsList owns the sorting and selection.
   // Both read one SWR key, so this is arithmetic, not a second request.
   const draftCount = useMemo(() => selectDrafts(campaigns).length, [campaigns]);
+
+  const showingDetail = Boolean(campaignId);
+  const backToList = () => openPanel("campaigns", { listTab: activeTab });
 
   // Blot is planning one in chat and has not saved a draft yet. Cleared the
   // moment the count goes up, which is Blot's plan landing — the row is standing
@@ -72,8 +93,36 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
     }
   }, [awaitingBlot, draftCount]);
 
-  const showingDetail = Boolean(campaignId);
-  const backToList = () => openPanel("campaigns", { listTab: activeTab });
+  // Stop the turn Blot is in the middle of. `blot:chat-stop` is the seam the
+  // chat's own Stop button uses, reachable from outside the chat column — see
+  // useChatOrchestration. Both ways off the row go through here: closing the
+  // only sign that Blot is working means stop, not hide.
+  function stopBlotTurn() {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("blot:chat-stop"));
+    }
+    draftCountAtStart.current = null;
+  }
+
+  // "Stop Blot and build myself" on that row. Two things happen, in order: stop
+  // the turn (it is planning a campaign nobody is going to use now), then open
+  // the builder. The product picked on the way in is the answer to the picker's
+  // only question, so it skips straight past it.
+  async function handleBuildMyself() {
+    if (draftBusy) return;
+    stopBlotTurn();
+    const waiting = awaitingBlot;
+    if (!waiting?.productId) {
+      setCreateMethod("manual");
+      setCreateOpen(true);
+      return;
+    }
+    const created = await createDraft({ dbId: waiting.productId, title: waiting.productName });
+    if (!created) return;
+    // The wait is over — this campaign is being built by hand now.
+    setAwaitingBlot(null);
+    openPanel("campaigns", { campaignId: created.campaignId, draftView: true });
+  }
 
   // List stays mounted so navigating back from a detail is instant (no
   // skeleton, no refetch, scroll/tab/filter preserved). Detail mounts only when
@@ -112,7 +161,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
           />
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
+            onClick={() => { setCreateMethod(null); setCreateOpen(true); }}
             className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors"
           >
             <PlusIcon className="w-4 h-4" />
@@ -133,12 +182,18 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
           {awaitingBlot && (
             <BlotBuildingRow
               productName={awaitingBlot.productName}
-              onDismiss={() => setAwaitingBlot(null)}
+              onStop={() => {
+                stopBlotTurn();
+                setAwaitingBlot(null);
+              }}
+              onBuildMyself={handleBuildMyself}
+              busy={draftBusy}
+              error={draftError}
             />
           )}
           <DraftsList
             onOpenDraft={(id) => openPanel("campaigns", { campaignId: id, draftView: true })}
-            onNewCampaign={() => setCreateOpen(true)}
+            onNewCampaign={() => { setCreateMethod(null); setCreateOpen(true); }}
           />
         </div>
       </div>
@@ -175,6 +230,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
 
       <CampaignCreateFlow
         isOpen={createOpen}
+        initialMethod={createMethod}
         onCancel={() => setCreateOpen(false)}
         onDraftCreated={({ campaignId: id }) => {
           setCreateOpen(false);
@@ -184,7 +240,12 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
           setCreateOpen(false);
           setActiveTab("drafts");
           draftCountAtStart.current = null;
-          setAwaitingBlot({ productName: product?.title || null });
+          // The product rides along so "Stop Blot and build myself" on the row
+          // can seed a hand-built draft without asking for it a second time.
+          setAwaitingBlot({
+            productId: product?.dbId || null,
+            productName: product?.title || null,
+          });
         }}
       />
     </div>

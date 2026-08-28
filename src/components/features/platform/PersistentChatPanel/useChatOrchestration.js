@@ -268,6 +268,9 @@ export function useChatOrchestration() {
         ...(displayText ? { display_text: displayText } : {}),
         // See handleSend: this one steers the client and never leaves it.
         ...(e?.detail?.newChat ? { force_new_conversation: true } : {}),
+        // "+ Campaign" answered the who-builds-it fork already. Recorded on the
+        // conversation by the route so the chat card never re-asks it.
+        ...(e?.detail?.buildMethod ? { buildMethod: e.detail.buildMethod } : {}),
       };
       const scopeMeta = Object.keys(scopeMetaObj).length ? scopeMetaObj : null;
       handleSendRef.current?.(text, mentions, null, null, null, [], null, null, scopeMeta, null, extraBody);

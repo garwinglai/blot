@@ -32,6 +32,7 @@ import { ReportLinkCard } from "../ReportLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import FreshChatSuggestion from "./FreshChatSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
+import BuildMethodChoice from "./BuildMethodChoice";
 import PanelLinkButton from "./PanelLinkButton";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
@@ -572,6 +573,24 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <FreshChatSuggestion
             nudge={message.metadata.new_chat_nudge}
             onStartNew={onNewChat}
+          />
+        )}
+        {message.metadata?.build_method_choice && !hiddenChoiceMessageIds?.has(message.id) && (
+          <BuildMethodChoice
+            onBlotBuilds={() => {
+              onChoiceSelected?.(message.id);
+              // The chat IS the Blot-builds path — hand it back to Blot with the
+              // answer recorded, and it carries on from what they already said.
+              onSendMessage?.("Go ahead and build it.", { buildMethod: "blot" });
+            }}
+            onOwnerBuilds={() => {
+              onChoiceSelected?.(message.id);
+              // Same two steps the "+ Campaign" manual path runs: which product,
+              // then the builder. The Campaigns panel owns both, so this opens it
+              // on the product question rather than rebuilding the flow in chat.
+              openPanel("campaigns", { create: "manual" });
+            }}
+            disabled={!onSendMessage}
           />
         )}
         {message.metadata?.new_campaign_choice && !hiddenChoiceMessageIds?.has(message.id) && (
