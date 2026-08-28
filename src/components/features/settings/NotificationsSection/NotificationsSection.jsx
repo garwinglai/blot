@@ -13,8 +13,11 @@ const CATEGORIES = [
 export default function NotificationsSection() {
   const { preferences, loading, updatePreference } = useEmailPreferences();
 
-  if (loading) return <div className="py-8 text-slate">Loading...</div>;
-
+  // ⚠️ THE CATEGORY LIST IS A CONSTANT IN THIS FILE AND IT WAS HIDDEN ANYWAY.
+  // "Loading..." replaced the heading and all four rows while the fetch ran,
+  // even though the only unknown is which way each switch is thrown. The list
+  // paints immediately; the switches sit inert until their state arrives, so
+  // nothing can be toggled against a value that has not loaded yet.
   return (
     <div>
       <h2 className="text-lg font-medium text-ink">Email notifications</h2>
@@ -29,17 +32,21 @@ export default function NotificationsSection() {
             <button
               type="button"
               role="switch"
-              aria-checked={preferences[key]}
+              aria-checked={loading ? false : preferences[key]}
+              aria-busy={loading || undefined}
+              disabled={loading}
               onClick={() => updatePreference(key, !preferences[key])}
               className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ml-4 ${
-                preferences[key] ? "bg-apricot" : "bg-silver"
+                loading ? "bg-slate/15 animate-pulse" : preferences[key] ? "bg-apricot" : "bg-silver"
               }`}
             >
-              <span
-                className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                  preferences[key] ? "translate-x-5" : "translate-x-0"
-                }`}
-              />
+              {!loading && (
+                <span
+                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                    preferences[key] ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
+              )}
             </button>
           </div>
         ))}

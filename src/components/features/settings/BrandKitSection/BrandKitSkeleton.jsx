@@ -1,12 +1,10 @@
 "use client";
 
-const Bar = ({ className = "" }) => (
-  <div className={`bg-silver/40 rounded animate-pulse ${className}`} />
-);
+import { SkeletonBar as Bar, SkeletonBlock as Block } from "@/components/ui";
 
-const Block = ({ className = "" }) => (
-  <div className={`bg-silver/30 rounded-md animate-pulse ${className}`} />
-);
+// The local Bar/Block were `bg-silver/*`; every other panel's placeholders are
+// `bg-slate/*`, so side by side the brand kit's read a shade off. Same shapes,
+// the shared fill.
 
 function Divider() {
   return (
@@ -54,7 +52,7 @@ function ColorsSkeleton() {
   return (
     <div className="flex flex-wrap gap-3">
       {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="bg-silver/30 rounded-full w-12 h-12 animate-pulse" />
+        <div key={i} className="bg-slate/10 rounded-full w-12 h-12 animate-pulse" />
       ))}
     </div>
   );

@@ -25,6 +25,7 @@ export { LoadingPlaceholder } from "./LoadingPlaceholder";
 export { SearchInput } from "./SearchInput";
 export { SelectDropdown } from "./SelectDropdown";
 export { LoadingSpinner } from "./LoadingSpinner";
+export { SkeletonBar, SkeletonBlock, SkeletonRows, SkeletonCards } from "./Skeleton";
 export { ProgressDots } from "./ProgressDots";
 export { Toggle } from "./Toggle";
 export { default as OnOffSwitch } from "./Toggle/OnOffSwitch";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Toggle } from "@/components/ui";
+import { Button, Toggle, SkeletonBar } from "@/components/ui";
 import { useTheme } from "@/contexts/ThemeContext";
 import AccountSectionOAuth from "./AccountSectionOAuth";
 import AccountSectionEmail from "./AccountSectionEmail";
@@ -40,7 +40,13 @@ export default function AccountSection({
       <p className="text-sm text-slate mb-4">Your account at a glance</p>
 
       {loading ? (
-        <p className="text-slate">Loading...</p>
+        // Bars where the email and the name will be, so the block below does not
+        // jump when they land. The heading, the theme switch and the buttons
+        // underneath never waited on the session and still do not.
+        <div className="space-y-2.5" role="status" aria-label="Loading account">
+          <SkeletonBar className="h-3 w-16" />
+          <SkeletonBar className="h-4 w-56" />
+        </div>
       ) : isOAuthUser ? (
         <AccountSectionOAuth name={userName} email={user?.email} />
       ) : (

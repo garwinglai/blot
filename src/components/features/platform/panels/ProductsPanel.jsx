@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense } from "react";
+import { SkeletonRows } from "@/components/ui";
 
 const ProductManagementPanel = lazy(() =>
   import("@/components/features/home/HomeAssetsPanel/ProductManagementPanel")
@@ -16,7 +17,7 @@ export default function ProductsPanel() {
         </p>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <Suspense fallback={<div className="flex-1 flex items-center justify-center text-[13px] text-slate">Loading...</div>}>
+        <Suspense fallback={<SkeletonRows rows={7} label="Loading products" className="px-3 pt-2" />}>
           <ProductManagementPanel />
         </Suspense>
       </div>

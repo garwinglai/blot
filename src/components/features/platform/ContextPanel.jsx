@@ -4,13 +4,21 @@ import { Component, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { SkeletonBar, SkeletonRows } from "@/components/ui";
 
-function PanelSkeleton() {
+// What shows for the beat between clicking a panel and its chunk arriving.
+//
+// ⚠️ THE NAME IS KNOWN BEFORE THE CODE IS. This drew a grey bar where the title
+// goes, so clicking "Research" gave no confirmation that Research was what was
+// opening until the chunk landed. The title comes from the click, not the
+// module, so it paints on the first frame and the panel's own <h2> replaces an
+// identical line — no swap, no shift.
+function PanelSkeleton({ title }) {
   return (
-    <div className="h-full flex flex-col p-3 animate-pulse">
-      <div className="h-5 w-32 bg-slate/10 rounded mb-4" />
-      <div className="h-8 w-full bg-slate/10 rounded mb-3" />
-      <div className="flex-1 bg-slate/5 rounded" />
+    <div className="h-full flex flex-col p-3" role="status" aria-label={`Loading ${title}`}>
+      <h2 className="text-lg font-semibold text-ink mb-3 pl-1 pr-10 min-h-[28px]">{title}</h2>
+      <SkeletonBar className="h-8 w-full mb-3" />
+      <SkeletonRows rows={6} label={`Loading ${title}`} className="flex-1" />
     </div>
   );
 }
@@ -31,13 +39,13 @@ function importWithRetry(loader) {
     });
 }
 
-const CampaignsPanel = dynamic(importWithRetry(() => import("./panels/CampaignsPanel")), { loading: () => <PanelSkeleton /> });
-const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPanel/ResearchPanel")), { loading: () => <PanelSkeleton /> });
-const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton /> });
-const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton /> });
-const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton /> });
-const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton /> });
-const DocsPanel = dynamic(importWithRetry(() => import("./panels/DocsPanel")), { loading: () => <PanelSkeleton /> });
+const CampaignsPanel = dynamic(importWithRetry(() => import("./panels/CampaignsPanel")), { loading: () => <PanelSkeleton title="Campaigns" /> });
+const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPanel/ResearchPanel")), { loading: () => <PanelSkeleton title="Research" /> });
+const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton title="Products" /> });
+const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton title="Assets" /> });
+const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton title="Brand Kit" /> });
+const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton title="Settings" /> });
+const DocsPanel = dynamic(importWithRetry(() => import("./panels/DocsPanel")), { loading: () => <PanelSkeleton title="Guides" /> });
 
 // Error boundary scoped to a single panel layer. If a panel's chunk + retry
 // both fail, that layer shows a recoverable fallback instead of crashing the

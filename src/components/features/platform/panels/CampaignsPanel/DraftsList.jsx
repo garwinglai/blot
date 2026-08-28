@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TrashIcon } from "@heroicons/react/24/outline";
+import { SkeletonRows } from "@/components/ui";
 import { useCampaigns } from "@/hooks/campaign";
 import DraftsTable from "@/components/features/ads/AdCampaign/CampaignsPage/DraftsTable";
 import CampaignsEmptyState from "@/components/features/ads/AdCampaign/CampaignsPage/CampaignsEmptyState";
@@ -92,10 +93,7 @@ export default function DraftsList({ onOpenDraft, onNewCampaign }) {
       )}
       <div className="flex-1 min-h-0 overflow-y-auto">
         {isLoading ? (
-          <div className="py-12 text-center">
-            <div className="w-6 h-6 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm text-slate">Loading drafts...</p>
-          </div>
+          <SkeletonRows rows={5} label="Loading drafts" />
         ) : drafts.length === 0 ? (
           <CampaignsEmptyState
             variant="draftsEmpty"

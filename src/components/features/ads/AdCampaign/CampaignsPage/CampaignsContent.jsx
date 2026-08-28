@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { SkeletonRows } from "@/components/ui";
 import { useIntegrations, useMetaAccounts, useMetaCampaigns } from "@/hooks";
 import { useCampaigns } from "@/hooks/campaign";
 import AdAccountSwitcher from "../AdAccountSwitcher";
@@ -106,13 +107,11 @@ function MetaCampaigns({ isConnected, isLoading, error, campaigns, onSelect, onC
   if (!isConnected) {
     return <CampaignsEmptyState variant="metaNotConnected" action={{ label: "Connect Meta", onClick: onConnect }} />;
   }
+  // Rows, not a spinner — the panel's title, account switcher, tabs and Refresh
+  // are all up and only this table is waiting, so this is the one part that
+  // stands in. Matches the Drafts tab beside it, which loads the same way.
   if (isLoading) {
-    return (
-      <div className="py-12 text-center">
-        <div className="w-6 h-6 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm text-slate">Loading campaigns...</p>
-      </div>
-    );
+    return <SkeletonRows rows={5} label="Loading campaigns" />;
   }
   if (error && campaigns.length === 0) {
     return (

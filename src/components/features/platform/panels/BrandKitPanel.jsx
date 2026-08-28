@@ -20,9 +20,21 @@ function mapLegacyTab(tab) {
 export default function BrandKitPanel({ panelData }) {
   const initialTab = mapLegacyTab(panelData?.tab);
 
+  // ⚠️ THIS WAS THE ONE PANEL WITH NO NAME ON IT. Every other panel opens with
+  // its title on the first frame; this one opened straight into the import box,
+  // so the only thing telling you where you were was the rail behind it. The
+  // title sits outside the scroll area, like Settings and Guides, so it survives
+  // scrolling to the bottom of a long tab. pr-10 keeps it clear of the panel's
+  // close button, which is absolutely positioned at top-3 right-3.
+  //
+  // @container moved up here from the scroll div so the header can share the
+  // section's own width breakpoint and their left edges line up.
   return (
-    <div className="flex flex-col h-full overflow-hidden py-3">
-      <div className="@container flex-1 min-h-0 overflow-y-auto">
+    <div className="@container flex flex-col h-full overflow-hidden">
+      <div className="shrink-0 pl-4 @min-[480px]:pl-8 pr-10 pt-3 pb-1">
+        <h2 className="text-lg font-semibold text-ink">Brand Kit</h2>
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto">
         <BrandKitSection initialTab={initialTab} />
       </div>
     </div>

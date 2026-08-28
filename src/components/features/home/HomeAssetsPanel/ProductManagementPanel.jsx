@@ -3,7 +3,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from "react";
 import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon, CheckIcon, TrashIcon } from "@heroicons/react/24/outline";
 import useSWR, { mutate } from "swr";
-import { Modal, Button } from "@/components/ui";
+import { Modal, Button, SkeletonRows } from "@/components/ui";
 import { useIntegrations } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import ProductRow, { PRODUCT_COLS } from "./ProductRow";
@@ -247,14 +247,6 @@ export default function ProductManagementPanel() {
     setPickerProductId(null);
   }, [pickerProductId, trackSave]);
 
-  if (isLoading) {
-    return (
-      <div className="flex-1 flex items-center justify-center">
-        <p className="text-[13px] text-slate">Loading products...</p>
-      </div>
-    );
-  }
-
   const visibleIds = sorted.map((p) => p.id || p.shopify_product_id);
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
   const someSelected = visibleIds.some((id) => selectedIds.has(id));
@@ -361,7 +353,14 @@ export default function ProductManagementPanel() {
           ))}
         </div>
 
-        {sorted.length === 0 ? (
+        {/* ⚠️ THE SEARCH BOX AND THE ADD BUTTON USED TO VANISH HERE. An early
+            return on isLoading replaced the whole panel with "Loading
+            products...", so the toolbar and the column header appeared a beat
+            after the panel did and pushed the list down as they landed. Only
+            the rows are unknown, so only the rows stand in. */}
+        {isLoading ? (
+          <SkeletonRows rows={7} label="Loading products" className="px-3 pt-1" />
+        ) : sorted.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-12 px-4">
             <ShoppingBagIcon className="w-10 h-10 text-slate/20" />
             <p className="text-[13px] text-slate text-center">

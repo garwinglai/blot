@@ -1,6 +1,6 @@
 "use client";
 
-import { LoadingSpinner } from "@/components/ui";
+import { SkeletonCards } from "@/components/ui";
 import AssetCardCompact from "./AssetCardCompact";
 
 export default function HomeAssetsPanelContent({
@@ -16,15 +16,28 @@ export default function HomeAssetsPanelContent({
   selectedIds,
   onToggleSelect,
 }) {
+  // ⚠️ CENTRED SPINNER → CARDS IN PLACE. A spinner in the middle of an empty
+  // panel says "something is happening" and nothing about what, then the grid
+  // dropped in from the top and shoved the scroll position. The placeholders
+  // use the same columns the real cards do, so the assets land where the
+  // rectangles already are.
   if (isLoading) {
     return (
       <div
-        className="flex-1 min-h-0 flex items-center justify-center py-6 overflow-y-auto"
+        className="flex-1 overflow-y-auto min-h-0 py-3 px-2"
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        <LoadingSpinner size="sm" />
+        <SkeletonCards
+          count={isCollapsed ? 4 : 8}
+          label="Loading assets"
+          gridClassName={
+            isCollapsed
+              ? "grid-cols-1"
+              : "[grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]"
+          }
+        />
       </div>
     );
   }

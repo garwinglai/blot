@@ -33,9 +33,8 @@ import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
 import LaunchProgressModal from "./LaunchProgressModal";
 import { INITIAL_STAGES, applyStage, successStages, consumeLaunchStream } from "./LaunchProgressModal/launchSteps";
-import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
 import LinkProductModal from "./LinkProductModal";
-import { Modal, Button, Toast } from "@/components/ui";
+import { Modal, Button, Toast, SkeletonBar, SkeletonRows } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { summarizeAdReview } from "@/lib/ads/adReviewStatus";
 import { gateCreditsOrSignal, freeLimitGateOrSignal } from "@/lib/billing/preflightClient";
@@ -1031,11 +1030,25 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     />
   );
 
+  // ⚠️ A SPINNER IN THE MIDDLE OF NOTHING → THE PAGE'S OWN SHAPE. Opening a
+  // campaign used to blank the panel down to a centred spinner, then paint a
+  // header, a tab bar and a body all at once. The shape of this screen is known
+  // before the campaign is, so it is drawn first and the real header lands on
+  // the lines already there. The Campaigns back-link above this is owned by the
+  // panel and never left in the first place.
   if (isLoading) {
     return (
-      <div className="py-12 text-center">
-        <div className="w-8 h-8 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-slate">Loading campaign...</p>
+      <div className="flex flex-col h-full min-h-0 px-3" role="status" aria-label="Loading campaign">
+        <div className="py-3 space-y-2.5">
+          <SkeletonBar className="h-5 w-1/2" />
+          <SkeletonBar className="h-3 w-1/3" />
+        </div>
+        <div className="flex items-center gap-4 py-2 border-b border-slate/15">
+          <SkeletonBar className="h-3 w-16" />
+          <SkeletonBar className="h-3 w-14" />
+          <SkeletonBar className="h-3 w-20" />
+        </div>
+        <SkeletonRows rows={5} thumb={false} label="Loading campaign" className="mt-2" />
         {launchModal}
       </div>
     );

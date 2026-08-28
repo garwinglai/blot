@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { SkeletonBar, SkeletonBlock } from "@/components/ui";
 import { Toggle } from "@/components/ui/Toggle";
 import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
 import CancelSubscriptionModal from "@/components/features/billing/CancelSubscriptionModal";
@@ -150,8 +151,28 @@ export default function BillingSection() {
     await load();
   };
 
-  if (loading) return <div className="py-8 text-slate">Loading...</div>;
-  if (!status) return <div className="py-8 text-slate">Couldn't load billing.</div>;
+  // ⚠️ THE HEADING WAITED ON STRIPE. "Loading..." replaced this whole section
+  // including its own title, so the Billing tab briefly had no billing on it.
+  // The heading and the "Invoices" way out are constants; only the numbers are
+  // in flight, so only the numbers stand in.
+  if (loading) {
+    return (
+      <div className="max-w-2xl space-y-10" role="status" aria-label="Loading billing">
+        <div>
+          <h2 className="text-lg font-medium text-ink">Billing</h2>
+          <p className="text-sm text-slate mt-0.5">Credits power every generation.</p>
+        </div>
+        <div className="space-y-5">
+          <SkeletonBar className="h-3 w-24" />
+          <SkeletonBar className="h-2 w-full" />
+          <SkeletonBar className="h-3 w-32" />
+          <SkeletonBar className="h-2 w-full" />
+        </div>
+        <SkeletonBlock className="h-28 w-full" />
+      </div>
+    );
+  }
+  if (!status) return <div className="py-8 text-slate">Couldn&apos;t load billing.</div>;
 
   // Bars, plan label, and balances — shared with the dock usage meter so the two
   // surfaces always report the same numbers.
