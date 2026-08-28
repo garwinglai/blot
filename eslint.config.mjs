@@ -24,6 +24,15 @@ const eslintConfig = [
       // removal and crashed chat on send. Zero violations across src today.
       "no-undef": "error",
 
+      // The same failure one level out: importing a name the module does not
+      // export. Webpack resolves it to `undefined` rather than failing, so it
+      // builds clean, lints clean, passes 6743 tests, and throws
+      // "speedCauses is not a function" the moment the panel renders — which is
+      // exactly what shipped. Tests did not catch it because they import the
+      // helper module directly and never the component that consumes it.
+      // Zero violations across src today.
+      "import/named": "error",
+
       // Deferred, not accepted: turning .jsx linting on surfaced ~150
       // pre-existing findings. These two are cosmetic and dominate the noise,
       // so they are off until someone does the sweep on purpose rather than

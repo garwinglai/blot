@@ -62,7 +62,7 @@ describe("what makes the match check honest", () => {
 
   it("does not claim a match check from an objective alone", () => {
     const text = textOf({ url: "https://shop.com/serum", ...scraped, campaign: { objective: "SALES" } });
-    expect(text).toMatch(/have NOT been told what these ads sell/i);
+    expect(text).toMatch(/have NOT been told what they sell/i);
     expect(text).not.toContain("WHAT THESE ADS SELL AND PROMISE");
   });
 
@@ -72,7 +72,7 @@ describe("what makes the match check honest", () => {
       ...scraped,
       campaign: { objective: "SALES", selling: "Glow Serum", price: "$48.00" },
     });
-    expect(text).not.toMatch(/have NOT been told what these ads sell/i);
+    expect(text).not.toMatch(/have NOT been told what they sell/i);
     expect(text).toContain("Glow Serum");
     expect(text).toContain("$48.00");
   });
@@ -95,7 +95,7 @@ describe("what makes the match check honest", () => {
     const out = await tool.execute({ url: "https://shop.com/serum", ad_promise: "20% off your first order" });
     const text = tool.toModelOutput({ output: out }).value[0].text;
 
-    expect(text).not.toMatch(/have NOT been told what these ads sell/i);
+    expect(text).not.toMatch(/have NOT been told what they sell/i);
     expect(text).toContain("Glow Serum");
     expect(text).toContain("$48.00"); // from the record's price_cents, never read off the page
     expect(text).toContain("20% off your first order");
@@ -106,7 +106,7 @@ describe("what makes the match check honest", () => {
     const tool = createInspectLandingPageTool({});
     const out = await tool.execute({ url: "https://shop.com/serum" });
     const text = tool.toModelOutput({ output: out }).value[0].text;
-    expect(text).toMatch(/have NOT been told what these ads sell/i);
+    expect(text).toMatch(/have NOT been told what they sell/i);
   });
 });
 

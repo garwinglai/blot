@@ -25,7 +25,7 @@
  */
 
 import { createAdminClient } from "@/services/database/admin";
-import { measureUrl } from "./onDemand/pageSpeed";
+import { measureUrl, REQUEST_TIMEOUT_MS } from "./onDemand/pageSpeed";
 import { isWebUrl, normalizeWebUrl } from "./onDemand/landingPage";
 import { TRACKED_PARAMS } from "@/lib/utils/attribution";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
@@ -123,8 +123,21 @@ const PAID_PROBE = "utm_source=blot_speedcheck";
  * problem" for a site that makes every real visitor wait. A real ad click carries a
  * fresh fbclid and is therefore always a cache miss, so the probe has to be too.
  */
+/**
+ * ⚠️ Date.now() ALONE COLLIDES, BECAUSE THESE FIRE IN ONE TICK. measureBoth starts five requests
+ * together, so several land in the same millisecond and share a probe token — which is precisely the
+ * cache-miss guarantee this function exists to provide. It also made the "different probe each time"
+ * test flaky: green alone, red under the full suite, where the machine is busy enough to run two
+ * calls inside one millisecond. A flaky test in this file is worse than the bug, because it trains
+ * you to re-run rather than read.
+ *
+ * A counter, not randomness: Math.random() would do, but a monotonic suffix is deterministic to
+ * reason about and cannot repeat within a process.
+ */
+let probeSeq = 0;
+
 function paidUrl(key) {
-  const probe = `${PAID_PROBE}&_t=${Date.now().toString(36)}`;
+  const probe = `${PAID_PROBE}&_t=${Date.now().toString(36)}${(probeSeq++).toString(36)}`;
   return key.includes("?") ? `${key}&${probe}` : `${key}?${probe}`;
 }
 
@@ -188,8 +201,22 @@ function medianReading(readings) {
 }
 
 async function measureBoth(key) {
-  const [direct, ...samples] = await Promise.all([
+  // ⚠️ THE DESKTOP RUN IS FREE IN WALL-CLOCK AND IT IS WHY THE PAIR IS WORTH HAVING. These already
+  // run concurrently, so a fifth call finishes inside the time the slowest of the other four takes,
+  // and the quota is 25,000 a day against the handful this uses.
+  //
+  // What it buys is a DIAGNOSIS rather than a second number. Mobile slow + desktop fast means the
+  // page is heavy for a phone (images, CPU); both slow means the server is slow for everyone. Those
+  // are different problems with different fixes, and the mobile figure alone cannot tell them apart.
+  // One sample is enough: desktop is a comparison, never the verdict.
+  //
+  // ⚠️ IT MEASURES THE PAID URL, NOT THE BARE ONE, AND THAT IS NOT INCIDENTAL. The mobile figure it
+  // gets compared against is the tag-appended one, which misses the CDN cache on purpose. Measuring
+  // desktop bare would compare a cached hit to an uncached miss and report a phone problem on every
+  // site with a CDN — inventing the exact diagnosis this pair exists to get right.
+  const [direct, desktop, ...samples] = await Promise.all([
     measureUrl(key),
+    measureUrl(paidUrl(key), "desktop"),
     ...Array.from({ length: VERDICT_SAMPLES }, () => measureUrl(paidUrl(key))),
   ]);
   const paid = medianReading(samples);
@@ -200,6 +227,11 @@ async function measureBoth(key) {
     url: key,
     direct: direct && { ...direct, url: key },
     paid: paid && { ...paid, url: key },
+    // ⚠️ IN THE SAME ROW ON PURPOSE, THOUGH THE TABLE HAS A `strategy` COLUMN THAT COULD HOLD A
+    // SECOND. These are only useful as a pair, and separate rows would let a fresh mobile reading
+    // sit beside a stale desktop one — a comparison that would quietly lie. The row's `strategy`
+    // stays 'mobile' because it names the viewport the VERDICT rests on, which is still mobile.
+    desktop: desktop && { ...desktop, url: key },
   };
 }
 
@@ -217,7 +249,19 @@ export async function readSpeed(rawUrl, { forceFresh = false, wait = 0 } = {}) {
   if (!url) return null;
   const row = await load(url);
   const age = row ? Date.now() - Date.parse(row.measured_at) : null;
-  const stale = row ? age > SPEED_TTL_MS : false;
+  /**
+   * ⚠️ A ROW CAN BE FRESH AND STILL BE INCOMPLETE, WHICH IS NOT THE SAME THING. Rows written before
+   * the desktop pass existed carry no desktop reading at all, and being under the 24-hour TTL they
+   * answered every read for a day — so the mobile-versus-hosting diagnosis silently never appeared
+   * and looked like a feature that had not shipped. Age is not the only reason to re-measure.
+   *
+   * ⚠️ THE KEY, NOT THE VALUE. `measureBoth` always writes a `desktop` key, null included, so a
+   * present-but-null one means "measured, PSI failed" — re-measuring that on every read would put a
+   * page whose desktop pass genuinely fails into a permanent measurement loop. Only a MISSING key
+   * means "written by code that never tried".
+   */
+  const incomplete = !!row?.metrics && !("desktop" in row.metrics);
+  const stale = row ? age > SPEED_TTL_MS || incomplete : false;
 
   // A fresh row answers everything except an explicit re-check.
   if (row && !stale && !forceFresh) return present(row, { refreshing: false });
@@ -290,6 +334,24 @@ export const ROUTINE_WAIT_MS = 20000;
  */
 export const CHAT_WAIT_MS = 10000;
 export const RECHECK_WAIT_MS = 40000;
+
+/**
+ * Wait for the measurement to actually finish.
+ *
+ * ⚠️ A 20-SECOND WAIT MEANT THE FIRST REPORT ON ANY NEW PAGE HAD NO SPEED SECTION — which is the
+ * report a new user sees. Cold Lighthouse passes measured 17.6 through 34.5 seconds, so a 20s
+ * ceiling loses the majority of them. Live on nomohaus.com the whole speed section was simply
+ * absent, with nothing on screen saying why, and the audit stored that null permanently.
+ *
+ * ⚠️ IT IS NOT AN UNBOUNDED WAIT — it is the point at which the REQUESTS THEMSELVES give up. The
+ * five PSI calls run concurrently under AbortSignal.timeout(REQUEST_TIMEOUT_MS), so nothing can
+ * still be running after that; a few seconds of slack covers the median and the round trip. Past
+ * this there is genuinely nothing left to wait for.
+ *
+ * Only for the surface where someone clicked Analyze and is watching a progress list. Everywhere
+ * else the wait buys a number nobody asked for, which is what ROUTINE_WAIT_MS is still for.
+ */
+export const FULL_WAIT_MS = REQUEST_TIMEOUT_MS + 5000;
 
 /** The stored reading, shaped for a caller, with how old it is stated. */
 function present(row, { refreshing }) {

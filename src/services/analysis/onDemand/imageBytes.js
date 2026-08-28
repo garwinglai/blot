@@ -82,6 +82,105 @@ export function normalizeViewport(v) {
 export const PAGE_SECTION_CAP = Math.max(...Object.values(VIEWPORTS).map((v) => v.maxTiles));
 
 /**
+ * The whole page as ONE continuous image, for a human to scroll.
+ *
+ * ⚠️ THE VIEWER MUST NOT BE SHOWN THE MODEL'S TILES. `maxTiles` is a TOKEN budget — 8 phone
+ * screens — and a real page is far longer than that (Allbirds renders 640x20919, about 15 phone
+ * screens). Handing the owner the tiled set would silently cut their page off two thirds of the way
+ * down, and the one thing a page viewer must never do is hide part of the page.
+ *
+ * ⚠️ RENDERED AT EXACTLY VIEWPORTS.mobile.width, WHICH IS WHAT MAKES THE SECTION MAPPING EXACT.
+ * A finding carries a section number produced by the tiler above; because both run at the same
+ * width, section N begins at (N-1) * sectionHeight in this image, with no rounding to accumulate.
+ * The client scales by (its rendered width / `width`) and scrolls there. Change the width here
+ * without changing it there and every finding points at the wrong part of the page.
+ *
+ * Returns { image: Uint8Array, width, height, sectionHeight, truncated } or null. Best-effort.
+ */
+export async function renderFullPage(url, viewport = DEFAULT_VIEWPORT, timeoutMs = 20000) {
+  const vp = VIEWPORTS[normalizeViewport(viewport)];
+  if (!url) return null;
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.length || buf.length > 30 * 1024 * 1024) return null;
+    const sharp = await loadSharp();
+    if (!sharp) return null;
+
+    const normalized = await sharp(buf).resize({ width: vp.width }).png().toBuffer();
+    const meta = await sharp(normalized).metadata();
+    const height = meta.height || 0;
+    if (!height) return null;
+
+    // A ceiling far above any real page, so it never bites in practice — it exists so a runaway
+    // capture cannot try to allocate an unbounded image. Reported when it does bite, because a
+    // silently cut page is exactly the failure this function exists to avoid.
+    const capped = Math.min(height, FULL_PAGE_MAX_PX);
+    const out = await sharp(normalized)
+      .extract({ left: 0, top: 0, width: meta.width || vp.width, height: capped })
+      .jpeg({ quality: 78 })
+      .toBuffer();
+
+    return {
+      image: new Uint8Array(out),
+      width: meta.width || vp.width,
+      height: capped,
+      sectionHeight: vp.sectionHeight,
+      truncated: height > capped,
+    };
+  } catch (err) {
+    console.warn("[analyzer] full-page render failed:", String(url).slice(0, 80), err.message);
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** ~22 phone screens. Above any real page; a guard against a runaway capture, not a page limit. */
+const FULL_PAGE_MAX_PX = 30000;
+
+/**
+ * One section of a stored page render — the evidence for a single finding.
+ *
+ * ⚠️ A SECTION, NEVER A PIXEL BOX. A tighter crop around "the buy button" would look better and
+ * point to the wrong place: vision models are unreliable at coordinates and reliable at "which of
+ * these numbered images". The model was shown exactly this rectangle and called it section N, so
+ * this hands back exactly what it was looking at when it wrote the finding. Anything cleverer is a
+ * crop we invented and the model never saw.
+ *
+ * ⚠️ THE GEOMETRY IS THE CALLER'S, NOT RE-DERIVED. `sectionHeight` comes from the row alongside the
+ * path (see pageShots), so it is the height the TILER used on the day of the read. Recomputing it
+ * from VIEWPORTS here would silently repoint every stored finding the moment those numbers change.
+ *
+ * Returns { image: Uint8Array, width, height, top } or null. Best-effort.
+ */
+export async function cropSection(bytes, { section, sectionHeight, height }) {
+  if (!bytes || !(section > 0) || !(sectionHeight > 0) || !(height > 0)) return null;
+  const top = (section - 1) * sectionHeight;
+  // The finding points past the end of the picture: a capture truncated at FULL_PAGE_MAX_PX, or a
+  // section number the model overshot. No crop is the honest answer; a clamped one would show the
+  // bottom of the page and claim it was section 12.
+  if (top >= height) return null;
+  try {
+    const sharp = await loadSharp();
+    if (!sharp) return null;
+    const meta = await sharp(bytes).metadata();
+    const h = Math.min(sectionHeight, height - top);
+    const out = await sharp(bytes)
+      .extract({ left: 0, top, width: meta.width, height: h })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+    return { image: new Uint8Array(out), width: meta.width, height: h, top };
+  } catch (err) {
+    console.warn("[analyzer] section crop failed:", err.message);
+    return null;
+  }
+}
+
+/**
  * Fetch a full-page screenshot URL and slice it into ordered top-to-bottom JPEG tiles, each one
  * screen of the given viewport.
  * Returns { tiles: Uint8Array[], truncated } or null on any failure. Best-effort.

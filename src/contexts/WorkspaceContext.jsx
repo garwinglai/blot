@@ -14,13 +14,13 @@ const WorkspaceContext = createContext(null);
 // blocks every way in (deep link ?panel=docs, GuideLink, DocsPanel's own nav),
 // because applyPanel and the URL-restore effect both check this list. Put "docs"
 // back to turn Guides on again.
-const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "settings", "plan"];
+const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "landing", "settings", "plan"];
 
 // The sidebar panels stay mounted once opened — hiding them via display:none
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
 // re-opening is instant. Other panels (chat-card / deep-link openers) mount and
 // unmount as before.
-const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "brandkit"]);
+const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "brandkit", "landing"]);
 
 /**
  * "plan" is an ALIAS for the Campaigns panel's draft view, not a panel.
@@ -72,7 +72,10 @@ export function WorkspaceProvider({ children }) {
   // screen space while keeping the chat focused on the same campaign/product.
   // Shape: { panel: "campaigns", campaignId } | { panel: "products" } | null
   const [chatScope, setChatScope] = useState(null);
-  const [isMenuExpanded, setIsMenuExpanded] = useState(false);
+  // Open by default: the rail's job is to show where you can go, and a
+  // collapsed menu hid half the destinations behind a chevron that named
+  // nothing. The toggle stays for anyone who wants the shorter rail.
+  const [isMenuExpanded, setIsMenuExpanded] = useState(true);
   // The chat's active conversation id, mirrored from useConversations.currentId
   // (the chat panel pushes it here). This is the RELIABLE identity for panels
   // that need to know which conversation is open — unlike useParams(), it
@@ -98,8 +101,26 @@ export function WorkspaceProvider({ children }) {
   // Derived: every consumer reads `panelData` for the active panel.
   const panelData = panelDataByPanel[activePanel] ?? {};
 
+  /**
+   * The query string syncUrl last wrote.
+   *
+   * ⚠️ THE APP ROUTER ROUTES history.replaceState BACK THROUGH useSearchParams,
+   * so every panel open re-enters the restore effect below carrying the URL it
+   * just wrote — and that effect rebuilds panelData FROM THE URL. Every key the
+   * URL was never asked to hold is deleted a tick after it is set: the
+   * generating page's `building` (the page opened and then fell back to the
+   * list), the create flow's method, a campaign's name on the chip.
+   *
+   * Skipping our own echo is the whole fix. A real URL change — a deep link,
+   * browser Back, another surface's own replaceState (the campaign page's tab,
+   * the plan's ad/adset) — differs from what we wrote and restores as before.
+   */
+  const lastSyncedSearchRef = useRef(null);
+
   // Sync panel state from URL (on mount and when searchParams change via router.push)
   useEffect(() => {
+    const currentSearch = searchParams.toString();
+    if (lastSyncedSearchRef.current !== null && currentSearch === lastSyncedSearchRef.current) return;
     const rawPanel = searchParams.get("panel");
     if (rawPanel && VALID_PANELS.includes(rawPanel)) {
       const cid = searchParams.get("cid");
@@ -114,6 +135,10 @@ export function WorkspaceProvider({ children }) {
       if (section) restored.section = section;
       if (listTab) restored.listTab = listTab;
       if (searchParams.get("draft") === "1") restored.draftView = true;
+      // Which landing-page analysis is open. Its own param rather than reusing cid: a shared link
+      // to a page read has to reopen THAT read, and the campaign params carry campaign meaning.
+      const aid = searchParams.get("aid");
+      if (aid) restored.auditId = aid;
       // An old ?panel=plan link resolves to the Campaigns panel's draft view,
       // exactly as a click would — see resolvePanel.
       const { panel, data: next } = resolvePanel(rawPanel, restored);
@@ -128,6 +153,8 @@ export function WorkspaceProvider({ children }) {
       if (PERSISTENT_PANELS.has(panel)) {
         setOpenedPanels((prev) => (prev.includes(panel) ? prev : [...prev, panel]));
       }
+      // The state now reflects this URL, so a later echo of it is ours to ignore.
+      lastSyncedSearchRef.current = currentSearch;
     }
   }, [searchParams]);
 
@@ -152,6 +179,8 @@ export function WorkspaceProvider({ children }) {
       else url.searchParams.delete("list");
       if (data?.draftView) url.searchParams.set("draft", "1");
       else url.searchParams.delete("draft");
+      if (data?.auditId) url.searchParams.set("aid", data.auditId);
+      else url.searchParams.delete("aid");
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");
@@ -160,7 +189,10 @@ export function WorkspaceProvider({ children }) {
       url.searchParams.delete("view");
       url.searchParams.delete("list");
       url.searchParams.delete("draft");
+      url.searchParams.delete("aid");
     }
+    // Written before the history call so the echo it triggers is already known.
+    lastSyncedSearchRef.current = url.searchParams.toString();
     window.history.replaceState(null, "", url.toString());
   }, []);
 

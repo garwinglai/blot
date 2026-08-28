@@ -36,6 +36,11 @@ export function deriveChatScope(panel, data = {}) {
     case "assets":
       // Asset-library inventory context (assembleAssetsContext).
       return { panel };
+    case "landing":
+      // The open page read (assembleLandingContext). The id rides along so the chat answers about
+      // the report on screen; with none, the builder falls back to the most recent one, which is
+      // what makes "why is my page slow?" work the moment an analysis finishes.
+      return data.auditId ? { panel, auditId: data.auditId } : { panel };
     default:
       // canvas, settings, and the bare campaigns/plans lists have no builder yet → no chip.
       return null;
@@ -67,6 +72,8 @@ export function chatScopeLabel(scope, campaigns = []) {
       return "Brand kit";
     case "assets":
       return "Assets";
+    case "landing":
+      return "Landing page";
     default:
       return null;
   }

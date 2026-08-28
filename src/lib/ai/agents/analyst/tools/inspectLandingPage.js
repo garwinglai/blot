@@ -44,6 +44,12 @@ export function buildModelContent(r) {
     // What was covering the page when Blot arrived. Reviewing a page with its popup silently
     // removed would have Blot describe a clear hero that no visitor ever gets.
     dismissed: r.dismissed || [],
+    // ⚠️ ALREADY IN `r` VIA THE SCRAPE SPREAD, AND DROPPED ON THE FLOOR HERE. Both facts decide
+    // whether a fix is a theme toggle or a developer ticket, and the analyzer's read was the surface
+    // without them — so the same page answered "how do I speed this up" one way in the panel and
+    // another in chat, which is exactly what the shared brief exists to prevent.
+    platform: r.platform || null,
+    thirdParty: r.third_party || [],
   });
   return buildPageModelContent(text, r.viewports || {});
 }

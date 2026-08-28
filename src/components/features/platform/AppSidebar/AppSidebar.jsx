@@ -7,6 +7,7 @@ import {
   ShoppingBagIcon,
   PhotoIcon,
   PaintBrushIcon,
+  DocumentIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   Cog6ToothIcon,
@@ -21,8 +22,13 @@ const MENU_ITEMS = [
   { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns", alwaysVisible: true },
   { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
   { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
+  // ⚠️ A PLAIN PAGE, NOT A PAGE WITH A MAGNIFIER ON IT. "Research" sits directly above this and is
+  // a magnifying glass, so a document-with-magnifying-glass beside it read as a variant of Research
+  // rather than a place of its own — two lenses in adjacent rows, at 20px, telling the eye these are
+  // the same kind of thing. The label already says what it is; the icon only has to be distinct.
+  { id: "landing", icon: DocumentIcon, label: "Site", alwaysVisible: true },
+  { id: "brandkit", icon: PaintBrushIcon, label: "Brand" },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
-  { id: "brandkit", icon: PaintBrushIcon, label: "Brand Kit" },
 ];
 
 const EASE = [0.4, 0, 0.2, 1];

@@ -76,6 +76,55 @@ describe("inspect_website tool — non-web URLs", () => {
   });
 });
 
+describe("inspect_website tool — a dead address is never reviewed", () => {
+  // A 404 comes back as a perfectly readable page: a Shopify "Page not found" screen carries the
+  // store header, a search box and product links. Reviewed as if it were the landing page, the
+  // findings are confident, specific, and entirely about the store's error template. The other two
+  // page-reading surfaces have always guarded this; this one did not.
+  beforeEach(() => vi.clearAllMocks());
+
+  it("refuses a 404 instead of reviewing the error template, and names the status", async () => {
+    scrapeLandingPage.mockResolvedValueOnce({
+      markdown: "Page not found. Search our store. Shop all products.",
+      markdown_truncated: false,
+      http_status: 404,
+      tiles: [new Uint8Array([1])],
+      tiles_truncated: false,
+      viewports: { mobile: { tiles: [new Uint8Array([1])], tiles_truncated: false } },
+    });
+    const tool = createInspectWebsiteTool();
+    const out = await tool.execute({ url: "https://nomohaus.com/products/typo" });
+
+    expect(out.ok).toBe(false);
+    expect(out.reason).toContain("404");
+    // The model must get the refusal, NOT the screenshots of the 404 screen.
+    const model = tool.toModelOutput({ output: out });
+    expect(model.value.some((p) => p.type === "media")).toBe(false);
+  });
+
+  it("still reads a live page when the server reports a status it is happy with", async () => {
+    scrapeLandingPage.mockResolvedValueOnce({
+      markdown: "Hero copy",
+      markdown_truncated: false,
+      http_status: 200,
+      tiles: [new Uint8Array([1])],
+      tiles_truncated: false,
+      viewports: { mobile: { tiles: [new Uint8Array([1])], tiles_truncated: false } },
+    });
+    const tool = createInspectWebsiteTool();
+    const out = await tool.execute({ url: "https://nomohaus.com" });
+    expect(out.ok).toBe(true);
+  });
+
+  it("reads the page when the scraper reported no status at all", async () => {
+    // Firecrawl does not always report one. Refusing on an unknown status would break the common
+    // case to guard the rare one.
+    const tool = createInspectWebsiteTool();
+    const out = await tool.execute({ url: "https://nomohaus.com" });
+    expect(out.ok).toBe(true);
+  });
+});
+
 describe("which product this page is selling", () => {
   // The match check only earns its keep if the price comes from the RECORD. A price the model
   // recalled would just agree with whatever the page says, which is not a check at all.
@@ -114,14 +163,14 @@ describe("which product this page is selling", () => {
     const tool = createInspectWebsiteTool(ctx());
     const out = await tool.execute({ url: "https://nomohaus.com", product_id: "the ellie pad" });
     expect(maybeSingle).not.toHaveBeenCalled();
-    expect(contextTextOf(tool, out)).toMatch(/have NOT been told what these ads sell/i);
+    expect(contextTextOf(tool, out)).toMatch(/have NOT been told what they sell/i);
   });
 
   it("tells the model it cannot verify the match when no product is known", async () => {
     const tool = createInspectWebsiteTool(ctx());
     const out = await tool.execute({ url: "https://nomohaus.com" });
     const text = contextTextOf(tool, out);
-    expect(text).toMatch(/have NOT been told what these ads sell/i);
+    expect(text).toMatch(/have NOT been told what they sell/i);
     expect(text).toMatch(/naming the product would let you/i);
   });
 
@@ -129,6 +178,6 @@ describe("which product this page is selling", () => {
     maybeSingle.mockResolvedValue({ data: null });
     const tool = createInspectWebsiteTool(ctx());
     const out = await tool.execute({ url: "https://nomohaus.com", product_id: PRODUCT_ID });
-    expect(contextTextOf(tool, out)).toMatch(/have NOT been told what these ads sell/i);
+    expect(contextTextOf(tool, out)).toMatch(/have NOT been told what they sell/i);
   });
 });

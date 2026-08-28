@@ -12,7 +12,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { scrapeLandingPage, isWebUrl, normalizeWebUrl } from "@/services/analysis/onDemand/landingPage";
+import { scrapeLandingPage, isWebUrl, normalizeWebUrl, isDeadPage } from "@/services/analysis/onDemand/landingPage";
 import { readSpeed, CHAT_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { buildPageModelText, buildPageModelContent, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
@@ -35,6 +35,12 @@ export function buildModelContent(r) {
     // What was covering the page when Blot arrived. Reviewing a page with its popup silently
     // removed would have Blot describe a clear hero that no visitor ever gets.
     dismissed: r.dismissed || [],
+    // ⚠️ ALREADY IN `r` VIA THE SCRAPE SPREAD, AND DROPPED ON THE FLOOR HERE. Both facts decide
+    // whether a fix is a theme toggle or a developer ticket, and the tool the owner reaches for most was the surface
+    // without them — so the same page answered "how do I speed this up" one way in the panel and
+    // another in chat, which is exactly what the shared brief exists to prevent.
+    platform: r.platform || null,
+    thirdParty: r.third_party || [],
   });
   return buildPageModelContent(text, r.viewports || {});
 }
@@ -101,6 +107,19 @@ export function createInspectWebsiteTool(ctx = {}) {
         if (!scraped) {
           cache.set(target, { failed: true, url: target });
           return { ok: false, url: target, reason: "The page returned nothing readable." };
+        }
+        // NEVER REVIEW A 404. A dead address still returns a perfectly readable page — a Shopify
+        // "Page not found" screen has the store header, a search box and product links — so the
+        // read comes back confident and entirely about the store's error template. The other two
+        // page-reading surfaces have always guarded this; this one did not, which made the tool
+        // the owner reaches for most the one most likely to review a page that isn't there.
+        if (isDeadPage(scraped)) {
+          cache.set(target, { failed: true, url: target });
+          return {
+            ok: false,
+            url: target,
+            reason: `That address returns ${scraped.http_status} — the page isn't there. Double-check the link, and if an ad points at it, every click is landing on a dead end.`,
+          };
         }
         // How fast it loads — invisible in the scrape, and the leak that costs the most.
         // Nearly always free: planning measured this URL when nobody was waiting.

@@ -16,6 +16,7 @@ import { assembleProductContext } from "./assembleProductContext";
 import { assembleAssetsContext } from "./assembleAssetsContext";
 import { assembleCampaignsOverview } from "./assembleCampaignsOverview";
 import { assemblePlansOverview } from "./assemblePlansOverview";
+import { assembleLandingContext } from "./assembleLandingContext";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,6 +28,7 @@ const EMPTY = { campaignContext: "", knowledge: "", hasCampaignContext: false, s
  * @param {string} args.userId
  * @param {string} args.panel — the open panel (campaigns | plan | products | assets | ...)
  * @param {string|null} [args.campaignId] — sanitized campaign id when a specific entity is open
+ * @param {string|null} [args.auditId] — the open landing-page analysis, when the landing panel is up
  * @param {string|null} [args.accessToken] — Meta token (campaign/plan detail live metrics)
  * @param {string|null} [args.adAccountId]
  * @param {boolean} [args.includeBreakdowns] — placement/geo/device splits (analyze turns)
@@ -34,7 +36,7 @@ const EMPTY = { campaignContext: "", knowledge: "", hasCampaignContext: false, s
  * @returns {Promise<{campaignContext:string, knowledge:string, hasCampaignContext:boolean, snapshot:Object|null}>}
  */
 export async function assemblePanelContext({
-  supabase, userId, panel, campaignId = null,
+  supabase, userId, panel, campaignId = null, auditId = null,
   accessToken = null, adAccountId = null, includeBreakdowns = false, timeZone = null,
 } = {}) {
   try {
@@ -74,6 +76,12 @@ export async function assemblePanelContext({
     if (panel === "plan") { // plans list (no campaignId)
       const knowledge = await assemblePlansOverview(supabase, userId);
       return { ...EMPTY, knowledge: knowledge || "", snapshot: { panel, label: "Plans overview" } };
+    }
+    if (panel === "landing") {
+      // Through `knowledge`, not campaignContext: the owner is reading a page report, not acting on
+      // a campaign entity, so the per-entity analyst tools must not fire.
+      const knowledge = await assembleLandingContext(supabase, userId, auditId);
+      return { ...EMPTY, knowledge: knowledge || "", snapshot: { panel, label: "Landing page analysis" } };
     }
 
     // brandkit (brand context is always-on elsewhere), canvas, settings, defaults → no panel builder.

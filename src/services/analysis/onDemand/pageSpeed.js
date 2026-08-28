@@ -35,7 +35,7 @@ const PSI_URL = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
  * room to spare. How long a CALLER is willing to wait is its own decision, made
  * per surface in pageSpeedCache.readSpeed.
  */
-const REQUEST_TIMEOUT_MS = 60000;
+export const REQUEST_TIMEOUT_MS = 60000;
 
 /** Chrome's own thresholds for the Core Web Vitals, in the units PSI reports. */
 const VITALS = Object.freeze({
@@ -80,6 +80,120 @@ function readField(loadingExperience) {
   return Object.keys(out).length > 1 ? out : null;
 }
 
+/**
+ * WHAT GOOGLE MEASURED AS THE CAUSE, per file, with the time it costs.
+ *
+ * ⚠️ THIS WAS IN EVERY RESPONSE ALL ALONG AND WE THREW IT AWAY. readLab took six timing numbers out
+ * of a Lighthouse report and discarded ~50 audits, several of which name the exact files that are
+ * slow and the milliseconds each one costs. So Blot had "4.4 seconds" and nothing else, and filled
+ * the gap the way models do: it invented "serve the above-fold images as AVIF instead of WebP"
+ * WHILE HOLDING a response that named the real files and the real saving. Then "lazy-load your
+ * below-fold images". Then a CDN cache fix the desktop run disproved. Three developer tickets, all
+ * guesses, all avoidable from data already paid for.
+ *
+ * ⚠️ ONLY WHAT LIGHTHOUSE FLAGGED, AND ONLY IF IT IS WORTH A SENTENCE. A failing score plus a
+ * saving under 150ms is noise, and a report padded with sub-tenth-of-a-second items teaches the
+ * owner to skim the one that matters.
+ */
+const OPPORTUNITY_AUDITS = [
+  "largest-contentful-paint-element",
+  "render-blocking-resources",
+  "unused-javascript",
+  "unused-css-rules",
+  "modern-image-formats",
+  "uses-optimized-images",
+  "uses-responsive-images",
+  "efficient-animated-content",
+  "uses-text-compression",
+  "server-response-time",
+  "third-party-summary",
+];
+
+/** Under this, naming it costs more attention than the fix saves. */
+const MIN_SAVINGS_MS = 150;
+/** Enough to act on. A list of ten is a list nobody reads. */
+const MAX_OPPORTUNITIES = 4;
+/** Two files name the culprit; ten is a build log. */
+const MAX_FILES = 2;
+
+/**
+ * ⚠️ A BUILD ARTIFACT'S NAME IS NOT A NAME. Bundlers fingerprint their output with a hash of its
+ * contents — `9160-20d9f40764528c46.js` — so browsers re-download it when it changes. Which means
+ * the name is different after every deploy, and "trim 9160-20d9f40764528c46.js" points at a file
+ * that will not exist tomorrow. Live on blot.dev that was one of the two files Blot named.
+ *
+ * The one thing it does tell an owner is WHOSE code it is, so that is what it says instead. A
+ * stable name like `sdk.js` survives untouched: those are the third-party scripts someone added on
+ * purpose, and they are the actionable half.
+ */
+const HASHED = /[0-9a-f]{8,}/i;
+const OWN_CODE = "your own app code";
+
+function describeFile(url) {
+  try {
+    const u = new URL(url);
+    const name = u.pathname.split("/").filter(Boolean).pop() || u.hostname;
+    if (HASHED.test(name)) return OWN_CODE;
+    return name.length > 40 ? `${name.slice(0, 37)}…` : name;
+  } catch {
+    return String(url || "").slice(0, 40);
+  }
+}
+
+function readOpportunities(audits) {
+  if (!audits) return [];
+  const out = [];
+  for (const id of OPPORTUNITY_AUDITS) {
+    const a = audits[id];
+    if (!a) continue;
+    // score null means "informational, not scored" — those still carry the LCP element, which is
+    // the single most useful line in the whole report.
+    const failing = a.score == null || a.score < 0.9;
+    if (!failing) continue;
+    /**
+     * ⚠️ third-party-summary IS THE ONE THAT MATTERS ON A HOSTED PLATFORM, AND IT WAS COMING BACK
+     * EMPTY. It reports per-VENDOR, so its items carry `entity` and its total lives under
+     * `details.summary.wastedMs` — neither of which the opportunity shape reads. So the audit a
+     * Shopify merchant can actually act on ("Junip costs you 300ms") produced nothing, while the
+     * ones they cannot ("reduce unused JavaScript" in a theme bundle) came through fine.
+     */
+    const savingsMs = Math.round(
+      a.details?.overallSavingsMs
+      ?? a.details?.summary?.wastedMs
+      ?? (id === "server-response-time" ? a.numericValue : 0)
+      ?? 0,
+    );
+    const savingsKb = a.details?.overallSavingsBytes ? Math.round(a.details.overallSavingsBytes / 1024) : null;
+    const items = Array.isArray(a.details?.items) ? a.details.items : [];
+    // The LCP element audit nests its node one level deeper than the opportunity audits do.
+    const node = items[0]?.node || items[0]?.items?.[0]?.node || null;
+    // Deduped BEFORE the cap: three hashed chunks all describe to the same thing, and a list
+    // reading "your own app code, your own app code" is worse than naming one file.
+    // A vendor NAME beats a filename wherever there is one: "Junip" is a thing an owner recognises
+    // and can decide about, where a bundle path is not. `entity` is a string on older Lighthouse
+    // and { text } on newer.
+    const named = items.map((i) => (typeof i.entity === "string" ? i.entity : i.entity?.text)).filter(Boolean);
+    const files = named.length
+      ? [...new Set(named)].slice(0, MAX_FILES)
+      : [...new Set(items.map((i) => i.url).filter(Boolean).map(describeFile))].slice(0, MAX_FILES);
+    if (id !== "largest-contentful-paint-element" && savingsMs < MIN_SAVINGS_MS && !node) continue;
+    out.push({
+      id,
+      title: a.title || id,
+      savings_ms: savingsMs || null,
+      savings_kb: savingsKb,
+      element: node?.nodeLabel || node?.snippet?.slice(0, 80) || null,
+      files: files.length ? files : null,
+    });
+  }
+  // The LCP element first when present — it names WHAT the visitor is waiting for, which frames
+  // every other line. Then by what each one actually saves.
+  return out
+    .sort((a, b) => (b.id === "largest-contentful-paint-element" ? 1 : 0) - (a.id === "largest-contentful-paint-element" ? 1 : 0)
+      || (b.savings_ms || 0) - (a.savings_ms || 0))
+    .slice(0, MAX_OPPORTUNITIES);
+}
+
 /** One simulated mobile run. A prediction, and labelled as one everywhere it is used. */
 function readLab(lighthouseResult) {
   const audits = lighthouseResult?.audits;
@@ -96,6 +210,9 @@ function readLab(lighthouseResult) {
       audits["cumulative-layout-shift"]?.numericValue != null
         ? Math.round(audits["cumulative-layout-shift"].numericValue * 1000) / 1000
         : null,
+    // What Google measured as the CAUSE. The difference between "your page is slow" and "your hero
+    // image is 1.2MB and it is what people are waiting for".
+    opportunities: readOpportunities(audits),
   };
 }
 
@@ -103,7 +220,7 @@ function readLab(lighthouseResult) {
  * Turn a PSI response into the speed fact. Pure, so the shape is testable without
  * a key or a network.
  */
-export function readPageSpeed(url, payload) {
+export function readPageSpeed(url, payload, strategy = "mobile") {
   // ⚠️ FALL BACK TO THE WHOLE SITE'S REAL VISITORS BEFORE GIVING UP ON REAL DATA.
   // Chrome only reports a URL once it has enough traffic of its own, so a brand new
   // ad landing page has none — while the DOMAIN it sits on often has plenty. Google
@@ -122,14 +239,14 @@ export function readPageSpeed(url, payload) {
     // the page even begins. Nothing else in the report can see that, and the ad can
     // simply be pointed at the final address.
     final_url: payload?.lighthouseResult?.finalUrl || payload?.lighthouseResult?.finalDisplayedUrl || null,
-    strategy: "mobile",
+    strategy,
     // ⚠️ WHICH ONE THE VERDICT RESTS ON, STATED. Presenting a simulated run as
     // what visitors experienced is the one way this fact can mislead.
     source: urlField
       ? "real visitors to this page (Chrome, last 28 days)"
       : originField
         ? "real visitors to this SITE, not this page specifically (Chrome, last 28 days) — this page alone has too little traffic to report"
-        : "one simulated mobile run (no real-visitor data for this page or this site yet)",
+        : `one simulated ${strategy} run (no real-visitor data for this page or this site yet)`,
     field,
     lab,
   };
@@ -142,15 +259,15 @@ export function readPageSpeed(url, payload) {
  * what to serve meanwhile belongs to the durable cache, so that policy lives in
  * one place instead of being re-argued at each call site.
  */
-export async function measureUrl(url) {
+export async function measureUrl(url, strategy = "mobile") {
   const key = process.env.PAGESPEED_API_KEY;
   if (!key || !isWebUrl(url)) return null;
-  return runPageSpeed(url, key);
+  return runPageSpeed(url, key, strategy);
 }
 
 /** The PSI request itself. Never throws — every failure is a null. */
-async function runPageSpeed(url, key) {
-  const params = new URLSearchParams({ url, strategy: "mobile", category: "PERFORMANCE", key });
+async function runPageSpeed(url, key, strategy = "mobile") {
+  const params = new URLSearchParams({ url, strategy, category: "PERFORMANCE", key });
   try {
     const res = await fetch(`${PSI_URL}?${params}`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     const payload = await res.json();
@@ -158,7 +275,7 @@ async function runPageSpeed(url, key) {
       dogfoodLog(`[BLOT DOGFOOD] pagespeed: ${url} failed — ${payload?.error?.message || res.status}`);
       return null;
     }
-    const speed = readPageSpeed(url, payload);
+    const speed = readPageSpeed(url, payload, strategy);
     dogfoodLog(
       speed
         ? `[BLOT DOGFOOD] pagespeed: ${url} — ${speed.source}, LCP ${speed.field?.largest_contentful_paint_ms ?? speed.lab?.largest_contentful_paint_ms}ms`

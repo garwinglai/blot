@@ -22,7 +22,7 @@ vi.mock("../imageBytes", () => ({
   }),
 }));
 
-const { resolveLandingPages, pickCandidates, destinationKey, clearScrapeCache } = await import("../landingPage");
+const { resolveLandingPages, pickCandidates, destinationKey, clearScrapeCache, scrapeLandingPage } = await import("../landingPage");
 const { __test__ } = await import("../reason");
 const { buildLandingPageBlock } = __test__;
 
@@ -244,5 +244,81 @@ describe("buildLandingPageBlock — multi-page prompt text", () => {
   it("is empty with no pages", () => {
     expect(buildLandingPageBlock([])).toBe("");
     expect(buildLandingPageBlock(undefined)).toBe("");
+  });
+});
+
+/**
+ * content_hash answers "did they change the page since last time". It is about to carry the
+ * before/after on the landing-page audit ("was 7.2s, now 2.1s — that is your fix landing"), so a
+ * hash that cannot see part of the page is a change-detector with a blind spot.
+ */
+describe("content_hash fingerprints the WHOLE page, not the part the model was shown", () => {
+  // `markdown` is capped at MAX_MARKDOWN_CHARS (25k) for the model's token budget. The back of a
+  // page is where shipping, returns, FAQs and reviews live — exactly the copy an owner edits.
+  const long = (tail) => `${"Product copy paragraph. ".repeat(1200)}${tail}`;
+
+  beforeEach(() => clearScrapeCache());
+
+  it("sees an edit that falls past the model's text cap", async () => {
+    scrapeMock.mockResolvedValue({ markdown: long("Free returns within 30 days."), screenshot: "https://shot" });
+    const before = await scrapeLandingPage("https://shop.com/returns-v1");
+
+    clearScrapeCache();
+    scrapeMock.mockResolvedValue({ markdown: long("Returns cost $12 and take 6 weeks."), screenshot: "https://shot" });
+    const after = await scrapeLandingPage("https://shop.com/returns-v2");
+
+    // The visible half is identical — this is only a real check if the cap actually bit.
+    expect(before.markdown).toBe(after.markdown);
+    expect(before.markdown_truncated).toBe(true);
+    // ...and the fingerprints still differ, because the hash reads the full text.
+    expect(before.content_hash).not.toBe(after.content_hash);
+  });
+
+  it("still reports the same page as unchanged", async () => {
+    scrapeMock.mockResolvedValue({ markdown: "Hero copy, unchanged.", screenshot: "https://shot" });
+    const a = await scrapeLandingPage("https://shop.com/same-1");
+    clearScrapeCache();
+    const b = await scrapeLandingPage("https://shop.com/same-2");
+    expect(a.content_hash).toBe(b.content_hash);
+    expect(a.content_hash).toBeTruthy();
+  });
+});
+
+/**
+ * ⚠️ THE FORMAT WE ASK FOR IS THE WHOLE FINDING. Firecrawl's `html` is the cleaned,
+ * readability-processed document, and cleaning is exactly what strips <script> tags. Measured live
+ * on nomohaus.com: `html` came back 244KB with ZERO `<script src>` tags, `rawHtml` 924KB with 83.
+ *
+ * So the third-party read shipped, passed its own unit tests on hand-written markup, and returned
+ * [] on every real page. Nothing failed — an empty list is indistinguishable from a page that
+ * genuinely loads nothing third-party, which is why it took a dogfood run to catch. The platform
+ * fingerprint kept working the whole time and hid it further, because it also matches CDN hostnames
+ * in image and link tags, which cleaning keeps.
+ *
+ * These assert the REQUEST, not the parse. The parse was never wrong.
+ */
+describe("asking for the markup that still has the scripts in it", () => {
+  beforeEach(() => clearScrapeCache());
+
+  it("requests rawHtml, because `html` has no script tags to read", async () => {
+    scrapeMock.mockResolvedValue({ markdown: "Hero", screenshot: "https://shot" });
+    await scrapeLandingPage("https://shop.com/formats");
+    const formats = scrapeMock.mock.calls[0][1].formats;
+    expect(formats).toContain("rawHtml");
+    expect(formats).not.toContain("html");
+  });
+
+  it("reads the apps off it, which is the half an owner on a hosted platform can act on", async () => {
+    scrapeMock.mockResolvedValue({
+      markdown: "Hero",
+      screenshot: "https://shot",
+      rawHtml: `<html><script src="https://cdn.shopify.com/s/x.js"></script>
+        <script src="https://static.klaviyo.com/onsite/js/klaviyo.js"></script>
+        <script src="https://cdn-widgetsrepository.yotpo.com/w.js"></script></html>`,
+    });
+    const page = await scrapeLandingPage("https://shop.com/apps");
+    expect(page.third_party).toEqual(["klaviyo.com", "shopify.com", "yotpo.com"]);
+    // The same markup still answers what the page is built on — one fetch, both facts.
+    expect(page.platform).toBe("Shopify");
   });
 });

@@ -48,6 +48,11 @@ function minPanelPct(containerWidth, panel) {
 const PANEL_OPEN_DEFAULTS = {
   campaigns: 70, // campaign detail + the draft builder carry dense tables
   docs: 62, // index rail + prose + on-this-page, read side by side with chat
+  // ⚠️ 70 WAS FOR A LAYOUT THAT NO LONGER EXISTS. The report was two columns — recommendations
+  // beside a permanent screenshot — and needed the room for both. The screenshot moved into a
+  // drawer and the crops moved onto the findings, so what is left is one column of text that reads
+  // worse wide than narrow, while taking the chat's half of the screen to do it.
+  landing: 50,
 };
 
 export default function WorkspaceShell() {

@@ -13,7 +13,10 @@ import { createHash } from "crypto";
 import { getFirecrawlClient } from "@/services/firecrawl";
 import { getCreative } from "@/services/meta/ads";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { detectPlatform } from "./detectPlatform";
+import { readThirdPartyScripts } from "./thirdPartyScripts";
 import { normalizeScrapedMarkdown } from "@/services/scraping/normalizeScrapedMarkdown";
+import { isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
 import { recordScrapeUsage } from "@/lib/billing/credits";
 import { tileFullPageScreenshot, VIEWPORT_KEYS } from "./imageBytes";
 import { DISMISS_ACTIONS, parseDismissed } from "./dismissOverlays";
@@ -41,28 +44,10 @@ const MAX_MARKDOWN_CHARS = 25000;
 const MAX_DESTINATIONS = 3;
 const MAX_ADS_SCANNED = 8;
 
-export function isWebUrl(u) {
-  return typeof u === "string" && /^https?:\/\//i.test(u);
-}
-
-/**
- * Coerce a user- or model-supplied string into a scrapeable http(s) URL, or return it
- * unchanged when it plainly isn't one (so isWebUrl still rejects it). The common case this
- * fixes: someone pastes a bare domain ("nomohaus.com", "shop.com/products/x") with no
- * scheme — isWebUrl would reject it and we'd never even try to open the page. We prepend
- * https:// ONLY when the string looks like a domain (has a dot, no spaces) and carries no
- * scheme of its own; anything with a non-web scheme (myapp://, mailto:) is returned as-is
- * for isWebUrl to reject, and a bare word with no dot ("homepage") is left alone.
- */
-export function normalizeWebUrl(u) {
-  if (typeof u !== "string") return u;
-  const s = u.trim();
-  if (!s) return s;
-  if (/^https?:\/\//i.test(s)) return s;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return s; // some other scheme — not ours to open
-  if (/\s/.test(s) || !s.includes(".")) return s; // not domain-shaped
-  return `https://${s}`;
-}
+// Moved to lib/utils/webUrl so a CLIENT form can validate against the same definition the server
+// uses — this module pulls in Firecrawl, Meta, sharp and billing, so the browser cannot import it.
+// Re-exported here because every existing caller (and its tests) reads them from this file.
+export { isWebUrl, normalizeWebUrl };
 
 // The ads whose leak a page can explain, worst-bleeding first. "Worst" is MONEY lost at a
 // landing-or-deeper step = spend × shortfall severity. Ranking on spend alone picks a high-spend
@@ -335,7 +320,22 @@ async function captureViewport(client, url, viewport, screenshots = true) {
     // Text only when the caller isn't going to look at the page. The freshness probe in front of
     // the pre-launch check only needs to know whether the words changed, and rendering a full-page
     // screenshot for an answer nobody views is the slowest part of the fetch.
-    formats: screenshots ? ["markdown", { type: "screenshot", fullPage: true }] : ["markdown"],
+    // ⚠️ MARKUP ONLY ON THE VIEWPORT THAT IS THE SOURCE OF RECORD, AND ONLY FOR A REAL READ. It is
+    // wanted for the platform fingerprint and the third-party list, both identical on both renders,
+    // so asking for it twice would double the payload to learn the same facts. `onlyMainContent`
+    // strips the chrome out of the markdown, and the chrome is where a platform names itself, so
+    // the markdown cannot answer this no matter how it is parsed.
+    //
+    // ⚠️ rawHtml, NOT html — FIRECRAWL'S `html` HAS NO <script> TAGS AT ALL. It is the cleaned,
+    // readability-processed document, and scripts are exactly what cleaning removes. Measured live
+    // on nomohaus.com: `html` 244KB with 0 `<script src>` tags, `rawHtml` 924KB with 83. So the
+    // third-party read shipped returning [] on every real page while its unit tests passed on
+    // hand-written markup, and the failure was invisible — an empty list looks like a page that
+    // simply loads nothing. The platform fingerprint survived only because it also matches CDN
+    // hostnames in image and link tags, which cleaning keeps.
+    formats: screenshots
+      ? ["markdown", "rawHtml", { type: "screenshot", fullPage: true }]
+      : ["markdown"],
     onlyMainContent: true,
     mobile: viewport === "mobile",
     // Dismiss the cookie wall before photographing the page — only when there IS a photograph to
@@ -355,6 +355,12 @@ async function captureViewport(client, url, viewport, screenshots = true) {
     tiles: shot?.tiles || [],
     tiles_truncated: !!shot?.truncated,
     dismissed: parseDismissed(doc),
+    // What the page is built on, when its own markup says so. Null is a real answer and the callers
+    // are built around it — see detectPlatform.
+    platform: detectPlatform(doc?.rawHtml, doc?.metadata)?.platform || null,
+    // Whose code it loads, from the same markup and the same fetch. The apps an owner installed are
+    // the part of a slow page they can actually switch off — see thirdPartyScripts.
+    third_party: readThirdPartyScripts(doc?.rawHtml, url),
     // Whether the server said this page EXISTS. A 404 still returns a perfectly readable page —
     // Shopify's "Page not found" screen has a header, a search box and product links — so without
     // the status every surface happily reviews a dead link as if it were the landing page, and
@@ -444,7 +450,12 @@ async function runScrape(url, wanted, screenshots = true) {
     // edit. It CANNOT catch a layout-only change (moving the price above the fold leaves the text
     // byte-identical), which is why nothing downstream may treat a hash match as proof the page is
     // unchanged — only as proof the words are.
-    content_hash: markdown ? createHash("sha256").update(markdown).digest("hex").slice(0, 32) : null,
+    //
+    // ⚠️ HASHED OFF THE FULL TEXT, NOT THE CAPPED COPY. `markdown` is truncated at
+    // MAX_MARKDOWN_CHARS for the model's benefit; hashing that instead would make every edit past
+    // the cap invisible to change detection — and the back of a page is exactly where shipping,
+    // returns, FAQs and reviews live. The cap is a token budget, not a definition of the page.
+    content_hash: cleaned ? createHash("sha256").update(cleaned).digest("hex").slice(0, 32) : null,
     // What stood between Blot and the page. The model is TOLD about this rather than left to
     // review a page state no visitor reaches: an email popup covering the hero is a real thing an
     // ad strategist should raise, and removing it silently would mean Blot never mentions it.
@@ -452,6 +463,14 @@ async function runScrape(url, wanted, screenshots = true) {
     // What the server said about this address. Mobile is the source of record; desktop only
     // answers when the phone capture never reported one.
     http_status: mobile?.http_status ?? desktop?.http_status ?? null,
+    // ⚠️ NULL IS A REAL ANSWER HERE AND CALLERS MUST KEEP IT. What a page is built on decides
+    // whether "lazy-load your images" is a theme toggle or a developer ticket, and naming the wrong
+    // stack is worse than admitting we cannot tell — see detectPlatform.
+    platform: mobile?.platform ?? desktop?.platform ?? null,
+    // ⚠️ THE UNION, NOT THE PHONE'S. Plenty of tools load on one viewport and not the other — chat
+    // widgets and popups routinely skip mobile — and a tool that only runs on desktop is still a
+    // tool the owner installed and can switch off. Taking mobile alone would quietly hide them.
+    third_party: [...new Set([...(mobile?.third_party || []), ...(desktop?.third_party || [])])],
     viewports: {
       mobile: viewportEntry(mobile),
       desktop: viewportEntry(desktop),

@@ -44,6 +44,7 @@ const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPan
 const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton title="Products" /> });
 const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton title="Assets" /> });
 const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton title="Brand Kit" /> });
+const LandingPanel = dynamic(importWithRetry(() => import("./panels/LandingPanel")), { loading: () => <PanelSkeleton title="Landing Page" /> });
 const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton title="Settings" /> });
 const DocsPanel = dynamic(importWithRetry(() => import("./panels/DocsPanel")), { loading: () => <PanelSkeleton title="Guides" /> });
 
@@ -115,6 +116,7 @@ function renderPersistentPanel(id, data) {
           tab={data?.tab}
           listTab={data?.listTab}
           draftView={!!data?.draftView}
+          create={data?.create}
         />
       );
     case "research":
@@ -125,6 +127,8 @@ function renderPersistentPanel(id, data) {
       return <AssetsPanel panelData={data} />;
     case "brandkit":
       return <BrandKitPanel panelData={data} />;
+    case "landing":
+      return <LandingPanel panelData={data} />;
     default:
       return null;
   }

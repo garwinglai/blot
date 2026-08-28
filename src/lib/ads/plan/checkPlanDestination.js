@@ -51,7 +51,7 @@
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { scrapeLandingPage, isWebUrl, normalizeWebUrl, isDeadPage } from "@/services/analysis/onDemand/landingPage";
-import { buildPageAnalysisBrief, buildCampaignContextBlock, presentViewports, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
+import { buildPageAnalysisBrief, buildCampaignContextBlock, presentViewports, PAGE_SITUATIONS, clampSentence } from "@/services/analysis/onDemand/pageAnalysisBrief";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { PAGE_SECTION_CAP } from "@/services/analysis/onDemand/imageBytes";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanProduct, getPlanProductName } from "./planAccessors";
@@ -65,19 +65,9 @@ const MAX_FINDINGS = 3;
 // from nothing. Deliberately low: too high and every ordinary Shopify page escalates, which is
 // the current system with extra steps. Watch the dogfood log for what actually trips it.
 const THIN_MARKDOWN_CHARS = 600;
-// Generous, because this is a backstop against a runaway paragraph breaking the card layout, not
-// the style rule. The style rule lives in the schema's description, where overshooting it costs
-// nothing. Cuts at a sentence end when there is one nearby, so a trimmed finding still reads as
-// something Blot wrote rather than something that ran out of room.
-const FINDING_CHARS = 320;
-
-export function clampSentence(text, limit = FINDING_CHARS) {
-  const s = String(text || "").trim();
-  if (s.length <= limit) return s;
-  const cut = s.slice(0, limit);
-  const stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
-  return stop > limit * 0.6 ? cut.slice(0, stop + 1) : `${cut.trimEnd()}…`;
-}
+// clampSentence + FINDING_CHARS moved to pageAnalysisBrief, where every surface that turns a page
+// read into findings can reach them. Re-exported here because this file is where they used to live.
+export { clampSentence };
 
 /**
  * Does this plan send clicks to a page the owner controls? Native lead forms don't, so there is
@@ -148,7 +138,11 @@ const CRITICAL_RUBRIC = [
   "  1. The page doesn't load, errors, or is a holding page.",
   "  2. It sells something other than what this campaign sells.",
   "  3. There is no way to do the thing this campaign optimizes for.",
-  "  4. The price on the page contradicts the price you were given. The campaign's break-even was built on that number.",
+  // ⚠️ THE SAME TRAP THE AUDIT ALREADY DISARMED, AND HERE IT STOPS A LAUNCH. `catalog_price` is one
+  // row out of the catalog, so a page selling bundles or tiers shows a different number first as a
+  // matter of course. The audit's rubric carves that out; this one did not, which left the harsher
+  // of the two surfaces — the one that can block a campaign — with the looser rule.
+  "  4. The price on the page contradicts the price you were given. The campaign's break-even was built on that number. A page offering bundles, tiers or a range is NOT a contradiction when the number you were given is one of them: that is 'warn' at most, and usually nothing.",
   "  5. Something blocks the way in before the offer: a login wall, a region block, a mandatory quiz.",
   "- Everything else is 'warn', however strongly you feel about it.",
 ];
