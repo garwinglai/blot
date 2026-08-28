@@ -55,7 +55,7 @@ function TrendTooltip({ active, payload, label, series, grain }) {
 
   return (
     <div className="rounded-lg border border-slate/10 bg-card shadow-sm px-3 py-2 text-xs">
-      <p className="text-[10px] uppercase tracking-wide text-slate/60 mb-1.5">{fmtAxisDate(label, grain)}</p>
+      <p className="text-[10px] uppercase tracking-wide text-slate mb-1.5">{fmtAxisDate(label, grain)}</p>
       {sectioned ? <SectionedRows items={items} /> : <FlatRows items={items} />}
     </div>
   );
@@ -153,7 +153,7 @@ function TrendLegend({ series, atCap }) {
           ))}
         </div>
       )}
-      {atCap && <span className="shrink-0 text-[11px] text-slate/50">{MAX_TREND_LINES} max</span>}
+      {atCap && <span className="shrink-0 text-[11px] text-slate">{MAX_TREND_LINES} max</span>}
     </div>
   );
 }
@@ -292,7 +292,7 @@ export default function TrendChart({
       <div id={panelId} className="relative mt-3 rounded-xl border border-slate/10 bg-paper py-4">
         {!hasData && (
           <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-            <span className="text-xs text-slate/50">{isLoading ? "Loading…" : "No data"}</span>
+            <span className="text-xs text-slate">{isLoading ? "Loading…" : "No data"}</span>
           </div>
         )}
         <div className="flex">

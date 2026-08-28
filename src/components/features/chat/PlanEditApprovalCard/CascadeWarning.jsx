@@ -79,7 +79,7 @@ export default function CascadeWarning({
   const applyable = (suggestions || []).map((s, i) => ({ s, i })).filter(({ s }) => !!s.apply);
   if (notes.length === 0 && applyable.length === 0) return null;
 
-  const headColor = tone === "apricot" ? "text-apricot-deep/80" : "text-slate/60";
+  const headColor = tone === "apricot" ? "text-apricot-deep/80" : "text-slate";
 
   return (
     <>

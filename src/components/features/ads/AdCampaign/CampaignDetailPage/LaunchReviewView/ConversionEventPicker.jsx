@@ -81,7 +81,7 @@ export default function ConversionEventPicker({ planId, candidates, current, lab
           type="button"
           onClick={save}
           disabled={saving}
-          className="inline-flex items-center gap-1.5 rounded-md bg-plum px-3 py-1.5 text-[12px] font-medium text-cream transition-colors hover:bg-plum/90 disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-md bg-plum px-3 py-1.5 text-[12px] font-medium text-on-plum transition-colors hover:bg-plum/90 disabled:opacity-60"
         >
           {saving && (
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-cream/40 border-t-cream" />
@@ -107,7 +107,7 @@ function Option({ checked, onChange, label, note }) {
     <label className="flex cursor-pointer items-baseline gap-2 text-[12px]">
       <input type="radio" checked={checked} onChange={onChange} className="mt-0.5 accent-plum" />
       <span className="font-mono text-ink">{label}</span>
-      <span className="text-slate/70">{note}</span>
+      <span className="text-slate">{note}</span>
     </label>
   );
 }

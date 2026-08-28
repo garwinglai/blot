@@ -41,7 +41,7 @@ export default function ColorTile({ color, slotIndex, isLarge, onDelete, onAdd, 
       <>
         <button
           onClick={() => setShowPicker(true)}
-          className={`${TILE_CLASSES} border border-dashed border-silver flex flex-col items-center justify-center gap-2 text-slate/50 hover:text-slate hover:border-slate transition-colors duration-200 hover:bg-silver/10`}
+          className={`${TILE_CLASSES} border border-dashed border-silver flex flex-col items-center justify-center gap-2 text-slate hover:text-slate hover:border-slate transition-colors duration-200 hover:bg-silver/10`}
         >
           <span className="text-2xl">+</span>
           <span className="text-sm">Add color</span>
@@ -57,7 +57,7 @@ export default function ColorTile({ color, slotIndex, isLarge, onDelete, onAdd, 
       <div className={`${TILE_CLASSES} border border-silver flex flex-col items-center pt-3 pb-3 px-3 relative`}>
         <button
           onClick={(e) => { e.stopPropagation(); onDelete(); setShowPicker(false); }}
-          className="absolute top-1.5 right-1.5 text-slate/60 hover:text-ink transition-colors z-10 w-5 h-5 flex items-center justify-center"
+          className="absolute top-1.5 right-1.5 text-slate hover:text-ink transition-colors z-10 w-5 h-5 flex items-center justify-center"
         >
           <span className="text-base leading-none">×</span>
         </button>

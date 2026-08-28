@@ -136,7 +136,7 @@ export default function WebsiteUrlStep({ state, initialUrl, autoSubmitUrl, onCon
       {detection.platform !== "shopify" && (
         <button
           onClick={onSkip}
-          className="mt-4 w-full px-4 py-2 text-sm text-slate/60 hover:text-slate transition-colors"
+          className="mt-4 w-full px-4 py-2 text-sm text-slate hover:text-slate transition-colors"
         >
           Skip for now
         </button>

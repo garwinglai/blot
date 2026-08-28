@@ -250,7 +250,7 @@ export default function ProductManagementPanel() {
   if (isLoading) {
     return (
       <div className="flex-1 flex items-center justify-center">
-        <p className="text-[13px] text-slate/50">Loading products...</p>
+        <p className="text-[13px] text-slate">Loading products...</p>
       </div>
     );
   }
@@ -337,7 +337,7 @@ export default function ProductManagementPanel() {
       <div className="@container/prow flex-1 overflow-y-auto overflow-x-auto">
         {/* Sticky header — column labels double as sort controls. Hidden on a
             narrow panel where rows render as stacked cards with inline labels. */}
-        <div className={`hidden @min-[600px]:grid ${PRODUCT_COLS} gap-x-1.5 items-center min-w-[460px] sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate/70`}>
+        <div className={`hidden @min-[600px]:grid ${PRODUCT_COLS} gap-x-1.5 items-center min-w-[460px] sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate`}>
           <div className="flex items-center justify-center">
             <input
               type="checkbox"
@@ -364,7 +364,7 @@ export default function ProductManagementPanel() {
         {sorted.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-12 px-4">
             <ShoppingBagIcon className="w-10 h-10 text-slate/20" />
-            <p className="text-[13px] text-slate/50 text-center">
+            <p className="text-[13px] text-slate text-center">
               {search ? "No products match your search" : "Add what you sell — products, services, or packages."}
             </p>
             {!search && (
@@ -454,7 +454,7 @@ export default function ProductManagementPanel() {
         aria-live="polite"
         className={`absolute bottom-0 left-0 right-0 px-3 py-1.5 bg-paper/95 backdrop-blur border-t border-slate/10 transition-transform duration-200 ease-out pointer-events-none ${saveStatus === "idle" ? "translate-y-full" : "translate-y-0"}`}
       >
-        <p className="text-[11px] text-slate/60 flex items-center justify-end gap-1.5">
+        <p className="text-[11px] text-slate flex items-center justify-end gap-1.5">
           {saveStatus === "saving" ? (
             <>
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-plum animate-pulse" />
@@ -462,7 +462,7 @@ export default function ProductManagementPanel() {
             </>
           ) : (
             <>
-              <CheckIcon className="w-3 h-3 text-emerald-600" />
+              <CheckIcon className="w-3 h-3 text-sage-deep" />
               Saved
             </>
           )}

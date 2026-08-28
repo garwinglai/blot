@@ -59,7 +59,7 @@ export default function PlanTabs({ activeTab, onTabChange, tabs }) {
           >
             {tab.label}
             {tab.count > 0 && (
-              <span className={active ? "ml-1.5 text-slate" : "ml-1.5 text-slate/60"}>
+              <span className={active ? "ml-1.5 text-slate" : "ml-1.5 text-slate"}>
                 {tab.count}
               </span>
             )}

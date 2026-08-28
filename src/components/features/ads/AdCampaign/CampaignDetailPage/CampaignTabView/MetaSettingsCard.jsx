@@ -18,12 +18,12 @@ export default function MetaSettingsCard({ campaign }) {
 
         {locked.length > 0 && (
           <div className="pt-3 border-t border-slate/10">
-            <p className="text-[10px] uppercase tracking-wide text-slate/50 mb-2">Set at creation</p>
+            <p className="text-[10px] uppercase tracking-wide text-slate mb-2">Set at creation</p>
             <RowGroup rows={locked} muted />
           </div>
         )}
 
-        <p className="text-[11px] text-slate/50 pt-1">Ask Blot in chat to change any of these.</p>
+        <p className="text-[11px] text-slate pt-1">Ask Blot in chat to change any of these.</p>
       </div>
     </section>
   );
@@ -34,7 +34,7 @@ function RowGroup({ rows, muted }) {
     <dl className="grid grid-cols-1 @lg:grid-cols-2 gap-x-8 gap-y-3">
       {rows.map(({ label, value }) => (
         <div key={label} className="flex items-baseline justify-between gap-3">
-          <dt className={`text-[12px] shrink-0 ${muted ? "text-slate/50" : "text-slate/70"}`}>{label}</dt>
+          <dt className={`text-[12px] shrink-0 ${muted ? "text-slate" : "text-slate"}`}>{label}</dt>
           <dd className={`text-[13px] text-right tabular-nums ${muted ? "text-slate" : "text-ink"}`}>
             {value || "—"}
           </dd>

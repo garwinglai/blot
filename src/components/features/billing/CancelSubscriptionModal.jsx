@@ -119,7 +119,7 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, on
           />
 
           {refundState === "error" ? (
-            <p className="mt-2 text-xs text-red-500">Couldn't complete that just now. Email us at team@blot.dev and we'll sort it out.</p>
+            <p className="mt-2 text-xs text-apricot-deep">Couldn't complete that just now. Email us at team@blot.dev and we'll sort it out.</p>
           ) : null}
 
           <div className="flex gap-2 justify-end mt-4">

@@ -43,11 +43,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/users"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          pathname.startsWith("/admin/users") ? "nav-glow-text" : "text-slate hover:text-ink"
+          pathname.startsWith("/admin/users") ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {pathname.startsWith("/admin/users") && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <UsersIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Users</span>}
@@ -57,11 +57,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/revenue"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          pathname.startsWith("/admin/revenue") ? "nav-glow-text" : "text-slate hover:text-ink"
+          pathname.startsWith("/admin/revenue") ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {pathname.startsWith("/admin/revenue") && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <ChartBarIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Revenue</span>}
@@ -71,11 +71,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/cogs"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          pathname.startsWith("/admin/cogs") ? "nav-glow-text" : "text-slate hover:text-ink"
+          pathname.startsWith("/admin/cogs") ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {pathname.startsWith("/admin/cogs") && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <ScaleIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">AI cost</span>}
@@ -85,11 +85,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/credits"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          pathname.startsWith("/admin/credits") ? "nav-glow-text" : "text-slate hover:text-ink"
+          pathname.startsWith("/admin/credits") ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {pathname.startsWith("/admin/credits") && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <GiftIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Credits</span>}
@@ -99,11 +99,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/challenge"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          pathname.startsWith("/admin/challenge") ? "nav-glow-text" : "text-slate hover:text-ink"
+          pathname.startsWith("/admin/challenge") ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {pathname.startsWith("/admin/challenge") && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <TrophyIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Challenge</span>}
@@ -113,11 +113,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/health"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          pathname.startsWith("/admin/health") ? "nav-glow-text" : "text-slate hover:text-ink"
+          pathname.startsWith("/admin/health") ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {pathname.startsWith("/admin/health") && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <SignalIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">System health</span>}
@@ -127,11 +127,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/logs"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          pathname.startsWith("/admin/logs") ? "nav-glow-text" : "text-slate hover:text-ink"
+          pathname.startsWith("/admin/logs") ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {pathname.startsWith("/admin/logs") && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <QueueListIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Logs</span>}
@@ -141,11 +141,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/testimonials"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          pathname.startsWith("/admin/testimonials") ? "nav-glow-text" : "text-slate hover:text-ink"
+          pathname.startsWith("/admin/testimonials") ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {pathname.startsWith("/admin/testimonials") && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <StarIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Testimonials</span>}
@@ -157,11 +157,11 @@ export default function AdminSidebar() {
       <Link
         href="/admin/playbooks"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
-          isPlaybooksActive ? "nav-glow-text" : "text-slate hover:text-ink"
+          isPlaybooksActive ? "text-plum font-semibold" : "text-slate hover:text-ink"
         }`}
       >
         {isPlaybooksActive && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <BookOpenIcon className="w-5 h-5 shrink-0" />
         {expanded && (

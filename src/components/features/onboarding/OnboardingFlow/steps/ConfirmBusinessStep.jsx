@@ -159,7 +159,7 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
               <button
                 onClick={handleComplete}
                 disabled={!canSubmit}
-                className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {submitting ? "Setting up..." : "Looks good!"}
               </button>

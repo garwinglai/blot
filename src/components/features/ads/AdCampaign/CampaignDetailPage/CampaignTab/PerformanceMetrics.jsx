@@ -30,7 +30,7 @@ export default function PerformanceMetrics({ campaign }) {
       <div className="rounded-xl border border-slate/10 bg-paper px-5 py-5 space-y-5">
         <div className="grid grid-cols-1 @min-[520px]:grid-cols-2 gap-6 @min-[520px]:gap-8">
           <div>
-            <h3 className="text-[11px] uppercase tracking-wide text-slate/70 mb-3">Funnel</h3>
+            <h3 className="text-[11px] uppercase tracking-wide text-slate mb-3">Funnel</h3>
             <FlowBar insights={insights} objective={campaign.objective} />
           </div>
           <Benchmarks
@@ -55,7 +55,7 @@ function Benchmarks({ bars, industryName, objectiveName, industrySet, available,
       : `No published ${objectiveName?.toLowerCase() || ""} benchmark for ${industryName} in our 2025–2026 sources yet. We won't estimate.`;
     return (
       <div>
-        <h3 className="text-[11px] uppercase tracking-wide text-slate/70 mb-3">Vs industry</h3>
+        <h3 className="text-[11px] uppercase tracking-wide text-slate mb-3">Vs industry</h3>
         <p className="text-sm text-slate leading-relaxed">{message}</p>
       </div>
     );
@@ -65,7 +65,7 @@ function Benchmarks({ bars, industryName, objectiveName, industrySet, available,
 
   return (
     <div>
-      <h3 className="text-[11px] uppercase tracking-wide text-slate/70 mb-3">
+      <h3 className="text-[11px] uppercase tracking-wide text-slate mb-3">
         Vs industry{headerSuffix}
       </h3>
       <div className="space-y-3">
@@ -93,16 +93,16 @@ function SourceFootnote({ meta }) {
   const detail = isPlatform && meta.campaignCount ? ` · ${meta.campaignCount} campaigns` : "";
 
   return (
-    <p className="text-[10px] text-slate/50 mt-3">
+    <p className="text-[10px] text-slate mt-3">
       {label}{detail}
     </p>
   );
 }
 
 const TONE_TEXT = {
-  good: "text-emerald-600",
-  typical: "text-slate/70",
-  watch: "text-amber-600",
+  good: "text-sage-deep",
+  typical: "text-slate",
+  watch: "text-amber-deep",
   concern: "text-apricot",
 };
 
@@ -118,7 +118,7 @@ function BenchmarkBar({ label, actualDisplay, benchmarkDisplay, tone, ratioLabel
       </div>
       <div className="text-right shrink-0">
         <p className="text-sm tabular-nums text-ink">{actualDisplay}</p>
-        <p className="text-[11px] text-slate/60">vs {benchmarkDisplay}</p>
+        <p className="text-[11px] text-slate">vs {benchmarkDisplay}</p>
       </div>
     </div>
   );
@@ -127,7 +127,7 @@ function BenchmarkBar({ label, actualDisplay, benchmarkDisplay, tone, ratioLabel
 function MetricsTooltip() {
   return (
     <div className="group relative">
-      <InformationCircleIcon className="w-4 h-4 text-slate/40 hover:text-slate/60" />
+      <InformationCircleIcon className="w-4 h-4 text-slate/40 hover:text-slate" />
       <div className="absolute right-0 top-full mt-2 z-20 hidden group-hover:block">
         <div className="bg-coal text-cream text-xs p-3 rounded-lg shadow-lg w-72">
           <p className="font-medium mb-2">How to read this</p>

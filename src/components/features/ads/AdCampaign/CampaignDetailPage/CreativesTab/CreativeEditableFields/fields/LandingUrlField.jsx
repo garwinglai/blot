@@ -62,7 +62,7 @@ function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadF
             <PencilSquareIcon className="w-3.5 h-3.5" /> Edit
           </button>
         </div>
-        <p className={`text-[11px] mt-1.5 leading-snug ${needsPrivacy ? "text-red-500" : "text-slate/60"}`}>
+        <p className={`text-[11px] mt-1.5 leading-snug ${needsPrivacy ? "text-apricot-deep" : "text-slate"}`}>
           {needsPrivacy
             ? "Needs a privacy policy link before it can launch. Click Edit to add it."
             : "Leads fill this out inside the ad — no landing page."}

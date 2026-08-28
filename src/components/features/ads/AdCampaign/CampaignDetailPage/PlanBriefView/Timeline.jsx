@@ -55,7 +55,7 @@ export default function Timeline({ statusByDay }) {
           </div>
         ))}
       </div>
-      <p className="text-[10px] text-slate/65 mt-1.5 mb-3 leading-relaxed">
+      <p className="text-[10px] text-slate mt-1.5 mb-3 leading-relaxed">
         Approximate. Updates with live data once the campaign runs.
       </p>
       <ol>

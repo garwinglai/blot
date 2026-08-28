@@ -73,8 +73,8 @@ export default function AdRegionField({ business, onUpdate }) {
       </div>
 
       {error && (
-        <div className="mt-4 flex items-start gap-2 px-3 py-2.5 rounded-md border border-red-500/20 bg-red-500/10">
-          <ExclamationTriangleIcon className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
+        <div className="mt-4 flex items-start gap-2 px-3 py-2.5 rounded-md border border-apricot/50/20 bg-apricot/10">
+          <ExclamationTriangleIcon className="w-4 h-4 text-apricot-deep mt-0.5 shrink-0" />
           <p className="text-[12px] text-ink/75 leading-snug">{error}</p>
         </div>
       )}

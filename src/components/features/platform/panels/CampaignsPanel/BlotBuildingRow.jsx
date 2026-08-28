@@ -33,7 +33,7 @@ export default function BlotBuildingRow({ productName, onDismiss }) {
       <button
         type="button"
         onClick={onDismiss}
-        className="shrink-0 p-1 -mr-1 -mt-1 rounded-md text-slate/60 hover:text-ink hover:bg-slate/10 transition-colors"
+        className="shrink-0 p-1 -mr-1 -mt-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
         aria-label="Dismiss"
       >
         <XMarkIcon className="w-4 h-4" />

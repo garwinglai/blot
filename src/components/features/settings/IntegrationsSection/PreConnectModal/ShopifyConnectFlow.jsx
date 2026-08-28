@@ -67,14 +67,14 @@ export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) 
         onChange={(e) => { setUrl(e.target.value); handleEdit(); }}
         onKeyDown={(e) => { if (e.key === "Enter" && url.trim() && !detection.detecting) handleSubmit(); }}
         placeholder="www.yourbrand.com"
-        className="w-full px-3 py-2 text-sm border border-slate/30 rounded-lg bg-paper text-ink placeholder:text-slate/50 focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
+        className="w-full px-3 py-2 text-sm border border-slate/30 rounded-lg bg-paper text-ink placeholder:text-slate focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
         disabled={detection.detecting}
       />
       {displayError && <p className="text-xs text-apricot">{displayError}</p>}
       <button
         onClick={handleSubmit}
         disabled={!url.trim() || detection.detecting}
-        className="w-full px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {detection.detecting ? (
           <span className="flex items-center justify-center gap-2">

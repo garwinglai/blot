@@ -46,7 +46,7 @@ export default function CampaignPanel() {
       </div>
 
       <div className="flex-1 overflow-hidden px-3 py-2 md:px-4 md:py-3">
-        <p className="mb-2 text-[10px] uppercase tracking-wide text-slate/70">Ad sets</p>
+        <p className="mb-2 text-[10px] uppercase tracking-wide text-slate">Ad sets</p>
         <div className="space-y-1.5">
           {SETS.map((set) => (
             <div key={set.name} className="flex items-center gap-2 rounded-lg bg-ink/[0.02] px-2 py-1 md:gap-2.5 md:px-2.5 md:py-1.5">

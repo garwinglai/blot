@@ -181,7 +181,7 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
             <button
               type="button"
               onClick={() => setChallengeOpen(true)}
-              className="flex items-center gap-2 rounded-full bg-plum px-3.5 py-1.5 text-xs font-semibold text-cream transition-colors duration-200 hover:bg-plum/90"
+              className="flex items-center gap-2 rounded-full bg-plum px-3.5 py-1.5 text-xs font-semibold text-on-plum transition-colors duration-200 hover:bg-plum/90"
             >
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-apricot" />
               {CHALLENGE.widget.bar}

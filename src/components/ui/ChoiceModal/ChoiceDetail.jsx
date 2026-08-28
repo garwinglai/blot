@@ -10,7 +10,7 @@
 export default function ChoiceDetail({ detail, placeholder }) {
   if (!detail) {
     return (
-      <p className="text-[13px] text-slate/60 leading-relaxed">
+      <p className="text-[13px] text-slate leading-relaxed">
         {placeholder || "Pick an option to see what it does."}
       </p>
     );

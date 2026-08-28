@@ -89,7 +89,7 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
             />
           </div>
         ) : loading && pixels.length === 0 ? (
-          <p className="px-6 py-8 text-[12px] text-slate/60 text-center">Loading pixels…</p>
+          <p className="px-6 py-8 text-[12px] text-slate text-center">Loading pixels…</p>
         ) : pixels.length === 0 ? (
           <div className="p-6 pt-4">
             <NoPixelsState
@@ -128,7 +128,7 @@ function ModalHeader({ onClose }) {
           Pixels track events like purchases, add to carts, and link clicks.
         </p>
       </div>
-      <button onClick={onClose} className="p-1 -mr-1 -mt-1 text-slate/60 hover:text-ink transition-colors shrink-0">
+      <button onClick={onClose} className="p-1 -mr-1 -mt-1 text-slate hover:text-ink transition-colors shrink-0">
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
         </svg>
@@ -168,13 +168,13 @@ function SavedScreen({ onDone, onGoToCampaigns, adAccountName, pixelName }) {
               ratio — "Done" stays a 25% column even as a text link. */}
           <button
             onClick={onGoToCampaigns}
-            className="w-3/4 px-3 py-2 bg-plum text-white rounded-md text-[13px] font-medium hover:bg-plum/90 transition-colors"
+            className="w-3/4 px-3 py-2 bg-plum text-on-plum rounded-md text-[13px] font-medium hover:bg-plum/90 transition-colors"
           >
             Go to campaigns
           </button>
           <button
             onClick={onDone}
-            className="w-1/4 text-[12px] text-slate/60 hover:text-ink transition-colors"
+            className="w-1/4 text-[12px] text-slate hover:text-ink transition-colors"
           >
             Done
           </button>
@@ -182,7 +182,7 @@ function SavedScreen({ onDone, onGoToCampaigns, adAccountName, pixelName }) {
       ) : (
         <button
           onClick={onDone}
-          className="w-full px-3 py-2 bg-plum text-white rounded-md text-[13px] font-medium hover:bg-plum/90 transition-colors"
+          className="w-full px-3 py-2 bg-plum text-on-plum rounded-md text-[13px] font-medium hover:bg-plum/90 transition-colors"
         >
           Done
         </button>
@@ -195,14 +195,14 @@ function NoPixelsState({ onClose, adAccountName, onRefresh, refreshing }) {
   return (
     <div className="space-y-5">
       <div className="space-y-1.5">
-        <p className="text-[11px] uppercase tracking-wide text-slate/60">No pixels found</p>
+        <p className="text-[11px] uppercase tracking-wide text-slate">No pixels found</p>
         <p className="text-[13px] text-slate leading-snug">
           No pixel is assigned to {adAccountName || "this ad account"}. Create one in Events Manager
           or assign an existing one, then refresh. Blot runs on link-click optimization until you do.
         </p>
       </div>
       <MissingPixelHint adAccountName={adAccountName} onRefresh={onRefresh} refreshing={refreshing} />
-      <button onClick={onClose} className="w-full text-center text-[12px] text-slate/60 hover:text-ink transition-colors">
+      <button onClick={onClose} className="w-full text-center text-[12px] text-slate hover:text-ink transition-colors">
         Done
       </button>
     </div>
@@ -230,7 +230,7 @@ function PixelPicker({ pixels, selectedId, onSelect, onSave, onSkip, saving, err
 
       <div className="p-6 pt-4 space-y-3">
         {error && (
-          <div className="px-3 py-2 rounded-md text-[12px] text-red-600 bg-red-50/50 border border-red-200/60">
+          <div className="px-3 py-2 rounded-md text-[12px] text-apricot-deep bg-apricot/10/50 border border-apricot/30/60">
             {error}
           </div>
         )}
@@ -238,11 +238,11 @@ function PixelPicker({ pixels, selectedId, onSelect, onSave, onSkip, saving, err
           <button
             onClick={onSave}
             disabled={!selectedId || saving}
-            className="flex-1 px-3 py-2 bg-plum text-white rounded-md text-[13px] font-medium hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="flex-1 px-3 py-2 bg-plum text-on-plum rounded-md text-[13px] font-medium hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             {saving ? "Saving…" : "Connect"}
           </button>
-          <button onClick={onSkip} className="text-[12px] text-slate/60 hover:text-ink transition-colors">
+          <button onClick={onSkip} className="text-[12px] text-slate hover:text-ink transition-colors">
             Skip
           </button>
         </div>

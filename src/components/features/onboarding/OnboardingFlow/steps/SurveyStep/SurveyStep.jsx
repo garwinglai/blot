@@ -52,14 +52,14 @@ export default function SurveyStep({
           placeholder={freeTextPlaceholder}
           maxLength={120}
           autoFocus
-          className="w-full mt-3 px-4 py-3 rounded-lg border border-slate/20 text-sm text-ink placeholder:text-slate/50 focus:outline-none focus:border-plum transition-colors"
+          className="w-full mt-3 px-4 py-3 rounded-lg border border-slate/20 text-sm text-ink placeholder:text-slate focus:outline-none focus:border-plum transition-colors"
         />
       )}
 
       <button
         onClick={handleSubmit}
         disabled={!value || submitting}
-        className="w-full mt-6 px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        className="w-full mt-6 px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {submitting ? "Saving..." : ctaLabel}
       </button>

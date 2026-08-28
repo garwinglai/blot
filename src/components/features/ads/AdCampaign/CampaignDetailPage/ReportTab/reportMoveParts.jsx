@@ -13,11 +13,11 @@ import { relativeTime } from "@/lib/utils/dateFormat";
 
 // state: "open" | "done" | "cleared" | "dismissed"
 const ICONS = { open: CheckCircleIcon, done: CheckCircleSolidIcon, cleared: CheckCircleSolidIcon, dismissed: XCircleSolidIcon };
-const ICON_COLORS = { open: "text-slate/35", done: "text-emerald-600", cleared: "text-slate/50", dismissed: "text-red-500" };
+const ICON_COLORS = { open: "text-slate/35", done: "text-sage-deep", cleared: "text-slate", dismissed: "text-apricot-deep" };
 const RESOLVED_LABEL = {
-  done: { text: "Done by you", color: "text-emerald-600" },
+  done: { text: "Done by you", color: "text-sage-deep" },
   cleared: { text: "Cleared by", color: "text-slate", brand: true },
-  dismissed: { text: "Dismissed", color: "text-red-500" },
+  dismissed: { text: "Dismissed", color: "text-apricot-deep" },
 };
 
 /** Blot's logo mark, inline with text and sized to it. Ships both marks; the `.dark` class swaps
@@ -47,7 +47,7 @@ export function MoveIcon({ state }) {
  *  staleness. Sits under the card's buttons, right-aligned. */
 export function CardAge({ createdAt }) {
   if (!createdAt) return null;
-  return <p className="mt-2 text-right text-[11px] text-slate/50">Flagged {relativeTime(createdAt)}</p>;
+  return <p className="mt-2 text-right text-[11px] text-slate">Flagged {relativeTime(createdAt)}</p>;
 }
 
 /** The "Ask Blot" affordance — same look everywhere it appears. */
@@ -73,7 +73,7 @@ export function ResolvedFooter({ state, at, onAskBlot }) {
       <span className={`text-[11px] font-medium ${label.color}`}>
         {label.text}
         {label.brand && <> <BlotMark /></>}
-        {at && <span className="font-normal text-slate/50"> · {relativeTime(at)}</span>}
+        {at && <span className="font-normal text-slate"> · {relativeTime(at)}</span>}
       </span>
       <AskBlotButton onClick={onAskBlot} />
     </div>
@@ -125,7 +125,7 @@ export function DismissMoveModal({ isOpen, onClose, heading = "Dismiss this?", t
           type="button"
           onClick={onConfirm}
           disabled={loading}
-          className="rounded-md bg-red-500 px-3 py-1.5 text-[12px] font-medium text-paper transition-colors hover:bg-red-600 disabled:opacity-50"
+          className="rounded-md bg-apricot px-3 py-1.5 text-[12px] font-medium text-paper transition-colors hover:bg-apricot disabled:opacity-50"
         >
           {loading ? `${confirmLabel}…` : confirmLabel}
         </button>

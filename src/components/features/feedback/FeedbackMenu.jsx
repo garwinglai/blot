@@ -18,7 +18,7 @@ const OPTIONS = [
 export default function FeedbackMenu({ onSelect }) {
   return (
     <div className="absolute left-full ml-4 bottom-0 w-64 z-50 bg-paper border border-slate/20 rounded-xl shadow-lg overflow-hidden">
-      <div className="px-4 py-2.5 border-b border-slate/10 text-[11px] font-semibold uppercase tracking-wide text-slate/50">
+      <div className="px-4 py-2.5 border-b border-slate/10 text-[11px] font-semibold uppercase tracking-wide text-slate">
         Feedback
       </div>
       {OPTIONS.map((option) => (

@@ -34,7 +34,7 @@ export default function UrlInput({ initialValue, onSubmit, detecting, error: ext
           onChange={(e) => { setUrl(e.target.value); setError(null); onEdit?.(); }}
           onKeyDown={(e) => { if (e.key === "Enter" && url.trim() && !detecting) handleSubmit(); }}
           placeholder="www.yourbrand.com"
-          className="w-full px-4 py-3 rounded-lg border border-silver bg-paper text-ink text-sm placeholder:text-slate/50 focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
+          className="w-full px-4 py-3 rounded-lg border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
           disabled={detecting}
         />
         {displayError && <p className="text-xs text-apricot mt-1.5 text-left">{displayError}</p>}
@@ -43,7 +43,7 @@ export default function UrlInput({ initialValue, onSubmit, detecting, error: ext
         <button
           onClick={handleSubmit}
           disabled={!url.trim() || detecting}
-          className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {detecting ? (
             <span className="flex items-center justify-center gap-2">

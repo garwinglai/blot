@@ -113,7 +113,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors"
           >
             <PlusIcon className="w-4 h-4" />
             Campaign
@@ -154,7 +154,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
             <button
               type="button"
               onClick={backToList}
-              className="inline-flex h-7 items-center gap-1 text-[11px] text-slate/60 hover:text-ink transition-colors"
+              className="inline-flex h-7 items-center gap-1 text-[11px] text-slate hover:text-ink transition-colors"
               aria-label="Back to all campaigns"
             >
               <ArrowLeftIcon className="w-3 h-3" />

@@ -32,7 +32,7 @@ export default function WizardFooter({ currentStep = "plan" }) {
         </div>
         <button
           type="button"
-          className="px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors whitespace-nowrap"
+          className="px-4 py-2 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors whitespace-nowrap"
         >
           {buttonCopy}
         </button>
@@ -44,7 +44,7 @@ export default function WizardFooter({ currentStep = "plan" }) {
 function StepDot({ state }) {
   if (state === "done") {
     return (
-      <span className="w-4 h-4 rounded-full bg-plum flex items-center justify-center text-cream text-[9px]">✓</span>
+      <span className="w-4 h-4 rounded-full bg-plum flex items-center justify-center text-on-plum text-[9px]">✓</span>
     );
   }
   if (state === "active") {

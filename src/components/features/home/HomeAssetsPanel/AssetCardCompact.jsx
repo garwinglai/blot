@@ -46,7 +46,7 @@ function DetailItem({ label, value }) {
   if (!value) return null;
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-slate/50">{label}</dt>
+      <dt className="text-[10px] uppercase tracking-wide text-slate">{label}</dt>
       <dd className="text-xs text-ink truncate">{value}</dd>
     </div>
   );
@@ -221,7 +221,7 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
           aria-pressed={selected}
           className={`absolute top-1 left-1 z-10 w-4 h-4 rounded flex items-center justify-center border shadow-sm transition-colors ${
             selected
-              ? "bg-plum border-plum hover:border-plum/70 text-cream opacity-100"
+              ? "bg-plum border-plum hover:border-plum/70 text-on-plum opacity-100"
               : "bg-white/90 border-slate/30 hover:border-plum text-transparent opacity-0 group-hover:opacity-100"
           }`}
         >
@@ -270,7 +270,7 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
           <button
             type="button"
             onClick={handleEdit}
-            className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-plum hover:text-cream transition-colors opacity-0 group-hover:opacity-100 shadow-sm z-10"
+            className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-plum hover:text-on-plum transition-colors opacity-0 group-hover:opacity-100 shadow-sm z-10"
             aria-label="Edit in Canvas"
           >
             <PencilSquareIcon className="w-3.5 h-3.5" />
@@ -299,7 +299,7 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
                 {asset.name}
               </p>
               <p className="absolute inset-0 flex items-center min-w-0 text-[10px] opacity-0 transition-opacity group-hover/name:opacity-100">
-                <span className="nav-glow-text !font-normal truncate block text-left w-full">
+                <span className="text-plum font-normal truncate block text-left w-full">
                   {asset.name}
                 </span>
               </p>

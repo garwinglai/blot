@@ -15,7 +15,7 @@ function Row({ done, children }) {
           </svg>
         )}
       </span>
-      <span className={`text-[12px] leading-snug ${done ? "text-slate/55 line-through" : "text-ink/85"}`}>
+      <span className={`text-[12px] leading-snug ${done ? "text-slate line-through" : "text-ink/85"}`}>
         {children}
       </span>
     </li>
@@ -25,7 +25,7 @@ function Row({ done, children }) {
 function Card({ items, allDone, inline }) {
   return (
     <div className={`rounded-lg border border-silver/50 bg-paper/95 backdrop-blur px-4 py-3 ${inline ? "" : "shadow-sm"}`}>
-      <p className="text-[10px] font-medium uppercase tracking-wider text-slate/60 mb-2.5">
+      <p className="text-[10px] font-medium uppercase tracking-wider text-slate mb-2.5">
         {allDone ? "All set" : "Required"}
       </p>
       <ul className={inline ? "grid grid-cols-2 gap-x-3 gap-y-2" : "space-y-2"}>

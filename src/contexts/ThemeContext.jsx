@@ -2,19 +2,21 @@
 
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 
-// Light is the default. Only an explicit "dark" the user toggled turns it on —
-// the OS preference is deliberately ignored so a dark-mode laptop still opens
-// Blot in light.
+// Dark is the default. Only an explicit "light" the user toggled opts out —
+// the OS preference is deliberately ignored, because Blot is dark by identity
+// rather than by inheriting whatever the laptop is set to. Must stay in sync
+// with themeScript in (platform)/layout.jsx, which applies the same rule
+// before first paint.
 const STORAGE_KEY = "blot-theme"; // "light" | "dark"
 
 const ThemeContext = createContext(null);
 
 function readPreferredDark() {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined") return true;
   try {
-    return localStorage.getItem(STORAGE_KEY) === "dark";
+    return localStorage.getItem(STORAGE_KEY) !== "light";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -26,7 +28,7 @@ function applyDark(dark) {
 // preference on mount and strips `.dark` on unmount, so navigating out to the
 // public marketing pages always lands in light mode.
 export function ThemeProvider({ children }) {
-  const [isDark, setIsDark] = useState(false);
+  const [isDark, setIsDark] = useState(true);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {

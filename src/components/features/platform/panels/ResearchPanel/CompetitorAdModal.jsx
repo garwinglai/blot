@@ -97,12 +97,12 @@ export default function CompetitorAdModal({ ad, isOpen, onClose, saved, saving =
         <div ref={copyRef} className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3">
           {headline && <p className="text-sm font-semibold text-ink leading-snug">{headline}</p>}
           {primary && <p className="text-sm text-slate leading-relaxed whitespace-pre-line">{primary}</p>}
-          {description && <p className="text-xs text-slate/65 leading-relaxed">{description}</p>}
+          {description && <p className="text-xs text-slate leading-relaxed">{description}</p>}
         </div>
 
         {/* Platforms + CTA + open on Meta (fixed footer) */}
         <div className="shrink-0 flex items-center justify-between gap-3 pt-3 border-t border-silver/30">
-          <div className="flex items-center gap-3 min-w-0 text-slate/65">
+          <div className="flex items-center gap-3 min-w-0 text-slate">
             <PlatformLinks ad={ad} platforms={platforms} className="gap-2" />
             {ad.cta_text && (
               <span className="text-xs px-2 py-0.5 rounded border border-slate/15 text-slate shrink-0">

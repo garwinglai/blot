@@ -79,7 +79,7 @@ export default function ThinkingIndicator({
     <div className="py-3">
       <div className="flex items-center gap-2">
         <BlotMascot className="w-3.5 h-3.5 shrink-0" />
-        <span className="nav-glow-text !font-semibold !text-xs">{displayPhrase}</span>
+        <span className="text-plum font-semibold text-xs">{displayPhrase}</span>
       </div>
 
       {hasPipeline && <PipelineStepsBlock pipelineSteps={pipelineSteps} />}

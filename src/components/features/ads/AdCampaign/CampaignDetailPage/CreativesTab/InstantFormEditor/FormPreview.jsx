@@ -35,7 +35,7 @@ export default function FormPreview({ spec, hasIntro = false, business = {} }) {
 
   return (
     <div className="md:sticky md:top-0">
-      <p className="text-[11px] text-slate/60 mb-2">What leads see</p>
+      <p className="text-[11px] text-slate mb-2">What leads see</p>
 
       <div className="rounded-[1.75rem] border-[6px] border-coal/80 bg-[#EBEDF0] overflow-hidden shadow-md">
         {/* Header on the grey chrome — X always, back chevron once past screen 1 */}
@@ -112,7 +112,7 @@ function IntroScreen({ spec }) {
       <p className="text-[14px] font-semibold text-ink leading-snug">
         {spec.headline?.trim() || <span className="text-slate/40">Your headline</span>}
       </p>
-      <p className="text-[11px] text-slate/70 leading-snug mt-1.5">
+      <p className="text-[11px] text-slate leading-snug mt-1.5">
         {spec.description?.trim() || <span className="text-slate/40">A line of text shown under the headline.</span>}
       </p>
     </div>
@@ -157,7 +157,7 @@ function PrivacyScreen({ spec, business }) {
   return (
     <div className="text-left">
       <p className="text-[13px] font-semibold text-ink mb-2">Privacy policy</p>
-      <p className="text-[11px] text-slate/70 leading-relaxed">
+      <p className="text-[11px] text-slate leading-relaxed">
         By clicking Submit, you agree to send your info to {name} who agrees to use it according to their
         privacy policy. Facebook will also use it subject to our Data Policy, including to auto-fill forms for ads.
       </p>
@@ -165,7 +165,7 @@ function PrivacyScreen({ spec, business }) {
       {hasLink ? (
         <p className="text-[11px] font-semibold text-[#1877F2]">Privacy Policy</p>
       ) : (
-        <p className="text-[11px] text-red-500">Add your privacy policy link</p>
+        <p className="text-[11px] text-apricot-deep">Add your privacy policy link</p>
       )}
     </div>
   );
@@ -193,11 +193,11 @@ function ThankYouScreen({ spec, business }) {
           </div>
         )}
       </div>
-      <p className="text-[11px] text-slate/60">{name}</p>
+      <p className="text-[11px] text-slate">{name}</p>
       <p className="text-[13px] font-semibold text-ink mt-1">{spec.thankYouTitle?.trim() || "Thanks — we got it."}</p>
       <p className="text-[11px] text-ink/80 mt-1">{spec.thankYouBody?.trim() || "We'll be in touch shortly."}</p>
       <div className="border-t border-slate/15 my-3" />
-      <p className="text-[10px] text-slate/60 flex items-center justify-center gap-1">
+      <p className="text-[10px] text-slate flex items-center justify-center gap-1">
         <InfoDot small /> You successfully submitted your responses.
       </p>
     </div>
@@ -207,7 +207,7 @@ function ThankYouScreen({ spec, business }) {
 function AnswerField({ label }) {
   return (
     <div>
-      <p className="text-[10px] text-slate/55 mb-1">{label}</p>
+      <p className="text-[10px] text-slate mb-1">{label}</p>
       <p className="text-[12px] text-slate/40">Enter your answer.</p>
       <div className="border-b border-slate/25 mt-1" />
     </div>

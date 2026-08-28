@@ -73,7 +73,7 @@ export default function HeaderProduct({ product, onLinkProduct }) {
         {price && <span className="text-slate"> · {price}</span>}
         {!hasMargin && <span className="text-apricot-deep"> · add margin</span>}
       </span>
-      <ChevronUpDownIcon className="w-4 h-4 shrink-0 text-slate/60 group-hover/prod:text-slate transition-colors" />
+      <ChevronUpDownIcon className="w-4 h-4 shrink-0 text-slate group-hover/prod:text-slate transition-colors" />
     </button>
   );
 }

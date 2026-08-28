@@ -41,10 +41,10 @@ function fmtCountRange(low, high) {
 // source-attribution drill-in are intentionally hidden on the plan view to
 // keep the table a clean "what we expect" read.
 const SEVERITY_BORDER = {
-  ok: "border-l-2 border-emerald-500/60",
-  watch: "border-l-2 border-amber-500/60",
+  ok: "border-l-2 border-sage/50/60",
+  watch: "border-l-2 border-amber/50/60",
   warn: "border-l-2 border-apricot/60",
-  critical: "border-l-2 border-rose-500/70",
+  critical: "border-l-2 border-apricot/50/70",
   info_above: "border-l-2 border-plum/60",
   unmeasured: "",
 };

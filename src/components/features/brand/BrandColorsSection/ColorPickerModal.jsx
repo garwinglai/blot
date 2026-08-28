@@ -49,7 +49,7 @@ export default function ColorPickerModal({ isOpen, onClose, onSelect }) {
               onClick={() => handleColorClick(color.hex)}
               className={`
                 text-sm font-medium transition-all hover:scale-105
-                ${color.hex === "#FAFAFA" ? "text-slate/60" : ""}
+                ${color.hex === "#FAFAFA" ? "text-slate" : ""}
               `}
               style={{
                 color: color.hex === "#FAFAFA" ? undefined : color.hex,
@@ -66,7 +66,7 @@ export default function ColorPickerModal({ isOpen, onClose, onSelect }) {
 
         {/* Hex Input */}
         <div className="flex items-center gap-2">
-          <span className="text-slate/60 text-sm">#</span>
+          <span className="text-slate text-sm">#</span>
           <input
             type="text"
             value={hexInput}

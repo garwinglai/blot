@@ -33,7 +33,7 @@ export default function CopyVariants({ field, copy, onChange, disabled }) {
   return (
     <div className="mt-1.5 pl-3 border-l border-slate/15 flex flex-col gap-2">
       {alternates.length > 0 && (
-        <p className="text-[11px] text-slate/55 leading-snug">
+        <p className="text-[11px] text-slate leading-snug">
           Meta picks between these and the one above, per person. All of them run.
         </p>
       )}
@@ -80,7 +80,7 @@ export default function CopyVariants({ field, copy, onChange, disabled }) {
           type="button"
           onClick={() => onChange(withNewCopyVariant(copy, field, META_TEXT_MAX))}
           disabled={disabled}
-          className="self-start flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink transition-colors disabled:opacity-40"
+          className="self-start flex items-center gap-1 text-[11px] text-slate hover:text-ink transition-colors disabled:opacity-40"
         >
           <PlusIcon className="w-3 h-3" />
           Add another wording

@@ -8,13 +8,12 @@ import { HERO_CHAT_PROMPTS } from "./heroChatContent";
 const EDGE_FADE =
   "linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%)";
 
-// The product's own mention colours, not new ones. A product mention glows in
+// The product's own mention colours, not new ones. A product mention is plum in
 // the real composer and an image mention is grape; borrowing both means the
 // first thing a visitor learns about "@" and "#" is already true when they get
-// inside. `nav-glow-text` carries its own animation, which is why the row it
-// sits in has none of its own.
+// inside. Both are flat colour, so the row carries no animation of its own.
 const TOKEN_CLASS = {
-  product: "nav-glow-text font-medium",
+  product: "text-plum font-medium",
   asset: "text-grape font-medium",
 };
 

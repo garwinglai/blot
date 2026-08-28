@@ -71,7 +71,7 @@ export default function ScheduleEditor({ isOpen, onClose, schedule, onSave }) {
             min={draft.startDate || undefined}
             onChange={(e) => setEnd(e.target.value)}
             disabled={draft.isOngoing}
-            className="w-full text-[14px] text-ink bg-paper border border-slate/25 rounded-md px-2.5 py-2 outline-none focus:border-plum focus:ring-1 focus:ring-plum/30 disabled:bg-slate/5 disabled:text-slate/50"
+            className="w-full text-[14px] text-ink bg-paper border border-slate/25 rounded-md px-2.5 py-2 outline-none focus:border-plum focus:ring-1 focus:ring-plum/30 disabled:bg-slate/5 disabled:text-slate"
           />
         </Field>
       </div>
@@ -83,7 +83,7 @@ export default function ScheduleEditor({ isOpen, onClose, schedule, onSave }) {
           onChange={(e) => setDays(e.target.value.replace(/[^0-9]/g, ""))}
           disabled={draft.isOngoing}
           placeholder={draft.isOngoing ? "—" : ""}
-          className="w-full text-[14px] text-ink bg-paper border border-slate/25 rounded-md px-2.5 py-2 outline-none focus:border-plum focus:ring-1 focus:ring-plum/30 tabular-nums disabled:bg-slate/5 disabled:text-slate/50"
+          className="w-full text-[14px] text-ink bg-paper border border-slate/25 rounded-md px-2.5 py-2 outline-none focus:border-plum focus:ring-1 focus:ring-plum/30 tabular-nums disabled:bg-slate/5 disabled:text-slate"
         />
       </Field>
       <label className="flex items-center gap-2 text-[13px] text-ink cursor-pointer select-none">

@@ -31,7 +31,7 @@ export default function DiffRow({
       )}
       <div className="flex-1 min-w-0 text-[12px] text-ink flex items-baseline gap-2 flex-wrap">
         <span className="font-medium">{label}</span>
-        {fromDisplay ? <span className="text-slate/55">{fromDisplay}</span> : null}
+        {fromDisplay ? <span className="text-slate">{fromDisplay}</span> : null}
         {fromDisplay ? <span className="text-slate/35">→</span> : null}
         <span className="text-ink">{toDisplay}</span>
         {usingBlot ? <span className="text-plum/70 text-[10.5px]">(Blot's pick)</span> : null}
@@ -61,7 +61,7 @@ function Checkbox({ checked, onToggle, disabled = false }) {
         disabled ? "cursor-not-allowed" : ""
       } ${
         checked
-          ? "bg-plum border-plum text-cream hover:bg-plum/90"
+          ? "bg-plum border-plum text-on-plum hover:bg-plum/90"
           : "bg-transparent border-slate/40 hover:border-slate/60"
       }`}
     >

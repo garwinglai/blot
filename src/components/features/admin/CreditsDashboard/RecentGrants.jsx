@@ -29,7 +29,7 @@ export default function RecentGrants({ grants }) {
               <td className="px-3 py-2 text-ink">{g.email}</td>
               <td
                 className={`px-3 py-2 text-right tabular-nums ${
-                  g.delta < 0 ? "text-apricot" : "text-emerald-600"
+                  g.delta < 0 ? "text-apricot" : "text-sage-deep"
                 }`}
               >
                 {g.delta > 0 ? "+" : ""}

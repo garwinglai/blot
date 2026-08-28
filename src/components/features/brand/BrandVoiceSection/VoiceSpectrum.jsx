@@ -3,7 +3,7 @@
 export default function VoiceSpectrum({ label, options, selectedOption, onSelect }) {
   return (
     <div className="space-y-2">
-      <span className="text-xs uppercase tracking-wider text-slate/60">{label}</span>
+      <span className="text-xs uppercase tracking-wider text-slate">{label}</span>
       <div className="relative flex items-center">
         {/* Spectrum line connecting the boxes */}
         <div

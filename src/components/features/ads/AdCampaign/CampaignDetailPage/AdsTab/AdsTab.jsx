@@ -138,7 +138,7 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
                 {/* Status leads, and sorts On above Off, so "what is still
                     running" is one click rather than a read down the table. */}
                 <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} className={STICKY_SWITCH_COL} />
-                <th className={`p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap ${STICKY_NAME_COL}`}>Creative</th>
+                <th className={`p-3 text-left text-[10px] font-medium text-slate uppercase tracking-wide whitespace-nowrap ${STICKY_NAME_COL}`}>Creative</th>
                 <SortableTh label="Ad name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Spend" columnId="spend" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label={objectiveMetricLabel(objective)} columnId="efficiency" sortConfig={sortConfig} onSort={handleSort} />

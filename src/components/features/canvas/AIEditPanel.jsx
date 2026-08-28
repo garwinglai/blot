@@ -45,7 +45,7 @@ export default function AIEditPanel({
       </div>
 
       {!hasImage ? (
-        <p className="text-[12px] text-slate/70">Add an image to start editing.</p>
+        <p className="text-[12px] text-slate">Add an image to start editing.</p>
       ) : null}
 
       <textarea
@@ -66,7 +66,7 @@ export default function AIEditPanel({
         type="button"
         onClick={apply}
         disabled={!prompt.trim() || !hasImage || !!busy}
-        className="w-full py-2.5 text-sm font-medium rounded-lg bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full py-2.5 text-sm font-medium rounded-lg bg-plum text-on-plum hover:bg-plum/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         <span>{busy === "editing" ? "Generating…" : "Apply edit"}</span>
         {busy !== "editing" && (

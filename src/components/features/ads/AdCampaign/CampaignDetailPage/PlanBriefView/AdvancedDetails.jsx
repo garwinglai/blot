@@ -446,7 +446,7 @@ function MetaTab({ vm }) {
             <KVList label="Custom audiences" prefix="+">
               {adSet.targeting.custom_audiences.map((a, j) => (
                 <li key={j}>
-                  {a.name} <span className="text-slate/70">({audienceRoleLabel(a.role)})</span>
+                  {a.name} <span className="text-slate">({audienceRoleLabel(a.role)})</span>
                 </li>
               ))}
             </KVList>
@@ -455,7 +455,7 @@ function MetaTab({ vm }) {
             <KVList label="Exclusions" prefix="−">
               {adSet.targeting.excluded_custom_audiences.map((a, j) => (
                 <li key={j}>
-                  {a.name} <span className="text-slate/70">({audienceRoleLabel(a.role)})</span>
+                  {a.name} <span className="text-slate">({audienceRoleLabel(a.role)})</span>
                 </li>
               ))}
             </KVList>
@@ -492,7 +492,7 @@ function KVList({ label, prefix, children }) {
       <ul className="text-ink space-y-0.5">
         {Array.from(children).map((child, i) => (
           <li key={i} className="flex items-baseline gap-1.5">
-            <span className="text-slate/60">{prefix}</span>
+            <span className="text-slate">{prefix}</span>
             <span>{child.props?.children || child}</span>
           </li>
         ))}
@@ -673,7 +673,7 @@ function ReasoningTabV5({ v5 }) {
             <div className="space-y-3">
               {notes.map((note, i) => (
                 <div key={note.key || i} className={severityClass(note.severity)}>
-                  <p className="text-[10px] uppercase tracking-wide text-slate/70">{severityLabel(note.severity)}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-slate">{severityLabel(note.severity)}</p>
                   <p className="text-[13px] font-medium text-ink leading-snug mt-0.5">{note.title}</p>
                   {note.detail && (
                     <p className="text-[12px] text-ink/65 leading-relaxed mt-1">{note.detail}</p>

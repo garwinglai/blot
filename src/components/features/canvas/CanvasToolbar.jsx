@@ -86,7 +86,7 @@ export default function CanvasToolbar({ mode, busy, disabled, onZoomIn, onZoomOu
         <ShapesMenu disabled={otherDisabled} onAddShape={onAddShape} />
       </div>
       {cropMode && (
-        <span className="text-[11px] text-slate/60 shrink-0">Enter to apply · Esc to cancel</span>
+        <span className="text-[11px] text-slate shrink-0">Enter to apply · Esc to cancel</span>
       )}
     </div>
   );

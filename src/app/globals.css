@@ -8,53 +8,77 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
-   Theme (light default + dark)
+   Theme (dark default + light)
    This uses a plain `@theme` block (not `@theme inline`): Tailwind emits every
    `--color-*` into `:root` and color utilities compile to `var(--color-*)`.
    That is what lets the `.dark` block below re-theme the whole app — every
-   `bg-paper` / `text-ink` / `border-silver`, plus the nav-glow gradients that
-   reference the same tokens — by overriding just the four neutral variables,
-   with no per-component changes.
+   `bg-paper` / `text-ink` / `border-silver` — by overriding the variables
+   alone, with no per-component changes.
 
-   Brand accents (plum, grape, apricot) and the fixed-contrast anchors
-   (cream, coal) are intentionally NOT overridden in dark: they read the same
-   in both themes. `cream`/`coal` exist so a usage that must stay light-on-dark
-   or dark-on-light (e.g. text on a plum button) can opt out of the flip.
+   SURFACES form a four-step ramp. Each step is a real, perceptible lift
+   (ΔL* 3.7–5.9), not a hairline, so depth carries hierarchy instead of
+   borders having to do all the work:
 
-   Dark mode is scoped to the authenticated platform: the ThemeProvider in
-   (platform)/layout.jsx adds `.dark` to <html> from the user's saved
-   preference (or system) and removes it on unmount, so the public marketing
-   pages always render light. */
+     sand    sunken   the page ground the columns sit on
+     paper   base     panels, columns, the chat surface
+     card    elevated cards, inputs, the feed-ad preview
+     raised  floating popovers, dropdowns, modals, tooltips
+
+   The `@theme` block holds LIGHT. `:root.dark` below holds DARK, which is
+   the default the ThemeProvider applies — see ThemeContext.jsx. Both grounds
+   are near-neutral with a faint violet cast so plum, grape and apricot read
+   as native to the surface rather than dropped onto sepia.
+
+   ACCENTS are constant across themes with one exception: plum. A single
+   plum cannot both carry cream button text and read as an accent on a dark
+   ground — those requirements pull opposite ways (measured: #795da5 gives
+   5.05 for cream-on-plum but only 3.42 against the dark page). So plum
+   brightens in dark, and `--color-on-plum` carries the text colour that
+   belongs on top of it in each theme. Always pair `bg-plum` with
+   `text-on-plum`, never with a literal `text-cream`.
+
+   `cream`/`coal` are FIXED anchors that never flip — for a usage that must
+   stay light-on-dark or dark-on-light regardless of theme.
+   ========================================================================== */
 @theme {
-  /* Neutral ramp — overridden in .dark */
-  --color-paper: #faf8f5;
-  --color-ink: #2a2a2e;
-  --color-slate: #7d8791;
-  --color-silver: #b0b7bf;
-
-  /* Elevated surface — sits ABOVE paper (cards, inputs, the feed-ad
-     preview). Pure white in light to read as a lifted sheet on the cream
-     page; a Meta-dark gray in dark so the same surfaces stay legible
-     instead of going white-on-white. Overridden in .dark below. */
+  /* Surface ramp — sunken to floating. Overridden in .dark. */
+  --color-sand: #eae9ee;
+  --color-paper: #f5f4f7;
   --color-card: #ffffff;
+  --color-raised: #ffffff;
 
-  /* Sunken surface — sits BELOW paper. A darker shade of the same warm cream,
-     used to recess a region from the page (e.g. the chat column) so it reads
-     as a distinct panel without changing hue. Overridden in .dark below. */
-  --color-sand: #f4f0ea;
+  /* Text + borders — overridden in .dark.
+     slate was #7d8791, which measured 3.45 against paper and failed the 4.5
+     AA floor for body text. It is the app's most-used text colour (1,500+
+     usages), so more than half the interface was rendering below contrast.
+     #66626e measures 5.42. */
+  --color-ink: #1e1d22;
+  --color-slate: #66626e;
+  --color-silver: #c9c6d0;
 
-  /* Brand accents — constant across themes */
+  /* Brand accents. Only plum + on-plum flip; see the note above. */
   --color-plum: #795da5;
-  --color-grape: #bba8cF;
+  --color-on-plum: #faf8f5;
+  --color-grape: #bba8cf;
   --color-apricot: #F4A798;
   /* Muted sage green — the success/live accent. Same desaturated, warm
      character as plum/apricot so "live" reads on-brand instead of using a
      vivid stock emerald. */
   --color-sage: #6FA388;
-  /* Deeper apricot — same hue family as --color-apricot but ~50% darker.
-     Used where apricot text needs strong contrast against paper / light
-     apricot backgrounds (e.g. chat panel link buttons). */
-  --color-apricot-deep: #B25A45;
+  /* The `-deep` accents are the TEXT-SAFE members of the palette, and unlike
+     the fills they FLIP (see :root.dark). apricot/sage/amber are bright fills:
+     they read on a dark ground but measure 1.8–2.6 against light paper, so
+     they can never carry text there. The `-deep` token is the same hue pushed
+     to >=4.5 in whichever theme is active, which means `text-apricot-deep`
+     needs no `dark:` partner. Reach for `-deep` for any text, icon or border
+     that must be read; reach for the plain fill for a background or a dot.
+
+     Semantically: apricot = error/destructive, sage = success/live,
+     amber = warning/attention. */
+  --color-apricot-deep: #A9523E;
+  --color-sage-deep: #457358;
+  --color-amber: #D9A441;
+  --color-amber-deep: #8A6220;
 
   /* Fixed-contrast anchors — never flip between light and dark. */
   --color-cream: #faf8f5;
@@ -66,19 +90,26 @@
 
 :root {
   color-scheme: light;
-  --dot-color: rgba(42, 42, 46, 0.08);
 }
 
 /* Use :root.dark for higher specificity than the @theme-generated :root. */
 :root.dark {
   color-scheme: dark;
-  --color-paper: #1a1816; /* warm near-black — echoes the cream warmth */
-  --color-ink: #efe9e0; /* warm off-white text */
-  --color-slate: #9a948b; /* secondary text, lifted for legibility on dark */
-  --color-silver: #6b665e; /* borders / dividers / control tracks */
-  --color-card: #262320; /* elevated surface — one step lifted from paper */
-  --color-sand: #141210; /* sunken surface — one step darker than paper */
-  --dot-color: rgba(239, 233, 224, 0.07);
+  --color-sand: #0b0a0e; /* sunken — the page ground */
+  --color-paper: #151419; /* base — panels and columns */
+  --color-card: #1f1d26; /* elevated — cards and inputs */
+  --color-raised: #2b2934; /* floating — popovers, dropdowns, modals */
+  --color-ink: #eceaf0; /* primary text, 15.4:1 on paper */
+  --color-slate: #9c97a6; /* secondary text, 6.5:1 on paper */
+  --color-silver: #6a6675; /* borders, dividers, control tracks */
+  --color-plum: #9d7fd4; /* brightened: 5.6:1 on paper, vs 3.4:1 for the light plum */
+  --color-on-plum: #1a1620; /* dark label on the bright plum, 5.4:1 */
+  /* The text-safe accents invert: on a dark ground the bright fill IS the
+     legible one, so `-deep` resolves to it and every `text-*-deep` usage
+     stays >=4.5 without a per-site dark: override. */
+  --color-apricot-deep: #F4A798; /* 9.5:1 on paper */
+  --color-sage-deep: #6FA388; /* 6.3:1 on paper */
+  --color-amber-deep: #D9A441; /* 8.2:1 on paper */
 }
 
 /* Logo mark: dark-ink mark on light, white mark on dark. Driven by the same
@@ -104,11 +135,6 @@ input[type="range"], input[type="color"], input[type="file"] {
 /* ==========================================================================
    Backgrounds
    ========================================================================== */
-
-.dot-grid {
-  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
 
 /* ==========================================================================
    Animations: HowItWorks Dots
@@ -275,179 +301,6 @@ input[type="range"], input[type="color"], input[type="file"] {
 }
 
 /* ==========================================================================
-   Animations: Nav Active Glow Effect
-   Organic color morphing with hue rotation
-   ========================================================================== */
-
-:root {
-  --nav-glow-opacity: 1;
-}
-
-/* Dim nav glow when overlay is active */
-.overlay-active {
-  --nav-glow-opacity: 0.5;
-}
-
-@keyframes nav-glow-morph {
-  0% {
-    background-position: 0% 50%;
-    filter: hue-rotate(0deg);
-  }
-  25% {
-    background-position: 50% 100%;
-    filter: hue-rotate(-15deg);
-  }
-  50% {
-    background-position: 100% 50%;
-    filter: hue-rotate(0deg);
-  }
-  75% {
-    background-position: 50% 0%;
-    filter: hue-rotate(15deg);
-  }
-  100% {
-    background-position: 0% 50%;
-    filter: hue-rotate(0deg);
-  }
-}
-
-/* Glowing text effect for active nav items */
-.nav-glow-text {
-  position: relative;
-  font-weight: 600;
-  background: linear-gradient(
-    135deg,
-    var(--color-plum) 0%,
-    var(--color-apricot) 25%,
-    var(--color-grape) 50%,
-    var(--color-apricot) 75%,
-    var(--color-plum) 100%
-  );
-  background-size: 300% 300%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: nav-glow-morph 6s ease-in-out infinite;
-  opacity: var(--nav-glow-opacity);
-  transition: opacity 0.2s ease;
-}
-
-/* Animated gradient underline for active tabs */
-.nav-glow-underline::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1.5px;
-  background: linear-gradient(
-    135deg,
-    var(--color-plum) 0%,
-    var(--color-apricot) 25%,
-    var(--color-grape) 50%,
-    var(--color-apricot) 75%,
-    var(--color-plum) 100%
-  );
-  background-size: 300% 300%;
-  animation: nav-glow-morph 6s ease-in-out infinite;
-}
-
-/* Glowing dot for progress indicators */
-.nav-glow-dot {
-  background: linear-gradient(
-    135deg,
-    var(--color-plum) 0%,
-    var(--color-apricot) 25%,
-    var(--color-grape) 50%,
-    var(--color-apricot) 75%,
-    var(--color-plum) 100%
-  );
-  background-size: 300% 300%;
-  animation: nav-glow-morph 6s ease-in-out infinite;
-}
-
-/* Glowing border for loading state */
-.nav-glow-border {
-  position: relative;
-  border: 2px solid transparent;
-  background:
-    linear-gradient(var(--color-paper), var(--color-paper)) padding-box,
-    linear-gradient(
-      135deg,
-      var(--color-plum) 0%,
-      var(--color-apricot) 25%,
-      var(--color-grape) 50%,
-      var(--color-apricot) 75%,
-      var(--color-plum) 100%
-    ) border-box;
-  background-size: 100% 100%, 300% 300%;
-  animation: nav-glow-morph 6s ease-in-out infinite;
-}
-
-.nav-glow-border-ink {
-  position: relative;
-  border: 2px solid transparent;
-  background:
-    linear-gradient(var(--color-ink), var(--color-ink)) padding-box,
-    linear-gradient(
-      135deg,
-      var(--color-plum) 0%,
-      var(--color-apricot) 25%,
-      var(--color-grape) 50%,
-      var(--color-apricot) 75%,
-      var(--color-plum) 100%
-    ) border-box;
-  background-size: 100% 100%, 300% 300%;
-  animation: nav-glow-morph 6s ease-in-out infinite;
-}
-
-/* Glowing underline bar */
-.nav-glow-bar {
-  position: relative;
-  overflow: visible;
-}
-
-.nav-glow-bar::before {
-  content: '';
-  position: absolute;
-  inset: -1px 0;
-  background: linear-gradient(
-    135deg,
-    var(--color-plum) 0%,
-    var(--color-apricot) 25%,
-    var(--color-grape) 50%,
-    var(--color-apricot) 75%,
-    var(--color-plum) 100%
-  );
-  background-size: 300% 300%;
-  filter: blur(2px);
-  opacity: calc(0.4 * var(--nav-glow-opacity));
-  border-radius: 100px;
-  z-index: -1;
-  animation: nav-glow-morph 6s ease-in-out infinite;
-  transition: opacity 0.2s ease;
-}
-
-.nav-glow-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    135deg,
-    var(--color-plum) 0%,
-    var(--color-apricot) 25%,
-    var(--color-grape) 50%,
-    var(--color-apricot) 75%,
-    var(--color-plum) 100%
-  );
-  background-size: 300% 300%;
-  border-radius: 100px;
-  animation: nav-glow-morph 6s ease-in-out infinite;
-  opacity: var(--nav-glow-opacity);
-  transition: opacity 0.2s ease;
-}
-
-/* ==========================================================================
    Animations: Checklist Attention Glow
    Rotating gradient glow + pulse, 3 cycles then fade out
    ========================================================================== */
@@ -492,36 +345,6 @@ input[type="range"], input[type="color"], input[type="file"] {
 
 .checklist-pulse {
   animation: checklist-pulse 2s ease-in-out 3;
-}
-
-.plan-thumbnail-glow {
-  position: absolute;
-  inset: -3px;
-  border-radius: 0.625rem;
-  background: linear-gradient(
-    135deg,
-    var(--color-plum) 0%,
-    var(--color-apricot) 25%,
-    var(--color-grape) 50%,
-    var(--color-apricot) 75%,
-    var(--color-plum) 100%
-  );
-  background-size: 300% 300%;
-  filter: blur(6px);
-  pointer-events: none;
-  z-index: 0;
-  animation:
-    checklist-glow-morph 2s ease-in-out 3,
-    checklist-glow-fade 6s ease-in-out forwards;
-}
-
-@keyframes plan-thumbnail-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.06); }
-}
-
-.plan-thumbnail-pulse {
-  animation: plan-thumbnail-pulse 2s ease-in-out 3;
 }
 
 /* ==========================================================================
@@ -607,6 +430,54 @@ input[type="range"], input[type="color"], input[type="file"] {
 
 .animate-typewriter-caret {
   animation: typewriter-caret 0.6s steps(1) infinite;
+}
+
+/* ==========================================================================
+   Reduced motion
+   One place, rather than a guard bolted onto each keyframe. 21 of the app's
+   animations previously ignored `prefers-reduced-motion` and 13 of those ran
+   `infinite`, so a vestibular-sensitive user had no way out of them.
+
+   The split is by what the motion MEANS, not by how big it is:
+   • Decorative loops carry no information, so they simply stop.
+   • Signals still have to land. The checklist ring keeps its opacity fade
+     (a fade is not vestibular motion) and loses only the position morph; the
+     plan pill settles to plainly visible instead of blinking.
+   • Live-state indicators are deliberately NOT listed: the caret, the
+     indeterminate progress bar and the spinner are how the UI says it is still
+     working, and silencing them would remove information rather than motion.
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .animate-dot-pulse,
+  .animate-faq-shimmer,
+  .animate-faq-shimmer-reverse,
+  .animate-faq-shimmer-vertical,
+  .animate-faq-shimmer-vertical-reverse,
+  .animate-float,
+  .animate-skeleton-shimmer,
+  .animate-blot-field-pulse,
+  .blot-color-cycle,
+  .checklist-pulse,
+  .nav-breadcrumb-animate {
+    animation: none;
+  }
+
+  /* Keep the attention ring's fade-in and fade-out, drop the gradient morph. */
+  .checklist-glow-ring {
+    animation: checklist-glow-fade 6s ease-in-out forwards;
+  }
+
+  /* A ready plan still has to read as ready — just without the blink. */
+  .animate-plan-pill-blink {
+    animation: none;
+    opacity: 1;
+  }
+
+  /* The breadcrumb still arrives, it just doesn't slide. */
+  .nav-breadcrumb-animate {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ==========================================================================

@@ -29,7 +29,7 @@ export default function CopyButton({ value, label = "Copy" }) {
       title={copied ? "Copied" : label}
       aria-label={copied ? "Copied" : label}
       className={`shrink-0 rounded p-0.5 transition-colors ${
-        copied ? "text-sage" : "text-slate/50 hover:text-ink"
+        copied ? "text-sage" : "text-slate hover:text-ink"
       }`}
     >
       {copied ? (

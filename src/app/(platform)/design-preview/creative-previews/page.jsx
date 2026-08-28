@@ -98,7 +98,7 @@ export default function CreativePreviewsTestPage() {
                   onClick={() => setScenarioKey(key)}
                   className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
                     scenarioKey === key
-                      ? "bg-plum text-white border-plum"
+                      ? "bg-plum text-on-plum border-plum"
                       : "bg-white text-ink border-slate/25 hover:border-slate"
                   }`}
                 >
@@ -117,7 +117,7 @@ export default function CreativePreviewsTestPage() {
                   onClick={() => setFeedRatio(ar)}
                   className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
                     feedRatio === ar
-                      ? "bg-plum text-white border-plum"
+                      ? "bg-plum text-on-plum border-plum"
                       : "bg-white text-ink border-slate/25 hover:border-slate"
                   }`}
                 >

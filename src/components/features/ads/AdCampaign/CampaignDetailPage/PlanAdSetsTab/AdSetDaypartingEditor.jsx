@@ -68,7 +68,7 @@ export default function AdSetDaypartingEditor({ isOpen, adSet, isLifetime, onClo
                     onClick={() => toggleDay(d)}
                     className={`text-[12px] px-2.5 py-1.5 rounded-md border transition-colors ${
                       days.includes(d)
-                        ? "bg-plum text-cream border-plum"
+                        ? "bg-plum text-on-plum border-plum"
                         : "text-slate border-slate/25 hover:border-slate/40"
                     }`}
                   >
@@ -110,7 +110,7 @@ function Toggle({ active, onClick, children }) {
     <button
       type="button"
       onClick={onClick}
-      className={`text-[12px] px-2.5 py-1 rounded transition-colors ${active ? "bg-plum text-cream" : "text-slate hover:text-ink"}`}
+      className={`text-[12px] px-2.5 py-1 rounded transition-colors ${active ? "bg-plum text-on-plum" : "text-slate hover:text-ink"}`}
     >
       {children}
     </button>

@@ -88,7 +88,7 @@ export default function Modal({
       {isTall ? (
         // Tall layout: fixed height, pinned header + footer, scrollable body.
         <div
-          className={`relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} ${heightClass || "max-h-[90vh]"} flex flex-col overflow-hidden`}
+          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} ${heightClass || "max-h-[90vh]"} flex flex-col overflow-hidden`}
           style={glowStyle}
         >
           {(title || showCloseButton || titleAccessory) && (
@@ -111,7 +111,7 @@ export default function Modal({
         </div>
       ) : (
         <div
-          className={`relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} p-6`}
+          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} p-6`}
           style={glowStyle}
         >
           {/* Header with optional close button */}

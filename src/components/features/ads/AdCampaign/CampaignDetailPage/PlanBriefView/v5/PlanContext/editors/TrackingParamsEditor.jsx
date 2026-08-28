@@ -43,7 +43,7 @@ export default function TrackingParamsEditor({ isOpen, planData, onClose, onSave
       canSave={changed}
     >
       <div className="space-y-2">
-        <div className="grid grid-cols-[1fr_1fr_auto] gap-2 text-[11px] font-medium text-slate/70 px-0.5">
+        <div className="grid grid-cols-[1fr_1fr_auto] gap-2 text-[11px] font-medium text-slate px-0.5">
           <span>Parameter</span>
           <span>Value</span>
           <span className="w-6" />
@@ -65,7 +65,7 @@ export default function TrackingParamsEditor({ isOpen, planData, onClose, onSave
             <button
               type="button"
               onClick={() => removeRow(i)}
-              className="w-6 h-6 flex items-center justify-center text-slate/50 hover:text-apricot rounded-md hover:bg-apricot/5"
+              className="w-6 h-6 flex items-center justify-center text-slate hover:text-apricot rounded-md hover:bg-apricot/5"
               aria-label="Remove parameter"
             >
               <XMarkIcon className="w-4 h-4" />

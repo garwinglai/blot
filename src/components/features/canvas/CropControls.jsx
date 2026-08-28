@@ -18,7 +18,7 @@ const RATIOS = [
 export default function CropControls({ onPick }) {
   return (
     <div className="flex flex-col gap-0.5 px-2 py-2 bg-paper/80 backdrop-blur-sm border border-slate/15 rounded-lg shadow-sm">
-      <p className="text-[10px] uppercase tracking-wide text-slate/50 px-1 mb-0.5">Aspect</p>
+      <p className="text-[10px] uppercase tracking-wide text-slate px-1 mb-0.5">Aspect</p>
       {RATIOS.map((r) => (
         <button
           key={r.label}
@@ -28,7 +28,7 @@ export default function CropControls({ onPick }) {
           className="flex items-center justify-between gap-3 px-2 py-1 text-[12px] text-slate hover:text-ink hover:bg-slate/10 rounded text-left transition-colors"
         >
           <span className="font-medium">{r.label}</span>
-          {r.hint && <span className="text-[10px] text-slate/50">{r.hint}</span>}
+          {r.hint && <span className="text-[10px] text-slate">{r.hint}</span>}
         </button>
       ))}
     </div>

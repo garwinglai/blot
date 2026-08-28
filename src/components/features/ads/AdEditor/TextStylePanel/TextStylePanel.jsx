@@ -62,7 +62,7 @@ export default function TextStylePanel({ layer, onStyleChange, onContentChange }
           value={content}
           onChange={handleContentChange}
           onBlur={handleContentBlur}
-          className="w-full px-3 py-2 text-sm rounded-lg border border-silver/30 focus:border-azure focus:ring-1 focus:ring-azure/20 resize-none"
+          className="w-full px-3 py-2 text-sm rounded-lg border border-silver/30 focus:border-plum focus:ring-1 focus:ring-plum/20 resize-none"
           rows={2}
           placeholder="Enter text..."
         />
@@ -74,7 +74,7 @@ export default function TextStylePanel({ layer, onStyleChange, onContentChange }
         <select
           value={style.fontSize || 32}
           onChange={(e) => updateStyle("fontSize", parseInt(e.target.value))}
-          className="w-full px-3 py-2 text-sm rounded-lg border border-silver/30 focus:border-azure focus:ring-1 focus:ring-azure/20 bg-white"
+          className="w-full px-3 py-2 text-sm rounded-lg border border-silver/30 focus:border-plum focus:ring-1 focus:ring-plum/20 bg-white"
         >
           {FONT_SIZES.map((size) => (
             <option key={size} value={size}>
@@ -138,7 +138,7 @@ export default function TextStylePanel({ layer, onStyleChange, onContentChange }
             type="text"
             value={style.fill || "#1a1a1a"}
             onChange={(e) => updateStyle("fill", e.target.value)}
-            className="flex-1 px-3 py-2 text-sm rounded-lg border border-silver/30 focus:border-azure focus:ring-1 focus:ring-azure/20 font-mono"
+            className="flex-1 px-3 py-2 text-sm rounded-lg border border-silver/30 focus:border-plum focus:ring-1 focus:ring-plum/20 font-mono"
             placeholder="#ffffff"
           />
         </div>

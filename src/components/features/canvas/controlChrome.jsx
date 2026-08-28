@@ -36,7 +36,7 @@ export function IconButton({ icon, label, active = false, onClick }) {
 export function Flyout({ label, children }) {
   return (
     <div className="absolute left-full top-0 ml-2 z-50 w-56 bg-paper border border-slate/15 rounded-lg shadow-lg p-3">
-      <p className="text-[11px] font-medium text-slate/70 mb-2">{label}</p>
+      <p className="text-[11px] font-medium text-slate mb-2">{label}</p>
       {children}
     </div>
   );

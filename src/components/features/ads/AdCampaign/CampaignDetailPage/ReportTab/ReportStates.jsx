@@ -38,14 +38,14 @@ export function AnalysisThinker() {
             <li key={label} className="flex items-center gap-3">
               <span className="flex-shrink-0 w-5 h-5 flex items-center justify-center">
                 {isDone ? (
-                  <CheckIcon className="w-[18px] h-[18px] text-emerald-600" />
+                  <CheckIcon className="w-[18px] h-[18px] text-sage-deep" />
                 ) : isActive ? (
                   <span className="w-4 h-4 border-2 border-plum border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <span className="w-1.5 h-1.5 rounded-full bg-slate/25" />
                 )}
               </span>
-              <span className={`text-[13px] ${isDone ? "text-slate/55" : isActive ? "text-ink" : "text-slate/40"}`}>
+              <span className={`text-[13px] ${isDone ? "text-slate" : isActive ? "text-ink" : "text-slate/40"}`}>
                 {label}
               </span>
             </li>
@@ -72,7 +72,7 @@ export function ReportEmpty({ error }) {
           unoptimized
         />
         <h3 className="text-[15px] font-semibold text-ink">No report yet</h3>
-        <p className="text-[13px] text-slate/65 mt-1">
+        <p className="text-[13px] text-slate mt-1">
           Click Analyze in the top right. Blot will pull this campaign from Meta, read the full funnel, and tell you what to do next.
         </p>
         {error && <p className="text-[12px] text-apricot mt-3">{error}</p>}

@@ -80,7 +80,7 @@ export default function NotificationBell({ variant = "topbar" }) {
           <span className="relative">
             <BellIcon className="w-5 h-5" />
             {badge && (
-              <span className="absolute -top-1.5 -right-1.5 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
+              <span className="absolute -top-1.5 -right-1.5 bg-plum text-on-plum text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
                 {badge}
               </span>
             )}
@@ -94,7 +94,7 @@ export default function NotificationBell({ variant = "topbar" }) {
         >
           <BellIcon className="w-5 h-5" />
           {badge && (
-            <span className="absolute -top-0.5 -right-0.5 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
+            <span className="absolute -top-0.5 -right-0.5 bg-plum text-on-plum text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
               {badge}
             </span>
           )}
@@ -113,12 +113,12 @@ export default function NotificationBell({ variant = "topbar" }) {
               >
                 <Cog6ToothIcon className="w-4 h-4" />
               </button>
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate/50">Notifications</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate">Notifications</span>
             </div>
             {notifications.length > 0 && (
               <button
                 onClick={clearAll}
-                className="text-[11px] text-slate/50 hover:text-ink/70 transition-colors cursor-pointer"
+                className="text-[11px] text-slate hover:text-ink/70 transition-colors cursor-pointer"
               >
                 Clear all
               </button>
@@ -134,7 +134,7 @@ export default function NotificationBell({ variant = "topbar" }) {
             ) : notifications.length === 0 ? (
               <div className="p-6 text-center">
                 <p className="text-sm font-medium text-ink/80">All caught up</p>
-                <p className="text-xs text-slate/60 mt-1">Blot checks daily at 6am</p>
+                <p className="text-xs text-slate mt-1">Blot checks daily at 6am</p>
               </div>
             ) : (
               <>

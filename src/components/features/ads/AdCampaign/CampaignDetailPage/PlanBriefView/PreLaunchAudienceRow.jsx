@@ -104,7 +104,7 @@ export default function PreLaunchAudienceRow({
           {list.name || "Untitled list"}
         </span>
         <StateBadge state={state} matchCount={matchCount} isFloor={isFloor} />
-        <span className="text-[11px] text-slate/55">· {roleHint}</span>
+        <span className="text-[11px] text-slate">· {roleHint}</span>
         <button
           type="button"
           onClick={handleCheck}
@@ -128,7 +128,7 @@ export default function PreLaunchAudienceRow({
 function StateBadge({ state, matchCount, isFloor }) {
   if (state === "ready") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-sage-deep bg-sage/10 border border-sage/50/30 rounded-full px-1.5 py-0.5">
         <CheckCircleIcon className="w-2.5 h-2.5" /> Ready
         {!isFloor && matchCount != null && matchCount > 0 ? ` · ${matchCount.toLocaleString()}` : ""}
       </span>
@@ -136,28 +136,28 @@ function StateBadge({ state, matchCount, isFloor }) {
   }
   if (state === "matching") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-slate/70 bg-slate/10 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-slate bg-slate/10 rounded-full px-1.5 py-0.5">
         <ClockIcon className="w-2.5 h-2.5" /> Matching
       </span>
     );
   }
   if (state === "too_small") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-amber-deep bg-amber/10 border border-amber/50/30 rounded-full px-1.5 py-0.5">
         <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Too small
       </span>
     );
   }
   if (state === "failed") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-red-700 bg-red-500/10 border border-red-500/30 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-apricot-deep bg-apricot/10 border border-apricot/50/30 rounded-full px-1.5 py-0.5">
         <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Failed
       </span>
     );
   }
   if (state === "tos_pending") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-amber-deep bg-amber/10 border border-amber/50/30 rounded-full px-1.5 py-0.5">
         <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Paused
       </span>
     );

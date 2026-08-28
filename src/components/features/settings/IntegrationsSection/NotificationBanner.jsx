@@ -1,6 +1,6 @@
 const STYLES = {
   warning: "bg-apricot/10 text-apricot border-apricot/20",
-  error: "bg-red-50 text-red-600 border-red-200",
+  error: "bg-apricot/10 text-apricot-deep border-apricot/30",
   info: "bg-plum/10 text-plum border-plum/20",
 };
 

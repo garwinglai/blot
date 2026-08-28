@@ -60,7 +60,7 @@ function BenchmarkRow({ row, isLast }) {
     <div className={`grid grid-cols-[1fr_auto] gap-6 items-baseline px-4 py-3.5 ${isLast ? "" : "border-b border-slate/8"}`}>
       <div>
         <p className="text-[13px] text-ink">{row.label}</p>
-        <p className="text-[12px] text-slate/70 mt-0.5">{row.description}</p>
+        <p className="text-[12px] text-slate mt-0.5">{row.description}</p>
       </div>
       <span className="text-[14px] tabular-nums text-ink font-medium">{row.rangeText}</span>
     </div>

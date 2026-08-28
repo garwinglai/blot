@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PageTransition } from "@/components/ui";
 
 function GlowSidebar() {
-  return <span className="w-0.5 h-4 mr-2 nav-glow-bar shrink-0" />;
+  return <span className="w-0.5 h-4 mr-2 bg-plum rounded-full shrink-0" />;
 }
 
 export default function SideNavLayout({
@@ -35,7 +35,7 @@ export default function SideNavLayout({
                     return (
                       <div
                         key={item.label}
-                        className="px-3 py-2 text-base text-slate/50"
+                        className="px-3 py-2 text-base text-slate"
                       >
                         <span>{item.label}</span>
                         <span className="block border border-silver text-slate text-xs px-2 py-0.5 rounded-md whitespace-nowrap w-fit mt-1">
@@ -64,7 +64,7 @@ export default function SideNavLayout({
                       <span className="flex items-center">
                         {isActive && <GlowSidebar />}
                         {isActive ? (
-                          <span className="nav-glow-text">{item.label}</span>
+                          <span className="text-plum font-semibold">{item.label}</span>
                         ) : (
                           item.label
                         )}

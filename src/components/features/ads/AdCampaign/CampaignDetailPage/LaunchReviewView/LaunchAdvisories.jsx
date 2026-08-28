@@ -26,7 +26,7 @@ export default function LaunchAdvisories({ planId, planVersion = null }) {
       {advisories.length > 0 && (
         <section>
           <h3 className="mb-2 text-[15px] font-semibold text-ink">Worth fixing first</h3>
-          <p className="mb-3 text-[12px] text-slate/70">
+          <p className="mb-3 text-[12px] text-slate">
             None of these stop you launching. They&apos;re what Blot would sort out first.
           </p>
           <div className="space-y-2">
@@ -48,7 +48,7 @@ export default function LaunchAdvisories({ planId, planVersion = null }) {
                   <ol className="mt-2 space-y-1">
                     {a.steps.map((s, i) => (
                       <li key={i} className="flex gap-2 text-[12px] leading-snug text-slate">
-                        <span className="shrink-0 tabular-nums text-slate/50">{i + 1}.</span>
+                        <span className="shrink-0 tabular-nums text-slate">{i + 1}.</span>
                         <span>{s}</span>
                       </li>
                     ))}

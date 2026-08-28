@@ -78,17 +78,17 @@ export default function NotificationItem({ notification, onChat, onMarkDone, isR
         <div className="flex-1 min-w-0">
           <p className={`text-[13px] text-ink leading-snug ${isRead ? "font-medium" : "font-semibold"}`}>{headline}</p>
           {context && (
-            <p className="text-[11px] text-slate/55 mt-0.5 truncate">{context}</p>
+            <p className="text-[11px] text-slate mt-0.5 truncate">{context}</p>
           )}
           {notification.body && (
-            <p className="text-xs text-slate/80 mt-1 line-clamp-2 leading-snug">{notification.body}</p>
+            <p className="text-xs text-slate mt-1 line-clamp-2 leading-snug">{notification.body}</p>
           )}
           <p className="text-[11px] text-slate/40 mt-1.5">{timeAgo(notification.created_at)}</p>
         </div>
       </div>
 
       {/* Persistent chevron — the "this opens the campaign" cue. */}
-      <ChevronRightIcon className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/25 group-hover:text-slate/50 transition-colors" />
+      <ChevronRightIcon className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/25 group-hover:text-slate transition-colors" />
 
       {/* Mark as done — always visible, button-like, tucked top-right. Clears the
           notification once the issue is handled (a check reads as "resolved"). */}
@@ -98,7 +98,7 @@ export default function NotificationItem({ notification, onChat, onMarkDone, isR
         onClick={handleMarkDone}
         onKeyDown={(e) => e.key === "Enter" && handleMarkDone(e)}
         title="Mark as done"
-        className="absolute right-1.5 top-1.5 p-1 rounded-md text-slate/60 hover:text-sage hover:bg-sage/10 transition-colors cursor-pointer"
+        className="absolute right-1.5 top-1.5 p-1 rounded-md text-slate hover:text-sage hover:bg-sage/10 transition-colors cursor-pointer"
         aria-label="Mark as done"
       >
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

@@ -78,7 +78,7 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
       {/* Search + filter + upload */}
       <div className="flex items-center gap-2 mb-4">
         <div className="relative flex-1">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/55" />
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate" />
           <input
             type="text"
             value={query}
@@ -92,7 +92,7 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={isUploading}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-50"
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium rounded-md bg-plum text-on-plum hover:bg-plum/90 transition-colors disabled:opacity-50"
         >
           <ArrowUpTrayIcon className="w-4 h-4" />
           {isUploading ? "Uploading…" : "Upload"}
@@ -109,7 +109,7 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
       {/* Grid */}
       <div className="max-h-[60vh] overflow-y-auto -mx-2 px-2">
         {isLoading ? (
-          <p className="text-[12px] text-slate/60 py-8 text-center">Loading assets…</p>
+          <p className="text-[12px] text-slate py-8 text-center">Loading assets…</p>
         ) : assets.length === 0 ? (
           <EmptyGrid query={query} filter={kindFilter} />
         ) : (
@@ -138,7 +138,7 @@ function EmptyGrid({ query, filter }) {
       <p className="text-[13px] text-ink mb-1">
         {query ? `No ${kind} match that search` : `No ${kind} yet`}
       </p>
-      <p className="text-[12px] text-slate/60">
+      <p className="text-[12px] text-slate">
         {query ? "Try a different name." : "Upload here or in the Assets panel to use them."}
       </p>
     </div>

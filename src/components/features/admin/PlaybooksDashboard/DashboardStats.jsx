@@ -3,9 +3,9 @@
 function StatCard({ label, value, color }) {
   const colorClasses = {
     default: "text-ink",
-    red: "text-red-600",
-    yellow: "text-amber-600",
-    green: "text-emerald-600",
+    red: "text-apricot-deep",
+    yellow: "text-amber-deep",
+    green: "text-sage-deep",
   };
 
   return (

@@ -74,7 +74,7 @@ export default function ReportBody({ body, visuals }) {
     tbody: ({ children }) => <tbody>{children}</tbody>,
     tr: ({ children }) => <tr className="border-b border-silver/30 last:border-b-0 align-middle">{children}</tr>,
     th: ({ children }) => (
-      <th className="px-2.5 py-1.5 font-semibold text-[11px] uppercase tracking-[0.04em] text-slate/80 text-left whitespace-nowrap">{children}</th>
+      <th className="px-2.5 py-1.5 font-semibold text-[11px] uppercase tracking-[0.04em] text-slate text-left whitespace-nowrap">{children}</th>
     ),
     td: ({ children }) => <td className="px-2.5 py-2 text-ink/85 align-middle whitespace-nowrap">{children}</td>,
     // Block fences render bare (no gray code box) so chart/creative sit cleanly in the flow.

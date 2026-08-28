@@ -17,7 +17,7 @@ export default function PreviewEmptyState({ aspectRatio, hint }) {
         <path d="M21 15l-5-5L5 21" />
       </svg>
       <p className="text-xs px-3 text-center">No {aspectRatio} asset</p>
-      {hint && <p className="text-[10px] text-slate/60 mt-1 px-3 text-center">{hint}</p>}
+      {hint && <p className="text-[10px] text-slate mt-1 px-3 text-center">{hint}</p>}
     </div>
   );
 }

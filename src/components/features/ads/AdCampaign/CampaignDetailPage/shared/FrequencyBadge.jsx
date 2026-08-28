@@ -7,7 +7,7 @@ export default function FrequencyBadge({ frequency }) {
 
   if (freqValue >= 4) {
     return (
-      <span className="inline-flex items-center gap-1 text-red-500" title="Ad fatigue likely - consider new creatives">
+      <span className="inline-flex items-center gap-1 text-apricot-deep" title="Ad fatigue likely - consider new creatives">
         {freqValue.toFixed(1)}
         <WarningIcon />
       </span>
@@ -16,7 +16,7 @@ export default function FrequencyBadge({ frequency }) {
 
   if (freqValue >= 2.5) {
     return (
-      <span className="text-amber-600" title="Monitor frequency - approaching saturation">
+      <span className="text-amber-deep" title="Monitor frequency - approaching saturation">
         {freqValue.toFixed(1)}
       </span>
     );

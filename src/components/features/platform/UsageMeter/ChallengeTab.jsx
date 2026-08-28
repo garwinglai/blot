@@ -21,7 +21,7 @@ function Row({ item, tick = true }) {
           {tick ? (
             <span
               className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full ${
-                item.done ? "bg-plum text-cream" : "border border-silver/60"
+                item.done ? "bg-plum text-on-plum" : "border border-silver/60"
               }`}
             >
               {item.done ? <CheckIcon className="h-2.5 w-2.5" /> : null}

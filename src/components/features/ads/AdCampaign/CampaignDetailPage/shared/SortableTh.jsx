@@ -2,7 +2,7 @@
 
 import { ChevronUpIcon, ChevronDownIcon } from "@heroicons/react/24/solid";
 
-const BASE = "p-3 text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap";
+const BASE = "p-3 text-[10px] font-medium text-slate uppercase tracking-wide whitespace-nowrap";
 
 /**
  * A clickable table header that drives a (column, direction) sort. First click

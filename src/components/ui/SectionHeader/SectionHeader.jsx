@@ -11,7 +11,7 @@ export default function SectionHeader({ label, subtitle, count }) {
   return (
     <div className="flex items-baseline justify-between mb-4">
       <div>
-        <h4 className="text-xs uppercase tracking-wider text-slate/60">
+        <h4 className="text-xs uppercase tracking-wider text-slate">
           {label}
         </h4>
         {subtitle && (

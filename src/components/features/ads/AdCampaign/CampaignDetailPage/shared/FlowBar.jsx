@@ -28,7 +28,7 @@ export default function FlowBar({ insights, objective, className = "" }) {
   const stages = funnelStages(insights, objective);
   const audience = audienceContext(insights);
   if (!stages.length) {
-    return <p className={`text-xs text-slate/60 ${className}`}>No funnel data yet.</p>;
+    return <p className={`text-xs text-slate ${className}`}>No funnel data yet.</p>;
   }
 
   const max = stages[0].value || 1;
@@ -39,7 +39,7 @@ export default function FlowBar({ insights, objective, className = "" }) {
           reach x frequency, so a step between them would show a drop-off where
           nobody dropped. They answer "how many people, how often". */}
       {audience && (
-        <p className="text-[10px] uppercase tracking-wide text-slate/60">
+        <p className="text-[10px] uppercase tracking-wide text-slate">
           {fmtCount(audience.reach)} people reached
           {audience.frequency ? ` · seen ${audience.frequency.toFixed(1)}x each` : ""}
         </p>
@@ -50,7 +50,7 @@ export default function FlowBar({ insights, objective, className = "" }) {
         return (
           <div key={s.label} className="space-y-1">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[10px] uppercase tracking-wide text-slate/60 truncate">
+              <span className="text-[10px] uppercase tracking-wide text-slate truncate">
                 {s.label}
               </span>
               <div className="shrink-0 flex items-baseline gap-1.5">

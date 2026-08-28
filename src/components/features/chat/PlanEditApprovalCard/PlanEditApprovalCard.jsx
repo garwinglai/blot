@@ -111,7 +111,7 @@ export default function PlanEditApprovalCard({
         {rows.map((r) => (
           <DiffRow key={r.key} status="muted" indent={r.indent} label={r.label} fromDisplay={r.from} toDisplay={r.to} faded />
         ))}
-        <p className="mt-2 text-[11px] italic text-slate/60">{labelText}</p>
+        <p className="mt-2 text-[11px] italic text-slate">{labelText}</p>
       </Shell>
     );
   }
@@ -349,7 +349,7 @@ export default function PlanEditApprovalCard({
 
       <div className="mt-3 flex items-center justify-end gap-2">
         {!messageIdReady && !isApplying && (
-          <span className="mr-auto text-[10px] text-slate/50 italic">saving</span>
+          <span className="mr-auto text-[10px] text-slate italic">saving</span>
         )}
         <Button
           variant="secondary"

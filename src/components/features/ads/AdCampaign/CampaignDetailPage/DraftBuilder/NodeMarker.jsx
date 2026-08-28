@@ -40,7 +40,7 @@ export default function NodeMarker({ missing = [], complete = false, loading = f
   if (complete) {
     return (
       <span
-        className="shrink-0 w-4 h-4 rounded-full bg-emerald-600 flex items-center justify-center"
+        className="shrink-0 w-4 h-4 rounded-full bg-sage flex items-center justify-center"
         role="img"
         aria-label="Ready"
       >

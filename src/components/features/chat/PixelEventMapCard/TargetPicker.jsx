@@ -16,7 +16,7 @@ import { TARGET_GROUPS } from "./eventTargets";
 export default function TargetPicker({ eventName, value, onPick, disabled }) {
   if (!eventName) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-center text-[12px] text-slate/70">
+      <div className="flex h-full items-center justify-center p-6 text-center text-[12px] text-slate">
         Pick an event on the left.
       </div>
     );
@@ -29,7 +29,7 @@ export default function TargetPicker({ eventName, value, onPick, disabled }) {
       </p>
       {TARGET_GROUPS.map((group) => (
         <div key={group.title} className="mb-3 last:mb-0">
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate/60">{group.title}</p>
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate">{group.title}</p>
           <div className="space-y-1">
             {group.options.map((opt) => {
               const selected = value === opt.event;
@@ -47,7 +47,7 @@ export default function TargetPicker({ eventName, value, onPick, disabled }) {
                     {selected && <CheckIcon className="h-3.5 w-3.5 shrink-0 text-plum" />}
                     <span className="text-[13px] font-medium text-ink">{opt.label}</span>
                   </span>
-                  {opt.info && <span className="mt-0.5 block text-[11px] leading-snug text-slate/80">{opt.info}</span>}
+                  {opt.info && <span className="mt-0.5 block text-[11px] leading-snug text-slate">{opt.info}</span>}
                 </button>
               );
             })}

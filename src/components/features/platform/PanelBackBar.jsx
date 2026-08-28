@@ -40,7 +40,7 @@ export default function PanelBackBar() {
         <button
           type="button"
           onClick={goBack}
-          className="flex items-center gap-1 px-1 py-0.5 rounded-md text-[11px] text-slate/60 hover:text-ink hover:bg-slate/10 transition-colors"
+          className="flex items-center gap-1 px-1 py-0.5 rounded-md text-[11px] text-slate hover:text-ink hover:bg-slate/10 transition-colors"
           aria-label={`Previous panel, back to ${labelFor(previousPanel)}`}
         >
           <ArrowLeftIcon className="w-3 h-3" />
@@ -51,7 +51,7 @@ export default function PanelBackBar() {
         <button
           type="button"
           onClick={goForward}
-          className="flex items-center gap-1 px-1 py-0.5 rounded-md text-[11px] text-slate/60 hover:text-ink hover:bg-slate/10 transition-colors"
+          className="flex items-center gap-1 px-1 py-0.5 rounded-md text-[11px] text-slate hover:text-ink hover:bg-slate/10 transition-colors"
           aria-label={`Next panel, on to ${labelFor(nextPanel)}`}
         >
           Next panel

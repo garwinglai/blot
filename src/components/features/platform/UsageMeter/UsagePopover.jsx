@@ -46,7 +46,7 @@ export default function UsagePopover({
             className={`flex-1 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide transition-colors ${
               tab === t.id
                 ? "text-ink border-b-2 border-plum -mb-px"
-                : "text-slate/50 hover:text-slate"
+                : "text-slate hover:text-slate"
             }`}
           >
             {t.label}

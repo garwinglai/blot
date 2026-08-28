@@ -41,7 +41,7 @@ export default function ChecklistCard({ items, completedCount, onItemClick, onCo
             {item.completed ? (
               <CheckCircleSolid className="w-4.5 h-4.5 text-plum shrink-0" />
             ) : (
-              <CheckCircleIcon className="w-4.5 h-4.5 text-slate/40 shrink-0 group-hover:text-slate/60 transition-colors" />
+              <CheckCircleIcon className="w-4.5 h-4.5 text-slate/40 shrink-0 group-hover:text-slate transition-colors" />
             )}
             <span className={item.completed ? "text-slate line-through" : "text-ink group-hover:text-plum transition-colors"}>
               {item.label}

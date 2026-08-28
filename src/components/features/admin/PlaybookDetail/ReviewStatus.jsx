@@ -5,15 +5,15 @@
 const STATUS_CONFIG = {
   overdue: {
     text: (d) => `Overdue by ${Math.abs(d)} days`,
-    bg: "bg-red-50", color: "text-red-700", border: "border-red-200",
+    bg: "bg-apricot/10", color: "text-apricot-deep", border: "border-apricot/30",
   },
   "due-soon": {
     text: (d) => `Due in ${d} days`,
-    bg: "bg-amber-50", color: "text-amber-700", border: "border-amber-200",
+    bg: "bg-amber/10", color: "text-amber-deep", border: "border-amber/30",
   },
   current: {
     text: (d) => `Up to date for ${d} more days`,
-    bg: "bg-emerald-50", color: "text-emerald-700", border: "border-emerald-200",
+    bg: "bg-sage/10", color: "text-sage-deep", border: "border-sage/30",
   },
 };
 

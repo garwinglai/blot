@@ -37,8 +37,8 @@ export default function ReviewPromptCard() {
 
   if (done) {
     return (
-      <div className="mt-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-700">
-        <p className="text-[12px] text-neutral-700 dark:text-neutral-300">
+      <div className="mt-3 p-3 rounded-lg border border-silver/40 dark:border-silver/40">
+        <p className="text-[12px] text-ink dark:text-slate">
           Thanks. {credits} credits are in your account.
         </p>
       </div>
@@ -46,20 +46,20 @@ export default function ReviewPromptCard() {
   }
 
   return (
-    <div className="mt-3 p-4 rounded-lg border border-neutral-200 dark:border-neutral-700">
+    <div className="mt-3 p-4 rounded-lg border border-silver/40 dark:border-silver/40">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
+          <p className="text-[13px] font-semibold text-ink dark:text-slate">
             Leave a review
           </p>
-          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+          <p className="text-[11px] text-slate dark:text-slate mt-0.5">
             We add {credits} credits to your account whatever you write.
           </p>
         </div>
         <button
           type="button"
           onClick={dismiss}
-          className="text-[11px] text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+          className="text-[11px] text-slate hover:text-ink dark:hover:text-slate"
         >
           Not now
         </button>
@@ -86,12 +86,12 @@ export default function ReviewPromptCard() {
           disabled={saving}
           className="mt-0.5"
         />
-        <span className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-snug">
+        <span className="text-[11px] text-ink dark:text-slate leading-snug">
           You can use my name and company with this
         </span>
       </label>
 
-      {error && <p className="text-[11px] text-red-600 mt-2">{error}</p>}
+      {error && <p className="text-[11px] text-apricot-deep mt-2">{error}</p>}
 
       <Button
         size="sm"

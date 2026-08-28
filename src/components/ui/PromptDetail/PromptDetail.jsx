@@ -21,7 +21,7 @@ export default function PromptDetail({ prompt, label = "Prompt", className = "" 
 
   return (
     <div className={`min-w-0 ${className}`}>
-      <p className="text-[11px] font-medium uppercase tracking-wide text-slate/60">{label}</p>
+      <p className="text-[11px] font-medium uppercase tracking-wide text-slate">{label}</p>
       <p
         className={`mt-1 text-[12px] leading-snug text-ink whitespace-pre-wrap break-words ${
           isLong && !expanded ? "line-clamp-3" : ""

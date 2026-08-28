@@ -69,7 +69,7 @@ export default function PixelEventMapCard({ onConfirm, disabled }) {
   }
 
   if (error && !data) return <p className="mt-3 text-[12px] text-apricot">{error}</p>;
-  if (!data) return <p className="mt-3 text-[12px] text-slate/70">Reading your pixel…</p>;
+  if (!data) return <p className="mt-3 text-[12px] text-slate">Reading your pixel…</p>;
   // Nothing ambiguous, the read failed, or no pixel — say nothing rather than
   // render an empty card. null events means UNKNOWN, never "fired nothing".
   if (!needed.length || data.state === "unknown") return null;
@@ -112,7 +112,7 @@ export default function PixelEventMapCard({ onConfirm, disabled }) {
                     : <span className="mt-0.5 h-4 w-4 shrink-0 rounded-full border border-ink/25" />}
                   <span className="min-w-0">
                     <span className="block truncate font-mono text-[12px] text-ink">{e.name}</span>
-                    <span className="block text-[11px] text-slate/70">
+                    <span className="block text-[11px] text-slate">
                       {e.count} in 28 days
                       {answer ? ` · ${labelForTarget(answer)}` : ""}
                     </span>
@@ -134,7 +134,7 @@ export default function PixelEventMapCard({ onConfirm, disabled }) {
       {error && <p className="px-3 pb-1 text-[12px] text-apricot">{error}</p>}
 
       <div className="flex items-center justify-between gap-2 border-t border-ink/10 px-3 py-2.5">
-        <span className="text-[12px] text-slate/70">
+        <span className="text-[12px] text-slate">
           {settled === "saved" ? "Saved."
             : settled === "skipped" ? "Mapping skipped."
               : `${needed.filter((e) => entries[e.name]).length} of ${needed.length} answered`}
@@ -153,7 +153,7 @@ export default function PixelEventMapCard({ onConfirm, disabled }) {
               type="button"
               onClick={() => save({ ignore: false })}
               disabled={!allMapped || busy || locked}
-              className="rounded-md bg-plum px-3 py-1.5 text-[12px] font-medium text-cream transition-colors hover:bg-plum/90 disabled:bg-slate/30"
+              className="rounded-md bg-plum px-3 py-1.5 text-[12px] font-medium text-on-plum transition-colors hover:bg-plum/90 disabled:bg-slate/30"
             >
               {busy ? "Saving" : "Save"}
             </button>

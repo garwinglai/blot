@@ -76,8 +76,8 @@ function AdCard({ ad }) {
             {/* The live dot is what separates an ad running now from one the
                 advertiser retired, and "now" is the only tense this panel is
                 about. Same emerald the real StatusLine uses. */}
-            <p className="flex items-center gap-1.5 text-[10px] text-slate/65">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+            <p className="flex items-center gap-1.5 text-[10px] text-slate">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sage" />
               {ad.running}
             </p>
           </div>
@@ -91,7 +91,7 @@ function AdCard({ ad }) {
         <p className="line-clamp-2 text-[12px] font-medium leading-snug text-ink">{ad.headline}</p>
         <p className="line-clamp-2 text-[10px] leading-relaxed text-slate">{ad.body}</p>
 
-        <footer className="mt-auto flex items-center justify-between gap-2 pt-0.5 text-slate/65">
+        <footer className="mt-auto flex items-center justify-between gap-2 pt-0.5 text-slate">
           <div className="flex items-center gap-2">
             <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5" aria-hidden="true">
               <path d={FB_PATH} />
@@ -126,7 +126,7 @@ export default function ResearchPanelShowcase() {
         <Chip label="All" count={24} active />
         <Chip label="Video" count={9} />
         <Chip label="Static" count={15} />
-        <span className="ml-auto hidden text-[10px] text-slate/65 sm:inline">Longest running first</span>
+        <span className="ml-auto hidden text-[10px] text-slate sm:inline">Longest running first</span>
       </div>
 
       {/* Three across is what the real panel's container query resolves to at
@@ -142,8 +142,8 @@ export default function ResearchPanelShowcase() {
           that says 24 is showing three. Everything above it narrows what is
           already loaded and costs nothing. */}
       <div className="mt-2 flex shrink-0 items-center justify-between gap-3 pl-1 md:mt-2.5">
-        <span className="hidden text-[10px] text-slate/65 sm:inline">Load more searches Meta for this format.</span>
-        <span className="text-[10px] text-slate/65 sm:hidden">21 more running</span>
+        <span className="hidden text-[10px] text-slate sm:inline">Load more searches Meta for this format.</span>
+        <span className="text-[10px] text-slate sm:hidden">21 more running</span>
         <span className="shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink ring-1 ring-ink/10">
           Load more
         </span>

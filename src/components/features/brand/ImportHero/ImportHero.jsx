@@ -57,7 +57,7 @@ function ProgressChecklist({ progress }) {
             )}
             <span
               className={`text-xs ${
-                isDone ? "text-ink" : isActive ? "text-slate" : "text-slate/50"
+                isDone ? "text-ink" : isActive ? "text-slate" : "text-slate"
               }`}
             >
               {step.label}
@@ -134,7 +134,7 @@ export default function ImportHero({
       <div className="w-full flex items-start justify-between gap-3">
         <ProgressChecklist progress={progress} />
         <div className="flex items-center gap-3 shrink-0">
-          <span className="text-xs text-slate/50 tabular-nums">{elapsedSeconds}s</span>
+          <span className="text-xs text-slate tabular-nums">{elapsedSeconds}s</span>
           {onCancel && (
             <button
               type="button"
@@ -161,7 +161,7 @@ export default function ImportHero({
           onChange={handleChange}
           placeholder="yoursite.com"
           disabled={submitting}
-          className={`flex-1 min-w-0 bg-transparent text-slate text-xs px-2.5 py-1.5 rounded-md border outline-none placeholder:text-slate/60 focus:border-slate disabled:opacity-60 ${
+          className={`flex-1 min-w-0 bg-transparent text-slate text-xs px-2.5 py-1.5 rounded-md border outline-none placeholder:text-slate focus:border-slate disabled:opacity-60 ${
             displayError ? "border-apricot/60" : "border-silver"
           }`}
         />
@@ -169,7 +169,7 @@ export default function ImportHero({
           type="submit"
           disabled={!url.trim() || submitting}
           aria-busy={submitting}
-          className={`nav-glow-border-ink text-xs font-medium text-paper w-32 py-1.5 rounded-md shrink-0 ${
+          className={`bg-ink text-xs font-medium text-paper w-32 py-1.5 rounded-md shrink-0 ${
             submitting ? "cursor-wait" : "disabled:opacity-50 disabled:cursor-not-allowed"
           }`}
         >

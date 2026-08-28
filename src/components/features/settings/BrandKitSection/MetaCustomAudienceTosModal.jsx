@@ -95,7 +95,7 @@ export default function MetaCustomAudienceTosModal({ open, onClose, adAccountId,
           <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
         </a>
         {error && (
-          <p className="text-[12px] text-red-600 bg-red-500/10 border border-red-500/20 rounded-md px-3 py-2">
+          <p className="text-[12px] text-apricot-deep bg-apricot/10 border border-apricot/50/20 rounded-md px-3 py-2">
             {error}
           </p>
         )}
@@ -105,7 +105,7 @@ export default function MetaCustomAudienceTosModal({ open, onClose, adAccountId,
           type="button"
           onClick={onClose}
           disabled={confirming}
-          className="text-[12px] text-slate/60 hover:text-slate/80 transition-colors disabled:opacity-50"
+          className="text-[12px] text-slate hover:text-slate transition-colors disabled:opacity-50"
         >
           Cancel
         </button>

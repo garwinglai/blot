@@ -355,24 +355,24 @@ export default function AdRegenerationApprovalCard({
 
   return (
     <div className="mt-3 p-3 rounded-lg border border-slate/15 bg-white">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate/65 mb-2">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate mb-2">
         Ad {adIndex + 1} · redraft
         {isApplied ? " · applied" : isKept ? " · kept as is" : ""}
       </p>
 
       {isApplied ? (
-        <p className="text-[12px] text-slate/70">
+        <p className="text-[12px] text-slate">
           {applied?.length ? `Updated ${applied.join(", ").toLowerCase()}.` : "Applied to the ad."}
         </p>
       ) : isKept ? (
-        <p className="text-[12px] text-slate/70">
+        <p className="text-[12px] text-slate">
           Nothing changed on the ad. The new images are still in your library.
         </p>
       ) : superseded ? (
         // A newer redraft for this ad replaced it. Left in the transcript as a
         // record, but not a decision any more — its copy was written against a
         // version of the ad that has since moved on.
-        <p className="text-[12px] text-slate/60">
+        <p className="text-[12px] text-slate">
           Replaced by a newer redraft for this ad. Scroll down for the live one.
         </p>
       ) : (
@@ -430,8 +430,8 @@ export default function AdRegenerationApprovalCard({
           )}
         </>
       )}
-      {note && <p className="mt-2 text-[11px] text-slate/65">{note}</p>}
-      {error && <p className="mt-2 text-[11px] text-red-600">{error}</p>}
+      {note && <p className="mt-2 text-[11px] text-slate">{note}</p>}
+      {error && <p className="mt-2 text-[11px] text-apricot-deep">{error}</p>}
     </div>
   );
 }
@@ -535,7 +535,7 @@ function ChangeRow({ change, checked, disabled, redrafting, spent, redraftBlocke
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2 mb-1">
-          <p className={`text-[11px] font-semibold ${unchanged ? "text-slate/60" : "text-ink"}`}>
+          <p className={`text-[11px] font-semibold ${unchanged ? "text-slate" : "text-ink"}`}>
             {labelOf(change)}
           </p>
           <RedraftButton
@@ -557,13 +557,13 @@ function ChangeRow({ change, checked, disabled, redrafting, spent, redraftBlocke
                 height and the card doesn't jump under the cursor. Copy only:
                 a media row's `current` is asset ids, not something to read. */}
             {change.kind !== "media" && (
-              <p className="text-slate/50 break-words">{change.current || "(empty)"}</p>
+              <p className="text-slate break-words">{change.current || "(empty)"}</p>
             )}
           </div>
         ) : unchanged ? (
           <div className="space-y-1 text-[12px]">
-            <p className="text-slate/60 break-words">{change.current || "(empty)"}</p>
-            <p className="text-[11px] text-slate/50">
+            <p className="text-slate break-words">{change.current || "(empty)"}</p>
+            <p className="text-[11px] text-slate">
               {UNCHANGED_NOTES[change.reason] || UNCHANGED_NOTES.same_as_current}
             </p>
           </div>
@@ -571,7 +571,7 @@ function ChangeRow({ change, checked, disabled, redrafting, spent, redraftBlocke
           <ProposalImagePreview change={change} onEditCard={onEditImage} disabled={disabled} />
         ) : (
           <div className="space-y-1 text-[12px]">
-            <p className="text-slate/50 line-through break-words">{change.current || "(empty)"}</p>
+            <p className="text-slate line-through break-words">{change.current || "(empty)"}</p>
             <p className="text-ink break-words">{change.proposed}</p>
           </div>
         )}

@@ -46,7 +46,7 @@ export default function TransformTools({
 
       <button
         onClick={onDelete}
-        className="p-1.5 rounded hover:bg-red-50 text-red-500"
+        className="p-1.5 rounded hover:bg-apricot/10 text-apricot-deep"
         title="Delete layer"
       >
         <TrashIcon className="w-4 h-4" />

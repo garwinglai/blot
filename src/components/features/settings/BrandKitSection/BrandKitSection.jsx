@@ -51,7 +51,7 @@ export function BrandKitSection({ initialTab = "business" }) {
   const showImport = importExpanded || isImporting;
 
   if (brandKit.error) {
-    return <p className="text-red-500 py-8">Failed to load brand kit.</p>;
+    return <p className="text-apricot-deep py-8">Failed to load brand kit.</p>;
   }
 
   const showSkeleton = brandKit.loading || isImporting;
@@ -60,7 +60,7 @@ export function BrandKitSection({ initialTab = "business" }) {
     <div className="relative flex flex-col min-h-full px-1">
       <div className="space-y-2 p-4 @min-[480px]:p-8 mb-4 border-b border-silver/20">
         {showImport ? (
-          <div className="nav-glow-border relative rounded-md px-4 py-3">
+          <div className="border-2 border-plum/40 relative rounded-md px-4 py-3">
             <ImportHero
               onImport={handleImport}
               onCancel={cancelImport}
@@ -76,7 +76,7 @@ export function BrandKitSection({ initialTab = "business" }) {
               <button
                 type="button"
                 onClick={() => setImportExpanded(false)}
-                className="absolute top-2 right-2 text-slate/60 hover:text-ink p-1"
+                className="absolute top-2 right-2 text-slate hover:text-ink p-1"
                 aria-label="Collapse"
               >
                 <ChevronUpIcon className="w-4 h-4" />
@@ -87,7 +87,7 @@ export function BrandKitSection({ initialTab = "business" }) {
           <button
             type="button"
             onClick={() => setImportExpanded(true)}
-            className="nav-glow-border flex items-center justify-between w-full text-left rounded-md px-4 py-2.5 group"
+            className="border-2 border-plum/40 flex items-center justify-between w-full text-left rounded-md px-4 py-2.5 group"
           >
             <span className="text-sm text-ink font-medium">Share your website with Blot</span>
             <ChevronDownIcon className="w-4 h-4 text-slate group-hover:text-ink shrink-0" />
@@ -135,7 +135,7 @@ export function BrandKitSection({ initialTab = "business" }) {
       </div>
 
       <div className="mt-auto sticky bottom-0 left-0 right-0 py-2 text-center text-sm bg-paper/90 backdrop-blur-sm border-t border-silver/10">
-        <span className={`inline-flex items-center gap-2 ${brandKit.saveStatus === "error" ? "text-apricot" : "text-slate/60"}`}>
+        <span className={`inline-flex items-center gap-2 ${brandKit.saveStatus === "error" ? "text-apricot" : "text-slate"}`}>
           {brandKit.saveStatus === "saving" && (
             <>
               <span className="w-3 h-3 border border-slate/40 border-t-transparent rounded-full animate-spin shrink-0" />

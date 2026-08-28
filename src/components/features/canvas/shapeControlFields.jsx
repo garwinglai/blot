@@ -44,7 +44,7 @@ export function ShapeOpacityField({ layer, onOpacityChange }) {
         onChange={(e) => onOpacityChange(Number(e.target.value) / 100)}
         className="flex-1 accent-plum"
       />
-      <span className="text-[11px] tabular-nums text-slate/60 w-8 text-right">{pct}%</span>
+      <span className="text-[11px] tabular-nums text-slate w-8 text-right">{pct}%</span>
     </div>
   );
 }

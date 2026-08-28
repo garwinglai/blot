@@ -188,7 +188,7 @@ function PixelPickerBody({ isOpen, onClose, onConnected, planId, recommended, cu
     return (
       <div className="py-8 flex flex-col items-center">
         <span className="w-5 h-5 rounded-full border-2 border-slate/40 border-t-plum animate-spin" />
-        <p className="text-[12px] text-slate/70 mt-3">
+        <p className="text-[12px] text-slate mt-3">
           {hasFetchedRef.current
             ? "Re-checking your ad account…"
             : "Checking your ad account for pixels…"}
@@ -228,11 +228,11 @@ function EmptyOrErrorState({ fetchError, onRetry }) {
         href={EVENTS_MANAGER_HREF}
         target="_blank"
         rel="noreferrer noopener"
-        className="block w-full text-center text-[13px] font-medium bg-plum text-cream hover:bg-plum/90 px-4 py-2.5 rounded-md transition-colors"
+        className="block w-full text-center text-[13px] font-medium bg-plum text-on-plum hover:bg-plum/90 px-4 py-2.5 rounded-md transition-colors"
       >
         Open Events Manager
       </a>
-      <p className="text-[12px] text-slate/70 leading-snug mt-3 text-center">
+      <p className="text-[12px] text-slate leading-snug mt-3 text-center">
         Once set up, come back here.{" "}
         <button
           type="button"
@@ -297,16 +297,16 @@ function PickerState({
                 ) : null}
               </p>
               {currentId !== p.id && recommended?.id === p.id && recommended?.reason && (
-                <p className="text-[11px] text-slate/70 truncate">
+                <p className="text-[11px] text-slate truncate">
                   {recommended.reason}
                 </p>
               )}
               {p.ad_account_name && (
-                <p className="text-[11px] text-slate/70 truncate">
+                <p className="text-[11px] text-slate truncate">
                   {p.ad_account_name}
                 </p>
               )}
-              <p className="text-[11px] text-slate/70 mt-0.5">
+              <p className="text-[11px] text-slate mt-0.5">
                 {pixelStatusLabel(p.status)}
               </p>
             </div>
@@ -320,14 +320,14 @@ function PickerState({
         type="button"
         onClick={onConnect}
         disabled={!selectedId || disabled}
-        className="w-full inline-flex items-center justify-center gap-2 text-[13px] font-medium bg-plum text-cream hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-md transition-colors"
+        className="w-full inline-flex items-center justify-center gap-2 text-[13px] font-medium bg-plum text-on-plum hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-md transition-colors"
       >
         {submitting && (
           <span className="w-3 h-3 rounded-full border-2 border-cream border-t-transparent animate-spin" />
         )}
         {submitting ? "Connecting…" : "Connect selected pixel"}
       </button>
-      <p className="text-[12px] text-slate/70 leading-snug mt-3 text-center">
+      <p className="text-[12px] text-slate leading-snug mt-3 text-center">
         Don&apos;t see your pixel?{" "}
         <a
           href={EVENTS_MANAGER_HREF}

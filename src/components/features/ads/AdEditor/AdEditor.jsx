@@ -91,7 +91,7 @@ export default function AdEditor({ ad, onBack }) {
 
       {/* Error */}
       {error && (
-        <div className="p-3 bg-red-50 text-red-600 rounded-lg text-sm">
+        <div className="p-3 bg-apricot/10 text-apricot-deep rounded-lg text-sm">
           {error}
         </div>
       )}

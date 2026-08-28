@@ -36,7 +36,7 @@ export default function ResearchFilters({ counts, mediaFilter, onMediaFilterChan
               }`}
             >
               {c.label}
-              <span className={active ? "text-paper/60" : "text-slate/65"}>{c.count}</span>
+              <span className={active ? "text-paper/60" : "text-slate"}>{c.count}</span>
             </button>
           );
         })}

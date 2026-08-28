@@ -88,7 +88,7 @@ export default function PlanAdSetCard({
         {/* "Ad set N" is the structural ordinal (fixed); the identity after the
             divider is the editable name (name_override wins in buildAdSetName). */}
         <div className="flex items-center gap-1.5 min-w-0 text-[13px] font-medium">
-          <span className="shrink-0 text-slate/50">Ad set {index + 1}</span>
+          <span className="shrink-0 text-slate">Ad set {index + 1}</span>
           <span aria-hidden className="shrink-0 text-slate/30">|</span>
           <InlineNameEditor
             value={identity}
@@ -100,7 +100,7 @@ export default function PlanAdSetCard({
           />
         </div>
         {isEditable && canRemove && (
-          <button onClick={onRemove} aria-label="Remove ad set" className="p-1 text-slate/50 hover:text-red-500 transition-colors">
+          <button onClick={onRemove} aria-label="Remove ad set" className="p-1 text-slate hover:text-apricot-deep transition-colors">
             <TrashIcon className="w-4 h-4" />
           </button>
         )}

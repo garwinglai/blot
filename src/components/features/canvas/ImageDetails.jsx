@@ -34,7 +34,7 @@ function aspectLabel(w, h) {
 function Row({ label, children }) {
   return (
     <div className="flex items-center justify-between gap-2 text-[12px]">
-      <span className="shrink-0 text-slate/60">{label}</span>
+      <span className="shrink-0 text-slate">{label}</span>
       {children}
     </div>
   );
@@ -74,7 +74,7 @@ export default function ImageDetails({ image, onSelectBase, onRename, assetPromp
     // min-h keeps a couple of rows visible even in a cramped panel rather than
     // collapsing to nothing; past that the column's own scroll takes over.
     <div className="flex-1 min-h-[7rem] overflow-y-auto space-y-1.5 border-t border-slate/15 pt-3">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-slate/60">Image details</p>
+      <p className="text-[11px] font-medium uppercase tracking-wide text-slate">Image details</p>
 
       <Row label="Name">
         <EditableName value={image.label || "Image"} onCommit={(name) => onRename?.(image.id, name)} />

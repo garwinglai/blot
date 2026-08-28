@@ -36,7 +36,7 @@ export default function AdSetCard({ adset, isTop, objective, recentSpend, onTogg
             <h3 className="font-medium text-ink truncate">{adset.name}</h3>
           </div>
           {descriptor && (
-            <p className="text-[11px] text-slate/60 mt-0.5 truncate" title={descriptor}>{descriptor}</p>
+            <p className="text-[11px] text-slate mt-0.5 truncate" title={descriptor}>{descriptor}</p>
           )}
         </div>
         <div className="shrink-0 flex items-center gap-3">

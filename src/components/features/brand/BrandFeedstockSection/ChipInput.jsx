@@ -77,7 +77,7 @@ export default function ChipInput({
           type="button"
           onClick={add}
           disabled={!input.trim() || atMax}
-          className="text-xs bg-plum text-white px-3 py-2 rounded-md hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+          className="text-xs bg-plum text-on-plum px-3 py-2 rounded-md hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
         >
           Add
         </button>

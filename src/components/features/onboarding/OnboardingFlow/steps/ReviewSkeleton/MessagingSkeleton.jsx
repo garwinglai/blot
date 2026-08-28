@@ -3,7 +3,7 @@ import ShimmerBlock from "./ShimmerBlock";
 export default function MessagingSkeleton() {
   return (
     <div className="border-t border-silver/30 pt-6">
-      <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
+      <h4 className="text-xs uppercase tracking-wider text-slate mb-3">
         Words to Avoid
       </h4>
       <div className="flex flex-wrap gap-2 mb-2">

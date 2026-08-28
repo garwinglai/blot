@@ -138,11 +138,11 @@ export default function FunnelChart({ vm, benchmarks, v5Bands, perAdSetBands, fu
           </Fragment>
         ))}
       </div>
-      <p className="text-[11px] text-slate/60 mt-3">
+      <p className="text-[11px] text-slate mt-3">
         {sourceNote}{platformDetail}. Actuals fill in after launch.
       </p>
       {p.cpaRangeCents && (
-        <p className="text-[11px] text-slate/60 mt-1">
+        <p className="text-[11px] text-slate mt-1">
           Honest range given industry CPM variance: cost per sale typically lands{" "}
           <span className="font-medium text-ink/80">{dollars(p.cpaRangeCents.low)}-{dollars(p.cpaRangeCents.high)}</span>.
         </p>

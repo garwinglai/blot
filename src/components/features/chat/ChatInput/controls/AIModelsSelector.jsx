@@ -87,7 +87,7 @@ function AutoToggle({ on, onToggle }) {
       }}
       title={on ? "Auto — Blot picks the best model" : "Turn on Auto"}
       className={`relative inline-flex h-4 w-7 shrink-0 rounded-full transition-all cursor-pointer ${
-        on ? "nav-glow-dot" : "bg-slate/30"
+        on ? "bg-plum" : "bg-slate/30"
       }`}
     >
       <motion.span
@@ -116,12 +116,12 @@ function CategoryRow({ category, selection, onToggleAuto, onOpen }) {
       className="flex items-center gap-2.5 w-full px-3 py-2 text-left transition-colors hover:bg-slate/20"
     >
       <AutoToggle on={selection.auto} onToggle={onToggleAuto} />
-      <Icon className="w-3.5 h-3.5 text-slate/50 shrink-0" />
+      <Icon className="w-3.5 h-3.5 text-slate shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="text-xs leading-tight font-medium text-cream">{label}</div>
         <div
           className={`text-[10px] leading-tight mt-0.5 truncate ${
-            selection.auto ? "nav-glow-text" : "text-slate/50"
+            selection.auto ? "text-plum font-semibold" : "text-slate"
           }`}
         >
           {state}
@@ -141,7 +141,7 @@ function ModelList({ category, selection, onPick, onBack }) {
         onClick={onBack}
         className="flex items-center gap-1.5 w-full px-3 pt-2 pb-1.5 text-left hover:bg-slate/10 transition-colors"
       >
-        <ChevronLeftIcon className="w-3.5 h-3.5 text-slate/50" />
+        <ChevronLeftIcon className="w-3.5 h-3.5 text-slate" />
         <Icon className="w-3.5 h-3.5 text-slate/40" />
         <span className="text-[10px] font-medium uppercase tracking-wider text-slate/40">
           {label} model
@@ -165,7 +165,7 @@ function ModelList({ category, selection, onPick, onBack }) {
                 <div className={`text-xs leading-tight ${isSelected ? "text-cream font-medium" : "text-cream/80"}`}>
                   {m.name}
                 </div>
-                <div className="text-[10px] text-slate/50 leading-tight mt-0.5 truncate">{m.desc}</div>
+                <div className="text-[10px] text-slate leading-tight mt-0.5 truncate">{m.desc}</div>
               </div>
             </div>
             <PriceTier tier={m.tier} className="shrink-0" />
@@ -203,7 +203,7 @@ export default function AIModelsSelector({ selections, onSelect, onToggleAuto })
           setIsOpen((v) => !v);
           setActiveKey(null);
         }}
-        className="flex items-center gap-1.5 px-2 py-1 text-xs text-slate/70 hover:text-slate transition-colors"
+        className="flex items-center gap-1.5 px-2 py-1 text-xs text-slate hover:text-slate transition-colors"
         title="AI models"
       >
         <span className="text-xs text-cream/90">AI Models</span>

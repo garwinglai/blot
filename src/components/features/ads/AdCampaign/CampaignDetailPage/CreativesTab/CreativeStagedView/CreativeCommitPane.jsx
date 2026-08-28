@@ -42,7 +42,7 @@ export default function CreativeCommitPane({ adIndex = null, startedAt = null })
     <div className="h-full flex flex-col items-center justify-center px-8 py-12">
       <div className="w-full max-w-xs text-center">
         <BlobbyHeader blottieStatic />
-        <p className="text-[13px] text-slate/75 leading-relaxed">
+        <p className="text-[13px] text-slate leading-relaxed">
           Saving the image and writing the copy into {adLabel}.
         </p>
         <div className="mt-1 text-left">

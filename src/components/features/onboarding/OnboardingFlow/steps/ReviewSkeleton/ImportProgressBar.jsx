@@ -14,7 +14,7 @@ export default function ImportProgressBar({ progress = [] }) {
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate">{statusText}</p>
         {!isIndeterminate && (
-          <span className="text-xs text-slate/60">{percentage}%</span>
+          <span className="text-xs text-slate">{percentage}%</span>
         )}
       </div>
       <div className="w-full h-1 bg-silver/30 rounded-full overflow-hidden">

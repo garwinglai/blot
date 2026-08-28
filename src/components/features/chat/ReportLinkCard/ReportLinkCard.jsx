@@ -30,7 +30,7 @@ export default function ReportLinkCard({ campaignEntityId, headline }) {
       </span>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-ink">View report</p>
-        <p className="text-[11px] text-slate/60 truncate">{headline || "Campaign analysis"}</p>
+        <p className="text-[11px] text-slate truncate">{headline || "Campaign analysis"}</p>
       </div>
       <ChevronRightIcon className="w-4 h-4 text-plum/60 shrink-0" />
     </button>

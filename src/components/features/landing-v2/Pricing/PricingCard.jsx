@@ -44,7 +44,7 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
     >
       {valueLabel ? (
         <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-          <span className="inline-flex whitespace-nowrap rounded-full bg-plum px-3.5 py-1.5 text-xs font-semibold text-cream shadow-md">
+          <span className="inline-flex whitespace-nowrap rounded-full bg-plum px-3.5 py-1.5 text-xs font-semibold text-on-plum shadow-md">
             {valueLabel}
           </span>
         </div>
@@ -93,13 +93,13 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
           hard as the part that sells it. Everything here is one step down in
           size and a step back in colour — it's there to be checked, not read. */}
       <div className="mt-5 border-t border-ink/10 pt-4">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate/70">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate">
           {PRICING_V2.models.label}
         </p>
         <div className="mt-2 space-y-1">
           {PRICING_V2.models.groups.map((group) => (
             <div key={group.kind} className="flex flex-wrap items-baseline gap-x-1.5 text-xs">
-              <span className="text-[10px] uppercase tracking-wide text-slate/70">
+              <span className="text-[10px] uppercase tracking-wide text-slate">
                 {group.kind}
               </span>
               <span className="text-slate">{group.names.join(" · ")}</span>

@@ -8,7 +8,7 @@ export function PanelHeader({ title, meta, children }) {
       <p className="text-[13px] font-semibold text-ink">{title}</p>
       {children}
       {meta && (
-        <span className="ml-auto shrink-0 text-[10px] uppercase tracking-wide text-slate/60">
+        <span className="ml-auto shrink-0 text-[10px] uppercase tracking-wide text-slate">
           {meta}
         </span>
       )}
@@ -27,7 +27,7 @@ export function ApprovalFooter({ approveLabel, denyLabel = "Deny" }) {
   return (
     <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate/10 px-3 py-2 md:px-4 md:py-2.5">
       <span className="rounded-lg px-2.5 py-1 text-[11px] text-slate md:px-3 md:py-1.5 md:text-[12px]">{denyLabel}</span>
-      <span className="rounded-lg bg-plum px-2.5 py-1 text-[11px] font-medium text-cream md:px-3 md:py-1.5 md:text-[12px]">
+      <span className="rounded-lg bg-plum px-2.5 py-1 text-[11px] font-medium text-on-plum md:px-3 md:py-1.5 md:text-[12px]">
         {approveLabel}
       </span>
     </div>
@@ -46,7 +46,7 @@ export function Chip({ label, count, active }) {
     >
       {label}
       {count != null && (
-        <span className={active ? "text-paper/60" : "text-slate/65"}>{count}</span>
+        <span className={active ? "text-paper/60" : "text-slate"}>{count}</span>
       )}
     </span>
   );

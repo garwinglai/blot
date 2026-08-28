@@ -19,7 +19,7 @@ function ProviderCell({ stats }) {
         {/* A large estimated share is the first thing to suspect when our number
             and the invoice disagree, so surface it only when it is worth noticing. */}
         {estimatedShare > 0.05 && (
-          <span className="text-amber-600">
+          <span className="text-amber-deep">
             {" "}· {Math.round(estimatedShare * 100)}% estimated
           </span>
         )}

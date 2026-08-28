@@ -223,7 +223,7 @@ export default function ProductRow({ product, images = [], onAddImages, selected
                         <XMarkIcon className="w-2.5 h-2.5" />
                       </button>
                       {isDefault && (
-                        <span className="absolute top-0 left-0 text-[8px] bg-plum text-cream px-1 leading-tight rounded-tl rounded-br">default</span>
+                        <span className="absolute top-0 left-0 text-[8px] bg-plum text-on-plum px-1 leading-tight rounded-tl rounded-br">default</span>
                       )}
                     </div>
                   );
@@ -284,7 +284,7 @@ export default function ProductRow({ product, images = [], onAddImages, selected
             onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
             autoFocus
             placeholder="https://yourstore.com/products/..."
-            className={`${CELL} text-[10px] text-slate/70`}
+            className={`${CELL} text-[10px] text-slate`}
           />
         ) : url ? (
           <p onClick={() => setIsEditingUrl(true)} className="text-[10px] text-slate/45 truncate cursor-text hover:text-plum/60 transition-colors px-1.5 leading-tight">

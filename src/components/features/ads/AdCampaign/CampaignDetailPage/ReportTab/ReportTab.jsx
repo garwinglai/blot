@@ -14,10 +14,10 @@ import { formatDateTime } from "@/lib/utils/dateFormat";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const VERDICT = {
-  healthy: { label: "On track", dot: "bg-emerald-500", text: "text-emerald-600", tip: "Working and efficient. No action needed right now." },
-  watch: { label: "Watching", dot: "bg-amber-400", text: "text-amber-600", tip: "Fine for now, but something is drifting or concentrated. Worth keeping an eye on." },
+  healthy: { label: "On track", dot: "bg-sage", text: "text-sage-deep", tip: "Working and efficient. No action needed right now." },
+  watch: { label: "Watching", dot: "bg-amber", text: "text-amber-deep", tip: "Fine for now, but something is drifting or concentrated. Worth keeping an eye on." },
   warning: { label: "Needs attention", dot: "bg-apricot", text: "text-apricot", tip: "A real problem is dragging performance. Act on it soon." },
-  critical: { label: "Action needed", dot: "bg-red-500", text: "text-red-600", tip: "Hard failure. Losing money, or Meta stopped or rejected delivery." },
+  critical: { label: "Action needed", dot: "bg-apricot", text: "text-apricot-deep", tip: "Hard failure. Losing money, or Meta stopped or rejected delivery." },
   unknown: { label: "Still reading", dot: "bg-slate", text: "text-slate", tip: "Not enough data yet, or the analysis didn't finish. Try Reanalyze." },
 };
 

@@ -49,7 +49,7 @@ export default function MissingPixelHint({ adAccountName, onRefresh, refreshing 
               <button
                 onClick={onRefresh}
                 disabled={refreshing}
-                className="text-[12px] text-slate/70 hover:text-ink transition-colors disabled:opacity-40"
+                className="text-[12px] text-slate hover:text-ink transition-colors disabled:opacity-40"
               >
                 {refreshing ? "Refreshing…" : "Refresh list"}
               </button>

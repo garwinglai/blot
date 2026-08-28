@@ -66,14 +66,14 @@ export default function TestimonialsDashboard({ testimonials }) {
           <tbody>
             {submitted.map((t) => (
               <tr key={t.id} className="border-b border-slate/10 align-top">
-                <td className="px-3 py-3 text-amber-500 whitespace-nowrap">{stars(t.rating)}</td>
+                <td className="px-3 py-3 text-amber-deep whitespace-nowrap">{stars(t.rating)}</td>
                 <td className="px-3 py-3 text-ink max-w-md">{t.body || "—"}</td>
                 <td className="px-3 py-3 text-slate">{t.email}</td>
                 <td className="px-3 py-3">
                   {t.consent_public ? (
-                    <span className="text-emerald-600">Yes</span>
+                    <span className="text-sage-deep">Yes</span>
                   ) : (
-                    <span className="text-slate/50">No</span>
+                    <span className="text-slate">No</span>
                   )}
                 </td>
                 <td className="px-3 py-3 text-slate text-xs">

@@ -50,7 +50,7 @@ function Row({ label, children, title }) {
   if (!children) return null;
   return (
     <div className="flex gap-2 py-1 border-t border-slate/8 first:border-t-0">
-      <span className="text-[10px] uppercase tracking-wide text-slate/50 w-[72px] shrink-0 pt-0.5">{label}</span>
+      <span className="text-[10px] uppercase tracking-wide text-slate w-[72px] shrink-0 pt-0.5">{label}</span>
       <span className="text-[12px] text-ink/85 leading-snug min-w-0 break-words" title={title}>{children}</span>
     </div>
   );

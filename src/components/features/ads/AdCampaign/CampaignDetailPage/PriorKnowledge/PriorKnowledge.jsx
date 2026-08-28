@@ -9,7 +9,7 @@ const money = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
 
 function Chip({ children, tone = "slate" }) {
   const tones = {
-    proven: "bg-emerald-500/10 text-emerald-700",
+    proven: "bg-sage/10 text-sage-deep",
     meta: "bg-plum/10 text-plum",
     weak: "bg-slate/10 text-slate",
   };

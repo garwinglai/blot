@@ -15,7 +15,7 @@ export default function CreativeGeneratingState({ progress }) {
         <h2 className="text-[18px] font-semibold text-ink mb-2 leading-tight">
           {headline}
         </h2>
-        <p className="text-[13px] text-slate/70 leading-relaxed mb-6">
+        <p className="text-[13px] text-slate leading-relaxed mb-6">
           Setting up each ad. They&rsquo;ll build in one by one.
         </p>
 

@@ -80,7 +80,7 @@ export default function BuilderNavTree({
                 {ads.length === 0 && (
                   // A set with no ads at all. The marker on the set above already
                   // says it is missing one; this just shows where it would go.
-                  <li className="pl-11 pr-2 py-1.5 text-[11px] text-slate/50 italic">No ads yet</li>
+                  <li className="pl-11 pr-2 py-1.5 text-[11px] text-slate italic">No ads yet</li>
                 )}
                 {ads.map((ad) => (
                   <li key={ad.adIndex}>

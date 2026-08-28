@@ -9,7 +9,7 @@ export default function PrivacyPolicy() {
         </Link>
         <article className="mt-8 prose prose-slate max-w-none [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mt-10 [&_h2]:mb-4 [&_h3]:text-lg [&_h3]:font-medium [&_h3]:mt-6 [&_p]:text-sm [&_p]:leading-relaxed [&_p]:text-slate [&_li]:text-sm [&_li]:text-slate [&_a]:text-ink [&_a]:underline">
           <h1>Privacy Policy</h1>
-          <p className="text-xs text-slate/60">Last updated August 16, 2026</p>
+          <p className="text-xs text-slate">Last updated August 16, 2026</p>
 
           <p>
             This Privacy Notice for Blot Studios LLC (doing business as Blot Studios) (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;), describes how and why we might access, collect, store, use, and/or share (&quot;process&quot;) your personal information when you use our services (&quot;Services&quot;), including when you:

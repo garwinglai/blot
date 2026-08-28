@@ -57,7 +57,7 @@ export default function BillingIntervalSwitch({ value, onChange, terms = null, d
 
         <span
           className={`text-sm font-medium transition-colors duration-200 ${
-            on ? "text-ink" : "text-slate/70"
+            on ? "text-ink" : "text-slate"
           }`}
         >
           {SEMIANNUAL_LABEL}

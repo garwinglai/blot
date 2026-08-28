@@ -39,10 +39,10 @@ export default function ProductSelectionChoice({
       {message && (
         <p className="px-4 py-3 text-sm text-ink/90 border-b border-slate/10">{message}</p>
       )}
-      <p className="px-4 pt-3 pb-2 text-xs text-slate/80">
+      <p className="px-4 pt-3 pb-2 text-xs text-slate">
         Select images to use (recommended: 1–{recommended}). Click to toggle.
       </p>
-      <p className="px-4 pb-2 text-xs text-slate/60">
+      <p className="px-4 pb-2 text-xs text-slate">
         Or type a new budget (e.g. &quot;Increase to $80/day&quot;) to get updated recommendations.
       </p>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4">

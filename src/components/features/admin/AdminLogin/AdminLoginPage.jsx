@@ -46,7 +46,7 @@ export default function AdminLoginPage({ next = "/admin/users" }) {
 
         <div className="flex items-center gap-3 mb-4">
           <div className="flex-1 h-px bg-silver/50" />
-          <span className="text-xs text-slate/60">or</span>
+          <span className="text-xs text-slate">or</span>
           <div className="flex-1 h-px bg-silver/50" />
         </div>
 

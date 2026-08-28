@@ -64,7 +64,7 @@ export default function NotificationSettingsModal({ onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="text-[13px] bg-plum text-cream px-3 py-1.5 rounded-lg hover:bg-plum/90 transition-colors"
+            className="text-[13px] bg-plum text-on-plum px-3 py-1.5 rounded-lg hover:bg-plum/90 transition-colors"
           >
             Save
           </button>

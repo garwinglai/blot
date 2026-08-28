@@ -130,7 +130,7 @@ export default function AudienceGroups({ vm }) {
             <span className="w-1 h-1 rounded-full bg-slate/40 mt-2 shrink-0" aria-hidden="true" />
             <span>
               <span className="font-medium text-ink">{it.lead}</span>
-              <span className="text-slate/50"> - </span>
+              <span className="text-slate"> - </span>
               <span>{it.body}</span>
             </span>
           </li>

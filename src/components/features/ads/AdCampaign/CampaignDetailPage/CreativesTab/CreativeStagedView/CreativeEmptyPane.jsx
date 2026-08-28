@@ -79,10 +79,10 @@ export default function CreativeEmptyPane({
         <div className="max-w-xs text-center">
           <BlobbyHeader />
           {pending ? (
-            <p className="text-[13px] text-slate/75 leading-relaxed">Adding your ad…</p>
+            <p className="text-[13px] text-slate leading-relaxed">Adding your ad…</p>
           ) : (
             <>
-              <p className="text-[13px] text-slate/75 leading-relaxed">
+              <p className="text-[13px] text-slate leading-relaxed">
                 {busy === "blot"
                   ? "Blot is working on this ad with you in chat. It fills in here once you pick a creative it shows you."
                   : "Nothing in this ad yet. Build it yourself, or hand it to Blot."}

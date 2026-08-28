@@ -7,7 +7,7 @@ export default function TypographySkeleton() {
       <h3 className="text-sm font-medium text-ink mb-3">Your Typography</h3>
       <div className="space-y-4">
         <div>
-          <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
+          <h4 className="text-xs uppercase tracking-wider text-slate mb-3">
             Your fonts (pick up to 3)
           </h4>
           <div className="grid grid-cols-4 gap-x-6 gap-y-2">
@@ -18,7 +18,7 @@ export default function TypographySkeleton() {
         </div>
         <Divider label="or choose specific font(s)" className="my-0" />
         <div>
-          <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
+          <h4 className="text-xs uppercase tracking-wider text-slate mb-3">
             Selected (0/2)
           </h4>
           <ShimmerBlock className="h-9 w-24 rounded-md" />

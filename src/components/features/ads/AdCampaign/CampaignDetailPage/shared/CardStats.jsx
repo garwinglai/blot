@@ -41,7 +41,7 @@ export default function CardStats({ insights, objective }) {
       </div>
 
       <div className="min-w-0 border-t border-slate/10 pt-3 @min-[600px]:border-t-0 @min-[600px]:pt-0 @min-[600px]:border-l @min-[600px]:border-slate/10 @min-[600px]:pl-6">
-        <p className="text-[10px] uppercase tracking-wide text-slate/60 mb-2">Conversion flow</p>
+        <p className="text-[10px] uppercase tracking-wide text-slate mb-2">Conversion flow</p>
         <FlowBar insights={insights} objective={objective} />
       </div>
     </div>

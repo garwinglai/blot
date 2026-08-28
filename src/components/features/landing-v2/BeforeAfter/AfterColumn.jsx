@@ -134,7 +134,7 @@ export default function AfterColumn({
           <span className="rounded-full border border-ink/20 px-3.5 py-1.5 text-[13px] font-medium text-slate">
             {deny}
           </span>
-          <span className="rounded-full bg-plum px-3.5 py-1.5 text-[13px] font-medium text-cream">
+          <span className="rounded-full bg-plum px-3.5 py-1.5 text-[13px] font-medium text-on-plum">
             {approve}
           </span>
         </div>

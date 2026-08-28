@@ -190,7 +190,7 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
             onPick={() => setPickerOpen(true)}
             onRemove={(id) => setImages((prev) => prev.filter((a) => a.id !== id))}
           />
-          <span className="block text-[10px] text-slate/55 mt-1">
+          <span className="block text-[10px] text-slate mt-1">
             Photos of the product. Blot builds ads from these.
           </span>
         </div>
@@ -236,7 +236,7 @@ function Field({ label, hint, required, children }) {
         {label}{required && <span className="text-apricot ml-0.5">*</span>}
       </span>
       {children}
-      {hint && <span className="block text-[10px] text-slate/55 mt-0.5">{hint}</span>}
+      {hint && <span className="block text-[10px] text-slate mt-0.5">{hint}</span>}
     </label>
   );
 }
@@ -244,7 +244,7 @@ function Field({ label, hint, required, children }) {
 function MoneyInput({ value, onChange, placeholder }) {
   return (
     <div className="relative">
-      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-slate/50 pointer-events-none">$</span>
+      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-slate pointer-events-none">$</span>
       <input
         type="text"
         inputMode="decimal"
@@ -269,7 +269,7 @@ function PercentInput({ value, onChange, placeholder }) {
         placeholder={placeholder}
         className="w-full pl-3 pr-6 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
-      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-slate/50 pointer-events-none">%</span>
+      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-slate pointer-events-none">%</span>
     </div>
   );
 }

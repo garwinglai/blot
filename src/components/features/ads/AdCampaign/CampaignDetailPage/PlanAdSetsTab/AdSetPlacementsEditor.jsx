@@ -140,7 +140,7 @@ function Toggle({ active, onClick, children }) {
       type="button"
       onClick={onClick}
       className={`text-[12px] px-2.5 py-1 rounded transition-colors ${
-        active ? "bg-plum text-cream" : "text-slate hover:text-ink"
+        active ? "bg-plum text-on-plum" : "text-slate hover:text-ink"
       }`}
     >
       {children}

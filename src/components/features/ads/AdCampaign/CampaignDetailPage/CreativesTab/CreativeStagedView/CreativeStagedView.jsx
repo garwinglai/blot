@@ -441,7 +441,7 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
         <div className="shrink-0 text-center mb-5">
           <BlobbyHeader blottieStatic />
           <h3 className="text-[15px] font-semibold text-ink mb-1">Drafting your ads</h3>
-          <p className="text-[12px] text-slate/70 leading-relaxed">
+          <p className="text-[12px] text-slate leading-relaxed">
             {mix
               ? `Building ${mix}, with copy for each. This usually takes ${overallRange}.`
               : `Building each ad's image and copy. This usually takes ${overallRange}.`}
@@ -459,7 +459,7 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
             />
           ))}
         </ul>
-        <p className="shrink-0 mt-4 text-center text-[11px] text-slate/55 tabular-nums">
+        <p className="shrink-0 mt-4 text-center text-[11px] text-slate tabular-nums">
           {doneCount} of {rows.length} ready
         </p>
       </div>
@@ -494,18 +494,18 @@ function AdDraftCard({ adNumber, angleLabel, mediaType, state, currentAngle }) {
     >
       <AdDraftIcon state={state} />
       <div className="flex-1 min-w-0">
-        <p className={`text-[12px] font-medium truncate ${state === "queued" ? "text-slate/50" : "text-ink"}`}>
+        <p className={`text-[12px] font-medium truncate ${state === "queued" ? "text-slate" : "text-ink"}`}>
           Ad {adNumber}
           {angleLabel && <span className="font-normal text-slate/45"> · {angleLabel}</span>}
         </p>
         {generating ? (
           <CreativeDraftTicker currentAngle={currentAngle} compact />
         ) : (
-          <p className="text-[11px] text-slate/55">{done ? "Ready" : est.label}</p>
+          <p className="text-[11px] text-slate">{done ? "Ready" : est.label}</p>
         )}
       </div>
       {!done && (
-        <span className="shrink-0 text-[11px] tabular-nums text-slate/50">{est.short}</span>
+        <span className="shrink-0 text-[11px] tabular-nums text-slate">{est.short}</span>
       )}
     </li>
   );
@@ -514,7 +514,7 @@ function AdDraftCard({ adNumber, angleLabel, mediaType, state, currentAngle }) {
 function AdDraftIcon({ state }) {
   if (state === "done") {
     return (
-      <span className="shrink-0 w-5 h-5 rounded-full bg-emerald-600 flex items-center justify-center">
+      <span className="shrink-0 w-5 h-5 rounded-full bg-sage flex items-center justify-center">
         <CheckIcon className="w-3 h-3 text-white" strokeWidth={3} />
       </span>
     );
@@ -580,7 +580,7 @@ function CreativeDraftTicker({ currentAngle, compact = false }) {
   // and the trailing "· angle" is dropped since the card already shows it).
   const containerClass = compact
     ? "h-[16px] flex items-center text-[11px] text-plum/80"
-    : "mt-4 h-[18px] flex items-center justify-center text-[11px] text-slate/65";
+    : "mt-4 h-[18px] flex items-center justify-center text-[11px] text-slate";
 
   return (
     <div className={containerClass}>

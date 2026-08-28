@@ -58,7 +58,7 @@ export default function AdSetCustomAudiencesEditor({ isOpen, adSet, onClose, onS
                     type="button"
                     onClick={() => setChoice((c) => ({ ...c, [opt.id]: val }))}
                     className={`text-[12px] px-2.5 py-1 rounded transition-colors ${
-                      (choice[opt.id] || "off") === val ? "bg-plum text-cream" : "text-slate hover:text-ink"
+                      (choice[opt.id] || "off") === val ? "bg-plum text-on-plum" : "text-slate hover:text-ink"
                     }`}
                   >
                     {label}

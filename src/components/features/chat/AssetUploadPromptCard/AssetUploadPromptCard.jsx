@@ -27,13 +27,13 @@ export default function AssetUploadPromptCard({ pendingAction, appliedStatus, on
   }
 
   return (
-    <div className="mt-3 p-3 rounded-lg border border-amber-200 bg-amber-50/60">
-      <p className="text-[12px] font-semibold text-amber-900">
+    <div className="mt-3 p-3 rounded-lg border border-amber/30 bg-amber/10/60">
+      <p className="text-[12px] font-semibold text-amber-deep">
         {isDone ? "Asset picker opened" : `Upload ${needed_count} more asset${needed_count === 1 ? "" : "s"}`}
       </p>
-      {reason && <p className="text-[11px] text-amber-800 leading-snug mt-1">{reason}</p>}
+      {reason && <p className="text-[11px] text-amber-deep leading-snug mt-1">{reason}</p>}
       {aspect_ratios.length > 0 && (
-        <p className="text-[10px] text-amber-800/80 mt-1">
+        <p className="text-[10px] text-amber-deep/80 mt-1">
           Recommended aspect ratios: {aspect_ratios.join(", ")}
         </p>
       )}

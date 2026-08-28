@@ -25,7 +25,7 @@ export default function NewCampaignChoice({ onEditCurrent, onStartNew }) {
       </button>
       <button
         onClick={onStartNew}
-        className="px-3.5 py-1.5 text-[13px] font-medium text-cream bg-plum rounded-md hover:bg-plum/90 transition-colors"
+        className="px-3.5 py-1.5 text-[13px] font-medium text-on-plum bg-plum rounded-md hover:bg-plum/90 transition-colors"
       >
         Start new campaign
       </button>

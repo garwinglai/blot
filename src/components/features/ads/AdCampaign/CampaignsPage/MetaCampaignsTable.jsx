@@ -64,7 +64,7 @@ export default function MetaCampaignsTable({ campaigns, onSelect }) {
     <div className="border border-slate/10 rounded-xl overflow-hidden bg-paper">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-slate/10 text-left text-[11px] uppercase tracking-wide text-slate/70">
+          <tr className="border-b border-slate/10 text-left text-[11px] uppercase tracking-wide text-slate">
             <th className="px-4 py-2 whitespace-nowrap"><SortHeader label="Status" active={sortKey === "status"} reversed={sortReversed} onClick={() => handleSort("status")} /></th>
             <th className="px-4 py-2" style={{ width: "100%" }}><SortHeader label="Campaign" active={sortKey === "name"} reversed={sortReversed} onClick={() => handleSort("name")} /></th>
             <th className="px-4 py-2 whitespace-nowrap"><SortHeader label="Objective" active={sortKey === "objective"} reversed={sortReversed} onClick={() => handleSort("objective")} /></th>
@@ -87,10 +87,10 @@ export default function MetaCampaignsTable({ campaigns, onSelect }) {
                   <NameCell name={c.name} />
                 </td>
                 <td className="px-4 py-3 text-slate whitespace-nowrap">
-                  {c.objective || <span className="text-slate/60">—</span>}
+                  {c.objective || <span className="text-slate">—</span>}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-ink whitespace-nowrap">
-                  {c.dailyBudget ? <>{formatCurrency(c.dailyBudget)}<span className="text-slate/60 text-xs">/day</span></> : <span className="text-slate/60">—</span>}
+                  {c.dailyBudget ? <>{formatCurrency(c.dailyBudget)}<span className="text-slate text-xs">/day</span></> : <span className="text-slate">—</span>}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-ink whitespace-nowrap">
                   {formatCurrency(c.insights?.spend)}

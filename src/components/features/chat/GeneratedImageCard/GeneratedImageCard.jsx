@@ -249,7 +249,7 @@ export default function GeneratedImageCard({
           // the library OR use it (which builds the full ad). Both paths stay
           // open, with the caption explaining what each does.
           <>
-            <p className="px-3 pt-2.5 text-[11px] text-slate/75 leading-snug">
+            <p className="px-3 pt-2.5 text-[11px] text-slate leading-snug">
               {useSuperseded
                 ? "You made a newer version of this ad. Use that one — you can still save this image to your library or keep editing this one."
                 : "Save the image to your library if you like it. Or click Use this creative and I'll generate the rest of the copy and build the full ad."}
@@ -267,7 +267,7 @@ export default function GeneratedImageCard({
                 type="button"
                 onClick={handleEdit}
                 disabled={busy || !messageId}
-                className="mr-auto shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
+                className="mr-auto shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate disabled:cursor-not-allowed"
               >
                 Edit
               </button>
@@ -286,7 +286,7 @@ export default function GeneratedImageCard({
                 onClick={handleUseCreative}
                 disabled={busy || useSuperseded}
                 title={useSuperseded ? "A newer version of this ad is available" : undefined}
-                className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-plum text-cream hover:bg-plum/90 disabled:opacity-60 ${
+                className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-plum text-on-plum hover:bg-plum/90 disabled:opacity-60 ${
                   useSuperseded ? "disabled:cursor-not-allowed" : "disabled:cursor-wait"
                 }`}
               >
@@ -306,7 +306,7 @@ export default function GeneratedImageCard({
               type="button"
               onClick={handleEdit}
               disabled={!messageId}
-              className="mr-auto shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
+              className="mr-auto shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate disabled:cursor-not-allowed"
             >
               Edit
             </button>
