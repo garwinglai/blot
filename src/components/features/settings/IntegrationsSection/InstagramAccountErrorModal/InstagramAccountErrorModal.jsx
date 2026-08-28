@@ -24,7 +24,7 @@ export default function InstagramAccountErrorModal({ integration, message, onRet
       <div className="flex flex-col gap-2">
         <button
           onClick={onRetry}
-          className="w-full px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium"
+          className="w-full px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium"
         >
           I've set this up — Try again
         </button>

@@ -358,7 +358,7 @@ export function AddressAutocomplete({
     return (
       <div className={className}>
         <div className="relative">
-          <MapPinIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/50 pointer-events-none" />
+          <MapPinIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate pointer-events-none" />
           <input
             type="text"
             defaultValue={value}
@@ -378,7 +378,7 @@ export function AddressAutocomplete({
               type="button"
               onClick={handleCancel}
               disabled={disabled}
-              className="text-[12px] text-slate/60 hover:text-ink/70 transition-colors px-3 py-1.5"
+              className="text-[12px] text-slate hover:text-ink/70 transition-colors px-3 py-1.5"
             >
               Cancel
             </button>
@@ -420,15 +420,15 @@ export function AddressAutocomplete({
             can't hand the two a shared node in the first place. */}
         <div
           key="address-display"
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg border bg-paper ${verified ? "border-slate/20" : "border-amber-500/40"}`}
+          className={`flex items-center gap-2 px-3 py-2 rounded-lg border bg-paper ${verified ? "border-slate/20" : "border-amber/50/40"}`}
         >
-          <MapPinIcon className={`w-4 h-4 shrink-0 ${verified ? "text-slate/50" : "text-amber-600"}`} />
+          <MapPinIcon className={`w-4 h-4 shrink-0 ${verified ? "text-slate" : "text-amber-deep"}`} />
           <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{displayValue}</span>
           <button
             type="button"
             onClick={() => setEditing(true)}
             disabled={disabled}
-            className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink/70 transition-colors shrink-0 self-center"
+            className="flex items-center gap-1 text-[11px] text-slate hover:text-ink/70 transition-colors shrink-0 self-center"
           >
             <PencilSquareIcon className="w-3.5 h-3.5" />
             Edit
@@ -441,7 +441,7 @@ export function AddressAutocomplete({
             it has no location, about the address sitting right there on screen.
             Saying so here is what stops that from reading like a bug in Blot. */}
         {!verified && (
-          <p className="mt-1.5 text-[11px] text-amber-700 leading-snug">
+          <p className="mt-1.5 text-[11px] text-amber-deep leading-snug">
             We couldn&apos;t pin this address to a map, so it can&apos;t be used to target a radius.
             Re-enter it and pick from the suggestions, or set the cities you serve instead.
           </p>
@@ -452,7 +452,7 @@ export function AddressAutocomplete({
               type="button"
               onClick={handleRemove}
               disabled={disabled}
-              className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-red-600 transition-colors"
+              className="flex items-center gap-1 text-[11px] text-slate hover:text-apricot-deep transition-colors"
             >
               <TrashIcon className="w-3.5 h-3.5" />
               Remove
@@ -472,7 +472,7 @@ export function AddressAutocomplete({
         className="w-full [&_gmp-place-autocomplete]:block [&_gmp-place-autocomplete]:w-full"
       />
       {pending && (
-        <p className="text-[11px] text-slate/60 mt-1.5 leading-snug">
+        <p className="text-[11px] text-slate mt-1.5 leading-snug">
           Picked: {pending.line1}
         </p>
       )}
@@ -486,7 +486,7 @@ export function AddressAutocomplete({
               type="button"
               onClick={handleCancel}
               disabled={disabled}
-              className="text-[12px] text-slate/60 hover:text-ink/70 transition-colors px-3 py-1.5"
+              className="text-[12px] text-slate hover:text-ink/70 transition-colors px-3 py-1.5"
             >
               Cancel
             </button>

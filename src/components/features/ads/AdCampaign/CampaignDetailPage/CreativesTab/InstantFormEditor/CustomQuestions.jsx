@@ -22,7 +22,7 @@ export default function CustomQuestions({ questions, onChange }) {
   return (
     <div>
       <span className="block text-[12px] font-medium text-ink mb-1.5">
-        Your questions <span className="text-slate/50 font-normal">(optional)</span>
+        Your questions <span className="text-slate font-normal">(optional)</span>
       </span>
       {questions.length > 0 && (
         <div className="space-y-2 mb-2">
@@ -33,7 +33,7 @@ export default function CustomQuestions({ questions, onChange }) {
                 value={q.label} placeholder="What's your timeline?"
                 onChange={(e) => update(i, e.target.value)} />
               <button onClick={() => remove(i)} aria-label="Remove question"
-                className="p-1.5 text-slate/60 hover:text-red-500 transition-colors">
+                className="p-1.5 text-slate hover:text-apricot-deep transition-colors">
                 <XMarkIcon className="w-4 h-4" />
               </button>
             </div>

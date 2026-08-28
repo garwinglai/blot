@@ -15,7 +15,7 @@ export default function AdAccountSelectionChoice({ accounts = [], onSelect, disa
             disabled={disabled}
             onSelect={() => onSelect?.({ id: account.id, name: account.name })}
           >
-            <span className="text-[13px] leading-snug text-slate/60">
+            <span className="text-[13px] leading-snug text-slate">
               {account.id}
               {account.currency ? ` · ${account.currency}` : ""}
             </span>

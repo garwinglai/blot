@@ -965,7 +965,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   if (error || !campaign) {
     return (
       <div className="py-12 text-center">
-        <p className="text-red-600 mb-2">Failed to load campaign</p>
+        <p className="text-apricot-deep mb-2">Failed to load campaign</p>
         <p className="text-sm text-slate">{error || `Campaign ${campaignId} not found`}</p>
         {launchModal}
       </div>

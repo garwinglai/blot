@@ -66,13 +66,13 @@ export function LocalPanel({ address, onAddressSelect, radius, onRadiusChange, s
         <label className="text-[11px] text-ink/50 mb-1 block">Address</label>
         {!editing && hasAddress ? (
           <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate/20 bg-paper">
-            <MapPinIcon className="w-4 h-4 text-slate/50 shrink-0" />
+            <MapPinIcon className="w-4 h-4 text-slate shrink-0" />
             <span className="text-[13px] text-ink flex-1 truncate">{displayLabel}</span>
             <button
               type="button"
               onClick={() => setEditing(true)}
               disabled={disabled}
-              className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink/70 transition-colors shrink-0"
+              className="flex items-center gap-1 text-[11px] text-slate hover:text-ink/70 transition-colors shrink-0"
             >
               <PencilSquareIcon className="w-3.5 h-3.5" />
               Edit
@@ -95,7 +95,7 @@ export function LocalPanel({ address, onAddressSelect, radius, onRadiusChange, s
                   type="button"
                   onClick={() => setEditing(false)}
                   disabled={disabled}
-                  className="text-[12px] text-slate/60 hover:text-ink/70 transition-colors px-3 py-1.5"
+                  className="text-[12px] text-slate hover:text-ink/70 transition-colors px-3 py-1.5"
                 >
                   Cancel
                 </button>

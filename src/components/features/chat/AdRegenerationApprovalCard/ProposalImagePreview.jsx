@@ -81,7 +81,7 @@ export default function ProposalImagePreview({ change, onEditCard, disabled = fa
 
 function Caption({ children, muted }) {
   return (
-    <p className={`text-[10px] uppercase tracking-wide mb-1 ${muted ? "text-slate/40" : "text-slate/70 font-semibold"}`}>
+    <p className={`text-[10px] uppercase tracking-wide mb-1 ${muted ? "text-slate/40" : "text-slate font-semibold"}`}>
       {children}
     </p>
   );

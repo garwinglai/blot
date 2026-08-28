@@ -23,14 +23,14 @@ export default function TypographyFontsGrid({
 
   return (
     <div>
-      <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
+      <h4 className="text-xs uppercase tracking-wider text-slate mb-3">
         Selected ({selectedFonts.length}/2)
       </h4>
       <div className="flex flex-wrap gap-2">
         {selectedFonts.map((fontName) => (
           <div
             key={fontName}
-            className="flex items-center gap-2 px-4 py-2 bg-plum text-cream rounded-md text-sm"
+            className="flex items-center gap-2 px-4 py-2 bg-plum text-on-plum rounded-md text-sm"
             style={{ fontFamily: `"${fontName}", sans-serif` }}
           >
             <span>{fontName}</span>
@@ -53,7 +53,7 @@ export default function TypographyFontsGrid({
           </button>
           <button
             onClick={() => { setShowSwitchConfirm(false); setShowFontPicker(true); }}
-            className="px-3 py-1.5 text-sm bg-plum text-cream rounded-md hover:bg-plum/90 transition-colors"
+            className="px-3 py-1.5 text-sm bg-plum text-on-plum rounded-md hover:bg-plum/90 transition-colors"
           >
             Continue
           </button>

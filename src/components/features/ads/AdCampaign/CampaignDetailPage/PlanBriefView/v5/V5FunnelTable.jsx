@@ -97,7 +97,7 @@ export default function V5FunnelTable({ bands, perAdSetBands, funnelStates, vm }
         ))}
       </div>
       {cpaRange && (
-        <p className="text-[11px] text-slate/60 mt-3">
+        <p className="text-[11px] text-slate mt-3">
           Honest range given industry CPM variance: cost per sale typically lands{" "}
           <span className="font-medium text-ink/80">{dollars(cpaRange.low)}-{dollars(cpaRange.high)}</span>.
         </p>

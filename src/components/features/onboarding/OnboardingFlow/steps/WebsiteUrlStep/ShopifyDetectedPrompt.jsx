@@ -23,7 +23,7 @@ export default function ShopifyDetectedPrompt({ connecting, oauthError, onConnec
       <button
         onClick={onConnect}
         disabled={!!connecting}
-        className="w-full px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        className="w-full px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {connecting ? "Connecting..." : "Connect Shopify"}
       </button>

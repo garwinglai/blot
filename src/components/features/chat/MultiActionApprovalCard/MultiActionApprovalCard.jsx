@@ -172,7 +172,7 @@ export default function MultiActionApprovalCard({
   if (phase === "dismissed") {
     return (
       <Shell title="Suggested changes">
-        <p className="text-[12px] italic text-slate/60">Skipped. Nothing changed.</p>
+        <p className="text-[12px] italic text-slate">Skipped. Nothing changed.</p>
       </Shell>
     );
   }
@@ -201,7 +201,7 @@ export default function MultiActionApprovalCard({
 
       {/* One clear loading state while the message persists — no half-ready buttons. */}
       {!messageReady && (
-        <div className="mt-4 flex items-center justify-end gap-2 text-[12px] text-slate/55">
+        <div className="mt-4 flex items-center justify-end gap-2 text-[12px] text-slate">
           <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
           Preparing these actions…
         </div>
@@ -254,11 +254,11 @@ function RowPending({ action, decision, onToggle, disabled, isFirst }) {
           <p className={`text-[12px] font-semibold text-ink leading-tight ${isDenied ? "line-through" : ""}`}>
             {verb}
             {action.entity_name && (
-              <span className="font-normal text-slate/65"> — {action.entity_name}</span>
+              <span className="font-normal text-slate"> — {action.entity_name}</span>
             )}
           </p>
           {terse && (
-            <p className={`text-[11px] mt-0.5 ${isDenied ? "line-through text-slate/50" : "text-ink/75"}`}>
+            <p className={`text-[11px] mt-0.5 ${isDenied ? "line-through text-slate" : "text-ink/75"}`}>
               {terse}
             </p>
           )}
@@ -267,7 +267,7 @@ function RowPending({ action, decision, onToggle, disabled, isFirst }) {
               type="button"
               onClick={() => setOpen((v) => !v)}
               disabled={disabled}
-              className="mt-1 text-[10px] text-slate/65 hover:text-ink inline-flex items-center gap-1"
+              className="mt-1 text-[10px] text-slate hover:text-ink inline-flex items-center gap-1"
             >
               {open
                 ? <ChevronUpIcon className="w-3 h-3" />
@@ -307,7 +307,7 @@ function RowDone({ action, result, openPanel, isFirst }) {
   if (!result || result.status === "denied") {
     return (
       <div className={`px-1 ${isFirst ? "pb-3" : "py-3"} flex items-center gap-2`}>
-        <span className="text-[11px] text-slate/50 line-through">
+        <span className="text-[11px] text-slate line-through">
           {verb}{action.entity_name ? ` — ${action.entity_name}` : ""}
         </span>
         <span className="text-[10px] text-slate/40 italic ml-auto">skipped</span>
@@ -340,7 +340,7 @@ function RowDone({ action, result, openPanel, isFirst }) {
             {verb}{action.entity_name ? ` — ${action.entity_name}` : ""}
           </p>
           {result.summary && (
-            <p className="text-[11px] text-slate/70 mt-0.5">{result.summary}</p>
+            <p className="text-[11px] text-slate mt-0.5">{result.summary}</p>
           )}
           {showDuplicateCta && (
             <button
@@ -368,7 +368,7 @@ function ToggleChip({ approved, onToggle, disabled }) {
       disabled={disabled}
       className={`shrink-0 inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-md text-[11px] font-medium transition-colors ${
         approved
-          ? "bg-plum text-cream hover:bg-plum/90"
+          ? "bg-plum text-on-plum hover:bg-plum/90"
           : "bg-slate/10 text-slate hover:bg-slate/15"
       }`}
     >
@@ -401,7 +401,7 @@ function WarningChip({ warning }) {
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
-              className="mt-1 text-[10px] text-slate/65 hover:text-ink inline-flex items-center gap-1"
+              className="mt-1 text-[10px] text-slate hover:text-ink inline-flex items-center gap-1"
             >
               <span className="underline underline-offset-2 decoration-slate/30">
                 {open ? "Hide" : "Why?"}
@@ -414,12 +414,12 @@ function WarningChip({ warning }) {
                 <p className="text-[11px] text-ink/75 leading-relaxed">{warning.text}</p>
               )}
               {hasSources && (
-                <p className="text-[10px] text-slate/65">
+                <p className="text-[10px] text-slate">
                   Source: {sourceLabel(warning.source)} · {warning.sources_cited.join(", ")}
                 </p>
               )}
               {!hasSources && warning.source && (
-                <p className="text-[10px] text-slate/65">Source: {sourceLabel(warning.source)}</p>
+                <p className="text-[10px] text-slate">Source: {sourceLabel(warning.source)}</p>
               )}
             </div>
           )}
@@ -435,7 +435,7 @@ function Shell({ title, meta, children }) {
       <div className="flex items-baseline justify-between gap-2 mb-3">
         <p className="text-[13px] font-semibold text-ink">{title}</p>
         {meta && (
-          <p className="text-[10px] uppercase tracking-[0.12em] text-slate/55">{meta}</p>
+          <p className="text-[10px] uppercase tracking-[0.12em] text-slate">{meta}</p>
         )}
       </div>
       {children}

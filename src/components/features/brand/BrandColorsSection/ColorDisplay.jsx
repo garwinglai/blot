@@ -46,7 +46,7 @@ export default function ColorDisplay({
         <div className="h-px w-[calc(100%+1.5rem)] -ml-3 mb-2 bg-silver" />
         <div className="space-y-0.5">
           <div className="flex items-center">
-            <span className="text-slate/70 uppercase tracking-wider text-[10px] w-10 flex-shrink-0">NAME</span>
+            <span className="text-slate uppercase tracking-wider text-[10px] w-10 flex-shrink-0">NAME</span>
             {isEditingName ? (
               <input
                 type="text"
@@ -61,7 +61,7 @@ export default function ColorDisplay({
               <div className="flex items-center gap-1 flex-1 min-w-0">
                 <span className="text-sm font-medium text-ink truncate">{displayName || "..."}</span>
                 {onEditName && (
-                  <button onClick={onEditName} className="text-slate/50 hover:text-ink transition-colors flex-shrink-0">
+                  <button onClick={onEditName} className="text-slate hover:text-ink transition-colors flex-shrink-0">
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                     </svg>
@@ -71,11 +71,11 @@ export default function ColorDisplay({
             )}
           </div>
           <div className="flex items-baseline">
-            <span className="text-slate/70 uppercase tracking-wider text-[10px] w-10 flex-shrink-0">HEX</span>
+            <span className="text-slate uppercase tracking-wider text-[10px] w-10 flex-shrink-0">HEX</span>
             <span className="text-sm text-ink/80 uppercase truncate">{hex}</span>
           </div>
           <div className="flex items-baseline">
-            <span className="text-slate/70 uppercase tracking-wider text-[10px] w-10 flex-shrink-0">RGB</span>
+            <span className="text-slate uppercase tracking-wider text-[10px] w-10 flex-shrink-0">RGB</span>
             <span className="text-sm text-ink/80 truncate">{rgb ? `${rgb.r}, ${rgb.g}, ${rgb.b}` : "..."}</span>
           </div>
         </div>

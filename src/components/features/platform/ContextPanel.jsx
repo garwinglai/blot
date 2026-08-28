@@ -74,10 +74,10 @@ class PanelErrorBoundary extends Component {
     if (this.state.error) {
       return (
         <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
-          <ExclamationTriangleIcon className="w-6 h-6 text-amber-500" />
+          <ExclamationTriangleIcon className="w-6 h-6 text-amber-deep" />
           <div>
             <p className="text-[13px] font-medium text-ink">Couldn&apos;t load this panel</p>
-            <p className="text-[12px] text-slate/65 mt-0.5 max-w-xs">
+            <p className="text-[12px] text-slate mt-0.5 max-w-xs">
               The panel chunk failed to load. This usually clears with a reload.
             </p>
           </div>

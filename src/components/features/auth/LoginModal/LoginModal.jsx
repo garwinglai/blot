@@ -112,7 +112,7 @@ export default function LoginModal({ isOpen, onClose, authError, next, defaultSi
 
       {/* Sign-up / resend success message */}
       {signUpSuccess || resendSuccess ? (
-        <div className="text-sm text-center text-green-700 bg-green-50 border border-green-200 rounded-md px-4 py-3 mb-4">
+        <div className="text-sm text-center text-sage-deep bg-sage/10 border border-sage/30 rounded-md px-4 py-3 mb-4">
           Check your email for a confirmation link to complete sign up.
         </div>
       ) : (
@@ -155,7 +155,7 @@ export default function LoginModal({ isOpen, onClose, authError, next, defaultSi
             <div
               className={`text-sm text-center mb-4 ${
                 emailError.code === "oauth_user"
-                  ? "text-blue-600"
+                  ? "text-plum"
                   : "text-apricot"
               }`}
             >
@@ -176,7 +176,7 @@ export default function LoginModal({ isOpen, onClose, authError, next, defaultSi
           {/* Divider */}
           <div className="flex items-center gap-3 mb-4">
             <div className="flex-1 h-px bg-silver/50" />
-            <span className="text-xs text-slate/60">or</span>
+            <span className="text-xs text-slate">or</span>
             <div className="flex-1 h-px bg-silver/50" />
           </div>
 

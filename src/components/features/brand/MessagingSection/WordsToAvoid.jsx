@@ -22,7 +22,7 @@ export default function WordsToAvoid({ words = [], onChange }) {
 
   return (
     <div>
-      <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
+      <h4 className="text-xs uppercase tracking-wider text-slate mb-3">
         Words to Avoid
       </h4>
       <div className="flex flex-wrap gap-2 mb-2">

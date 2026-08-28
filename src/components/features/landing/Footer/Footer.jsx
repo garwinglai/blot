@@ -21,27 +21,27 @@ export default function Footer() {
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mt-1">
           <Link
             href="/privacy"
-            className="text-xs text-slate/60 hover:text-slate transition-colors"
+            className="text-xs text-slate hover:text-slate transition-colors"
           >
             Privacy Policy
           </Link>
           <span className="text-slate/30">|</span>
           <Link
             href="/terms"
-            className="text-xs text-slate/60 hover:text-slate transition-colors"
+            className="text-xs text-slate hover:text-slate transition-colors"
           >
             Terms of Service
           </Link>
           <span className="text-slate/30">|</span>
           <Link
             href="/privacy#your-privacy-choices"
-            className="text-xs text-slate/60 hover:text-slate transition-colors"
+            className="text-xs text-slate hover:text-slate transition-colors"
           >
             Your Privacy Choices
           </Link>
         </div>
 
-        <p className="text-xs text-slate/60">© {currentYear} Blot Studios</p>
+        <p className="text-xs text-slate">© {currentYear} Blot Studios</p>
       </div>
     </footer>
   );

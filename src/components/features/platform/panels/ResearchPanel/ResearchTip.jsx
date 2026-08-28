@@ -39,15 +39,15 @@ export default function ResearchTip() {
       {open && (
         <ol className="mt-2 space-y-1.5 rounded-lg border border-slate/15 bg-slate/[0.03] p-3 text-xs text-ink">
           <li className="flex gap-2">
-            <span className="text-slate/65">1</span>
+            <span className="text-slate">1</span>
             <span>Drag a saved ad into chat.</span>
           </li>
           <li className="flex gap-2">
-            <span className="text-slate/65">2</span>
+            <span className="text-slate">2</span>
             <span>Add a photo of your product.</span>
           </li>
           <li className="flex gap-2">
-            <span className="text-slate/65">3</span>
+            <span className="text-slate">3</span>
             <span>Want the person in it to be you? Add a photo of your face too.</span>
           </li>
         </ol>

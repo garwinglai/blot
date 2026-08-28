@@ -12,7 +12,7 @@ const STAGE_STYLES = [
 const FUNNEL_WIDTHS = ["w-full", "w-[75%]", "w-[50%]", "w-[25%]"];
 
 export default function RowFunnel({ insights }) {
-  if (!insights) return <span className="text-slate/60 text-xs">—</span>;
+  if (!insights) return <span className="text-slate text-xs">—</span>;
 
   const stages = [
     { label: "Impressions", value: insights.impressions || 0 },
@@ -37,7 +37,7 @@ export default function RowFunnel({ insights }) {
             />
           </div>
           <div className="flex items-center justify-end gap-2 min-w-0 shrink-0">
-            <span className="text-[10px] text-slate/70 uppercase tracking-wide truncate">{stage.label}</span>
+            <span className="text-[10px] text-slate uppercase tracking-wide truncate">{stage.label}</span>
             <span className="text-xs font-medium text-ink tabular-nums">{formatNumber(stage.value)}</span>
           </div>
         </div>

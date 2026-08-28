@@ -7,7 +7,7 @@ const EditStageKonva = dynamic(() => import("./EditStageKonva"), {
   ssr: false,
   loading: () => (
     <div className="w-full h-full flex items-center justify-center">
-      <span className="text-sm text-slate/60">Loading canvas…</span>
+      <span className="text-sm text-slate">Loading canvas…</span>
     </div>
   ),
 });

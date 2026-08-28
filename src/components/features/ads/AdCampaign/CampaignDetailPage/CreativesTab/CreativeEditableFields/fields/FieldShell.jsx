@@ -55,7 +55,7 @@ export default function FieldShell({
         <span className="shrink-0 flex items-baseline gap-2 text-[11px]">
           {updating && <span className="text-[10px] text-plum">updating…</span>}
           {saving && !updating && <span className="text-[10px] text-slate/45">saving…</span>}
-          {error && !saving && !updating && <span className="text-[10px] text-red-600">{error}</span>}
+          {error && !saving && !updating && <span className="text-[10px] text-apricot-deep">{error}</span>}
           {/*
             Hint accepts either a string (rendered in quiet slate) or a React
             element (rendered as-is so child can own its color — e.g. the
@@ -63,7 +63,7 @@ export default function FieldShell({
           */}
           {hint && (
             typeof hint === "string"
-              ? <span className="text-slate/55">{hint}</span>
+              ? <span className="text-slate">{hint}</span>
               : hint
           )}
         </span>

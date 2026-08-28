@@ -34,7 +34,7 @@ export default function PaywallPlanCard({ planId, interval, onIntervalChange, bu
         type="button"
         onClick={() => onSubscribe(planId, interval)}
         disabled={!!busy}
-        className="mt-5 w-full rounded-lg bg-plum px-4 py-3 text-sm font-medium text-cream transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-5 w-full rounded-lg bg-plum px-4 py-3 text-sm font-medium text-on-plum transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy === planId ? "Opening checkout..." : challengeTerm ? PAYWALL.cta : PAYWALL.ctaPlain}
       </button>

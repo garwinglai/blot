@@ -5,14 +5,14 @@ import { CheckIcon } from "@heroicons/react/24/solid";
 import { ModalPortal } from "@/components/ui";
 
 const ACCOUNT_STATUS = {
-  1: { label: "Active", color: "text-emerald-600" },
-  2: { label: "Disabled", color: "text-red-500" },
-  3: { label: "Unsettled", color: "text-amber-500" },
+  1: { label: "Active", color: "text-sage-deep" },
+  2: { label: "Disabled", color: "text-apricot-deep" },
+  3: { label: "Unsettled", color: "text-amber-deep" },
   7: { label: "Pending Review", color: "text-slate" },
   100: { label: "Pending Closure", color: "text-slate" },
   101: { label: "Closed", color: "text-slate" },
   201: { label: "Any Closed", color: "text-slate" },
-  202: { label: "Any Active", color: "text-emerald-600" },
+  202: { label: "Any Active", color: "text-sage-deep" },
 };
 
 export default function AdAccountSelectorModal({
@@ -114,7 +114,7 @@ export default function AdAccountSelectorModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1 -mr-1 -mt-1 text-slate/60 hover:text-ink transition-colors shrink-0"
+            className="p-1 -mr-1 -mt-1 text-slate hover:text-ink transition-colors shrink-0"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -129,12 +129,12 @@ export default function AdAccountSelectorModal({
             <div className="px-6">
             {/* Selection toolbar — quiet, right-aligned, low contrast */}
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] text-slate/55">
+              <span className="text-[11px] text-slate">
                 {selectedIds.length > 0 ? `${selectedIds.length} selected` : " "}
               </span>
               <button
                 onClick={allSelected ? deselectAll : selectAll}
-                className="text-[11px] text-slate/60 hover:text-ink transition-colors"
+                className="text-[11px] text-slate hover:text-ink transition-colors"
               >
                 {allSelected ? "Deselect all" : "Select all"}
               </button>
@@ -189,7 +189,7 @@ export default function AdAccountSelectorModal({
             {/* Pinned footer — error + actions */}
             <div className="p-6 pt-4 space-y-3">
               {error && (
-                <div className="px-3 py-2 rounded-md text-[12px] text-red-600 bg-red-50/50 border border-red-200/60">
+                <div className="px-3 py-2 rounded-md text-[12px] text-apricot-deep bg-apricot/10/50 border border-apricot/30/60">
                   {error}
                 </div>
               )}
@@ -197,13 +197,13 @@ export default function AdAccountSelectorModal({
                 <button
                   onClick={handleSave}
                   disabled={selectedIds.length === 0 || saving}
-                  className="flex-1 px-3 py-2 bg-plum text-white rounded-md text-[13px] font-medium hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="flex-1 px-3 py-2 bg-plum text-on-plum rounded-md text-[13px] font-medium hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
                   {saving ? "Saving…" : "Connect"}
                 </button>
                 <button
                   onClick={onClose}
-                  className="text-[12px] text-slate/60 hover:text-ink transition-colors"
+                  className="text-[12px] text-slate hover:text-ink transition-colors"
                 >
                   Cancel
                 </button>

@@ -127,7 +127,7 @@ export default function CompetitorAdCard({ ad, saved, saving = false, onSave, on
           <p className="text-xs text-slate leading-relaxed line-clamp-3">{primary}</p>
         )}
 
-        <footer className="mt-auto flex items-center justify-between gap-2 pt-1 text-slate/65">
+        <footer className="mt-auto flex items-center justify-between gap-2 pt-1 text-slate">
           <div className="flex items-center gap-2 min-w-0">
             <div className="shrink-0">
               <PlatformLinks ad={ad} platforms={platforms} limit={3} />

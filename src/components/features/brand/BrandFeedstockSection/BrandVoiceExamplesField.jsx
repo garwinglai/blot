@@ -38,7 +38,7 @@ export default function BrandVoiceExamplesField({ items = [], onChange }) {
       <FieldHeader
         title="Voice examples"
         right={
-          <span className="text-xs text-slate/60">
+          <span className="text-xs text-slate">
             {items.length}/{MAX_ITEMS}
           </span>
         }
@@ -77,7 +77,7 @@ export default function BrandVoiceExamplesField({ items = [], onChange }) {
               type="button"
               onClick={add}
               disabled={!draft.trim()}
-              className="text-xs bg-plum text-white px-3 py-2 rounded-md hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              className="text-xs bg-plum text-on-plum px-3 py-2 rounded-md hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
             >
               Add
             </button>

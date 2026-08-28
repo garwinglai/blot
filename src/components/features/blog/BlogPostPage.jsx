@@ -71,7 +71,7 @@ export default async function BlogPostPage({ params }) {
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate/70">
+        <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate">
           {blog.readTime && (
             <div className="flex items-center gap-2">
               <svg

@@ -97,7 +97,7 @@ export default function PlanAdSetsTab({ campaign }) {
   if (!plan?.id) {
     return (
       <div className="min-w-0 w-full pb-8">
-        <p className="text-[13px] text-slate/60">Loading ad sets…</p>
+        <p className="text-[13px] text-slate">Loading ad sets…</p>
       </div>
     );
   }
@@ -211,7 +211,7 @@ export default function PlanAdSetsTab({ campaign }) {
       </p>
 
       {adSets.length === 0 ? (
-        <p className="text-[13px] text-slate/70">
+        <p className="text-[13px] text-slate">
           No ad sets yet. They&apos;re built with your plan — finish the brief and they&apos;ll appear here.
         </p>
       ) : (

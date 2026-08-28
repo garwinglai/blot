@@ -41,7 +41,7 @@ function Funnel() {
           </div>
           <div className="w-[70px] shrink-0 text-right md:w-[76px]">
             <span className="text-[11px] font-semibold tabular-nums text-ink md:text-[12px]">{row.value}</span>
-            {row.note && <span className="block text-[9px] leading-tight text-slate/60">{row.note}</span>}
+            {row.note && <span className="block text-[9px] leading-tight text-slate">{row.note}</span>}
           </div>
         </div>
       ))}

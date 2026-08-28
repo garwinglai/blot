@@ -24,7 +24,7 @@ function Row({ item, idx, max, total, labelClassName }) {
       <span className="text-xs font-medium text-ink tabular-nums w-12 text-right">
         {formatNumber(item.value)}
       </span>
-      <span className="text-[11px] text-slate/60 tabular-nums w-10 text-right">
+      <span className="text-[11px] text-slate tabular-nums w-10 text-right">
         ({total ? fmtShare((item.value / total) * 100) : "0%"})
       </span>
     </div>

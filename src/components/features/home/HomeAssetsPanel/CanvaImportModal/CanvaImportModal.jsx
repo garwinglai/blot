@@ -65,7 +65,7 @@ export default function CanvaImportModal({ isOpen, onClose }) {
           <button
             onClick={handleImport}
             disabled={selectedIds.length === 0}
-            className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Import {selectedIds.length > 0 ? `${selectedIds.length} design${selectedIds.length > 1 ? "s" : ""}` : "Selected"}
           </button>
@@ -81,13 +81,13 @@ export default function CanvaImportModal({ isOpen, onClose }) {
 
       {status === "done" && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
-            <span className="text-sm text-emerald-700">
+          <div className="rounded-lg border border-sage/30 bg-sage/10/50 p-3">
+            <span className="text-sm text-sage-deep">
               Imported {importResult?.imported || 0} design{importResult?.imported !== 1 ? "s" : ""}
               {importResult?.failed > 0 && ` (${importResult.failed} failed)`}
             </span>
           </div>
-          <button onClick={handleClose} className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors">
+          <button onClick={handleClose} className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors">
             Done
           </button>
         </div>
@@ -101,7 +101,7 @@ export default function CanvaImportModal({ isOpen, onClose }) {
               <button
                 onClick={reconnect}
                 disabled={reconnecting}
-                className="px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors disabled:opacity-60"
+                className="px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors disabled:opacity-60"
               >
                 {reconnecting
                   ? "Waiting for Canva..."
@@ -110,7 +110,7 @@ export default function CanvaImportModal({ isOpen, onClose }) {
             ) : (
               <button
                 onClick={browse}
-                className="px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors"
+                className="px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors"
               >
                 Try again
               </button>

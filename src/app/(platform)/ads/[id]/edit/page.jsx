@@ -57,7 +57,7 @@ export default function AdEditPage() {
     return (
       <PageTransition>
         <div className="max-w-5xl mx-auto px-4 pt-24 pb-12">
-          <p className="text-red-600">{error || "Ad not found"}</p>
+          <p className="text-apricot-deep">{error || "Ad not found"}</p>
           <button
             onClick={handleBack}
             className="mt-4 text-ink hover:underline"

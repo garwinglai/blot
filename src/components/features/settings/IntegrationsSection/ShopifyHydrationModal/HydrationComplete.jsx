@@ -24,9 +24,9 @@ export default function HydrationComplete({ result, brandConflict, onResolve, on
   return (
     <div className="space-y-5">
       {parts.length > 0 && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 flex items-center gap-2">
+        <div className="rounded-lg border border-sage/30 bg-sage/10/50 p-3 flex items-center gap-2">
           <CheckIcon />
-          <span className="text-sm text-emerald-700">{parts.join(" · ")}</span>
+          <span className="text-sm text-sage-deep">{parts.join(" · ")}</span>
         </div>
       )}
 
@@ -70,11 +70,11 @@ export default function HydrationComplete({ result, brandConflict, onResolve, on
 
       {/* No-conflict: merged screen with Go to Assets CTA */}
       {!hasConflict && onGoToAssets ? (
-        <button onClick={onGoToAssets} className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors">
+        <button onClick={onGoToAssets} className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors">
           Go to Assets
         </button>
       ) : (
-        <button onClick={handleDone} className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors">
+        <button onClick={handleDone} className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors">
           {hasConflict ? "Apply & Continue" : "Done"}
         </button>
       )}
@@ -107,7 +107,7 @@ function shopifyColorsToPreview(colors) {
 function ConflictRow({ label, selected, onSelect, existingPreview, shopifyPreview }) {
   return (
     <div>
-      <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-2">{label}</h4>
+      <h4 className="text-xs uppercase tracking-wider text-slate mb-2">{label}</h4>
       <div className="grid grid-cols-2 gap-3">
         <SourceOption label="Keep existing" selected={selected === "existing"} onSelect={() => onSelect("existing")}>
           {existingPreview}
@@ -162,7 +162,7 @@ function LogoPreview({ url, label }) {
 
 function CheckIcon() {
   return (
-    <svg className="w-4 h-4 shrink-0 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
+    <svg className="w-4 h-4 shrink-0 text-sage-deep" fill="currentColor" viewBox="0 0 20 20">
       <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
     </svg>
   );

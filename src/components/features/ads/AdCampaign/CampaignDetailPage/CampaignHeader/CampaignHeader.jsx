@@ -128,7 +128,7 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, wentL
           <ReviewChip summary={adReview} />
           {showNotSpending && (
             <span className="inline-flex items-center gap-1.5 text-slate">
-              <PauseCircleIcon className="w-3.5 h-3.5 text-slate/60" />
+              <PauseCircleIcon className="w-3.5 h-3.5 text-slate" />
               {deliveryReason}
             </span>
           )}

@@ -142,10 +142,10 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
         </div>
       ) : isEmpty ? (
         <div className="text-center py-8">
-          <p className="text-sm text-slate/60 mb-6">You can add products later in Assets inside Blot.</p>
+          <p className="text-sm text-slate mb-6">You can add products later in Assets inside Blot.</p>
           <button
             onClick={() => onContinue([])}
-            className="px-6 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors"
+            className="px-6 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors"
           >
             Continue
           </button>
@@ -177,7 +177,7 @@ export default function SelectProductsStep({ shopifyHydrate, onContinue, onBack,
           <button
             onClick={handleContinue}
             disabled={submitting}
-            className="w-full mt-4 px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="w-full mt-4 px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {saveProgress || (selected.size > 0 ? `Continue with ${selected.size} product${selected.size !== 1 ? "s" : ""}` : "Skip")}
           </button>

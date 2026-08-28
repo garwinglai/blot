@@ -248,7 +248,7 @@ export default function OnboardingFlow() {
           {currentStep > 1 && (
             <button
               onClick={goToPrev}
-              className="absolute left-6 text-sm text-slate/70 hover:text-ink transition-colors pointer-events-auto"
+              className="absolute left-6 text-sm text-slate hover:text-ink transition-colors pointer-events-auto"
               aria-label="Back"
             >
               &larr; Back

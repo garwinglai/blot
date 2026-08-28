@@ -86,7 +86,7 @@ export default function IndustryDropdown({
             </button>
           ))}
           {filtered.length === 0 && (
-            <div className="px-3 py-2 text-sm text-slate/60">No match — try another term.</div>
+            <div className="px-3 py-2 text-sm text-slate">No match — try another term.</div>
           )}
         </div>
       )}

@@ -127,10 +127,10 @@ export default function ProductSelection({ hydration, onContinue }) {
   if (isEmpty) {
     return (
       <div className="text-center py-4">
-        <p className="text-sm text-slate/60 mb-4">No products found in your Shopify store.</p>
+        <p className="text-sm text-slate mb-4">No products found in your Shopify store.</p>
         <button
           onClick={onContinue}
-          className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors"
+          className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors"
         >
           Continue
         </button>
@@ -144,7 +144,7 @@ export default function ProductSelection({ hydration, onContinue }) {
         <span className="text-xs text-slate">
           {selected.size} of {selectableCount} selected
           {totalAvailable > MAX_SELECTED && (
-            <span className="text-slate/50"> ({totalAvailable} in store)</span>
+            <span className="text-slate"> ({totalAvailable} in store)</span>
           )}
         </span>
         <div className="flex items-center gap-3">
@@ -173,7 +173,7 @@ export default function ProductSelection({ hydration, onContinue }) {
       <button
         onClick={handleContinue}
         disabled={submitting}
-        className="w-full mt-3 px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        className="w-full mt-3 px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {saveProgress ||
           (selected.size > 0

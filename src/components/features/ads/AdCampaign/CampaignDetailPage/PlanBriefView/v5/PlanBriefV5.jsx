@@ -158,7 +158,7 @@ function SummaryPreamble({ plan, vm, v5, brandKit, isEditable, updatePlan }) {
               className="w-14 h-14 rounded-md object-cover shrink-0 bg-slate/10"
             />
           ) : (
-            <div className="w-14 h-14 rounded-md bg-slate/10 shrink-0 flex items-center justify-center text-[10px] text-slate/60">
+            <div className="w-14 h-14 rounded-md bg-slate/10 shrink-0 flex items-center justify-center text-[10px] text-slate">
               No image
             </div>
           )}

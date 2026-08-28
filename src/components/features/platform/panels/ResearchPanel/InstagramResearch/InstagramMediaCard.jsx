@@ -24,7 +24,7 @@ export default function InstagramMediaCard({ post }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={thumb} alt={post.caption?.slice(0, 60) || "Instagram post"} className="w-full h-full object-cover" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-xs text-slate/60 px-3 text-center">
+          <div className="w-full h-full flex items-center justify-center text-xs text-slate px-3 text-center">
             {post.caption?.slice(0, 80) || "No preview"}
           </div>
         )}
@@ -41,11 +41,11 @@ export default function InstagramMediaCard({ post }) {
         )}
         <div className="flex items-center gap-3 text-xs text-slate">
           <span className="inline-flex items-center gap-1">
-            <HeartIcon className="w-3.5 h-3.5 text-slate/70" />
+            <HeartIcon className="w-3.5 h-3.5 text-slate" />
             {formatCount(post.like_count)} likes
           </span>
           <span className="inline-flex items-center gap-1">
-            <ChatBubbleOvalLeftIcon className="w-3.5 h-3.5 text-slate/70" />
+            <ChatBubbleOvalLeftIcon className="w-3.5 h-3.5 text-slate" />
             {formatCount(post.comments_count)} comments
           </span>
         </div>

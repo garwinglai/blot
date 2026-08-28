@@ -34,7 +34,7 @@ export default function FontGrid({ fonts, onSelect }) {
   return (
     <div ref={listRef} className="max-h-64 overflow-y-auto">
       {fonts.length === 0 ? (
-        <p className="text-sm text-slate/60 text-center py-4">No fonts found</p>
+        <p className="text-sm text-slate text-center py-4">No fonts found</p>
       ) : (
         <div className="space-y-1">
           {fonts.map((font) => (

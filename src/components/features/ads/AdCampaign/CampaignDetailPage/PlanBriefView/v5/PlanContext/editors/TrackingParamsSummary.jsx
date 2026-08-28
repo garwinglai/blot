@@ -39,7 +39,7 @@ export default function TrackingParamsSummary({ planData, campaignName, locked }
         ))}
       </dl>
       {locked && (
-        <p className="mt-1.5 text-slate/70">Set when the campaign launched. Locked now that it is live.</p>
+        <p className="mt-1.5 text-slate">Set when the campaign launched. Locked now that it is live.</p>
       )}
     </div>
   );

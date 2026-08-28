@@ -42,7 +42,7 @@ export default function BlogCard({ blog }) {
           {/* Bottom row: Date left, Read time right */}
           <div className="mt-auto pt-4 flex items-center justify-between text-sm">
             {blog.publishedDate && (
-              <time className="text-slate/70">{formatDate(blog.publishedDate)}</time>
+              <time className="text-slate">{formatDate(blog.publishedDate)}</time>
             )}
             {blog.readTime && (
               <span className="text-plum font-medium">{blog.readTime} min read</span>

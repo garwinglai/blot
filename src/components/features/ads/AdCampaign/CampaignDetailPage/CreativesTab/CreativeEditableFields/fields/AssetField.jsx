@@ -135,7 +135,7 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
-            className="w-full aspect-[4/3] max-w-[180px] rounded-md border border-dashed border-slate/30 bg-paper hover:border-plum/40 flex flex-col items-center justify-center gap-1 text-slate/55 hover:text-plum transition-colors"
+            className="w-full aspect-[4/3] max-w-[180px] rounded-md border border-dashed border-slate/30 bg-paper hover:border-plum/40 flex flex-col items-center justify-center gap-1 text-slate hover:text-plum transition-colors"
           >
             <PhotoIcon className="w-6 h-6" />
             <span className="text-[11px] font-medium">+ Asset</span>
@@ -236,7 +236,7 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
         )}
       </div>
       {thumb.label && (
-        <span className="text-[10px] text-slate/60 font-medium leading-none">{thumb.label}</span>
+        <span className="text-[10px] text-slate font-medium leading-none">{thumb.label}</span>
       )}
     </div>
   );
@@ -264,7 +264,7 @@ function VariantThumb({ thumb, onEnlarge }) {
         {!isImage && <VideoBadge />}
       </button>
       {thumb.label && (
-        <span className="text-[10px] text-slate/60 font-medium leading-none">{thumb.label}</span>
+        <span className="text-[10px] text-slate font-medium leading-none">{thumb.label}</span>
       )}
     </div>
   );

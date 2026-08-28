@@ -67,7 +67,7 @@ export default function ShopifyHydrationModal({
         <div className="space-y-3">
           <p className="text-sm text-apricot">{error || "Could not import Shopify data."}</p>
           <div className="flex gap-3">
-            <button onClick={startHydration} className="px-4 py-2 bg-plum text-white rounded-lg hover:bg-plum/90 text-sm font-medium transition-colors">
+            <button onClick={startHydration} className="px-4 py-2 bg-plum text-on-plum rounded-lg hover:bg-plum/90 text-sm font-medium transition-colors">
               Retry
             </button>
             <button onClick={onClose} className="px-4 py-2 text-slate hover:text-ink text-sm font-medium transition-colors">

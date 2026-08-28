@@ -48,7 +48,7 @@ export default function CreativesTab({ campaign }) {
   const [addError, setAddError] = useState(null);
 
   if (!plan?.id) {
-    return <p className="text-[13px] text-slate/60 p-6">Loading creatives…</p>;
+    return <p className="text-[13px] text-slate p-6">Loading creatives…</p>;
   }
 
   // Wait for the initial cohort fetch to settle so we don't flash the hero
@@ -174,7 +174,7 @@ export default function CreativesTab({ campaign }) {
         headerActionEl,
       )}
       {addError && (
-        <p className="shrink-0 px-4 pt-2 text-[12px] text-red-600">{addError}</p>
+        <p className="shrink-0 px-4 pt-2 text-[12px] text-apricot-deep">{addError}</p>
       )}
       <div className="flex-1 min-h-0">
         <CreativeStagedView

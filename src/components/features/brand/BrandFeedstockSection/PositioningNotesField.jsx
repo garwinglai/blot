@@ -26,7 +26,7 @@ export default function PositioningNotesField({ value = "", onChange }) {
       <FieldHeader
         title="Positioning"
         right={
-          <span className={`text-xs ${draft.length > MAX ? "text-apricot" : "text-slate/60"}`}>
+          <span className={`text-xs ${draft.length > MAX ? "text-apricot" : "text-slate"}`}>
             {draft.length}/{MAX}
           </span>
         }

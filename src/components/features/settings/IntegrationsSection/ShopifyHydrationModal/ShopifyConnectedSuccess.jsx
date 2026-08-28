@@ -19,7 +19,7 @@ export default function ShopifyConnectedSuccess({
 
       <button
         onClick={onClose}
-        className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors"
+        className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors"
       >
         Done
       </button>

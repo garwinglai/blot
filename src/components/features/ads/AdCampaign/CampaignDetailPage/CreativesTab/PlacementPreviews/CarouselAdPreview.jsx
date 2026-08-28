@@ -87,7 +87,7 @@ function FacebookCarousel({ shell, width, brand, primaryText, destinationUrl, ct
                       // placeholder. See displayDomain.js.
                       <p className="text-[9px] text-slate leading-tight truncate">{domain}</p>
                     ) : (
-                      <p className="text-[9px] text-red-500 leading-tight truncate">Add a destination</p>
+                      <p className="text-[9px] text-apricot-deep leading-tight truncate">Add a destination</p>
                     )}
                   </div>
                   {cta && (

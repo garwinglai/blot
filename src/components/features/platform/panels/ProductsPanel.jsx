@@ -11,12 +11,12 @@ export default function ProductsPanel() {
     <div className="flex flex-col h-full overflow-hidden p-3">
       <div className="mb-3 px-1">
         <h2 className="text-lg font-semibold text-ink">Products</h2>
-        <p className="mt-1 text-[12px] text-slate/70 leading-snug">
+        <p className="mt-1 text-[12px] text-slate leading-snug">
           This is what you sell. Blot uses each product&apos;s price, margin, description, and images to plan campaigns, write ad copy, and build creatives. The more accurate and complete this is, the better Blot&apos;s decisions.
         </p>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <Suspense fallback={<div className="flex-1 flex items-center justify-center text-[13px] text-slate/50">Loading...</div>}>
+        <Suspense fallback={<div className="flex-1 flex items-center justify-center text-[13px] text-slate">Loading...</div>}>
           <ProductManagementPanel />
         </Suspense>
       </div>

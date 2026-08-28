@@ -61,7 +61,7 @@ export default function CarouselCardRow({
               type="button"
               onClick={onPickImage}
               aria-label={`Add card ${index + 1} image`}
-              className="w-full h-full flex items-center justify-center text-slate/50 hover:text-plum hover:border-plum/40 transition-colors"
+              className="w-full h-full flex items-center justify-center text-slate hover:text-plum hover:border-plum/40 transition-colors"
             >
               <PhotoIcon className="w-5 h-5" />
             </button>
@@ -78,7 +78,7 @@ export default function CarouselCardRow({
 
       <div className="flex-1 min-w-0 space-y-1.5">
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-medium text-slate/60">Card {index + 1}</span>
+          <span className="text-[10px] font-medium text-slate">Card {index + 1}</span>
           <div className="ml-auto flex items-center gap-0.5">
             <IconBtn label="Move up" disabled={index === 0} onClick={onMoveUp}><ArrowUpIcon className="w-3 h-3" /></IconBtn>
             <IconBtn label="Move down" disabled={index === total - 1} onClick={onMoveDown}><ArrowDownIcon className="w-3 h-3" /></IconBtn>
@@ -126,7 +126,7 @@ function IconBtn({ label, onClick, disabled = false, children }) {
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className="p-1 rounded text-slate/60 hover:text-ink hover:bg-slate/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+      className="p-1 rounded text-slate hover:text-ink hover:bg-slate/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
     >
       {children}
     </button>

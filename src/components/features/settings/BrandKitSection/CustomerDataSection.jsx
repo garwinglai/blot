@@ -493,7 +493,7 @@ export default function CustomerDataSection({ onSwitchTab }) {
                 type="button"
                 onClick={handleDelete}
                 disabled={!!deletingId}
-                className="px-3 py-1.5 text-[13px] font-medium text-cream bg-rose-600 hover:bg-rose-700 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                className="px-3 py-1.5 text-[13px] font-medium text-cream bg-apricot hover:bg-apricot rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {deletingId ? "Deleting…" : "Delete list"}
               </button>
@@ -528,10 +528,10 @@ export default function CustomerDataSection({ onSwitchTab }) {
                     email <span className="text-[10px] font-normal text-plum/80 ml-0.5">Required</span>
                   </th>
                   <th className="text-left font-medium text-ink px-3 py-2 border-r border-slate/15 w-[35%]">
-                    phone <span className="text-[10px] font-normal text-slate/60 ml-0.5">Optional</span>
+                    phone <span className="text-[10px] font-normal text-slate ml-0.5">Optional</span>
                   </th>
                   <th className="text-left font-medium text-ink px-3 py-2 w-[25%]">
-                    ltv <span className="text-[10px] font-normal text-slate/60 ml-0.5">Optional</span>
+                    ltv <span className="text-[10px] font-normal text-slate ml-0.5">Optional</span>
                   </th>
                 </tr>
               </thead>
@@ -726,7 +726,7 @@ function AudienceRow({
           title={rowTooltip}
           className="flex-1 min-w-0 flex items-center gap-3 text-left disabled:cursor-not-allowed"
         >
-          <Icon className="w-4 h-4 text-slate/60 shrink-0" />
+          <Icon className="w-4 h-4 text-slate shrink-0" />
           <div className="flex-1 min-w-0">
             <p className="text-[13px] font-medium text-ink truncate">{list.name}</p>
             <p className="text-[11px] text-ink/55 mt-0.5 truncate">
@@ -750,7 +750,7 @@ function AudienceRow({
           onClick={() => onDelete(list)}
           disabled={deleting || resyncing}
           aria-label="Delete audience"
-          className="p-1.5 rounded-md text-slate/50 hover:text-rose-600 hover:bg-rose-500/10 transition-colors disabled:cursor-not-allowed shrink-0"
+          className="p-1.5 rounded-md text-slate hover:text-apricot-deep hover:bg-apricot/10 transition-colors disabled:cursor-not-allowed shrink-0"
         >
           <XMarkIcon className="w-4 h-4" />
         </button>
@@ -822,10 +822,10 @@ function renderStateBadge(state) {
       </span>
     );
   }
-  if (state === "matching") return <span className={`${base} text-slate/60 bg-slate/10`}>Matching…</span>;
+  if (state === "matching") return <span className={`${base} text-slate bg-slate/10`}>Matching…</span>;
   if (state === "too_small") return <span className={`${base} text-apricot bg-apricot/10 border border-apricot/30`}>Too small</span>;
   if (state === "tos_pending") return <span className={`${base} text-apricot bg-apricot/10 border border-apricot/30`}>Paused</span>;
-  if (state === "failed") return <span className={`${base} text-red-600 bg-red-500/10 border border-red-500/20`}>Failed</span>;
+  if (state === "failed") return <span className={`${base} text-apricot-deep bg-apricot/10 border border-apricot/50/20`}>Failed</span>;
   return null;
 }
 

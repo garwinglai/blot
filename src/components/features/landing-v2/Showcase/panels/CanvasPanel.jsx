@@ -74,7 +74,7 @@ function Toolbar() {
       ))}
       {/* Desktop only: at 375px this was the row that pushed the tools into
           each other until undo and redo overlapped. */}
-      <span className="ml-auto hidden shrink-0 text-[10px] uppercase tracking-wide text-slate/60 sm:block">1080 x 1350</span>
+      <span className="ml-auto hidden shrink-0 text-[10px] uppercase tracking-wide text-slate sm:block">1080 x 1350</span>
 
       {/* ⚠️ THE DISCLOSURE LIVES IN THE RAIL, NOT ON THE ART. It was pinned to
           the stage's bottom-right, which is clear of a 4:5 ad on a desktop and

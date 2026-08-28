@@ -35,7 +35,7 @@ export default function AddAdButton({ adSetNames = [], onAdd, disabled = false, 
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-full mt-1 z-20 w-60 rounded-lg border border-silver/40 bg-paper shadow-lg py-1">
-            <p className="px-3 py-1 text-[11px] text-slate/60">Add an ad to…</p>
+            <p className="px-3 py-1 text-[11px] text-slate">Add an ad to…</p>
             {adSetNames.map((name, i) => (
               <button
                 key={i}

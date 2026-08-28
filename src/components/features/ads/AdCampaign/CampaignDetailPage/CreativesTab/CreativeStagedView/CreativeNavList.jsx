@@ -188,13 +188,13 @@ export default function CreativeNavList({
         )}
         {grouped.map(({ idx, label, items }) => (
           <div key={idx}>
-            <p className="px-2 mb-1 text-[11px] font-medium text-slate/70 truncate" title={label}>
+            <p className="px-2 mb-1 text-[11px] font-medium text-slate truncate" title={label}>
               {label}
             </p>
             {items.length === 0 && (
               // A newly-added ad set with no ads yet — a quiet cue instead of a
               // blank section, so the user knows where the new set landed.
-              <p className="pl-4 pr-2 py-1.5 text-[11px] text-slate/50 italic">No ads yet</p>
+              <p className="pl-4 pr-2 py-1.5 text-[11px] text-slate italic">No ads yet</p>
             )}
             <ul className="space-y-0.5">
               {items.map((c) => {
@@ -259,7 +259,7 @@ function StatusIndicator({ status }) {
   }
   if (status === "complete") {
     return (
-      <span className="shrink-0 w-4 h-4 rounded-full bg-emerald-600 flex items-center justify-center">
+      <span className="shrink-0 w-4 h-4 rounded-full bg-sage flex items-center justify-center">
         <CheckIcon className="w-2.5 h-2.5 text-white" strokeWidth={3} />
       </span>
     );

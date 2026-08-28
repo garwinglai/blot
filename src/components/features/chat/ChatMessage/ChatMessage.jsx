@@ -87,7 +87,7 @@ function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
 
 
 const USER_MENTION_COLORS = {
-  product: "nav-glow-text",
+  product: "text-plum font-semibold",
   asset: "text-grape",
   unresolved: "text-apricot/80 underline decoration-dotted decoration-apricot/60 underline-offset-2",
 };
@@ -104,7 +104,7 @@ const INTENT_MESSAGE_VERB = {
 
 const AI_MENTION_COLORS = {
   asset: "text-plum",
-  integration: "nav-glow-text",
+  integration: "text-plum font-semibold",
 };
 
 /**
@@ -125,7 +125,7 @@ function GoChip({ children, onSendMessage, stale }) {
       disabled={disabled}
       onClick={() => onSendMessage?.("Go")}
       title={stale ? "You've already moved past this — start a new turn to continue." : undefined}
-      className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-cream text-[11px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
+      className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-on-plum text-[11px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
     >
       <span>{children}</span>
       <ChevronRightSolid className="w-3 h-3" />
@@ -479,7 +479,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           />
         )}
         {hasBusinessAddressChoice && businessAddressResolution && (
-          <p className="mt-3 text-[13px] italic text-slate/70">
+          <p className="mt-3 text-[13px] italic text-slate">
             {businessAddressResolution.status === "entered"
               ? `Address entered: ${businessAddressResolution.display}`
               : "Address entered: skipped"}
@@ -504,7 +504,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           />
         )}
         {hasProductSelectionChoice && !shouldShowProductSelectionChoice && productSelectionCompletedCount?.get?.(message.id) != null && (
-          <p className="mt-3 text-xs text-slate/80 italic">
+          <p className="mt-3 text-xs text-slate italic">
             {productSelectionCompletedCount.get(message.id)} {productSelectionCompletedCount.get(message.id) === 1 ? "image" : "images"} selected
           </p>
         )}
@@ -587,10 +587,10 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           />
         )}
         {hasPlanDocument && latestPlanMessageId && message.id !== latestPlanMessageId && (
-          <p className="mt-3 text-xs text-slate/60 italic">Plan updated</p>
+          <p className="mt-3 text-xs text-slate italic">Plan updated</p>
         )}
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
-          <p className="mt-3 text-xs text-slate/60 italic">Revising plan...</p>
+          <p className="mt-3 text-xs text-slate italic">Revising plan...</p>
         )}
         {/* The landing-page check speaks through Blot's reply now (buildDestinationCheckNote),
             not a card under the plan. The full list stays on the Review step. */}
@@ -622,7 +622,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           // The reply was cut short — the user stopped it (Stop button / Esc) or
           // left the page mid-stream. A small, plain marker so a partial never
           // reads as a finished reply.
-          <div className="mt-2 text-xs text-slate/60 italic">Interrupted</div>
+          <div className="mt-2 text-xs text-slate italic">Interrupted</div>
         )}
         {message.metadata?.report?.campaign_entity_id && (
           <ReportLinkCard

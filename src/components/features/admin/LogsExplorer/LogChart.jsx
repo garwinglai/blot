@@ -13,7 +13,7 @@ export default function LogChart({ series }) {
     <div className="rounded-2xl border border-slate/20 bg-paper/70 p-4">
       <div className="h-64">
         {empty ? (
-          <div className="flex h-full items-center justify-center text-sm text-slate/60">
+          <div className="flex h-full items-center justify-center text-sm text-slate">
             No log activity in this window
           </div>
         ) : (

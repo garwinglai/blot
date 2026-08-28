@@ -53,13 +53,13 @@ export default function BusinessAddressChoice({ reason, onConfirm, disabled }) {
 
       {canUse ? (
         <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate/20 bg-paper">
-          <MapPinIcon className="w-4 h-4 text-slate/50 shrink-0" />
+          <MapPinIcon className="w-4 h-4 text-slate shrink-0" />
           <span className="text-[13px] text-ink flex-1 truncate">{display}</span>
           <button
             type="button"
             onClick={() => setSelected(null)}
             disabled={disabled || busy}
-            className="text-[11px] text-slate/60 hover:text-ink/70 transition-colors shrink-0 disabled:opacity-50"
+            className="text-[11px] text-slate hover:text-ink/70 transition-colors shrink-0 disabled:opacity-50"
           >
             Change
           </button>

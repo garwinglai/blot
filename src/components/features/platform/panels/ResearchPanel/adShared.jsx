@@ -39,7 +39,7 @@ export function PlatformLinks({ ad, platforms, limit, className = "gap-1.5" }) {
                 ? "Facebook handle not found."
                 : null;
           return (
-            <Tooltip key={p} label={tip} className="cursor-default text-slate/65">
+            <Tooltip key={p} label={tip} className="cursor-default text-slate">
               <PlatformIcon platform={p} />
             </Tooltip>
           );
@@ -87,7 +87,7 @@ export function BrandLogo({ pageId, pageName }) {
 
   if (!pageId || errored) {
     return (
-      <div className="aspect-square w-full flex items-center justify-center bg-slate/8 text-slate/65 text-2xl font-semibold">
+      <div className="aspect-square w-full flex items-center justify-center bg-slate/8 text-slate text-2xl font-semibold">
         {initials}
       </div>
     );
@@ -110,7 +110,7 @@ export function StatusLine({ ad }) {
   const running = formatRunningSince(ad.ad_delivery_start_time);
   if (ad.is_active === false) {
     return (
-      <p className="flex items-center gap-1.5 text-xs text-slate/65">
+      <p className="flex items-center gap-1.5 text-xs text-slate">
         <span className="w-1.5 h-1.5 rounded-full bg-slate/40 shrink-0" />
         Ended
       </p>
@@ -118,8 +118,8 @@ export function StatusLine({ ad }) {
   }
   if (!running) return null;
   return (
-    <p className="flex items-center gap-1.5 text-xs text-slate/65">
-      {ad.is_active === true && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />}
+    <p className="flex items-center gap-1.5 text-xs text-slate">
+      {ad.is_active === true && <span className="w-1.5 h-1.5 rounded-full bg-sage shrink-0" />}
       {running}
     </p>
   );

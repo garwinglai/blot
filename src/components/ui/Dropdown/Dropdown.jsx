@@ -25,18 +25,18 @@ export default function Dropdown({ title, items, className = "", isActive = fals
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-1 text-sm text-ink hover:text-slate transition-colors"
       >
-        <span className={isActive ? "nav-glow-text" : ""}>{title}</span>
+        <span className={isActive ? "text-plum font-semibold" : ""}>{title}</span>
         <ChevronDownIcon className={`w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute top-full mt-2 left-0 bg-paper border border-silver/30 rounded-lg shadow-lg py-2 min-w-max z-50">
+        <div className="absolute top-full mt-2 left-0 bg-raised border border-silver/30 rounded-lg shadow-lg py-2 min-w-max z-50">
           {items.map((item) => {
             if (item.comingSoon) {
               return (
                 <div
                   key={item.label}
-                  className="flex items-center justify-between gap-4 px-4 py-2 text-sm text-slate/50"
+                  className="flex items-center justify-between gap-4 px-4 py-2 text-sm text-slate"
                 >
                   <span>{item.label}</span>
                   <span className="border border-silver text-slate text-xs px-2 py-0.5 rounded-md whitespace-nowrap">
@@ -50,7 +50,7 @@ export default function Dropdown({ title, items, className = "", isActive = fals
               return (
                 <div
                   key={item.label}
-                  className="flex items-center justify-between gap-4 px-4 py-2 text-sm text-slate/50"
+                  className="flex items-center justify-between gap-4 px-4 py-2 text-sm text-slate"
                 >
                   <span>{item.label}</span>
                   <span className="border border-apricot/50 text-apricot text-xs px-2 py-0.5 rounded-md whitespace-nowrap">

@@ -418,7 +418,7 @@ export default function ResearchPanel() {
             )}
             {searchAds.length > 0 && (
               <>
-                <p className="text-xs text-slate/65 leading-relaxed mb-3 px-1">
+                <p className="text-xs text-slate leading-relaxed mb-3 px-1">
                   {"Meta doesn't share competitors' spend or results, so nothing here is ranked by how well it did. These are the closest matches for your keyword. How long an ad has run is the one public clue that it's working."}
                 </p>
 
@@ -433,12 +433,12 @@ export default function ResearchPanel() {
                 </div>
 
                 {visibleAds.length === 0 ? (
-                  <p className="text-sm text-slate/65 text-center mt-8 px-6 leading-relaxed">
+                  <p className="text-sm text-slate text-center mt-8 px-6 leading-relaxed">
                     {mediaFilter === "video"
                       ? "No video ads in these results yet."
                       : "No statics in these results yet."}
                     <br />
-                    <span className="text-slate/50">Load more searches Meta for this format.</span>
+                    <span className="text-slate">Load more searches Meta for this format.</span>
                   </p>
                 ) : (
                   <div ref={gridRef} className="grid grid-cols-1 @min-[360px]:grid-cols-2 @min-[520px]:grid-cols-3 @min-[860px]:grid-cols-4 gap-3">

@@ -46,9 +46,9 @@ export default function CreativeHeroState({ plan }) {
           Let&apos;s build your ads.
         </h2>
         {planSentence ? (
-          <p className="text-[13px] text-slate/75 leading-relaxed">{planSentence}</p>
+          <p className="text-[13px] text-slate leading-relaxed">{planSentence}</p>
         ) : (
-          <p className="text-[13px] text-slate/75 leading-relaxed">
+          <p className="text-[13px] text-slate leading-relaxed">
             Confirm your structure in chat. Blot drafts every ad and you edit here.
           </p>
         )}

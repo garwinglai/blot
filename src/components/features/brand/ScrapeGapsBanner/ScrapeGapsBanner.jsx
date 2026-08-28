@@ -86,7 +86,7 @@ export default function ScrapeGapsBanner({ brandKit, scope }) {
       <button
         type="button"
         onClick={handleDismiss}
-        className="text-slate/60 hover:text-ink shrink-0 self-start p-0.5"
+        className="text-slate hover:text-ink shrink-0 self-start p-0.5"
         aria-label="Dismiss"
       >
         <XMarkIcon className="w-4 h-4" />

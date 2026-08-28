@@ -7,7 +7,7 @@ import ShowcaseComposer from "./ShowcaseComposer";
 
 // The product's own mention colours, borrowed the same way the hero borrows
 // them, so the first thing a visitor learns about "@" is already true.
-const TOKEN_CLASS = { product: "nav-glow-text font-medium", asset: "text-grape font-medium" };
+const TOKEN_CLASS = { product: "text-plum font-medium", asset: "text-grape font-medium" };
 
 function Words({ text, segments }) {
   if (!segments) return text;
@@ -46,7 +46,7 @@ function Turn({ turn, who, delay }) {
 
       <div className="min-w-0 flex-1 pt-0.5">
         {label && (
-          <p className="mb-1 truncate text-[10px] font-medium text-slate/70">{label}</p>
+          <p className="mb-1 truncate text-[10px] font-medium text-slate">{label}</p>
         )}
 
         {isUser ? (

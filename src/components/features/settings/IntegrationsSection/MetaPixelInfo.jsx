@@ -1,10 +1,10 @@
 "use client";
 
 const STATUS_CONFIG = {
-  active: { color: "bg-emerald-500", label: "Pixel Active" },
-  cold_start: { color: "bg-amber-400", label: "Pixel Cold Start" },
-  stale: { color: "bg-amber-400", label: "Pixel Stale" },
-  missing: { color: "bg-red-400", label: "No Pixel" },
+  active: { color: "bg-sage", label: "Pixel Active" },
+  cold_start: { color: "bg-amber", label: "Pixel Cold Start" },
+  stale: { color: "bg-amber", label: "Pixel Stale" },
+  missing: { color: "bg-apricot", label: "No Pixel" },
 };
 
 export default function MetaPixelInfo({ metadata, onSelectPixel }) {
@@ -26,12 +26,12 @@ export default function MetaPixelInfo({ metadata, onSelectPixel }) {
           {isConnected ? (
             <p className="text-xs text-ink truncate mt-0.5">{pixel_name}</p>
           ) : (
-            <p className="text-xs text-slate/70 mt-0.5">No pixel selected</p>
+            <p className="text-xs text-slate mt-0.5">No pixel selected</p>
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {isConnected && pixel_shared === false && (
-            <button onClick={onSelectPixel} className="text-xs text-amber-500 hover:underline">
+            <button onClick={onSelectPixel} className="text-xs text-amber-deep hover:underline">
               Retry share
             </button>
           )}

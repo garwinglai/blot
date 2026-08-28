@@ -41,7 +41,7 @@ export default function ShapeToolbar({ layer, onStyleChange, onOpacityChange, on
           {CONTROLS.map(({ key, label, Icon, Field, inline }) =>
             inline ? (
               <div key={key} className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-slate/70 min-w-0">
+                <div className="flex items-center gap-2 text-slate min-w-0">
                   <Icon />
                   <span className="text-[11px] font-medium truncate">{label}</span>
                 </div>
@@ -51,7 +51,7 @@ export default function ShapeToolbar({ layer, onStyleChange, onOpacityChange, on
               </div>
             ) : (
               <div key={key}>
-                <div className="flex items-center gap-2 mb-1.5 text-slate/70">
+                <div className="flex items-center gap-2 mb-1.5 text-slate">
                   <Icon />
                   <span className="text-[11px] font-medium">{label}</span>
                 </div>

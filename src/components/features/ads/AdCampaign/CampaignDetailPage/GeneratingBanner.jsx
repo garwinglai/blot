@@ -41,7 +41,7 @@ export default function GeneratingBanner({ onViewAds, onCancel }) {
           <p className="text-[12px] font-medium text-ink">
             {stopping ? "Stopping…" : "Generating creatives…"}
           </p>
-          <p className="text-[11px] text-slate/70">
+          <p className="text-[11px] text-slate">
             {stopping
               ? "Finishing the ad in progress, then stopping."
               : "Editing is locked until your ads finish building."}
@@ -62,7 +62,7 @@ export default function GeneratingBanner({ onViewAds, onCancel }) {
             onClick={handleCancel}
             disabled={stopping}
             aria-label="Stop generating ads"
-            className="shrink-0 w-7 h-7 grid place-items-center rounded-lg text-slate/60 hover:text-ink hover:bg-slate/10 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+            className="shrink-0 w-7 h-7 grid place-items-center rounded-lg text-slate hover:text-ink hover:bg-slate/10 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
           >
             <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" aria-hidden="true">
               <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" />

@@ -71,7 +71,7 @@ export default function CampaignStatusActions({
         showWord={false}
       />
       {status === "error" && error && (
-        <p className={`max-w-[260px] text-[11px] leading-snug text-red-600 ${align === "end" ? "text-right" : ""}`}>
+        <p className={`max-w-[260px] text-[11px] leading-snug text-apricot-deep ${align === "end" ? "text-right" : ""}`}>
           {error}
         </p>
       )}

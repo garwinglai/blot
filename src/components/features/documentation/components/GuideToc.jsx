@@ -34,7 +34,7 @@ export default function GuideToc({ slug, scrollRef }) {
     // row's full height by default, which leaves it nothing to stick against;
     // shrinking it to its own content gives the scroll room to move past it.
     <nav className="hidden @xl:block w-36 shrink-0 pl-4 pt-5 sticky top-0 self-start max-h-full overflow-y-auto">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-slate/55 mb-1.5">
+      <div className="text-[10px] font-medium uppercase tracking-wide text-slate mb-1.5">
         On this page
       </div>
       {sections.map((s) => (

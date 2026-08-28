@@ -61,12 +61,12 @@ export default function InferredPlanView({ plan, onReanalyze, isAnalyzing }) {
           <ol className="space-y-1">
             {recommendations.map((rec, i) => (
               <li key={rec.key || i} className="flex items-start gap-3 px-1 py-2">
-                <span className="text-[12px] tabular-nums text-slate/50 pt-0.5 w-5 shrink-0 text-right">
+                <span className="text-[12px] tabular-nums text-slate pt-0.5 w-5 shrink-0 text-right">
                   {i + 1}.
                 </span>
                 <div>
                   <p className="text-[13px] text-ink">{rec.title}</p>
-                  {rec.detail && <p className="text-[12px] text-slate/60 mt-0.5">{rec.detail}</p>}
+                  {rec.detail && <p className="text-[12px] text-slate mt-0.5">{rec.detail}</p>}
                 </div>
               </li>
             ))}
@@ -127,7 +127,7 @@ function KeyValueCard({ rows }) {
 function KeyValueRow({ label, value, muted }) {
   return (
     <div className="grid grid-cols-[140px_1fr] items-baseline gap-3">
-      <dt className="text-[12px] text-slate/70">{label}</dt>
+      <dt className="text-[12px] text-slate">{label}</dt>
       <dd className={`text-[13px] leading-snug ${muted ? "text-slate" : "text-ink"}`}>{value}</dd>
     </div>
   );

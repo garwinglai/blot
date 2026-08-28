@@ -35,9 +35,9 @@ export default function IdentityEditor({ isOpen, planData, onClose, onSave }) {
       onSave={() => onSave({ pageId: selectedId, pageName: selected?.name || null })}
       canSave={changed && !!selectedId}
     >
-      {isLoading && <p className="text-[13px] text-slate/60">Loading your Pages…</p>}
+      {isLoading && <p className="text-[13px] text-slate">Loading your Pages…</p>}
       {!isLoading && pages.length === 0 && (
-        <p className="text-[13px] text-slate/60">No advertisable Pages found on this account.</p>
+        <p className="text-[13px] text-slate">No advertisable Pages found on this account.</p>
       )}
       {!isLoading &&
         pages.map((p) => (

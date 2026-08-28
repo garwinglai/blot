@@ -30,7 +30,7 @@ export default function NameStep({ initialFirst = "", initialLast = "", onSubmit
   };
 
   const field =
-    "w-full px-4 py-3 rounded-lg border border-slate/20 text-sm text-ink placeholder:text-slate/50 focus:outline-none focus:border-plum transition-colors";
+    "w-full px-4 py-3 rounded-lg border border-slate/20 text-sm text-ink placeholder:text-slate focus:outline-none focus:border-plum transition-colors";
 
   return (
     <form onSubmit={handleSubmit}>
@@ -57,7 +57,7 @@ export default function NameStep({ initialFirst = "", initialLast = "", onSubmit
         </label>
         <label className="block">
           <span className="mb-1.5 block text-xs text-slate">
-            Last name <span className="text-slate/60">(optional)</span>
+            Last name <span className="text-slate">(optional)</span>
           </span>
           <input
             type="text"
@@ -74,7 +74,7 @@ export default function NameStep({ initialFirst = "", initialLast = "", onSubmit
       <button
         type="submit"
         disabled={!canSubmit}
-        className="w-full mt-6 px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        className="w-full mt-6 px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {submitting ? "Saving..." : "Continue"}
       </button>

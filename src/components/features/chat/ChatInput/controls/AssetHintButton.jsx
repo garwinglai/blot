@@ -23,7 +23,7 @@ export default function AssetHintButton({ onClick }) {
         className="flex items-center justify-center px-2 py-1 text-xs font-medium border border-slate/40 rounded-lg transition-colors hover:bg-paper/5 hover:border-slate/60"
         aria-label="Reference an image"
       >
-        <span className="nav-glow-text">#</span>
+        <span className="text-plum font-semibold">#</span>
       </button>
       <AnimatePresence>
         {showTooltip && (

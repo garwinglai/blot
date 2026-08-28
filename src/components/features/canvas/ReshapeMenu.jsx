@@ -54,8 +54,8 @@ export default function ReshapeMenu({ disabled, onPick }) {
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-full mt-1 z-40 w-52 p-1 bg-paper border border-slate/15 rounded-lg shadow-md">
             <div className="px-2 pt-1 pb-1.5">
-              <p className="text-[10px] uppercase tracking-wide text-slate/50">Reshape to</p>
-              <p className="text-[11px] text-slate/70 leading-snug mt-0.5">
+              <p className="text-[10px] uppercase tracking-wide text-slate">Reshape to</p>
+              <p className="text-[11px] text-slate leading-snug mt-0.5">
                 {disabled
                   ? "Add an image first, then Blot lays it out for the new shape."
                   : "Same picture, laid out again to fit the new shape."}
@@ -70,7 +70,7 @@ export default function ReshapeMenu({ disabled, onPick }) {
                 className="flex items-center justify-between gap-3 w-full px-2 py-1.5 text-[12px] text-slate hover:text-ink hover:bg-slate/10 rounded text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate"
               >
                 <span className="font-medium">{r.label}</span>
-                <span className="text-[10px] text-slate/50">{r.hint}</span>
+                <span className="text-[10px] text-slate">{r.hint}</span>
               </button>
             ))}
           </div>

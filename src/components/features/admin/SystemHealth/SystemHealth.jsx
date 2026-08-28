@@ -21,8 +21,8 @@ function fmtDate(d) {
 const JOB_STATUS = {
   ok: { dot: "bg-sage", label: "Healthy", text: "text-sage" },
   late: { dot: "bg-apricot", label: "Late", text: "text-apricot" },
-  failing: { dot: "bg-red-500", label: "Failing", text: "text-red-600" },
-  unknown: { dot: "bg-slate/40", label: "No data", text: "text-slate/70" },
+  failing: { dot: "bg-apricot", label: "Failing", text: "text-apricot-deep" },
+  unknown: { dot: "bg-slate/40", label: "No data", text: "text-slate" },
 };
 
 // "4m ago" / "3h ago" / "2d ago" — the only thing anyone reads on this row first.
@@ -64,7 +64,7 @@ export default function SystemHealth({ sync, lastRun, activeIntegrations, expire
     : waiting === jobs.length && jobs.length
       ? "Waiting for first heartbeats"
       : `${cronHealth?.healthy || 0} of ${jobs.length} healthy${waiting ? `, ${waiting} waiting` : ""}`;
-  const jobsTone = problems ? "text-apricot" : "text-slate/70";
+  const jobsTone = problems ? "text-apricot" : "text-slate";
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -123,13 +123,13 @@ export default function SystemHealth({ sync, lastRun, activeIntegrations, expire
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-xs font-medium text-ink">{ago(c.minutesAgo)}</p>
-                  <p className="text-xs text-slate/70">{c.cadence}</p>
+                  <p className="text-xs text-slate">{c.cadence}</p>
                 </div>
               </div>
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-slate/70">
+        <p className="mt-2 text-xs text-slate">
           Each job records a heartbeat when it finishes, including runs with nothing to do.
           A job going quiet past its schedule is the signal, so silence here means stopped, not idle.
         </p>

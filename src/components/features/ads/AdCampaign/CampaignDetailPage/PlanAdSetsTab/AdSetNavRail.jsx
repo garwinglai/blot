@@ -14,7 +14,7 @@ import Tooltip from "@/components/ui/Tooltip";
 export default function AdSetNavRail({ adSets = [], planData = null, activeIndex = 0, onSelect }) {
   return (
     <nav className="self-start sticky top-4">
-      <p className="px-2 mb-1 text-[11px] font-medium text-slate/70">Ad sets</p>
+      <p className="px-2 mb-1 text-[11px] font-medium text-slate">Ad sets</p>
       <ul className="space-y-0.5">
         {adSets.map((a, i) => {
           const label = adSetNavLabel(a, i, { planData });

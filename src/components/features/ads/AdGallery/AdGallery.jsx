@@ -40,7 +40,7 @@ export default function AdGallery({ onEditAd }) {
 
   if (error) {
     return (
-      <div className="text-center py-12 text-red-600">
+      <div className="text-center py-12 text-apricot-deep">
         Failed to load ads: {error}
       </div>
     );

@@ -78,7 +78,7 @@ export default function ProductImagePicker({ onSelect, onClose }) {
       <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-lg mx-4 overflow-hidden">
         <div className="px-6 pt-6 pb-3">
           <h3 className="text-lg font-medium text-ink text-center">Select Images</h3>
-          <p className="mt-1.5 text-[12px] text-slate/70 text-center max-w-sm mx-auto">
+          <p className="mt-1.5 text-[12px] text-slate text-center max-w-sm mx-auto">
             A plain product photo works best. Use the product on a clean, simple background. You can add lifestyle shots too, but plain shots give Blot the most to work with when building ads.
           </p>
         </div>
@@ -143,7 +143,7 @@ export default function ProductImagePicker({ onSelect, onClose }) {
           >
             {images.length === 0 ? (
               <div className="text-center py-8">
-                <p className="text-sm text-slate/60">
+                <p className="text-sm text-slate">
                   {isDragging ? "Drop images to upload" : search ? "No matches found" : "No image assets yet"}
                 </p>
                 <p className="text-[11px] text-slate/40 mt-1">
@@ -226,7 +226,7 @@ export default function ProductImagePicker({ onSelect, onClose }) {
               type="button"
               onClick={handleDone}
               disabled={selected.size === 0}
-              className="px-4 py-1.5 text-[12px] font-medium text-white bg-plum hover:bg-plum/90 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-4 py-1.5 text-[12px] font-medium text-on-plum bg-plum hover:bg-plum/90 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Add {selected.size > 0 ? `(${selected.size})` : ""}
             </button>

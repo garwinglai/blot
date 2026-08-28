@@ -22,7 +22,7 @@ export default function GeneratingOverlay() {
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl bg-paper/80 backdrop-blur-sm">
       <LoadingSpinner size="md" />
       <span className="text-sm font-medium text-ink">Generating new image…</span>
-      <span className="text-[12px] tabular-nums text-slate/60">{seconds}s elapsed</span>
+      <span className="text-[12px] tabular-nums text-slate">{seconds}s elapsed</span>
     </div>
   );
 }

@@ -70,7 +70,7 @@ function ModalActions({ onRefresh, onClose, syncing }) {
       <button
         onClick={onRefresh}
         disabled={syncing}
-        className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-plum text-white rounded-lg hover:bg-plum/90 disabled:opacity-50"
+        className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-plum text-on-plum rounded-lg hover:bg-plum/90 disabled:opacity-50"
       >
         {syncing ? <><SyncIcon className="w-4 h-4" spinning />Checking...</> : "Refresh Connection"}
       </button>

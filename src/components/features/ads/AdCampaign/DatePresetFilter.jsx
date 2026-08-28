@@ -119,7 +119,7 @@ export default function DatePresetFilter({ value, onChange, startDate }) {
                   <span className="flex flex-col">
                     <span>{preset.label}</span>
                     {preset.id === "maximum" && sinceLabel && (
-                      <span className="text-xs font-normal text-slate/60">{sinceLabel}</span>
+                      <span className="text-xs font-normal text-slate">{sinceLabel}</span>
                     )}
                   </span>
                 </button>
@@ -155,7 +155,7 @@ export default function DatePresetFilter({ value, onChange, startDate }) {
                 <button
                   onClick={handleCustomApply}
                   disabled={!customStart || !customEnd}
-                  className="flex-1 px-3 py-1.5 text-sm bg-plum text-white rounded-lg hover:bg-plum/90 disabled:opacity-50"
+                  className="flex-1 px-3 py-1.5 text-sm bg-plum text-on-plum rounded-lg hover:bg-plum/90 disabled:opacity-50"
                 >
                   Apply
                 </button>

@@ -103,7 +103,7 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
                     running" is one click rather than a read down the table. */}
                 <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} className={STICKY_SWITCH_COL} />
                 <SortableTh label="Ad set name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} className={STICKY_NAME_COL} />
-                <th className="p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Targeting</th>
+                <th className="p-3 text-left text-[10px] font-medium text-slate uppercase tracking-wide whitespace-nowrap">Targeting</th>
                 <SortableTh label="Budget" columnId="budget" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Spend" columnId="spend" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label={objectiveMetricLabel(objective)} columnId="efficiency" sortConfig={sortConfig} onSort={handleSort} />

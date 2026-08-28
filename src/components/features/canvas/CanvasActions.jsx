@@ -87,7 +87,7 @@ export default function CanvasActions({ imageUrl, name, hasEdits, resolveImage }
         // Confirmed save flips to solid plum for its two seconds — the tint
         // going full is the whole acknowledgement, so it can't be missed.
         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-wait ${
-          saved ? "bg-plum text-cream" : "bg-plum/10 text-plum hover:bg-plum/20"
+          saved ? "bg-plum text-on-plum" : "bg-plum/10 text-plum hover:bg-plum/20"
         }`}
       >
         {saved ? <CheckIcon className="w-4 h-4" /> : <FolderArrowDownIcon className="w-4 h-4" />}

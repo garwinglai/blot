@@ -25,7 +25,7 @@ export default function LogRow({ row }) {
         onClick={() => hasContext && setOpen((v) => !v)}
         className={`border-t border-slate/10 ${hasContext ? "cursor-pointer hover:bg-coal/[0.03]" : ""}`}
       >
-        <td className="whitespace-nowrap px-4 py-2.5 text-xs text-slate/70">{time}</td>
+        <td className="whitespace-nowrap px-4 py-2.5 text-xs text-slate">{time}</td>
         <td className="px-4 py-2.5">
           <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${LEVEL_BADGE[row.level] || LEVEL_BADGE.info}`}>
             {row.level}

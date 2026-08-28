@@ -33,8 +33,8 @@ import { motion, AnimatePresence } from "motion/react";
  */
 const TONE_FILL = {
   default: "bg-plum",
-  warn: "bg-amber-600",
-  error: "bg-red-600",
+  warn: "bg-amber",
+  error: "bg-apricot",
 };
 
 export default function Toast({ message, isOpen, onDismiss, tone = "default", duration }) {

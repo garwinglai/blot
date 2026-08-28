@@ -48,11 +48,11 @@ export default function FundingSourceGate({ gate, locked = false }) {
           href={META_BILLING_HREF}
           target="_blank"
           rel="noreferrer noopener"
-          className="block w-full text-center text-[13px] font-medium bg-plum text-cream hover:bg-plum/90 px-4 py-2.5 rounded-md transition-colors"
+          className="block w-full text-center text-[13px] font-medium bg-plum text-on-plum hover:bg-plum/90 px-4 py-2.5 rounded-md transition-colors"
         >
           Open Meta Billing
         </a>
-        <p className="text-[12px] text-slate/70 leading-snug mt-3 text-center">
+        <p className="text-[12px] text-slate leading-snug mt-3 text-center">
           Once connected, come back here and click Refresh.
         </p>
       </Modal>

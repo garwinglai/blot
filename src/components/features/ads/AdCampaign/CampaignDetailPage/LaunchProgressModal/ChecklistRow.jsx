@@ -15,9 +15,9 @@ export default function ChecklistRow({ label, detail, note, state }) {
         <Indicator state={state} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className={`text-[13px] font-medium ${dim ? "text-slate/50" : "text-ink"}`}>{label}</p>
+        <p className={`text-[13px] font-medium ${dim ? "text-slate" : "text-ink"}`}>{label}</p>
         {note ? (
-          <p className={`text-[12px] mt-0.5 ${state === "held" ? "text-amber-600" : "text-slate"}`}>{note}</p>
+          <p className={`text-[12px] mt-0.5 ${state === "held" ? "text-amber-deep" : "text-slate"}`}>{note}</p>
         ) : detail ? (
           <p className={`text-[12px] mt-0.5 ${dim ? "text-slate/40" : "text-slate"}`}>{detail}</p>
         ) : null}
@@ -57,8 +57,8 @@ function Indicator({ state }) {
   }
   if (state === "held") {
     return (
-      <span className="w-5 h-5 rounded-full bg-amber-500/15 flex items-center justify-center">
-        <ClockIcon className="w-3 h-3 text-amber-600" />
+      <span className="w-5 h-5 rounded-full bg-amber/15 flex items-center justify-center">
+        <ClockIcon className="w-3 h-3 text-amber-deep" />
       </span>
     );
   }

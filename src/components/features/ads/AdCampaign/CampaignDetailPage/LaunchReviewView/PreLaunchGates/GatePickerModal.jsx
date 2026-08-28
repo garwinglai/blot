@@ -15,7 +15,7 @@ export default function GatePickerModal({
       {loading ? (
         <div className="py-8 flex flex-col items-center">
           <span className="w-5 h-5 rounded-full border-2 border-slate/40 border-t-plum animate-spin" />
-          <p className="text-[12px] text-slate/70 mt-3">Loading your {noun}s…</p>
+          <p className="text-[12px] text-slate mt-3">Loading your {noun}s…</p>
         </div>
       ) : fetchError || items.length === 0 ? (
         <>
@@ -26,7 +26,7 @@ export default function GatePickerModal({
           <button
             type="button"
             onClick={retry}
-            className="block w-full text-center text-[13px] font-medium bg-plum text-cream hover:bg-plum/90 px-4 py-2.5 rounded-md transition-colors"
+            className="block w-full text-center text-[13px] font-medium bg-plum text-on-plum hover:bg-plum/90 px-4 py-2.5 rounded-md transition-colors"
           >
             Check again
           </button>
@@ -60,7 +60,7 @@ export default function GatePickerModal({
                       </span>
                     )}
                   </p>
-                  {it.sublabel && <p className="text-[11px] text-slate/70 truncate">{it.sublabel}</p>}
+                  {it.sublabel && <p className="text-[11px] text-slate truncate">{it.sublabel}</p>}
                 </div>
               </label>
             ))}
@@ -70,7 +70,7 @@ export default function GatePickerModal({
             type="button"
             onClick={submit}
             disabled={!selectedId || selectedId === currentId || submitting}
-            className="w-full inline-flex items-center justify-center gap-2 text-[13px] font-medium bg-plum text-cream hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-md transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 text-[13px] font-medium bg-plum text-on-plum hover:bg-plum/90 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-md transition-colors"
           >
             {submitting && <span className="w-3 h-3 rounded-full border-2 border-cream border-t-transparent animate-spin" />}
             {submitting ? "Saving…" : `Use this ${noun}`}

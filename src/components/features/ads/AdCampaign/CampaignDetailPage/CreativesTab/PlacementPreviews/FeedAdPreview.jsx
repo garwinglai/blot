@@ -129,7 +129,7 @@ export default function FeedAdPreview({
                   {domain}
                 </p>
               ) : (
-                <p className="text-[9px] text-red-500 leading-tight uppercase tracking-wide truncate">
+                <p className="text-[9px] text-apricot-deep leading-tight uppercase tracking-wide truncate">
                   Add a destination
                 </p>
               )

@@ -82,8 +82,8 @@ export default function ThinkingIndicator({
             onClick={() => setExpanded((v) => !v)}
             className="flex items-center gap-1 text-xs hover:opacity-80 transition-opacity"
           >
-            <span className="nav-glow-text !font-semibold !text-xs">
-              {displayPhrase} <span className="text-slate/50 font-normal">(thinking)</span>
+            <span className="text-plum font-semibold text-xs">
+              {displayPhrase} <span className="text-slate font-normal">(thinking)</span>
             </span>
             <ChevronUpIcon
               className="w-3 h-3 text-plum transition-transform"
@@ -91,7 +91,7 @@ export default function ThinkingIndicator({
             />
           </button>
         ) : (
-          <span className="nav-glow-text !font-semibold !text-xs">{displayPhrase}</span>
+          <span className="text-plum font-semibold text-xs">{displayPhrase}</span>
         )}
       </div>
 

@@ -40,7 +40,7 @@ export default function HomeAssetsPanelContent({
       >
         <div className="py-6 text-center">
           <img src="/blottie/tilting.png" alt="" className="h-10 w-10 mx-auto mb-2 opacity-30" />
-          <p className={`text-xs transition-colors ${isDragging ? "text-plum" : "text-slate/50"}`}>
+          <p className={`text-xs transition-colors ${isDragging ? "text-plum" : "text-slate"}`}>
             {isDragging ? "Drop to upload" : "No assets yet"}
           </p>
           <p className={`text-[10px] mt-1 transition-colors ${isDragging ? "text-plum/70" : "text-slate/40"}`}>

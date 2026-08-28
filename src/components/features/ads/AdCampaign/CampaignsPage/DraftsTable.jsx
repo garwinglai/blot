@@ -130,7 +130,7 @@ export default function DraftsTable({ drafts, onSelect, onPush, selectedIds, onT
             className="accent-plum cursor-pointer"
             aria-label="Select all plans"
           />
-          <span className="text-[11px] uppercase tracking-wide text-slate/70">Select all</span>
+          <span className="text-[11px] uppercase tracking-wide text-slate">Select all</span>
         </div>
         <div className="divide-y divide-slate/10">
           {drafts.map((d) => (
@@ -150,7 +150,7 @@ export default function DraftsTable({ drafts, onSelect, onPush, selectedIds, onT
           it fitting the panel exactly — the Plan name truncates, no column clips. */}
       <table className="hidden @min-[600px]:table w-full text-sm">
         <thead className="sticky top-0 z-10 bg-paper">
-          <tr className="border-b border-slate/10 text-left text-[11px] uppercase tracking-wide text-slate/70">
+          <tr className="border-b border-slate/10 text-left text-[11px] uppercase tracking-wide text-slate">
             <th className="pl-4 pr-1 py-2 w-8">
               <input
                 ref={headerRef}

@@ -18,9 +18,9 @@ export default function ProgressDots({ progress = 0, count = 5, className = "" }
             key={i}
             className={`w-5 h-5 rounded-sm ${
               isFilled
-                ? "nav-glow-dot"
+                ? "bg-plum"
                 : isLoading
-                  ? "bg-transparent nav-glow-border"
+                  ? "bg-transparent border-2 border-plum"
                   : "bg-transparent border border-ink/40"
             }`}
           />

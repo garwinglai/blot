@@ -14,7 +14,7 @@ import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 export default function ReferenceImage({ url, disabled, onPick, onClear }) {
   return (
     <div className="pt-1 space-y-1.5">
-      <p className="text-[11px] text-slate/60">Reference image</p>
+      <p className="text-[11px] text-slate">Reference image</p>
 
       {url ? (
         <div className="relative w-14 h-14">
@@ -39,13 +39,13 @@ export default function ReferenceImage({ url, disabled, onPick, onClear }) {
           onClick={onPick}
           disabled={disabled}
           aria-label="Choose a reference image"
-          className="w-14 h-14 rounded-lg border border-dashed border-slate/30 text-slate/60 flex items-center justify-center hover:border-plum hover:text-plum transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate/30 disabled:hover:text-slate/60"
+          className="w-14 h-14 rounded-lg border border-dashed border-slate/30 text-slate flex items-center justify-center hover:border-plum hover:text-plum transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate/30 disabled:hover:text-slate"
         >
           <PlusIcon className="w-5 h-5" />
         </button>
       )}
 
-      <p className="text-[11px] text-slate/60 leading-snug">
+      <p className="text-[11px] text-slate leading-snug">
         {url
           ? "Say what to take from it, like use this style or put this product in the scene."
           : "Pick an image for Blot to reference on every edit, like a style or a product."}

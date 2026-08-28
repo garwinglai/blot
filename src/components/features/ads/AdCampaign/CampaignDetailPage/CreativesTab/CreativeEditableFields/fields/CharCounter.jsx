@@ -73,7 +73,7 @@ export default function CharCounter({ field, text }) {
 }
 
 const ZONE_CLASS = {
-  green: "text-slate/55",
+  green: "text-slate",
   yellow: "text-apricot",
-  red: "text-red-600 font-medium",
+  red: "text-apricot-deep font-medium",
 };

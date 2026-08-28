@@ -23,7 +23,7 @@ export default function OnboardingTrail({ trail }) {
           >
             {step.status === "done" && <CheckIcon className="w-2.5 h-2.5" strokeWidth={3} />}
           </span>
-          <span className={step.status === "todo" ? "text-slate/60" : "text-ink"}>
+          <span className={step.status === "todo" ? "text-slate" : "text-ink"}>
             {step.label}
           </span>
           {step.status === "current" && (

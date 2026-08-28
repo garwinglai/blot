@@ -113,9 +113,9 @@ export default function MentionDropdown({
           className="flex items-center gap-2.5 w-full px-3 py-2.5 text-left transition-colors hover:bg-slate/20"
         >
           <span className="flex items-center justify-center w-7 h-7 rounded-md bg-slate/20 shrink-0">
-            <PlusIcon className="w-3.5 h-3.5 nav-glow-text" />
+            <PlusIcon className="w-3.5 h-3.5 text-plum" />
           </span>
-          <span className="text-xs font-medium nav-glow-text">{emptyLabel}</span>
+          <span className="text-xs font-medium text-plum">{emptyLabel}</span>
         </button>
       ) : (
         <>
@@ -149,9 +149,9 @@ export default function MentionDropdown({
               }`}
             >
               <span className="flex items-center justify-center w-7 h-7 rounded-md bg-slate/20 shrink-0">
-                <EllipsisHorizontalIcon className="w-3.5 h-3.5 text-slate/50" />
+                <EllipsisHorizontalIcon className="w-3.5 h-3.5 text-slate" />
               </span>
-              <span className="text-xs text-slate/70">See more</span>
+              <span className="text-xs text-slate">See more</span>
             </button>
           )}
           {options.map((option, index) => {
@@ -176,14 +176,14 @@ export default function MentionDropdown({
                   />
                 ) : (
                   <span className="flex items-center justify-center w-7 h-7 rounded-md bg-slate/20 shrink-0">
-                    <RowIcon className="w-3.5 h-3.5 text-slate/50" />
+                    <RowIcon className="w-3.5 h-3.5 text-slate" />
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="text-xs leading-tight font-medium text-cream truncate">
                     {option.label}
                   </div>
-                  <div className="text-[10px] text-slate/50 leading-tight mt-0.5 truncate">
+                  <div className="text-[10px] text-slate leading-tight mt-0.5 truncate">
                     {rowLabelFor(option)}
                   </div>
                 </div>

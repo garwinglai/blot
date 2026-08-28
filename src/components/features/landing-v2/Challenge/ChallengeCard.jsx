@@ -81,7 +81,7 @@ export default function ChallengeCard({
             // the close button, which floats over this row rather than sitting
             // in it — inside the row it would have been a button nested in a
             // button.
-            className={`flex w-full items-center gap-2 bg-plum py-4 pl-3.5 text-left text-cream transition-colors duration-200 hover:bg-plum/90 md:gap-3 md:pl-5 ${
+            className={`flex w-full items-center gap-2 bg-plum py-4 pl-3.5 text-left text-on-plum transition-colors duration-200 hover:bg-plum/90 md:gap-3 md:pl-5 ${
               onDismiss ? "pr-8 md:pr-12" : "pr-3.5 md:pr-5"
             }`}
           >

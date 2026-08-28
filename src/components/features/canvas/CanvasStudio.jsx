@@ -59,7 +59,7 @@ function AddImageButton({ onClick, disabled }) {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-plum"
+      className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md bg-plum text-on-plum hover:bg-plum/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-plum"
     >
       <PhotoIcon className="w-4 h-4" />
       Add image
@@ -404,7 +404,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
           the panel's top-right close (X) button. */}
       <div className="shrink-0 pr-9">
         <h2 className="text-base font-semibold text-ink">{chatEdit || adEdit ? "Edit creative" : "Canvas"}</h2>
-        <p className="text-[12px] text-slate/70 leading-snug mt-0.5">
+        <p className="text-[12px] text-slate leading-snug mt-0.5">
           Fine-tune a single image — add or rework text, remove backgrounds, and edit specific spots. For larger generations, use chat.
         </p>
       </div>
@@ -470,7 +470,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
                   type="button"
                   onClick={handleUpdateCreative}
                   disabled={updatingCreative || !!s.busy}
-                  className="shrink-0 text-[13px] font-medium px-3 py-1.5 rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                  className="shrink-0 text-[13px] font-medium px-3 py-1.5 rounded-md bg-plum text-on-plum hover:bg-plum/90 transition-colors disabled:opacity-60 disabled:cursor-wait"
                 >
                   {updatingCreative ? "Updating…" : "Update creative"}
                 </button>
@@ -526,7 +526,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
               />
             ) : restoring ? (
               <div
-                className="w-full h-full rounded-xl flex flex-col items-center justify-center gap-3 text-slate/70"
+                className="w-full h-full rounded-xl flex flex-col items-center justify-center gap-3 text-slate"
                 style={{ background: CHECKER }}
               >
                 <div className="w-8 h-8 rounded-full border-2 border-slate/20 border-t-plum animate-spin" />
@@ -534,7 +534,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
               </div>
             ) : (
               <div
-                className="w-full h-full rounded-xl flex flex-col items-center justify-center gap-3 text-slate/70"
+                className="w-full h-full rounded-xl flex flex-col items-center justify-center gap-3 text-slate"
                 style={{ background: CHECKER }}
               >
                 <div className="w-12 h-12 rounded-xl bg-paper/80 flex items-center justify-center shadow-sm">

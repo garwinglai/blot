@@ -16,7 +16,7 @@ export default function SuggestivePrompts({ onSelectPrompt, className = "" }) {
           <span className="text-[13px] font-medium leading-snug text-ink/80 group-hover:text-ink">
             {text}
           </span>
-          <span className="text-[11px] leading-snug text-slate/60 group-hover:text-slate/80">
+          <span className="text-[11px] leading-snug text-slate group-hover:text-slate">
             {description}
           </span>
         </button>

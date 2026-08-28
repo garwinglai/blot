@@ -58,7 +58,7 @@ export default function HeaderChatLink({ campaignId }) {
               className="w-full text-left px-3 py-2 hover:bg-slate/5 transition-colors"
             >
               <p className="text-[12px] text-ink truncate">{chat.title}</p>
-              <p className="mt-0.5 text-[11px] text-slate/60">
+              <p className="mt-0.5 text-[11px] text-slate">
                 {chat.is_builder ? "Built this plan · " : ""}
                 {relativeTime(chat.updated_at)} · {chat.message_count} message{chat.message_count === 1 ? "" : "s"}
               </p>

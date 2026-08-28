@@ -27,7 +27,7 @@ export default function FormConfigColumn({ spec, patch, hasIntro, onAddIntro, on
           <div className="flex items-center justify-between mb-1.5">
             <label className={`${labelCls} mb-0`}>Intro screen</label>
             <button type="button" onClick={onRemoveIntro}
-              className="text-[11px] text-slate/60 hover:text-red-500 transition-colors">
+              className="text-[11px] text-slate hover:text-apricot-deep transition-colors">
               Remove
             </button>
           </div>
@@ -36,7 +36,7 @@ export default function FormConfigColumn({ spec, patch, hasIntro, onAddIntro, on
           <textarea className={`${inputCls} resize-none`} rows={2} value={spec.description}
             placeholder="A line of text shown under the headline"
             onChange={(e) => patch({ description: e.target.value })} />
-          <p className="text-[11px] text-slate/60 mt-1.5">
+          <p className="text-[11px] text-slate mt-1.5">
             A welcome screen before the questions. Meta needs both a headline and text.
           </p>
         </div>
@@ -46,7 +46,7 @@ export default function FormConfigColumn({ spec, patch, hasIntro, onAddIntro, on
             className="inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors">
             <PlusIcon className="w-4 h-4" /> Add intro screen
           </button>
-          <p className="text-[11px] text-slate/60 mt-1">
+          <p className="text-[11px] text-slate mt-1">
             Optional welcome screen before the questions. Most forms skip it and let the ad do the framing.
           </p>
         </div>
@@ -64,19 +64,19 @@ export default function FormConfigColumn({ spec, patch, hasIntro, onAddIntro, on
             </label>
           ))}
         </div>
-        <p className="text-[11px] text-slate/60 mt-1.5">Meta prefills these from the lead's profile, so they convert best.</p>
+        <p className="text-[11px] text-slate mt-1.5">Meta prefills these from the lead's profile, so they convert best.</p>
       </div>
 
       <CustomQuestions questions={spec.customQuestions} onChange={(q) => patch({ customQuestions: q })} />
 
       <div>
         <label className={labelCls}>
-          Privacy policy link <span className="text-red-500">*</span>
+          Privacy policy link <span className="text-apricot-deep">*</span>
         </label>
         <input className={inputCls} type="url" value={spec.privacyPolicyUrl}
           placeholder="https://yoursite.com/privacy"
           onChange={(e) => patch({ privacyPolicyUrl: e.target.value })} />
-        <p className="text-[11px] text-slate/60 mt-1.5">
+        <p className="text-[11px] text-slate mt-1.5">
           {isPrivacyValid(spec)
             ? "Leads must accept this before they submit. Required by Meta."
             : "Meta won't run a lead form without one. Link the privacy page on your site."}
@@ -84,7 +84,7 @@ export default function FormConfigColumn({ spec, patch, hasIntro, onAddIntro, on
       </div>
 
       <div>
-        <label className={labelCls}>Thank-you message <span className="text-slate/50 font-normal">(optional)</span></label>
+        <label className={labelCls}>Thank-you message <span className="text-slate font-normal">(optional)</span></label>
         <input className={`${inputCls} mb-2`} value={spec.thankYouTitle} placeholder="Thanks — we got it."
           onChange={(e) => patch({ thankYouTitle: e.target.value })} />
         <input className={inputCls} value={spec.thankYouBody} placeholder="We'll be in touch shortly."

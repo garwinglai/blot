@@ -101,7 +101,7 @@ export default function CampaignSelectionChoice({
               onSelect={() => onSelect?.({ id: campaign.id, name: campaign.name })}
               trailing={
                 formatSpend(campaign.spend) && (
-                  <span className="text-[13px] leading-snug text-slate/70 tabular-nums">
+                  <span className="text-[13px] leading-snug text-slate tabular-nums">
                     {formatSpend(campaign.spend)}
                   </span>
                 )

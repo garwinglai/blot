@@ -83,7 +83,7 @@ export default function BrandReviewContent({
       )}
 
       {brandKit.saveStatus && (
-        <div className="text-center text-sm text-slate/60">
+        <div className="text-center text-sm text-slate">
           {brandKit.saveStatus === "saving" && "Saving..."}
           {brandKit.saveStatus === "saved" && "Saved"}
           {brandKit.saveStatus === "error" && "Error saving"}

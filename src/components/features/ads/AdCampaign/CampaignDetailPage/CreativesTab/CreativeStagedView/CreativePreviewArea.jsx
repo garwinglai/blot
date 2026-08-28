@@ -264,7 +264,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                       onClick={() => setCarouselSurface(t.id)}
                       className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
                         carouselSurface === t.id
-                          ? "bg-plum text-white border-plum"
+                          ? "bg-plum text-on-plum border-plum"
                           : "bg-card text-ink border-slate/25 hover:border-slate"
                       }`}
                     >
@@ -297,7 +297,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                       onClick={() => setActiveTab(t.id)}
                       className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
                         activeTab === t.id
-                          ? "bg-plum text-white border-plum"
+                          ? "bg-plum text-on-plum border-plum"
                           : "bg-card text-ink border-slate/25 hover:border-slate"
                       }`}
                     >

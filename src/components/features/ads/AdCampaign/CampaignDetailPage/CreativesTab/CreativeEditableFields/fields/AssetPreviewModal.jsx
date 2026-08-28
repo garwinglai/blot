@@ -75,7 +75,7 @@ function Detail({ label, value }) {
   if (!value) return null;
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-slate/50">{label}</dt>
+      <dt className="text-[10px] uppercase tracking-wide text-slate">{label}</dt>
       <dd className="text-xs text-ink truncate">{value}</dd>
     </div>
   );

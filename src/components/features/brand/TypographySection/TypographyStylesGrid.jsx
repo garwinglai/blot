@@ -15,7 +15,7 @@ const TYPOGRAPHY_STYLES = [
 export default function TypographyStylesGrid({ selectedStyles, onToggle, disabled = false, atMax = false }) {
   return (
     <div>
-      <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">
+      <h4 className="text-xs uppercase tracking-wider text-slate mb-3">
         Your fonts (pick up to 3)
       </h4>
       <div className="grid grid-cols-4 gap-x-6 gap-y-2">

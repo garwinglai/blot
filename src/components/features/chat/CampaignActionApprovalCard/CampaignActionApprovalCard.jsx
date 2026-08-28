@@ -230,7 +230,7 @@ export default function CampaignActionApprovalCard({
             <DocumentTextIcon className="w-5 h-5 text-plum/50 shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-[13px] font-medium text-ink">Review new plan</p>
-              <p className="text-[11px] text-slate/50 truncate">{payload.new_name || "Duplicated campaign"}</p>
+              <p className="text-[11px] text-slate truncate">{payload.new_name || "Duplicated campaign"}</p>
             </div>
             <ChevronRightIcon className="w-4 h-4 text-slate/30 shrink-0" />
           </button>
@@ -243,7 +243,7 @@ export default function CampaignActionApprovalCard({
   if (phase === "dismissed") {
     return (
       <Shell action_type={action_type} entity_name={entity_name}>
-        <p className="text-[12px] italic text-slate/60">{resultSummary}</p>
+        <p className="text-[12px] italic text-slate">{resultSummary}</p>
       </Shell>
     );
   }
@@ -276,7 +276,7 @@ export default function CampaignActionApprovalCard({
           <button
             type="button"
             onClick={() => setShowDetail((v) => !v)}
-            className="mt-3 inline-flex items-center gap-1 text-[11px] text-slate/70 hover:text-ink transition-colors"
+            className="mt-3 inline-flex items-center gap-1 text-[11px] text-slate hover:text-ink transition-colors"
           >
             {showDetail
               ? <ChevronUpIcon className="w-3.5 h-3.5" />
@@ -309,7 +309,7 @@ export default function CampaignActionApprovalCard({
           clear loading state for the whole footer rather than a ready-looking card with a dead
           button. Buttons appear only once the card is genuinely actionable. */}
       {!showSnooze && !messageReady && (
-        <div className="mt-4 flex items-center justify-end gap-2 text-[12px] text-slate/55">
+        <div className="mt-4 flex items-center justify-end gap-2 text-[12px] text-slate">
           <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
           Getting this ready...
         </div>
@@ -383,7 +383,7 @@ function Shell({ action_type, entity_name, children }) {
       <div className="mb-2.5">
         <p className="text-[13px] font-semibold text-ink leading-tight">{verb}</p>
         {entity_name && (
-          <p className="text-[11px] text-slate/65 mt-0.5 truncate" title={entity_name}>
+          <p className="text-[11px] text-slate mt-0.5 truncate" title={entity_name}>
             {entity_name}
           </p>
         )}
@@ -410,7 +410,7 @@ function WarningChip({ warning }) {
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
-              className="mt-1 text-[10px] text-slate/65 hover:text-ink inline-flex items-center gap-1"
+              className="mt-1 text-[10px] text-slate hover:text-ink inline-flex items-center gap-1"
             >
               <span className="underline underline-offset-2 decoration-slate/30">
                 {open ? "Hide" : "Why?"}
@@ -423,12 +423,12 @@ function WarningChip({ warning }) {
                 <p className="text-[11px] text-ink/75 leading-relaxed">{warning.text}</p>
               )}
               {hasSources && (
-                <p className="text-[10px] text-slate/65">
+                <p className="text-[10px] text-slate">
                   Source: {sourceLabel(warning.source)} · {warning.sources_cited.join(", ")}
                 </p>
               )}
               {!hasSources && warning.source && (
-                <p className="text-[10px] text-slate/65">Source: {sourceLabel(warning.source)}</p>
+                <p className="text-[10px] text-slate">Source: {sourceLabel(warning.source)}</p>
               )}
             </div>
           )}
@@ -460,7 +460,7 @@ function SnoozeSelector({ onPick, onCancel, disabled }) {
           type="button"
           onClick={onCancel}
           disabled={disabled}
-          className="text-[10px] text-slate/60 hover:text-ink px-2 py-1"
+          className="text-[10px] text-slate hover:text-ink px-2 py-1"
         >
           Cancel
         </button>

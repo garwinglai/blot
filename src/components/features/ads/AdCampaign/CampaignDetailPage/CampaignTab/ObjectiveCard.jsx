@@ -1,7 +1,7 @@
 "use client";
 
 import { useMetaCampaign } from "@/hooks";
-import { formatCurrency, formatDate } from "../shared";
+import { formatCurrency, formatDate, MetricStat } from "../shared";
 
 const LEADS_EXPLAINER = "Meta is showing your ads to people most likely to submit a lead form.";
 const SALES_EXPLAINER =
@@ -47,27 +47,17 @@ export default function ObjectiveCard({ campaign }) {
           <p className="text-sm text-slate leading-relaxed">{explainer}</p>
         </div>
 
+        {/* The three money figures are the point of this card, so they take the
+            card's size. Dates is metadata that happens to sit in a stat slot —
+            at metric size a range would wrap to three lines. */}
         <div className="grid grid-cols-4 gap-4 pt-3 border-t border-slate/10">
-          <Stat label="Daily Budget" value={campaign.dailyBudget ? formatCurrency(campaign.dailyBudget) : "—"} />
-          <Stat label="Daily Spent" value={todaySpend != null ? formatCurrency(todaySpend) : "—"} />
-          <Stat label="Total Spent" value={campaign.insights?.spend ? formatCurrency(campaign.insights.spend) : "—"} />
-          <Stat label="Dates" value={dateLabel} wrap />
+          <MetricStat label="Daily Budget" value={campaign.dailyBudget ? formatCurrency(campaign.dailyBudget) : "—"} />
+          <MetricStat label="Daily Spent" value={todaySpend != null ? formatCurrency(todaySpend) : "—"} />
+          <MetricStat label="Total Spent" value={campaign.insights?.spend ? formatCurrency(campaign.insights.spend) : "—"} />
+          <MetricStat label="Dates" value={dateLabel} size="sm" wrap />
         </div>
       </div>
     </section>
   );
 }
 
-function Stat({ label, value, wrap }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-[10px] uppercase tracking-wide text-slate/60 mb-0.5">{label}</p>
-      <p
-        className={`text-sm text-ink tabular-nums ${wrap ? "whitespace-normal break-words" : "truncate"}`}
-        title={value}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}

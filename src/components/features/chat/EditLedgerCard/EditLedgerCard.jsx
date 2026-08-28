@@ -84,7 +84,7 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, onUndo, bus
       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-plum/70 mb-1">
         Your edits ({entries.length})
       </p>
-      <p className="text-[11.5px] text-slate/80 mb-2 leading-snug">
+      <p className="text-[11.5px] text-slate mb-2 leading-snug">
         {waitingOnPrevious
           ? "Blot is reviewing your last edits. You can review these once it's done."
           : "Want me to review these and make sure the plan is still set up the best way?"}
@@ -100,7 +100,7 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, onUndo, bus
                 type="button"
                 onClick={() => handleUndo(e)}
                 disabled={isBusy}
-                className="shrink-0 inline-flex items-center gap-1 text-[11px] text-slate/70 hover:text-plum disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="shrink-0 inline-flex items-center gap-1 text-[11px] text-slate hover:text-plum disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 aria-label={`Undo ${e.label}`}
               >
                 {undoing === e.field ? (

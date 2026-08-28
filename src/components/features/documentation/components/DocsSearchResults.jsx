@@ -24,7 +24,7 @@ export default function DocsSearchResults({ query, onSelect }) {
 
   return (
     <div className="px-5 py-4">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-slate/55 mb-2">
+      <div className="text-[10px] font-medium uppercase tracking-wide text-slate mb-2">
         {results.length} {results.length === 1 ? "result" : "results"}
       </div>
       <div className="max-w-xl">

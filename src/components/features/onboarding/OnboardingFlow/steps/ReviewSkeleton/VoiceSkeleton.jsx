@@ -9,7 +9,7 @@ export default function VoiceSkeleton() {
       <div className="space-y-4">
         {LABELS.map((label) => (
           <div key={label} className="space-y-2">
-            <span className="text-xs uppercase tracking-wider text-slate/60">{label}</span>
+            <span className="text-xs uppercase tracking-wider text-slate">{label}</span>
             <div className="relative flex items-center">
               <div className="absolute top-1/2 -translate-y-1/2 h-px bg-silver left-[calc(100%/6)] right-[calc(100%/6)]" />
               <div className="relative grid grid-cols-3 gap-4 w-full">

@@ -3,9 +3,9 @@
 import Link from "next/link";
 
 const STATUS_DOT = {
-  overdue: "bg-red-500",
-  "due-soon": "bg-amber-500",
-  current: "bg-emerald-500",
+  overdue: "bg-apricot",
+  "due-soon": "bg-amber",
+  current: "bg-sage",
 };
 
 // Same one-sentence phrasing as the detail page's pill, so the label and the
@@ -35,7 +35,7 @@ export default function PlaybookCard({ playbook }) {
         <p className="text-xs text-ink/80 leading-relaxed mb-2 line-clamp-2">{meta.summary}</p>
       )}
       <p className="text-xs text-slate mb-1">{daysText}</p>
-      <div className="flex gap-3 text-xs text-slate/70">
+      <div className="flex gap-3 text-xs text-slate">
         <span>Last: {meta.lastReviewed}</span>
         <span>{sourceCount} source{sourceCount !== 1 ? "s" : ""}</span>
         <span>{verifyCount} to verify</span>

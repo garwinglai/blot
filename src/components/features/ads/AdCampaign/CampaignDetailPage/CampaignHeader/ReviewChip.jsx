@@ -43,7 +43,7 @@ export default function ReviewChip({ summary }) {
         <button
           type="button"
           aria-label={`What does "${label}" mean?`}
-          className="inline-flex shrink-0 text-slate/60 hover:text-slate focus-visible:text-slate transition-colors"
+          className="inline-flex shrink-0 text-slate hover:text-slate focus-visible:text-slate transition-colors"
         >
           <QuestionMarkCircleIcon className="w-3.5 h-3.5" aria-hidden />
         </button>

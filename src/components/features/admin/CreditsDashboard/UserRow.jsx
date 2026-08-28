@@ -14,7 +14,7 @@ export default function UserRow({ user, onGrant }) {
       <td className="px-3 py-3 text-slate">
         {PLAN_LABELS[user.plan] || user.plan}
         {user.plan !== "free" && user.subscriptionStatus !== "active" && (
-          <span className="text-xs text-slate/70"> ({user.subscriptionStatus})</span>
+          <span className="text-xs text-slate"> ({user.subscriptionStatus})</span>
         )}
       </td>
       <td className="px-3 py-3 text-right text-ink tabular-nums">

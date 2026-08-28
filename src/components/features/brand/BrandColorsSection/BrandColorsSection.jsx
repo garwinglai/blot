@@ -40,8 +40,8 @@ export default function BrandColorsSection({ colors: rawColors, onUpdate }) {
         const color = colors[key]?.[0] || null;
         return (
           <div key={key}>
-            <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-1">{label}</h4>
-            <p className="text-xs text-slate/50 mb-3 min-h-8">{usedFor}</p>
+            <h4 className="text-xs uppercase tracking-wider text-slate mb-1">{label}</h4>
+            <p className="text-xs text-slate mb-3 min-h-8">{usedFor}</p>
             <ColorTile
               color={color}
               slotIndex={index}

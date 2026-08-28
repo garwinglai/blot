@@ -110,9 +110,9 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
           currentAdIndex={currentAdIndex}
         />
       )}
-      {error && <p className="text-[12px] text-red-600">{error}</p>}
+      {error && <p className="text-[12px] text-apricot-deep">{error}</p>}
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[11px] text-slate/60 max-w-[55%] leading-snug">
+        <p className="text-[11px] text-slate max-w-[55%] leading-snug">
           {isPrivacyValid(spec)
             ? "Ready to launch."
             : "Add your privacy policy link to finish. You can save now and add it later."}
@@ -134,7 +134,7 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="max-w-3xl" showCloseButton
       title="Instant Form" closeOnBackdrop={false} heightClass="h-[90vh]" footer={footer}>
-      <p className="text-[13px] text-slate/70 mb-4">
+      <p className="text-[13px] text-slate mb-4">
         This is the form leads fill out inside your ad.
       </p>
       <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-6">

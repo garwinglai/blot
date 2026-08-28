@@ -112,7 +112,7 @@ function SuccessView({ result, adAccountId, goLiveStatus, goLiveError, onGoLive,
             Open in Meta Ads Manager
             <ArrowTopRightOnSquareIcon className="w-4 h-4" />
           </a>
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors">
             Done
           </button>
         </div>
@@ -152,7 +152,7 @@ function SuccessView({ result, adAccountId, goLiveStatus, goLiveError, onGoLive,
       {!held && <NextSteps />}
 
       {goLiveStatus === "error" && goLiveError && (
-        <p className="text-[12px] text-red-500">{goLiveError}</p>
+        <p className="text-[12px] text-apricot-deep">{goLiveError}</p>
       )}
 
       {held ? (
@@ -167,7 +167,7 @@ function SuccessView({ result, adAccountId, goLiveStatus, goLiveError, onGoLive,
             type="button"
             onClick={onGoLive}
             disabled={busy}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors disabled:bg-slate/30 disabled:cursor-not-allowed"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors disabled:bg-slate/30 disabled:cursor-not-allowed"
           >
             {busy && <span className="w-3.5 h-3.5 rounded-full border-2 border-cream border-t-transparent animate-spin" />}
             {busy ? "Going live…" : "Go live now"}
@@ -239,12 +239,12 @@ function ConfirmBody({ warning, onConfirm, onClose, busy }) {
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3">
-        <ExclamationTriangleIcon className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+        <ExclamationTriangleIcon className="w-5 h-5 text-amber-deep shrink-0 mt-0.5" />
         <div>
           <h3 className="text-[15px] font-semibold text-ink">{warning?.title || "Review before launching"}</h3>
           {warning?.reason && <p className="text-[13px] text-slate mt-1">{warning.reason}</p>}
           {fix && (
-            <p className="text-[12px] text-slate/80 mt-2">
+            <p className="text-[12px] text-slate mt-2">
               <span className="font-medium text-ink">To fix it first: </span>{fix}
             </p>
           )}
@@ -256,7 +256,7 @@ function ConfirmBody({ warning, onConfirm, onClose, busy }) {
           type="button"
           onClick={onConfirm}
           disabled={busy}
-          className="flex-1 px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors disabled:bg-slate/30"
+          className="flex-1 px-4 py-2 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors disabled:bg-slate/30"
         >
           {busy ? "Working…" : "Launch anyway"}
         </button>
@@ -320,14 +320,14 @@ function BlockedBody({ blocker, onReviewGates, onClose }) {
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3">
-        <ExclamationTriangleIcon className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+        <ExclamationTriangleIcon className="w-5 h-5 text-amber-deep shrink-0 mt-0.5" />
         <div>
           <h3 className="text-[15px] font-semibold text-ink">{blocker?.title || "One thing to finish first"}</h3>
           <p className="text-[13px] text-slate mt-1">
             Nothing was created on Meta. {blocker?.reason || "Clear the check below, then launch again."}
           </p>
           {fix && (
-            <p className="text-[12px] text-slate/80 mt-2">
+            <p className="text-[12px] text-slate mt-2">
               <span className="font-medium text-ink">Next step: </span>{fix}
             </p>
           )}
@@ -337,7 +337,7 @@ function BlockedBody({ blocker, onReviewGates, onClose }) {
         <button
           type="button"
           onClick={onReviewGates}
-          className="flex-1 px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors"
+          className="flex-1 px-4 py-2 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors"
         >
           Review what's needed
         </button>
@@ -357,7 +357,7 @@ function ErrorBody({ message, onRetry, onClose, busy }) {
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3">
-        <ExclamationTriangleIcon className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+        <ExclamationTriangleIcon className="w-5 h-5 text-apricot-deep shrink-0 mt-0.5" />
         <div>
           <h3 className="text-[15px] font-semibold text-ink">Launch failed</h3>
           <p className="text-[13px] text-slate mt-1">
@@ -370,7 +370,7 @@ function ErrorBody({ message, onRetry, onClose, busy }) {
           type="button"
           onClick={onRetry}
           disabled={busy}
-          className="flex-1 px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors disabled:bg-slate/30"
+          className="flex-1 px-4 py-2 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors disabled:bg-slate/30"
         >
           {busy ? "Working…" : "Try again"}
         </button>

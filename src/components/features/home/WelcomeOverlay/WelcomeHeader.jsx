@@ -18,7 +18,7 @@ export default function WelcomeHeader({ completedCount, total }) {
           a third centered line costs 22px the steps below need. */}
       <p className="mt-2 text-sm text-slate">
         All you need to know in 4 steps
-        <span className="text-slate/50"> · {completedCount} of {total} done</span>
+        <span className="text-slate"> · {completedCount} of {total} done</span>
       </p>
     </div>
   );

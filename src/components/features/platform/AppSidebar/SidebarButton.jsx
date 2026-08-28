@@ -14,12 +14,12 @@ export default function SidebarButton({ icon: Icon, label, ariaLabel, active, on
       aria-label={ariaLabel || label}
       className={`relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 text-sm transition-colors ${
         compact ? "py-0.5" : "py-1.5"
-      } ${active ? "nav-glow-text" : "text-slate hover:text-ink"} ${
+      } ${active ? "text-plum font-semibold" : "text-slate hover:text-ink"} ${
         disabled ? "opacity-40 pointer-events-none" : ""
       }`}
     >
       {active && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-3 rounded-r nav-glow-dot" />
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-3 rounded-r bg-plum" />
       )}
       <Icon className={`shrink-0 ${compact ? "w-4 h-4" : "w-5 h-5"}`} />
       {label ? (

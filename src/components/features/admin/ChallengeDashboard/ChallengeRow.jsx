@@ -16,8 +16,8 @@ const day = (iso) =>
     : "—";
 
 const TONE = {
-  good: "bg-emerald-500/10 text-emerald-700",
-  warn: "bg-amber-500/15 text-amber-800",
+  good: "bg-sage/10 text-sage-deep",
+  warn: "bg-amber/15 text-amber-deep",
   neutral: "bg-coal/5 text-slate",
   muted: "bg-coal/5 text-slate",
 };
@@ -38,7 +38,7 @@ function RuleCell({ rule }) {
         </span>
         <span
           className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-            rule.done ? "bg-emerald-600 text-white" : "border border-slate/30"
+            rule.done ? "bg-sage text-white" : "border border-slate/30"
           }`}
         >
           {rule.done ? <CheckIcon className="h-3 w-3" /> : null}
@@ -62,7 +62,7 @@ export default function ChallengeRow({ row }) {
           {/* A cancellation doesn't end the term or the promise, but it changes
               the conversation, so it belongs next to the name. */}
           {row.status && row.status !== "active" ? (
-            <span className="ml-1.5 font-sans text-amber-800">{row.status}</span>
+            <span className="ml-1.5 font-sans text-amber-deep">{row.status}</span>
           ) : null}
         </div>
       </td>

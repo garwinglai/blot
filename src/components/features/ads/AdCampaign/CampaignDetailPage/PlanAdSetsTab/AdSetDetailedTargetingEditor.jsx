@@ -109,7 +109,7 @@ export default function AdSetDetailedTargetingEditor({ isOpen, adSet, onClose, o
                 className="w-full text-left px-3 py-2 hover:bg-plum/5 transition-colors"
               >
                 <span className="text-[13px] text-ink">{r.name}</span>
-                <span className="block text-[11px] text-slate/60">
+                <span className="block text-[11px] text-slate">
                   {[r.path, r.reach].filter(Boolean).join(" · ")}
                 </span>
               </button>

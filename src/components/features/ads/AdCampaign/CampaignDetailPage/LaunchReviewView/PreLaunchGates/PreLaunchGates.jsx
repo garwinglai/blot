@@ -78,7 +78,7 @@ export default function PreLaunchGates({
       <section>
         <div className="mb-3">
           <h3 className="text-[15px] font-semibold text-ink">{locked ? "Launch checks" : "Before you can launch"}</h3>
-          <p className="mt-0.5 text-[12px] text-slate/70">Checking your Meta setup…</p>
+          <p className="mt-0.5 text-[12px] text-slate">Checking your Meta setup…</p>
         </div>
         <GateRowSkeleton />
       </section>
@@ -124,7 +124,7 @@ export default function PreLaunchGates({
       <div className="flex items-center justify-between mb-3">
         <div>
           <h3 className="text-[15px] font-semibold text-ink">{locked ? "Launch checks" : "Before you can launch"}</h3>
-          <p className="text-[12px] text-slate/70 mt-0.5">{subtext}</p>
+          <p className="text-[12px] text-slate mt-0.5">{subtext}</p>
         </div>
         <button
           type="button"

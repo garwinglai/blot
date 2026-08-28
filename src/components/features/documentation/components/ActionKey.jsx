@@ -14,7 +14,7 @@ import { ArrowRightIcon, ChatBubbleLeftIcon } from "@heroicons/react/24/outline"
 function Chip({ label, variant }) {
   if (variant === "primary") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-cream">
+      <span className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-on-plum">
         {label}
         <ArrowRightIcon className="w-3 h-3" />
       </span>

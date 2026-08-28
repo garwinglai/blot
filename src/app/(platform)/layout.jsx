@@ -21,26 +21,12 @@ import SidebarLogo from "./SidebarLogo";
 import BetaBadge from "./BetaBadge";
 import ResetWelcomeButton from "./ResetWelcomeButton";
 
-// Runs from the SSR'd HTML before the platform paints, so dark mode never
-// flashes light first. Only platform routes render this layout, so the public
-// marketing pages stay light regardless of the saved preference. Light is the
-// default: only a stored "dark" (the user toggled it) goes dark, never the OS
-// preference. Must stay in sync with readPreferredDark in ThemeContext.
-const themeScript = `(function(){try{if(localStorage.getItem('blot-theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();`;
-
-function PaperTexture() {
-  return (
-    <div
-      className="fixed inset-0 pointer-events-none opacity-[0.15] z-40"
-      style={{
-        backgroundImage: "url(/textures/grain.svg)",
-        backgroundRepeat: "repeat",
-        backgroundSize: "200px 200px",
-        mixBlendMode: "overlay",
-      }}
-    />
-  );
-}
+// Runs from the SSR'd HTML before the platform paints, so the theme never
+// flashes. Dark is the platform default: only an explicit stored "light" (the
+// user toggled it) opts out. The OS preference is deliberately ignored — Blot
+// is dark because that is the product's identity, not because the laptop is.
+// Must stay in sync with readPreferredDark in ThemeContext.
+const themeScript = `(function(){try{if(localStorage.getItem('blot-theme')!=='light')document.documentElement.classList.add('dark');}catch(e){document.documentElement.classList.add('dark');}})();`;
 
 // Floating onboarding checklist. Lived in the old top bar; now anchored to the
 // top-right corner of the screen as an overlay so the workspace columns run
@@ -120,7 +106,6 @@ export default function PlatformLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <SessionWatcher />
         <div className="bg-paper h-screen overflow-y-auto relative flex flex-col">
-          <PaperTexture />
           <div className="relative z-10 flex-1 flex items-center justify-center">
             {children}
           </div>
@@ -145,7 +130,6 @@ export default function PlatformLayout({ children }) {
       <CanvasProvider>
         <OnboardingGuard>
           <div className="bg-sand h-screen relative flex">
-            <PaperTexture />
             {/* Col 1 — full-height left rail. Logo pinned at the top, then the
                 nav groups stacked top-down (New/History/Alerts + panel nav +
                 Settings/Docs). shrink-0 so it reserves horizontal space and the

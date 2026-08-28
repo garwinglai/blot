@@ -153,7 +153,7 @@ export default function HomeAssetsPanelToolbar({
         <button
           type="button"
           onClick={onBulkDownload}
-          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot hover:bg-apricot hover:text-cream transition-colors"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot-deep hover:bg-apricot hover:text-coal transition-colors"
           aria-label={`Download ${selectedCount} selected`}
         >
           <ArrowDownTrayIcon className="w-4 h-4" />
@@ -163,7 +163,7 @@ export default function HomeAssetsPanelToolbar({
         <button
           type="button"
           onClick={onBulkDelete}
-          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot hover:bg-apricot hover:text-cream transition-colors"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot-deep hover:bg-apricot hover:text-coal transition-colors"
           aria-label={`Delete ${selectedCount} selected`}
         >
           <TrashIcon className="w-4 h-4" />
@@ -173,7 +173,7 @@ export default function HomeAssetsPanelToolbar({
         <button
           type="button"
           onClick={onClearSelection}
-          className="inline-flex items-center justify-center w-7 h-9 rounded-lg text-slate/60 hover:text-ink transition-colors"
+          className="inline-flex items-center justify-center w-7 h-9 rounded-lg text-slate hover:text-ink transition-colors"
           aria-label="Clear selection"
         >
           <XMarkIcon className="w-4 h-4" />

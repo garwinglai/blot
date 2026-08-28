@@ -37,7 +37,7 @@ export default function AdSetRow({ adset, objective, recentSpend, onToggle, pend
         {(adset.optimizationGoalDisplay || health) && (
           <p className="mt-0.5 flex items-center gap-1.5 text-[10px]">
             {adset.optimizationGoalDisplay && (
-              <span className="text-slate/70">{adset.optimizationGoalDisplay}</span>
+              <span className="text-slate">{adset.optimizationGoalDisplay}</span>
             )}
             {adset.optimizationGoalDisplay && health && (
               <span className="text-slate/30" aria-hidden>·</span>
@@ -46,7 +46,7 @@ export default function AdSetRow({ adset, objective, recentSpend, onToggle, pend
           </p>
         )}
       </td>
-      <td className={`${cellClass} text-left text-slate/80 text-xs`} title="Targeting">
+      <td className={`${cellClass} text-left text-slate text-xs`} title="Targeting">
         {targetingOneLiner(adset.targeting)}
       </td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatAdSetBudget(adset)}</td>

@@ -25,7 +25,7 @@ export default function HeroCardActions() {
       <span className="rounded-full border border-ink/20 px-2.5 py-1 text-[10px] font-medium text-slate">
         Deny
       </span>
-      <span className="rounded-full bg-plum px-2.5 py-1 text-[10px] font-medium text-cream">
+      <span className="rounded-full bg-plum px-2.5 py-1 text-[10px] font-medium text-on-plum">
         Approve
       </span>
     </div>

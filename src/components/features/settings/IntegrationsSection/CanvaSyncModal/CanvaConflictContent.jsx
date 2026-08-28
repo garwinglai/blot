@@ -43,7 +43,7 @@ export default function CanvaConflictContent({ conflict, onResolve, onResolved }
         </ConflictRow>
       )}
 
-      <button onClick={handleApply} className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors">
+      <button onClick={handleApply} className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors">
         Apply & Done
       </button>
     </div>
@@ -57,7 +57,7 @@ function hasColors(colors) {
 function ConflictRow({ label, children }) {
   return (
     <div>
-      <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-2">{label}</h4>
+      <h4 className="text-xs uppercase tracking-wider text-slate mb-2">{label}</h4>
       <div className="grid grid-cols-2 gap-3">{children}</div>
     </div>
   );

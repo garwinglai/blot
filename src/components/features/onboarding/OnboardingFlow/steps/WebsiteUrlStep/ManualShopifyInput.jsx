@@ -27,14 +27,14 @@ export default function ManualShopifyInput({ connecting, onConnect }) {
         onChange={(e) => { setShopUrl(e.target.value); setError(null); }}
         onKeyDown={(e) => { if (e.key === "Enter" && shopUrl.trim()) handleConnect(); }}
         placeholder="mystore.myshopify.com"
-        className="w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate/50 focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
+        className="w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
         disabled={!!connecting}
       />
       {error && <p className="text-xs text-apricot">{error}</p>}
       <button
         onClick={handleConnect}
         disabled={!!connecting || !shopUrl.trim()}
-        className="w-full px-3 py-2 bg-plum text-white rounded-md hover:bg-plum/90 font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        className="w-full px-3 py-2 bg-plum text-on-plum rounded-md hover:bg-plum/90 font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {connecting ? "Connecting..." : "Connect"}
       </button>

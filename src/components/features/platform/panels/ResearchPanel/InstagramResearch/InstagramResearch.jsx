@@ -32,32 +32,32 @@ export default function InstagramResearch() {
         <button
           type="button"
           onClick={connect}
-          className="px-4 py-2 text-sm font-medium text-white bg-plum rounded-lg hover:bg-plum/90 transition-colors"
+          className="px-4 py-2 text-sm font-medium text-on-plum bg-plum rounded-lg hover:bg-plum/90 transition-colors"
         >
           Connect Instagram
         </button>
         {connectError && (
-          <p className="text-xs text-red-600 max-w-sm mt-3 leading-relaxed">{connectError}</p>
+          <p className="text-xs text-apricot-deep max-w-sm mt-3 leading-relaxed">{connectError}</p>
         )}
       </div>
     );
   }
 
   if (loading && media.length === 0) {
-    return <p className="text-sm text-slate/65 text-center mt-8">Loading your posts…</p>;
+    return <p className="text-sm text-slate text-center mt-8">Loading your posts…</p>;
   }
 
   if (fetchError && media.length === 0) {
-    return <p className="text-sm text-slate/65 text-center mt-8 px-4">Couldn&apos;t load posts: {fetchError}</p>;
+    return <p className="text-sm text-slate text-center mt-8 px-4">Couldn&apos;t load posts: {fetchError}</p>;
   }
 
   if (media.length === 0) {
-    return <p className="text-sm text-slate/65 text-center mt-8">No posts found on this account yet.</p>;
+    return <p className="text-sm text-slate text-center mt-8">No posts found on this account yet.</p>;
   }
 
   return (
     <>
-      <p className="text-xs text-slate/65 leading-relaxed mb-3 px-1">
+      <p className="text-xs text-slate leading-relaxed mb-3 px-1">
         Blot can find your top posts. Ask Blot in chat to analyze these and recommend which reels to promote or scale with ads.
       </p>
       <div className="grid grid-cols-1 @min-[360px]:grid-cols-2 @min-[520px]:grid-cols-3 @min-[860px]:grid-cols-4 gap-3">

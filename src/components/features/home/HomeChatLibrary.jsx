@@ -31,18 +31,6 @@ export default function HomeChatLibrary({
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState("");
 
-  // Toggle overlay-active class on body to dim nav glow effects
-  useEffect(() => {
-    if (isOpen) {
-      document.body.classList.add("overlay-active");
-    } else {
-      document.body.classList.remove("overlay-active");
-    }
-    return () => {
-      document.body.classList.remove("overlay-active");
-    };
-  }, [isOpen]);
-
   // Dismiss confirmations and editing when library closes
   useEffect(() => {
     if (!isOpen) {
@@ -269,7 +257,7 @@ export default function HomeChatLibrary({
                             {onDelete && (
                               <button
                                 onClick={(e) => handleDeleteClick(e, conv.id)}
-                                className="p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-cream transition-all"
+                                className="p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-coal transition-all"
                                 aria-label="Delete conversation"
                               >
                                 <TrashIcon className="w-4 h-4" />

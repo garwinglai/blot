@@ -97,7 +97,7 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, mediaType 
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Regenerate parts of this ad" showCloseButton>
-      <p className="text-[12px] text-slate/70 mb-4">
+      <p className="text-[12px] text-slate mb-4">
         Pick which parts to redraft. Blot picks it up in chat, checks what you
         want different, and shows you the new version before anything changes here.
       </p>
