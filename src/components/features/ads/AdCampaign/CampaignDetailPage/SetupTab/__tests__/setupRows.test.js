@@ -98,3 +98,24 @@ describe("adSetRows", () => {
     expect(row(rows, "Attribution")).toBe("7-day click");
   });
 });
+
+describe("info tooltips — the plan page teaches these terms, so Setup uses the same words", () => {
+  it("explains the settings a self-taught advertiser would not know", () => {
+    const rows = adSetRows({
+      effectiveStatus: "ACTIVE",
+      promotedObject: { custom_event_type: "LEAD" },
+      optimizationGoalDisplay: "Conversions",
+      targeting: { ageMin: 18, ageMax: 65, genders: [], publisherPlatforms: [] },
+      attributionSpec: [{ event_type: "CLICK_THROUGH", window_days: 7 }],
+      billingEventDisplay: "Per 1,000 Impressions (CPM)",
+    });
+    for (const label of ["Optimizing for", "Conversion event", "Placements", "Attribution", "Billing"]) {
+      expect(rows.find((r) => r.label === label)?.info, label).toBeTruthy();
+    }
+  });
+
+  it("warns that the budget level decides where a change lands", () => {
+    // Scaling the level that does not hold the money is a silent no-op on Meta.
+    expect(budgetOwnerRow({ dailyBudget: 5000 }, []).info).toMatch(/does nothing/);
+  });
+});

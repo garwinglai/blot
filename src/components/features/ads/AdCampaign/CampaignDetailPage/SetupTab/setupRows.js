@@ -42,10 +42,11 @@ export function budgetRow(entity) {
 export function budgetOwnerRow(campaign, adSets = []) {
   const campaignHasBudget = !!(campaign?.dailyBudget || campaign?.lifetimeBudget);
   const anyAdSetBudget = adSets.some((a) => a.dailyBudget || a.lifetimeBudget);
+  const info = "Which level holds the money. Changing it on the other level does nothing.";
   if (campaignHasBudget && !anyAdSetBudget) {
-    return { label: "Budget set at", value: "Campaign (Advantage+ campaign budget)" };
+    return { label: "Budget set at", value: "Campaign (Advantage+ campaign budget)", info };
   }
-  if (anyAdSetBudget) return { label: "Budget set at", value: "Each ad set" };
+  if (anyAdSetBudget) return { label: "Budget set at", value: "Each ad set", info };
   return { label: "Budget set at", value: null };
 }
 
@@ -56,8 +57,10 @@ export function campaignRows(campaign, adSets) {
     { label: "Status", value: titleCase(campaign.effectiveStatus || campaign.status) },
     budgetRow(campaign),
     budgetOwnerRow(campaign, adSets),
-    { label: "Bid strategy", value: titleCase(campaign.bidStrategy) },
-    { label: "Spend limit", value: campaign.spendCap ? money(campaign.spendCap) : "None" },
+    { label: "Bid strategy", value: titleCase(campaign.bidStrategy),
+      info: "How Meta bids in the auction. Lowest cost lets it spend your budget as efficiently as it can, with no ceiling per result." },
+    { label: "Spend limit", value: campaign.spendCap ? money(campaign.spendCap) : "None",
+      info: "A hard ceiling on what this campaign can ever spend in total. Separate from the daily budget." },
     { label: "Started", value: shortDate(campaign.startTime) },
     { label: "Ends", value: shortDate(campaign.endTime) || "No end date" },
   ].filter((r) => r.value != null);
@@ -91,13 +94,18 @@ export function adSetRows(adSet) {
   return [
     { label: "Status", value: titleCase(adSet.effectiveStatus || adSet.status) },
     budgetRow(adSet),
-    { label: "Optimizing for", value: adSet.optimizationGoalDisplay || titleCase(adSet.optimizationGoal) },
+    { label: "Optimizing for", value: adSet.optimizationGoalDisplay || titleCase(adSet.optimizationGoal),
+      info: "What Meta tries to get you more of. It shows your ads to the people most likely to do this." },
     // The conversion event IS the identity of a "result", so it is named, not implied.
-    { label: "Conversion event", value: titleCase(adSet.promotedObject?.custom_event_type) },
+    { label: "Conversion event", value: titleCase(adSet.promotedObject?.custom_event_type),
+      info: "The action counted as a result. Every cost-per-result number on this campaign is the cost of THIS event." },
     { label: "Audience", value: audienceValue(t) },
-    { label: "Placements", value: placementsValue(t) },
-    { label: "Attribution", value: attributionValue(adSet.attributionSpec) },
-    { label: "Billing", value: adSet.billingEventDisplay || titleCase(adSet.billingEvent) },
+    { label: "Placements", value: placementsValue(t),
+      info: "Where your ads can appear. Advantage+ lets Meta move budget between placements in real time, which usually costs less than picking by hand." },
+    { label: "Attribution", value: attributionValue(adSet.attributionSpec),
+      info: "How long after seeing or clicking an ad a conversion still counts. A shorter window reports fewer results." },
+    { label: "Billing", value: adSet.billingEventDisplay || titleCase(adSet.billingEvent),
+      info: "What Meta charges you for. Almost always impressions, even when you optimise for conversions." },
     { label: "Custom audiences", value: (t?.customAudiences || []).length ? `${t.customAudiences.length} applied` : null },
     { label: "Started", value: shortDate(adSet.startTime) },
     { label: "Ends", value: shortDate(adSet.endTime) || "No end date" },

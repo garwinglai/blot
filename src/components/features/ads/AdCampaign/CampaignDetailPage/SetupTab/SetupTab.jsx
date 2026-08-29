@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useMetaAdSets, useMetaAds } from "@/hooks";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import SetupSection from "./SetupSection";
-import BudgetEdit from "./BudgetEdit";
+import PlanContextRow from "../PlanBriefView/v5/PlanContext/PlanContextRow";
+import MoreOptionsSection from "../PlanBriefView/v5/PlanContext/MoreOptionsSection";
+import SetupCard from "./SetupCard";
+import SetupBudgetModal from "./SetupBudgetModal";
 import { campaignRows, adSetRows, adRows, budgetRow } from "./setupRows";
 
 /**
@@ -16,27 +18,30 @@ import { campaignRows, adSetRows, adRows, budgetRow } from "./setupRows";
  * plan and the live campaign disagree the moment Blot does anything but change a budget,
  * and nothing surfaced it. Reading Meta directly means the drift cannot happen here rather
  * than having to be reconciled — and an imported campaign, which never had a plan, works
- * through exactly the same path as one Blot built.
+ * through exactly the same path as one Blot built. Before launch is the other half of the
+ * rule: nothing is real yet, the plan is the truth, and this tab does not render.
  *
- * Before launch is the other half of that rule: nothing is real yet, so a draft is the
- * plan's business (PlanAdSetsTab), and this tab does not render.
+ * ⚠️ IT WEARS THE PLAN WIZARD'S CLOTHES ON PURPOSE — same card, same PlanContextRow, same
+ * pencil, same "More options". An owner who built a campaign in the draft page already
+ * learned that this layout is something you change; a different layout here would have to
+ * teach that again, and the first pass at this tab (a definition list of its own design)
+ * read as a report nobody would think to touch.
  *
- * Editing is deliberately narrow for now. Budget goes through the same executor Blot's
- * approval cards use, behind a confirm step; everything else is shown but not editable,
- * because a field with no proven Meta writer behind it must not look like one that has.
+ * Which rows carry a pencil is the honest part: only the ones with a proven Meta writer
+ * behind them. A row that opens nothing must not look like a row that does.
  */
 export default function SetupTab({ campaignId, campaign, onChanged }) {
-  // No insights — this tab is settings only, and asking for spend numbers here would
-  // fetch a second, slower payload to render nothing from it.
-  // ⚠️ The hook returns `adsets`, lowercase — destructuring `adSets` silently yields
-  // undefined and renders a campaign with no ad sets under it.
+  // Settings only — insights would be a second, slower payload rendered nowhere.
+  // ⚠️ The hook returns `adsets`, lowercase; `adSets` silently yields undefined.
   const { adsets, isLoading: adSetsLoading, mutate: mutateAdSets } = useMetaAdSets({ campaignId, includeInsights: false });
   const { ads, isLoading: adsLoading } = useMetaAds({ campaignId, includeInsights: false });
+  // Which budget modal is open, keyed by entity so two cards can't fight over one flag.
+  const [budgetTarget, setBudgetTarget] = useState(null);
 
   const adsByAdSet = useMemo(() => {
     const map = new Map();
     for (const ad of ads || []) {
-      const key = ad.adsetId || ad.adSetId || ad.adsetName;
+      const key = ad.adsetId || ad.adsetName;
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(ad);
     }
@@ -44,17 +49,20 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
   }, [ads]);
 
   if (adSetsLoading || adsLoading) {
-    return (
-      <div className="flex items-center justify-center py-16">
-        <LoadingSpinner />
-      </div>
-    );
+    return <div className="flex items-center justify-center py-16"><LoadingSpinner /></div>;
   }
 
   const sets = adsets || [];
-  // Where the budget lives decides which entity carries an editable budget row — scaling
-  // the wrong level is a no-op on Meta under Advantage+ campaign budget.
+  // Where the budget LIVES decides which card gets the editable row. Under Advantage+
+  // campaign budget Meta splits it, and scaling an ad set is a no-op.
   const campaignOwnsBudget = !!(campaign?.dailyBudget || campaign?.lifetimeBudget);
+
+  const rowsFor = (list, editable) =>
+    list.map((r) => (
+      <PlanContextRow key={r.label} label={r.label} info={r.info} onEdit={editable?.[r.label] || null}>
+        <span className="text-ink">{r.value}</span>
+      </PlanContextRow>
+    ));
 
   return (
     <div className="space-y-3 pb-8">
@@ -62,64 +70,56 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
         How this campaign is set up on Meta, live. Changes Blot makes show up here too.
       </p>
 
-      <SetupSection
-        title={campaign?.name || "Campaign"}
-        subtitle="Campaign settings"
-        rows={campaignRows(campaign, sets).map((r) =>
-          r.label === "Budget" && campaignOwnsBudget
-            ? {
-              ...r,
-              action: (
-                <BudgetEdit
-                  entityType="campaign"
-                  entityId={campaignId}
-                  currentCents={campaign.dailyBudget || campaign.lifetimeBudget}
-                  isDaily={!!campaign.dailyBudget}
-                  onSaved={() => { mutateAdSets(); onChanged?.(); }}
-                />
-              ),
-            }
-            : r,
+      <SetupCard kind="Campaign" title={campaign?.name || "Campaign"}>
+        {rowsFor(
+          campaignRows(campaign, sets),
+          campaignOwnsBudget
+            ? { Budget: () => setBudgetTarget({ entityType: "campaign", entityId: campaignId, currentCents: campaign.dailyBudget || campaign.lifetimeBudget, isDaily: !!campaign.dailyBudget }) }
+            : null,
         )}
-      />
+      </SetupCard>
 
-      {sets.map((adSet) => {
-        const own = budgetRow(adSet);
-        const rows = adSetRows(adSet).map((r) =>
-          r.label === "Budget" && own.value && !campaignOwnsBudget
-            ? {
-              ...r,
-              action: (
-                <BudgetEdit
-                  entityType="adset"
-                  entityId={adSet.id}
-                  currentCents={adSet.dailyBudget || adSet.lifetimeBudget}
-                  isDaily={!!adSet.dailyBudget}
-                  onSaved={() => { mutateAdSets(); onChanged?.(); }}
-                />
-              ),
-            }
-            : r,
-        );
+      {sets.map((adSet, i) => {
+        const hasOwnBudget = !!budgetRow(adSet).value && !campaignOwnsBudget;
         const children = adsByAdSet.get(adSet.id) || [];
         return (
-          <SetupSection key={adSet.id} title={adSet.name} subtitle="Ad set" rows={rows}>
-            {children.length > 0 && (
-              <div className="mt-3 space-y-2 border-t border-slate/8 pt-3">
-                {children.map((ad) => (
-                  <SetupSection key={ad.id} dense defaultOpen={false} title={ad.name} subtitle="Ad" rows={adRows(ad)} />
-                ))}
-              </div>
+          <SetupCard key={adSet.id} index={i + 1} kind="Ad set" title={adSet.name}>
+            {rowsFor(
+              adSetRows(adSet),
+              hasOwnBudget
+                ? { Budget: () => setBudgetTarget({ entityType: "adset", entityId: adSet.id, currentCents: adSet.dailyBudget || adSet.lifetimeBudget, isDaily: !!adSet.dailyBudget }) }
+                : null,
             )}
-          </SetupSection>
+            {children.length > 0 && (
+              <MoreOptionsSection label={`${children.length} ${children.length === 1 ? "ad" : "ads"}`}>
+                {children.map((ad) => (
+                  <PlanContextRow key={ad.id} label={ad.name}>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      {adRows(ad).map((r) => (
+                        <span key={r.label} className="min-w-0 text-[12px] text-slate">
+                          <span className="text-slate/70">{r.label}: </span>
+                          <span className="text-ink break-words">{r.value}</span>
+                        </span>
+                      ))}
+                    </span>
+                  </PlanContextRow>
+                ))}
+              </MoreOptionsSection>
+            )}
+          </SetupCard>
         );
       })}
 
       {sets.length === 0 && (
-        <p className="px-1 py-8 text-center text-[13px] text-slate">
-          No ad sets on this campaign yet.
-        </p>
+        <p className="px-1 py-8 text-center text-[13px] text-slate">No ad sets on this campaign yet.</p>
       )}
+
+      <SetupBudgetModal
+        isOpen={!!budgetTarget}
+        onClose={() => setBudgetTarget(null)}
+        {...(budgetTarget || { entityType: "campaign", entityId: null, currentCents: 0, isDaily: true })}
+        onSaved={() => { setBudgetTarget(null); mutateAdSets(); onChanged?.(); }}
+      />
     </div>
   );
 }
