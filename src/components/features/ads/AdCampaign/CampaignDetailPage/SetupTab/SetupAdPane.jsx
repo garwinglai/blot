@@ -57,7 +57,7 @@ export function toPreviewProps(ad, brand) {
  * editable field would promise a save that cannot happen. Blot can already build the
  * replacement in chat, which is what "Add more" points at.
  */
-export default function SetupAdPane({ ad, adSetName, onReplace }) {
+export default function SetupAdPane({ ad, adSetName, onReplace, statusControl = null }) {
   const [tab, setTab] = useState("feed");
   const { brandKit } = useBrandKit();
   const props = toPreviewProps(ad, {
@@ -72,7 +72,7 @@ export default function SetupAdPane({ ad, adSetName, onReplace }) {
 
   return (
     <div className="@container/setupad">
-      <SetupCard kind={adSetName ? `Ad · ${adSetName}` : "Ad"} title={ad?.name || "Ad"}>
+      <SetupCard kind={adSetName ? `Ad · ${adSetName}` : "Ad"} title={ad?.name || "Ad"} right={statusControl}>
         <div className="flex flex-col gap-5 py-3 @min-[720px]/setupad:flex-row @min-[720px]/setupad:items-start">
           <div className="min-w-0 flex-1">
             <SetupAdFields ad={ad} onReplace={onReplace} />
