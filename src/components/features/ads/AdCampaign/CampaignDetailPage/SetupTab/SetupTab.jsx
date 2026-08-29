@@ -10,7 +10,8 @@ import SetupNavTree from "./SetupNavTree";
 import SetupCard from "./SetupCard";
 import SetupBudgetModal from "./SetupBudgetModal";
 import SetupAddMoreModal from "./SetupAddMoreModal";
-import { campaignRows, adSetRows, adRows, budgetRow } from "./setupRows";
+import SetupAdPane from "./SetupAdPane";
+import { campaignRows, adSetRows, budgetRow } from "./setupRows";
 
 /**
  * Setup — the live campaign in the same shape the draft builder uses: the structure on the
@@ -93,11 +94,9 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
       </SetupCard>
     );
   } else if (node.kind === "ad" && selectedAd) {
-    pane = (
-      <SetupCard kind="Ad" title={selectedAd.name}>
-        {rows(adRows(selectedAd))}
-      </SetupCard>
-    );
+    // The ad pane renders the real placement preview beside its settings, the way the
+    // draft's ad step does — an ad is the one node you cannot judge from a list of fields.
+    pane = <SetupAdPane ad={selectedAd} adSetName={sets.find((a) => a.id === selectedAd.adsetId)?.name} />;
   } else {
     pane = (
       <SetupCard kind="Campaign" title={campaign?.name || "Campaign"}>
