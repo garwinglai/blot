@@ -10,11 +10,15 @@ import AnalysisHistoryDropdown from "./AnalysisHistoryDropdown";
  * owner read any past analysis while the moves column stays live. The button matches the creative
  * tab's Regenerate action: a coal button inside an animated plum→apricot→grape gradient border.
  */
-export default function ReportControls({ running, refreshing = false, onReanalyze, nudge = false, hasReport, analysisHistory = [], selectedAnalysisId = null, onSelectAnalysis }) {
+export default function ReportControls({ running, starting = false, refreshing = false, onReanalyze, nudge = false, hasReport, analysisHistory = [], selectedAnalysisId = null, onSelectAnalysis }) {
   // While a chat save is being pulled in, the report is mid-update — block Reanalyze so the
   // owner can't re-read against half-applied state, and say so on the button.
-  const busy = running || refreshing;
-  const spinning = running || refreshing;
+  //
+  // ⚠️ `starting` COVERS THE GAP BEFORE `running`. Two billing gates run between the click and the
+  // first byte of the stream, and without this the button sat there reading "Reanalyze" through
+  // both — a dead click, and a second one right behind it starting a second analysis.
+  const busy = running || refreshing || starting;
+  const spinning = busy;
   // A save changed the read and Blot pointed the owner here — draw the eye by speeding up our
   // existing brand border animation and adding a subtle scale pulse, until they click (cleared
   // upstream on click or run). No glow — the moving border + gentle pulse is enough.
@@ -54,7 +58,10 @@ export default function ReportControls({ running, refreshing = false, onReanalyz
           }`}
         >
           <ArrowPathIcon className={`w-3.5 h-3.5 ${spinning ? "animate-spin" : ""}`} />
-          {running ? "Analyzing..." : refreshing ? "Updating..." : hasReport ? "Reanalyze" : "Analyze"}
+          {/* `starting` reads as "Analyzing..." rather than a word of its own: the gates clear in
+              well under a second, and Starting → Analyzing inside that window is a flicker, not
+              information. What the owner needs to know is that their click landed. */}
+          {running || starting ? "Analyzing..." : refreshing ? "Updating..." : hasReport ? "Reanalyze" : "Analyze"}
         </button>
       </motion.div>
     </div>

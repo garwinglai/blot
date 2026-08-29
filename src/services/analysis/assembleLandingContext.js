@@ -26,7 +26,18 @@ const VERDICT_LINE = {
   not_ready: "Blot's verdict: do not send paid traffic here yet.",
 };
 
-export async function assembleLandingContext(supabase, userId, auditId = null) {
+/**
+ * @param {boolean} [opts.onScreen=true] Is the owner LOOKING at this report right now? True in the
+ *   Landing panel, where the read is the thing on screen. False when a campaign-report card links to
+ *   it — there the owner is looking at a one-line move, and the read is behind a button they may
+ *   never press.
+ *
+ *   ⚠️ IT CHANGES WHAT BLOT MAY ASSUME, WHICH IS WHY IT IS NOT COSMETIC. "Do not recite the list back
+ *   to them" is right beside someone reading the list and wrong for someone who has not seen it —
+ *   there, the findings are the answer, and withholding them leaves Blot describing a document the
+ *   owner cannot see.
+ */
+export async function assembleLandingContext(supabase, userId, auditId = null, { onScreen = true } = {}) {
   try {
     let query = supabase
       .from("landing_page_audits")
@@ -40,9 +51,13 @@ export async function assembleLandingContext(supabase, userId, auditId = null) {
     const { data } = await query.maybeSingle();
     if (!data) return "";
 
+    const heading = onScreen
+      ? "## LANDING PAGE ANALYSIS (open in the panel)"
+      : "## LANDING PAGE ANALYSIS (Blot's stored read of this page — the owner does NOT have it open)";
+
     if (data.status !== "ok") {
       return [
-        "## LANDING PAGE ANALYSIS (open in the panel)",
+        heading,
         `${data.url} — the read did not complete: ${data.error || "unknown reason"}.`,
         "Do not describe this page. Nothing was read.",
       ].join("\n");
@@ -53,7 +68,7 @@ export async function assembleLandingContext(supabase, userId, auditId = null) {
     );
 
     return [
-      "## LANDING PAGE ANALYSIS (open in the panel)",
+      heading,
       `Page: ${data.url}${data.objective ? ` — judged for a ${data.objective} campaign` : ""}`,
       `Read on ${new Date(data.created_at).toISOString().slice(0, 10)}.`,
       VERDICT_LINE[data.verdict] || "",
@@ -80,8 +95,10 @@ export async function assembleLandingContext(supabase, userId, auditId = null) {
        */
       thirdPartyLine(data.third_party),
       "",
-      // The owner is looking at this. Re-listing it back at them is the failure mode here.
-      "This analysis is ON SCREEN for the owner right now. Answer questions about it and go deeper on any point; do not recite the list back to them.",
+      onScreen
+        // The owner is looking at this. Re-listing it back at them is the failure mode here.
+        ? "This analysis is ON SCREEN for the owner right now. Answer questions about it and go deeper on any point; do not recite the list back to them."
+        : "The owner has NOT seen this read — they clicked a card on the campaign report. Use it to answer them concretely (quote the finding this card came from and what to change), and mention they can open the full analysis with the View page analysis button on that card. Do not claim it is on screen.",
     ]
       .filter(Boolean)
       .join("\n");

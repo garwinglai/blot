@@ -33,3 +33,20 @@ export function normalizeWebUrl(u) {
   if (/\s/.test(s) || !s.includes(".")) return s; // not domain-shaped
   return `https://${s}`;
 }
+
+/**
+ * Just the domain, for showing a page to its owner.
+ *
+ * ⚠️ THE HOST, NOT THE ADDRESS. A product URL runs to eighty characters of handle and tracking, and
+ * printing it in a button or a report line wraps onto three rows to tell the owner something they
+ * already know — it is their own site. The `www.` goes too: it is noise in every case and a
+ * distinction in none. Falls back to string surgery so a half-typed address in a form still renders
+ * as something rather than throwing.
+ */
+export function hostOf(url) {
+  try {
+    return new URL(url).host.replace(/^www\./i, "");
+  } catch {
+    return String(url || "").replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0];
+  }
+}

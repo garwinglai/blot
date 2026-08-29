@@ -13,6 +13,7 @@ import { generateTitle } from "@/lib/ai";
 import { formatBrandKitAsContext } from "@/services/data-context";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { assemblePanelContext } from "@/services/analysis/assemblePanelContext";
+import { assembleLandingContext } from "@/services/analysis/assembleLandingContext";
 import { buildCampaignSwapBoundary, resolveCampaignName } from "@/services/analysis/campaignSwapBoundary";
 import { evaluateFreshChatNudge } from "@/services/analysis/freshChatNudge";
 import { buildBrandKit } from "@/lib/brand";
@@ -755,6 +756,23 @@ export async function POST(request) {
         .maybeSingle();
       if (li) {
         const sd = li.signal_data || {};
+        /**
+         * The page read this card came out of.
+         *
+         * ⚠️ WITHOUT IT, BLOT DISCUSSES A PAGE FIX FROM ITS TITLE. "Put the price above the fold" is
+         * all the card carries, so asked "why does that matter?" the only honest answer is generic
+         * — and the tempting one is invented page detail stated with the report's authority. The
+         * analyzer stamps `page_audit_id` on exactly the cards that came out of a read, so this
+         * loads the findings themselves.
+         *
+         * ⚠️ ONLY WITH AN ID. assembleLandingContext falls back to the owner's most RECENT audit
+         * when given none — correct in the panel, where they are looking at it, and wrong here: it
+         * would attach an unrelated page's findings to a card that is not about a page at all.
+         */
+        const pageRead = sd.page_audit_id
+          ? await assembleLandingContext(supabase, user.id, sd.page_audit_id, { onScreen: false })
+          : "";
+        const pageLine = sd.page_url ? `- The page it is about: ${sd.page_url}\n` : "";
         if (li.status === "answered" || li.status === "completed") {
           knowledgeBlocksForUnified +=
             `\n\n[FOCUSED CHECK — ALREADY HANDLED]\n`
@@ -774,11 +792,15 @@ export async function POST(request) {
             `\n\n[FOCUSED CHECK]\n`
             + `The owner opened this info card on the campaign report. Work THIS item with them:\n`
             + `- Item: "${li.title}" (${li.kind})\n`
+            + pageLine
             + (li.detail ? `- Why it matters: ${li.detail}\n` : "")
             + `${kindLine}\n`
             + focusIntentLine(focusIntent)
             + `Lead with a short, direct answer (a sentence or two, no preamble or scenario math — see HOW YOU SOUND). Do NOT re-run the report — once it's recorded, point them to the **REANALYZE** button.`;
         }
+        // After the directive, whatever the card's state: the findings are the same evidence whether
+        // the owner is starting this fix, reopening it, or asking how it went.
+        if (pageRead) knowledgeBlocksForUnified += `\n\n${pageRead}`;
       }
     }
 

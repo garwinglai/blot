@@ -7,7 +7,8 @@ import ReportBody from "./ReportBody";
 import PriorKnowledge from "../PriorKnowledge";
 import ReportMoves from "./ReportMoves";
 import ReportAlerts from "./ReportAlerts";
-import { ReportEmpty, AnalysisThinker } from "./ReportStates";
+import ReportLandingPage from "./ReportLandingPage";
+import { ReportEmpty, AnalysisThinker, AnalysisWriting } from "./ReportStates";
 import ReanalyzeCooldownModal from "./ReanalyzeCooldownModal";
 import { useStreamAutoScroll } from "./useStreamAutoScroll";
 import { formatDateTime } from "@/lib/utils/dateFormat";
@@ -34,7 +35,9 @@ function withHighlights(text) {
 // `visuals.creatives` lets the body's ```creative fences resolve a ref → image.
 function deriveView({ health, stream }) {
   if (stream) {
-    return { compositeHealth: stream.composite_health, headline: stream.headline, body: stream.body, visuals: stream.visuals || null, priorLearnings: stream.prior_learnings || null };
+    // No landing pages while streaming: they are stamped on the health row when the run finishes,
+    // and a button that opens a read the analysis has not stored yet opens nothing.
+    return { compositeHealth: stream.composite_health, headline: stream.headline, body: stream.body, visuals: stream.visuals || null, priorLearnings: stream.prior_learnings || null, landingPages: [] };
   }
   const s = health?.signals || {};
   const econ = s.break_even || {};
@@ -45,6 +48,9 @@ function deriveView({ health, stream }) {
     visuals: {
       creatives: (s.creative?.ads || []).filter((a) => a.ref && a.image_url).map((a) => ({ ref: a.ref, name: a.name, urls: [a.image_url] })),
     },
+    // The pages this run read, each carrying the stored audit its button opens. Rides break_even
+    // like the written read itself — the established no-schema-change carrier.
+    landingPages: econ.landing_pages || [],
   };
 }
 
@@ -144,12 +150,22 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
                         <ReportAlerts alerts={alerts} />
                       </div>
                     )}
-                    <ReportBody body={view.body} visuals={view.visuals} />
+                    {/* ⚠️ ABOVE THE READ, NOT BELOW IT. This only ever renders while streaming (it
+                        rides the `context` event, which lands before the first word) and it is what
+                        Blot knew going IN — so it belongs before the read, not after. Below, it also
+                        sat under the writing caret and the auto-scroll pinned ITS bottom, which put
+                        the newest line and the caret above the fold. */}
                     {view.priorLearnings && (
-                      <div className="mt-6">
+                      <div className="mb-6">
                         <PriorKnowledge priors={view.priorLearnings} />
                       </div>
                     )}
+                    <ReportBody body={view.body} visuals={view.visuals} />
+                    {/* Under the text, so it travels down with it and always marks the frontier.
+                        The auto-scroll keeps it in view unless the owner has scrolled up to read
+                        something — and then it is where they left it, still saying more is coming. */}
+                    {hasStreamRead && <AnalysisWriting />}
+                    <ReportLandingPage pages={view.landingPages} />
                     {nothingToShow && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
                   </div>
                 )}

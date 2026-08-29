@@ -2,6 +2,7 @@
 
 import { MagnifyingGlassCircleIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { hostOf } from "@/lib/utils/webUrl";
 
 /**
  * The button under Blot's reply when the owner asked for a landing page to be analyzed.
@@ -46,18 +47,7 @@ export default function OpenPageAnalysisCard({ offer }) {
       className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-plum/40 bg-plum/10 text-sm font-medium text-plum hover:bg-plum/15 active:bg-plum/20 transition-colors dark:border-plum/60 dark:bg-plum/30 dark:text-cream"
     >
       <MagnifyingGlassCircleIcon className="w-4 h-4 shrink-0 text-plum dark:text-cream" />
-      {/* The host, not the whole address. A product URL runs to eighty characters and would wrap
-          the button onto three lines to tell them something they already know. */}
       <span className="truncate max-w-[22rem]">Analyze {hostOf(offer.url)}</span>
     </button>
   );
-}
-
-/** Just the domain, without the scheme or a www that tells the owner nothing. */
-function hostOf(url) {
-  try {
-    return new URL(url).host.replace(/^www\./i, "");
-  } catch {
-    return String(url).replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0];
-  }
 }

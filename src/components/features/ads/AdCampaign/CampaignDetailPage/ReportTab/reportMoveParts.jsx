@@ -38,9 +38,35 @@ export function resolvedAtOf(row) {
 }
 
 /** The leading status check, sized + spaced for a card row. */
-export function MoveIcon({ state }) {
+export function MoveIcon({ state, onToggle = null, label = "", busy = false }) {
   const Icon = ICONS[state] || CheckCircleIcon;
-  return <Icon className={`w-4 h-4 shrink-0 mt-px ${ICON_COLORS[state] || ICON_COLORS.open}`} aria-hidden="true" />;
+  const className = `w-4 h-4 shrink-0 ${ICON_COLORS[state] || ICON_COLORS.open}`;
+  if (!onToggle) return <Icon className={`${className} mt-px`} aria-hidden="true" />;
+
+  /**
+   * ⚠️ IT LOOKS LIKE A CHECKBOX, SO IT HAS TO BE ONE. The whole moves column reads as a checklist
+   * and every card leads with a check — but ticking one used to be possible only by opening a chat
+   * and telling Blot you had done it. For a task the owner finished in thirty seconds two days ago,
+   * that is a conversation to close a to-do.
+   *
+   * A real button, not a div with a click: it has to be reachable by keyboard and announce its
+   * state, because for some people this is the only way to complete anything on this board.
+   */
+  const done = state === "done";
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={busy}
+      role="checkbox"
+      aria-checked={done}
+      aria-label={done ? `Mark "${label}" as not done` : `Mark "${label}" done`}
+      title={done ? "Not done after all" : "Mark done"}
+      className="group -m-1 p-1 shrink-0 self-start rounded disabled:cursor-wait"
+    >
+      <Icon className={`${className} transition-colors ${done ? "group-hover:text-slate" : "group-hover:text-sage-deep"}`} />
+    </button>
+  );
 }
 
 /** How long a still-open card has been on the board — so persistence reads as continuity, not

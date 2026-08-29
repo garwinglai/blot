@@ -16,7 +16,8 @@ import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
 import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
 import { resolveImageBytes } from "./imageBytes";
-import { resolveLandingPages } from "./landingPage";
+import { resolveLandingPageAudits } from "./landingPageAudits";
+import { toReportLandingPages, stampPageAudits, pageAuditPatches } from "./landingPageLinks";
 import { campaignDestination } from "./pageSpeed";
 import { readSpeed, primeSpeed, ROUTINE_WAIT_MS, RECHECK_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { gatherFacts, isRecordableLearning } from "./gatherFacts";
@@ -200,12 +201,13 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     synthetic ? Promise.resolve([]) : attachCreativeContext(accessToken, adminClient, userId, facts),
     synthetic ? Promise.resolve(null) : fetchPriorResults(adminClient, userId, entity?.product_id),
     fetchPriorAnalyses(adminClient, userId, metaCampaignId),
-    // Landing-page audit — fires when there's a landing-or-deeper leak. Walks the ranked leakers
-    // and scrapes up to 3 DISTINCT destinations (a campaign can point ads at several pages, and
-    // auditing only the worst leaves the rest undiagnosed). Self-contained, runs alongside creative
-    // enrichment. Runs for the synthetic too — its Studio Hero ad carries SYNTHETIC_LANDING_URL —
-    // so the audit is dogfoodable.
-    resolveLandingPages(accessToken, facts),
+    /**
+     * ⚠️ THE LANDING-PAGE READ USED TO SIT HERE AND HAD TO MOVE OUT OF THIS BLOCK. It now sends the
+     * leaking ad's own picture into the page read, and that picture is resolved by
+     * attachCreativeContext — the very first entry in this same Promise.all. Left here it would
+     * race its own input and silently fall back to a product-record match on every run, which is
+     * the exact check the move was made to preserve. It runs just below, once the creatives land.
+     */
     // The cards still open on the owner's board — the persistent worklist Blot re-ranks + clears.
     loadOpenWorklist(adminClient, userId, metaCampaignId),
     // This product's curated prior knowledge — the graded read-back, so analysis
@@ -239,8 +241,48 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
           url ? readSpeed(url, { forceFresh: isRecheck, wait: isRecheck ? RECHECK_WAIT_MS : ROUTINE_WAIT_MS }) : null,
         )
         .catch(() => null);
-  const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows, measurement, pageSpeed] =
+  const [creativeImages, priorResults, priorAnalyses, openWorklist, priorKnowledge, creativeLedgerRows, measurement, pageSpeed] =
     await Promise.all([...enrichment, pageSpeedSlot]);
+
+  /**
+   * The landing pages this campaign is leaking on, read by the SAME engine as the Landing Page
+   * panel and the campaign build (auditLandingPage, via pageAuditStore). Stored, so the owner can
+   * open the read the report is quoting — and reused, so the read the build paid for an hour ago is
+   * not paid for twice.
+   *
+   * ⚠️ AFTER the enrichment block, not inside it: it consumes `creativeImages` (see the note there).
+   * Usually a DB lookup rather than a scrape, so the wall-clock cost of serialising it is small, and
+   * on a cold read it is the price of the check being right.
+   *
+   * Best-effort, like everything else here — a page that cannot be read degrades to a marker the
+   * model turns into "go and check this yourself", never into a lost analysis.
+   */
+  const landingPages = await resolveLandingPageAudits(accessToken, facts, {
+    supabase: adminClient,
+    userId,
+    /**
+     * ⚠️ THE RECORD'S SHAPE, TRANSLATED — the page brief reads `selling` / `what_it_is` / `price`,
+     * and resolveBusinessContext speaks `name` / `type` / `price_cents`. Handing it the wrong keys
+     * would not error; it would silently switch off the price-contradiction check, which is the one
+     * finding a page read cannot make from the page alone.
+     */
+    product: business.product
+      ? {
+        selling: business.product.name,
+        what_it_is: business.product.type || business.product.description,
+        price: business.product.price_cents != null ? `$${(business.product.price_cents / 100).toFixed(2)}` : null,
+      }
+      : null,
+    productId: entity?.product_id || null,
+    // `business` is deliberately omitted — resolveLandingPageAudits loads the brand profile through
+    // pageAuditStore's own loader, so every surface reads the same definition of "whose business".
+    objective,
+    creativeImages,
+    meter: userId ? { userId, supabase: adminClient, action: "analysis" } : undefined,
+  }).catch((err) => {
+    console.warn("[analyzeCampaign] landing-page read failed:", err.message);
+    return [];
+  });
   // ⚠️ ATTACHED TO THE FACTS, NOT USED TO GATE THEM. A campaign whose conversions
   // cannot be believed still gets a full read — its CPM, CTR and creative verdicts
   // never touched conversions. What this stops is a confident profit verdict
@@ -349,7 +391,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // dismissed_at, and this analysis_at all survive, so history reads them back by run.
   const runAt = new Date().toISOString();
   await expireStaleOnDemand(adminClient, userId, metaCampaignId);
-  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth, business.plan), runAt);
+  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth, business.plan, landingPages), runAt);
   await upsertDiagnoses(adminClient, userId, metaCampaignId, toDiagnoses(operational, platform));
   // Reconcile the persistent worklist. First apply Blot's re-rank / clear decisions to the cards
   // the owner already had open, then insert only the genuinely-NEW moves + advisories (a card Blot
@@ -375,7 +417,20 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
           + " Check the model followed the anchoring instruction.",
     );
   }
-  await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt, openWorklist.ledgerKeys);
+  // Each page advisory carries the id of the read it came from, so its card can open that read and
+  // the chat behind it argues from the findings rather than from the card's title.
+  const advisories = stampPageAudits(analysis.advisories, landingPages);
+  await upsertLedgerItems(adminClient, userId, metaCampaignId, advisories, runAt, openWorklist.ledgerKeys);
+  /**
+   * And the same link for the page cards ALREADY on the board.
+   *
+   * ⚠️ THE ONE ABOVE ONLY EVER REACHES NEW CARDS. A page fix persists until the owner does it, and a
+   * re-emitted advisory is re-ranked in place rather than re-inserted — so the longest-standing page
+   * cards, the ones most worth opening a read from, were the only ones that could never get an id.
+   */
+  for (const patch of pageAuditPatches(openWorklist.ledgerRows, landingPages)) {
+    await adminClient.from("analysis_ledger").update({ signal_data: patch.signal_data }).eq("id", patch.id).eq("user_id", userId);
+  }
 
   // 8. Write the evolved living_state back onto the plan (P7). The analyzer read
   //    the prior thread as context; now persist what it decided + what it's
@@ -1296,7 +1351,7 @@ export function factsToSignals(facts) {
 
 // ── Persistence mappers ─────────────────────────────────────────────
 
-function toHealthScore(facts, analysis, compositeHealth, plan = null) {
+function toHealthScore(facts, analysis, compositeHealth, plan = null, landingPages = []) {
   return {
     compositeHealth: compositeHealth || analysis.composite_health || "unknown",
     funnel: funnelSignal(facts),
@@ -1325,6 +1380,11 @@ function toHealthScore(facts, analysis, compositeHealth, plan = null) {
       // output, or null for imported campaigns). Persisted alongside the fact sheet so the pinned
       // chat reasons about the plan from the IDENTICAL object the report used — it cannot drift.
       plan: plan || null,
+      // The page reads behind this analysis, so the report can show a line per destination and a
+      // button into the full read. Rides break_even_signal like everything else here (existing
+      // JSONB column, no schema change). Absent on every report written before this shipped, which
+      // is why the report renders nothing rather than an empty section when it is missing.
+      landing_pages: toReportLandingPages(landingPages),
     },
     trajectory: trajectorySignal(facts),
     benchmark: { ...(facts.benchmark || {}), comparison: facts.benchmarks || null },
@@ -1407,7 +1467,7 @@ async function expireStaleOnDemand(adminClient, userId, metaCampaignId) {
 // resolve a handle back to its row, and the natural keys of open moves/ledger items so the
 // upserts skip re-inserting one Blot is keeping. Best-effort: any failure yields an empty board.
 async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
-  const empty = { items: [], byRef: {}, moveKeys: new Set(), ledgerKeys: new Set() };
+  const empty = { items: [], byRef: {}, moveKeys: new Set(), ledgerKeys: new Set(), ledgerRows: [] };
   try {
     const [moves, ledger] = await Promise.all([
       adminClient
@@ -1457,7 +1517,9 @@ async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
       const type = l.kind === "question" ? "question" : l.kind === "manual_task" ? "task" : "check";
       items.push({ ref, type, title: l.title, why: cardWhy(l.detail), priority_rank: l.priority_rank ?? null, age_days: daysSince(l.created_at) });
     }
-    return { items, byRef, moveKeys, ledgerKeys };
+    // The raw rows ride along so a page card already on the board can be given this run's read
+    // (pageAuditPatches). They are selected anyway — carrying them costs nothing.
+    return { items, byRef, moveKeys, ledgerKeys, ledgerRows: ledger.data || [] };
   } catch {
     return empty;
   }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
 
 // A ledger item is a non-executable next-step Blot surfaced — a check to confirm, a question it
@@ -23,12 +24,31 @@ import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, res
 const SEED = "Okay, I'm ready. What's next?";
 
 export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
+  const { openPanel } = useWorkspace();
+  /**
+   * The read this card came out of.
+   *
+   * ⚠️ A PAGE FIX IS THE ONE MOVE THE CARD CANNOT DESCRIBE. "Put the price above the fold" is a
+   * sentence; what the owner needs is their own page on screen with the spot marked, which is the
+   * Landing panel and already exists. Stamped by the analyzer (never by the model — an invented id
+   * renders a button that opens nothing), so its absence just means this card is not about a page.
+   */
+  const pageAuditId = item.signal_data?.page_audit_id || null;
   const [loading, setLoading] = useState(false);
   const [dismissed, setDismissed] = useState(item.status === "dismissed");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState(null);
+  /**
+   * The tick, held locally until the refetch catches up.
+   *
+   * ⚠️ A CHECKBOX THAT WAITS FOR A ROUND-TRIP READS AS BROKEN. `onStatusChange` revalidates the
+   * whole health payload, which is several hundred milliseconds — and a check that does not fill in
+   * when you click it gets clicked again. Same reason the dismiss above keeps its own flag. null
+   * means "no local opinion, use the row".
+   */
+  const [tickedLocal, setTickedLocal] = useState(null);
 
-  const resolved = item.status === "answered" || item.status === "completed";
+  const resolved = tickedLocal ?? (item.status === "answered" || item.status === "completed");
   // Blot's latest read cleared this on its own (the metric recovered, or the owner changed
   // something that resolved it) — history, with a reason, not something the owner still handles.
   const isCleared = item.status === "cleared";
@@ -37,6 +57,21 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
   const state = resolved ? "done" : isCleared ? "cleared" : isDismissed ? "dismissed" : "open";
   // When the action was taken — answered/completed, cleared by a read, or dismissed — for the footer.
   const resolvedAt = resolvedAtOf(item);
+
+  /**
+   * Whether this card's check is the owner's to click.
+   *
+   * ⚠️ NOT ON A QUESTION. Its value IS the answer, so a question ticked off without one silently
+   * loses the fact the card exists to capture. Answered in chat, or passed on — never ticked.
+   *
+   * ⚠️ AND NOT ON A CARD BLOT COMPLETED. record_analysis_outcome may have written a durable fact
+   * and a monitor note alongside the completion; reopening the card would leave that fact orphaned,
+   * still true and no longer explained by anything. The owner's own tick stays reversible, which is
+   * what a checkbox promises. The route enforces both — this just doesn't offer what would be
+   * refused.
+   */
+  const ownerTicked = tickedLocal === true || item.signal_data?.completed_by === "owner";
+  const canTick = item.kind !== "question" && !isCleared && !isDismissed && (!resolved || ownerTicked);
 
   // Open the pinned chat seeded for THIS item so Blot works the exact ledger row (it resolves
   // item.id and records the outcome there), with ledgerItemId so the tool knows which row to update.
@@ -54,30 +89,64 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
     ), "explain");
   };
 
-  async function handleDismiss() {
+  async function patchStatus(next) {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch("/api/analysis-ledger", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, status: "dismissed" }),
+        body: JSON.stringify({ itemId: item.id, status: next }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed");
-      setConfirmOpen(false);
-      setDismissed(true);
-      onStatusChange?.();
-    } catch (err) {
-      setError(err.message);
+      return data;
     } finally {
       setLoading(false);
     }
   }
 
+  async function handleDismiss() {
+    try {
+      await patchStatus("dismissed");
+      setConfirmOpen(false);
+      setDismissed(true);
+      onStatusChange?.();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  /**
+   * Tick it off, or untick it.
+   *
+   * ⚠️ NO CONFIRM ON THE WAY IN, BECAUSE IT IS REVERSIBLE. A modal on a checkbox is the tax that
+   * makes people stop using the checkbox, and the honest reason to show one — "you cannot undo
+   * this" — is not true here: the same click puts it back (the route allows it only for a tick the
+   * owner made themselves, never for one Blot recorded from a real answer).
+   *
+   * The reanalyze nudge fires for the same reason record_analysis_outcome raises it: a finished
+   * task changes the read once Meta's numbers catch up, and it should not matter which way the
+   * owner said so.
+   */
+  async function handleToggleDone() {
+    const next = resolved ? "open" : "completed";
+    setTickedLocal(next === "completed"); // optimistic: the row is the source of truth on the refetch
+    try {
+      const data = await patchStatus(next);
+      if (data?.suggests_reanalysis && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("blot:campaign-health-dirty", { detail: { suggests_reanalysis: true } }));
+      }
+      onStatusChange?.();
+    } catch (err) {
+      setTickedLocal(null); // the write failed, so the row still rules — put the check back
+      setError(err.message);
+    }
+  }
+
   return (
     <div className="flex gap-2.5">
-      <MoveIcon state={state} />
+      <MoveIcon state={state} label={item.title} busy={loading} onToggle={canTick ? handleToggleDone : null} />
       <div className="flex-1 min-w-0">
         <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{item.title}</p>
         {item.detail && state === "open" && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{item.detail}</p>}
@@ -89,6 +158,19 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
           <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />
         ) : (
           <>
+            {/* Its own line, not a fourth control in the row below. Next / Not now / Ask Blot is
+                already the widest a 300px card gets, and this is a place to look rather than a
+                decision about the card. */}
+            {pageAuditId && (
+              <button
+                type="button"
+                onClick={() => openPanel("landing", { auditId: pageAuditId })}
+                className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-plum transition-colors hover:text-plum/80"
+              >
+                View page analysis
+                <ArrowRightIcon className="w-3 h-3" />
+              </button>
+            )}
             <div className="mt-2.5 flex items-center gap-1">
               <button
                 type="button"

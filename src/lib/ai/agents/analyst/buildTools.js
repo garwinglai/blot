@@ -19,6 +19,7 @@ import { createSetAccountSpendCapTool } from "./tools/setAccountSpendCap";
 import { createGetAccountSpendStatusTool } from "./tools/getAccountSpendStatus";
 import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
 import { createInspectLandingPageTool } from "./tools/inspectLandingPage";
+import { createRecheckLandingPageTool } from "./tools/recheckLandingPage";
 import { createRecordAnalysisOutcomeTool } from "./tools/recordAnalysisOutcome";
 import { createMarkNotificationDoneTool } from "./tools/markNotificationDone";
 
@@ -52,6 +53,11 @@ export function buildAnalystTools(mode, context = {}) {
       // Read-only: open + see an ad's landing page (page text + full-page screenshot) so Blot can
       // diagnose a landing/cart leak from the actual page, not just the URL. No approval card.
       inspect_landing_page: createInspectLandingPageTool(context),
+      // ...and the one that reads it AGAIN and KEEPS the result, so a page fix can actually be
+      // finished. inspect_landing_page leaves nothing behind, so there was no way to verify a
+      // change the owner had just made — Blot could only hand them back the panel. This stores a
+      // fresh read through the shared engine and returns it beside the previous one.
+      recheck_landing_page: createRecheckLandingPageTool(context),
       // Pin what that read found onto the page itself, so the owner sees the spot instead of
       // hunting for it. Optional — skipping it just means the card carries no marks.
       // Record what the owner did / answered for a ledger item (a check, a question, a manual

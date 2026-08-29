@@ -11,7 +11,6 @@
 
 import { createHash } from "crypto";
 import { getFirecrawlClient } from "@/services/firecrawl";
-import { getCreative } from "@/services/meta/ads";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { detectPlatform } from "./detectPlatform";
 import { readThirdPartyScripts } from "./thirdPartyScripts";
@@ -39,10 +38,6 @@ const LANDING_STAGES = new Set([
 // ONE visual read of the same page. A cap that saves 4k tokens and costs a false finding is the
 // wrong trade.
 const MAX_MARKDOWN_CHARS = 25000;
-// How many DISTINCT destinations one analysis audits, and how far down the ranked leakers we
-// walk to find them. Most campaigns run one or two pages, so the caps only bite on odd ones.
-const MAX_DESTINATIONS = 3;
-const MAX_ADS_SCANNED = 8;
 
 // Moved to lib/utils/webUrl so a CLIENT form can validate against the same definition the server
 // uses — this module pulls in Firecrawl, Meta, sharp and billing, so the browser cannot import it.
@@ -116,147 +111,18 @@ export function destinationKey(url) {
 }
 
 /**
- * The stage a PAGE can explain. Null on a proactive read: that ad's weakest step may
- * well be "clicks", which is an ad problem, not a page one, and passing it through
- * would have the prompt diagnose a leak on the wrong side of the click.
- */
-const pageStage = (c) => (c.proactive ? null : c.funnel_graded?.weak_stage || null);
-
-function marker(candidate, url, extra) {
-  return {
-    scrapeable: false,
-    url: url || null,
-    proactive: !!candidate.proactive,
-    weak_stage: pageStage(candidate),
-    ad_ref: candidate.ref || null,
-    ad_name: candidate.name || null,
-    ...extra,
-  };
-}
-
-// Resolve one candidate ad's destination to a scraped page (or a marker saying why not).
-async function resolveOne(accessToken, candidate, url, { fullTiles }) {
-  try {
-    // Only fetch what this page will actually be read at. The worst bleeder gets both devices;
-    // a secondary destination is read on the phone's first screen alone, so scraping its desktop
-    // render was a paid fetch that got discarded. Three destinations cost 4 scrapes now, not 6.
-    const scraped = await scrapeLandingPage(url, { viewports: fullTiles ? ["mobile", "desktop"] : ["mobile"] });
-    if (!scraped) return marker(candidate, url, { skipped_reason: "empty_scrape" });
-
-    // Token budget: only the worst bleeder is worth a full read of BOTH viewports. Secondary
-    // destinations keep their TEXT (which carries the offer and the copy) plus the phone's
-    // first screen, because 3 pages x 14 tiles would dominate the analysis call for a second
-    // opinion on a page that's leaking less money. Phone before desktop when something has to go.
-    const cut = (cap, limit) =>
-      cap?.tiles?.length
-        ? {
-          tiles: cap.tiles.slice(0, limit),
-          // Truncated if WE cut it here, or if the tiler already had to cap it — either way the
-          // model must know it isn't seeing the whole page before it calls something missing.
-          tiles_truncated: cap.tiles.length > limit || !!cap.tiles_truncated,
-        }
-        : null;
-
-    return {
-      scrapeable: true,
-      url,
-      // No leak sent us here — this is the routine read of where the money lands.
-      proactive: !!candidate.proactive,
-      weak_stage: pageStage(candidate),
-      ad_ref: candidate.ref || null,
-      ad_name: candidate.name || null,
-      markdown: scraped.markdown,
-      markdown_truncated: scraped.markdown_truncated,
-      screenshot_url: scraped.screenshot_url,
-      viewports: fullTiles
-        ? { mobile: cut(scraped.viewports?.mobile, Infinity), desktop: cut(scraped.viewports?.desktop, Infinity) }
-        : { mobile: cut(scraped.viewports?.mobile, 1), desktop: null },
-    };
-  } catch (err) {
-    console.warn("[analyzer] landing-page scrape failed:", String(url).slice(0, 80), err.message);
-    return marker(candidate, url, { skipped_reason: "scrape_error" });
-  }
-}
-
-/**
- * Resolve the landing-page context for this analysis: an array of DISTINCT leaking destinations,
- * worst money-bleeder first, capped at MAX_DESTINATIONS. Empty when there's no landing-stage leak
- * or the feature is off.
+ * ⚠️ THE ANALYZER'S WALK MOVED OUT — see landingPageAudits.js. `resolveLandingPages`, `resolveOne`,
+ * `marker` and `pageStage` lived here and did the analyzer's own scrape-and-feed-screenshots read.
+ * That was the last page reader outside `auditLandingPage`, so the same page could come back "fine"
+ * from the panel and carrying five problems from the report, and the read the campaign build paid
+ * for an hour earlier was paid for again.
  *
- * A campaign can point its ads at several pages (a product page, a collection, a quiz funnel), and
- * auditing only the single worst one leaves the others undiagnosed. We walk the ranked leakers,
- * resolve each destination (one getCreative when the ad's linkUrl isn't already on the facts), and
- * dedupe by destinationKey so N ads sharing one URL cost one scrape.
+ * What stayed is what is genuinely shared: the scrape primitive below, `destinationKey`, and the
+ * candidate ranking above. What left is the part that was a second opinion.
  *
- * Self-contained, so it runs in PARALLEL with creative enrichment rather than waiting on it.
- * Best-effort throughout: any single failure degrades to a marker instead of losing the analysis.
+ * ⚠️ IT LEFT RATHER THAN MOVING DOWN THIS FILE because pageAuditStore imports `destinationKey` and
+ * `normalizeWebUrl` from here — a walk that calls `resolvePageAudit` would close an import cycle.
  */
-export async function resolveLandingPages(accessToken, facts) {
-  const leaking = pickCandidates(facts);
-  // Nothing leaking is not a reason to skip the page — it is the cheapest moment to
-  // read it. Falls back to the single highest-spend destination.
-  const candidates = leaking.length ? leaking : proactiveCandidate(facts);
-  if (!candidates.length) {
-    // Genuinely nothing to open: no ads on the campaign at all.
-    dogfoodLog("[BLOT DOGFOOD] LP audit: no ads with a destination — nothing to audit");
-    return [];
-  }
-  if (!leaking.length) dogfoodLog("[BLOT DOGFOOD] LP audit: no leak — reading the top-spend destination as a routine check");
-  dogfoodLog(
-    `[BLOT DOGFOOD] LP audit: ${candidates.length} leaking ad(s), worst money-loss first:\n`
-      + candidates
-        .map(
-          (a) =>
-            `  - ${a.name || a.ref}: leaks at ${a.funnel_graded?.weak_stage}`
-            + ` (spend $${Math.round(a.spend || 0)} × shortfall ${a.funnel_graded?.weak_shortfall ?? "n/a"})`
-            + ` → ${a.linkUrl || "(url needs a getCreative fetch)"}`,
-        )
-        .join("\n"),
-  );
-
-  const seen = new Set();
-  const picked = [];
-  // Bounded walk: without a cap, a campaign where every ad leaks and none carries a linkUrl
-  // would fire one getCreative per ad just to find 3 distinct pages.
-  for (const candidate of candidates.slice(0, MAX_ADS_SCANNED)) {
-    if (picked.length >= MAX_DESTINATIONS) break;
-
-    let url = candidate.linkUrl || null;
-    if (!url && candidate.creativeId && accessToken) {
-      const rich = await getCreative(accessToken, candidate.creativeId).catch(() => null);
-      url = rich?.linkUrl || null;
-    }
-    if (!isWebUrl(url)) {
-      // Only worth reporting for the worst bleeder — an unreadable destination on a minor
-      // leaker is noise, and the marker costs prompt space.
-      if (!picked.length) {
-        picked.push(marker(candidate, url, { skipped_reason: url ? "not_a_web_page" : "no_destination_url" }));
-      }
-      continue;
-    }
-
-    const key = destinationKey(url);
-    if (seen.has(key)) {
-      dogfoodLog(`[BLOT DOGFOOD] LP audit: ${candidate.name || candidate.ref} shares an already-audited page (${url}) — deduped`);
-      continue;
-    }
-    seen.add(key);
-    // The first page we can actually READ gets the full-page tiles — not merely the first entry,
-    // which may be an unreadable-destination marker carrying no tiles at all.
-    const fullTiles = !picked.some((p) => p.scrapeable);
-    const resolved = await resolveOne(accessToken, candidate, url, { fullTiles });
-    dogfoodLog(
-      resolved.scrapeable
-        ? `[BLOT DOGFOOD] LP audit: read ${url} — `
-          + `${Object.entries(resolved.viewports || {}).filter(([, v]) => v).map(([k, v]) => `${v.tiles.length} ${k}`).join(" + ") || "no"} section(s)`
-          + `${fullTiles ? " (FULL page both viewports, worst bleeder)" : " (first screen only, secondary page)"}`
-        : `[BLOT DOGFOOD] LP audit: could NOT read ${url} (${resolved.skipped_reason})`,
-    );
-    picked.push(resolved);
-  }
-  dogfoodLog(`[BLOT DOGFOOD] LP audit: fed ${picked.length} destination(s) to the analyzer`);
-  return picked;
-}
 
 // Short-TTL scrape cache. Three callers can now want the SAME page inside one turn — the
 // analyzer's audit, the plan-time destination check, and inspect_landing_page / inspect_website —
@@ -275,8 +141,8 @@ export function clearScrapeCache() {
 
 /**
  * Scrape a URL to the page's text + tiled full-page screenshots of BOTH viewports — the shared
- * primitive behind the analyzer's resolveLandingPages, the plan-time destination check, and the
- * in-chat inspect_landing_page / inspect_website tools (DRY).
+ * primitive behind auditLandingPage (the panel, the campaign build and the analyzer all reach it
+ * through there) and the in-chat inspect_landing_page / inspect_website tools (DRY).
  *
  * Both viewports, because a page fails differently on each and Blot is asked about both. Phone is
  * where nearly every ad click lands, so it leads and gets the deeper read; desktop catches the

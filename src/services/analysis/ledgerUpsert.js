@@ -80,6 +80,17 @@ export async function upsertLedgerItems(adminClient, userId, campaignId, advisor
       // it to void a stale read once the owner says they fixed that page. The screenshot-section
       // coordinate that used to sit beside it went with the viewer that rendered it.
       ...(a.page_url ? { page_url: a.page_url } : {}),
+      /**
+       * The stored read this fix came out of.
+       *
+       * ⚠️ THIS IS WHAT MAKES A PAGE CARD MORE THAN A SENTENCE. With it, the card can open the full
+       * analysis, and the chat the owner opens from it gets the actual findings injected
+       * (assembleLandingContext) instead of a title — so Blot discusses what was found rather than
+       * reconstructing it. Resolved in analyzeCampaign by matching page_url against the audits this
+       * run stored; the model never supplies it, because an invented id renders a button that opens
+       * nothing.
+       */
+      ...(a.page_audit_id ? { page_audit_id: a.page_audit_id } : {}),
     },
   }));
 

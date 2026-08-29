@@ -92,24 +92,60 @@ describe("buildLandingPageBlock — the prompt text", () => {
     expect(block).toContain("add_to_carts");
   });
 
-  it("embeds the page text and says section 1 is what a visitor sees first when scrapeable", () => {
+  it("carries a finished read — verdict, findings and fixes — and points them at the leaking stage", () => {
     const block = buildLandingPageBlock({
-      scrapeable: true,
+      readable: true,
       url: "https://shop.com/serum",
       weak_stage: "add_to_carts",
       ad_name: "Studio Hero",
-      markdown: "Glow Serum — brighter skin in 14 days",
-      markdown_truncated: false,
-      viewports: {
-        mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: false },
-        desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
+      matched_ad: true,
+      reused: false,
+      audit: {
+        page_type: "a single-product page",
+        verdict: "fix_first",
+        summary: "Glow Serum reads clearly, but the price only appears in the cart.",
+        findings: [{ severity: "critical", effort: "quick", issue: "Price is not on the page", fix: "Put $48 beside the Add to cart button" }],
+        working: ["The hero keeps the ad's promise"],
       },
     });
     expect(block).toContain("https://shop.com/serum");
-    expect(block).toContain("Glow Serum");
-    expect(block).toContain("before scrolling");
-    // Both devices named, and the numbering caveat that makes a section number mean something.
-    expect(block).toContain("a PHONE and a DESKTOP");
-    expect(block).toMatch(/numbering restarts for each device/i);
+    expect(block).toContain("fix_first");
+    expect(block).toContain("Price is not on the page");
+    expect(block).toContain("Put $48 beside the Add to cart button");
+    expect(block).toContain("add_to_carts");
+    // The read checked the page against the ad itself — worth saying, because it is what makes
+    // the match finding trustworthy rather than a guess off the product record.
+    expect(block).toMatch(/against this ad's own copy and picture/i);
+  });
+
+  /**
+   * ⚠️ THIS CALL NO LONGER SEES THE PAGE. It used to get the page's text and fourteen screenshots
+   * and do the reading itself. Working from another model's findings while believing it looked is
+   * how a report states a detail nobody read, with the authority of the numbers around it.
+   */
+  it("says plainly that this call did not look at the page", () => {
+    const block = buildLandingPageBlock({
+      readable: true,
+      url: "https://shop.com/serum",
+      weak_stage: "add_to_carts",
+      audit: { verdict: "ready", findings: [], working: [] },
+    });
+    expect(block).toMatch(/did not see the page/i);
+    expect(block).toMatch(/do NOT describe anything that is not below/i);
+    // A read that found nothing says so, rather than leaving a gap the model fills.
+    expect(block).toMatch(/found nothing wrong/i);
+  });
+
+  // A reused read is a real read, but the owner may have changed the page since — the model has to
+  // know which one it is holding before it tells them the page is still broken.
+  it("flags a reused read as the one on file", () => {
+    const block = buildLandingPageBlock({
+      readable: true,
+      url: "https://shop.com/serum",
+      weak_stage: "add_to_carts",
+      reused: true,
+      audit: { verdict: "ready", findings: [], working: [] },
+    });
+    expect(block).toMatch(/read on file from an earlier check, not one made for this analysis/i);
   });
 });

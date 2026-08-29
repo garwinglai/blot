@@ -194,15 +194,36 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   useEffect(() => {
     if (report.running) setReanalyzeNudge(false);
   }, [report.running]);
+  /**
+   * True from the click until the run is actually running.
+   *
+   * ⚠️ TWO NETWORK ROUND-TRIPS HAPPEN BEFORE `report.running` EVER GOES TRUE, and the button said
+   * "Reanalyze" through both of them. On anything but a fast connection that is half a second of a
+   * button that looks untouched after a click — so the owner clicks it again, and a second analysis
+   * starts behind the first. The gates cannot move (they are what stops a wasted run), so the
+   * feedback has to start before them. Shared with the post-link confirm modal below, which hit the
+   * same problem first.
+   */
+  const [startingReanalyze, setStartingReanalyze] = useState(false);
   const handleReanalyze = useCallback(async () => {
-    // Free plan gets 1 analysis run — check that first (subscribe prompt), then
-    // credits (add-credits modal). Both on click, before any wasted run.
-    if (!(await freeLimitGateOrSignal("analysis"))) return;
-    if (!(await gateCreditsOrSignal())) return;
+    if (startingReanalyze || report.running) return;
+    // Set BEFORE the first await, so the button changes on the same frame as the click rather than
+    // after the gates answer.
+    setStartingReanalyze(true);
+    // Cleared here too — the cue has been acted on, whatever the gates decide.
     setReanalyzeNudge(false);
     setSelectedAnalysisId(null); // a new run always shows the fresh read, not a history view
-    return report.runReport?.();
-  }, [report]);
+    try {
+      // Free plan gets 1 analysis run — check that first (subscribe prompt), then credits
+      // (add-credits modal). Sequential on purpose: run in parallel, a free user who is ALSO out of
+      // credits fails both and gets two modals stacked on each other.
+      if (!(await freeLimitGateOrSignal("analysis"))) return;
+      if (!(await gateCreditsOrSignal())) return;
+      await report.runReport?.();
+    } finally {
+      setStartingReanalyze(false);
+    }
+  }, [report, startingReanalyze]);
 
   // Resolve the read the report renders. The lightweight history list gives the picked run's id +
   // timestamp; its full read (headline/body/charts) is fetched on demand — only when browsing a
@@ -292,8 +313,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // context changes the profit verdict, but the user may not want to spend a
   // run right now). Holds the just-linked product so the confirm copy can name it.
   const [reanalyzeAfterLink, setReanalyzeAfterLink] = useState(null);
-  // True while the confirm's billing gates are in flight, before the run starts.
-  const [startingReanalyze, setStartingReanalyze] = useState(false);
   const linkedProduct = useMemo(() => {
     const pid = dbRecord?.product_id;
     if (!pid) return null;
@@ -1122,6 +1141,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
               reportActive ? (
                 <ReportControls
                   running={report.running}
+                  starting={startingReanalyze}
                   refreshing={healthRefreshing}
                   onReanalyze={handleReanalyze}
                   nudge={reanalyzeNudge}

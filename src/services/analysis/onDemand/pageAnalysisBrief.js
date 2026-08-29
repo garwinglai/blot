@@ -748,8 +748,25 @@ export function buildPageModelContent(text, viewports = {}) {
  * Callers that generate FROM a page (the pre-launch check, the standalone audit) want this one;
  * callers handing a page back as a tool result want buildPageModelContent.
  */
-export function buildPageUserContent(text, viewports = {}) {
+export function buildPageUserContent(text, viewports = {}, leadingImages = []) {
   const content = [{ type: "text", text }];
+  /**
+   * Anything that has to be seen BEFORE the page — today, the ad whose clicks land on it.
+   *
+   * ⚠️ BEFORE, NOT AFTER, AND THAT IS THE WHOLE REASON THIS ARGUMENT EXISTS. The page arrives as a
+   * numbered run of sections and the model is told to reason about it in that order; an image
+   * appended after section 14 reads as section 15. Put the ad first and the read has the promise in
+   * hand while it walks the page, which is the order the check is actually made in.
+   *
+   * ⚠️ AND IT MUST NOT DISTURB pageImageSequence. The brief tells the model the sections are
+   * numbered per device, so any label that disagrees makes every section number it returns
+   * meaningless. These carry their own labels and the page's own sequence is untouched.
+   */
+  for (const { label, image } of leadingImages) {
+    if (!image) continue;
+    if (label) content.push({ type: "text", text: label });
+    content.push({ type: "image", image });
+  }
   for (const { label, tile } of pageImageSequence(viewports)) {
     content.push({ type: "text", text: label });
     content.push({ type: "image", image: tile });

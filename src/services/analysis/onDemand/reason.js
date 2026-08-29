@@ -18,7 +18,9 @@ import { recordLLMUsage } from "@/lib/billing/credits";
 import { buildTodayLine } from "@/lib/utils/dateFormat";
 import { RECOMMENDABLE_ACTION_KEYS, getLever } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
-import { buildPageAnalysisBrief, presentViewports, PAGE_SITUATIONS } from "./pageAnalysisBrief";
+// ⚠️ NOTHING FROM pageAnalysisBrief IS IMPORTED HERE ANY MORE, AND THAT IS THE CHANGE. This call no
+// longer reads the page — auditLandingPage does, through the same brief — so embedding the reading
+// standard here would be a second copy of it competing with the one that ran.
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isPromptCacheEnabled } from "@/lib/ai/shared/promptCacheFlag";
 
@@ -472,6 +474,15 @@ const SYSTEM_PROMPT = [
   "- `benchmarks`: your CPM/CTR/CVR vs typical ranges for THIS business (your value, the range, your",
   "  position). When `ai_generated` is true these are an AI estimate from published industry",
   "  benchmarks, not the owner's own history — say so when you cite them.",
+  // ⚠️ TWO CLICK RATES, AND ONLY ONE OF THEM IS THE ONE ANYONE MEANS. Live on blot.dev the same
+  // paused campaign produced a table headed "Link CTR" reading 4.9/5.1/2.8 on one run and the
+  // correct 3.0/3.2/1.5 on the next — the first quoted all-clicks numbers, then compared them to a
+  // link-click benchmark and called them 3x the norm.
+  "- CLICK RATE, WHICH ONE: an ad carries `link_ctr_pct` (clicks that went to the site) and",
+  "  `all_clicks_ctr_pct` (Meta's own CTR, which also counts likes, comments and profile taps —",
+  "  always the bigger number). The campaign's `ctr_pct` and the benchmarks are LINK rates, so",
+  "  `link_ctr_pct` is the one to quote and the ONLY one comparable to a benchmark. Quote",
+  "  `all_clicks_ctr_pct` only when you say that is what it is — and never label it CTR on its own.",
   "- `recency`: if `delivering_now` is false the campaign is DORMANT — it has not spent in over a",
   "  week (see `days_since_last_delivery`). Its recent trends are really its last ACTIVE days (often",
   "  months old, see the metric_trends ranges), never current momentum — lead with the fact that it",
@@ -718,36 +729,38 @@ const SYSTEM_PROMPT = [
   "      ```",
   "",
   "── THE LANDING PAGE (only when a `## LANDING PAGE` block is present) ──",
-  // The READING standard is shared with the pre-launch check and the in-chat page tools, so one
-  // page can't come back "fine" from one surface and carry five problems from another. Only the
-  // routing below is analyzer-specific.
+  // ⚠️ THE READING STANDARD IS NO LONGER HERE, AND ITS ABSENCE IS THE POINT. This section used to
+  // embed buildPageAnalysisBrief and this call read the page itself, from screenshots, while also
+  // judging creatives, budgets and audiences. The page is now read by auditLandingPage — the same
+  // engine the Landing Page panel and the campaign build use, so one page cannot come back "fine"
+  // from one surface and carrying five problems from another — and arrives here as a finished read.
   //
-  // contextNote is not optional here. This is the ONLY surface holding the product record, the
-  // plan, AND the ad creatives themselves — but that context arrives in the fact sheet rather
-  // than in a `campaign` argument, so without this the brief told the best-informed reader in the
-  // product that it had nothing to compare the page against, and switched off the message-match
-  // check that is the entire reason Blot reads pages at all.
-  buildPageAnalysisBrief({
-    situation: PAGE_SITUATIONS.DIAGNOSING,
-    structuredOutput: true,
-    viewports: ["mobile", "desktop"],
-    contextNote:
-      "You already hold everything you need for this: the `## PRODUCT` block (what it is and what it costs),"
-      + " the `## CAMPAIGN PLAN` block, and the ad creatives themselves, which you were shown as images and"
-      + " whose copy is on the fact sheet. Read the promise off the actual winning ad, then check the page"
-      + " keeps it. Naming the specific ad and the specific line is what makes this finding worth acting on.",
-  }),
-  "",
-  "There may be MORE THAN ONE page — they are labelled PAGE 1, PAGE 2 … worst money-leak first, and the",
-  "screenshot sections are labelled to match. Audit EVERY page given, and never blend two pages into one",
-  "finding. Secondary pages ship only their above-the-fold section, so for those judge layout only from",
-  "what you were actually shown.",
-  "Each page's block names the funnel stage that leaks on it — tie what you see to THAT stage.",
+  // What is left is the half only this call can do: connect those findings to the money, and route
+  // them somewhere the owner can act.
+  "The page has ALREADY BEEN READ, in full, by the same engine that reads pages everywhere else in",
+  "Blot. Its verdict and findings are in the block. YOU DID NOT SEE THE PAGE — never describe layout,",
+  "copy or anything else that is not written there, and never contradict the read on a detail. If the",
+  "findings do not explain the leak, say so; the leak may be upstream of the page.",
+  "YOUR JOB IS THE MONEY. You hold what that read did not: the funnel, the spend per ad, the plan, the",
+  "prior reads and the creatives. A finding is worth surfacing when it explains a number in this",
+  "campaign — quantify it where you can, and drop the ones that explain nothing here even when they",
+  "are true. A tidy list of page critiques is the page read's job and it already did it.",
+  // ⚠️ THE OWNER CAN SEE THE LIST. It renders under this read, every finding with its own line. Live
+  // on blot.dev the report re-listed all four in a sentence directly above the section showing them,
+  // which spends the reader's attention on a duplicate and buries the one finding that had a dollar
+  // figure attached to it.
+  "THE FINDINGS ARE RENDERED TO THE OWNER right beside your read, each one spelled out. So never",
+  "re-list them and never summarise the list. Name a specific finding ONLY when you are attaching a",
+  "number to it — 'the refund ad promised a challenge the page never shows, and that ad spent $169'.",
+  "One or two like that beat all of them.",
+  "There may be MORE THAN ONE page — labelled PAGE 1, PAGE 2 … worst money-leak first. Each block names",
+  "the funnel stage leaking on THAT page. Never blend two pages into one finding.",
   "ROUTING: a page change is NOT a Meta action and Blot cannot execute it. Route EVERY page fix to an",
   "ADVISORY of kind 'manual_task' (the owner makes the change) with a `monitor` note for the metric to",
-  "watch after, never a recommendation, and set `page_url` to that page's URL. The owner reads the advisory",
-  "and nothing else — there is no viewer, and they never see the numbered sections you were given. If a page",
-  "could not be read but a leak exists, emit a manual_task advisory to open and check it.",
+  "watch after, never a recommendation, and set `page_url` to that page's URL. `page_url` is",
+  "load-bearing: it is how the advisory gets linked back to the stored read the owner can open, so an",
+  "advisory about a page without it is one they cannot act on. If a page could not be read but a leak",
+  "exists, emit a manual_task advisory to open and check it.",
   "",
   "recommendations: the executable moves, as an array — the ONLY rigid structure, because each renders",
   "  as a card with an Approve button that acts on Meta. NEW moves only (re-rank/clear existing ones via",
@@ -849,7 +862,29 @@ const SYSTEM_PROMPT = [
 // charts; this only leans the prompt, which trims latency with no loss of judgment.
 export function leanFactsForPrompt(factSheet) {
   const ads = factSheet.ads
-    ? factSheet.ads.map(({ imageUrl, generatedImageUrl, thumbnailUrl, frameUrls, fullImageUrl, ...a }) => a)
+    ? factSheet.ads.map(({ imageUrl, generatedImageUrl, thumbnailUrl, frameUrls, fullImageUrl, ctr, ...a }) => ({
+      ...a,
+      /**
+       * ⚠️ "ctr" MEANT TWO DIFFERENT THINGS IN ONE FACT SHEET, AND THE READ FLIPPED BETWEEN THEM.
+       * At campaign level `metricSnapshot` deliberately computes ctr_pct from LINK clicks, so it
+       * matches the funnel. Per ad, Meta's own `insights.ctr` came through untouched under the same
+       * bare name — and that counts EVERY click, including likes, comments and profile taps.
+       *
+       * Measured on blot.dev's own campaign: the refund ad is 4.90% all-clicks and 2.99% link. Two
+       * consecutive reads of that identical paused data printed a table headed "Link CTR" reading
+       * 4.9 / 5.1 / 2.8 on one run and 3.0 / 3.2 / 1.5 on the next. The second is right; the first
+       * inflated every ad's click rate by about 60% and stated it as fact, against a benchmark.
+       *
+       * The model was not guessing carelessly — it was handed a field called `ctr` and a field
+       * called `funnel.link_ctr_pct` and no way to know which one the column it was writing meant.
+       * Naming both for what they count removes the choice. Renamed HERE rather than in gatherFacts
+       * because `ctr` is the persisted key the health row and the UI charts read.
+       */
+      all_clicks_ctr_pct: ctr ?? null,
+      // The one that matches the funnel and the campaign-level ctr_pct — clicks that went to the
+      // site. Lifted out of `funnel` so it sits beside its twin instead of a level down.
+      link_ctr_pct: a.funnel?.link_ctr_pct ?? null,
+    }))
     : factSheet.ads;
   const funnel = factSheet.funnel
     ? { ...factSheet.funnel, stages: (factSheet.funnel.stages || []).map(({ series, ...s }) => s) }
@@ -876,7 +911,7 @@ function buildOneLandingPageBlock(lp, { index, total }) {
   const why = lp.proactive
     ? `Nothing in the numbers points at this page — it is being read because it is where most of the money lands, which is the routine check an agency runs on day one.`
     : `This ad leaks at the ${stage} stage.`;
-  if (!lp.scrapeable) {
+  if (!lp.readable) {
     return [
       `## LANDING PAGE — ${label}could not be read`,
       lp.proactive
@@ -884,29 +919,42 @@ function buildOneLandingPageBlock(lp, { index, total }) {
         : `${who} leaks at the ${stage} stage, but its destination (${lp.url || "no URL on the ad"}) could not be opened (${lp.skipped_reason}). You cannot see the page — emit an ADVISORY telling the owner to open it and check the leak themselves (does it deliver the ad's promise, is the offer + CTA clear, does it load fast).`,
     ].join("\n");
   }
-  // Secondary pages ship their text plus only the phone's first screen (token budget), so tell the
-  // model what it is and isn't looking at rather than letting it assume it saw the whole page.
-  const present = presentViewports(lp.viewports);
-  const mobileOnlyFirstScreen = present.length === 1 && present[0] === "mobile" && lp.viewports.mobile.tiles.length === 1;
-  const shots = mobileOnlyFirstScreen
-    ? "only the PHONE's FIRST SCREEN is attached (the rest of the page is text-only here — judge the layout only for what you can see, and lean on the text for the rest)"
-    : present.length
-      ? `the page is attached as it renders on ${present.map((k) => (k === "mobile" ? "a PHONE" : "a DESKTOP")).join(" and ")}, in top-to-bottom sections of about one screen each, labelled by device (section 1 is what a visitor sees before scrolling, and the numbering restarts for each device)`
-      : "no screenshot came back, so judge nothing about the layout";
+  /**
+   * ⚠️ THIS IS A READ THAT ALREADY HAPPENED, NOT A PAGE TO REVIEW. The page used to arrive here as
+   * its own text plus fourteen screenshots, and this call did the reading — inside a prompt already
+   * judging creatives, budgets, audiences and writing the whole report. It now arrives as a finished
+   * professional read from the same engine the panel and the campaign build use, so the same page
+   * cannot come back "fine" from one surface and carrying five problems from another.
+   *
+   * What is left to do here is the half only THIS call can do: tie the findings to the money. It
+   * holds the funnel, the spend, the plan, the prior reads and the ad creatives; the page read does
+   * not. A finding is worth surfacing when it explains a number.
+   */
+  const a = lp.audit || {};
+  const findings = (a.findings || []).map(
+    (f, i) => `  ${i + 1}. [${f.severity}${f.effort ? `, ${f.effort} to fix` : ""}] ${f.issue}\n     What to change: ${f.fix}`,
+  );
   const task = lp.proactive
-    ? `Audit it against the ad's promise and report ONLY what would actually move a number — a broken promise, a buried or missing CTA, an offer that is not stated, friction that costs conversions. Say plainly that the page is fine if it is; an invented finding here costs the owner real work and costs you their trust in the rest of this read.`
-    : `Audit the page against the ad's promise and diagnose the leak.`;
+    ? "Nothing in the numbers points at this page, so raise a finding ONLY if it explains something else in this read. Saying the page is fine is a real answer. The owner already sees this list — do not repeat it back."
+    : `Use these findings to explain the ${stage} leak, and remember the owner is looking at this same list: name only the ones you can put a number against. If none of them explains the leak, say so plainly rather than reaching for the nearest one — the leak may be upstream of the page.`;
   return [
     `## LANDING PAGE — ${label}destination for ${who} (${lp.url})`,
-    `${why} Below is the page's TEXT; ${shots}. ${task}${lp.markdown_truncated ? " (text truncated to the top of the page; the screenshots cover the rest)" : ""}`,
-    "",
-    lp.markdown || "(no text extracted — rely on the screenshot sections)",
-  ].join("\n");
+    // ⚠️ SAY WHICH READ THIS IS. A reused row was stored by an earlier check — the campaign build,
+    // the panel, a previous analysis — and was NOT made with this leak or this ad in mind. Left
+    // unsaid, the model treats a week-old general read as a diagnosis of today's leak.
+    `${why} It has already been read in full${lp.matched_ad ? ", against this ad's own copy and picture" : ""}${lp.reused ? " (this is the read on file from an earlier check, not one made for this analysis)" : ""}. You did not see the page yourself — do NOT describe anything that is not below.`,
+    a.page_type ? `Read as: ${a.page_type}.` : "",
+    a.verdict ? `Verdict: ${a.verdict}.` : "",
+    a.summary ? `Summary: ${a.summary}` : "",
+    findings.length ? `Findings, worst money first:\n${findings.join("\n")}` : "Findings: none. The read found nothing wrong with this page.",
+    (a.working || []).length ? `Already working: ${(a.working || []).join(" / ")}` : "",
+    task,
+  ].filter(Boolean).join("\n");
 }
 
-// The text half of the landing-page audit for EVERY distinct leaking destination (the screenshot
-// tiles ride as image parts). Accepts the array; a single page renders exactly as it always did.
-// HOW to read a page lives in the shared brief inside SYSTEM_PROMPT; this only carries the pages.
+// Every distinct leaking destination, as a finished read. Accepts the array; a single page renders
+// with no PAGE labels. HOW a page gets read lives in auditLandingPage + the shared brief — this only
+// carries what came back and says what to do with it.
 function buildLandingPageBlock(landingPages) {
   const pages = (Array.isArray(landingPages) ? landingPages : [landingPages]).filter(Boolean);
   if (!pages.length) return "";
@@ -966,29 +1014,20 @@ export function buildReasonRequest(factSheet, context = {}) {
     });
     content.push({ type: "image", image: c.image });
   }
-  // Landing-page screenshots, sliced top-to-bottom so the whole page stays legible to the vision
-  // model (section 1 = above the fold). Each distinct leaking destination gets its own labelled
-  // run of sections so findings can be attributed to the right page. The pages' TEXT already rode
-  // in the text prompt.
-  const pages = (context.landingPages || []).filter((lp) => lp?.scrapeable && presentViewports(lp.viewports).length);
-  pages.forEach((lp, pageIndex) => {
-    const pageLabel = pages.length > 1 ? `PAGE ${pageIndex + 1} ` : "";
-    for (const key of presentViewports(lp.viewports)) {
-      const { tiles, tiles_truncated } = lp.viewports[key];
-      const device = key === "mobile" ? "PHONE" : "DESKTOP";
-      content.push({
-        type: "text",
-        text: `LANDING ${pageLabel}screenshot ON A ${device} — destination for ${lp.ad_name || lp.ad_ref || "the leaking ad"} (${lp.url}), ${tiles.length} section${tiles.length > 1 ? "s" : ""} top to bottom${tiles_truncated ? " (page continues below the last section)" : ""}:`,
-      });
-      tiles.forEach((tile, i) => {
-        content.push({
-          type: "text",
-          text: `${pageLabel ? `Page ${pageIndex + 1} ` : ""}${device} section ${i + 1} of ${tiles.length} (top to bottom):`,
-        });
-        content.push({ type: "image", image: tile });
-      });
-    }
-  });
+  /**
+   * ⚠️ NO LANDING-PAGE SCREENSHOTS. They used to ride here — up to fourteen tiles per page, three
+   * pages — and this call did the page reading itself. The page is now read by auditLandingPage,
+   * the same engine the panel and the campaign build use, and arrives as a finished read in the
+   * text prompt (buildLandingPageBlock).
+   *
+   * The ad creatives above STAY. This call still has to judge them, and it is what lets it tie a
+   * page finding to the ad that is bleeding on it.
+   *
+   * ⚠️ THE ONE THING GIVEN UP is comparing the ad image to the page image inside this call. That is
+   * covered where the comparison is actually made: the leaking ad's copy AND picture are sent into
+   * the page read itself (see landingPageAudits.resolveLandingPageAudits). If that ever stops
+   * happening, the ad-to-page match is gone from the product, not merely moved.
+   */
   return {
     system: SYSTEM_PROMPT,
     messages: [{ role: "user", content }],

@@ -192,6 +192,9 @@ export async function storeAudit({ supabase, userId, audit, productId = null, ob
  * @param {number} [params.maxAgeMs]      how old a stored read may be and still stand in
  * @param {number} [params.speedWait]     how long to wait on a cold PageSpeed measurement
  * @param {AbortSignal} [params.abortSignal]
+ * @param {string} [params.situation]     which of PAGE_SITUATIONS — the analyzer passes DIAGNOSING
+ * @param {string} [params.leakNote]      the funnel stage losing people, for DIAGNOSING
+ * @param {Object} [params.adCreative]    { image, label } — the ad whose clicks land here
  * @returns {Promise<{ audit: Object|null, row: Object|null, reused: boolean }>}
  */
 export async function resolvePageAudit({
@@ -207,6 +210,9 @@ export async function resolvePageAudit({
   maxAgeMs = AUDIT_REUSE_WINDOW_MS,
   speedWait,
   abortSignal,
+  situation,
+  leakNote = null,
+  adCreative = null,
 }) {
   if (reuse) {
     const existing = await findRecentAudit({ supabase, userId, url, productId, maxAgeMs });
@@ -234,6 +240,11 @@ export async function resolvePageAudit({
     // `{ supabase: null }` reads as "yes, store them" and sends the upload at a client that isn't
     // there — a thrown error swallowed by a catch, on every read a caller without a session makes.
     storage: supabase && userId ? { supabase, userId } : null,
+    // Passed straight through. `situation` is undefined for the panel and the build, which lets
+    // auditLandingPage keep its own default rather than this file restating it.
+    situation,
+    leakNote,
+    adCreative,
   });
 
   const row = await storeAudit({ supabase, userId, audit, productId, objective });

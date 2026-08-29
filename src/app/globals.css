@@ -473,6 +473,14 @@ input[type="range"], input[type="color"], input[type="file"] {
     opacity: 1;
   }
 
+  /* The caret marks where the next word lands, so it has to stay VISIBLE — it just stops
+     blinking. Held at full opacity rather than dropped: a caret that vanishes on the off-beat of
+     a stopped animation would read as "finished" for the whole time the reply is still coming. */
+  .animate-typewriter-caret {
+    animation: none;
+    opacity: 1;
+  }
+
   /* The breadcrumb still arrives, it just doesn't slide. */
   .nav-breadcrumb-animate {
     opacity: 1;

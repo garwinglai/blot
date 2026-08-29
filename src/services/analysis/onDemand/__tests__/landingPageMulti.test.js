@@ -1,7 +1,10 @@
 /**
- * Multi-destination landing-page audit: a campaign can point its ads at several pages, and
- * auditing only the single worst leaker leaves the rest undiagnosed. These cover the walk
- * (rank → resolve → dedupe → cap) and the token budget that keeps 3 pages affordable.
+ * The pieces of the multi-destination read that still live in landingPage.js: ranking the
+ * leakers by money lost, deciding what counts as the same page, and the scrape cache.
+ *
+ * ⚠️ THE WALK ITSELF MOVED to landingPageAudits.js when the analyzer stopped reading pages on its
+ * own and started going through auditLandingPage like every other surface. Its tests moved with
+ * it — see __tests__/landingPageAudits.test.js.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -22,7 +25,7 @@ vi.mock("../imageBytes", () => ({
   }),
 }));
 
-const { resolveLandingPages, pickCandidates, destinationKey, clearScrapeCache, scrapeLandingPage } = await import("../landingPage");
+const { pickCandidates, destinationKey, clearScrapeCache, scrapeLandingPage } = await import("../landingPage");
 const { __test__ } = await import("../reason");
 const { buildLandingPageBlock } = __test__;
 
@@ -86,159 +89,88 @@ describe("destinationKey — what counts as the same page", () => {
   });
 });
 
-describe("resolveLandingPages", () => {
-  it("audits each DISTINCT destination and scrapes a shared URL only once", async () => {
-    const pages = await resolveLandingPages("tok", {
-      ads: [
-        leaker({ ref: "ad:0", spend: 900, linkUrl: "https://shop.com/serum" }),
-        leaker({ ref: "ad:1", spend: 800, linkUrl: "https://shop.com/serum/" }), // same page
-        leaker({ ref: "ad:2", spend: 700, linkUrl: "https://shop.com/quiz" }),
-      ],
-    });
-    expect(pages.map((p) => p.url)).toEqual(["https://shop.com/serum", "https://shop.com/quiz"]);
-    // The worst bleeder is read on both devices (2 scrapes); the second page is read on the
-    // phone's first screen alone, so it costs 1. Scraping its desktop render would buy an image
-    // that gets thrown away.
-    expect(scrapeMock).toHaveBeenCalledTimes(3);
-    expect(scrapeMock.mock.calls.filter(([, opts]) => opts.mobile === true)).toHaveLength(2);
-    expect(scrapeMock.mock.calls.filter(([, opts]) => opts.mobile === false)).toHaveLength(1);
-  });
-
-  it("caps at 3 distinct destinations", async () => {
-    const pages = await resolveLandingPages("tok", {
-      ads: [1, 2, 3, 4, 5].map((n) => leaker({ ref: `ad:${n}`, spend: 1000 - n, linkUrl: `https://shop.com/p${n}` })),
-    });
-    expect(pages).toHaveLength(3);
-  });
-
-  it("gives the worst bleeder both devices in full and the rest only the phone's first screen", async () => {
-    const [worst, second] = await resolveLandingPages("tok", {
-      ads: [
-        leaker({ ref: "ad:0", spend: 900, linkUrl: "https://shop.com/a" }),
-        leaker({ ref: "ad:1", spend: 100, linkUrl: "https://shop.com/b" }),
-      ],
-    });
-    expect(worst.viewports.mobile.tiles).toHaveLength(3);
-    expect(worst.viewports.desktop.tiles).toHaveLength(2);
-
-    // Token budget: 3 pages x both devices in full would dominate the analysis call for a second
-    // opinion on a page leaking less money. Phone survives the cut; desktop does not.
-    expect(second.viewports.mobile.tiles).toHaveLength(1);
-    expect(second.viewports.desktop).toBeNull();
-    // The secondary page must ADMIT it was cut off, so the model doesn't judge a page it half-saw.
-    expect(second.viewports.mobile.tiles_truncated).toBe(true);
-  });
-
-  it("resolves a missing linkUrl via getCreative", async () => {
-    getCreativeMock.mockResolvedValue({ linkUrl: "https://shop.com/fetched" });
-    const pages = await resolveLandingPages("tok", {
-      ads: [leaker({ linkUrl: null, creativeId: "c1" })],
-    });
-    expect(pages[0].url).toBe("https://shop.com/fetched");
-  });
-
-  it("keeps a marker for the worst leaker's unreadable destination, then still audits real pages at full tiles", async () => {
-    const pages = await resolveLandingPages("tok", {
-      ads: [
-        leaker({ ref: "ad:0", spend: 900, linkUrl: null, creativeId: null }),
-        leaker({ ref: "ad:1", spend: 100, linkUrl: "https://shop.com/real" }),
-      ],
-    });
-    expect(pages[0].scrapeable).toBe(false);
-    expect(pages[0].skipped_reason).toBe("no_destination_url");
-    // The first READABLE page still gets the full-page read — the marker carries no tiles.
-    expect(pages[1].viewports.mobile.tiles).toHaveLength(3);
-    expect(pages[1].viewports.desktop.tiles).toHaveLength(2);
-  });
-
-  it("degrades a scrape failure to a marker instead of losing the analysis", async () => {
-    scrapeMock.mockRejectedValue(new Error("firecrawl down"));
-    const pages = await resolveLandingPages("tok", { ads: [leaker({ linkUrl: "https://shop.com/x" })] });
-    expect(pages[0].scrapeable).toBe(false);
-    expect(pages[0].skipped_reason).toBe("scrape_error");
-  });
-
-  /**
-   * ⚠️ THE AUDIT USED TO WAIT FOR A LEAK, SO IT ONLY EVER ARRIVED LATE. By the time
-   * a stage grades badly enough to trigger a scrape, the owner has already paid for
-   * the diagnosis in wasted spend. With nothing leaking we read the page anyway, and
-   * flag it `proactive` so the prompt frames it as a check rather than as the
-   * explanation for a leak that does not exist.
-   */
-  it("reads the top-spend destination anyway when no ad leaks at a landing stage", async () => {
-    const pages = await resolveLandingPages("tok", {
-      ads: [
-        leaker({ name: "Small", spend: 10, linkUrl: "https://shop.com/small", funnel_graded: { weak_stage: "clicks" } }),
-        leaker({ name: "Big", spend: 900, linkUrl: "https://shop.com/big", funnel_graded: { weak_stage: "clicks" } }),
-      ],
-    });
-    expect(pages).toHaveLength(1);
-    expect(pages[0].url).toBe("https://shop.com/big");
-    expect(pages[0].proactive).toBe(true);
-    expect(pages[0].weak_stage).toBe(null);
-  });
-
-  it("opens nothing when the campaign has no ads to point at a page", async () => {
-    expect(await resolveLandingPages("tok", { ads: [] })).toEqual([]);
-    expect(scrapeMock).not.toHaveBeenCalled();
-  });
-
-  /** A real leak still owns the read, and is never labelled a routine check. */
-  it("prefers the leaking ad over the biggest spender", async () => {
-    const pages = await resolveLandingPages("tok", {
-      ads: [
-        leaker({ name: "Big", spend: 900, linkUrl: "https://shop.com/big", funnel_graded: { weak_stage: "clicks" } }),
-        leaker({ name: "Leaky", spend: 10, linkUrl: "https://shop.com/leaky", funnel_graded: { weak_stage: "purchases", weak_shortfall: 0.9 } }),
-      ],
-    });
-    expect(pages[0].url).toBe("https://shop.com/leaky");
-    expect(pages[0].proactive).toBe(false);
-  });
-});
-
+// Tested on the primitive itself now. These used to reach the cache through the analyzer's own
+// walk, which no longer exists — but the cache was never what that walk was for, and three
+// surfaces still share it inside one turn.
 describe("scrape cache — one fetch per URL per turn", () => {
-  it("shares a single Firecrawl fetch across the analyzer's repeated reads of one page", async () => {
-    const facts = { ads: [leaker({ linkUrl: "https://shop.com/serum" })] };
-    await resolveLandingPages("tok", facts);
-    await resolveLandingPages("tok", facts); // e.g. the plan check hitting the same page
+  it("shares a single Firecrawl fetch across repeated reads of one page", async () => {
+    await scrapeLandingPage("https://shop.com/serum");
+    await scrapeLandingPage("https://shop.com/serum"); // e.g. the plan check hitting the same page
     // One page, both devices, once — the second read is served from the cache entirely.
     expect(scrapeMock).toHaveBeenCalledTimes(2);
-    // The cache key carries the viewport set, so a mobile-only read can't be served a
-    // mobile-only entry to a caller that needs desktop too.
+    // The cache key carries the viewport set, so a mobile-only entry can't be served to a caller
+    // that needs desktop too.
     expect(scrapeMock.mock.calls.filter(([, o]) => o.mobile === false)).toHaveLength(1);
   });
 
   it("does NOT cache a failure — one flaky fetch must not kill the page for the rest of the turn", async () => {
-    const facts = { ads: [leaker({ linkUrl: "https://shop.com/serum" })] };
     scrapeMock.mockRejectedValueOnce(new Error("blip"));
-    const first = await resolveLandingPages("tok", facts);
-    expect(first[0].scrapeable).toBe(false);
-    const second = await resolveLandingPages("tok", facts);
-    expect(second[0].scrapeable).toBe(true);
+    await expect(scrapeLandingPage("https://shop.com/serum")).rejects.toThrow("blip");
+    scrapeMock.mockResolvedValue({ markdown: "Page copy", screenshot: "https://shot" });
+    expect(await scrapeLandingPage("https://shop.com/serum")).toBeTruthy();
   });
 });
 
+/**
+ * ⚠️ THE BLOCK CARRIES A FINISHED READ NOW, NOT A PAGE TO REVIEW. It used to ship the page's raw
+ * text alongside fourteen screenshots and let the analysis call do the reading — inside a prompt
+ * already judging creatives, budgets and audiences. auditLandingPage does that read, so what
+ * arrives here is a verdict and findings, and the job left is tying them to the money.
+ */
 describe("buildLandingPageBlock — multi-page prompt text", () => {
+  const page = (over = {}) => ({
+    readable: true,
+    url: "https://shop.com/a",
+    ad_name: "A",
+    weak_stage: "add_to_carts",
+    audit: { verdict: "fix_first", page_type: "a product page", summary: "Reads well, two frictions.", findings: [], working: [] },
+    ...over,
+  });
+
   it("labels each page and tells the model to diagnose every one", () => {
     const block = buildLandingPageBlock([
-      { scrapeable: true, url: "https://shop.com/a", ad_name: "A", markdown: "Serum copy", viewports: { mobile: { tiles: [1, 2, 3] }, desktop: { tiles: [9, 8] } } },
-      { scrapeable: true, url: "https://shop.com/b", ad_name: "B", markdown: "Quiz copy", viewports: { mobile: { tiles: [1], tiles_truncated: true }, desktop: null } },
+      page({ audit: { verdict: "fix_first", findings: [{ severity: "critical", issue: "Sells a moisturizer", fix: "Point at the serum" }], working: [] } }),
+      page({ url: "https://shop.com/b", ad_name: "B", audit: { verdict: "ready", findings: [], working: [] } }),
     ]);
     expect(block).toContain("2 distinct destinations");
     expect(block).toContain("PAGE 1 of 2");
     expect(block).toContain("PAGE 2 of 2");
-    expect(block).toContain("Serum copy");
-    expect(block).toContain("Quiz copy");
-    // The half-seen page must ADMIT it, so the model doesn't judge a page it barely saw.
-    expect(block).toContain("FIRST SCREEN");
+    expect(block).toContain("Sells a moisturizer");
+    expect(block).toContain("Point at the serum");
+    // A page the read found nothing on says so, rather than leaving a gap the model fills.
+    expect(block).toMatch(/found nothing wrong/i);
   });
 
-  it("renders a single page with no PAGE labels (unchanged from before)", () => {
-    const block = buildLandingPageBlock([
-      { scrapeable: true, url: "https://shop.com/a", ad_name: "A", markdown: "Serum copy", viewports: { mobile: { tiles: [1, 2] }, desktop: { tiles: [9] } } },
-    ]);
+  it("renders a single page with no PAGE labels", () => {
+    const block = buildLandingPageBlock([page()]);
     expect(block).not.toContain("PAGE 1");
-    expect(block).toContain("before scrolling");
+    expect(block).toContain("fix_first");
+  });
+
+  /**
+   * ⚠️ THE ANALYSIS CALL NO LONGER SEES THE PAGE, AND HAS TO BE TOLD. Working from another model's
+   * findings while believing it looked is how a report invents a detail nobody read — and states
+   * it with the authority of the numbers around it.
+   */
+  it("says plainly that this call did not look at the page", () => {
+    const block = buildLandingPageBlock([page()]);
+    expect(block).toMatch(/did not see the page/i);
+    expect(block).toMatch(/already been read/i);
+  });
+
+  it("names the leaking stage so a finding can be tied to it", () => {
+    expect(buildLandingPageBlock([page()])).toContain("add_to_carts");
+  });
+
+  // Only worth surfacing when it explains a number here — the page read already made the list.
+  it("points the call at the money rather than at a second critique", () => {
+    expect(buildLandingPageBlock([page()])).toMatch(/explain the .* leak|explains a number/i);
+  });
+
+  it("still asks for a manual check when the page could not be read", () => {
+    const block = buildLandingPageBlock([{ readable: false, url: "https://shop.com/a", ad_name: "A", weak_stage: "add_to_carts", skipped_reason: "read_error" }]);
+    expect(block).toContain("could not be read");
+    expect(block).toMatch(/ADVISORY/);
   });
 
   it("is empty with no pages", () => {

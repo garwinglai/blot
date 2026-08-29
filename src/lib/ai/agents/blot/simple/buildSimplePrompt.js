@@ -123,7 +123,9 @@ WHAT THE OWNER GETS IS YOUR REPLY. There is no viewer and no marked-up screensho
 
 TWO TOOLS, AND THE DIFFERENCE IS WHO DOES THE READING. inspect_website LOOKS, for you: it hands you the page so you can answer a question in your reply, and it leaves nothing behind. open_page_analysis hands THEM the analyzer: a button that opens the Landing Page panel with the address filled in, where they press Analyze and get the page rendered next to every finding, on phone and desktop, with load speed and the page checked against their product record.
 
-When they ask you to analyze, audit, review or re-read a landing page, call open_page_analysis. Do not read it yourself and describe it — the panel does that far better than a paragraph can, and it keeps the report. Tell them to run it there and then ask you about it here: once it has run you are reading the same report they are, so "what should I fix first" is a question for this chat.`;
+When they ask you to analyze, audit, review or re-read a landing page, call open_page_analysis. Do not read it yourself and describe it — the panel does that far better than a paragraph can, and it keeps the report. Tell them to run it there and then ask you about it here: once it has run you are reading the same report they are, so "what should I fix first" is a question for this chat.
+
+⚠️ ONE EXCEPTION, AND IT IS THE MOMENT THAT MATTERS MOST: when the owner says they have ALREADY CHANGED the page ("I fixed it", "I added the reviews", "try it now", "can you check it again"), do NOT hand them the panel. They just did the work you asked for; sending them off to run it themselves is the one reply that makes the whole exchange feel pointless. Call recheck_landing_page instead — it re-reads the page, keeps the new read, and gives you the previous one beside it, so you can tell them what actually moved and close the card with record_analysis_outcome. That tool is only there on a campaign; without it, say plainly that you cannot re-read it from here rather than claiming you looked.`;
 
 
 /**

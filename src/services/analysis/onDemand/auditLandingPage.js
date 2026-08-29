@@ -192,9 +192,30 @@ const SEVERITY_RANK = { critical: 0, important: 1, minor: 2 };
  * @param {Object} [params.business] { name, what_they_do, industry, who_they_sell_to } from the brand kit
  * @param {Object} [params.storage] { supabase, userId } — where to keep the page's pictures. Omit
  *   and the read still runs, it just leaves nothing behind to look at afterwards.
+ * @param {string} [params.situation] which of PAGE_SITUATIONS this read is. Defaults to the owner
+ *   asking, because that is what this file was built for. The ANALYZER passes DIAGNOSING: money is
+ *   already spent and the funnel is leaking at or past this page, which changes the job from
+ *   "review this page" to "explain THIS leak from what you can see".
+ * @param {string} [params.leakNote] the stage that is losing people, when one is known. Only
+ *   meaningful alongside DIAGNOSING.
+ * @param {Object} [params.adCreative] { image, label } — the ad whose clicks land here. See below:
+ *   this is what makes the match check about the AD rather than the product record.
  * @returns {Promise<Object>} { status, url, verdict, summary, working, findings, speed, screenshot_url, shot_paths, content_hash, error }
  */
-export async function auditLandingPage({ url, product = null, objective = null, business = null, meter, forceFresh = false, speedWait = FULL_WAIT_MS, abortSignal, storage = null }) {
+export async function auditLandingPage({
+  url,
+  product = null,
+  objective = null,
+  business = null,
+  meter,
+  forceFresh = false,
+  speedWait = FULL_WAIT_MS,
+  abortSignal,
+  storage = null,
+  situation = PAGE_SITUATIONS.OWNER_ASKED,
+  leakNote = null,
+  adCreative = null,
+}) {
   const target = normalizeWebUrl(url);
   if (!isWebUrl(target) || isBlockedUrl(target)) {
     return fail(target, "unreachable", "That isn't a web address I can open. Paste the link to the page you want me to look at.");
@@ -251,8 +272,18 @@ export async function auditLandingPage({ url, product = null, objective = null, 
   const campaign = { ...(product || {}), ...(objective ? { objective } : {}) };
 
   const text = buildPageModelText({
-    intro: `Landing page the owner asked you to review (${target}).`,
-    situation: PAGE_SITUATIONS.OWNER_ASKED,
+    /**
+     * ⚠️ THE INTRO IS NOT DECORATION — IT IS THE ONLY LINE THAT SAYS WHY THIS READ IS HAPPENING,
+     * and "the owner asked you to review this" is a lie on three of the four surfaces now. The
+     * analyzer arrives here because money is leaking, and a read that thinks it was invited to give
+     * a general opinion writes a general opinion. The situation carries the framing; this carries
+     * the occasion.
+     */
+    intro: situation === PAGE_SITUATIONS.DIAGNOSING
+      ? `Landing page for a campaign that is already spending and losing people (${target}).`
+      : `Landing page the owner asked you to review (${target}).`,
+    situation,
+    leakNote,
     campaign: Object.keys(campaign).length ? campaign : null,
     /**
      * ⚠️ WITHOUT THIS THE READ APPLIES ECOMMERCE HABITS TO EVERY BUSINESS. Live on blot.dev — a
@@ -302,7 +333,27 @@ export async function auditLandingPage({ url, product = null, objective = null, 
       system: SYSTEM,
       // buildPageUserContent, NOT buildPageModelContent — this is a user message, so image parts are
       // `{type:"image"}`. The `media` dialect is for tool results and is rejected here.
-      messages: [{ role: "user", content: buildPageUserContent(text, scraped.viewports || {}) }],
+      //
+      /**
+       * ⚠️ THE AD GOES IN FIRST, AND IT IS WHAT MAKES THE MATCH CHECK ABOUT THE AD. Without it this
+       * read compares the page against the product RECORD — which catches a price contradiction and
+       * misses everything about the promise the visitor actually clicked. Only the analyzer has a
+       * live creative to send, and it is the surface where the mismatch costs real money: the ad
+       * shot on warm oak, the page's hero a white cutout on grey, and a click-to-cart rate nobody
+       * could explain from the numbers alone.
+       *
+       * `ad_promise` on the campaign object carries the COPY (it is what flips `hasAdCopy` in the
+       * brief); this carries the picture. Both or neither — copy without the image lets the read
+       * claim a visual continuity check it never made.
+       */
+      messages: [{
+        role: "user",
+        content: buildPageUserContent(
+          text,
+          scraped.viewports || {},
+          adCreative?.image ? [{ label: adCreative.label || "THE AD whose clicks land on this page:", image: adCreative.image }] : [],
+        ),
+      }],
       maxOutputTokens: 3000,
       meter,
       // The one expensive call. Aborting it is what makes the panel's Cancel button real rather

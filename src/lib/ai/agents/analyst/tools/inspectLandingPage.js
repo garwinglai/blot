@@ -16,6 +16,7 @@ import { scrapeLandingPage, isWebUrl, isDeadPage, destinationKey } from "@/servi
 import { readSpeed, CHAT_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { buildPageModelText, buildPageModelContent, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
 import { getPlanProduct, getPlanProductName, getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+import { resolveCampaignProduct } from "./campaignProduct";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 // The multimodal model payload: page text + the screenshot tiles as image parts. Reads the page
@@ -83,32 +84,9 @@ export function createInspectLandingPageTool(context = {}) {
   // owner linked a product to it by hand (that is how it got an analysis at all), and that
   // product row knows its own page. Last resort, and only on the path where nothing else
   // produced a URL, so it costs a query on the turn that would otherwise have failed outright.
-  const resolveLinkedProductUrl = async () => {
-    const { supabase, userId, activeCampaignId } = context;
-    if (!supabase || !userId || !activeCampaignId) return null;
-    try {
-      // The id in scope is a UUID for a Blot campaign and a numeric Meta id for an imported one,
-      // which is the case this whole fallback exists for.
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activeCampaignId);
-      const { data: campaign } = await supabase
-        .from("campaigns")
-        .select("product_id")
-        .eq("user_id", userId)
-        .eq(isUuid ? "id" : "meta_campaign_id", activeCampaignId)
-        .maybeSingle();
-      if (!campaign?.product_id) return null;
-      const { data: product } = await supabase
-        .from("products")
-        .select("product_url")
-        .eq("user_id", userId)
-        .eq("id", campaign.product_id)
-        .maybeSingle();
-      return product?.product_url || null;
-    } catch (err) {
-      console.warn("[inspect_landing_page] linked-product lookup failed:", err.message);
-      return null;
-    }
-  };
+  //
+  // Shared with recheck_landing_page, which needs the product ID off the same two queries.
+  const resolveLinkedProductUrl = async () => (await resolveCampaignProduct(context)).productUrl;
 
   return tool({
     description:
