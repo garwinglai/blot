@@ -128,6 +128,17 @@ const RecommendationSchema = z.object({
   goal: z.string(), // the VALUE to the owner, in their terms (money/customers)
   urgency: z.string(), // coerced to now|soon|monitor in guard (URGENCY_SEVERITY[x] || "info")
   priority_rank: z.number(), // 1-based importance across ALL cards this run (see worklist)
+  // ⚠️ SOME MOVES ARE ONLY CORRECT TOGETHER, AND HALF OF ONE IS WORSE THAN NEITHER.
+  // Consolidation is the case that forced this: pause the starved ad set AND move its
+  // budget to the survivor. Approve only the pause and the campaign loses that spend
+  // outright; approve only the raise and the split it was meant to fix is still there.
+  // Two of the four outcomes are worse than doing nothing, and one card per action made
+  // them equally likely. Recommendations sharing a non-empty group_id are ONE decision:
+  // the guard keeps or drops them as a unit, the report renders them as a single card
+  // with ordered steps, and chat works the whole group. "" = a standalone move, which is
+  // the common case. Plain required, never optional/nullable — the schema has two
+  // Anthropic ceilings and a required string spends from neither (analysisSchemaShape).
+  group_id: z.string(),
 });
 
 // A non-executable next-step — a check, a question, or a manual task the owner should do
@@ -831,6 +842,17 @@ const SYSTEM_PROMPT = [
   "      out loud. Plain words, no metaphors, no em dashes. e.g. 'New ads keep your strong $7.57 cost",
   "      per lead working.'",
   "    - urgency: now | soon | monitor.",
+  "    - group_id: \"\" for a normal standalone move, which is most of them. Give two or more moves",
+  "      the SAME short id ('consolidate', 'pool-budget') ONLY when they are one decision the owner",
+  "      should take or leave as a whole — where doing just one of them leaves the campaign WORSE",
+  "      than doing neither. Pausing a starved ad set and moving its budget to the survivor is the",
+  "      clear case: the pause alone deletes that spend, the raise alone leaves the split it was",
+  "      meant to fix. They are presented as ONE card with ordered steps (by priority_rank), so",
+  "      write the FIRST step's title as the whole move ('Pool both ad sets into one') and the rest",
+  "      as their own steps. If either move stands on its own merits, they are not a group — two",
+  "      cards that merely relate to the same problem, or that are simply both good ideas, must",
+  "      stay separate, because grouping costs the owner the ability to accept one and refuse the",
+  "      other. Group only when the dependency is real.",
   "",
   "advisories: NON-executable next-steps, as an array — anything the OWNER must do off Meta, each",
   "  rendered as a card the owner answers or marks done in chat (Blot records it and feeds it",
@@ -892,6 +914,12 @@ const SYSTEM_PROMPT = [
   "",
   "Use these EXACT enum strings (any other value is invalid and will be rejected):",
   `- action_type: ${ACTION_TYPES.join(" | ")}. (kill_ad / kill_adset pause the entity on Meta; refresh_creative covers any new-creative or new-angle direction.)`,
+  "  WHAT IS EXPRESSIBLE BEYOND ONE VERB: some real moves have no single action_type and are built",
+  "  by giving two of the above the same `group_id`. POOLING TWO AD SETS INTO ONE is `kill_adset` on",
+  "  the one you are folding up plus `scale_budget` on the one absorbing its budget — that pair, and",
+  "  only as a pair, is how consolidation reaches the owner. This is a note on what the vocabulary",
+  "  can say, not advice to say it: pooling costs a learning reset and is wrong on plenty of",
+  "  campaigns. Reach for it when you judge it right, and know it is available when you do.",
   `  Learning-phase cost: ${LEARNING_RESET_MOVES.join(", ")} RESTART Meta's learning phase — the ad set must re-earn ~50 conversions over ~7 days, and delivery is rougher until it does. Recommend one only when the gain clearly beats restarting that clock; if a non-resetting move (a budget change or a pause) gets the same result, prefer it. The cost is HIGHER on an ad set that has already EXITED learning.`,
   "- composite_health: healthy | watch | warning | critical | unknown.",
   "- urgency: now (act today) | soon (this week) | monitor (watch).",

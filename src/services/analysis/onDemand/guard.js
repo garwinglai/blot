@@ -80,15 +80,37 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
     // ad set — consolidation: the fresh creative joins the existing ad set so Meta rotates
     // between them. Resolve the card's entity to that landing ad set so the propose_creative flow
     // gets it directly. Drop the rec if no real ad set resolves — you can't add a creative to nothing.
+    let needsAdSetChoice = false;
     if (getLever(r.action_type)?.params?.includes("adset_id") && entityType !== "adset") {
       let landing = entityType === "ad"
         ? adsets.find((as) => as.ref === targetEntity?.adset_ref)
         : null;
       if (!landing && adsets.length === 1) landing = adsets[0]; // single ad set → unambiguous
-      if (!landing?.id) continue;
-      entityType = "adset";
-      entityId = landing.id;
-      targetEntity = landing;
+      if (landing?.id) {
+        entityType = "adset";
+        entityId = landing.id;
+        targetEntity = landing;
+      } else if (adsets.length > 1) {
+        /**
+         * ⚠️ THIS USED TO `continue`, AND IT DELETED GOOD ADVICE IN SILENCE. A
+         * campaign-level `refresh_creative` (target_ref null) on a multi-ad-set campaign
+         * resolved to no landing ad set and was dropped with no card, no log, no trace.
+         * Observed live on 2026-08-29: Blot recommended "Add UGC-style challengers" on a
+         * two-ad-set campaign and the owner would have seen nothing at all — indistinguish-
+         * able, from outside, from Blot never having suggested creative.
+         *
+         * The recommendation was never the problem. Only ONE FACT was missing — which ad
+         * set it lands in — and that is a question with an owner sitting right there. So it
+         * survives at campaign level and carries a flag; the chat directive reads the flag
+         * and settles the ad set in conversation before anything is built. Dropping a real
+         * move to avoid asking a one-line question is the worse trade.
+         */
+        needsAdSetChoice = true;
+      } else {
+        // No ad sets at all — there is genuinely nothing to add a creative to.
+        console.warn(`[guard] dropped ${r.action_type}: the campaign has no ad sets to land a creative in.`);
+        continue;
+      }
     }
 
     // Action / entity coherence.
@@ -144,8 +166,56 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
         // Blot's specific card title (distinguishes two moves of the same action_type);
         // the card falls back to a generic per-action label when absent.
         title: r.title || null,
+        // Non-empty = this move is one step of a single decision (see group integrity below).
+        group_id: (typeof r.group_id === "string" && r.group_id.trim()) || null,
+        // The move is sound but did not name an ad set, and the campaign has more than one.
+        // The chat directive asks the owner which, instead of the card being dropped.
+        ...(needsAdSetChoice ? { needs_adset_choice: true } : {}),
       },
     });
   }
-  return out;
+  return dropBrokenGroups(out, recs);
+}
+
+/**
+ * Group integrity — a linked move survives whole or not at all.
+ *
+ * ⚠️ EVERY FILTER ABOVE DROPS ONE RECOMMENDATION AT A TIME, AND A GROUP IS NOT ONE
+ * RECOMMENDATION. Consolidation reaches here as a pause plus a budget move; if the pause
+ * fails the significance floor and the raise does not, the naive result is a lone "raise
+ * the budget" card whose own `why` argues for pooling two ad sets that are both still
+ * running. That is not a smaller version of the advice — it is the half that spends more
+ * money without fixing anything, presented with the confidence of the whole.
+ *
+ * So the unit of survival is the group. This runs LAST, after every per-move gate, and
+ * removes any group that did not come through intact. A group of one is also broken: the
+ * model declared a dependency, and a dependency with nothing to depend on means the other
+ * half was dropped for cause.
+ *
+ * Deliberately silent to the owner (a dropped group simply is not on the board) but noisy
+ * in the log, because "Blot reasoned to consolidation and the owner never saw it" is
+ * invisible from the outside and would otherwise look like the model never suggested it.
+ */
+function dropBrokenGroups(actions, recs) {
+  const counts = new Map();
+  for (const a of actions) {
+    const g = a.signalData?.group_id;
+    if (g) counts.set(g, (counts.get(g) || 0) + 1);
+  }
+  // What the model ASKED for, so we can tell "one member was filtered" from "the model
+  // only ever emitted one" — both are dropped, but only the first is a real loss.
+  const asked = new Map();
+  for (const r of recs || []) {
+    const g = typeof r.group_id === "string" ? r.group_id.trim() : "";
+    if (g) asked.set(g, (asked.get(g) || 0) + 1);
+  }
+  const broken = new Set([...counts].filter(([g, n]) => n < 2 || n < asked.get(g)).map(([g]) => g));
+  if (!broken.size) return actions;
+  for (const g of broken) {
+    console.warn(
+      `[guard] dropped linked group "${g}": ${counts.get(g)} of ${asked.get(g) || 0} moves survived. ` +
+      "Half a linked move is worse than none, so the whole group was withheld.",
+    );
+  }
+  return actions.filter((a) => !broken.has(a.signalData?.group_id));
 }

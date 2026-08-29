@@ -5,6 +5,7 @@ import { ArrowPathIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 import { useClickOutside } from "@/hooks";
 import BlotMascot from "@/components/ui/Icons/BlotMascot";
 import ReportActionItem from "./ReportActionItem";
+import ReportLinkedMove from "./ReportLinkedMove";
 import ReportLedgerItem from "./ReportLedgerItem";
 import ReportPlatformItem from "./ReportPlatformItem";
 import ReportAccountCapItem from "./ReportAccountCapItem";
@@ -32,6 +33,40 @@ const SORT_OPTIONS = [
   { key: "important", label: "Most important" },
   { key: "newest", label: "Newest" },
 ];
+
+/**
+ * Collapse linked moves into one board entry each.
+ *
+ * A group's slot in the ranking is its BEST member's rank, not an average or the lead's:
+ * the decision is as urgent as the most urgent thing in it, and burying a group behind a
+ * lone card because its second step ranked 7th would misstate what to do first.
+ *
+ * ⚠️ A GROUP OF ONE IS RENDERED AS A NORMAL CARD, NOT A BROKEN GROUP. The guard already
+ * withholds incomplete groups at creation, but a card can be left alone later — the owner
+ * dismisses one member, or a reanalyze clears it — and a "both steps go together" card
+ * listing one step would be nonsense on screen. Degrade to the plain card instead.
+ */
+export function groupMoves(executable) {
+  const groups = new Map();
+  const out = [];
+  for (const a of executable) {
+    const g = a.signal_data?.group_id;
+    if (!g) { out.push({ _type: "move", data: a }); continue; }
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(a);
+  }
+  for (const [id, members] of groups) {
+    if (members.length < 2) { out.push({ _type: "move", data: members[0] }); continue; }
+    out.push({
+      _type: "linked",
+      id,
+      members,
+      // The sort reads `data`, so hand it the member that ranks best.
+      data: members.reduce((best, m) => (rankOf(m) < rankOf(best) ? m : best), members[0]),
+    });
+  }
+  return out;
+}
 
 // Compact sort control, sized to the section header (the nav Dropdown is 14px + left-anchored, too
 // heavy for the 300px sidebar). Right-anchored so its menu never overflows the column edge.
@@ -98,8 +133,11 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
   }
 
   // The ranked live board — executable moves + advisory checks as one sortable list.
+  // Linked moves collapse into ONE entry first (see ReportLinkedMove): they are a single
+  // decision, so they take a single slot and sort by their best-ranked member, rather than
+  // appearing as two cards the owner could accept half of.
   const board = [
-    ...executable.map((a) => ({ _type: "move", data: a })),
+    ...groupMoves(executable),
     ...ledger.map((l) => ({ _type: "ledger", data: l })),
   ].sort((x, y) => SORTERS[sort](x.data, y.data));
 
@@ -143,12 +181,14 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
                   <ReportPlatformItem finding={p} onAction={onPlatformCta} />
                 </Card>
               ))}
-              {board.map(({ _type, data }) => (
-                <Card key={data.id}>
-                  {_type === "move" ? (
-                    <ReportActionItem action={data} campaignId={campaignId} onStatusChange={onRefresh} />
+              {board.map((entry) => (
+                <Card key={entry._type === "linked" ? `g:${entry.id}` : entry.data.id}>
+                  {entry._type === "move" ? (
+                    <ReportActionItem action={entry.data} campaignId={campaignId} onStatusChange={onRefresh} />
+                  ) : entry._type === "linked" ? (
+                    <ReportLinkedMove actions={entry.members} campaignId={campaignId} onStatusChange={onRefresh} />
                   ) : (
-                    <ReportLedgerItem item={data} campaignId={campaignId} onStatusChange={onRefresh} />
+                    <ReportLedgerItem item={entry.data} campaignId={campaignId} onStatusChange={onRefresh} />
                   )}
                 </Card>
               ))}

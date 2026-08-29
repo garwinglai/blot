@@ -38,6 +38,7 @@ import { MODES } from "@/lib/ai/classification/modeConstants";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { relativeTime } from "@/lib/utils/dateFormat";
 import { getLever } from "@/lib/ads/actions/registry";
+import { buildLinkedStepsDirective, collectGroupSteps } from "./linkedSteps";
 import { parseFocusIntent, focusIntentLine } from "./focusIntent";
 
 export const runtime = "nodejs";
@@ -671,13 +672,36 @@ export async function POST(request) {
     if (focus_recommendation_id && /^[0-9a-f-]{36}$/i.test(focus_recommendation_id)) {
       const { data: rec } = await supabase
         .from("lifecycle_actions")
-        .select("action_type, entity_type, entity_id, reasoning, signal_data, status, executed_at")
+        .select("action_type, entity_type, entity_id, reasoning, signal_data, status, executed_at, campaign_id, priority_rank")
         .eq("id", focus_recommendation_id)
         .eq("user_id", user.id)
         .maybeSingle();
       if (rec) {
         const sd = rec.signal_data || {};
         const move = sd.title || rec.action_type;
+        /**
+         * ⚠️ A LINKED MOVE MUST REACH CHAT WHOLE, OR THE CARD'S PROMISE BREAKS HERE.
+         * The report renders a group as one decision ("both steps go together"), and the
+         * owner presses Next on it — but this block loads exactly one row, so without the
+         * siblings Blot would run the one step it was handed, say it was done, and leave
+         * the campaign in the half-applied state the grouping exists to prevent. Load the
+         * rest of the group and hand Blot the sequence.
+         *
+         * Steps already executed are loaded too and marked, because the owner may be
+         * returning to finish a partly-done group and re-running step one would be a
+         * second live change to their account.
+         */
+        let groupSteps = [];
+        if (sd.group_id) {
+          const { data: siblings } = await supabase
+            .from("lifecycle_actions")
+            .select("action_type, entity_type, entity_id, reasoning, signal_data, status, priority_rank")
+            .eq("user_id", user.id)
+            .eq("campaign_id", rec.campaign_id)
+            .in("status", ["pending", "executed"])
+            .neq("id", focus_recommendation_id);
+          groupSteps = collectGroupSteps(rec, siblings);
+        }
         if (rec.status === "executed") {
           // The owner is following up on a move they ALREADY approved + executed. Don't re-propose it.
           // Describe WHEN relatively (elapsed time is timezone-agnostic) — never slice the UTC
@@ -729,11 +753,23 @@ export async function POST(request) {
           // Unknown intent keeps the explain directive: it is the safe half, since it never
           // reaches for a tool on its own.
           const execLine = focusIntent === "proceed" ? proceedLine : explainLine;
+          // A linked group replaces the single-move header with the whole sequence. The
+          // exec directive below is unchanged: it still describes HOW a lever runs in chat,
+          // which is per-step, and each step still surfaces its own approval card.
+          const groupLine = buildLinkedStepsDirective(groupSteps);
+          // The move is sound but never named an ad set, and this campaign has several. The
+          // guard keeps it at campaign level rather than dropping it (it used to drop it in
+          // silence), on the condition that the missing fact gets settled HERE — so the
+          // "never ask which entity" rule below has to be lifted for exactly this one fact.
+          const adSetChoiceLine = sd.needs_adset_choice
+            ? `\n⚠️ This move does not name an ad set yet, and this campaign has more than one. That single fact is the only thing missing, so settle it before you build: say which ad set you would put it in and why, from the campaign data above, and let them confirm or pick another. Do NOT ask which campaign — it is this one — and do NOT guess the ad set silently.`
+            : "";
           knowledgeBlocksForUnified +=
             `\n\n[FOCUSED RECOMMENDATION]\n`
             + `The owner opened this chat by clicking a specific recommendation on the campaign report. Work THIS move with them:\n`
+            + groupLine
             + `- Move: ${move} (${rec.action_type})\n`
-            + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}\n`
+            + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}${adSetChoiceLine}\n`
             + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
             + (sd.goal ? `\n- Goal: ${sd.goal}` : "")
             + execLine;
