@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { mutate } from "swr";
 import { ChevronDownIcon, ChevronUpIcon, CheckIcon, ExclamationCircleIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
+import { revalidateAfterAction } from "../CampaignActionApprovalCard/revalidateAfterAction";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
@@ -86,6 +86,9 @@ export default function MultiActionApprovalCard({
     }
 
     const results = {};
+    // The parent campaign only exists in the response — an ad or ad-set id cannot yield it
+    // client-side, and it is the id every campaign-scoped SWR key is built from.
+    const resultsCampaignId = {};
     for (const action of approved) {
       try {
         const res = await fetch("/api/campaign-actions/execute", {
@@ -102,6 +105,7 @@ export default function MultiActionApprovalCard({
         if (!res.ok) {
           results[action.row_id] = { status: "error", error: data?.error || `Failed (${res.status})` };
         } else {
+          resultsCampaignId[action.row_id] = data?.campaign_id || null;
           results[action.row_id] = {
             status: "success",
             summary: buildResultSummary(action, data),
@@ -123,16 +127,16 @@ export default function MultiActionApprovalCard({
     setRowResults(results);
     setPhase("done");
 
-    mutate(
-      (key) => typeof key === "string" && (
-        key.includes("/api/meta/campaigns")
-        || key.includes("/api/campaigns/health")
-        || key.includes("/api/campaigns?")
-        || actions.some((a) => a.entity_id && key.includes(String(a.entity_id)))
-      ),
-      undefined,
-      { revalidate: true }
-    );
+    // ⚠️ THIS MATCHED ON ENTITY IDS ONLY, so a batch of ad/ad-set moves refreshed none of the
+    // campaign-scoped views they changed (`adsets?campaignId=…` never contains a child's id),
+    // and it tested "/api/meta/campaigns" while the route is "/api/ads/meta/campaigns" — dead
+    // string since the routes moved. The parent campaign comes back per row from the execute
+    // response, which is the only place it exists. One mutate for the whole batch: the rows
+    // share a campaign, so per-row would re-read the same endpoints n times.
+    revalidateAfterAction({
+      campaignId: approved.map((a) => resultsCampaignId[a.row_id]),
+      entityId: approved.map((a) => a.entity_id),
+    });
 
     await persistStatus("applied", {
       row_results: results,

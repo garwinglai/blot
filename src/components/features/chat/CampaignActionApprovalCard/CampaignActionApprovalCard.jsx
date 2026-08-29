@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { mutate } from "swr";
 import {
   DocumentTextIcon,
   ChevronRightIcon,
@@ -12,6 +11,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { revalidateAfterAction } from "./revalidateAfterAction";
 import AdSpecPreview from "./AdSpecPreview";
 
 /**
@@ -153,17 +153,13 @@ export default function CampaignActionApprovalCard({
       setResultSummary(buildResultSummary(action_type, payload, data));
       setPhase("done");
       await persistStatus("applied", { execute_result: persistedResult });
-      const campaignId = payload.campaign_id || payload.entity_id;
-      mutate(
-        (key) => typeof key === "string" && (
-          key.includes(`/api/meta/campaigns`)
-          || key.includes(`/api/campaigns/health`)
-          || key.includes(`/api/campaigns?`)
-          || (campaignId && key.includes(String(campaignId)))
-        ),
-        undefined,
-        { revalidate: true }
-      );
+      // The parent campaign comes back from the route, which resolved it for its ownership
+      // check — the client cannot derive it from an ad or ad set id, and it is the id every
+      // campaign-scoped view is keyed by. See revalidateAfterAction.
+      revalidateAfterAction({
+        campaignId: data?.campaign_id || payload.campaign_id || null,
+        entityId: payload.entity_id || null,
+      });
       onApplied?.(data);
     } catch (err) {
       setPhase("idle");

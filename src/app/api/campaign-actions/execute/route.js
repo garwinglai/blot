@@ -289,6 +289,14 @@ export async function POST(request) {
     action: action_type,
     entity_type,
     entity_id,
+    // ⚠️ THE CLIENT CANNOT WORK THIS OUT AND NEEDS IT TO REFRESH ANYTHING. Pausing an ad
+    // gives the caller an AD id; every campaign-scoped view it should now re-read is keyed
+    // by the CAMPAIGN (`adsets?campaignId=…`, `ads?campaignId=…`), so a client matching on
+    // what it sent revalidates nothing and the Setup tab keeps showing the old value until a
+    // reload. verifyOwnership already resolved the parent above — returning it costs nothing
+    // and is the only place that answer exists. Null for account-level actions, which have
+    // no campaign parent.
+    campaign_id: parentMetaCampaignId || null,
     result,
     ...(newPlanId && { new_plan_id: newPlanId }),
   });

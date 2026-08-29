@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
+import { revalidateAfterAction } from "@/components/features/chat/CampaignActionApprovalCard/revalidateAfterAction";
 
 const money = (cents) => `$${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
@@ -47,6 +48,10 @@ export default function SetupBudgetModal({ isOpen, onClose, entityType, entityId
     const data = await res.json();
     // PlanFieldModal surfaces a thrown message and holds the modal open on failure.
     if (!res.ok || data.success === false) throw new Error(data.error || "Meta rejected the change.");
+    // The same revalidation Blot's approval cards run, so a budget changed HERE and a budget
+    // changed in CHAT leave the app in the same state — including the campaigns list, which
+    // shows the number and which this pane has no other reason to know about.
+    revalidateAfterAction({ campaignId: data?.campaign_id, entityId });
     onSaved?.();
   }
 
