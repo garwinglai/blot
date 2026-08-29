@@ -1,7 +1,6 @@
 "use client";
 
 import { PlusIcon } from "@heroicons/react/24/outline";
-import Tooltip from "@/components/ui/Tooltip";
 import SetupStatusMarker from "./SetupStatusMarker";
 
 /**
@@ -29,7 +28,6 @@ export default function SetupNavTree({ campaign, adSets = [], adsByAdSet, node, 
             onClick={() => onSelect({ kind: "campaign" })}
             marker={<SetupStatusMarker status={campaign?.effectiveStatus || campaign?.status} />}
             label={campaign?.name || "Campaign"}
-            tooltip={campaign?.name || "Campaign"}
             weight="font-medium"
           />
         </li>
@@ -44,7 +42,6 @@ export default function SetupNavTree({ campaign, adSets = [], adsByAdSet, node, 
                 onClick={() => onSelect({ kind: "adset", id: adSet.id, index: i })}
                 marker={<SetupStatusMarker status={adSet.effectiveStatus || adSet.status} />}
                 label={adSet.name}
-                tooltip={adSet.name}
               />
               <ul className="space-y-0.5">
                 {ads.length === 0 && (
@@ -58,12 +55,6 @@ export default function SetupNavTree({ campaign, adSets = [], adsByAdSet, node, 
                       onClick={() => onSelect({ kind: "ad", id: ad.id, adSetId: adSet.id })}
                       marker={<SetupStatusMarker status={ad.effectiveStatus || ad.status} />}
                       label={ad.name}
-                      tooltip={
-                        <span className="block text-left">
-                          <span className="block font-semibold">{ad.name}</span>
-                          <span className="block text-paper/70">{adSet.name}</span>
-                        </span>
-                      }
                     />
                   </li>
                 ))}
@@ -86,22 +77,30 @@ export default function SetupNavTree({ campaign, adSets = [], adsByAdSet, node, 
   );
 }
 
-// One row. Identical geometry to the builder's NodeButton so the two trees line up.
-function NodeButton({ active, onClick, marker, label, tooltip, indent = 0, weight = "" }) {
+/**
+ * One row. Identical geometry to the builder's NodeButton so the two trees line up.
+ *
+ * ⚠️ NO HOVER TOOLTIP, DELIBERATELY. The builder's twin wraps each row in one so a
+ * truncated name can still be read, but every row having a popup makes moving down the
+ * tree feel like walking through cobwebs — and unlike the builder, this rail is next to a
+ * pane that already shows the selected thing's full name in its card header. The name is
+ * one click away instead of one hover, and the rail is draggable when several are long.
+ * `aria-label` carries the untruncated name so a screen reader is not the thing that pays.
+ */
+function NodeButton({ active, onClick, marker, label, indent = 0, weight = "" }) {
   const pad = ["pl-2", "pl-5", "pl-8"][indent] || "pl-2";
   return (
-    <Tooltip label={tooltip} className="w-full min-w-0">
-      <button
-        type="button"
-        onClick={onClick}
-        aria-current={active ? "page" : undefined}
-        className={`w-full min-w-0 flex items-center gap-2 ${pad} pr-2 py-1.5 rounded-md text-left text-[12px] transition-colors ${
-          active ? "bg-plum/10 text-plum font-medium" : `text-ink hover:bg-slate/5 ${weight}`
-        }`}
-      >
-        {marker}
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-      </button>
-    </Tooltip>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      aria-label={typeof label === "string" ? label : undefined}
+      className={`w-full min-w-0 flex items-center gap-2 ${pad} pr-2 py-1.5 rounded-md text-left text-[12px] transition-colors ${
+        active ? "bg-plum/10 text-plum font-medium" : `text-ink hover:bg-slate/5 ${weight}`
+      }`}
+    >
+      {marker}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </button>
   );
 }
