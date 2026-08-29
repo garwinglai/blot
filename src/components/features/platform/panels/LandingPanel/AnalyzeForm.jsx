@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
 import { Input, AnimatedBorder } from "@/components/ui";
 import { useProducts } from "@/hooks/products/useProducts";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { OBJECTIVE_OPTIONS } from "@/lib/ads/plan/objectiveOptions";
 import { productChoices } from "@/components/features/ads/ProductChoiceModal/productChoices";
 import { isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
@@ -30,6 +31,7 @@ import { nextPrefill } from "./prefillUrl";
  */
 export default function AnalyzeForm({ onAnalyze, running, error }) {
   const { products, refetch } = useProducts();
+  const { landingPrefill, clearLandingPrefill } = useWorkspace();
   const [url, setUrl] = useState("");
   // null = not answered yet (the control shows a dash). "" = answered, and the answer is "none".
   // Keeping those apart is what makes each step's tick mean something the owner actually did.
@@ -46,6 +48,24 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
    */
   const [prefilled, setPrefilled] = useState("");
   const [addingProduct, setAddingProduct] = useState(false);
+
+  /**
+   * The address chat sent over, when the owner asked Blot to analyze a page and pressed the button
+   * under its reply.
+   *
+   * ⚠️ CONSUMED ONCE AND CLEARED, or it re-fills the box every time they come back to this screen
+   * — including after they have analyzed that page, edited the address, and pressed Analyze again.
+   * ⚠️ AND IT OVERWRITES WHAT IS THERE, unlike the product prefill below. This one is the owner's
+   * own explicit instruction one click ago; deferring to a leftover value from a previous session
+   * would ignore the thing they just asked for.
+   */
+  useEffect(() => {
+    if (!landingPrefill) return;
+    setUrl(landingPrefill);
+    setPrefilled(landingPrefill);
+    setTouched(false);
+    clearLandingPrefill();
+  }, [landingPrefill, clearLandingPrefill]);
 
   // Validated against the SAME definition the server uses, so a bare domain like "nomohaus.com" is
   // accepted here exactly as it is accepted there.

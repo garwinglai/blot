@@ -195,7 +195,7 @@ export function buildDestinationCheckNote(planData) {
     : `you read ${check.url} before building this`;
 
   const REUSED = check.reused
-    ? " Only the owner knows whether they have changed the page since. Ask them, and offer to read it again — a fresh read is one call to analyze_landing_page with reanalyze true."
+    ? " Only the owner knows whether they have changed the page since. Ask them, and offer to read it again — call open_page_analysis and they can re-run it on the page itself."
     : "";
 
   if (check.status === "clean") {

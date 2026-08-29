@@ -124,7 +124,7 @@ describe("a reused read never passes for a fresh one", () => {
   it("requires the owner be asked, and offered another look", () => {
     const note = reused("2026-08-28T22:13:08Z");
     expect(note).toMatch(/ask them/i);
-    expect(note).toMatch(/analyze_landing_page/);
+    expect(note).toMatch(/open_page_analysis/);
   });
 
   /**

@@ -46,7 +46,7 @@ import { createSavePeoplePreferenceTool } from "./savePeoplePreference";
 import { createSaveProofPointTool } from "./saveProofPoint";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
-import { createAnalyzeLandingPageTool } from "./analyzeLandingPage";
+import { createOpenPageAnalysisTool } from "./openPageAnalysis";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
 
 export function buildSimpleTools(ctx = {}) {
@@ -94,12 +94,12 @@ export function buildSimpleTools(ctx = {}) {
   // it. Same model, one turn, so the marks can't disagree with the prose.
   const website = {
     inspect_website: createInspectWebsiteTool(ctx),
-    // ...and the sibling that JUDGES AND KEEPS. Same engine as the Landing Page panel and the
-    // campaign build, so one page cannot come back "ready" from one surface and carrying three
-    // criticals from another. This is the one that leaves a report behind the chat pill, and the
-    // one that answers "I changed the page, read it again" — a question the build now asks out
-    // loud every time it reuses a read, and which prose alone could not settle.
-    analyze_landing_page: createAnalyzeLandingPageTool(ctx),
+    // ...and the sibling that hands them the DOOR rather than reading the page here. A full
+    // analysis is fourteen screenshots, a speed measurement and a vision call, and in chat all of
+    // it arrives as a paragraph — the panel renders the page beside its findings, on both devices,
+    // each one clickable to the part of the page it is about. Chat's job is to get them there with
+    // the address filled in, then be where they ask about what it found.
+    open_page_analysis: createOpenPageAnalysisTool(ctx),
   };
   // Actually LOOK at a creative the owner shared and critique it. Ungated: they
   // can ask "what do you think of this ad?" from any thread, campaign or not.

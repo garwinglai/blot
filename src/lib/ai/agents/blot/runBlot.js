@@ -771,10 +771,9 @@ async function runBlotImpl(args) {
   let budgetClarification = null;
   let toolError = null;
   let planDocument = null;
-  // The saved landing-page analysis this turn produced, if any. Raised by the standalone
-  // analyze_landing_page tool; the campaign build carries its own inside plan_data, and both
-  // are folded into one id below so the pill has a single source.
-  let pageAuditId = null;
+  // The owner asked for a page analysis and was handed the door to the panel (open_page_analysis).
+  // Distinct from the pill: this is how an analysis STARTS, the pill is how a finished one opens.
+  let pageAnalysisOffer = null;
   let analystCampaignId = null;
   let reportCard = null;
   let suggestNewChat = null;
@@ -882,8 +881,8 @@ async function runBlotImpl(args) {
             `data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`,
           ),
         );
-      } else if (chunk.pageAuditId) {
-        pageAuditId = chunk.pageAuditId;
+      } else if (chunk.pageAnalysisOffer) {
+        pageAnalysisOffer = chunk.pageAnalysisOffer;
       } else if (chunk.planDocument) {
         planDocument = chunk.planDocument;
         safeEnqueue(
@@ -1090,7 +1089,7 @@ async function runBlotImpl(args) {
   });
 
   /**
-   * The page analysis this turn leaves behind, from whichever half produced one.
+   * The page analysis this turn leaves behind.
    *
    * ⚠️ THE BUILD'S ID LIVES INSIDE plan_data, NOT IN A FIELD OF ITS OWN. checkPlanDestination
    * stamps it on `destination_check` because that is the record the Review step and the launch
@@ -1098,11 +1097,11 @@ async function runBlotImpl(args) {
    * proposeCampaignPlan and the stream would be four places to forget it. Read it here instead:
    * one line, and the plan is the only thing that has to carry it.
    *
-   * The standalone tool wins a tie, because on a turn that did both it is the later, deliberate
-   * read — the owner asked for it after seeing what the build reused.
+   * Analyses the owner runs from the PANEL are not stamped here at all, and do not need to be —
+   * they are already looking at the report, and the panel's own history is where they come back
+   * to it. This is only about the read a campaign build did on their behalf.
    */
-  const resolvedPageAuditId =
-    pageAuditId || planDocument?.plan_data?.destination_check?.audit_id || null;
+  const resolvedPageAuditId = planDocument?.plan_data?.destination_check?.audit_id || null;
 
   const messageMetadata = {
     ...(mode && mode !== "converse" && { mode }),
@@ -1119,6 +1118,8 @@ async function runBlotImpl(args) {
     // that scrolling back to the turn that produced it still knows which read it was talking
     // about, rather than always resolving to the newest one.
     ...(resolvedPageAuditId && { page_audit_id: resolvedPageAuditId }),
+    // The button that opens the analyzer with the address filled in. ChatMessage draws it.
+    ...(pageAnalysisOffer && { page_analysis_offer: pageAnalysisOffer }),
     // Suppress the generic "See Campaign" card when a report card is present —
     // the report link supersedes it (analystCampaignId is still set above to
     // pin the conversation to the campaign).

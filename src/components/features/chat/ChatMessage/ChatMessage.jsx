@@ -35,6 +35,7 @@ import NewCampaignChoice from "./NewCampaignChoice";
 import BuildMethodChoice from "./BuildMethodChoice";
 import PanelLinkButton from "./PanelLinkButton";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
+import OpenPageAnalysisCard from "../OpenPageAnalysisCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -613,6 +614,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         )}
         {/* The landing-page check speaks through Blot's reply now (buildDestinationCheckNote),
             not a card under the plan. The full list stays on the Review step. */}
+        {message.metadata?.page_analysis_offer && (
+          <OpenPageAnalysisCard offer={message.metadata.page_analysis_offer} />
+        )}
         {message.metadata?.research_results && (
           <OpenResearchPanelCard research={message.metadata.research_results} />
         )}

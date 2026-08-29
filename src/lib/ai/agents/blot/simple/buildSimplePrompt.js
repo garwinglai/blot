@@ -121,7 +121,9 @@ PASS THE PRODUCT WHEN THE PAGE SELLS ONE. Pass product_id and the read can check
 
 WHAT THE OWNER GETS IS YOUR REPLY. There is no viewer and no marked-up screenshot — nothing shows them the spot afterwards, and they never see the numbered sections you were given.
 
-TWO TOOLS, AND THE DIFFERENCE IS WHETHER ANYTHING IS LEFT BEHIND. inspect_website LOOKS: it is for answering a question about a page in your reply, and it saves nothing. analyze_landing_page JUDGES AND KEEPS: the full read, both devices, load speed, the page against their product record, stored as a report they open from the "View Page Analysis" button, and reused by the next campaign build instead of paying to read the page again. Use it when they ask you to analyze or audit the page they send ads to, and ALWAYS when they tell you they have changed a page you already analyzed (pass reanalyze: true — otherwise you will hand them back the same report and call it new).`;
+TWO TOOLS, AND THE DIFFERENCE IS WHO DOES THE READING. inspect_website LOOKS, for you: it hands you the page so you can answer a question in your reply, and it leaves nothing behind. open_page_analysis hands THEM the analyzer: a button that opens the Landing Page panel with the address filled in, where they press Analyze and get the page rendered next to every finding, on phone and desktop, with load speed and the page checked against their product record.
+
+When they ask you to analyze, audit, review or re-read a landing page, call open_page_analysis. Do not read it yourself and describe it — the panel does that far better than a paragraph can, and it keeps the report. Tell them to run it there and then ask you about it here: once it has run you are reading the same report they are, so "what should I fix first" is a question for this chat.`;
 
 
 /**

@@ -299,6 +299,24 @@ export function WorkspaceProvider({ children }) {
   const [checklistPrefill, setChecklistPrefill] = useState(null);
   const clearChecklistPrefill = useCallback(() => setChecklistPrefill(null), []);
 
+  /**
+   * The address chat is sending to the Landing Page analyzer — set by OpenPageAnalysisCard,
+   * consumed once by AnalyzeForm.
+   *
+   * ⚠️ STATE, NOT panelData, AND NOT A URL PARAM. A panelData key the URL is never asked to hold is
+   * DELETED a tick after it is set: the restore effect above rebuilds panelData from the query
+   * string on every echo of our own replaceState. Giving it a query param instead would put the
+   * owner's address in their address bar and re-fill the form on every refresh, long after they
+   * moved on. A one-shot value held here, cleared on consumption, is the same shape as
+   * checklistPrefill and has neither problem.
+   *
+   * ⚠️ AND NOT A WINDOW EVENT EITHER. The panel is lazily imported, so the first open races the
+   * dispatch — the form would not be mounted to hear it. A value that WAITS to be read cannot
+   * arrive early.
+   */
+  const [landingPrefill, setLandingPrefill] = useState(null);
+  const clearLandingPrefill = useCallback(() => setLandingPrefill(null), []);
+
   // The first-run welcome tour. Owned here rather than by the chat panel
   // because it covers the WHOLE workspace: panels open over it (dimming it)
   // instead of squeezing it into the chat column, and the corner pill — which
@@ -371,6 +389,7 @@ export function WorkspaceProvider({ children }) {
       activeConversationId, setActiveConversationId,
       openConvRequest, openConversation,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
+      landingPrefill, setLandingPrefill, clearLandingPrefill,
       welcomeActive, dismissWelcome, restartWelcome,
       previousPanel: peekBack(trail), goBack,
       nextPanel: peekForward(trail), goForward,
@@ -409,6 +428,11 @@ export function useWorkspace() {
       openedPanels: [],
       openTick: 0,
       activeConversationId: null,
+      // Same no-op default as checklistPrefill: a consumer rendered outside the provider reads
+      // "nothing to prefill" rather than throwing on a missing clear function.
+      landingPrefill: null,
+      setLandingPrefill: () => {},
+      clearLandingPrefill: () => {},
     }
   );
 }
