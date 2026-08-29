@@ -4,28 +4,31 @@ import { useMemo, useState } from "react";
 import { useMetaAdSets, useMetaAds } from "@/hooks";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import PlanContextRow from "../PlanBriefView/v5/PlanContext/PlanContextRow";
-import MoreOptionsSection from "../PlanBriefView/v5/PlanContext/MoreOptionsSection";
+import { useRailWidth } from "../DraftBuilder/useRailWidth";
+import { sendToBlot } from "../ReportTab/reportMoveParts";
+import SetupNavTree from "./SetupNavTree";
 import SetupCard from "./SetupCard";
 import SetupBudgetModal from "./SetupBudgetModal";
+import SetupAddMoreModal from "./SetupAddMoreModal";
 import { campaignRows, adSetRows, adRows, budgetRow } from "./setupRows";
 
 /**
- * Setup — how this campaign is CONFIGURED, as opposed to how it is doing.
+ * Setup — the live campaign in the same shape the draft builder uses: the structure on the
+ * left, whatever is selected on the right.
  *
- * ⚠️ IT READS META, NOT THE PLAN, AND THAT IS THE WHOLE POINT. When Blot executes an
- * action only the BUDGET mirrors back into plan_data (planBudgetSync); pausing, adding a
- * creative and editing placements do not, and ads were never in the plan at all. So the
- * plan and the live campaign disagree the moment Blot does anything but change a budget,
- * and nothing surfaced it. Reading Meta directly means the drift cannot happen here rather
- * than having to be reconciled — and an imported campaign, which never had a plan, works
- * through exactly the same path as one Blot built. Before launch is the other half of the
- * rule: nothing is real yet, the plan is the truth, and this tab does not render.
+ * ⚠️ IT READS META, NOT THE PLAN. When Blot executes an action only the BUDGET mirrors back
+ * into plan_data (planBudgetSync); pausing, adding a creative and editing placements do not,
+ * and ads were never in the plan at all. So the plan and the live campaign disagree the
+ * moment Blot does anything but change a budget. Reading Meta means the drift cannot happen
+ * here rather than having to be reconciled, and an imported campaign — which never had a
+ * plan — comes through the identical path as one Blot built. Before launch is the other half
+ * of the rule: nothing is real yet, the plan is the truth, and this tab does not render.
  *
- * ⚠️ IT WEARS THE PLAN WIZARD'S CLOTHES ON PURPOSE — same card, same PlanContextRow, same
- * pencil, same "More options". An owner who built a campaign in the draft page already
- * learned that this layout is something you change; a different layout here would have to
- * teach that again, and the first pass at this tab (a definition list of its own design)
- * read as a report nobody would think to touch.
+ * ⚠️ IT DELIBERATELY REUSES THE BUILDER'S PARTS — the same tree geometry, the same draggable
+ * rail (and the same stored width, so resizing one does not surprise you in the other), the
+ * same card, the same PlanContextRow, the same modal shell. An owner who built a campaign
+ * already learned this arrangement is something you change; a second arrangement here would
+ * have to teach that again.
  *
  * Which rows carry a pencil is the honest part: only the ones with a proven Meta writer
  * behind them. A row that opens nothing must not look like a row that does.
@@ -35,8 +38,10 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
   // ⚠️ The hook returns `adsets`, lowercase; `adSets` silently yields undefined.
   const { adsets, isLoading: adSetsLoading, mutate: mutateAdSets } = useMetaAdSets({ campaignId, includeInsights: false });
   const { ads, isLoading: adsLoading } = useMetaAds({ campaignId, includeInsights: false });
-  // Which budget modal is open, keyed by entity so two cards can't fight over one flag.
+  const { railWidth, startRailDrag } = useRailWidth();
+  const [node, setNode] = useState({ kind: "campaign" });
   const [budgetTarget, setBudgetTarget] = useState(null);
+  const [addOpen, setAddOpen] = useState(false);
 
   const adsByAdSet = useMemo(() => {
     const map = new Map();
@@ -54,71 +59,99 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
 
   const sets = adsets || [];
   // Where the budget LIVES decides which card gets the editable row. Under Advantage+
-  // campaign budget Meta splits it, and scaling an ad set is a no-op.
+  // campaign budget Meta splits it, and scaling an ad set is a silent no-op.
   const campaignOwnsBudget = !!(campaign?.dailyBudget || campaign?.lifetimeBudget);
+  const selectedAdSet = node.kind === "adset" ? sets.find((a) => a.id === node.id) : null;
+  const selectedAd = node.kind === "ad" ? (ads || []).find((a) => a.id === node.id) : null;
 
-  const rowsFor = (list, editable) =>
+  const rows = (list, edits) =>
     list.map((r) => (
-      <PlanContextRow key={r.label} label={r.label} info={r.info} onEdit={editable?.[r.label] || null}>
+      <PlanContextRow key={r.label} label={r.label} info={r.info} onEdit={edits?.[r.label] || null}>
         <span className="text-ink">{r.value}</span>
       </PlanContextRow>
     ));
 
-  return (
-    <div className="space-y-3 pb-8">
-      <p className="px-1 text-[12px] leading-relaxed text-slate">
-        How this campaign is set up on Meta, live. Changes Blot makes show up here too.
-      </p>
+  const openBudget = (entityType, entityId, entity) => () =>
+    setBudgetTarget({
+      entityType,
+      entityId,
+      currentCents: entity.dailyBudget || entity.lifetimeBudget,
+      isDaily: !!entity.dailyBudget,
+    });
 
-      <SetupCard kind="Campaign" title={campaign?.name || "Campaign"}>
-        {rowsFor(
-          campaignRows(campaign, sets),
-          campaignOwnsBudget
-            ? { Budget: () => setBudgetTarget({ entityType: "campaign", entityId: campaignId, currentCents: campaign.dailyBudget || campaign.lifetimeBudget, isDaily: !!campaign.dailyBudget }) }
-            : null,
-        )}
+  function askBlot(text) {
+    setAddOpen(false);
+    sendToBlot({ text, campaignId });
+  }
+
+  let pane;
+  if (node.kind === "adset" && selectedAdSet) {
+    const editable = !!budgetRow(selectedAdSet).value && !campaignOwnsBudget;
+    pane = (
+      <SetupCard kind="Ad set" title={selectedAdSet.name}>
+        {rows(adSetRows(selectedAdSet), editable ? { Budget: openBudget("adset", selectedAdSet.id, selectedAdSet) } : null)}
       </SetupCard>
+    );
+  } else if (node.kind === "ad" && selectedAd) {
+    pane = (
+      <SetupCard kind="Ad" title={selectedAd.name}>
+        {rows(adRows(selectedAd))}
+      </SetupCard>
+    );
+  } else {
+    pane = (
+      <SetupCard kind="Campaign" title={campaign?.name || "Campaign"}>
+        {rows(campaignRows(campaign, sets), campaignOwnsBudget ? { Budget: openBudget("campaign", campaignId, campaign) } : null)}
+      </SetupCard>
+    );
+  }
 
-      {sets.map((adSet, i) => {
-        const hasOwnBudget = !!budgetRow(adSet).value && !campaignOwnsBudget;
-        const children = adsByAdSet.get(adSet.id) || [];
-        return (
-          <SetupCard key={adSet.id} index={i + 1} kind="Ad set" title={adSet.name}>
-            {rowsFor(
-              adSetRows(adSet),
-              hasOwnBudget
-                ? { Budget: () => setBudgetTarget({ entityType: "adset", entityId: adSet.id, currentCents: adSet.dailyBudget || adSet.lifetimeBudget, isDaily: !!adSet.dailyBudget }) }
-                : null,
-            )}
-            {children.length > 0 && (
-              <MoreOptionsSection label={`${children.length} ${children.length === 1 ? "ad" : "ads"}`}>
-                {children.map((ad) => (
-                  <PlanContextRow key={ad.id} label={ad.name}>
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      {adRows(ad).map((r) => (
-                        <span key={r.label} className="min-w-0 text-[12px] text-slate">
-                          <span className="text-slate/70">{r.label}: </span>
-                          <span className="text-ink break-words">{r.value}</span>
-                        </span>
-                      ))}
-                    </span>
-                  </PlanContextRow>
-                ))}
-              </MoreOptionsSection>
-            )}
-          </SetupCard>
-        );
-      })}
+  return (
+    <div className="h-full min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
+          <SetupNavTree
+            campaign={campaign}
+            adSets={sets}
+            adsByAdSet={adsByAdSet}
+            node={node}
+            onSelect={setNode}
+            onAddMore={() => setAddOpen(true)}
+          />
+        </div>
 
-      {sets.length === 0 && (
-        <p className="px-1 py-8 text-center text-[13px] text-slate">No ad sets on this campaign yet.</p>
-      )}
+        {/* Same draggable divider as the builder — wide hit area, thin line that lights up. */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize campaign structure"
+          onPointerDown={startRailDrag}
+          className="group/resize shrink-0 w-3 cursor-col-resize flex justify-center touch-none select-none"
+        >
+          <div className="w-px bg-slate/15 group-hover/resize:bg-plum/40 transition-colors" />
+        </div>
+
+        <div className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
+          <div className="px-1 pb-8 space-y-3">
+            <p className="text-[12px] leading-relaxed text-slate">
+              How this campaign is set up on Meta, live. Changes Blot makes show up here too.
+            </p>
+            {pane}
+          </div>
+        </div>
+      </div>
 
       <SetupBudgetModal
         isOpen={!!budgetTarget}
         onClose={() => setBudgetTarget(null)}
         {...(budgetTarget || { entityType: "campaign", entityId: null, currentCents: 0, isDaily: true })}
         onSaved={() => { setBudgetTarget(null); mutateAdSets(); onChanged?.(); }}
+      />
+      <SetupAddMoreModal
+        isOpen={addOpen}
+        onClose={() => setAddOpen(false)}
+        onAsk={askBlot}
+        adSetName={selectedAdSet?.name || null}
       />
     </div>
   );

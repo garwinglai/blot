@@ -1213,11 +1213,15 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           />
         </div>
       )}
+      {/* Setup owns its own scrolling: the structure rail has to stay put while the pane
+          beside it scrolls, which cannot happen if the whole tab scrolls as one block. */}
       <div
         ref={scrollRef}
         hidden={showBrief}
         className={`flex-1 px-3 ${
-          activeTab === "report" ? "overflow-y-auto @min-[760px]:overflow-hidden" : "overflow-y-auto"
+          activeTab === "report" ? "overflow-y-auto @min-[760px]:overflow-hidden"
+            : activeTab === "setup" ? "min-h-0 overflow-hidden"
+              : "overflow-y-auto"
         }`}
       >
         {/* Report tab — live campaigns only. The on-demand analysis as a memo:
