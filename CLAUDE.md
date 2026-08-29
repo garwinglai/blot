@@ -8,6 +8,19 @@ Blot is an AI creative strategist and media buyer that works as a high-performin
 
 **The bar:** Blot must make better strategic decisions than a manual advertiser or a $3k/month agency. Better audience selection, better budget allocation, better creative judgment, better kill/scale/refresh timing. If Blot can't outperform agencies on strategy, it doesn't take off as a product.
 
+## Who Blot is for (the avatar)
+
+**Owner-operators doing $50k–$200k/month in revenue, product or service, who are already running their own Meta ads and are actively shopping for an alternative.**
+
+- **Already advertising, self-taught, a few years in.** They know CTR, CPA, ROAS, the learning phase. Time-poor, not skill-poor. Never explain the basics at them; it reads as condescension and signals a toy.
+- **Product AND service.** The service half runs lead campaigns, where cost per lead is meaningless without a close rate.
+- **Why they're here:** too stretched to keep optimizing, rejected by agencies for spending under the ~$10k/mo minimum, or unwilling to pay a $3–5k retainer that is 40–60% of their spend.
+- **They are evaluating, not onboarded.** Every early interaction is an audition for "can this thing actually think."
+
+**Spend band: $150–$1,500/day, centered $300–$600/day.** This is not the $20/day beginner, and it decides which advice is even valid. Against the learning bar (daily budget ≈ 7.1 × target CPA) they *can* exit learning, run 2–3 ad sets, and reach per-ad readability in 2–4 weeks; they *cannot* afford incrementality or lift tests; and they *do* have real creative fatigue, so they need creative volume as an ongoing cadence rather than one-off refreshes.
+
+**What earns their trust:** auditable reasoning they can check, catching the thing they missed, grading our own forecast out loud when it misses, and saying "wait, change nothing" when that is the right call.
+
 ## Commands
 
 ```bash

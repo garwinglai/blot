@@ -18,6 +18,9 @@ import {
   buildCreativeTrajectory,
   isRecordableLearning,
   meetsLearningFloor,
+  projectReadiness,
+  learningPace,
+  META_LEARNING_EVENTS_PER_WEEK,
 } from "../gatherFacts";
 import { OBJECTIVE_PROFILES } from "../objectiveProfiles";
 
@@ -662,5 +665,98 @@ describe("buildCreativeTrajectory", () => {
     const traj = buildCreativeTrajectory(ads, { A: fatiguingSeries(), B: fatiguingSeries().slice(0, 4) }, LEADS);
     expect(traj).toHaveLength(1);
     expect(traj[0].ref).toBe("ad:0");
+  });
+});
+
+describe("learningPace", () => {
+  // The whole point of the block: the SAME campaign shape reads completely
+  // differently at $25/day and $600/day, and until this existed the sheet had no
+  // way to say so. These two cases are the two regimes.
+  it("reports a sub-bar pace as a multiple, not as a countdown", () => {
+    // ~0.5 results/day — a $25/day campaign at a ~$50 CPA.
+    const pace = learningPace(7, 14);
+    expect(pace.results_per_week_at_pace).toBe(3.5);
+    expect(pace.bar_per_week).toBe(META_LEARNING_EVENTS_PER_WEEK);
+    expect(pace.pct_of_bar).toBe(7);
+    // 50 / 3.5 — "this needs about 14x the delivery", never "N days to go", because
+    // a rolling weekly rate below the bar is never reached by waiting.
+    expect(pace.delivery_multiple_to_bar).toBe(14.3);
+  });
+
+  it("reports a pace over the bar", () => {
+    const pace = learningPace(86, 7); // ~$600/day
+    expect(pace.pct_of_bar).toBe(172);
+    expect(pace.delivery_multiple_to_bar).toBe(0.6);
+  });
+
+  it("carries the denominator so a two-day pace reads as a guess", () => {
+    expect(learningPace(4, 2).days_of_delivery).toBe(2);
+  });
+
+  it("refuses a multiple when nothing is accruing", () => {
+    // Dividing by a zero pace would produce a confident wrong answer; null is the
+    // same honesty rule projectReadiness follows for days_to_go.
+    expect(learningPace(0, 10).delivery_multiple_to_bar).toBeNull();
+    expect(learningPace(0, 10).pct_of_bar).toBe(0);
+  });
+
+  it("returns null with no delivery behind it", () => {
+    expect(learningPace(5, 0)).toBeNull();
+    expect(learningPace(5, null)).toBeNull();
+  });
+});
+
+describe("learning_pace on the fact sheet", () => {
+  it("rides at campaign level and on every ad set, beside the budget that caused it", () => {
+    const fresh = {
+      last7Days: recentWindow(),
+      lifetime: recentWindow({ impressions: 300000 }),
+      adSetSummaries: [
+        { name: "Broad", spend: 30000, conversions: 20, roas: 3, dailyBudget: 6000 },
+        { name: "Interests", spend: 20000, conversions: 4, roas: 1, dailyBudget: 2500 },
+      ],
+      adSummaries: [{ name: "Ad1", ctr: 1.5, spend: 200 }],
+      dailyTrend: { roasTrend: 2, frequencyRecent: 1.8, frequencyPrior: 1.7, daysDormant: 0, daysWithSpend: 14 },
+      campaignDetail: { effectiveStatus: "ACTIVE", objective: "OUTCOME_SALES", dailyBudget: 8500 },
+    };
+    const facts = gatherFacts(fresh, { margin_pct: 0.5, price_cents: 5000 });
+    // The campaign-level pace lives INSIDE the readiness block the method consults,
+    // not as a loose sibling — "can Meta optimize this" sits beside "can I read it yet".
+    expect(facts.learning_pace).toBeUndefined();
+    expect(facts.significance.projection.optimization.bar_per_week).toBe(META_LEARNING_EVENTS_PER_WEEK);
+    for (const as of facts.ad_sets) {
+      expect(as.learning_pace).toBeTruthy();
+      // The budget the pace is a consequence of must be readable right beside it,
+      // or the model can see the shortfall and not what caused it.
+      expect(as.dailyBudget).toBeGreaterThan(0);
+    }
+    // Learning is an AD-SET mechanic: the split must be visible per ad set, not
+    // only as a campaign roll-up that hides two starved halves.
+    expect(facts.ad_sets[0].learning_pace.pct_of_bar)
+      .toBeGreaterThan(facts.ad_sets[1].learning_pace.pct_of_bar);
+  });
+});
+
+describe("projectReadiness.optimization", () => {
+  // The live miss this exists for: a $25/day campaign passed BOTH readability floors
+  // (gaps: [], readable: true) so the method's trust step said "yes" and never saw that
+  // neither ad set could ever exit learning. Readable and optimizable are not the same
+  // question, and the second one has no date.
+  it("reports a starved campaign as unoptimizable even when fully readable", () => {
+    const sig = { impressions: 40000, clicks: 700, conversions: 30, sufficient: true, conversions_sufficient: true };
+    const p = projectReadiness(sig, 28);
+    expect(p.gaps).toEqual([]);
+    expect(p.delivery.readable).toBe(true);
+    expect(p.economics.readable).toBe(true);
+    // ...and yet: 30 results over 28 days is 7.5/week, 15% of the bar.
+    expect(p.optimization.pct_of_bar).toBe(15);
+    expect(p.optimization.delivery_multiple_to_bar).toBe(6.7);
+    // No date, on purpose — a rolling-rate shortfall is a standing state, not a wait.
+    expect(p.optimization).not.toHaveProperty("days_to_go");
+  });
+
+  it("reports a well-fed campaign as past the bar", () => {
+    const sig = { impressions: 90000, clicks: 2000, conversions: 86, sufficient: true, conversions_sufficient: true };
+    expect(projectReadiness(sig, 7).optimization.pct_of_bar).toBe(172);
   });
 });

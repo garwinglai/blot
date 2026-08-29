@@ -34,6 +34,13 @@ export const MIN_CONVERSIONS_FOR_ECON = 10;
 // catastrophic but is noise — without this floor the bottleneck lands on it.
 export const MIN_STAGE_VOLUME = 20;
 
+// Meta's documented learning-phase exit bar: ~50 optimization events per ad set
+// per ROLLING 7 days. This is a FACT ABOUT THE PLATFORM, not a Blot opinion or a
+// threshold we invented — it is the denominator that turns a daily budget from a
+// number into a constraint. Source: Meta Business Help Center, "About the learning
+// phase". Reviewed 2026-08.
+export const META_LEARNING_EVENTS_PER_WEEK = 50;
+
 function safeRate(numerator, denominator) {
   if (!denominator || denominator <= 0) return null;
   return numerator / denominator;
@@ -677,6 +684,19 @@ export function checkPlausibility(window, profile = SALES, optimization = null) 
  * either gags a creative read that was already valid, or blesses a cost-per-result
  * verdict computed on two conversions.
  *
+ * ⚠️ AND IT PROJECTS `optimization` SEPARATELY AGAIN, BECAUSE THAT ONE MAY NEVER
+ * ARRIVE. Everything above measures against OUR floors — enough data for BLOT to
+ * read. That is a timing question and it always resolves. Whether META can optimize
+ * the campaign is a different question with a different shape: an ad set under ~50
+ * events a week never exits learning no matter how long it runs. Measured live on a
+ * $25/day fixture, both halves above returned `readable: true` with `gaps: []` — so
+ * the method's "can I trust it yet" step answered YES and the read sailed past the
+ * single biggest structural fact about the account, that neither ad set can ever be
+ * optimized at that budget. Blot was not ignoring the pace; nothing in the readiness
+ * block it consults had ever heard of it. Hence a third member here rather than a
+ * louder instruction elsewhere: "not yet" and "not ever" are different answers and
+ * they belong side by side, in the block the method already reads.
+ *
  * Rates are per day OF DELIVERY, not per calendar day, so a campaign that only
  * spends on weekdays is not projected as if it ran through the weekend. `null`
  * days_to_go means the metric is not accruing at all — no date can be honest then.
@@ -712,10 +732,59 @@ export function projectReadiness(significance, daysWithSpend, profile = SALES) {
     days_of_delivery: daysWithSpend,
     delivery: waitFor("delivery"),
     economics: waitFor("cost per result"),
+    // Can META optimize this at all, vs. can BLOT read it yet. `significance.conversions`
+    // is already the window's result count, so this needs no extra input — the fact was
+    // always derivable here and simply had no home. Deliberately carries NO days_to_go:
+    // the bar is a rolling weekly rate, so a shortfall is a standing state, not a wait.
+    optimization: learningPace(significance.conversions, daysWithSpend),
     gaps,
   };
 }
 
+
+/**
+ * Delivery pace measured against Meta's learning-phase bar.
+ *
+ * ⚠️ THIS IS THE FACT THAT MAKES A BUDGET LEGIBLE, AND WITHOUT IT THE SAME ADVICE
+ * IS RIGHT AT $600/DAY AND RUINOUS AT $25/DAY. The fact sheet already carries the
+ * budget (`detail.dailyBudget`, `ad_sets[].dailyBudget`) — what it never carried is
+ * what that budget BUYS in the only currency Meta's optimizer counts: optimization
+ * events per rolling week. An ad set delivering 3.5 results a week is at 7% of the
+ * bar and will not exit learning no matter how long it runs, so its per-ad cost
+ * numbers are permanently noise and any split makes it worse. One delivering 86 a
+ * week clears the bar in days and every per-entity comparison is fair game.
+ *
+ * ⚠️ IT IS A RATE AGAINST A ROLLING WINDOW, NOT A TOTAL TO SAVE UP TO. That is why
+ * there is no "days to reach the bar": at a pace below 50/week you never reach it,
+ * you only sustain a shortfall. `delivery_multiple_to_bar` is the honest form of the
+ * gap — "this needs about 14x the delivery it is getting" — and it is deliberately
+ * NOT expressed as a budget prescription, because whether to buy that delivery,
+ * optimize for a cheaper event, consolidate ad sets, or accept a delivery-only read
+ * is a judgment call with the tradeoffs sitting in the rest of the sheet.
+ *
+ * Facts, not decisions (feedback_surface_the_llm): no verdict, no flag, no
+ * "judge this on delivery instead" instruction. The arithmetic is stated and the
+ * model draws the conclusion.
+ *
+ * @param {number} results       result events in the window
+ * @param {number} daysWithSpend days of ACTUAL delivery behind those results
+ */
+export function learningPace(results, daysWithSpend) {
+  if (!daysWithSpend || daysWithSpend < 1) return null;
+  const perWeek = ((results || 0) / daysWithSpend) * 7;
+  return {
+    // The denominator, stated, so a pace read off 2 days is visibly a pace read off
+    // 2 days — and an ad set that launched late is not mistaken for one that stalled.
+    days_of_delivery: daysWithSpend,
+    results_per_week_at_pace: Math.round(perWeek * 10) / 10,
+    bar_per_week: META_LEARNING_EVENTS_PER_WEEK,
+    pct_of_bar: Math.round((perWeek / META_LEARNING_EVENTS_PER_WEEK) * 100),
+    // null when nothing is accruing — a multiple built by dividing by zero is the
+    // confident wrong answer, same rule projectReadiness follows for days_to_go.
+    delivery_multiple_to_bar:
+      perWeek > 0 ? Math.round((META_LEARNING_EVENTS_PER_WEEK / perWeek) * 10) / 10 : null,
+  };
+}
 
 // Objectives whose result is a discrete, off-platform conversion (pixel/SDK) —
 // their learning is a cost-per-result, so it needs enough RESULT events to not be
@@ -972,6 +1041,11 @@ export function summarizeMaturity(fresh) {
  */
 function buildEntityHierarchy(fresh, economics) {
   const campaignSpend = economics.spend_cents || 0;
+  // Days of delivery behind the window. Campaign-level because Meta's per-ad-set
+  // insights don't carry a delivery-day count — so an ad set that launched LATER
+  // than the campaign reads slow here. `days_of_delivery` travels inside the pace
+  // block for exactly that reason: the denominator is visible and can be discounted.
+  const daysWithSpend = fresh.dailyTrend?.daysWithSpend ?? 0;
   const adSets = attachEntityFacts(
     (fresh.adSetSummaries || []).slice(0, 8).map((as, i) => ({ ref: `adset:${i}`, ...as })),
     economics.breakeven_roas,
@@ -979,6 +1053,10 @@ function buildEntityHierarchy(fresh, economics) {
     ...as,
     pct_of_campaign_spend: campaignSpend > 0 ? Math.round(((as.spend || 0) / campaignSpend) * 100) : null,
     learning_state: as.learningStatus || (as.isLearning ? "learning" : null),
+    // What THIS ad set's budget is actually buying, against the bar it has to clear.
+    // Attached per ad set because the learning phase is an ad-set-level mechanic —
+    // a campaign clearing the bar in aggregate can be three ad sets that each never will.
+    learning_pace: learningPace(as.conversions, daysWithSpend),
   }));
   const ads = attachEntityFacts(
     (fresh.adSummaries || []).slice(0, 12).map((ad, i) => ({ ref: `ad:${i}`, ...ad })),
@@ -1491,6 +1569,11 @@ export function gatherFacts(fresh, businessContext = {}) {
     // setup fits the objective (a Sales campaign optimizing for Add to Cart, not
     // Purchase, buys cheap shallow events that look efficient but don't drive revenue).
     optimization,
+    // ⚠️ The campaign's pace against Meta's learning bar is NOT here. It lives at
+    // `significance.projection.optimization`, beside the two readiness reads it belongs
+    // with — that placement is the fix for a live miss, see projectReadiness. Per-ad-set
+    // paces ride on `ad_sets[].learning_pace`, because learning is an ad-set mechanic and
+    // a campaign clearing the bar can be several ad sets that each never will.
     learning_state: learningState,
     // Is it delivering NOW, and when did it last spend. When delivering_now is false
     // the campaign is dormant — its "recent" trends below are its last active days.
