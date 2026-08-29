@@ -21,6 +21,7 @@ import ReportTab from "./ReportTab";
 import ReportControls from "./ReportTab/ReportControls";
 import { useCampaignReport } from "./ReportTab/useCampaignReport";
 import CampaignTabView from "./CampaignTabView";
+import SetupTab from "./SetupTab";
 import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import PlanAdSetsTab from "./PlanAdSetsTab";
@@ -50,7 +51,7 @@ import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 // (isPlanComplete also had a check that could never fail: it read region through
 // pickCurrentCountry, which falls back to "US" so a display row always renders.)
 
-const VALID_TABS = ["campaign", "report"];
+const VALID_TABS = ["campaign", "report", "setup"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
 // "adsets" is only navigable when the Ad Sets flow is on, but it stays a valid
 // step key here so a deep-linked ?step=adsets resolves instead of 404-ing to a
@@ -1240,6 +1241,15 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             onRefresh={refreshHealth}
             onLinkProduct={() => setLinkProductOpen(true)}
             report={report}
+          />
+        )}
+        {/* !showBrief, not !isDraft: under planView `campaign` is the DB row, and Setup
+            reads the live Meta shape. Before launch the plan is the truth, not Meta. */}
+        {activeTab === "setup" && !showBrief && (
+          <SetupTab
+            campaignId={metaIdForFetch}
+            campaign={campaign}
+            onChanged={() => { mutateMetaCampaign(); refreshHealth(); }}
           />
         )}
         {activeTab === "campaign" && !isDraft && (
