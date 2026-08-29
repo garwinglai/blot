@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, ArrowPathIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useMetaAccounts } from "@/hooks";
-import { useCampaigns } from "@/hooks/campaign";
+import { useCampaigns, useMetaCampaignSync } from "@/hooks/campaign";
 import AdAccountSwitcher from "@/components/features/ads/AdCampaign/AdAccountSwitcher";
 import CampaignsContent from "@/components/features/ads/AdCampaign/CampaignsPage/CampaignsContent";
 import CampaignDetailContent from "@/components/features/ads/AdCampaign/CampaignDetailPage/CampaignDetailContent";
@@ -44,7 +44,10 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   const { accounts, isLoading: accountsLoading } = useMetaAccounts();
   const { campaigns } = useCampaigns();
   const [selectedAccountId, setSelectedAccountId] = useState(null);
-  const [activeTab, setActiveTab] = useState(listTab === "meta" ? "meta" : "drafts");
+  // Default to what is RUNNING, not what is half-written. Drafts opened first, so the
+  // panel led with unfinished work every time — the live account is the thing an owner
+  // came to look at. An explicit listTab (returning from a detail) still wins.
+  const [activeTab, setActiveTab] = useState(listTab === "drafts" ? "drafts" : "meta");
   const [createOpen, setCreateOpen] = useState(false);
   const [createMethod, setCreateMethod] = useState(null);
   const { createDraft, busy: draftBusy, error: draftError } = useCreateManualDraft();
@@ -75,6 +78,8 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   // Only the count is computed here — DraftsList owns the sorting and selection.
   // Both read one SWR key, so this is arithmetic, not a second request.
   const draftCount = useMemo(() => selectDrafts(campaigns).length, [campaigns]);
+  // Shares CampaignsContent's SWR key, so this revalidates the table below.
+  const { refresh, syncing, lastSynced } = useMetaCampaignSync(selectedAccountId);
 
   const showingDetail = Boolean(campaignId);
   const backToList = () => openPanel("campaigns", { listTab: activeTab });
@@ -159,14 +164,30 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
               { id: "drafts", label: "Drafts", count: draftCount },
             ]}
           />
-          <button
-            type="button"
-            onClick={() => { setCreateMethod(null); setCreateOpen(true); }}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors"
-          >
-            <PlusIcon className="w-4 h-4" />
-            Campaign
-          </button>
+          <div className="flex items-center gap-2">
+            {/* Refresh sits to the LEFT of "+ Campaign" — both act on the list, so they
+                share one row. It only means anything on the Meta tab; Drafts are local. */}
+            {activeTab === "meta" && (
+              <button
+                type="button"
+                onClick={refresh}
+                disabled={syncing}
+                title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Pull the latest from Meta"}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
+              >
+                <ArrowPathIcon className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+                {syncing ? "Syncing..." : "Refresh"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => { setCreateMethod(null); setCreateOpen(true); }}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors"
+            >
+              <PlusIcon className="w-4 h-4" />
+              Campaign
+            </button>
+          </div>
         </div>
 
         {/* Both tabs stay mounted — switching back must not refetch a Meta

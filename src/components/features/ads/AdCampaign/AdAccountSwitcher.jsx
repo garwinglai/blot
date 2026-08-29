@@ -6,10 +6,21 @@ import { ChevronDownIcon, CheckIcon } from "@heroicons/react/24/outline";
 /**
  * Which Meta ad account the Campaigns panel is looking at.
  *
- * `compact` is the panel-title variant: it sits on the title's line, so it
- * drops the "Ad Account:" prefix and the filled chip and reads as a quiet
- * control rather than a second heading competing with the real one.
+ * `compact` is the panel-title variant: it sits on the title's line, so it drops the
+ * filled chip and reads as a quiet control rather than a second heading competing with
+ * the real one.
+ *
+ * ⚠️ IT CARRIES A LABEL AGAIN. The compact variant dropped "Ad Account:" entirely, which
+ * kept the row quiet at the cost of the one thing it needed to say: an account name alone
+ * ("Blot Studios", "Acme LLC") is just a name on a title row, and an owner with more than
+ * one account could not tell what it was scoping. The label is back as a small uppercase
+ * caption rather than the full-size prefix, so the row still does not compete with
+ * "Campaigns" while saying what the control governs.
  */
+// Small uppercase caption. Deliberately quieter than the account name beside it: it is
+// there to name the control, not to be read every time.
+const COMPACT_LABEL = "shrink-0 text-[10px] font-semibold uppercase tracking-[0.06em] text-slate/70";
+
 export default function AdAccountSwitcher({
   accounts,
   selectedAccountId,
@@ -45,8 +56,11 @@ export default function AdAccountSwitcher({
   // One account is a fact, not a choice — show it, don't offer a menu of one.
   if (accounts.length === 1) {
     return compact ? (
-      <span className="min-w-0 truncate text-[13px] text-slate" title={accounts[0].name}>
-        {accounts[0].name}
+      <span className="flex min-w-0 items-baseline gap-1.5">
+        <span className={COMPACT_LABEL}>Ad account</span>
+        <span className="min-w-0 truncate text-[13px] text-slate" title={accounts[0].name}>
+          {accounts[0].name}
+        </span>
       </span>
     ) : (
       <div className="flex items-center gap-2 px-3 py-2 bg-slate/5 rounded-lg">
@@ -67,7 +81,9 @@ export default function AdAccountSwitcher({
         }
         aria-label="Switch ad account"
       >
-        {!compact && <span className="text-sm text-slate">Ad Account:</span>}
+        {compact
+          ? <span className={COMPACT_LABEL}>Ad account</span>
+          : <span className="text-sm text-slate">Ad Account:</span>}
         <span className={compact ? "min-w-0 truncate text-[13px]" : "text-sm font-medium text-ink"}>
           {selectedAccount?.name || "Select account"}
         </span>

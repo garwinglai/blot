@@ -7,3 +7,4 @@ export { useCampaignBenchmarks } from "./useCampaignBenchmarks";
 export { useCampaignPlan } from "./useCampaignPlan";
 export { useMarkViewed } from "./useMarkViewed";
 export { useOverviewSynthesis } from "./useOverviewSynthesis";
+export { useMetaCampaignSync } from "./useMetaCampaignSync";
