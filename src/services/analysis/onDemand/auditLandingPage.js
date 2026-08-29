@@ -185,13 +185,16 @@ const SEVERITY_RANK = { critical: 0, important: 1, minor: 2 };
  * @param {string}  [params.objective]  the campaign objective, when they named one
  * @param {Object}  [params.meter]      billing meter for the LLM call
  * @param {boolean} [params.forceFresh] re-measure speed rather than serving the stored reading
+ * @param {number}  [params.speedWait] how long to hold for a cold speed measurement. Defaults to the
+ *   full wait, which is right when the owner clicked Analyze and is watching. A caller doing this
+ *   INSIDE something else (the campaign build) passes a shorter one — see the note below.
  * @param {AbortSignal} [params.abortSignal] cancels the vision call when the caller goes away
  * @param {Object} [params.business] { name, what_they_do, industry, who_they_sell_to } from the brand kit
  * @param {Object} [params.storage] { supabase, userId } — where to keep the page's pictures. Omit
  *   and the read still runs, it just leaves nothing behind to look at afterwards.
  * @returns {Promise<Object>} { status, url, verdict, summary, working, findings, speed, screenshot_url, shot_paths, content_hash, error }
  */
-export async function auditLandingPage({ url, product = null, objective = null, business = null, meter, forceFresh = false, abortSignal, storage = null }) {
+export async function auditLandingPage({ url, product = null, objective = null, business = null, meter, forceFresh = false, speedWait = FULL_WAIT_MS, abortSignal, storage = null }) {
   const target = normalizeWebUrl(url);
   if (!isWebUrl(target) || isBlockedUrl(target)) {
     return fail(target, "unreachable", "That isn't a web address I can open. Paste the link to the page you want me to look at.");
@@ -217,8 +220,14 @@ export async function auditLandingPage({ url, product = null, objective = null, 
      *
      * Never throws either way — readSpeed resolves null on a timeout and the catch covers the rest,
      * so a measurement that genuinely fails drops the speed section instead of the whole report.
+     *
+     * ⚠️ AND IT IS THE DEFAULT, NOT THE RULE — `speedWait` exists for the caller that is not this
+     * surface. The campaign build runs this read INSIDE something else: the owner is waiting on a
+     * campaign, not on a page, and every second the full wait costs there is a second spent on a
+     * number they did not ask for. That caller passes ROUTINE_WAIT_MS and takes a report with no
+     * speed section over a slower build. Anyone who came here to look keeps the long wait.
      */
-    readSpeed(target, { wait: FULL_WAIT_MS, forceFresh }).catch(() => null),
+    readSpeed(target, { wait: speedWait, forceFresh }).catch(() => null),
   ]);
 
   if (!scraped) {

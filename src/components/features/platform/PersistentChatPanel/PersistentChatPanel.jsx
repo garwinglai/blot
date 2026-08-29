@@ -4,6 +4,7 @@ import { AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { ChatInput } from "@/components/features/chat";
 import ViewPlanPill from "@/components/features/chat/ViewPlanPill";
+import ViewPageAnalysisPill from "@/components/features/chat/ViewPageAnalysisPill";
 import EditLedgerCard from "@/components/features/chat/EditLedgerCard";
 import IdleView from "@/components/features/home/IdleView";
 import ActiveView from "@/components/features/home/ActiveView";
@@ -165,9 +166,26 @@ function ChatView({ o }) {
             onPrefillConsumed={() => o.setPrefillText(null)}
             // View Draft rides the image row above the composer so the pill and
             // the draft thumbnails share one line instead of stacking.
-            planAction={
-              o.hasPlan ? (
-                <ViewPlanPill onClick={o.handleViewPlan} viewed={o.planViewed} />
+            //
+            // ⚠️ THE DRAFT COMES FIRST AND THE ANALYSIS SECOND, AND THAT ORDER IS THE POINT.
+            // The campaign is what the owner asked for; the page read is what Blot noticed on the
+            // way. Reversed, the row opens by drawing them away from the thing they came for.
+            // Both are conditional and independent — a page analyzed in chat with no campaign
+            // built shows only the second, which is correct.
+            composerPills={
+              o.hasPlan || o.hasPageAudit ? (
+                <>
+                  {o.hasPlan && (
+                    <ViewPlanPill onClick={o.handleViewPlan} viewed={o.planViewed} />
+                  )}
+                  {o.hasPageAudit && (
+                    <ViewPageAnalysisPill
+                      onClick={o.handleViewPageAnalysis}
+                      viewed={o.pageAuditViewed}
+                      analyzedAt={o.pageAuditAnalyzedAt}
+                    />
+                  )}
+                </>
               ) : null
             }
           />

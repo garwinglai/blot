@@ -16,6 +16,8 @@
  * turn after turn) is never interrupted by the same card again.
  */
 
+import { resolveTurnProductAnchor } from "../activeProductAnchor";
+
 function buildSSEEmitter(controller, encoder) {
   return (event) => {
     try {
@@ -86,6 +88,24 @@ export async function runBuildMethodChoiceTrigger({
     .select()
     .single();
 
+  /**
+   * ⚠️ ANCHOR THE PRODUCT, DO NOT JUST STORE THE MENTION. This function runs INSTEAD of runBlot, so
+   * it is solely responsible for everything runBlot would have persisted about this turn — and the
+   * active-product anchor is the one that matters, because it is the only thing that carries the
+   * product past a turn that says "go ahead".
+   *
+   * It used to write only `build_method` and rely on the mention sitting on the message row, which
+   * nothing reads for the anchor. Live on nomohaus.com 2026-08-29, "Create a campaign for @Ellie
+   * Pad" landed here, and every turn after it resolved no product: the plan was built with
+   * `product_focus: null`, so it carried no price, no margin and no landing URL, and the pre-launch
+   * page read had nothing to open. The comment above this block already promised this behavior
+   * ("the product they named rides along") — the code just never did it.
+   *
+   * Merged, never replaced, and only when the turn names exactly one product (see
+   * resolveTurnProductAnchor): a fork turn that mentions two is a comparison, not a choice.
+   */
+  const anchorProductId = resolveTurnProductAnchor(mentions);
+
   // Mark the question as asked (the guard against re-asking) and keep
   // updated_at fresh so the chat sorts to the top of History.
   await supabase
@@ -94,6 +114,7 @@ export async function runBuildMethodChoiceTrigger({
       metadata: {
         ...(conversationMetadata || {}),
         build_method: { asked_at: new Date().toISOString(), choice: null },
+        ...(anchorProductId && { active_product_id: anchorProductId }),
       },
       updated_at: new Date().toISOString(),
     })

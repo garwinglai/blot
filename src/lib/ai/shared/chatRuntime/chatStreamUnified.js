@@ -373,6 +373,18 @@ export async function* chatStreamUnified({
             ...(parsed.build_started && { build_started: true }),
           };
           yield { planDocument };
+        } else if (part.toolName === "analyze_landing_page" && parsed.page_audit_id) {
+          // A saved page analysis. Lift the id so runBlot can stamp it onto messageMetadata and
+          // onto the conversation — that is what raises the "View Page Analysis" pill above the
+          // message box and what the pill opens.
+          //
+          // ⚠️ ONLY WHEN A ROW WAS ACTUALLY WRITTEN. The read can succeed and the insert fail, and
+          // the tool hands back its findings either way so the reply still carries them. Raising a
+          // pill that opens nothing would be the worse half of that outcome.
+          //
+          // The BUILD path needs no branch here: its audit id rides inside plan_data on the plan
+          // document already lifted below, so one write covers both.
+          yield { pageAuditId: parsed.page_audit_id };
         } else if (
           (part.toolName === "propose_plan_edit"
             || part.toolName === "reevaluate_plan"

@@ -134,12 +134,23 @@ export function useChatOrchestration() {
   }, []);
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [planViewed, _setPlanViewed] = useState(false);
+  const [pageAuditViewed, _setPageAuditViewed] = useState(false);
 
   // Persist planViewed per conversation so it survives reload
   const setPlanViewed = useCallback((val) => {
     _setPlanViewed(val);
     if (val && currentId) {
       try { localStorage.setItem(`blot:planViewed:${currentId}`, "1"); } catch {}
+    }
+  }, [currentId]);
+
+  // Same for the page analysis, and kept separate on purpose: opening the campaign draft says
+  // nothing about whether the owner has read what Blot found on their landing page, and a pill
+  // that stops inviting on someone else's click is a pill that never got looked at.
+  const setPageAuditViewed = useCallback((val) => {
+    _setPageAuditViewed(val);
+    if (val && currentId) {
+      try { localStorage.setItem(`blot:pageAuditViewed:${currentId}`, "1"); } catch {}
     }
   }, [currentId]);
   // First entry after onboarding is WorkspaceContext's business now — the
@@ -186,6 +197,9 @@ export function useChatOrchestration() {
     try {
       _setPlanViewed(currentId ? localStorage.getItem(`blot:planViewed:${currentId}`) === "1" : false);
     } catch { _setPlanViewed(false); }
+    try {
+      _setPageAuditViewed(currentId ? localStorage.getItem(`blot:pageAuditViewed:${currentId}`) === "1" : false);
+    } catch { _setPageAuditViewed(false); }
   }, [currentId]);
 
   // Cross-component prefill: panels (campaign actions, history, etc.) dispatch
@@ -768,6 +782,81 @@ export function useChatOrchestration() {
     autoOpenedPlanDocRef.current = null;
   }, [currentId]);
 
+  /**
+   * Which landing-page analysis the "View Page Analysis" pill opens.
+   *
+   * ⚠️ THREE SOURCES, IN THIS ORDER, BECAUSE EACH COVERS A HOLE THE OTHERS LEAVE.
+   *   1. The conversation's own metadata. Written by runBlot at the end of the turn, so it
+   *      survives a reload and does not depend on any message being rendered — the pill is chrome
+   *      on the composer, not a card in the thread.
+   *   2. The loaded plan. On the turn the campaign is built, the conversation row is written after
+   *      the stream closes; this is already in hand from usePlan and fills that gap.
+   *   3. The messages. Covers scrolling back into an older conversation whose metadata predates
+   *      this, and reads most-recent-first so a re-analysis wins over the read it replaced.
+   *
+   * The plan's copy lives on `destination_check` rather than in a field of its own — see
+   * checkPlanDestination, which stamps it where the Review step already reads.
+   */
+  const pageAuditId = useMemo(() => {
+    const fromConversation = conversationData?.conversation?.metadata?.active_page_audit_id;
+    if (fromConversation) return fromConversation;
+    const fromPlan = plan?.plan_data?.destination_check?.audit_id;
+    if (fromPlan) return fromPlan;
+    if (Array.isArray(msgs)) {
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const meta = msgs[i]?.metadata;
+        const id = meta?.page_audit_id || meta?.plan_data?.destination_check?.audit_id;
+        if (id) return id;
+      }
+    }
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationData, plan, messages, pendingMessage]);
+
+  /**
+   * When that analysis was actually read — which is NOT when this campaign was built.
+   *
+   * ⚠️ THE PILL SAYS THIS BECAUSE BLOT WILL NOT. A build reuses a page read for up to a week and the
+   * note tells Blot to say how old it is; it dropped that sentence on three consecutive live builds,
+   * presenting a two-hour-old read as a fresh look. Rendered from data, it cannot be dropped.
+   *
+   * Only the plan knows it — `destination_check.analyzed_at` is the stored audit's own created_at,
+   * stamped at build time. Null on a read this turn produced, where a bare pill reads as "just now".
+   */
+  const pageAuditAnalyzedAt = useMemo(() => {
+    const check = plan?.plan_data?.destination_check;
+    if (check?.audit_id === pageAuditId && check?.reused) return check.analyzed_at || null;
+    if (Array.isArray(msgs)) {
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const c = msgs[i]?.metadata?.plan_data?.destination_check;
+        if (c?.audit_id === pageAuditId && c?.reused) return c.analyzed_at || null;
+      }
+    }
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, messages, pendingMessage, pageAuditId]);
+
+  const hasPageAudit = Boolean(pageAuditId);
+  const landingPanelOpen = activePanel === "landing";
+
+  /**
+   * Open the analysis, or close it if it is already the thing on screen.
+   *
+   * Toggling mirrors handleViewPlan: the pill is the only control for this panel from the chat
+   * column, so pressing it again has to be the way back out. `auditId` is what puts it in the URL
+   * (?panel=landing&aid=…) and what carries the report into the chat prompt, so asking "what
+   * should I fix first" answers from the report on screen rather than re-reading the page.
+   */
+  const handleViewPageAnalysis = useCallback(() => {
+    if (!pageAuditId) return;
+    if (landingPanelOpen && panelData?.auditId === pageAuditId) {
+      closePanel();
+    } else {
+      openPanel("landing", { auditId: pageAuditId });
+      setPageAuditViewed(true);
+    }
+  }, [pageAuditId, landingPanelOpen, panelData?.auditId, openPanel, closePanel, setPageAuditViewed]);
+
   const handleViewPlan = useCallback(() => {
     if (!resolvedPlanId) return;
     // Drafts (Blot's plans) live in the Plan panel. Open it with the linked
@@ -947,6 +1036,8 @@ export function useChatOrchestration() {
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,
     // Plan panel state
     planViewed, hasPlan,
+    // Landing-page analysis pill
+    hasPageAudit, pageAuditViewed, handleViewPageAnalysis, pageAuditAnalyzedAt,
     // Edit ledger
     editLedger, onLedgerReReview, onLedgerDeny, onLedgerUndo,
     // UI state

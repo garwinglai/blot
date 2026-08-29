@@ -41,7 +41,7 @@ export default function ChatInput({
   // Rendered right-aligned on the same row as the image thumbnails, so the
   // View Draft pill sits inline with draft images instead of stacked above
   // the composer.
-  planAction = null,
+  composerPills = null,
 }) {
   const { openPanel } = useWorkspace();
   const { isDark } = useTheme();
@@ -123,7 +123,7 @@ export default function ChatInput({
 
   // Keep the row's bottom margin off when it has nothing in it, so an empty
   // composer doesn't carry a phantom 12px gap above it.
-  const hasRowContent = imageRow.combinedImages.length > 0 || !!planAction;
+  const hasRowContent = imageRow.combinedImages.length > 0 || !!composerPills;
 
   // Typewriter placeholder — type out, hold, delete, advance. Only runs when
   // the caller didn't pass an explicit placeholder string AND the input is
@@ -195,12 +195,16 @@ export default function ChatInput({
             </p>
           )}
         </div>
-        {planAction && (
-          <div className="flex items-center gap-3 shrink-0">
+        {/* ⚠️ CAPPED AND ALLOWED TO WRAP, because this used to hold exactly one pill and now
+            holds up to two. shrink-0 keeps a pill from ever being squashed at ordinary widths;
+            the cap is what lets the second one drop to its own line instead of running off the
+            row in a narrow chat column with a panel open beside it. */}
+        {composerPills && (
+          <div className="flex items-center justify-end gap-2 shrink-0 flex-wrap max-w-[70%]">
             {imageRow.combinedImages.length > 0 && (
               <span className="w-px h-6 bg-ink/10" aria-hidden="true" />
             )}
-            {planAction}
+            {composerPills}
           </div>
         )}
       </div>

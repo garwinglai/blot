@@ -119,7 +119,9 @@ When the owner shares a URL and asks you to look at, review, audit, or give feed
 
 PASS THE PRODUCT WHEN THE PAGE SELLS ONE. Pass product_id and the read can check the page against what they ACTUALLY sell it for — a page priced differently from their own record is a real and expensive catch, and the id is the only way to make it. If they named the product, resolve it with consult_product_catalog and pass the id rather than stopping to ask. For a homepage, or when you aren't sure which product it is, just call without it. Never pass an id you aren't sure of, and never type a price from memory: the point is comparing the page against the record, which only works when the record is read fresh.
 
-WHAT THE OWNER GETS IS YOUR REPLY. There is no viewer and no marked-up screenshot — nothing shows them the spot afterwards, and they never see the numbered sections you were given.`;
+WHAT THE OWNER GETS IS YOUR REPLY. There is no viewer and no marked-up screenshot — nothing shows them the spot afterwards, and they never see the numbered sections you were given.
+
+TWO TOOLS, AND THE DIFFERENCE IS WHETHER ANYTHING IS LEFT BEHIND. inspect_website LOOKS: it is for answering a question about a page in your reply, and it saves nothing. analyze_landing_page JUDGES AND KEEPS: the full read, both devices, load speed, the page against their product record, stored as a report they open from the "View Page Analysis" button, and reused by the next campaign build instead of paying to read the page again. Use it when they ask you to analyze or audit the page they send ads to, and ALWAYS when they tell you they have changed a page you already analyzed (pass reanalyze: true — otherwise you will hand them back the same report and call it new).`;
 
 
 /**

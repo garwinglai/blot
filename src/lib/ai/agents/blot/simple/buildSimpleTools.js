@@ -46,6 +46,7 @@ import { createSavePeoplePreferenceTool } from "./savePeoplePreference";
 import { createSaveProofPointTool } from "./saveProofPoint";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
+import { createAnalyzeLandingPageTool } from "./analyzeLandingPage";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
 
 export function buildSimpleTools(ctx = {}) {
@@ -93,6 +94,12 @@ export function buildSimpleTools(ctx = {}) {
   // it. Same model, one turn, so the marks can't disagree with the prose.
   const website = {
     inspect_website: createInspectWebsiteTool(ctx),
+    // ...and the sibling that JUDGES AND KEEPS. Same engine as the Landing Page panel and the
+    // campaign build, so one page cannot come back "ready" from one surface and carrying three
+    // criticals from another. This is the one that leaves a report behind the chat pill, and the
+    // one that answers "I changed the page, read it again" — a question the build now asks out
+    // loud every time it reuses a read, and which prose alone could not settle.
+    analyze_landing_page: createAnalyzeLandingPageTool(ctx),
   };
   // Actually LOOK at a creative the owner shared and critique it. Ungated: they
   // can ask "what do you think of this ad?" from any thread, campaign or not.

@@ -42,5 +42,23 @@ export function deriveClampNotes({ planData, businessUrl, usesWebsiteDestination
     });
   }
 
+  // No product page AND no homepage — these ads have nowhere to go at all. Rarer than the fallback
+  // above and strictly worse: push sends every click to an empty string.
+  //
+  // ⚠️ THIS IS THE CASE THAT USED TO PASS IN TOTAL SILENCE, AND IT IS WHY IT IS SPELLED OUT AS ITS
+  // OWN NOTE. The warning above is gated on `businessUrl` being present, so a plan with NO url
+  // anywhere fell through both branches and said nothing — and checkPlanDestination skipped for the
+  // same reason, so nobody read the page and nobody said why. Two features going quiet on the same
+  // missing value looked exactly like two features being broken. Live on nomohaus.com 2026-08-29,
+  // that is what it looked like.
+  if (usesWebsiteDestination && !businessUrl && !getPlanLandingUrl(planData)) {
+    notes.push({
+      key: "landing_page_missing",
+      severity: "critical",
+      title: "These ads have no page to send clicks to",
+      detail: "No product page URL is set for this campaign and there's no website on your business profile either, so there's nothing for the ads to link to. Blot also couldn't check the destination before launch, because there was no destination to open. Add the product's page URL in its details, or your website in your brand kit, before you push.",
+    });
+  }
+
   return notes;
 }

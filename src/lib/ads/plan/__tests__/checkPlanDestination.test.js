@@ -4,59 +4,83 @@
  * healthy page, and (c) it always RECORDS what happened. (c) is why the Review step can say
  * "checked, all good" — a clean page produces zero notes, so the record is its only trace.
  *
- * And since the read went text-first, (d): the expensive half only fires when the cheap half
- * cannot answer, and Blot never states a fatal absence it hasn't gone and looked at.
+ * ⚠️ THE READER MOVED OUT. This file used to own a text-first read with its own schema, rubric and
+ * escalation-to-vision. That engine is gone: the check now runs the SAME analysis the Landing Page
+ * panel runs (auditLandingPage, through pageAuditStore) and stores it as a row the owner can open.
+ * So the escalation tests are gone with it — the read always looks at the page now, which satisfies
+ * the rule they existed to enforce (never state a fatal absence you have not gone and looked at)
+ * by construction rather than by machinery.
+ *
+ * What is tested here is what is still THIS file's job: which URL, whether there is a page at all,
+ * reuse, and how a read becomes the notes and the record the rest of the product reads.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const scrapeMock = vi.fn();
-const generateMock = vi.fn();
+const resolveMock = vi.fn();
+const businessMock = vi.fn();
 
-vi.mock("@/services/analysis/onDemand/landingPage", async (importOriginal) => {
+vi.mock("@/services/analysis/onDemand/pageAuditStore", async (importOriginal) => {
   const actual = await importOriginal();
-  return { ...actual, scrapeLandingPage: (...a) => scrapeMock(...a) };
+  return {
+    ...actual,
+    resolvePageAudit: (...a) => resolveMock(...a),
+    loadAuditBusiness: (...a) => businessMock(...a),
+  };
 });
-vi.mock("@/lib/ai/core/router", () => ({ generateObjectWithFallback: (...a) => generateMock(...a) }));
 
-const { checkPlanDestination, buildDestinationCheckNote } = await import("../checkPlanDestination");
+const { checkPlanDestination, keepForLaunch } = await import("../checkPlanDestination");
 
 // product_focus is the canonical product object every plan surface reads (see planAccessors).
 const planWith = (landing_url) => ({
   product_focus: { name: "Glow Serum", description: "Vitamin C serum", price_cents: 4800, landing_url },
 });
 
-// An ordinary page's worth of text. Length matters: under the thin-page threshold the check
-// escalates to a visual read, so a two-sentence fixture would silently make every test an
-// escalation test.
-const PAGE_TEXT = `Glow Serum $48. Add to cart. ${"Vitamin C brightening serum, made for daily use. ".repeat(20)}`;
-// What the always-on read asks for: one viewport, no pictures.
-const TEXT_ONLY = { viewports: ["mobile"], screenshots: false };
-// What comes back when Blot does go and look.
-const seenPage = (over = {}) => ({
-  markdown: PAGE_TEXT,
-  content_hash: "hash-v1",
-  viewports: {
-    mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: false },
-    desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
+const ROW_ID = "11111111-2222-3333-4444-555555555555";
+
+/** What resolvePageAudit hands back on a normal, stored read. `row: null` = the insert failed. */
+const audited = (audit = {}, opts = {}) => ({
+  audit: {
+    status: "ok",
+    url: "https://shop.com/serum",
+    verdict: "ready",
+    summary: "Reads well.",
+    findings: [],
+    working: [],
+    ...audit,
   },
+  row: "row" in opts ? opts.row : { id: ROW_ID, created_at: "2026-08-20T10:00:00Z" },
+  reused: opts.reused ?? false,
+  unchanged: opts.unchanged ?? null,
+  changedSince: opts.changedSince ?? false,
+});
+
+const finding = (over = {}) => ({
+  severity: "important",
+  issue: "The price is below the fold",
+  fix: "Move the $48 price above the buy button",
+  action: "Show the price before they scroll",
+  effort: "quick",
+  viewport: "mobile",
+  section: 2,
   ...over,
 });
-// The one finding a text read is never allowed to state on its own.
-const ABSENCE = { issue: "There is no way to buy anything on this page", fix: "Add a buy button", severity: "critical", claims_missing: true };
+
 const run = (over = {}) =>
   checkPlanDestination({
     planData: planWith("https://shop.com/serum"),
     businessUrl: "https://shop.com",
     usesWebsiteDestination: true,
     objective: "SALES",
+    supabase: {},
+    userId: "user-1",
     ...over,
   });
 
 beforeEach(() => {
-  scrapeMock.mockReset();
-  generateMock.mockReset();
-  scrapeMock.mockResolvedValue({ markdown: PAGE_TEXT, content_hash: "hash-v1" });
-  generateMock.mockResolvedValue({ object: { findings: [] } });
+  resolveMock.mockReset();
+  businessMock.mockReset();
+  businessMock.mockResolvedValue(null);
+  resolveMock.mockResolvedValue(audited());
 });
 
 describe("when the check should not run at all", () => {
@@ -64,15 +88,15 @@ describe("when the check should not run at all", () => {
     const { notes, check } = await run({ usesWebsiteDestination: false });
     expect(notes).toEqual([]);
     expect(check).toBeNull();
-    expect(scrapeMock).not.toHaveBeenCalled();
+    expect(resolveMock).not.toHaveBeenCalled();
   });
 
   it("skips when there is no URL anywhere (deriveClampNotes already warns about that)", async () => {
     const { notes, check } = await run({ planData: planWith(null), businessUrl: null });
     expect(notes).toEqual([]);
     expect(check).toBeNull();
+    expect(resolveMock).not.toHaveBeenCalled();
   });
-
 });
 
 describe("a healthy page raises nothing but still leaves a record", () => {
@@ -82,361 +106,252 @@ describe("a healthy page raises nothing but still leaves a record", () => {
     expect(check.status).toBe("clean");
     expect(check.url).toBe("https://shop.com/serum");
     expect(check.findings).toEqual([]);
-    expect(check.checked_at).toBeTruthy();
   });
 
   it("falls back to the business homepage when the plan has no landing URL of its own", async () => {
     const { check } = await run({ planData: planWith(null) });
-    expect(scrapeMock).toHaveBeenCalledWith("https://shop.com", TEXT_ONLY);
     expect(check.url).toBe("https://shop.com");
+    expect(resolveMock.mock.calls[0][0].url).toBe("https://shop.com");
+  });
+
+  it("normalizes a bare domain rather than rejecting it", async () => {
+    const { check } = await run({ planData: planWith("shop.com/serum") });
+    expect(check.url).toBe("https://shop.com/serum");
+    expect(check.status).toBe("clean");
+  });
+});
+
+/**
+ * The whole reason the pill exists. A read that is never stored is a read the owner cannot open,
+ * and the id is how every downstream surface finds it — runBlot stamps it on the message and the
+ * conversation, and the pill opens the panel with it.
+ */
+describe("the stored analysis is what the owner can open afterwards", () => {
+  it("carries the audit row's id onto the record", async () => {
+    const { check } = await run();
+    expect(check.audit_id).toBe(ROW_ID);
+    expect(check.analyzed_at).toBe("2026-08-20T10:00:00Z");
+    expect(check.reused).toBe(false);
+  });
+
+  it("still returns a usable check when the read could not be stored — there is just nothing to open", async () => {
+    resolveMock.mockResolvedValue(audited({ findings: [finding({ severity: "critical" })] }, { row: null }));
+    const { notes, check } = await run();
+    expect(check.audit_id).toBeNull();
+    expect(check.status).toBe("issues");
+    expect(notes).toHaveLength(1);
+  });
+
+  it("passes the caller's session down, so the page's pictures land in the owner's own folder", async () => {
+    await run();
+    const args = resolveMock.mock.calls[0][0];
+    expect(args.supabase).toBeTruthy();
+    expect(args.userId).toBe("user-1");
+  });
+});
+
+describe("reuse — a page read last week is not read again", () => {
+  it("records that it reused, and how old the read was", async () => {
+    resolveMock.mockResolvedValue(
+      audited({}, { reused: true, row: { id: ROW_ID, created_at: "2026-08-01T00:00:00Z" } }),
+    );
+    const { check } = await run();
+    expect(check.reused).toBe(true);
+    expect(check.analyzed_at).toBe("2026-08-01T00:00:00Z");
+  });
+
+  // The build is not the surface that decides to force a re-read: the owner is, and they do it by
+  // saying so in chat. Anything else would make every build pay for a page nobody changed.
+  it("asks for reuse rather than forcing a fresh read", async () => {
+    await run();
+    expect(resolveMock.mock.calls[0][0].reuse).not.toBe(false);
+  });
+
+  // ⚠️ NOTHING VERIFIES FRESHNESS. A content-hash probe was built here and removed the same hour —
+  // two identical scrapes of an unchanged page hash differently (third-party embeds load
+  // intermittently). The fields stay in the shape so callers branch consistently, but a reuse must
+  // never record a freshness it did not establish.
+  it("records no freshness claim on a reuse, because none is checked", async () => {
+    resolveMock.mockResolvedValue(audited({}, { reused: true }));
+    const { check } = await run();
+    expect(check.reused).toBe(true);
+    expect(check.unchanged).toBeNull();
+    expect(check.changed_since).toBe(false);
   });
 });
 
 describe("the page cannot be opened", () => {
   it("warns without claiming the page is broken (it may just block bots)", async () => {
-    scrapeMock.mockRejectedValue(new Error("timeout"));
+    resolveMock.mockResolvedValue({ audit: { status: "unreachable" }, row: null, reused: false });
     const { notes, check } = await run();
-    expect(notes[0].key).toBe("plan_destination_unreachable");
+    expect(check.status).toBe("unreachable");
     expect(notes[0].severity).toBe("warn");
     expect(notes[0].detail).toMatch(/blocks automated visits/i);
-    expect(check.status).toBe("unreachable");
-    expect(generateMock).not.toHaveBeenCalled();
-  });
-
-  it("warns on an empty page", async () => {
-    scrapeMock.mockResolvedValue({ markdown: null });
-    const { notes, check } = await run();
-    expect(notes[0].key).toBe("plan_destination_empty");
-    expect(check.status).toBe("empty");
   });
 
   it("warns when the destination is not a web page at all", async () => {
     const { notes, check } = await run({ planData: planWith("myapp://deeplink") });
-    expect(notes[0].key).toBe("plan_destination_not_a_web_page");
     expect(check.status).toBe("not_a_web_page");
-    expect(scrapeMock).not.toHaveBeenCalled();
+    expect(notes[0].key).toBe("plan_destination_not_a_web_page");
+    // Never opened, so never paid for.
+    expect(resolveMock).not.toHaveBeenCalled();
   });
 
-  it("normalizes a bare domain rather than rejecting it", async () => {
-    await run({ planData: planWith("shop.com/serum") });
-    expect(scrapeMock).toHaveBeenCalledWith("https://shop.com/serum", TEXT_ONLY);
-  });
-
-  // A 404 comes back as a perfectly readable page: Shopify's is over a thousand characters of
-  // store header, search box and product links. Without the status this reviews the 404 template
-  // and the plan launches pointing at an address that cannot sell anything.
   describe("the address does not exist", () => {
-    const notFound = { markdown: "Page not found. Continue shopping. Search our store.", http_status: 404 };
-
-    it("calls a dead destination critical, and never reads it", async () => {
-      scrapeMock.mockResolvedValue(notFound);
+    it("calls a dead destination critical — every click would land on a 404", async () => {
+      resolveMock.mockResolvedValue({ audit: { status: "dead" }, row: { id: ROW_ID }, reused: false });
       const { notes, check } = await run();
       expect(check.status).toBe("dead");
-      expect(notes[0].key).toBe("plan_destination_dead");
       expect(notes[0].severity).toBe("critical");
-      expect(notes[0].detail).toMatch(/404/);
-      // The whole point: no model ever sees the 404's text.
-      expect(generateMock).not.toHaveBeenCalled();
+      expect(notes[0].key).toBe("plan_destination_dead");
     });
 
     it("tells the owner plainly, rather than hedging like the may-be-blocked cases", async () => {
-      scrapeMock.mockResolvedValue(notFound);
-      const { check } = await run();
-      const note = buildDestinationCheckNote({ destination_check: check });
-      expect(note).toMatch(/does not exist/i);
-      expect(note).not.toMatch(/blocks automated visits/i);
-    });
-
-    it("reads the page normally on a 200", async () => {
-      scrapeMock.mockResolvedValue({ markdown: "Glow Serum, $48", http_status: 200 });
-      const { check } = await run();
-      expect(check.status).not.toBe("dead");
-      expect(generateMock).toHaveBeenCalled();
-    });
-
-    // Firecrawl does not always report a status, and refusing to read every page we cannot
-    // confirm would break the common case to guard the rare one.
-    it("reads the page when no status came back at all", async () => {
-      scrapeMock.mockResolvedValue({ markdown: "Glow Serum, $48" });
-      const { check } = await run();
-      expect(check.status).not.toBe("dead");
-      expect(generateMock).toHaveBeenCalled();
+      resolveMock.mockResolvedValue({ audit: { status: "dead" }, row: null, reused: false });
+      const { notes } = await run();
+      expect(notes[0].detail).toMatch(/page not found/i);
+      expect(notes[0].detail).not.toMatch(/blocks automated visits/i);
     });
   });
 });
 
-describe("the mismatch read", () => {
+describe("the read becomes notes and a record", () => {
   it("turns findings into notes AND into the record the Review step renders", async () => {
-    generateMock.mockResolvedValue({
-      object: {
+    resolveMock.mockResolvedValue(
+      audited({
         findings: [
-          { issue: "The page is a SaaS waitlist, not a serum", fix: "Point the ads at the serum's product page", severity: "critical" },
-          { issue: "No price anywhere on the page", fix: "Show the $48 price", severity: "nonsense" },
+          finding({ severity: "critical", issue: "The page sells a moisturizer, not the serum", fix: "Point the ads at the serum page" }),
+          finding({ severity: "minor", issue: "No returns policy anywhere", fix: "Add a returns line under the buy button" }),
         ],
-      },
-    });
+      }),
+    );
     const { notes, check } = await run();
-
-    expect(notes).toHaveLength(2);
-    expect(notes[0].severity).toBe("critical");
-    expect(notes[0].title).toContain("SaaS waitlist");
-    expect(notes[0].detail).toContain("https://shop.com/serum"); // the owner learns WHAT was checked
-    expect(notes[1].severity).toBe("warn"); // unknown severity degrades, never throws
 
     expect(check.status).toBe("issues");
-    expect(check.findings).toHaveLength(2);
-    expect(check.findings[0]).toMatchObject({
-      severity: "critical",
-      issue: "The page is a SaaS waitlist, not a serum",
-      fix: "Point the ads at the serum's product page",
-    });
-    expect(check.findings[1].severity).toBe("warn");
+    expect(check.findings).toEqual([
+      { severity: "critical", issue: "The page sells a moisturizer, not the serum", fix: "Point the ads at the serum page" },
+      { severity: "warn", issue: "No returns policy anywhere", fix: "Add a returns line under the buy button" },
+    ]);
+    expect(notes).toHaveLength(2);
+    expect(notes[0].severity).toBe("critical");
+    expect(notes[0].title).toBe("The page sells a moisturizer, not the serum");
+    expect(notes[0].detail).toMatch(/Checked https:\/\/shop\.com\/serum before launch/);
   });
 
-  it("caps at 3 findings, in both the notes and the record", async () => {
-    generateMock.mockResolvedValue({
-      object: { findings: Array.from({ length: 6 }, (_, i) => ({ issue: `i${i}`, fix: "f", severity: "warn" })) },
-    });
-    const { notes, check } = await run();
-    expect(notes).toHaveLength(3);
+  // The audit's three tiers collapse to the two this surface has ever had. Only "cannot work at
+  // all" is allowed to interrupt a launch as critical; 'important' and 'minor' both mean "worth
+  // your time, not worth stopping for", which is exactly what 'warn' says here.
+  it("maps the audit's severities onto the launch's two", async () => {
+    resolveMock.mockResolvedValue(
+      audited({ findings: [finding({ severity: "important" }), finding({ severity: "minor" })] }),
+    );
+    const { check } = await run();
+    expect(check.findings.map((f) => f.severity)).toEqual(["warn", "warn"]);
+  });
+
+  // The record is read by LaunchAdvisories, which has no viewer to scroll and no page to draw on.
+  // Shipping coordinates it cannot use would be dead weight on every plan row; they live on the
+  // audit the pill opens, which is the surface that CAN show them.
+  it("records no coordinate nothing can render", async () => {
+    resolveMock.mockResolvedValue(audited({ findings: [finding()] }));
+    const { check } = await run();
+    expect(Object.keys(check.findings[0]).sort()).toEqual(["fix", "issue", "severity"]);
+  });
+
+  it("counts the whole read, so the reply can say it is showing a slice", async () => {
+    resolveMock.mockResolvedValue(
+      audited({ findings: Array.from({ length: 6 }, (_, i) => finding({ issue: `issue ${i}` })) }),
+    );
+    const { check } = await run();
+    expect(check.total_findings).toBe(6);
     expect(check.findings).toHaveLength(3);
   });
+});
 
-  it("feeds the model what the campaign sells, so it can catch a mismatch", async () => {
-    await run();
-    const [tier, opts] = generateMock.mock.calls[0];
-    const text = opts.messages[0].content.find((p) => p.type === "text").text;
-    expect(tier).toBe("fast"); // this fixture has no screenshot, so it's the text read
-    expect(text).toContain("Glow Serum");
-    expect(text).toContain("$48.00");
-    expect(text).toContain("Add to cart"); // the page text
+/**
+ * The cap decides what interrupts an owner whose thumb is over the Launch button. A flat slice
+ * would drop a fatal defect to make room for a wording note, which is the one trade this must
+ * never make — the rest of the read is a click away regardless.
+ */
+describe("keepForLaunch — the cap never costs a critical", () => {
+  it("keeps every critical even past the cap", () => {
+    const five = Array.from({ length: 5 }, (_, i) => finding({ severity: "critical", issue: `c${i}` }));
+    expect(keepForLaunch(five)).toHaveLength(5);
   });
 
-  // Older rows and any read where the model skipped the field: mobile is the only thing that
-  // was ever captured back then, so that is the honest default.
-  // The record carries what a reader can act on and nothing else. viewport/section existed only
-  // to drive the page viewer, which is gone from every surface.
-  it("records no coordinate nothing can render", async () => {
-    generateMock.mockResolvedValue({ object: { findings: [{ issue: "x", fix: "y", severity: "warn" }] } });
-    const { check } = await run();
-    expect(check.findings[0]).toEqual({ severity: "warn", issue: "x", fix: "y" });
+  it("caps the rest at three and leads with the criticals", () => {
+    const mixed = [
+      finding({ severity: "minor", issue: "m1" }),
+      finding({ severity: "critical", issue: "c1" }),
+      finding({ severity: "important", issue: "i1" }),
+      finding({ severity: "minor", issue: "m2" }),
+      finding({ severity: "minor", issue: "m3" }),
+    ];
+    const kept = keepForLaunch(mixed);
+    expect(kept).toHaveLength(3);
+    expect(kept[0].issue).toBe("c1");
   });
 
-  it("makes no layout claims on the always-on read, which has never seen the page", async () => {
-    await run();
-    const [, opts] = generateMock.mock.calls[0];
-    expect(opts.system).toMatch(/Say nothing about layout/i);
+  it("is a no-op on a page with nothing wrong", () => {
+    expect(keepForLaunch([])).toEqual([]);
   });
+});
 
-  it("raises nothing when the model call dies, and does NOT claim a clean read it never did", async () => {
-    generateMock.mockRejectedValue(new Error("model down"));
+describe("it never takes the build down with it", () => {
+  it("records 'unjudged' when the analysis throws, rather than claiming a clean read", async () => {
+    resolveMock.mockRejectedValue(new Error("firecrawl is down"));
     const { notes, check } = await run();
     expect(notes).toEqual([]);
     expect(check.status).toBe("unjudged");
-  });
-});
-
-/**
- * TEXT FIRST, EYES ON DOUBT.
- *
- * Vision costs two more paid fetches and ~14k tokens of images, and it buys layout advice that
- * lands at the moment the owner can act on it least. So it fires only when the cheap read cannot
- * answer: a page with no text to read, or a fatal finding that text alone may not state.
- */
-describe("the ordinary page never pays for a visual read", () => {
-  it("reads text only, on one viewport, through the cheap tier", async () => {
-    await run();
-    expect(scrapeMock).toHaveBeenCalledTimes(1);
-    expect(scrapeMock).toHaveBeenCalledWith("https://shop.com/serum", TEXT_ONLY);
-    expect(generateMock).toHaveBeenCalledTimes(1);
-    expect(generateMock.mock.calls[0][0]).toBe("fast");
-    expect(generateMock.mock.calls[0][1].messages[0].content.filter((p) => p.type === "image")).toHaveLength(0);
+    expect(check.url).toBe("https://shop.com/serum");
   });
 
-  it("stays on text for findings that are only a matter of degree", async () => {
-    generateMock.mockResolvedValue({
-      object: { findings: [{ issue: "The price sits below three screens of brand story", fix: "Move it up", severity: "warn" }] },
-    });
-    const { check } = await run();
-    expect(check.findings[0].severity).toBe("warn");
-    expect(scrapeMock).toHaveBeenCalledTimes(1); // never went and looked
-  });
-
-  it("states a fatal finding straight from text when it is a POSITIVE claim", async () => {
-    // "The page sells something else" is a thing the words prove. No look required.
-    generateMock.mockResolvedValue({
-      object: { findings: [{ issue: "This page sells a phone case, not the serum", fix: "Point the ads at the serum page", severity: "critical", claims_missing: false }] },
-    });
-    const { check } = await run();
-    expect(check.findings[0].severity).toBe("critical");
-    expect(scrapeMock).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("Blot never states a fatal absence it hasn't looked at", () => {
-  // Firecrawl is asked for main content only, so a sticky buy bar, a price in a widget or a form
-  // in an iframe can be missing from the text and in plain sight on the page. Telling an owner
-  // their working store has no checkout is worse than anything this check prevents.
-  it("goes and looks when the cheap read suspects something is missing", async () => {
-    scrapeMock.mockResolvedValue(seenPage());
-    generateMock
-      .mockResolvedValueOnce({ object: { findings: [ABSENCE] } })
-      .mockResolvedValueOnce({ object: { findings: [ABSENCE] } });
-
-    const { check } = await run();
-
-    expect(scrapeMock).toHaveBeenCalledTimes(2);
-    expect(scrapeMock).toHaveBeenLastCalledWith("https://shop.com/serum"); // both viewports, screenshots
-    const [tier, opts] = generateMock.mock.calls[1];
-    expect(tier).toBe("premium");
-    expect(opts.messages[0].content.filter((p) => p.type === "image")).toHaveLength(3);
-    // Confirmed by looking, so it ships.
-    expect(check.findings[0].severity).toBe("critical");
-  });
-
-  it("drops the finding when the look says otherwise", async () => {
-    scrapeMock.mockResolvedValue(seenPage());
-    generateMock
-      .mockResolvedValueOnce({ object: { findings: [ABSENCE] } })
-      .mockResolvedValueOnce({ object: { findings: [] } }); // the buy bar was there all along
-    const { check } = await run();
-    expect(check.status).toBe("clean");
-    expect(check.findings).toEqual([]);
-  });
-
-  it("drops it rather than reporting it when Blot could not go and look", async () => {
-    scrapeMock.mockResolvedValueOnce({ markdown: PAGE_TEXT, content_hash: "hash-v1" }).mockRejectedValue(new Error("timeout"));
-    generateMock.mockResolvedValue({
-      object: { findings: [ABSENCE, { issue: "The hero is vague", fix: "Say what it does", severity: "warn" }] },
-    });
-    const { check } = await run();
-    // The suspicion goes. The warn it arrived with does not.
-    expect(check.findings).toHaveLength(1);
-    expect(check.findings[0].issue).toBe("The hero is vague");
-  });
-
-  // The model's own flag is the real answer. The word test is the backstop for when it omits the
-  // field, and it errs toward escalating because being wrong costs one look.
-  it("catches an absence claim even when the model forgets to flag it", async () => {
-    scrapeMock.mockResolvedValue(seenPage());
-    generateMock.mockResolvedValue({
-      object: { findings: [{ issue: "There is no price anywhere on the page", fix: "Show it", severity: "critical" }] },
-    });
-    await run();
-    expect(scrapeMock).toHaveBeenCalledTimes(2);
-  });
-
-  // Only criticals are held to this. A warn that guesses wrong costs a moment.
-  it("lets a warn say something is missing without going to look", async () => {
-    generateMock.mockResolvedValue({
-      object: { findings: [{ issue: "No reviews anywhere on the page", fix: "Add a few", severity: "warn", claims_missing: true }] },
-    });
-    await run();
-    expect(scrapeMock).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("a page with no text to read", () => {
-  const thin = { markdown: "Loading...", content_hash: "hash-thin" };
-
-  it("goes and looks, because a text read of a browser-rendered page is a read of nothing", async () => {
-    scrapeMock.mockResolvedValueOnce(thin).mockResolvedValue(seenPage({ markdown: "Loading..." }));
-    await run();
-    expect(scrapeMock).toHaveBeenCalledTimes(2);
-    expect(generateMock.mock.calls[1][0]).toBe("premium");
-  });
-
-  it("still records a verdict when the look fails and the text read had one", async () => {
-    scrapeMock.mockResolvedValueOnce(thin).mockRejectedValue(new Error("timeout"));
-    generateMock.mockResolvedValue({ object: { findings: [{ issue: "Nothing on this page", fix: "Check it", severity: "warn" }] } });
-    const { check } = await run();
-    expect(check.status).toBe("issues");
-  });
-
-  it("owns the miss when neither read produced anything", async () => {
-    scrapeMock.mockResolvedValueOnce(thin).mockRejectedValue(new Error("timeout"));
-    generateMock.mockRejectedValue(new Error("model down"));
+  it("records 'unjudged' when the page opened but produced no verdict", async () => {
+    resolveMock.mockResolvedValue({ audit: { status: "failed" }, row: null, reused: false });
     const { check } = await run();
     expect(check.status).toBe("unjudged");
   });
 });
 
-describe("what the visual read is told about what it can see", () => {
-  const escalate = () => {
-    generateMock
-      .mockResolvedValueOnce({ object: { findings: [ABSENCE] } })
-      .mockResolvedValue({ object: { findings: [] } });
-  };
-
-  it("labels every section with its device, or a returned section number means nothing", async () => {
-    scrapeMock.mockResolvedValue(seenPage());
-    escalate();
-    await run();
-    const labels = generateMock.mock.calls[1][1].messages[0].content.filter((p) => p.type === "text").map((p) => p.text);
-    expect(labels).toContain("PHONE section 1 of 2:");
-    expect(labels).toContain("DESKTOP section 1 of 1:");
-    // Read both, rank neither.
-    expect(generateMock.mock.calls[1][1].system).toMatch(/Read both/i);
-    expect(generateMock.mock.calls[1][1].system).not.toMatch(/WEIGH THE PHONE HEAVIER/);
-  });
-
-  // A page taller than the tiler's ceiling arrives with its foot missing. A model that hasn't
-  // been told stops at the last section it got and reports the returns policy as absent, which
-  // is a manufactured finding on a page that is fine.
-  it("says so when it was only shown PART of the page", async () => {
-    scrapeMock.mockResolvedValue(seenPage({
-      viewports: {
-        mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: true },
-        desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
-      },
-    }));
-    escalate();
-    await run();
-    const [, opts] = generateMock.mock.calls[1];
-    expect(opts.system).toMatch(/shown only PART of this page/i);
-    expect(opts.messages[0].content[0].text).toMatch(/PHONE.*continues past the last one/is);
-  });
-
-  it("claims the whole page only when it really got the whole page", async () => {
-    scrapeMock.mockResolvedValue(seenPage());
-    escalate();
-    await run();
-    expect(generateMock.mock.calls[1][1].system).not.toMatch(/shown only PART/i);
-  });
-
-  it("owns a text cut differently with and without screenshots covering the rest", async () => {
-    scrapeMock.mockResolvedValue(seenPage({ markdown_truncated: true }));
-    escalate();
-    await run();
-    // The always-on read has nothing covering the rest and must not claim otherwise.
-    expect(generateMock.mock.calls[0][1].messages[0].content[0].text).toMatch(/nothing covering the rest/i);
-    expect(generateMock.mock.calls[1][1].messages[0].content[0].text).toMatch(/screenshots cover the rest/i);
-  });
-});
-
 /**
- * There is no cache. Every build reads the page.
- *
- * A clean read used to be reusable for 7 days behind a content hash, which was worth having when
- * a fresh read cost two paid screenshot scrapes and a vision call. Text-first made the fetch
- * unconditional — the hash came from it — so reuse saved one cheap model call and cost two DB
- * queries, three guards, and a page that could be restyled without the words changing.
+ * An objective is not match grounding. Handing the read a campaign with nothing in it but an
+ * objective switches the match check ON with nothing to compare against, so the model answers it
+ * off the page and proves only that the page agrees with itself.
  */
-describe("no cache: every build reads the page", () => {
-  it("reads and judges even when this exact page was just checked", async () => {
-    // Nothing is consulted about earlier builds, so there is nothing to consult with.
-    const { check } = await run();
-    expect(check.status).toBe("clean");
-    expect(generateMock).toHaveBeenCalledTimes(1);
-    expect(scrapeMock).toHaveBeenCalledTimes(1);
-    expect(scrapeMock).toHaveBeenCalledWith("https://shop.com/serum", TEXT_ONLY);
+describe("what the read is told the campaign sells", () => {
+  it("passes the plan's own product, price and goal as the thing to check against", async () => {
+    await run({
+      planData: { ...planWith("https://shop.com/serum"), campaign_goal: "First 100 orders" },
+    });
+    const { product } = resolveMock.mock.calls[0][0];
+    expect(product.selling).toBe("Glow Serum");
+    expect(product.price).toBe("$48.00");
+    expect(product.objective).toBe("SALES");
+    expect(product.campaign_goal).toBe("First 100 orders");
   });
 
-  // The hash existed only to answer "same page as last time?". With nothing asking, storing it
-  // was a field the record carried and nothing read.
-  it("stamps no content hash on the record", async () => {
-    const { check } = await run();
-    expect(check).not.toHaveProperty("content_hash");
-    expect(Object.keys(check).sort()).toEqual(["checked_at", "findings", "status", "url"]);
+  // product_focus.product_id has held the SHOPIFY id on older plans. Filing an audit under one
+  // would point the row at somebody else's product or fail the foreign key outright.
+  it("files the analysis under the product only when the id is the row's own", async () => {
+    await run({
+      planData: { product_focus: { name: "Glow Serum", landing_url: "https://shop.com/serum", product_id: "8123456789012" } },
+    });
+    expect(resolveMock.mock.calls[0][0].productId).toBeNull();
+
+    resolveMock.mockClear();
+    const real = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    await run({
+      planData: { product_focus: { name: "Glow Serum", landing_url: "https://shop.com/serum", product_id: real } },
+    });
+    expect(resolveMock.mock.calls[0][0].productId).toBe(real);
+  });
+
+  // Live on blot.dev the read told a SaaS free-trial page to put $59/month on the first screen:
+  // right for a checkout, wrong for a trial funnel, and unknowable from a price and an objective.
+  it("loads the brand profile, so the read knows what KIND of business this is", async () => {
+    businessMock.mockResolvedValue({ name: "Blot", what_they_do: "AI media buyer" });
+    await run();
+    expect(businessMock).toHaveBeenCalledWith(expect.anything(), "user-1");
+    expect(resolveMock.mock.calls[0][0].business).toEqual({ name: "Blot", what_they_do: "AI media buyer" });
   });
 });

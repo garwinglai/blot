@@ -1,9 +1,7 @@
 "use client";
 
 import { DocumentTextIcon } from "@heroicons/react/24/outline";
-import { GlowEffect } from "@/components/ui";
-import { GLOW_COLORS, GLOW_COLORS_LIGHT } from "@/constants/glowColors";
-import { useTheme } from "@/contexts/ThemeContext";
+import ComposerPill from "@/components/features/chat/ComposerPill";
 
 /**
  * Glass-panel "View Draft" pill shown on the chat input's image row once a
@@ -15,48 +13,18 @@ import { useTheme } from "@/contexts/ThemeContext";
  * campaign itself, editable and one button from launching, sitting in the
  * Campaigns panel next to everything already on Meta. Draft is what the rest of
  * the app calls it, so this calls it that too.
+ *
+ * The chrome moved to ComposerPill when the landing-page analysis got a pill of
+ * its own — two pills on one row that looked the same by coincidence would drift.
  */
 export default function ViewPlanPill({ onClick, viewed = false }) {
-  const { isDark } = useTheme();
-  const glowColors = isDark ? GLOW_COLORS : GLOW_COLORS_LIGHT;
-
   return (
-    <div className="relative group">
-      {/* Rotating rainbow clipped to a thin ring: the glow fills this layer,
-          but a content-box mask punches out the center so only the ~2px
-          border paints. Without the mask the conic gradient bleeds through
-          the translucent pill body. */}
-      <div
-        className={`absolute -inset-[1.5px] rounded-2xl p-[2px] transition-opacity duration-300 ${
-          viewed
-            ? "opacity-0 group-hover:opacity-100"
-            : "animate-plan-pill-blink group-hover:opacity-100"
-        }`}
-        aria-hidden="true"
-        style={{
-          WebkitMask:
-            "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-          WebkitMaskComposite: "xor",
-          maskComposite: "exclude",
-        }}
-      >
-        <GlowEffect
-          colors={glowColors}
-          mode="rotate"
-          blur="none"
-          duration={5}
-          style={{ borderRadius: "1rem" }}
-        />
-      </div>
-      <button
-        type="button"
-        onClick={onClick}
-        className="relative inline-flex items-center gap-2 px-4 py-2 text-[12px] font-medium text-ink bg-paper/60 backdrop-blur-md border border-ink/10 rounded-2xl shadow-sm hover:bg-paper/75 transition-colors"
-        aria-label="View campaign draft"
-      >
-        <DocumentTextIcon className="w-3.5 h-3.5" />
-        <span>View Draft</span>
-      </button>
-    </div>
+    <ComposerPill
+      icon={DocumentTextIcon}
+      label="View Draft"
+      ariaLabel="View campaign draft"
+      onClick={onClick}
+      viewed={viewed}
+    />
   );
 }

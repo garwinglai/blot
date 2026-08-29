@@ -33,6 +33,7 @@ import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
+import { extractMentionIds, resolveTurnProductAnchor } from "./activeProductAnchor";
 import { buildSimpleCreativePrompt } from "./simple/buildSimpleCreativePrompt";
 import { buildSimpleCreativeTools } from "./simple/buildSimpleCreativeTools";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
@@ -113,16 +114,6 @@ function primeProductSpeed(supabase, userId, productId) {
   } catch {}
 }
 
-/**
- * Pull bare IDs out of a mentions array. The client persists mentions as
- * bare strings (resolveMentionsFromText shape) but older annotation paths
- * write {id, title} objects — accept both.
- */
-function extractMentionIds(raw) {
-  return (Array.isArray(raw) ? raw : [])
-    .map((m) => (typeof m === "string" ? m : m?.id))
-    .filter(Boolean);
-}
 
 /**
  * Build the full mention scope for this turn — what the user @-mentioned
@@ -204,8 +195,10 @@ async function buildMentionScope(supabase, userId, history, currentMentions, con
   // Multi-product current turn does NOT auto-switch — user could be comparing,
   // let the LLM ask via the [AMBIGUITY] block.
   const storedActiveProductId = conversation?.metadata?.active_product_id || null;
-  const turnActiveProductId =
-    currentProductIds.length === 1 ? currentProductIds[0] : null;
+  // ⚠️ THE SAME RULE THE BUILD-METHOD FORK USES, FROM ONE PLACE. That fork runs instead of this
+  // function and has to anchor the product itself; when the two rules were separate copies, one of
+  // them was simply missing. See activeProductAnchor.
+  const turnActiveProductId = resolveTurnProductAnchor(currentMentions);
   const effectiveActiveProductId = turnActiveProductId || storedActiveProductId;
 
   const scope = {
@@ -778,6 +771,10 @@ async function runBlotImpl(args) {
   let budgetClarification = null;
   let toolError = null;
   let planDocument = null;
+  // The saved landing-page analysis this turn produced, if any. Raised by the standalone
+  // analyze_landing_page tool; the campaign build carries its own inside plan_data, and both
+  // are folded into one id below so the pill has a single source.
+  let pageAuditId = null;
   let analystCampaignId = null;
   let reportCard = null;
   let suggestNewChat = null;
@@ -885,6 +882,8 @@ async function runBlotImpl(args) {
             `data: ${JSON.stringify({ type: "prompt_for_choice", data: promptForChoice })}\n\n`,
           ),
         );
+      } else if (chunk.pageAuditId) {
+        pageAuditId = chunk.pageAuditId;
       } else if (chunk.planDocument) {
         planDocument = chunk.planDocument;
         safeEnqueue(
@@ -1090,6 +1089,21 @@ async function runBlotImpl(args) {
     content: finalContent,
   });
 
+  /**
+   * The page analysis this turn leaves behind, from whichever half produced one.
+   *
+   * ⚠️ THE BUILD'S ID LIVES INSIDE plan_data, NOT IN A FIELD OF ITS OWN. checkPlanDestination
+   * stamps it on `destination_check` because that is the record the Review step and the launch
+   * advisories already read, and threading a second copy out through build_campaign,
+   * proposeCampaignPlan and the stream would be four places to forget it. Read it here instead:
+   * one line, and the plan is the only thing that has to carry it.
+   *
+   * The standalone tool wins a tie, because on a turn that did both it is the later, deliberate
+   * read — the owner asked for it after seeing what the build reused.
+   */
+  const resolvedPageAuditId =
+    pageAuditId || planDocument?.plan_data?.destination_check?.audit_id || null;
+
   const messageMetadata = {
     ...(mode && mode !== "converse" && { mode }),
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
@@ -1101,6 +1115,10 @@ async function runBlotImpl(args) {
       campaign_entity_id: planDocument.campaign_entity_id,
       campaign_name: planDocument.campaign_name,
     }),
+    // What the "View Page Analysis" pill opens. On the message as well as on the conversation so
+    // that scrolling back to the turn that produced it still knows which read it was talking
+    // about, rather than always resolving to the newest one.
+    ...(resolvedPageAuditId && { page_audit_id: resolvedPageAuditId }),
     // Suppress the generic "See Campaign" card when a report card is present —
     // the report link supersedes it (analystCampaignId is still set above to
     // pin the conversation to the campaign).
@@ -1259,6 +1277,12 @@ async function runBlotImpl(args) {
     }
     if (planDocument?.plan_id) {
       nextMeta.active_plan_id = planDocument.plan_id;
+    }
+    // Survives a reload and a scroll, exactly like active_plan_id: the pill is chrome on the
+    // composer, not a card in the thread, so it cannot depend on a particular message being
+    // rendered to know what it opens.
+    if (resolvedPageAuditId) {
+      nextMeta.active_page_audit_id = resolvedPageAuditId;
     }
     if (analystCampaignId) {
       nextMeta.campaign_id = analystCampaignId;

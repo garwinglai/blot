@@ -84,6 +84,10 @@ export function getPlanLandingUrl(planData, products = []) {
 
   const refId = focus?.product_id || null;
   const refName = getPlanProductName(planData);
+  // ⚠️ MATCHES EITHER ID ON PURPOSE, AND THAT IS NOT THE SAME AS THE FALLBACKS WE REMOVED.
+  // Writing an id leniently mints a wrong one; READING leniently just accepts more history. This
+  // walks `product_focus.product_id` values written over a long period, and older ones may hold the
+  // Shopify id from back when the callers fell through to it. Keep both until those rows are gone.
   const row = (products || []).find(
     (p) =>
       (refId && (p.dbId === refId || p.id === refId)) ||
@@ -254,4 +258,40 @@ export function setPlanLeadFormSpec(planData, spec) {
 /** Clear the created form (keeps the spec) — used when a draft loses its privacy URL. */
 export function clearPlanLeadForm(planData) {
   return { ...(planData || {}), lead_form_id: null, lead_form_name: null };
+}
+
+/**
+ * The business homepage — where every ad lands when the plan has no product page of its own.
+ *
+ * ⚠️ THIS EXISTS BECAUSE THE SAME EXPRESSION WAS WRITTEN TWICE FROM MEMORY AND ONE COPY WAS WRONG
+ * IN A WAY NOTHING COULD SEE. `push` read `businessProfile.source_url` off a fresh `business_profiles`
+ * row and got the real URL. `proposePlanDocument` read `businessProfile?.source_url ||
+ * businessProfile?.url || brandKit?.url` — and NOT ONE of those three keys exists on the objects it
+ * is handed: `buildBusinessProfile` returns budget/pixel/niche fields and no URL at all, and
+ * `buildBrandKit` calls it `website_url`. So plan-time got `null` on every campaign ever built,
+ * while push-time got the homepage, and the two disagreed about where the ads were going.
+ *
+ * What that cost, live on nomohaus.com 2026-08-29: a plan whose `product_focus` came out null fell
+ * through to this fallback, got nothing, and so `checkPlanDestination` SKIPPED — no page read, no
+ * analysis stored, no pill — while push would still have sent every click to nomohaus.com. The
+ * homepage-fallback warning in `deriveClampNotes` is gated on this same value and had therefore
+ * never fired once, on any plan, since it was written.
+ *
+ * ⚠️ IT TAKES BOTH SHAPES DELIBERATELY. There are two `businessProfile` objects in this codebase —
+ * the raw `business_profiles` ROW (push queries it directly) and the derived profile
+ * `buildBusinessProfile` returns — and callers do not always know which one they are holding. Read
+ * every key that has ever meant "their website" rather than making each caller guess right.
+ *
+ * @param {Object|null} businessProfile  the raw business_profiles row, or the derived profile
+ * @param {Object|null} brandKit         buildBrandKit's output (`website_url`)
+ * @returns {string|null}
+ */
+export function resolveBusinessHomepage(businessProfile = null, brandKit = null) {
+  return (
+    businessProfile?.source_url
+    || businessProfile?.website_url
+    || brandKit?.website_url
+    || brandKit?.source_url
+    || null
+  );
 }

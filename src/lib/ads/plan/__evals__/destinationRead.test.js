@@ -1,17 +1,22 @@
 /**
  * What did the read actually do, and why?
  *
- * The check goes TEXT FIRST and only pays for eyes on doubt, so the two questions worth answering
- * against a real page are (a) what verdict came back, and (b) did it escalate, and was it right
- * to. Both are invisible in the app: the verdict arrives as one sentence and the escalation
- * decision lives in a console line on whichever server instance handled the turn.
+ * The build-time check no longer has a reader of its own: it runs the SAME analysis the Landing
+ * Page panel runs (auditLandingPage, via pageAuditStore), reuses one from the last week when there
+ * is one, and stores the result as a row the owner opens from the chat pill. So the two questions
+ * worth answering against a real page changed too — (a) what verdict came back and what reached
+ * the launch moment, and (b) how much of the read did NOT reach it, because that half is the
+ * reason the pill exists.
  *
- * This runs the real thing against a real URL and prints every stage: how much text the page
- * gave up (the thin-page trigger), whether it went and looked, what it found at each depth, and
- * the full error with its cause chain when something throws.
+ * Both are invisible in the app: the verdict arrives as one sentence in Blot's reply, and the
+ * slicing decision lives in a console line on whichever server instance handled the turn.
  *
- * Opt-in. One Firecrawl scrape and one cheap model call on the common path, three scrapes and a
- * vision call when it escalates:
+ * ⚠️ NO SESSION IS PASSED HERE, SO NOTHING IS STORED AND NOTHING IS REUSED. Every run pays for a
+ * full read — two screenshot scrapes, a speed measurement and a vision call — which is what makes
+ * this an eval rather than something to leave running. In the product the second build against the
+ * same page costs nothing at all.
+ *
+ * Opt-in:
  *   EVAL_LIVE=1 EVAL_PAGE_URL=https://nomohaus.com npx vitest run src/lib/ads/plan/__evals__/destinationRead.test.js
  */
 
@@ -40,15 +45,15 @@ function unwrap(err, depth = 0) {
 }
 
 describe.skipIf(!LIVE)("reading a real destination end to end", () => {
-  it("reports exactly where it fell over", async () => {
+  it("reports exactly what reached the owner and what did not", async () => {
     const { scrapeLandingPage } = await import("@/services/analysis/onDemand/landingPage");
     const { checkPlanDestination } = await import("../checkPlanDestination");
 
     console.log(`\n  TARGET: ${TARGET}\n`);
 
     // ── 1. the scrape ──────────────────────────────────────────────────
-    // Full, both viewports. Not what the check itself fetches first any more, but this eval is
-    // here to show what IS available to it, including the half it now only buys on doubt.
+    // Shown on its own first so a failure here is distinguishable from a failure in the read. The
+    // check fetches the same thing, both viewports, on every fresh analysis.
     let scraped;
     try {
       scraped = await scrapeLandingPage(TARGET);
@@ -58,15 +63,13 @@ describe.skipIf(!LIVE)("reading a real destination end to end", () => {
       return;
     }
     const chars = scraped?.markdown?.length || 0;
-    console.log(`  scrape:   ${chars} chars of text`
-      + `  → ${chars < 600 ? "THIN, the check will go and look" : "enough to read, no escalation from this"}`);
+    console.log(`  scrape:   ${chars} chars of text`);
     console.log(`            phone:   ${scraped?.viewports?.mobile?.tiles?.length || 0} section(s)`
       + `${scraped?.viewports?.mobile?.tiles_truncated ? " (truncated)" : ""}`);
     console.log(`            desktop: ${scraped?.viewports?.desktop?.tiles?.length || 0} section(s)`
       + `${scraped?.viewports?.desktop?.tiles_truncated ? " (truncated)" : ""}`);
     const sizes = (scraped?.viewports?.mobile?.tiles || []).map((t) => Math.round(t.length / 1024));
     console.log(`            tile sizes (kb): ${sizes.join(", ") || "none"}`);
-    if (!scraped?.markdown) console.log("  → no text: the check would stop at 'empty' before any model call");
 
     // ── 2. the read, with the router's failures made loud ───────────────
     const warn = console.warn;
@@ -82,26 +85,33 @@ describe.skipIf(!LIVE)("reading a real destination end to end", () => {
     console.warn = warn;
 
     console.log(`\n  VERDICT: ${check?.status}`);
-    console.log(`  findings: ${check?.findings?.length ?? 0}, notes: ${notes.length}`);
-    const fatal = (check?.findings || []).filter((f) => f.severity === "critical");
+    console.log(`  the read found ${check?.total_findings ?? 0}; ${check?.findings?.length ?? 0} of them reached the plan`);
+    console.log(`  stored as: ${check?.audit_id || "NOTHING — no session was passed, so no pill would show"}`
+      + `${check?.reused ? "  (REUSED, not re-read)" : ""}`);
     for (const f of check?.findings || []) console.log(`    - [${f.severity}] ${f.issue} → ${f.fix}`);
 
-    // What the OWNER ends up seeing, which is not the same list. Only the fatal findings reach
-    // the launch moment; the rest wait in the viewer and the Review step.
+    // What the OWNER ends up hearing, which is not the same list. The fatal findings and a count
+    // reach the launch moment; the rest of the read waits behind the "View Page Analysis" pill.
+    const fatal = (check?.findings || []).filter((f) => f.severity === "critical");
+    const held = (check?.total_findings ?? 0) - (check?.findings?.length ?? 0);
     console.log("\n  WHAT REACHES THE LAUNCH MOMENT:");
     console.log(fatal.length
-      ? `    ${fatal.length} fatal finding(s) on the card and in chat`
-        + `${check.findings.length > fatal.length ? `, ${check.findings.length - fatal.length} suggestion(s) held back` : ""}`
-      : `    nothing fatal — the card reads as a pass`
-        + `${check?.findings?.length ? `, with ${check.findings.length} suggestion(s) offered` : ""}`);
+      ? `    ${fatal.length} fatal finding(s) in Blot's reply`
+      : "    nothing fatal — the reply reads as a pass");
+    console.log(held > 0
+      ? `    ${held} more finding(s) are in the analysis only, behind the pill`
+      : "    the analysis holds nothing the reply did not carry");
+
+    console.log("\n  NOTES ON THE BRIEF:");
+    notes.forEach((n) => console.log(`    [${n.severity}] ${n.title}`));
 
     if (failures.length) {
       console.log("\n  WHAT FAILED:");
       failures.forEach((f) => console.log(`    ${f}`));
     }
     if (check?.status === "unjudged") {
-      console.log("\n  The page opened but no read produced a verdict. The messages above are the"
-        + "\n  reason: the text read, and the visual one behind it if the check escalated.");
+      console.log("\n  The page opened but the analysis produced no verdict. The messages above are"
+        + "\n  the reason — the read threw, or came back with a status the plan can't use.");
     }
-  }, 180000);
+  }, 300000);
 });

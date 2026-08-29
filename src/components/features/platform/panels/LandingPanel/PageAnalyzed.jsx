@@ -2,6 +2,7 @@
 
 import { useProducts } from "@/hooks/products/useProducts";
 import { OBJECTIVE_OPTIONS } from "@/lib/ads/plan/objectiveOptions";
+import { ageInWords } from "@/lib/utils/ageInWords";
 
 /**
  * The terms of the read: what it was judged against, and what it was judged to be.
@@ -31,9 +32,13 @@ export default function PageAnalyzed({ audit, devices = [] }) {
   const read = [
     audit.page_type ? `Judged as ${lowerFirst(audit.page_type)}` : null,
     `read ${devices.length === 2 ? "on a phone and a desktop" : devices[0] === "desktop" ? "on a desktop" : "on a phone"}`,
-    audit.created_at
-      ? `on ${new Date(audit.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
-      : null,
+    /**
+     * ⚠️ AN AGE FOR A RECENT READ, A DATE FOR AN OLD ONE. "read on Aug 28" is the correct label a
+     * week later and a misleading one the same afternoon — it reads as "just now" for anything that
+     * happened today, which is exactly when a campaign build is most likely to be reusing it. Same
+     * failure the build note had, and the same fix.
+     */
+    audit.created_at ? readWhen(audit.created_at) : null,
   ].filter(Boolean).join(", ");
 
   return (
@@ -55,6 +60,16 @@ export default function PageAnalyzed({ audit, devices = [] }) {
       </p>
     </div>
   );
+}
+
+/**
+ * Under a day, say how long ago. Past that, a date is what the owner actually wants — "31 hours ago"
+ * is arithmetic they have to do, where "on Aug 27" is a fact they can place.
+ */
+function readWhen(createdAt) {
+  const hours = (Date.now() - Date.parse(createdAt)) / 3600000;
+  if (Number.isFinite(hours) && hours < 24) return ageInWords(createdAt);
+  return `on ${new Date(createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
 }
 
 /** The form's own labels, so the report cannot name the objective differently from the control. */

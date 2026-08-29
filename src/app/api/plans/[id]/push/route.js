@@ -20,7 +20,7 @@ import { ensureLeadFormsForPush } from "@/lib/ads/leadForm/ensureLeadFormsForPus
 import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
-import { getPlanLandingUrl, getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanAdAccountId, resolveBusinessHomepage } from "@/lib/ads/plan/planAccessors";
 import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
 import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
@@ -321,7 +321,10 @@ export async function POST(request, { params }) {
 
     // Landing page URL: canonical product landing URL, then business homepage.
     let landingPageUrl = getPlanLandingUrl(plan.plan_data) || "";
-    if (!landingPageUrl) landingPageUrl = businessProfile?.source_url || "";
+    // Same resolver plan-time uses, so the page Blot READ before launch and the page these ads
+    // actually GET are guaranteed to be the same one. They were not: this line was correct and its
+    // twin at plan time was reading key names that do not exist. See resolveBusinessHomepage.
+    if (!landingPageUrl) landingPageUrl = resolveBusinessHomepage(businessProfile) || "";
     // Meta rejects a scheme-less link ("nomohaus.com") — new URL() throws on it,
     // so appendUtms silently passed it through bare and the creative link was
     // invalid. Force https:// when the stored URL omits the scheme.

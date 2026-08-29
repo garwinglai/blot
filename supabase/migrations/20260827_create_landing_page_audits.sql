@@ -180,7 +180,7 @@ COMMENT ON COLUMN public.landing_page_audits.findings IS
   'Ranked by cost, by the model, not by a formula. Each carries viewport + section so the UI can scroll the page screenshot to the place the finding is about.';
 
 COMMENT ON COLUMN public.landing_page_audits.content_hash IS
-  'SHA-256 of the page full text at read time. Proves the WORDS changed, never that the layout did not.';
+  'SHA-256 of the page full text at read time. NOT a reliable change signal: measured 2026-08-29, two identical scrapes of an unchanged page hash differently because third-party embeds load intermittently. See landingPage.js.';
 
 -- ⚠️ POSTGREST CACHES THE SCHEMA, AND A STALE CACHE LOOKS EXACTLY LIKE A MISSING MIGRATION.
 -- The column can exist in Postgres while the API still answers "Could not find the 'shot_paths'

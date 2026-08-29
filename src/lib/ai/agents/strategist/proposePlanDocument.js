@@ -37,7 +37,9 @@ import { BLOT_TO_META, isUpperFunnelObjective } from "@/lib/ads/business/objecti
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { clampDecidedAdCount, physicalAdCeiling } from "@/lib/ads/business/computeAdsPerAdSet";
 import { deriveClampNotes } from "@/lib/ads/plan/deriveClampNotes";
+import { resolveBusinessHomepage } from "@/lib/ads/plan/planAccessors";
 import { checkPlanDestination, planUsesWebsiteDestination } from "@/lib/ads/plan/checkPlanDestination";
+import { meterForLLM } from "@/lib/billing/credits";
 import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
@@ -935,7 +937,12 @@ export function createProposePlanDocumentTool(context) {
       // happen at push, invisible on the approved brief. Derive decision_notes
       // for them from the FINAL plan_data + intent so the owner sees them before
       // approving. Additive — appended to whatever buildDecisionNotes produced.
-      const businessUrl = businessProfile?.source_url || businessProfile?.url || brandKit?.url || null;
+      // ⚠️ RESOLVED BY THE SHARED HELPER, NOT INLINE. This line used to read
+      // `businessProfile?.source_url || businessProfile?.url || brandKit?.url` and NONE of those
+      // three keys exists on the objects this tool is handed, so it was null on every plan ever
+      // built — which silently disabled both the homepage-fallback warning below and the whole
+      // landing-page read when a plan had no product page of its own. See resolveBusinessHomepage.
+      const businessUrl = resolveBusinessHomepage(businessProfile, brandKit);
       // planData, not just the objective: a LEADS campaign pointing at an on-site form has a real
       // page behind it, and reading the objective alone skipped it.
       const usesWebsiteDestination = planUsesWebsiteDestination(args.objective, planData);
@@ -947,9 +954,10 @@ export function createProposePlanDocumentTool(context) {
       // ── OPEN the destination before the owner approves ───────────────────
       // Until now the landing URL rode through the plan as a string nobody ever fetched, so Blot
       // could push a campaign at a dead link or at a page selling something else entirely. This
-      // opens it and checks both (can it load, does it deliver what this campaign sells) and
-      // surfaces anything found on the brief. Never blocks and never throws — a launch must not
-      // depend on Firecrawl being up.
+      // runs the SAME analysis the Landing Page panel runs (auditLandingPage, via pageAuditStore),
+      // reusing a read of this page from the last week rather than paying for it twice, and stores
+      // it so the owner can open the whole thing from the chat pill afterwards. Never blocks and
+      // never throws — a launch must not depend on Firecrawl being up.
       try {
         const { notes: destinationNotes, check } = await checkPlanDestination({
           planData,
@@ -960,6 +968,16 @@ export function createProposePlanDocumentTool(context) {
           // check actually commits to a URL. Supplied by the chat plan build; absent for every
           // other caller, which is why the check treats it as optional.
           onStart: onDestinationCheckStart,
+          // ⚠️ WITHOUT THESE THE PAGE IS STILL READ AND STILL JUDGED — it just leaves nothing the
+          // owner can open and nothing the next build can reuse. That degradation is deliberate
+          // (a caller with no session still gets its findings), which is exactly why passing them
+          // has to be remembered here: the failure is invisible, a build where the pill never
+          // appears and nobody is told why.
+          supabase,
+          userId,
+          // The vision read is the expensive half and it bills against the owner. The scrape rides
+          // the ambient meter runBlot opens around the whole turn; this one has to be explicit.
+          meter: meterForLLM({ userId, supabase }, "page_audit"),
         });
         if (destinationNotes.length) {
           planData.decision_notes = [...(planData.decision_notes || []), ...destinationNotes];

@@ -90,6 +90,77 @@ describe("a page with problems", () => {
   });
 });
 
+/**
+ * A reused read that reads as a fresh one is the failure that makes an owner stop believing the
+ * check. Live on nomohaus.com the build reused a 92-minute-old analysis and Blot opened with
+ * "three things I caught on your landing page" — no age, no question — because the note asked for
+ * the disclosure too gently and it got dropped for more concrete material.
+ *
+ * ⚠️ THE ASK IS NAMED OUTRIGHT HERE, AND THAT DOES NOT BREAK THE FACTS-ONLY RULE BELOW. That rule
+ * governs the FINDINGS — their order, their length, which to hold back — because Blot is holding
+ * the conversation and judges those better than this function can. Whether the owner is asked a
+ * question at all is not a matter of phrasing.
+ */
+describe("a reused read never passes for a fresh one", () => {
+  const reused = (analyzed) => buildDestinationCheckNote(
+    withCheck({
+      url: URL,
+      status: "clean",
+      findings: [],
+      reused: true,
+      analyzed_at: analyzed,
+      checked_at: "2026-08-28T23:45:59Z",
+    }),
+  );
+
+  // ⚠️ IN THE LEAD SENTENCE, NOT AS A CAVEAT AFTER THE FINDINGS. Put last, it was read as a
+  // footnote to a frame the first sentence had already set, and dropped.
+  it("opens by saying the page was not opened this time", () => {
+    const note = reused("2026-08-28T22:13:08Z");
+    expect(note).toMatch(/^FACT: you did NOT open/);
+    expect(note).not.toMatch(/^FACT: you read/);
+  });
+
+  it("requires the owner be asked, and offered another look", () => {
+    const note = reused("2026-08-28T22:13:08Z");
+    expect(note).toMatch(/ask them/i);
+    expect(note).toMatch(/analyze_landing_page/);
+  });
+
+  /**
+   * ⚠️ NO "VERIFIED UNCHANGED" CASE EXISTS, AND THAT IS A MEASURED LIMIT RATHER THAN AN OMISSION.
+   * A probe that re-scraped the text and compared content_hash was built to answer this instead of
+   * asking it, and removed the same hour: two identical scrapes of an UNCHANGED page hash
+   * differently, because third-party embeds load intermittently. So the note may state the age and
+   * ask, and may never claim the page was checked.
+   */
+  it("never claims the page was checked, because nothing checks it", () => {
+    const note = reused("2026-08-28T22:13:08Z");
+    expect(note).not.toMatch(/identical|unchanged|still describes it|verified/i);
+  });
+
+  // "Earlier today" covered everything from 20 minutes to 20 hours, and read as "just now".
+  it.each([
+    ["2026-08-28T23:20:59Z", /25 minutes ago/],
+    ["2026-08-28T22:13:08Z", /an hour ago/],
+    ["2026-08-28T09:45:59Z", /14 hours ago/],
+    ["2026-08-27T10:00:00Z", /yesterday/],
+    ["2026-08-24T10:00:00Z", /4 days ago/],
+  ])("resolves how long ago %s was", (analyzed, pattern) => {
+    expect(reused(analyzed)).toMatch(pattern);
+  });
+
+  it("degrades to a vague word rather than a wrong number when the timestamp is missing", () => {
+    expect(reused(null)).toMatch(/read earlier\b/i);
+  });
+
+  // A fresh read must not carry any of this — there is nothing to disclose and nothing to ask.
+  it("stays silent on a read that actually happened", () => {
+    const fresh = buildDestinationCheckNote(withCheck({ url: URL, status: "clean", findings: [] }));
+    expect(fresh).not.toMatch(/did NOT open|ask them/i);
+  });
+});
+
 // The whole point of the rewrite. These notes carry what happened; how to say it is Blot's, and
 // an instruction that specific is easier to follow than to absorb — the replies came out recited.
 describe("it hands over facts, never a script", () => {

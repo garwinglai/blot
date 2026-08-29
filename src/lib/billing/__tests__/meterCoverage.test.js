@@ -57,9 +57,10 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/strategist/adaptiveStrategist/generateChoice.js": "runBlot (via proposeCampaignPlan tool)",
   "lib/ai/agents/strategist/adaptiveStrategist/judgeChoice.js": "runBlot (via generateChoice)",
   "lib/ai/agents/strategist/llmPlanGenerator/index.js": "runBlot",
-  // Pre-launch landing-page read. Only reachable via proposePlanDocument, whose only caller is
-  // runCampaignPlanEmit — the propose_plan_document + build_campaign tools, both inside the turn.
-  "lib/ads/plan/checkPlanDestination.js": "runBlot (via propose_plan_document + build_campaign tools)",
+  // checkPlanDestination is no longer listed here and must not come back: it stopped reading pages
+  // itself and now delegates to auditLandingPage, which takes an EXPLICIT meter. Its callers pass
+  // one (proposePlanDocument, analyze_landing_page, the analyze route), so the spend is billed by
+  // name rather than by whatever ambient scope happened to be open.
   "lib/ai/agents/strategist/relevanceMatcher.js": "runBlot (via computeBudgetRecommendation)",
   "lib/ai/agents/strategist/funnelEstimatorGrounded.js": "runBlot (via computeBudgetRecommendation)",
   "lib/ai/agents/blot/creativePhase/vision/describeProvidedImages.js": "runBlot",

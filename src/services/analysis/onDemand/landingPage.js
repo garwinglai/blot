@@ -445,11 +445,26 @@ async function runScrape(url, wanted, screenshots = true) {
     // The raw capture, kept so the VIEWER can render the page as one continuous image instead of
     // the model's tiles. Just a string on an already-memoized result.
     screenshot_url: mobile?.screenshot_url || null,
-    // A fingerprint of the page's TEXT, so a caller can tell "same page as last time" from "they
-    // changed something" without paying for a second look. Catches every copy, price, and offer
-    // edit. It CANNOT catch a layout-only change (moving the price above the fold leaves the text
-    // byte-identical), which is why nothing downstream may treat a hash match as proof the page is
-    // unchanged — only as proof the words are.
+    // A fingerprint of the page's TEXT.
+    //
+    // ⚠️⚠️ DO NOT USE THIS AS A "HAS THE PAGE CHANGED?" SIGNAL. It reads like one and it is not.
+    // MEASURED on nomohaus.com 2026-08-29: two IDENTICAL full scrapes of an unchanged page, seconds
+    // apart, produced DIFFERENT hashes — same markdown length, different bytes, because a
+    // third-party embed loaded in one run and returned "ERR_BLOCKED_BY_CLIENT" in the other. A real
+    // store's page text is not deterministic between reads: embeds, review widgets and consent
+    // scripts all land in the markdown and all fail intermittently.
+    //
+    // ⚠️ AND THE TWO SCRAPE VARIANTS ARE NOT COMPARABLE TO EACH OTHER EITHER. Only the screenshot
+    // variant runs DISMISS_ACTIONS, so a text-only scrape's markdown still contains the cookie
+    // banner that a full scrape removed. A hash from one can never match a hash from the other.
+    //
+    // A build-time freshness probe was written on the assumption stated here, shipped, and made
+    // every build report "the page changed" — killing reuse entirely. Removed the same hour. See
+    // pageAuditStore's resolvePageAudit for the full write-up before trying again.
+    //
+    // What it IS good for: a cheap equality check between two captures taken THE SAME WAY, where a
+    // difference is a hint worth investigating rather than a fact to act on. It also cannot see a
+    // layout-only change, since moving the price above the fold leaves the text byte-identical.
     //
     // ⚠️ HASHED OFF THE FULL TEXT, NOT THE CAPPED COPY. `markdown` is truncated at
     // MAX_MARKDOWN_CHARS for the model's benefit; hashing that instead would make every edit past
