@@ -3,9 +3,8 @@
 import { useState } from "react";
 import { useBrandKit } from "@/hooks/brand";
 import { FeedAdPreview, StoriesAdPreview, ReelsAdPreview } from "../CreativesTab/PlacementPreviews";
-import PlanContextRow from "../PlanBriefView/v5/PlanContext/PlanContextRow";
 import SetupCard from "./SetupCard";
-import { adRows } from "./setupRows";
+import SetupAdFields from "./SetupAdFields";
 
 // Same three the draft's CreativePreviewArea offers. Meta adapts one asset across
 // placements at delivery, so these are views of one ad, not per-placement editors.
@@ -29,7 +28,7 @@ const PREVIEW_WIDTH = "clamp(220px, 32cqw, 340px)";
  * asset_feed_spec into these fields, so link ads, video ads and Advantage+ creative all
  * arrive in one shape.
  */
-function toPreviewProps(ad, brand) {
+export function toPreviewProps(ad, brand) {
   const c = ad?.creative || {};
   const url = c.imageUrl || c.thumbnailUrl || null;
   return {
@@ -58,7 +57,7 @@ function toPreviewProps(ad, brand) {
  * editable field would promise a save that cannot happen. Blot can already build the
  * replacement in chat, which is what "Add more" points at.
  */
-export default function SetupAdPane({ ad, adSetName }) {
+export default function SetupAdPane({ ad, adSetName, onReplace }) {
   const [tab, setTab] = useState("feed");
   const { brandKit } = useBrandKit();
   const props = toPreviewProps(ad, {
@@ -73,21 +72,10 @@ export default function SetupAdPane({ ad, adSetName }) {
 
   return (
     <div className="@container/setupad">
-      <SetupCard kind="Ad" title={ad?.name || "Ad"}>
+      <SetupCard kind={adSetName ? `Ad · ${adSetName}` : "Ad"} title={ad?.name || "Ad"}>
         <div className="flex flex-col gap-5 py-3 @min-[720px]/setupad:flex-row @min-[720px]/setupad:items-start">
-          <div className="min-w-0 flex-1 -mx-4">
-            <div className="[&>*]:px-4">
-              {adRows(ad).map((r) => (
-                <PlanContextRow key={r.label} label={r.label} info={r.info}>
-                  <span className="text-ink break-words">{r.value}</span>
-                </PlanContextRow>
-              ))}
-              {adSetName && (
-                <PlanContextRow label="In ad set">
-                  <span className="text-ink">{adSetName}</span>
-                </PlanContextRow>
-              )}
-            </div>
+          <div className="min-w-0 flex-1">
+            <SetupAdFields ad={ad} onReplace={onReplace} />
           </div>
 
           <div className="shrink-0" style={{ width: PREVIEW_WIDTH }}>

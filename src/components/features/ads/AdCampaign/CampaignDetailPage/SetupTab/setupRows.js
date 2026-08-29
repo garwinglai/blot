@@ -125,21 +125,3 @@ export function attributionValue(spec) {
     .filter(Boolean);
   return parts.length ? parts.join(", ") : null;
 }
-
-/**
- * ⚠️ THE COPY LIVES ON `ad.creative`, NOT ON THE AD. transformAd nests everything the
- * viewer actually reads — headline, body, button, destination — one level down under
- * `creative`, and reading them off the ad returns undefined for every one of them, which
- * filters to an ad row showing nothing but its status.
- */
-export function adRows(ad) {
-  if (!ad) return [];
-  const c = ad.creative || {};
-  return [
-    { label: "Status", value: titleCase(ad.effectiveStatus || ad.status) },
-    { label: "Headline", value: c.title || null },
-    { label: "Primary text", value: c.body || null },
-    { label: "Button", value: c.callToActionDisplay || titleCase(c.callToAction) },
-    { label: "Destination", value: c.linkUrl || null },
-  ].filter((r) => r.value != null);
-}

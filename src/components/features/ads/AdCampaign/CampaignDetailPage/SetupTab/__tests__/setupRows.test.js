@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { campaignRows, adSetRows, adRows, budgetOwnerRow, placementsValue, audienceValue, attributionValue } from "../setupRows";
+import { campaignRows, adSetRows, budgetOwnerRow, placementsValue, audienceValue, attributionValue } from "../setupRows";
+import { toPreviewProps } from "../SetupAdPane";
 
 const row = (rows, label) => rows.find((r) => r.label === label)?.value;
 
@@ -65,22 +66,35 @@ describe("attributionValue", () => {
   });
 });
 
-describe("adRows", () => {
+describe("toPreviewProps — what the placement preview is fed", () => {
   it("reads the copy off ad.creative, where transformAd actually puts it", () => {
-    // ⚠️ The regression this guards: reading headline/body off the AD returns undefined
-    // for every field, and the ad renders with nothing but a status.
-    const ad = {
-      effectiveStatus: "ACTIVE",
-      creative: { title: "Get 20% off", body: "Ends Sunday", callToActionDisplay: "Shop Now", linkUrl: "https://x.com/p" },
-    };
-    const rows = adRows(ad);
-    expect(row(rows, "Headline")).toBe("Get 20% off");
-    expect(row(rows, "Primary text")).toBe("Ends Sunday");
-    expect(row(rows, "Button")).toBe("Shop Now");
-    expect(row(rows, "Destination")).toBe("https://x.com/p");
+    // ⚠️ The regression this guards: reading headline/body off the AD returns undefined for
+    // every field, and the preview renders an empty card that reads as a broken ad rather
+    // than a mapping mistake.
+    const p = toPreviewProps({
+      creative: {
+        title: "Get 20% off", body: "Ends Sunday", description: "Free shipping",
+        callToAction: "SHOP_NOW", linkUrl: "https://x.com/p", imageUrl: "https://cdn/img.jpg",
+      },
+    }, { name: "Acme", avatar_url: null });
+    expect(p.copy).toEqual({ primary_text: "Ends Sunday", headline: "Get 20% off", description: "Free shipping" });
+    expect(p.destinationUrl).toBe("https://x.com/p");
+    expect(p.cta).toBe("SHOP_NOW");
+    expect(p.asset).toEqual({ url: "https://cdn/img.jpg", mime_type: "image/jpeg" });
+    expect(p.brand.name).toBe("Acme");
   });
+
+  it("falls back to the thumbnail, so a video ad still previews its first frame", () => {
+    const p = toPreviewProps({ creative: { videoId: "v1", thumbnailUrl: "https://cdn/thumb.jpg" } }, {});
+    expect(p.asset.url).toBe("https://cdn/thumb.jpg");
+    expect(p.asset.mime_type).toBe("image/jpeg");
+  });
+
   it("survives an ad with no creative at all", () => {
-    expect(adRows({ effectiveStatus: "PAUSED" }).map((r) => r.label)).toEqual(["Status"]);
+    const p = toPreviewProps({}, {});
+    expect(p.asset).toBeNull();
+    expect(p.copy.headline).toBe("");
+    expect(p.brand.name).toBe("Your Brand");
   });
 });
 

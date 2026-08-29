@@ -96,7 +96,13 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
   } else if (node.kind === "ad" && selectedAd) {
     // The ad pane renders the real placement preview beside its settings, the way the
     // draft's ad step does — an ad is the one node you cannot judge from a list of fields.
-    pane = <SetupAdPane ad={selectedAd} adSetName={sets.find((a) => a.id === selectedAd.adsetId)?.name} />;
+    pane = (
+      <SetupAdPane
+        ad={selectedAd}
+        adSetName={sets.find((a) => a.id === selectedAd.adsetId)?.name}
+        onReplace={() => askBlot(`I want to replace the ad "${selectedAd.name}". What should we change about it?`)}
+      />
+    );
   } else {
     pane = (
       <SetupCard kind="Campaign" title={campaign?.name || "Campaign"}>
