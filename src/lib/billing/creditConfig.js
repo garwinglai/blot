@@ -312,11 +312,11 @@ export function nextCreditCycleEnd(start) {
  * the only thing this grant has to buy:
  *
  *   landing page read       100
- *   campaign build convo  1,200   (planCapacity's UNIT_COST.campaign)
+ *   campaign build convo  2,200   (planCapacity's UNIT_COST.campaign)
  *   3 ad images             450   (buildCampaignStructure's default ads_per_ad_set)
  *   one analysis            200
  *   --------------------------
- *                         1,950
+ *                         2,950
  *
  * ⚠️ THIS SUM WAS 1,200 AND IT WAS FICTION. It used 450 for the build
  * conversation, a figure planCapacity had not re-measured in a long time; real
@@ -325,13 +325,22 @@ export function nextCreditCycleEnd(start) {
  * the whole grant in 12 chat turns and 28 minutes WITHOUT REACHING A CAMPAIGN AT
  * ALL. The number below did not move; the honesty of the case for it did.
  *
- * 3,000 now leaves ~1,050 over one complete campaign — about seven image
- * regenerations, which is what a new user actually spends their trial doing.
- * That is thinner headroom than this comment used to claim. If post-fix
+ * ⚠️ THAT SUM IS NOW 2,950 AGAINST A 3,000 GRANT, AND THIS IS A DECISION SOMEBODY
+ * HAS TO MAKE. The campaign line moved to 2,200 when planCapacity was corrected
+ * to match the 3-and-9 campaign counts the pricing card quotes. At 3,000 a trial
+ * buys exactly ONE complete campaign with 50 credits left — not one image
+ * regeneration — which is the failure this comment was written to prevent.
+ *
+ * The earlier version of this note pre-authorised the fix: "if post-fix
  * measurement lands the build above ~1,400, RAISE THIS rather than let a trial
- * end mid-build again: at the peg a 5,000-credit grant costs us $5 of COGS
- * against a $59 first month, and a trial that never produced an ad converts at
- * zero.
+ * end mid-build again". It has. The constant was deliberately NOT changed here,
+ * because granting every new signup more free credits is real money and an
+ * outward-facing promise, not a refactor.
+ *
+ * The case, unchanged: at the peg a 5,000-credit grant costs $5 of COGS against
+ * a $59 first month, leaves ~2,050 over one campaign (about thirteen image
+ * regenerations, which is what a new user actually spends a trial doing), and a
+ * trial that never produced an ad converts at zero.
  */
 export const SIGNUP_GRANT = 3000;
 

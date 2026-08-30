@@ -2,21 +2,24 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// Milliseconds. ⚠️ THESE THREE NUMBERS ARE SET BY ROTATE_MS, NOT BY FEEL. The
-// tab rail auto-advances every 2500ms (useAutoRotate), so the whole sequence has
-// to finish inside that or no reader ever sees Blot complete a sentence — which
-// is the one thing this animation exists to show. The budget:
+// Milliseconds.
 //
-//   450 + 500 + 30 × (longest reply in words)
-//   450 + 500 + 30 × 36                        = 2030ms, against 2500
+// ⚠️ THE DEPENDENCY BETWEEN THESE AND THE ROTATION HAS BEEN INVERTED, AND THAT
+// RETIRES A WHOLE CLASS OF BUG. These three used to be chosen to fit inside the
+// rail's fixed 2500ms dwell, with a hand-worked sum in this comment and a
+// warning to re-check it whenever a reply in showcase.js got longer. Nothing
+// enforced that, so the first person to add a sentence would have silently
+// broken the one thing the animation exists to show — a reply finishing.
 //
-// ⚠️ IF A REPLY IN showcase.js GETS LONGER, RE-CHECK THAT SUM. At 36 words there
-// is 470ms of headroom; a 50-word reply would need 2450ms and land on the edge.
+// The rail now asks how long the chat takes (playbackDurationMs below) and waits
+// that long plus a beat. So these are free to be whatever reads best, replies
+// can be any length, and the pace follows the content instead of the content
+// having to fit the pace.
 //
-// The thinking beat was 900ms and the word speed 55ms, which totalled 3330ms and
-// was correct when the rail sat still. Both came down together rather than
-// dropping the beat entirely: the pause before Blot answers is the part that
-// reads as thought, so it is shortened, not removed.
+// The thinking beat was 900ms and the word speed 55ms, shortened together when
+// they still had to fit a budget. They are kept at the shorter values: the pause
+// before Blot answers is the part that reads as thought, and 500ms still reads
+// as one.
 const USER_TO_THINKING_MS = 450;
 const THINKING_MS = 500;
 // Per WORD, not per character. At a character speed that reads honestly (~40ms)
@@ -24,6 +27,24 @@ const THINKING_MS = 500;
 // emits — an LLM streams tokens, not letters — so this is the more faithful
 // animation as well as the shorter one.
 const WORD_MS = 30;
+
+/**
+ * How long a scene's chat takes end to end, in milliseconds.
+ *
+ * ⚠️ THIS IS THE SINGLE SOURCE FOR THE RAIL'S DWELL. Showcase reads it rather
+ * than carrying a second copy of the arithmetic, so a change to any constant
+ * above — or a longer reply in showcase.js — moves the rotation with it and
+ * cannot fall out of step.
+ *
+ * It deliberately does NOT include the hold after the reply lands. That is the
+ * rail's decision about pacing, not a property of the animation, and it lives
+ * with the rail.
+ */
+export function playbackDurationMs(scene) {
+  const reply = scene?.chat?.find((t) => t.from === "blot");
+  const words = reply?.text ? reply.text.split(" ").length : 0;
+  return USER_TO_THINKING_MS + THINKING_MS + words * WORD_MS;
+}
 
 /**
  * Plays a scene's chat as it would actually arrive: the person's message posts

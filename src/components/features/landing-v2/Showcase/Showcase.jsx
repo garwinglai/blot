@@ -8,6 +8,7 @@ import ShowcaseTabs from "./ShowcaseTabs";
 import ShowcaseFrame from "./ShowcaseFrame";
 import ShowcaseArrows from "./ShowcaseArrows";
 import useAutoRotate from "../useAutoRotate";
+import { playbackDurationMs } from "./useChatPlayback";
 
 const COUNT = SHOWCASE_SCENES.length;
 // Past this many pixels of drag, let go and it advances. 56px is far enough that
@@ -44,22 +45,30 @@ const SWIPE_PX = 56;
  * the edges they push from. What is left is three bands instead of five, which
  * is most of why this now fits a phone screen.
  *
- * ⚠️ IT AUTOPLAYS NOW, and the comment here used to argue the opposite: that
- * this is the most reading-heavy section on the page, so a slide that moves on
- * its own takes it away mid-sentence. That objection was answered rather than
- * overruled. ROTATE_MS is 4500, which clears the longest scene's 3.3s chat by
- * about a second, so a reply finishes and then holds still long enough to read
- * before the next role takes over — the slide never moves mid-sentence because
- * the sentence is always over first. What it buys is that a reader who never
- * touches a tab still learns there are three roles, which is the thing the
- * section exists to say. See useAutoRotate for the one constant behind all of
- * this, and for the three cases that stop the clock entirely.
+ * ⚠️ IT AUTOPLAYS, and the comment here used to argue the opposite: that this is
+ * the most reading-heavy section on the page, so a slide that moves on its own
+ * takes it away mid-sentence. That objection was answered rather than overruled,
+ * but the answer used to be a constant — and the constant quoted here said 4500
+ * while useAutoRotate's said 2500, which is exactly how a hand-tuned pair of
+ * numbers rots.
+ *
+ * The dwell is now DERIVED: each tab holds for its own chat's runtime plus a
+ * beat, so the slide never moves mid-sentence because the sentence is always
+ * over first, and no number has to be kept in step by hand. What it buys is that
+ * a reader who never touches a tab still learns there are four roles, which is
+ * the thing the section exists to say. See useAutoRotate for the three cases
+ * that stop the clock entirely.
  *
  * ⚠️ MANUAL NAVIGATION RESTARTS THE CLOCK rather than stopping it. Every path in
  * — tab, arrow, swipe, arrow key — goes through `go` or `select`, and both bump
  * `nudge`, which re-arms the interval. A deliberate pick therefore gets a whole
  * turn on screen instead of the two-tenths left on the tick it landed in.
  */
+// How long a finished reply holds before the next role takes over. The chat
+// stopping and the tab changing in the same instant reads as the section cutting
+// away; a beat of stillness reads as an answer that landed.
+const HOLD_AFTER_REPLY_MS = 1000;
+
 export default function Showcase() {
   const [active, setActive] = useState(0);
   const scene = SHOWCASE_SCENES[active];
@@ -81,10 +90,24 @@ export default function Showcase() {
   // `go(1)` is passed unwrapped so the timer's own advance does NOT bump nudge —
   // a tick re-arming the interval it is running inside would be a loop that
   // restarts its own clock.
+  // ⚠️ THE DWELL IS THIS SCENE'S OWN LENGTH PLUS A BEAT, NOT A CONSTANT. A fixed
+  // interval has to be long enough for the LONGEST scene, which means every
+  // shorter one sits finished and still for the difference — and if a reply ever
+  // outgrew the constant, the rail would cut Blot off mid-sentence with nothing
+  // to catch it. Asking the playback how long it takes makes both impossible:
+  // every scene gets exactly its own runtime, and a longer reply simply holds
+  // the tab longer.
+  //
+  // useAutoRotate re-arms whenever intervalMs changes, so moving to a scene with
+  // a different reply length restarts the clock at the new duration rather than
+  // finishing the previous scene's tick.
+  const dwellMs = playbackDurationMs(scene) + HOLD_AFTER_REPLY_MS;
+
   const { hold, release } = useAutoRotate(
     sectionRef,
     useCallback(() => setActive((i) => (i + 1) % COUNT), []),
     nudge,
+    dwellMs,
   );
 
   // Arrow keys work once any tab has focus, which is where a keyboard user

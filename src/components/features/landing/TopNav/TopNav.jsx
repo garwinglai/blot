@@ -22,6 +22,31 @@ function ContactNav({ onOpenContact }) {
   return <ContactDropdown />;
 }
 
+/**
+ * Sign-in for people who already have an account.
+ *
+ * ⚠️ IT SITS BETWEEN "Contact us" AND THE CTA, WHICH IS WHERE THE TWO ASKS
+ * BELONG TOGETHER. Log in and Start for free are the same decision seen from
+ * two sides — do you have an account or not — so putting them adjacent lets a
+ * returning visitor find theirs without reading the whole bar.
+ *
+ * ⚠️ IT IS TEXT, NOT A SECOND BUTTON. The CTA beside it is the page's one ask
+ * and the only filled control in the bar. Giving Log in the same treatment would
+ * put two buttons of equal weight next to each other and make a returning user's
+ * housekeeping look as important as the conversion.
+ */
+function LoginNav({ onOpenLogin }) {
+  if (!onOpenLogin) return null;
+  return (
+    <button
+      onClick={onOpenLogin}
+      className="text-ink font-medium hover:text-slate transition-colors"
+    >
+      Log in
+    </button>
+  );
+}
+
 function PricingNav({ onOpenPricing }) {
   if (!onOpenPricing) return null;
   return (
@@ -34,7 +59,7 @@ function PricingNav({ onOpenPricing }) {
   );
 }
 
-export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
+export default function TopNav({ onOpenSignup, onOpenLogin, onOpenContact, onOpenPricing }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isPastHero, setIsPastHero] = useState(false);
@@ -123,6 +148,7 @@ export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
           <div className="hidden md:flex items-center gap-6">
             <PricingNav onOpenPricing={onOpenPricing} />
             <ContactNav onOpenContact={onOpenContact} />
+            <LoginNav onOpenLogin={onOpenLogin} />
           </div>
 
           {/* ⚠️ ON MOBILE TOO NOW, and the objection that kept it off is dead.
@@ -186,6 +212,7 @@ export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
           <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4">
             <PricingNav onOpenPricing={onOpenPricing} />
             <ContactNav onOpenContact={onOpenContact} />
+            <LoginNav onOpenLogin={onOpenLogin} />
           </div>
         </div>
       )}

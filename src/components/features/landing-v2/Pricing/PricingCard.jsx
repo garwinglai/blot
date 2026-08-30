@@ -2,8 +2,8 @@
 
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { PRICING_V2 } from "@/content/landing-v2";
-import { PLANS, creditsMultipleLabel } from "@/lib/billing/creditConfig";
-import { planCapacity } from "@/lib/billing/planCapacity";
+import { PLANS, PAID_PLAN_IDS } from "@/lib/billing/creditConfig";
+import { planCapacityRange, capacityMultipleLabel } from "@/lib/billing/planCapacity";
 import { PriceBlock } from "@/components/ui/PriceBlock";
 
 const fmt = (n) => n.toLocaleString("en-US");
@@ -16,30 +16,40 @@ const fmt = (n) => n.toLocaleString("en-US");
  * Order must match PRICING_V2.volume exactly — the counts are positional, so a
  * line added there without its number here silently prints "0".
  */
+// "3 to 4", or just "3" when the two ends round to the same number — a range
+// whose halves are identical is a number wearing a costume.
+const spanLabel = ([lo, hi]) => (lo === hi ? fmt(lo) : `${fmt(lo)} to ${fmt(hi)}`);
+
 function featuresFor(plan) {
-  const capacity = planCapacity(plan.planId);
-  const counts = capacity
-    ? [capacity.campaigns, capacity.analyses, capacity.landingPages, capacity.adImages]
+  const range = planCapacityRange(plan.planId);
+  const spans = range
+    ? [range.campaigns, range.analyses, range.landingPages, range.adImages]
     : [];
   return [
-    ...PRICING_V2.volume.map((line, i) => line.replace("{n}", fmt(counts[i] ?? 0))),
+    ...PRICING_V2.volume.map((line, i) =>
+      line.replace("{n}", spans[i] ? spanLabel(spans[i]) : "0"),
+    ),
     plan.support,
   ].filter(Boolean);
 }
 
-// The switch is drawn in this card but owned by the section, so every card moves
-// together — see the note on PricingV2.
-export default function PricingCard({ plan, interval, onIntervalChange, onOpenSignup }) {
+export default function PricingCard({ plan, interval, onOpenSignup }) {
   const config = PLANS[plan.planId];
   const featured = !!plan.featured;
-  // Why this plan is the one to pick. DERIVED from the plan table and floored, so
-  // the wording can't drift from the credit counts printed right below it.
-  const valueLabel = featured ? creditsMultipleLabel(plan.planId) : null;
+  // Why this plan is the one to pick. DERIVED from the CAMPAIGN counts printed
+  // right below it, so the badge can never drift from the bullets it sits over.
+  const valueLabel = featured ? capacityMultipleLabel(plan.planId, PAID_PLAN_IDS[0]) : null;
 
   return (
     <div
+      // ⚠️ order-first ON MOBILE ONLY. Stacked, whichever card is on top is the
+      // one most readers will judge the price by, and Pro is the plan the avatar
+      // in CLAUDE.md actually belongs on ($5k+ a month). Side by side the DOM
+      // order is right again — cheapest on the left is how a two-card price
+      // table is read — so md:order-none puts it back rather than leaving the
+      // dearer plan leading at every width.
       className={`relative flex w-full flex-col rounded-3xl border p-8 shadow-sm backdrop-blur-sm ${
-        featured ? "border-plum/40 bg-card/80" : "border-ink/10 bg-card/60"
+        featured ? "order-first border-plum/40 bg-card/80 md:order-none" : "border-ink/10 bg-card/60"
       }`}
     >
       {valueLabel ? (
@@ -53,14 +63,23 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
       <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate">{config.label}</p>
       <p className="mt-1 text-sm text-slate">{plan.badge}</p>
 
-      <PriceBlock planId={plan.planId} interval={interval} onIntervalChange={onIntervalChange} />
+      {/* No onIntervalChange: the term is chosen once above the cards
+          (IntervalToggle), so PriceBlock draws no switch here — it states the
+          six-month total on its own line instead. The headline stays per-month on
+          both terms, the same figure the onboarding paywall shows, so a visitor
+          is never quoted two different prices for one plan. */}
+      <PriceBlock planId={plan.planId} interval={interval} />
 
-      {/* Deliberately unchanged by the interval — the grant is monthly either way,
-          and that is the point the semi-annual buyer most needs to be sure of. */}
-      <p className="mt-5 text-ink">
-        <span className="font-semibold">{fmt(config.monthlyGrant)} credits</span> every month
-      </p>
+      {/* ⚠️ THE CREDIT COUNT USED TO SIT HERE AND IT IS GONE ON PURPOSE. "13,000
+          credits every month" is a unit only we use: a buyer cannot price a
+          campaign in it, cannot compare it to an agency retainer, and has to
+          read four more lines before it means anything. Those four lines — the
+          campaigns, analyses, page reviews and images below — are the same fact
+          in the units they actually think in. Stating both made the card explain
+          its own currency before it could make its offer.
 
+          The credits themselves have not gone anywhere; they are still what the
+          account is metered in, and the docs (CreditsGuide) still teach them. */}
       {/* px-3 below sm, not px-8. The button is w-full and the label is centred,
           so horizontal padding here buys nothing visually — it only decides how
           much room the text gets. Keeping it tight is free headroom.
@@ -92,11 +111,12 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
           same weight as the bullets above, so the bottom of the card pulled as
           hard as the part that sells it. Everything here is one step down in
           size and a step back in colour — it's there to be checked, not read. */}
-      <div className="mt-5 border-t border-ink/10 pt-4">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate">
-          {PRICING_V2.models.label}
-        </p>
-        <div className="mt-2 space-y-1">
+      {/* ⚠️ NO HEADING OVER THESE. It read "ACCESS TO THE FOLLOWING MODELS" above
+          two rows already labelled "Chat models" and "Image models" — a heading
+          announcing the labels directly beneath it. The rule at the top of the
+          card holds the footnote apart from the bullets; it does not need a
+          title as well. */}
+      <div className="mt-5 space-y-1 border-t border-ink/10 pt-4">
           {PRICING_V2.models.groups.map((group) => (
             <div key={group.kind} className="flex flex-wrap items-baseline gap-x-1.5 text-xs">
               <span className="text-[10px] uppercase tracking-wide text-slate">
@@ -105,7 +125,6 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
               <span className="text-slate">{group.names.join(" · ")}</span>
             </div>
           ))}
-        </div>
       </div>
     </div>
   );

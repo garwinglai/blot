@@ -172,6 +172,7 @@ export default function LandingPageV2() {
   const {
     isOpen: isSignupOpen,
     openSignup,
+    openLogin,
     close: closeSignup,
     authError,
     next,
@@ -188,6 +189,7 @@ export default function LandingPageV2() {
     <>
       <TopNav
         onOpenSignup={openSignup}
+        onOpenLogin={openLogin}
         onOpenContact={openContact}
         onOpenPricing={openPricing}
       />
@@ -218,12 +220,19 @@ export default function LandingPageV2() {
         {/* Then, and only then, how it was built. */}
         <AgencyLevel />
 
-        <PricingV2 onOpenSignup={openSignup} />
+        {/* ⚠️ FAQ BEFORE PRICING, AND THE "see pricing" LINK INSIDE IT NOW POINTS
+            FORWARD. It used to scroll BACK up to a section the reader had
+            already passed, which is the weaker move: an objection answered and
+            then followed by the price reads as a reason to buy, where a price
+            followed by objections reads as a list of doubts. openPricing still
+            scrolls to #pricing either way, so nothing about the handler changes
+            — only which direction it travels. */}
         <FAQV2
           onOpenPricing={openPricing}
           onOpenSignup={openSignup}
           onOpenContact={openContact}
         />
+        <PricingV2 onOpenSignup={openSignup} />
         <Footer />
       </div>
 

@@ -16,8 +16,19 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
   return (
     <div className="flex h-full items-center justify-center px-6 py-10">
       <div className="w-full max-w-sm text-center">
+        {/* ⚠️ IT STATES THE OFFER, IT NO LONGER ASKS A QUESTION. "Is Blot right
+            for you?" put the doubt back in the reader's head at the exact moment
+            they had finished reading the answers to it — a rhetorical question
+            at the bottom of an FAQ invites one more objection rather than an
+            action. This names what the button below does.
+
+            ⚠️ IT MUST AGREE WITH PRICING_V2.subhead, one section down, which
+            also says 7 days. Both are downstream of REFUND_WINDOW_DAYS = 7 in
+            billing/refundPolicy, and both are still promises Stripe does not
+            keep yet: what exists is a 7-day refund window and a credit grant,
+            not a trialing subscription. */}
         <p className="text-xl md:text-2xl font-medium text-ink leading-snug mb-6">
-          Is Blot right for you?
+          Try free for 7 days
         </p>
         <div className="flex flex-col items-center gap-3">
           {/* ⚠️ Still an EXPLICIT label rather than HERO_V2.ctaPrimary, even

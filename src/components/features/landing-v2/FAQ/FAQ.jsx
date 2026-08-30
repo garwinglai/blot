@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { FAQS_V2 } from "@/content/landing-v2";
 import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
+import { REFUND_MAX_USED_PCT, REFUND_WINDOW_DAYS } from "@/lib/billing/refundPolicy";
 import { CTAV2 } from "../CTA";
 import HighlightText from "../HighlightText";
 
@@ -47,7 +48,13 @@ function FAQItem({ number, question, answer, bullets, pricingLink, onOpenPricing
       >
         <p className="text-slate text-sm leading-relaxed">
           <HighlightText
-            text={answer.replace("{signup}", fmt(SIGNUP_GRANT))}
+            // ⚠️ THE REFUND NUMBERS COME FROM THE MODULE THAT ENFORCES THEM.
+            // Typing "10%" here would be a public policy claim with nothing
+            // holding it to the check the cancel flow actually runs.
+            text={answer
+              .replace("{signup}", fmt(SIGNUP_GRANT))
+              .replace("{refundPct}", `${Math.round(REFUND_MAX_USED_PCT * 100)}%`)
+              .replace("{refundDays}", String(REFUND_WINDOW_DAYS))}
             accent={`${fmt(SIGNUP_GRANT)} free credits`}
           />
           {pricingLink && onOpenPricing && (
@@ -85,7 +92,11 @@ function FAQItem({ number, question, answer, bullets, pricingLink, onOpenPricing
 function FAQList({ onOpenPricing }) {
   return (
     <div className="relative p-6 rounded-2xl border border-silver/30">
-      <h2 className="text-sm text-slate mb-8">Questions? We've got answers.</h2>
+      {/* ⚠️ THE IN-CARD LABEL WENT WHEN THE SECTION GOT A TITLE. It read
+          "Questions? We've got answers." directly under a heading that says
+          "Common questions" — the same sentence twice, once as a heading and
+          once as a smaller heading. mb-8 moved onto the list to keep the spacing
+          the label used to hold open. */}
 
       <div>
         {FAQS_V2.map((faq, i) => (
@@ -110,6 +121,12 @@ export default function FAQV2({ onOpenPricing, onOpenSignup, onOpenContact }) {
   return (
     <section className="pt-16 pb-8 px-6">
       <div className="max-w-5xl mx-auto">
+        {/* Same size and weight as "Simple Pricing" directly below it — the two
+            sections now sit together, and a section title that changed scale
+            between them would read as two different pages. */}
+        <h2 className="mb-10 text-center text-3xl font-semibold tracking-[-0.02em] text-ink md:mb-12 md:text-4xl">
+          Common questions
+        </h2>
         {/* ⚠️ ORDER FLIPS ON A PHONE. Side by side the FAQ reads first because
             the eye starts left and the CTA sits in the column beside it, still
             in view. Stacked, that same order buries the ask under every question

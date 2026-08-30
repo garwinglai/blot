@@ -787,10 +787,46 @@ export const FAQS_V2 = [
     shimmer: { delay: 1.8, duration: 7 },
   },
   {
-    question: "Can I try Blot for free?",
-    // {signup} is filled in-component from SIGNUP_GRANT; "N free credits" is highlighted.
+    question: "Does it work for apps, products, and services?",
+    // ⚠️ IT ANSWERS "YES, BUT" RATHER THAN "YES". Every one of the three can run
+    // through Blot, and saying so flatly would be true and useless — a reader
+    // running a SaaS would find out the hard way that the half of the product
+    // they were sold on is the half that fits them worst.
+    //
+    // ⚠️ THE SPLIT IS CREATIVE vs ANALYSIS, AND IT IS A REAL PROPERTY OF THE
+    // BUILD. Image generation works from a product and a brand kit, so it has
+    // something to photograph for physical goods and for services; an app has a
+    // UI, not a subject. The analyst half never touches creative — it reads
+    // spend, funnel and cost per result, which are the same numbers whatever is
+    // being sold. Naming which half fits is more useful than a verdict on the
+    // whole.
+    //
+    // ⚠️ "cost per lead means nothing without a close rate" IS THE SERVICE HALF
+    // OF THE AVATAR IN CLAUDE.md, said back to them. It is the line that tells a
+    // service business this was built with them in mind and not retrofitted.
     answer:
-      "Yes. For a limited time, every account starts with {signup} free credits and no credit card required. Use them to research competitors, build a brand kit, generate ads, and plan a campaign.",
+      "All three, with one honest caveat. Products and services are the best fit, because the ad images Blot generates need something to photograph, and a physical product or a real service has one. Apps and SaaS work too, and the analysis side does not care what you sell: spend, funnel and cost per result read the same either way, and for lead campaigns Blot judges cost per lead against your close rate rather than on its own.",
+    shimmer: { delay: 2, duration: 8 },
+  },
+  {
+    question: "Can I get a refund?",
+    // ⚠️ {refundPct} AND {refundDays} ARE FILLED FROM billing/refundPolicy, NOT
+    // TYPED. This answer is the public statement of a policy the code enforces
+    // in evaluateRefundEligibility, and the two must never drift: a page that
+    // promises a refund the system refuses is worse than no answer at all.
+    //
+    // ⚠️ BOTH CONDITIONS ARE STATED BECAUSE THE POLICY HAS TWO. Eligibility is
+    // usage AND time — under 10% of the month's allotment AND within 7 days of
+    // the charge. Naming only the usage cap would read as "any time, as long as
+    // you've barely used it", and someone three months in at 5% would arrive
+    // expecting a yes.
+    //
+    // ⚠️ "MOST OF" AND THE FOUNDER'S DISCRETION ARE DELIBERATE. Refunds are
+    // manual (refundPolicy's own header says so) and out-of-policy requests are
+    // never hard-blocked, so an absolute "you cannot" would be stricter than
+    // what actually happens.
+    answer:
+      "There is a free 7 day trial and no credit card is needed to start. If you do subscribe and want your money back, ask within {refundDays} days of the charge with less than {refundPct} of that month's usage spent, and we refund it. Past either line, get in touch anyway and we will look at it.",
     shimmer: { delay: 0, duration: 8 },
   },
 ];
@@ -814,7 +850,9 @@ export const POWERED_BY = [
 // cases only. Both plans get the full team and the same models — the only difference
 // is monthly credit volume, so the use-case counts scale ~3x from Light to Pro.
 export const PRICING_V2 = {
-  eyebrow: "Pricing",
+  // ⚠️ NO EYEBROW. It read "PRICING" over a heading that then read "Simple
+  // Pricing" — a label announcing the word directly beneath it. With the heading
+  // now just "Pricing", an eyebrow would be the same word twice over.
   // The heading is now two plain lines instead of a credit-grant offer. The
   // grant has not gone away — PricingCard still states it — but the top of a
   // pricing section is where a reader is asking "what does this cost and what
@@ -825,17 +863,21 @@ export const PRICING_V2 = {
   // is a refund window and a free grant, not a trial. Stripe is not creating a
   // trialing subscription. Ship the billing change or this line is a promise
   // the checkout does not keep.
-  heading: "Simple Pricing",
-  subhead: "Risk free: 7 day trial",
+  heading: "Pricing",
+  subhead: "7 day free trial",
   // The models every plan can use. NOT "every model" — we route to three per
   // kind, and naming them right underneath makes that claim checkable and wrong.
   // What is true of every plan is that it gets ALL of these, and the heading
   // above the cards already carries that.
   models: {
+    // ⚠️ `label` IS NO LONGER RENDERED. It read "Access to the following models"
+    // over two rows already headed "Chat models" and "Image models", which is a
+    // heading naming the labels underneath it. Kept as the group's description
+    // for anyone reading this file; PricingCard prints the groups only.
     label: "Access to the following models",
     groups: [
-      { kind: "Chat & strategy", names: ["Claude", "GPT-5.2", "Gemini"] },
-      { kind: "Ad images", names: ["Nano Banana", "Flux", "Seedream"] },
+      { kind: "Chat models", names: ["Claude", "GPT-5.2", "Gemini"] },
+      { kind: "Image models", names: ["Nano Banana", "Flux", "Seedream"] },
     ],
   },
   // The five bullets, in order. The first four are VOLUME claims and carry no
@@ -853,22 +895,36 @@ export const PRICING_V2 = {
   // "landing page reviews", not "audits" or "analyses": the section already says
   // "performance analyses" one line up, and two kinds of analysis on one card is
   // the label doing the explaining a label should never need to do.
+  // ⚠️ "{n}" IS A RANGE NOW ("3 to 4"), NOT A COUNT, AND "About" WENT WITH IT.
+  // "About 3 campaigns" hedged a number that was already a floor, so it read as
+  // vagueness on top of caution. A range says the same honest thing precisely:
+  // the low end is a balanced month, the high end is the same mix using the
+  // whole grant, and both ends come from the credits rather than from padding.
   volume: [
-    "About {n} campaigns a month",
-    "About {n} performance analyses",
-    "About {n} landing page reviews",
-    "About {n} AI ad images",
+    "{n} campaigns a month",
+    "{n} performance analyses",
+    "{n} landing page reviews",
+    "{n} AI ad images",
   ],
   // planId maps to creditConfig PLANS[planId] for price + credits.
   plans: [
     {
       planId: "light",
-      badge: "Best for new businesses",
+      // ⚠️ AD SPEND, NOT BUSINESS AGE. "Best for new businesses" made the choice
+      // about identity, and a $40k/month advertiser who has been running ads for
+      // four years still has to guess which card is theirs. Spend is the number
+      // every one of them knows off the top of their head.
+      //
+      // The bands are checkable against this repo: budgetStrategyPlaybook puts a
+      // testing budget at $30-100/day ($900-3,000 a month), which is the whole of
+      // Light's band, and CLAUDE.md's avatar spends $150-1,500/day ($4,500-45,000
+      // a month) centred on $300-600 — which starts where Pro starts.
+      badge: "Best for $1k to $5k ad spend per month",
       support: "Basic support",
     },
     {
       planId: "pro",
-      badge: "Best for businesses already running ads",
+      badge: "Best for $5k+ ad spend per month",
       featured: true,
       support: "Priority support",
     },

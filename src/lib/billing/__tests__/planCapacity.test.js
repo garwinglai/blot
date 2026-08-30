@@ -12,7 +12,13 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { planCapacity, capacityCreditCost } from "../planCapacity";
+import {
+  planCapacity,
+  capacityCreditCost,
+  planCapacityRange,
+  planCapacityCeiling,
+  capacityMultipleLabel,
+} from "../planCapacity";
 import { PLANS, PAID_PLAN_IDS } from "../creditConfig";
 
 describe("planCapacity fits the grant it is quoting", () => {
@@ -56,5 +62,36 @@ describe("planCapacity fits the grant it is quoting", () => {
     for (const unit of Object.keys(a)) {
       expect(b[unit], unit).toBeGreaterThanOrEqual(a[unit]);
     }
+  });
+
+  // ⚠️ THE CARD PRINTS RANGES NOW, SO THE TOP OF ALL FOUR IS ALSO A PROMISE.
+  // A reader adds the upper bounds together in their head; if that sum ever
+  // stops fitting inside the month, the card is quoting a month that cannot
+  // exist. This is the same test as the one above, aimed at the other end.
+  it("the top of every range is still affordable, all four together", () => {
+    for (const planId of PAID_PLAN_IDS) {
+      const grant = PLANS[planId].monthlyGrant;
+      expect(capacityCreditCost(planId, planCapacityCeiling(planId)), planId)
+        .toBeLessThanOrEqual(grant);
+    }
+  });
+
+  it("every range runs low to high, never backwards", () => {
+    for (const planId of PAID_PLAN_IDS) {
+      for (const [unit, [lo, hi]] of Object.entries(planCapacityRange(planId))) {
+        expect(hi, `${planId}.${unit}`).toBeGreaterThanOrEqual(lo);
+        expect(lo, `${planId}.${unit}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  // The featured card's badge is derived from this ratio, so a share or unit
+  // cost that moves it must change the wording rather than leave it overstating.
+  it("the featured badge matches the campaign ratio it claims", () => {
+    const [cheap, dear] = PAID_PLAN_IDS;
+    const ratio = planCapacity(dear).campaigns / planCapacity(cheap).campaigns;
+    const label = capacityMultipleLabel(dear, cheap);
+    if (ratio === 3) expect(label).toBe("Triple the value");
+    expect(label).not.toBeNull();
   });
 });

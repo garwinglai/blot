@@ -89,6 +89,16 @@ function Toolbar() {
   );
 }
 
+// ⚠️ ALT TEXT DESCRIBES THE VARIANT, NOT THE PRODUCT. Four images captioned
+// "ad for a trail running shoe" would read to a screen reader as the same thing
+// four times, which is exactly the impression this grid exists to avoid.
+const BUILDS = [
+  { src: "/landing/showcase/ads/build-1.webp", alt: "Ad variant with a wide crop of the shoe on wet asphalt" },
+  { src: "/landing/showcase/ads/build-2.webp", alt: "Ad variant with the shoe filling the frame" },
+  { src: "/landing/showcase/ads/build-3.webp", alt: "Ad variant with the headline below a shot on a forest trail" },
+  { src: "/landing/showcase/ads/build-4.webp", alt: "Ad variant shot from overhead on wet stone" },
+];
+
 export default function CanvasPanel() {
   return (
     <div className="flex h-full flex-col">
@@ -106,14 +116,33 @@ export default function CanvasPanel() {
             collapsed the artboard to zero and the scene showed an empty editor
             with a toolbar on it. w-full with a cap drives it off the ratio
             instead, which is the one axis a phone actually has. */}
-        <div className="relative aspect-[4/5] w-full max-w-[195px] overflow-hidden rounded-md shadow-lg shadow-ink/15 ring-1 ring-ink/10 md:h-full md:w-auto md:max-w-none">
-          <Image
-            src="/landing/showcase/ads/build-2.webp"
-            alt="Ad Blot built for a trail running shoe, rebuilt from a competitor's layout"
-            fill
-            sizes="(min-width: 768px) 300px, 195px"
-            className="object-cover"
-          />
+        {/* ⚠️ THE 2x2 KEEPS THE SINGLE ARTBOARD'S EXACT FOOTPRINT, which is why
+            the wrapper below is unchanged. Four 4:5 tiles in two rows and two
+            columns come out 8:10 overall — the same 4:5 — so the grid drops into
+            the frame the one ad used to fill without re-deriving any of the
+            sizing above. Only the contents changed.
+
+            ⚠️ FOUR ADS, NOT FOUR CROPS OF ONE. Same shoe, same palette, same
+            headline, four different compositions (gen-canvas-variants.mjs edits
+            them all from the competitor ad plus the customer's photo, which is
+            what holds them together). The scene's claim is that Blot hands you a
+            SET to test — the plan cards elsewhere on this page say "3 to test"
+            and "4 to test" — and one artboard could only ever show one ad. */}
+        <div className="relative grid aspect-[4/5] w-full max-w-[195px] grid-cols-2 grid-rows-2 gap-1.5 md:h-full md:w-auto md:max-w-none md:gap-2">
+          {BUILDS.map(({ src, alt }) => (
+            <div
+              key={src}
+              className="relative overflow-hidden rounded-md shadow-lg shadow-ink/15 ring-1 ring-ink/10"
+            >
+              <Image
+                src={src}
+                alt={alt}
+                fill
+                sizes="(min-width: 768px) 150px, 98px"
+                className="object-cover"
+              />
+            </div>
+          ))}
         </div>
       </div>
 

@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { AGENCY_LEVEL } from "@/content/landing-v2";
 import AgencyLevelVisual from "./AgencyLevelVisual";
 import useAutoRotate from "../useAutoRotate";
+import usePrefersReducedMotion from "../usePrefersReducedMotion";
 
 /**
  * The trust band. Four mechanisms on the left, the selected one explained on the
@@ -40,39 +41,38 @@ import useAutoRotate from "../useAutoRotate";
  * that sequence was invisible, and a reader who starts at row three gets the
  * argument out of order.
  *
- * ⚠️ THE RIGHT COLUMN IS HEIGHT-FIXED FROM md, and the numbers are measured, not
- * chosen. Letting the box size to each option means the whole page below jumps
- * every time someone clicks. Measured content heights:
+ * ⚠️ THE RIGHT COLUMN RESERVES THE TALLEST CARD'S HEIGHT WITHOUT PADDING ANY
+ * CARD TO IT, AND THAT COMBINATION IS THE WHOLE POINT. Three attempts got one
+ * half or the other:
  *
- *   768   275 / 296 / 203 / 234  → reserve 302
- *   1024  275 / 296 / 181 / 234  → reserve 302
- *   1280  275 / 296 / 181 / 234  → reserve 302
+ *   A hand-measured fixed height (372/330/312, then three more sets of numbers)
+ *   held the page still, but every card was stretched to the tallest one's size
+ *   and the short ones carried 150px of dead space. It also needed re-measuring
+ *   across ten viewport widths after any edit.
  *
- * ⚠️ 1024 AND 1280 AGREE, AND THAT IS LOAD-BEARING. The market card sized its ad
- * thumbnails by aspect ratio, so they grew with the column and that card came
- * out at 391 against 398 across those two widths — a reserve chasing a height
- * that was itself a function of width. Their height is fixed now
- * (CurrentVisual), so everything from lg up is one number.
+ *   A ResizeObserver animating the wrapper to the active card's height fitted
+ *   every card exactly, and dragged the entire page below it up and down on
+ *   every tab change and every auto-advance.
  *
- * ⚠️ IT IS ONE VALUE AGAIN, AND THAT IS EARNED RATHER THAN LUCKY. It needed an
- * lg step while the cards were paragraphs of prose, which wrap to more rows in a
- * narrower column. They are structured now — a phone frame, a tab pane, two
- * columns of short lines — and structure does not reflow the way a paragraph
- * does. Only the files card still differs across widths (203 at 768, 181 above),
- * and it is not the tallest, so nothing about it reaches the reserve.
+ * Stacking all four in ONE grid cell gets both. The cell is as tall as its
+ * tallest child, so nothing below it ever moves; each card is `self-start` at
+ * its own natural height, so nothing is padded. And the browser does the
+ * measuring, which means no magic numbers to re-derive when a card gains a line.
  *
- * It was a single 300 while all four visuals were the same four-row table. The
- * moment they became four different objects that stopped holding, and the
- * playbooks card pushed the page down on every visit to its tab.
+ * ⚠️ THE COST IS FOUR CARDS IN THE DOM INSTEAD OF ONE, PAID KNOWINGLY. It buys
+ * the stable height, and it also means switching tabs never flashes an unloaded
+ * image. None of the four run timers, so there is no background work.
  *
- * ⚠️ RE-MEASURE IF A VISUAL GAINS A ROW. There is no runtime guard: too small and
- * the page jumps, too large and three tabs sit over a pool of blank space. Below
- * md the detail stacks under the list with nothing after it to shove, so it flows
- * and none of this applies.
+ * ⚠️ THE SWAP IS A CROSSFADE NOW, NOT AnimatePresence's wait-then-enter. With
+ * every card permanently mounted there is nothing to wait for, and a card
+ * leaving while its replacement arrives over the same footprint reads as one
+ * object changing rather than two objects taking turns.
  */
-// Milliseconds each row holds. Deliberately double the Showcase's dwell: those
-// cards are watched, these are read.
-const DWELL_MS = 5200;
+// Milliseconds each row holds. It was 5200 — a reading budget, set when three of
+// the four cards were a paragraph. They are pictures now and the longest of them
+// is one sentence, so the budget came down with the words. Still well above the
+// Showcase's 2500: those cards are watched, these are still read a little.
+const DWELL_MS = 4400;
 
 export default function AgencyLevel() {
   const { title, subhead, options } = AGENCY_LEVEL;
@@ -81,7 +81,7 @@ export default function AgencyLevel() {
   // gets a full turn rather than the remainder of the tick it interrupted.
   const [nudge, setNudge] = useState(0);
   const sectionRef = useRef(null);
-  const option = options[active];
+  const reduced = usePrefersReducedMotion();
 
   const { hold, release } = useAutoRotate(
     sectionRef,
@@ -168,29 +168,30 @@ export default function AgencyLevel() {
             })}
           </div>
 
-          <div className="h-[372px] sm:h-[330px] md:h-[312px]">
-            <AnimatePresence mode="wait">
+          {/* ⚠️ ALL FOUR ARE MOUNTED AND STACKED IN ONE GRID CELL. Only the
+              active one is opaque; the other three still occupy the cell, so its
+              height is always the height of the TALLEST card and the page below
+              never moves. The visible card keeps its own natural height at the
+              top of that cell, so the spare space is section background rather
+              than padding inside a card. */}
+          <div className="grid">
+            {options.map((opt, i) => (
               <motion.div
-                key={option.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24, ease: "easeOut" }}
-                // ⚠️ h-full, OR THE FIXED HEIGHT ABOVE DOES NOTHING. The sized
-                // box is the grandparent; this animated div sits between it and
-                // the card, and without a height of its own it collapses to its
-                // content and the card sizes to itself again. Every link in the
-                // chain has to carry the height.
-                className="h-full"
+                key={opt.id}
+                // ⚠️ aria-hidden AND pointer-events, BECAUSE opacity HIDES
+                // NOTHING BUT PIXELS. A transparent card is still in the
+                // accessibility tree and still swallows clicks meant for the
+                // one behind it.
+                aria-hidden={i !== active}
+                initial={false}
+                animate={{ opacity: i === active ? 1 : 0, y: i === active ? 0 : 8 }}
+                transition={{ duration: reduced ? 0 : 0.24, ease: "easeOut" }}
+                className="col-start-1 row-start-1 self-start"
+                style={{ pointerEvents: i === active ? "auto" : "none" }}
               >
-                {/* ⚠️ THE VISUAL IS THE WHOLE COLUMN NOW. A sentence used to sit
-                    above it describing what the card shows, which meant every
-                    row said its point twice in one eyeful — once in our voice,
-                    once in Blot's inside the card. The card kept the better
-                    half. */}
-                <AgencyLevelVisual visual={option.visual} />
+                <AgencyLevelVisual visual={opt.visual} />
               </motion.div>
-            </AnimatePresence>
+            ))}
           </div>
         </div>
       </div>

@@ -27,6 +27,15 @@ export function useAuthGate() {
     setIsOpen(true);
   }, []);
 
+  // ⚠️ THE SAME MODAL, OPENED ON THE OTHER TAB. The nav's Log in is for people
+  // who already have an account, and dropping them on the sign-up form makes
+  // them find the switch themselves — the one moment on the page where the
+  // visitor has told us exactly which of the two they want.
+  const openLogin = useCallback(() => {
+    setDefaultSignUp(false);
+    setIsOpen(true);
+  }, []);
+
   const close = useCallback(() => {
     setIsOpen(false);
     // Drop the bounce context on the way out: a refresh shouldn't re-open the
@@ -34,5 +43,5 @@ export function useAuthGate() {
     if (returning) window.history.replaceState(null, "", window.location.pathname);
   }, [returning]);
 
-  return { isOpen, openSignup, close, authError, next, defaultSignUp };
+  return { isOpen, openSignup, openLogin, close, authError, next, defaultSignUp };
 }
