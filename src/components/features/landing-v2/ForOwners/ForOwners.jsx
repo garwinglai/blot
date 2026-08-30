@@ -59,7 +59,7 @@ export default function ForOwners() {
         {/* ⚠️ THE NUMERALS ARE GONE, AND THEY WERE ACTIVELY WRONG. 1/2/3 says
             sequence or rank — steps to follow, or a priority order. These are
             three parallel alternatives: a reader is ONE of them, not all three
-            in order. Numbering them made the header read as "For founders who
+            in order. Numbering them made the header read as "…founders who:
             1. Run their own ads…", which is a list of instructions, not a
             sentence anyone completes about themselves.
 

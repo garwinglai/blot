@@ -157,6 +157,35 @@ input[type="range"], input[type="color"], input[type="file"] {
   .animate-hero-marquee { animation: none; }
 }
 
+/* Gallery strip: the same track trick as the hero, run twice at different
+   speeds and in opposite directions. Two rows moving the same way read as one
+   tall band sliding, which is a slideshow; moving against each other they read
+   as a wall of work being panned across, and the counter-motion is what makes
+   a reader's eye stop on a single tile instead of riding the whole row.
+
+   ⚠️ THE TWO SPEEDS ARE DELIBERATELY NOT EQUAL. At matching durations the rows
+   line up every cycle and the strip visibly "resets"; 64s against 76s means the
+   pattern does not repeat for minutes, which is longer than anyone looks. */
+.animate-gallery-marquee {
+  animation: marquee 64s linear infinite;
+}
+
+.animate-gallery-marquee-reverse {
+  animation: marquee 76s linear infinite reverse;
+}
+
+/* ⚠️ NOT `animation: none`. The hero strip can simply stop, because it sits
+   twice over and either half reads as a complete row. These rows are wider than
+   any screen, so freezing them would hide every tile past the fourth with no way
+   to reach them. Reduced motion gets a scrollable strip instead: the content
+   stays reachable, and nothing moves that the reader did not move. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-gallery-marquee,
+  .animate-gallery-marquee-reverse {
+    animation: none;
+  }
+}
+
 /* The /signup wall: three columns of Blot's own output rising past the reader.
  *
  * Same track trick as the marquees, turned 90 degrees — the column holds its

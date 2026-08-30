@@ -9,6 +9,7 @@ import { HeroV2 } from "./Hero";
 import { IntegrationsRibbon } from "./IntegrationsRibbon";
 import { ForOwners } from "./ForOwners";
 import { Showcase } from "./Showcase";
+import { Gallery } from "./Gallery";
 import { AgencyLevel } from "./AgencyLevel";
 import { FAQV2 } from "./FAQ";
 import { PricingV2 } from "./Pricing";
@@ -216,6 +217,19 @@ export default function LandingPageV2() {
             what make the mapping concrete. This is the section that says the
             reader is still driving. */}
         <Showcase />
+
+        {/* ⚠️ THE GALLERY ANSWERS THE QUESTION THE SHOWCASE LEAVES OPEN. Four
+            scenes of an interface prove Blot has opinions; none of them prove
+            the pictures coming out the other end are any good, and "the ads look
+            like AI made them" is the objection this reader arrives with. So the
+            output goes directly under the workspace, before any argument about
+            how it was built.
+
+            It also carries the service half of the avatar, which nothing else on
+            this page does visually — half these readers run a lead-gen business
+            and assume an ads tool means ecommerce. A barber, a dentist and an
+            HVAC crew in the strip say otherwise without a word of copy. */}
+        <Gallery />
 
         {/* Then, and only then, how it was built. */}
         <AgencyLevel />

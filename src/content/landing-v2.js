@@ -184,7 +184,17 @@ export const FOR_OWNERS = {
   // of Growth in it, and neither is a founder. That is a deliberate trade — the
   // fold already picked founders, and a qualification band that disagrees with
   // the headline above it reads as two different pages.
-  title: "For founders who",
+  //
+  // ⚠️ "product and service" IS LOAD-BEARING, NOT DECORATION. Half the avatar
+  // runs lead campaigns, and a service owner reading an ads page assumes it
+  // means ecommerce until told otherwise — they see "ads" and picture a product
+  // catalogue. Naming both here is the cheapest place on the page to stop that
+  // reader leaving, and it costs three words.
+  //
+  // ⚠️ "Best for", NOT "Only for". The band qualifies, it does not bounce — a
+  // hard exclusion in the first section under the fold turns readers away
+  // before the evidence underneath gets a chance to speak.
+  title: "Best for product and service founders who:",
   // ⚠️ THREE DIFFERENT PEOPLE, WHICH THE LAST SET WAS NOT. It read "Just
   // starting ads / Finds agency too expensive / Too little spend for agency
   // adoption", and the second and third are the same person twice: both mean an

@@ -89,14 +89,22 @@ function Toolbar() {
   );
 }
 
-// ⚠️ ALT TEXT DESCRIBES THE VARIANT, NOT THE PRODUCT. Four images captioned
+// ⚠️ ALT TEXT DESCRIBES THE VARIANT, NOT THE PRODUCT. Six images captioned
 // "ad for a trail running shoe" would read to a screen reader as the same thing
-// four times, which is exactly the impression this grid exists to avoid.
+// six times, which is exactly the impression this grid exists to avoid.
+//
+// ⚠️ THE LAST TWO ARE DESKTOP-ONLY, AND `phoneToo` IS WHICH. Six tiles fit the
+// desktop stage; on a phone the same six can only fit by shrinking every ad, and
+// this scene's job is showing what the ads LOOK like. Four bigger tiles say
+// "here is a set to test" just as well as six small ones, so the phone trades
+// count for size and the desktop takes both.
 const BUILDS = [
-  { src: "/landing/showcase/ads/build-1.webp", alt: "Ad variant with a wide crop of the shoe on wet asphalt" },
-  { src: "/landing/showcase/ads/build-2.webp", alt: "Ad variant with the shoe filling the frame" },
-  { src: "/landing/showcase/ads/build-3.webp", alt: "Ad variant with the headline below a shot on a forest trail" },
-  { src: "/landing/showcase/ads/build-4.webp", alt: "Ad variant shot from overhead on wet stone" },
+  { src: "/landing/showcase/ads/build-1.webp", alt: "Ad variant with a wide crop of the shoe on wet asphalt", phoneToo: true },
+  { src: "/landing/showcase/ads/build-2.webp", alt: "Ad variant with the shoe filling the frame", phoneToo: true },
+  { src: "/landing/showcase/ads/build-3.webp", alt: "Ad variant with the headline below a shot on a forest trail", phoneToo: true },
+  { src: "/landing/showcase/ads/build-4.webp", alt: "Ad variant shot from overhead on wet stone", phoneToo: true },
+  { src: "/landing/showcase/ads/build-5.webp", alt: "Ad variant with the headline down a colour column beside the shoe" },
+  { src: "/landing/showcase/ads/build-6.webp", alt: "Ad variant with a close crop of the sole tread on wet gravel" },
 ];
 
 export default function CanvasPanel() {
@@ -116,29 +124,50 @@ export default function CanvasPanel() {
             collapsed the artboard to zero and the scene showed an empty editor
             with a toolbar on it. w-full with a cap drives it off the ratio
             instead, which is the one axis a phone actually has. */}
-        {/* ⚠️ THE 2x2 KEEPS THE SINGLE ARTBOARD'S EXACT FOOTPRINT, which is why
-            the wrapper below is unchanged. Four 4:5 tiles in two rows and two
-            columns come out 8:10 overall — the same 4:5 — so the grid drops into
-            the frame the one ad used to fill without re-deriving any of the
-            sizing above. Only the contents changed.
+        {/* ⚠️ ADS, NOT CROPS OF ONE AD. Same shoe, same palette, same headline,
+            a different composition each (gen-canvas-variants.mjs edits them all
+            from the competitor ad plus the customer's photo, which is what holds
+            them together). The scene's claim is that Blot hands you a SET to
+            test — the plan cards elsewhere on this page say "3 to test" and "4
+            to test" — and one artboard could only ever show one ad.
 
-            ⚠️ FOUR ADS, NOT FOUR CROPS OF ONE. Same shoe, same palette, same
-            headline, four different compositions (gen-canvas-variants.mjs edits
-            them all from the competitor ad plus the customer's photo, which is
-            what holds them together). The scene's claim is that Blot hands you a
-            SET to test — the plan cards elsewhere on this page say "3 to test"
-            and "4 to test" — and one artboard could only ever show one ad. */}
-        <div className="relative grid aspect-[4/5] w-full max-w-[195px] grid-cols-2 grid-rows-2 gap-1.5 md:h-full md:w-auto md:max-w-none md:gap-2">
-          {BUILDS.map(({ src, alt }) => (
+            ⚠️ THE GRID'S ASPECT IS DERIVED, NOT CHOSEN, and it changes with the
+            column count. Every tile is a 4:5 ad, so 2 columns x 2 rows is 8:10
+            (i.e. 4:5) and 3 columns x 2 rows is 12:10 (i.e. 6:5). The wrapper
+            has to be told, because the desktop sizing is HEIGHT-driven — get the
+            ratio wrong and the grid derives the wrong width and either overflows
+            the stage or leaves it half empty.
+
+            ⚠️ 3 COLUMNS ON DESKTOP BECAUSE THE STAGE IS WIDE AND THE ADS ARE
+            TALL. The panel gives this about 541x323, and a 4:5 block at that
+            height is 258px — under half the width, with the rest dark on both
+            sides. At 6:5 it comes out 388px and the tiles stay the size they
+            already were, so the empty space is spent on two more ads rather than
+            on bigger ones. Four columns would fill the last 150px and take the
+            tiles below 100px, which is where the headline stops being readable.
+
+            ⚠️ THE PHONE CAP IS A HEIGHT BUDGET WEARING A WIDTH'S CLOTHES. It was
+            195px inside a ~338px stage, so the ads sat in a narrow strip with the
+            stage dark on both sides — the same emptiness as the desktop, one axis
+            over. It cannot simply come off: a 2x2 is 4:5, so every pixel of width
+            costs 1.25 of height, and filling the full 338 would make this panel
+            ~520px against the 318px floor the other scenes sit at. ShowcaseFrame
+            keeps the spread between panels near 50px so swiping the tabs does not
+            lurch, and 260px is the widest that respects it — 127px tiles against
+            the old 98px, which is 70% more ad for no layout cost. */}
+        <div className="relative grid aspect-[4/5] w-full max-w-[260px] grid-cols-2 grid-rows-2 gap-1.5 md:aspect-[6/5] md:h-full md:w-auto md:max-w-none md:grid-cols-3 md:gap-2">
+          {BUILDS.map(({ src, alt, phoneToo }) => (
             <div
               key={src}
-              className="relative overflow-hidden rounded-md shadow-lg shadow-ink/15 ring-1 ring-ink/10"
+              className={`relative overflow-hidden rounded-md shadow-lg shadow-ink/15 ring-1 ring-ink/10 ${
+                phoneToo ? "" : "hidden md:block"
+              }`}
             >
               <Image
                 src={src}
                 alt={alt}
                 fill
-                sizes="(min-width: 768px) 150px, 98px"
+                sizes="(min-width: 768px) 130px, 130px"
                 className="object-cover"
               />
             </div>
