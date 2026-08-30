@@ -9,7 +9,9 @@ export default function Footer() {
   return (
     <footer className="py-8 px-6 bg-paper border-t border-silver/30">
       <div className="max-w-7xl mx-auto flex flex-col items-center gap-3">
-        <Image src="/logo/primary.png" alt="Blot" width={40} height={40} className="opacity-80" />
+        {/* Light and dark marks both render; CSS picks. See TopNav. */}
+        <Image src="/logo/primary.png" alt="Blot" width={40} height={40} className="logo-light opacity-80" />
+        <Image src="/logo/primary_white.png" alt="Blot" width={40} height={40} className="logo-dark opacity-80" />
 
         <p className="text-sm text-slate">Developed by Blot Studios.</p>
 

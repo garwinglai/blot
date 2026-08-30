@@ -1,4 +1,5 @@
 import Image from "next/image";
+import BlotMark from "../BlotMark";
 
 // Who is speaking, in 24px.
 //
@@ -16,14 +17,7 @@ import Image from "next/image";
 export function BlotAvatar() {
   return (
     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-plum/10 ring-1 ring-plum/15">
-      <Image
-        src="/logo/primary.svg"
-        alt=""
-        width={14}
-        height={14}
-        unoptimized
-        className="h-3.5 w-3.5"
-      />
+      <BlotMark alt="" className="h-3.5 w-3.5" />
     </span>
   );
 }

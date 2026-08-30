@@ -1,300 +1,175 @@
 "use client";
 
 import { Fragment } from "react";
-import { CheckIcon } from "@heroicons/react/24/solid";
 import { HERO_V2 } from "@/content/landing-v2";
-import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
 import AiGeneratedPill from "../AiGeneratedPill";
 import HeroAdMarquee from "./HeroAdMarquee";
 import HeroChatDemo from "./HeroChatDemo";
-import MetaGlyph from "./MetaGlyph";
-import { StartCta } from "../StartCta";
 
-const fmt = (n) => n.toLocaleString("en-US");
+
+/**
+ * Renders a piece list with its authored line breaks (see HERO_V2.headline).
+ *
+ * ⚠️ THE SPACE GOES BEFORE THE <br>, NOT AFTER. A break that is display:none at
+ * the current width has to leave the two pieces reading as one line with a
+ * single space between them; putting the space first means that when the break
+ * IS shown, the space is trailing whitespace at the end of a line, which every
+ * browser collapses. After the <br> it would instead be leading whitespace on
+ * the next line and would indent it by a space.
+ *
+ * The last piece never carries a break, so it never emits a trailing space.
+ *
+ * `accent` paints a piece plum. It is a <span> INSIDE the flow rather than a
+ * separate block, so an accented piece still wraps and still sits on whatever
+ * line the authored breaks put it on.
+ */
+function AuthoredLines({ pieces }) {
+  return pieces.map((piece, i) => (
+    <Fragment key={i}>
+      {piece.accent ? (
+        <span className="font-medium text-plum">{piece.t}</span>
+      ) : (
+        piece.t
+      )}
+      {i < pieces.length - 1 && " "}
+      {piece.br === "sm" && <br className="md:hidden" />}
+      {piece.br === "md" && <br className="hidden md:block" />}
+    </Fragment>
+  ));
+}
 
 export default function HeroV2({ onOpenSignup }) {
-  const {
-    metaEyebrow,
-    headline,
-    subhead,
-    ctaPrimary,
-    proofTitle,
-    proofPoints,
-    marquee,
-  } = HERO_V2;
+  const { headline, subhead, marquee } = HERO_V2;
 
   return (
-    // The gap is no longer the knob. It used to be the only thing deciding how
-    // much of the ad strip cleared the fold, and a fixed gap cannot do that job:
-    // the phones with the most vertical room are also the wide ones where the
-    // headline drops from three lines to two, so they gained height AND spent
-    // one line less, and the fold slid ~100px down onto the moves row and the
-    // chat card. A Pixel 8 opened on the chat demo. The knob is now the left
-    // column's min-height, below; this is just the space between two blocks.
-    <div className="mx-auto grid w-full max-w-6xl items-center gap-12 lg:grid-cols-2 lg:gap-14">
-      {/* Left: the pitch and the one thing to do about it. min-w-0 on both
-          columns: the marquee track is wider than the viewport, and without it
-          the grid track sizes to that and the whole page scrolls sideways.
+    /**
+     * ⚠️ ONE CENTRED COLUMN. This was a two-column grid — pitch on the left,
+     * ads and chat on the right — and the fold is now a single stack down the
+     * middle: headline, subhead, chatbox, ad strip. No eyebrow and no logo
+     * row; the logos moved to their own band under the hero so the ads could
+     * have the fourth slot.
+     *
+     * ⚠️ THE STACK IS ALSO THE READING ORDER, WHICH THE GRID NEVER WAS. Split in
+     * two, the ads and the chatbox sat beside the claim rather than after it, so
+     * there was no answer to "in what order should I take this in" — the eye
+     * picked. Centred, the argument runs claim, then proof, then the thing to
+     * click, and each one is under the last.
+     *
+     * ⚠️ THERE IS NO SEPARATE CTA BUTTON ANY MORE. HeroChatDemo is a <button>
+     * that opens signup and its pill now reads "Start for free", so the chatbox
+     * IS the call to action. A second named button next to it would be two
+     * controls competing to be the obvious one.
+     *
+     * ⚠️ THE TYPE IS LARGER THAN IT WAS AND STAYS THAT WAY. It went up when
+     * the ad strip briefly left the fold, and the strip has since come back —
+     * but under the chatbox rather than above it, and with the logo row gone
+     * to pay for it. A 3.5rem headline is what makes this fold read as a
+     * statement rather than a form; shrinking it back is not how to find
+     * height if this gets tight again. Take it from the strip's clamp.
+     *
+     * Two widths now, not three: text at 3xl so the headline breaks where it
+     * should and the subhead keeps a readable measure, and the chatbox at 2xl
+     * so it reads as a composer rather than a banner.
+     */
+    <div className="mx-auto flex w-full max-w-6xl flex-col items-center">
+      {/* ── Claim ────────────────────────────────────────────────────────── */}
+      <div className="flex w-full max-w-3xl flex-col items-center text-center">
+        {/* ⚠️ 0.115, AND IT DELIBERATELY RENDERS THREE ROWS ON EVERY PHONE.
 
-          The min-height is what puts the ad strip in the same place on every
-          phone. It sets where this column ENDS rather than how tall its words
-          are, so a two-line headline and a three-line headline hand the strip
-          the same starting line. 82svh is that line: everything between here and
-          the strip measures 11rem (the 6rem top pad, the 3rem grid gap, the AI
-          pill and its own gap), so the ads break the fold at 75% and the moves
-          row and the chat card fall under it on every phone from a 390x844
-          iPhone to a 412x915 Pixel.
+            The headline is 42 characters. Sweeping the compiled page at
+            360/375/390/430, the two-row band tops out at 0.093 and breaks to
+            three at 0.095 — identical at every width. So the choice is real:
+            two rows at ~31px, or three at the 38px ceiling.
 
-          75%, not the 82% this started at. 82 was set when the ad card was a
-          flat 192px: a short strip has to start late to still reach past the
-          fold, and every pixel it waited was paid in empty paper above it. The
-          card is sized against the viewport now, so the strip is tall enough to
-          break the fold from much higher up, and the fold spends the difference
-          on ads instead of air.
+            Three wins on this string. The breaks land on phrase boundaries
+            ("The AI agent / for founders / running Meta Ads"), so each row is a
+            unit rather than a fragment. And at 31px the headline sits only 1.6x
+            the 19px subhead, close enough that the fold reads as two paragraphs
+            instead of a headline and an answer; at 38px the ratio is 2x and the
+            hierarchy holds.
 
-          svh, not vh: vh is the tall viewport with the address bar HIDDEN, and
-          sizing the first screen to a height the reader cannot see yet is how
-          the peek becomes nothing at all on a real phone.
+            ⚠️ RE-MEASURE ON ANY COPY CHANGE. The last three headlines here were
+            71, 33 and 42 characters and the coefficient moved every time
+            (0.087 -> 0.115 -> 0.115). The fold is tighter than it was: this
+            column no longer shares the screen with a second one, so every row
+            the headline gains is paid for by the ad strip's height clamp.
 
-          justify-center, so a tall phone's slack is split above and below the
-          words instead of pooling under them. Stacked from the top it left a
-          160px hole between the last proof point and the ads on a Pixel 8, which
-          reads as a missing element rather than as air. Centred, the pitch sits
-          in the middle of its own screen with the same gap on each side of it,
-          which is the one arrangement that never looks like a mistake.
-
-          Phones only. A tablet has the same short pitch and 300px more screen,
-          so the same rule there is not a fold, it is a hole — 315px of nothing
-          above the eyebrow on an iPad. Above md the hero goes back to flowing at
-          its own height.
-
-          ⚠️ All of the above only holds while the words FIT inside that
-          min-height. Once the column is taller than the anchor, content height
-          wins, the anchor stops doing anything, and every extra line is paid for
-          in ad strip. Every phone currently sits inside it, measured rather than
-          assumed: 360/375/390/412/430 come in at 74/79/27/74/82px of headroom,
-          re-measured after the headline grew to three rows and the subhead
-          shrank to one. Those two moves nearly cancel: the headline alone put
-          390 at -28px and the ad strip slipped to 78%, and the one-line subhead
-          bought 55px back. Earlier copy read 48/54/3/52/62, and 20/26/3/52/89
-          before that.
-
-          390 is the binding case, and it is binding by 3px — re-measure it
-          before adding a word or a pixel anywhere above. It is the width where
-          the headline has already gone fluid but the subhead still needs three
-          rows, so it carries the most type in the least room.
-
-          That headroom is also why the gaps are two-tier. Slack does not become
-          air BETWEEN the blocks, it pools above and below them, because this
-          column is centred — so a wide phone was showing 172px of empty paper
-          wrapped around a tight clump of text. The base gaps spend that headroom
-          on rhythm, and `max-[380px]:` runs a tighter set on the narrow phones
-          that cannot afford them.
-
-          The scale is 24 / 20 / 40 / 32 (eyebrow, headline, subhead, checklist)
-          and it is ordered, not uniform. The eyebrow labels the headline and the
-          headline runs straight into the subhead, so those two gaps are the
-          small ones; the 40 under the subhead is the column's one real break,
-          where the claim stops and the thing to do about it starts. It was
-          32/32/48/36, which gave the two halves of one sentence more air than
-          the break between the two halves of the page.
-
-          ⚠️ The narrow tier is 20 / 16 / 32 / 24, which is much closer to the
-          base than it used to be. It ran 16/16/24/20 — near-uniform, so 360 and
-          375 lost the rhythm entirely — and that was set when those widths had
-          about 20px of headroom. They have 37 and 42 now, because the subhead
-          collapsed to one row, so the tier can afford to be a scale instead of a
-          squeeze. Re-measure it whenever the subhead's row count changes.
-
-          ⚠️ 3px at 390 is the entire budget. An avatar-and-count pill under the
-          CTA was built and then pulled, and it cost ~53px on its own — enough to
-          take every phone negative and force both gap tiers down to pay for it.
-          Anything of that size arriving here needs something else to leave. */}
-      <div className="flex min-h-[calc(75svh-11rem)] min-w-0 flex-col items-center justify-center text-center md:min-h-0 lg:items-start lg:text-left">
-        {/* This line carries the two facts the headline no longer says: which
-            platform, and that a person stays in the loop. It was styled as fine
-            print — 11px, ink/80 on a half-transparent white, letters held
-            0.2em apart — which is how a legal disclaimer looks, not how a
-            positioning statement looks, and at that weight readers skip it and
-            arrive at the hero not knowing this is Meta.
-
-            The bump is size, contrast and TIGHTER tracking. Wide tracking makes
-            small caps look considered, but it also makes the eye read letters
-            rather than words; pulling 0.2em back to 0.14em while going up a step
-            makes it scan as two words. Full ink on near-solid white does the
-            rest. The glyph goes up with the type so the Meta mark is the thing
-            that catches first, and keeps its brand blue as the one spot of
-            colour, which is what makes the platform legible at a glance.
-
-            It still must not compete with the h1 below it: this stays uppercase
-            at 13px against a 44px headline, so it reads as a label on the page,
-            not a second headline. */}
-        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-4 py-2 shadow-sm backdrop-blur-md max-[380px]:mb-5 md:mb-6">
-          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink md:text-[13px]">
-            {metaEyebrow.pre}
-          </span>
-          <MetaGlyph className="h-4 w-4 shrink-0 text-[#0081FB]" />
-          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink md:text-[13px]">
-            {metaEyebrow.post}
-          </span>
-        </div>
-
-        {/* One string, rendered whole. This used to be `{pre}<span
-            class="text-plum">{accent}</span>{post}` so a phrase could carry the
-            brand colour; the headline no longer accents anything, and keeping
-            the split would have meant shipping an empty span on every render.
-
-            The size is fluid on phones because the LINE COUNT is the
-            requirement, not the size. A headline that breaks to three rows reads
-            as three fragments, and at a fixed 2.375rem this one did exactly that
-            on every phone narrower than a Pro Max. The size a phone can carry in
-            two rows is a function of how wide it is, so it is written as one.
-
-            0.087 is measured, not chosen, and it now survives BOTH constraints
-            at once rather than being decided by either.
-
-            WRAP: the headline is 71 characters and takes three rows on every
-            phone. Sweeping the compiled page a thousandth at a time, three rows
-            hold from 0.087 up to 0.092 and break to four somewhere before
-            0.095, at every width from 360 to 440. Going the other way does not
-            help — the 1.5rem floor stops the type at 24px and it is STILL three
-            rows there, so there is no size at which this string is two.
-
-            FOLD: 0.087 leaves +27px at the binding 390x844 case, and every
-            4-row coefficient blows it (0.095 is -15px, 0.100 is -23px). So the
-            two limits agree for once, and the safe band is 0.087-0.092.
-
-            It stays at the BOTTOM of that band deliberately. The top would buy
-            1.7px of type at 390 and spend the entire margin doing it — one
-            added word would then take a fourth row silently. The low end is
-            what the original sweep chose for the same reason: let the narrowest
-            phone be the one that fits rather than the one that breaks.
-
-            Clamped at both ends. The floor holds down to a ~324px viewport, below
-            which two rows stop being possible at a readable size; nothing that
-            narrow is still in use. The ceiling matters more, because without it
-            the formula keeps growing through the 430-767px gap below md and lands
-            at 70px on a small tablet.
-
-            ⚠️ 0.087 is tuned to THIS string, which is now three rows rather than
-            two. It has held through four headlines — 0.098 originally, 0.087
-            for "Save 10+ hours a week…", unchanged through "Meta ads that build
-            and run themselves." on the fold argument, and unchanged again here
-            because 3 rows at 0.087 is the only arrangement that clears 390.
-            Change the words and re-run both sweeps; the margin is one row, and
-            a fourth row costs the ad strip about 25px of its fold break. */}
-        <h1 className="mb-5 text-balance text-[clamp(1.5rem,(100vw-3rem)*0.087,2.375rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-ink max-[380px]:mb-4 md:mb-6 md:text-[2.75rem] lg:text-[2.5rem] xl:text-[2.75rem]">
-          {headline.map((seg, i) =>
-            seg.accent ? (
-              <span key={i} className="text-plum">
-                {seg.text}
-              </span>
-            ) : (
-              <span key={i}>{seg.text}</span>
-            )
-          )}
+            Clamped at both ends: the 1.5rem floor keeps a readable size down to
+            a ~324px viewport, and the 2.375rem ceiling stops the formula growing
+            through the 430-767px gap below md into a tablet-sized headline. */}
+        <h1 className="mb-5 text-[clamp(1.5rem,(100vw-3rem)*0.115,2.375rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-ink max-[380px]:mb-4 md:mb-6 md:text-[3rem] lg:text-[3.5rem]">
+          <AuthoredLines pieces={headline} />
         </h1>
 
-        {/* One paragraph, hard-broken between the entries rather than two <p>s.
-            The second sentence continues the first, so it wants a new row and
-            not the gap a paragraph would open above it. A <br /> is the right
-            tool precisely because it carries no semantics: the block stays one
-            paragraph to a screen reader and to selection. */}
-        {/* ⚠️ 19px, up from 17px, because the copy shrank to four words. A short
-            line at body size reads as a caption under the headline rather than
-            as the second half of it, and this one is the reader's half of the
-            conversation the headline starts — it has to be heard.
+        {/* max-w-2xl inside a 3xl column, so the subhead is narrower than the
+            headline above it. A centred paragraph as wide as its own heading
+            reads as a second heading; pulling it in gives the block a shape.
 
-            19 and not 22: the h1 is 27.1px at a 360px viewport, so 22 would put
-            the two within 1.2x of each other and the fold would have two
-            headlines. At 19 the ratio is 1.43 and the rest of the hierarchy is
-            carried by weight and colour (semibold ink against regular slate)
-            rather than by size alone.
+            ⚠️ 15px BELOW 380px, AND THAT IS WHAT MAKES THE AUTHORED BREAKS
+            HOLD. The middle phone line measures 323px at 16px against 312px
+            of usable width at 360, so it wrapped and turned three authored
+            lines into four ragged ones. 15px puts it at 305px. See the note
+            on HERO_V2.subhead — the size and the breaks are a pair.
 
-            mb-10 rather than mb-12. This is the one real break in the column —
-            everything above it is the claim, everything below is what to do
-            about it — but 48px was set when the subhead was three rows and
-            needed the distance to separate from the button. At one row it just
-            read as a hole. */}
-        <p className="mb-10 max-w-xl text-[19px] leading-relaxed text-slate max-[380px]:mb-8 md:mb-9 md:text-[20px]">
-          {subhead.map((line, i) => (
-            <Fragment key={line}>
-              {i > 0 && <br />}
-              {line}
-            </Fragment>
-          ))}
+            No text-balance on either block any more: balancing optimises for
+            equal line WIDTHS and would fight breaks chosen for where the
+            sentence actually joints.
+
+            ⚠️ leading-snug ON PHONES, relaxed from md. This runs to THREE rows
+            on every phone, and at relaxed (1.625) that is 78px of the tightest
+            fold on the site for one sentence. Snug (1.375) is 66px and still
+            comfortable at 16px; the extra 12px goes to the gap below, which is
+            the fold's one real break and was reading level with the gap under
+            the card. Desktop keeps relaxed — it has the room, and a wider
+            measure needs the leading more.
+
+            ⚠️ 19px at md, down from 21. Against a 56px headline the larger
+            size put the two within 2.7x of each other and the subhead started
+            reading as a second deck rather than as the line that answers the
+            headline. It also bought back the ~10px the mention row above the
+            chat card needs to clear this paragraph. */}
+        <p className="max-w-2xl text-[16px] leading-snug text-slate max-[380px]:text-[15px] md:text-[19px] md:leading-relaxed">
+          <AuthoredLines pieces={subhead} />
         </p>
-
-        <StartCta label={ctaPrimary} onClick={onOpenSignup} />
-
-
-        {/* Two-up on mobile: four stacked lines cost four rows of the fold and
-            pushed the ad strip off it entirely. A 2x2 block spends two.
-            Deliberately a grid, not a wrapping row — wrapped, four of these
-            break 2/1/1 and the ragged edge reads as a mistake. w-fit keeps the
-            columns tight to their content and centres the block as a unit.
-
-            Kept at text-sm while the headline and subhead grew: these are the
-            two longest strings sharing a ~160px column, and a size up is what
-            starts them wrapping. */}
-        {/* A heading and a single stacked column, where this was a bare 2x2.
-            Three entries cannot be two columns: 2+1 leaves a hole in the corner,
-            and this file has twice been rewritten to get rid of exactly that
-            ragged edge. One column also gives every line the full text width
-            instead of half of it, so all three fit on one row each at 360 with
-            room to spare — the old block had an entry wrapping on every phone
-            but the widest.
-
-            w-fit + mx-auto so the block centres as a UNIT while its contents
-            stay left aligned. Centring the lines themselves would put each tick
-            at a different x and the list would lose the edge that makes it read
-            as a list.
-
-            ⚠️ mt-6, down from mt-9. Four rows of type where there were two costs
-            the fold about 56px, and 390x844 only had 27px of headroom to give.
-            The gap above is what paid for most of it — see the fold note on the
-            column's min-height above, and re-measure before growing this. */}
-        <div className="mx-auto mt-8 w-fit text-left max-[380px]:mt-6 lg:mx-0">
-          {/* lg:mx-0 is what puts this back under the headline on desktop. The
-              block is w-fit, so mx-auto centred it inside a left-aligned column
-              and it sat indented from everything above it — the eyebrow, the
-              headline and the button all start at the column's left edge and
-              this one floated in the middle. On phones mx-auto is still right:
-              there the whole column is centred and the block goes with it.
-
-              ⚠️ The heading centres on phones and the LIST does not. That is
-              deliberate. Everything above here is a centred stack, so a heading
-              flush to a ragged left edge reads as a fragment of a different
-              layout; but centring the items themselves would put every tick at a
-              different x and the list would stop being scannable. Centred
-              heading over a left-aligned block is the one arrangement that
-              belongs to both. */}
-          <p className="mb-2.5 text-center text-sm font-medium text-ink lg:text-left">
-            {proofTitle}
-          </p>
-
-          <ul className="grid gap-y-2">
-            {proofPoints.map((point) => (
-              <li
-                key={point}
-                className="flex items-start gap-1.5 text-sm text-slate"
-              >
-                <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-plum" />
-                {point.replace("{signup}", fmt(SIGNUP_GRANT))}
-              </li>
-            ))}
-          </ul>
-        </div>
       </div>
 
-      {/* Right: what Blot made, and the chat it came out of. */}
-      <div className="flex w-full min-w-0 flex-col gap-4">
-        {/* Labels the strip below it. Held right and dimmed: above the fold it
-            is a disclosure, not a headline, and it should not compete with the
-            ads it labels. */}
-        <AiGeneratedPill className="-mb-1 self-end opacity-60" />
-        <HeroAdMarquee ads={marquee} />
+      {/* ── The thing to click ───────────────────────────────────────────── */}
+      {/* ⚠️ THIS GAP IS NOW PURELY THE FOLD'S ONE REAL BREAK — claim above, the
+          thing to click below — and it used to be more than that. The mention
+          picker hung off the top of the chat card into this space, so the gap
+          also had to clear a 40px row plus its 12px margin; that is why it ran
+          80px at md. With the picker gone the clearance requirement went with
+          it, and the gap is sized by rhythm alone.
+
+          72px / 56px keeps it clearly the largest gap in the stack (the others
+          are ~20px and ~47px), which is what makes the fold read as claim, then
+          action, rather than as four evenly spaced blocks. */}
+      <div className="mt-14 w-full max-w-2xl md:mt-[4.5rem]">
         <HeroChatDemo onOpenSignup={onOpenSignup} />
+
+      </div>
+
+      {/* ── What it makes ───────────────────────────────────────────────── */}
+      {/* ⚠️ BELOW THE CHATBOX, NOT ABOVE IT. The strip has been three places in
+          this fold and the order is the argument each time. Above the chatbox it
+          was the second thing read, so the fold ran claim, proof, action — and
+          the ad strip, which is the least important of Blot's jobs, sat between
+          the reader and the one thing to click.
+
+          Under it, the fold runs claim, action, evidence: the chatbox is the
+          third thing and the strip is what you notice while deciding. It also
+          gives the ads a job they can actually do here, which is to be glanced
+          at rather than studied.
+
+          Full width, wider than the text above, because a marquee that stops at
+          the text column's edge reads as a component rather than as a band the
+          page is moving through. The pill is held right and dimmed: above the
+          fold it is a disclosure, not a headline. */}
+      <div className="mt-6 w-full md:mt-10">
+        <div className="mb-1 flex justify-end pr-1">
+          <AiGeneratedPill className="opacity-60" />
+        </div>
+        <HeroAdMarquee ads={marquee} />
       </div>
     </div>
   );

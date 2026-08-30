@@ -30,7 +30,7 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
               and PRICING_V2.cta are three copies of one label. Change them
               together. */}
           <StartCta
-            label="Let me test it for free"
+            label="Start for free"
             onClick={onOpenSignup}
             fullWidth
           />

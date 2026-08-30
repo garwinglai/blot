@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useCallback, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { SHOWCASE_SCENES } from "@/content/showcase";
+import ShowcaseHeader from "./ShowcaseHeader";
 import ShowcaseTabs from "./ShowcaseTabs";
 import ShowcaseFrame from "./ShowcaseFrame";
 import ShowcaseArrows from "./ShowcaseArrows";
+import useAutoRotate from "../useAutoRotate";
 
 const COUNT = SHOWCASE_SCENES.length;
 // Past this many pixels of drag, let go and it advances. 56px is far enough that
@@ -16,14 +18,25 @@ const SWIPE_PX = 56;
 /**
  * One section doing three jobs, in three bands, in this order:
  *
- *   tabs      → WHAT Blot does          (and that there are four of them)
- *   headline  → WHAT THE READER GETS    (the value, in plain words)
+ *   header    → WHAT THIS IS           (one question, and nothing else)
+ *   tabs      → WHICH ROLE              (three an agency would bill for)
  *   frame     → HOW it actually works   (the real workspace, real asks)
  *
  * ⚠️ THE ORDER IS THE DESIGN. A reader arrives knowing nothing, and each band
- * hands the next one its context: the tab names the job, the headline says why
- * anyone would want it, the frame shows it being done. Reordering these leaves
- * the frame arriving before there is any reason to care what is in it.
+ * hands the next one its context: the header says what Blot knows and that you
+ * choose how much of it to use, the tab names the job, the frame shows it being
+ * done. Reordering these leaves the frame arriving before there is any reason to
+ * care what is in it.
+ *
+ * ⚠️ THERE IS NO EXPLANATORY PROSE LEFT IN THIS SECTION AT ALL, and that is the
+ * end of a long subtraction. It once had two bands of it — a stanza above the
+ * rail and a per-role line below — so a reader had to carry the first across a
+ * row of buttons to reach the second. Both are gone. What is left is a question,
+ * three roles, and the workspace answering it, which is the fewest moving parts
+ * this section has ever had.
+ *
+ * If something needs saying here, say it in the frame where it is being done,
+ * not in a sentence above the control that does it.
  *
  * ⚠️ THERE IS NO FOURTH BAND ANY MORE. Who each scene belongs to used to sit in
  * an attribution strip under the frame, alongside the arrows. Both moved: the
@@ -31,16 +44,48 @@ const SWIPE_PX = 56;
  * the edges they push from. What is left is three bands instead of five, which
  * is most of why this now fits a phone screen.
  *
- * ⚠️ NO AUTOPLAY, ON PURPOSE. This is the most reading-heavy section on the
- * page — a two-turn conversation plus a panel of numbers — and a slide that
- * moves on its own takes it away mid-sentence. The hero already carries three
- * moving strips; the tab bar and the arrows are enough to say there is more.
+ * ⚠️ IT AUTOPLAYS NOW, and the comment here used to argue the opposite: that
+ * this is the most reading-heavy section on the page, so a slide that moves on
+ * its own takes it away mid-sentence. That objection was answered rather than
+ * overruled. ROTATE_MS is 4500, which clears the longest scene's 3.3s chat by
+ * about a second, so a reply finishes and then holds still long enough to read
+ * before the next role takes over — the slide never moves mid-sentence because
+ * the sentence is always over first. What it buys is that a reader who never
+ * touches a tab still learns there are three roles, which is the thing the
+ * section exists to say. See useAutoRotate for the one constant behind all of
+ * this, and for the three cases that stop the clock entirely.
+ *
+ * ⚠️ MANUAL NAVIGATION RESTARTS THE CLOCK rather than stopping it. Every path in
+ * — tab, arrow, swipe, arrow key — goes through `go` or `select`, and both bump
+ * `nudge`, which re-arms the interval. A deliberate pick therefore gets a whole
+ * turn on screen instead of the two-tenths left on the tick it landed in.
  */
 export default function Showcase() {
   const [active, setActive] = useState(0);
   const scene = SHOWCASE_SCENES[active];
 
-  const go = useCallback((step) => setActive((i) => (i + step + COUNT) % COUNT), []);
+  // Every manual navigation bumps this, and useAutoRotate re-arms on it.
+  const [nudge, setNudge] = useState(0);
+  const sectionRef = useRef(null);
+
+  const go = useCallback((step) => {
+    setActive((i) => (i + step + COUNT) % COUNT);
+    setNudge((n) => n + 1);
+  }, []);
+
+  const select = useCallback((i) => {
+    setActive(i);
+    setNudge((n) => n + 1);
+  }, []);
+
+  // `go(1)` is passed unwrapped so the timer's own advance does NOT bump nudge —
+  // a tick re-arming the interval it is running inside would be a loop that
+  // restarts its own clock.
+  const { hold, release } = useAutoRotate(
+    sectionRef,
+    useCallback(() => setActive((i) => (i + 1) % COUNT), []),
+    nudge,
+  );
 
   // Arrow keys work once any tab has focus, which is where a keyboard user
   // lands. The events bubble up from the tab buttons, so no roving tabindex and
@@ -51,71 +96,61 @@ export default function Showcase() {
   };
 
   return (
-    <section id="showcase" onKeyDown={onKeyDown} className="relative z-20 bg-paper px-6 py-9 md:py-28">
+    // ⚠️ POINTER EVENTS WITH A pointerType GUARD, NOT onMouseEnter/onMouseLeave.
+    // A phone tap synthesises mouseover and mouseenter and then never sends
+    // mouseleave, so the plain mouse handlers latched the hold on at the first
+    // touch and auto-rotation never resumed. Asking the pointer what it is keeps
+    // the hold working for mice and hybrid devices and skips it for touch, where
+    // there is no cursor to protect from a slide moving under it.
+    //
+    // ⚠️ onFocus IS GUARDED BY :focus-visible for the same reason: tapping a
+    // button focuses it on most mobile browsers, which is the same latch through
+    // a different door. focus-visible is true for keyboard focus and false for a
+    // tap, which is exactly the distinction that matters here.
+    <section
+      id="showcase"
+      ref={sectionRef}
+      onKeyDown={onKeyDown}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") hold(); }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse") release(); }}
+      onFocus={(e) => { if (e.target.matches?.(":focus-visible")) hold(); }}
+      onBlur={release}
+      className="relative z-20 bg-paper px-6 py-14 md:py-28"
+    >
       <div className="mx-auto w-full max-w-5xl">
-        {/* Phone rhythm, and it is deliberately TIGHT: 14px title→tabs, 10px
-            tabs→description, 12px description→frame. Each came down 2px when the
-            tabs became an enclosed control — the track's own padding added 8px
-            of section height, and the research scene was the one that pushed
-            past a phone screen because of it. Better to pay for it out of the
-            gaps, evenly, than to shave the panel that was already the tightest. It was 20/16/16 and read as
-            three unrelated things stacked with air between them rather than as
-            one block that steps down in weight. Every one of these gaps is also
-            section height, and this section has to land inside a phone screen.
+        {/* ⚠️ THE OLD SINGLE HEADING IS GONE. It read "See how others are using
+            Blot", which framed this section as social proof — other people, over
+            there, doing something. The two-column header says the thing the
+            section is actually for: the SAME workspace runs either way round,
+            and you pick which. Social proof moved up the page to FOR_OWNERS,
+            where it is people talking instead of a heading claiming they exist.
 
-            ⚠️ THREE SIZES, ONE SCALE: 22 / 15 / 13 on a phone, 36 / 17 / 13 on a
-            desktop. Title, description, tabs — in that order of weight, and the
-            order is the point. The description used to sit at 13px against 12px
-            tabs, so the value line and the navigation read as the SAME level and
-            the eye had no reason to prefer either. It is now clearly the second
-            thing on the page and the tabs are clearly the third.
+            The header carries its own bottom margin, so the rhythm below it
+            starts at the tabs. */}
+        <ShowcaseHeader />
 
-            22px on a phone is also a measurement, not a shrink: "See how others
-            are using Blot" is 29 characters, which at 22px runs ~290px inside
-            the 327px a 375px screen leaves, so the heading lands on ONE line. */}
-        <h2 className="mb-3.5 text-center text-[22px] font-bold leading-tight tracking-tight text-ink md:mb-7 md:text-4xl">
-          See how others are using Blot
-        </h2>
+        {/* ⚠️ THE PER-ROLE LINE UNDER THIS RAIL IS GONE. It ran one sentence per
+            role — "Blot plans the campaign, you approve it" and so on — swapping
+            on a 42px reserved row between the tabs and the frame. It went out
+            when the header still carried three lines of its own, which made the
+            band read as explanation, then a control, then more explanation, with
+            the reader asked to hold a sentence in mind across a row of buttons.
 
-        <ShowcaseTabs scenes={SHOWCASE_SCENES} active={active} onSelect={setActive} />
+            The header has since lost its prose too, so the argument that removed
+            this one no longer applies on its face. It stays out anyway: the
+            frame directly below already shows each role doing its job, and a
+            sentence describing what the reader is about to watch is the kind of
+            caption that only ever delays them.
 
-        {/* ⚠️ ink/70, NOT slate. Slate (#7d8791) is the colour this page uses for
-            metadata — timestamps, counts, captions — and this line is the value
-            proposition for whichever job the reader just picked. It was reading
-            as a footnote under the tabs. ink/70 keeps it below the title without
-            filing it with the small print.
+            The copy is still in showcase.js as `scene.headline`, unrendered and
+            marked, if a per-role line is ever wanted back.
 
-            ⚠️ THE BOX IS SIZED TO THE TALLEST DESCRIPTION, NOT THE CURRENT ONE,
-            so the frame never shifts when a one-line description follows a
-            two-line one. 42px is two 21px rows on a phone; 48px is two 23px rows
-            from md up, which is what the two scenes that hold their break at
-            every width need. Re-measure both if the type size moves. */}
-        <div className="mb-3 mt-2.5 flex h-[42px] items-center justify-center md:mb-6 md:mt-5 md:h-[48px]">
-          <AnimatePresence mode="wait">
-            <motion.p
-              key={scene.key}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: "easeOut" }}
-              className="max-w-2xl text-center text-[15px] leading-snug text-ink/70 md:text-[17px]"
-            >
-              {/* ⚠️ EACH LINE IS ITS OWN BLOCK, so the break is authored rather
-                  than left to whatever width the browser happens to have. A
-                  `joinOnDesktop` pair flows back inline from md up — the space
-                  ships with the line so the two halves do not butt together when
-                  they rejoin. */}
-              {scene.headline.lines.map((line, i) => (
-                <span
-                  key={line}
-                  className={scene.headline.joinOnDesktop ? "block md:inline" : "block"}
-                >
-                  {line}
-                  {i < scene.headline.lines.length - 1 ? " " : ""}
-                </span>
-              ))}
-            </motion.p>
-          </AnimatePresence>
+            The margin moved here from that block. It has to live on a wrapper
+            rather than on ShowcaseTabs itself — that component's root is
+            `flex-1` inside a row on phones, and margin on a flex child is the
+            kind of thing that gets debugged twice. */}
+        <div className="mb-6 md:mb-8">
+          <ShowcaseTabs scenes={SHOWCASE_SCENES} active={active} onSelect={select} />
         </div>
 
         {/* Arrows flank the frame and take part in the same row, so they line up
@@ -134,7 +169,12 @@ export default function Showcase() {
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.08}
             dragMomentum={false}
+            onDragStart={hold}
             onDragEnd={(_, info) => {
+              // Release first: `go` bumps nudge, and the interval must be free to
+              // re-arm on it. A touch reader gets no mouseleave, so without this
+              // the rotation would stay held for the rest of the visit.
+              release();
               if (info.offset.x < -SWIPE_PX) go(1);
               else if (info.offset.x > SWIPE_PX) go(-1);
             }}
@@ -145,37 +185,17 @@ export default function Showcase() {
 
           <ShowcaseArrows dir="next" onClick={() => go(1)} label="Next example" className="hidden h-10 w-10 self-center text-slate ring-1 ring-ink/10 hover:bg-ink/[0.04] hover:text-ink md:grid" />
 
-          {/* ⚠️ THE PHONE PAIR, FLOATING ON THE FRAME. Deliberately faint: a
-              solid button parked over a panel of numbers reads as part of the
-              panel and covers a slice of it at full strength. paper/55 with a
-              blur behind it lets the content stay legible THROUGH the control,
-              so the arrow reads as an overlay rather than as a hole punched in
-              the screenshot.
+          {/* ⚠️ THE PHONE ARROW PAIR IS GONE. Two floating buttons sat at
+              `top-1/2` of the frame, and on a phone the frame is a TALL stack —
+              chat above, panel below — so the midpoint is not a neutral edge, it
+              is the middle of the campaign plan. They landed on the OBJECTIVE
+              row and the ad-set list, which is the content the section exists to
+              show.
 
-              The PLATE is faint and the CHEVRON is not, which is the split that
-              matters: the glyph has to survive landing on a terracotta ad or a
-              dark street photo, and dropping both to the same opacity made it
-              disappear over exactly the busy content it most needs to sit on.
-
-              ⚠️ SIBLINGS OF THE DRAGGABLE, NOT CHILDREN. Nested inside it they
-              would fight framer's pointer capture and a tap would start a drag
-              instead of firing the click. z-10 puts them above it; the drag
-              still works everywhere else on the frame.
-
-              Inset by 6px rather than hung off the edge, so they sit inside the
-              frame's rounded corners instead of clipping them. */}
-          <ShowcaseArrows
-            dir="prev"
-            onClick={() => go(-1)}
-            label="Previous example"
-            className="absolute left-1.5 top-1/2 z-10 h-8 w-8 -translate-y-1/2 bg-paper/55 text-ink/70 shadow-sm ring-1 ring-ink/10 backdrop-blur-sm active:bg-paper/85 md:hidden"
-          />
-          <ShowcaseArrows
-            dir="next"
-            onClick={() => go(1)}
-            label="Next example"
-            className="absolute right-1.5 top-1/2 z-10 h-8 w-8 -translate-y-1/2 bg-paper/55 text-ink/70 shadow-sm ring-1 ring-ink/10 backdrop-blur-sm active:bg-paper/85 md:hidden"
-          />
+              Nothing is lost: the tab rail is 60px above and now fits three
+              roles without scrolling, and the frame is still drag-to-swipe. The
+              arrows were a third way to do what two better affordances already
+              did, bought at the price of covering the thing being navigated. */}
         </div>
       </div>
     </section>

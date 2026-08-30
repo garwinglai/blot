@@ -83,29 +83,62 @@ export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
       <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center justify-between">
         {/* Left side: Logo */}
         <Link href="/" className="hover:opacity-90 transition-opacity">
+          {/* ⚠️ h-6 ON PHONES, h-8 FROM md. 32px is a desktop wordmark: on a
+              390px bar it took a fifth of the width and sat heavier than the
+              nav links beside it, which is a logo competing with the page
+              rather than labelling it.
+
+              Both wordmarks ship; `.logo-light` / `.logo-dark` in globals.css
+              shows the right one off the `.dark` class, which the landing route
+              sets before first paint. Same pattern as the platform's
+              SidebarLogo — a CSS swap rather than a JS one, so the mark is
+              never briefly the wrong colour on load.
+
+              ⚠️ TopNav is shared with /blog, which is NOT forced dark. That is
+              exactly why this is a swap and not a straight change of `src` to
+              the cream wordmark: the blog keeps the ink one. */}
           <Image
             src="/logo/wordmark-primary.png"
             alt="Blot"
             width={110}
             height={34}
             priority
-            className="h-8 w-auto"
+            className="logo-light h-6 w-auto md:h-8"
+          />
+          <Image
+            src="/logo/wordmark-secondary.png"
+            alt="Blot"
+            width={110}
+            height={34}
+            priority
+            className="logo-dark h-6 w-auto md:h-8"
           />
         </Link>
 
         {/* Right side: Dropdowns + Get Started */}
-        <div className="flex items-center gap-6">
+        {/* gap-2 on a phone, gap-6 from md. The bar now carries a wordmark,
+            a CTA and a hamburger across ~312px of usable width at 360, and a
+            24px gutter between the last two spends room the button needs. */}
+        <div className="flex items-center gap-2 md:gap-6">
           <div className="hidden md:flex items-center gap-6">
             <PricingNav onOpenPricing={onOpenPricing} />
             <ContactNav onOpenContact={onOpenContact} />
           </div>
 
-          {/* Desktop only. On mobile this sat inches above the hero's own CTA,
-              so the fold opened on two competing asks and the bar carried a
-              button, a hamburger and the wordmark across ~340px. Wrapped in a
-              div rather than given `hidden md:inline-flex` — StartCta already
-              sets a display, and letting two display utilities fight is decided
-              by stylesheet order, not by the order written.
+          {/* ⚠️ ON MOBILE TOO NOW, and the objection that kept it off is dead.
+              It used to be desktop-only because on a phone it "sat inches above
+              the hero's own CTA", opening the fold on two competing asks. That
+              was written before this button waited for the hero to leave: it is
+              gated on `isPastHero`, so the two can no longer be on screen at the
+              same time on any width. The hero's ask scrolls away and the bar
+              picks it up, which is the whole point on a phone — that is the
+              width where the fold's button is furthest gone by the time anyone
+              decides.
+
+              Wrapped in a div rather than given a display utility on StartCta
+              itself — StartCta already sets one, and letting two display
+              utilities fight is decided by stylesheet order, not by the order
+              written.
 
               This IS the hero's button, not a nav-sized imitation of it. It used
               to be a `Button variant="secondary"` reading "Try for FREE", which
@@ -122,7 +155,7 @@ export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
               would have had to reserve the button's 230px from the first paint,
               so the fold would have opened on a nav with a hole in it. */}
           <div
-            className={`hidden md:flex overflow-hidden transition-[max-width,opacity] duration-500 ease-out motion-reduce:transition-none ${
+            className={`flex overflow-hidden transition-[max-width,opacity] duration-500 ease-out motion-reduce:transition-none ${
               isPastHero
                 ? "max-w-[24rem] opacity-100"
                 : "pointer-events-none max-w-0 opacity-0"

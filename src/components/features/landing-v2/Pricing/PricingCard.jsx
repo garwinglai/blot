@@ -39,7 +39,7 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
   return (
     <div
       className={`relative flex w-full flex-col rounded-3xl border p-8 shadow-sm backdrop-blur-sm ${
-        featured ? "border-plum/40 bg-white/80" : "border-ink/10 bg-white/60"
+        featured ? "border-plum/40 bg-card/80" : "border-ink/10 bg-card/60"
       }`}
     >
       {valueLabel ? (
@@ -74,7 +74,7 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
           stays low so the fourth one is a copy change and not a layout bug. */}
       <button
         onClick={onOpenSignup}
-        className="mt-6 w-full rounded-md bg-coal px-3 py-3 text-base font-medium text-cream transition-all duration-200 hover:opacity-90 sm:px-8"
+        className="mt-6 w-full rounded-md bg-ink px-3 py-3 text-base font-medium text-paper transition-all duration-200 hover:opacity-90 sm:px-8"
       >
         {PRICING_V2.cta}
       </button>

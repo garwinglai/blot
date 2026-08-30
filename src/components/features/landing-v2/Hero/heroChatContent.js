@@ -1,56 +1,64 @@
-// Example prompts scrolling in the hero composer.
+// What the hero's chat card types out.
 //
-// Written as SEGMENTS, not strings with a regex over them. The real composer
-// highlights a mention by matching it against the products and assets that
-// account actually owns (parseContent, label-driven, longest-first), and there
-// is no catalog on a landing page to match against. Marking the token by hand
-// is the honest version of that: no parser here can be wrong about where a
-// multi-word product title ends, because nothing is parsing.
+// ⚠️ THEY ARE ASKS, NOT ORDERS. The set this replaced was six variations on
+// "make me an ad" — "3 new ads from #summer-hero", "Turn #founder-photo into an
+// ad". That is the old positioning talking: a machine you hand a job to and walk
+// away from, which is exactly the thing the headline stopped claiming. What Blot
+// is, is the strategist sitting next to you, so these are the questions you
+// would put to one: what happened, what should I do, what am I missing.
 //
-// `kind` maps to the same two things the product means by them, and the demo
-// borrows the product's own colours for each (see HeroChatPrompts):
-//   product — "@" references something in the catalog
-//   asset   — "#" references an image the account already has
+// ⚠️ THE PREFIX IS TYPED ONCE AND THEN KEPT. Only the ask after it is deleted
+// and retyped, which is both faster to watch and truer to the fiction: you are
+// mid-conversation with Blot, not re-introducing yourself every eight seconds.
+export const HERO_CHAT_PREFIX = "Hey Blot, ";
+
+// Each phrase is the part typed AFTER the prefix.
 //
-// ⚠️ These are the two triggers the composer really has, used the way it really
-// uses them. This card is the first time most visitors see "@" and "#" at all,
-// so a made-up trigger here teaches a shortcut that does not exist, and the
-// first session is where they find that out.
+// A segment with `kind` is a mention: its characters type in slightly slower
+// than plain prose and it resolves into a coloured chip once complete — plum
+// for a product, grape for an asset, the same two colours the real composer
+// uses for @ and # mentions.
 //
-// ⚠️ EVERY SENTENCE IS A REAL ASK. Build a campaign, refresh the ads on a
-// product, generate new creative from an existing image, ask why something is
-// losing money — strategist, creative and analyst work in that order. Nothing
-// here promises a tool that isn't wired.
+// ⚠️ THE MENTION PICKERS ARE GONE. Typing a mention used to open a row of
+// product or asset thumbnails above the card, mirroring what the real composer
+// does. It was removed as noise: the fold's job is one claim and one thing to
+// click, and a panel appearing and disappearing twice per cycle pulled the eye
+// off both. The chips stay — they say the composer understands your catalogue
+// without a second element having to appear and prove it.
 //
-// ⚠️ LENGTH IS A LAYOUT CONSTRAINT, and a harder one than the chips it
-// replaced. Each row is a FIXED 28px so the loop stays even, which means a
-// sentence that overruns gets TRUNCATED rather than reflowed — it loses its own
-// ending, silently, on the narrowest phone only.
+// ⚠️ EVERY LINE MUST NAME SOMETHING FROM META ADS. An earlier set had "what
+// should I do this week?" and "where am I wasting money?" — true of any
+// business tool ever built, and a fold whose whole job is to say WHICH thing
+// this is cannot spend its one moving element on lines that would fit a
+// bookkeeping app. Every line now carries a Meta noun: campaign, ad set, cost
+// per sale, Reels, budget.
 //
-// The budget is 218px, not the card's 272px. The send button sits inline at the
-// bottom right of the same row and takes 40px plus a 12px gap off every line.
-// At 13px that is about 31 characters, and every line below is 30 or under.
+// ⚠️ META-SPECIFIC, NOT META-JARGON. "Should I switch to Advantage+?" was
+// drafted and cut: it is the most Meta sentence here and it is unreadable to
+// the beginner in column one of the section below. CLAUDE.md's rule holds even
+// when the goal is to sound specific — the label is wrong if it needs a
+// tooltip.
 //
-// ⚠️ These were all 32-35 characters when the button had a row to itself, and
-// four of the six truncated the moment it moved inline. If the button ever goes
-// back to its own row these can grow again — and if anything else joins that
-// row, they have to shrink. Measure the two together, don't estimate.
-//
-// Ordered so the two triggers alternate. Someone who glances twice should see
-// one of each rather than two of the same, because the point of the strip is
-// that there are two.
-//
-// NOTE: this file used to export HERO_CHAT_PILLS — four static suggestion
-// chips ("Analyze campaign", "Generate campaign", …). Those replaced an older
-// 5.5s cross-fade of three example prompts, on the grounds that a rotating line
-// shows one capability at a time. The scroll answers that differently: it is
-// continuous rather than timed, so there is no moment where the card is showing
-// one thing and hiding the rest, and a reader can wait a beat for the next.
-export const HERO_CHAT_PROMPTS = [
-  [{ t: "New campaign for " }, { t: "@Daily Greens", kind: "product" }],
-  [{ t: "3 new ads from " }, { t: "#summer-hero", kind: "asset" }],
-  [{ t: "Is " }, { t: "@Recovery Balm", kind: "product" }, { t: " profitable?" }],
-  [{ t: "More ads like " }, { t: "#studio-shot", kind: "asset" }],
-  [{ t: "Refresh " }, { t: "@Hydrating Serum", kind: "product" }, { t: " ads" }],
-  [{ t: "Turn " }, { t: "#founder-photo", kind: "asset" }, { t: " into an ad" }],
+// ⚠️ EVERY LINE MUST STAND ALONE. They are read one at a time by someone who
+// will see two at most, so a line that only makes sense after the one above it
+// is wasted. Keep them short: the longest here is 37 characters after the
+// prefix.
+export const HERO_CHAT_PHRASES = [
+  [
+    { t: "analyze my " },
+    { t: "#Summer Fresh", kind: "asset" },
+    { t: " campaign" },
+  ],
+  [{ t: "why is my cost per sale going up?" }],
+  [
+    { t: "why did " },
+    { t: "@Recovery Balm", kind: "product" },
+    { t: " stop selling?" },
+  ],
+  [{ t: "which ad set should I turn off?" }],
+  [
+    { t: "build me a campaign for " },
+    { t: "@Daily Greens", kind: "product" },
+  ],
+  [{ t: "should I put more budget on Reels?" }],
 ];

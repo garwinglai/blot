@@ -2,11 +2,7 @@
 
 import { useState } from "react";
 import { PRICING_V2 } from "@/content/landing-v2";
-import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
 import PricingCard from "./PricingCard";
-import HighlightText from "../HighlightText";
-
-const fmt = (n) => n.toLocaleString("en-US");
 
 /**
  * The interval switch is DRAWN in every card but there is only ONE of it — the
@@ -29,20 +25,27 @@ export default function PricingV2({ onOpenSignup }) {
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate">
           {PRICING_V2.eyebrow}
         </p>
-        {/* One heading, not a heading over a subhead. The section still needs an
-            h2 — dropping it outright would leave the pricing section with no
-            title at all, for a reader and for a screen reader both. */}
+        {/* Heading over subhead, where this was one heading carrying the signup
+            grant ("Join and get 3,000 credits to try"). The grant has not been
+            dropped — PricingCard still states it on both cards — it just stopped
+            being the headline of the section. A reader at a pricing section is
+            asking what it costs and what happens if they hate it, and those are
+            the two lines that answer, in that order.
+
+            ⚠️ HighlightText and the {signup} token are gone from here with it.
+            The heading is now a plain string, so there is nothing to interpolate
+            and nothing that can silently lose its plum accent by an edit
+            breaking a substring match. */}
         <h2 className="mt-3 text-3xl md:text-4xl font-semibold text-ink tracking-[-0.02em]">
-          {PRICING_V2.headingLead}
-          {/* Forced break on phones only, hidden from md where the whole line
-              fits. The space after it is what joins the two halves back into one
-              line once the br is display:none. */}
-          <br className="md:hidden" />{" "}
-          <HighlightText
-            text={PRICING_V2.heading.replace("{signup}", fmt(SIGNUP_GRANT))}
-            accent={`${fmt(SIGNUP_GRANT)} credits`}
-          />
+          {PRICING_V2.heading}
         </h2>
+        {/* ⚠️ THIS LINE PROMISES SOMETHING BILLING DOES NOT DO YET — see the
+            warning on PRICING_V2.subhead. Stripe creates an active subscription,
+            not a trialing one; what exists is a 7-day refund window and a free
+            credit grant. */}
+        <p className="mt-3 text-[15px] text-slate md:text-base">
+          {PRICING_V2.subhead}
+        </p>
       </div>
 
       {/* gap-10 stacked: the Pro card's value pill hangs above its own top edge,

@@ -21,7 +21,10 @@
 // readers entirely.
 export default function HeroCardActions() {
   return (
-    <div className="mt-auto flex justify-end gap-1.5" aria-hidden="true">
+    // ⚠️ HIDDEN ON PHONES. See the note in HeroPlanCard: the marquee cell is a
+    // share of the viewport (17svh) but the card's content is not, and this row
+    // is what pushed it past the cell on a phone.
+    <div className="mt-auto hidden justify-end gap-1.5 md:flex" aria-hidden="true">
       <span className="rounded-full border border-ink/20 px-2.5 py-1 text-[10px] font-medium text-slate">
         Deny
       </span>

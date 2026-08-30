@@ -65,11 +65,23 @@ const ADS = [
 function AdCard({ ad }) {
   return (
     <article className={`flex min-w-0 flex-col overflow-hidden rounded-lg border border-slate/15 bg-paper ${ad.desktopOnly ? "hidden md:flex" : ""}`}>
-      <div className="relative aspect-square w-full bg-slate/8">
+      {/* ⚠️ THE PICTURE FLEXES, THE WORDS DO NOT — and it used to be the other
+          way round, which sliced every card's text through the middle. The image
+          was `aspect-square`, so at a 168px card it claimed 168px of a 302px row
+          and left 131px for a text block that needs ~154px. The text lived in a
+          flex column, flex children shrink by default, and line-clamp brings its
+          own `overflow: hidden` — so the headline rendered in a 14px box against
+          a 16.5px line and got cut through the letters. Not truncated with an
+          ellipsis: cut, mid-glyph, on every card.
+          Making the image `flex-1` and the copy `shrink-0` inverts which one
+          gives way. The photo crops (object-cover, so it just shows less), and
+          every field below it is either fully readable or properly clamped.
+          min-h keeps the crop from collapsing to nothing in a short row. */}
+      <div className="relative min-h-[88px] w-full flex-1 bg-slate/8">
         <Image src={ad.src} alt="" fill sizes="(min-width:768px) 200px, 45vw" className="object-cover" />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5 p-2.5">
+      <div className="flex shrink-0 flex-col gap-1.5 p-2.5">
         <header className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <p className="truncate text-[12px] font-semibold text-ink">{ad.brand}</p>

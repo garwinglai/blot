@@ -116,7 +116,7 @@ export default function ChallengeCard({
               type="button"
               onClick={onDismiss}
               aria-label={widget.dismissLabel}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-cream transition-colors duration-200 hover:bg-cream/20 md:right-2.5"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-on-plum transition-colors duration-200 hover:bg-on-plum/20 md:right-2.5"
             >
               <XMarkIcon className="h-4 w-4" />
             </button>
@@ -158,7 +158,7 @@ export default function ChallengeCard({
                   <button
                     type="button"
                     onClick={onOpenPlans}
-                    className="mt-4 w-full rounded-md bg-coal px-4 py-3 text-[0.9375rem] font-semibold text-cream transition-opacity duration-200 hover:opacity-90"
+                    className="mt-4 w-full rounded-md bg-ink px-4 py-3 text-[0.9375rem] font-semibold text-paper transition-opacity duration-200 hover:opacity-90"
                   >
                     {widget.plansCta}
                   </button>
@@ -169,7 +169,7 @@ export default function ChallengeCard({
                   className={
                     onOpenPlans
                       ? "mt-2 w-full rounded-md border border-ink/15 px-4 py-3 text-[0.9375rem] font-semibold text-ink transition-colors duration-200 hover:bg-ink/5"
-                      : "mt-4 w-full rounded-md bg-coal px-4 py-3 text-[0.9375rem] font-semibold text-cream transition-opacity duration-200 hover:opacity-90"
+                      : "mt-4 w-full rounded-md bg-ink px-4 py-3 text-[0.9375rem] font-semibold text-paper transition-opacity duration-200 hover:opacity-90"
                   }
                 >
                   {widget.cta}

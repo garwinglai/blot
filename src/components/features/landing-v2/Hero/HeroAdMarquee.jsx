@@ -16,30 +16,67 @@ const EDGE_FADE =
 // one claim every other AI ad tool makes. Cutting a plan and a read-out in
 // between says it picks the campaign and then judges the result, and a reader
 // gets that from the shape of the strip without reading a word of it.
+// ⚠️ `priority` IS BACK ON THE FIRST AD, because the strip is back in the
+// fold. It was correct, then wrong, then correct again: while the strip lived
+// under the reviews a full screen down, preloading warned in the console
+// ("preloaded but not used within a few seconds") and spent fold bandwidth on
+// an image many readers never reached. Above the fold the opposite is true —
+// without it the first cells paint empty and the strip starts as a row of
+// black rectangles.
+//
+// ⚠️ ONLY THE FIRST. The track is the list twice over and every cell is
+// visible on a wide screen, but preloading all twelve would contend with the
+// headline's font for the same early bandwidth.
 function MarqueeCard({ item, isPrimary }) {
   if (item.kind === "plan") return <HeroPlanCard {...item} />;
   if (item.kind === "analysis") return <HeroAnalysisCard {...item} />;
 
-  // ⚠️ `sizes` MIRRORS THE CARD'S clamp() BELOW, and has to keep mirroring it.
-  // It said 240px while the card grew to 272px, which does not break the layout
-  // — it just makes Next serve an image too small for the box and lets the
-  // browser upscale it, so the ads go soft on exactly the screens the card got
-  // bigger for. 425px is where 64vw stops being the winning term of the clamp
-  // and the 17rem ceiling takes over.
+  // ⚠️ `sizes` MIRRORS THE CELL WIDTH BELOW. An ad cell is 0.8 x the row height
+  // (aspect-[4/5]), so at the 160px ceiling it is 128px and never wider. Keep it
+  // in step with the height clamp: too small and Next serves an image the
+  // browser has to upscale, so the ads go soft on exactly the widest screens.
   return (
     <Image
       src={item.src}
       alt={isPrimary ? item.alt : ""}
       fill
-      sizes="(max-width: 425px) 64vw, 272px"
+      sizes="128px"
       className="object-cover"
       priority={isPrimary && item.first}
     />
   );
 }
 
+/**
+ * ⚠️ THE STRIP IS SIZED BY HEIGHT NOW, NOT BY CARD WIDTH, and the two kinds of
+ * cell take different widths at that height.
+ *
+ * The centred fold put this band between the subhead and the chatbox with a
+ * logo row under it, so its whole height budget is what the fold has left —
+ * about a third of what it had as a column of its own. Shrinking every cell
+ * equally to reach that number does not work: an ad is a picture and survives
+ * any size, but the plan and analysis cards are TEXT ("Budget ⋯ $50 a day",
+ * five rows of it), and below roughly 15rem of width those rows stop being
+ * readable. An unreadable data card is worse than no data card — it is decoration
+ * pretending to be information, which is exactly what this page must not ship.
+ *
+ * So: one shared row height, and each kind takes the width it needs.
+ *   ad    -> aspect-[4/5], the ratio Meta actually serves, so width = 0.8 × h
+ *   card  -> a fixed 15rem, wide enough for a label, a dotted rule and a value
+ *
+ * A mixed-width marquee reads as more considered than a uniform one anyway; the
+ * eye gets a rhythm instead of a metronome.
+ *
+ * ⚠️ THE CARDS ARE WHY THE STRIP MEANS ANYTHING. Six generated images in a row
+ * say Blot makes pictures, which is the smallest true thing about it and the one
+ * claim every other AI ad tool makes. Cutting a plan and a read-out in between
+ * says it picks the campaign and then judges the result. Dropping them to save
+ * height would have been the easy way to hit the number and it would have cost
+ * the band its argument.
+ */
 export default function HeroAdMarquee({ ads }) {
   if (!ads?.length) return null;
+
   const track = [...ads, ...ads];
 
   return (
@@ -48,63 +85,46 @@ export default function HeroAdMarquee({ ads }) {
       style={{ WebkitMaskImage: EDGE_FADE, maskImage: EDGE_FADE }}
     >
       {/* Pauses on hover so a specific ad can be looked at. */}
-      <div className="animate-hero-marquee flex w-max group-hover:[animation-play-state:paused]">
-        {track.map((item, i) => (
-          <div key={`${item.id ?? item.src}-${i}`} className="shrink-0 pr-3">
-            {/* One fluid size instead of a 12rem phone card and a 15rem tablet
-                one. The card was a flat 192px on every phone, so the bigger the
-                screen the more of the fold went to empty paper around it — and
-                the strip has to start late enough to still break the fold, so
-                that empty paper could not be spent anywhere else.
+      <div className="animate-hero-marquee flex w-max items-stretch group-hover:[animation-play-state:paused]">
+        {track.map((item, i) => {
+          const isCard = item.kind === "plan" || item.kind === "analysis";
+          return (
+            <div key={`${item.id ?? item.src}-${i}`} className="shrink-0 pr-3">
+              {/* ⚠️ THE HEIGHT IS THE KNOB AND IT IS TIED TO THE VIEWPORT, not
+                  to a card width. 17svh with a 104-160px clamp: the fold has
+                  to hold an eyebrow, a headline, a subhead, this, a chatbox and
+                  a logo row, and this is the only one of the six that can give.
 
-                ⚠️ THE CEILING IS WHAT MATTERS AND THE FLOOR BARELY DOES, because
-                the two ends of this clamp are read on screens with opposite
-                constraints.
+                  ⚠️ THESE NUMBERS ARE MEASURED AGAINST THE LOGO ROW, which is
+                  pinned inside the fold at EVERY width now. At the first pass
+                  (22svh, 132-190px) the fold overflowed by 12px at 390x844 and
+                  375x812, and by 63px at 360x780 — the logo row was pushed off
+                  the bottom of the screen it is supposed to sit on. This band
+                  gave back most of that; nav clearance and the phone gaps gave
+                  the rest.
+                  svh rather than vh because vh is the tall viewport with the
+                  address bar hidden, and sizing the one flexible band to a
+                  height the reader cannot see yet is how the fold overflows on
+                  a real phone.
 
-                On a phone the strip's TOP is pinned at 75% of the viewport by
-                the left column's anchor, and the viewport bottom does the
-                cutting, so the visible band is a fixed 201px at 360, 212px at
-                390 and 240px at 440 NO MATTER WHAT THIS SAYS. Height above that
-                is spent below the fold. What a bigger number actually buys on a
-                phone is WIDTH — the card is square, so 64vw to 68vw is a wider,
-                more legible crop of each ad — and what it costs is depth of
-                crop: 36px of the card fell below the fold at 15rem and 53px does
-                at 19rem. That is the whole trade on a phone, and it is why the
-                vw factor moved a little and not a lot.
-
-                On a tablet and a desktop nothing crops, so the ceiling is the
-                real size of the picture: 15rem showed 248px of ad, 19rem shows
-                312px. That is where this change was actually asked for and it
-                is the number that moved most.
-
-                ⚠️ 4:5, NOT SQUARE, AND ONLY THE WIDTH IS SET. The height comes
-                from aspect-[4/5], which is the ratio a Meta feed ad is actually
-                served at — a square strip was showing ads in a shape the
-                platform does not use, on a page whose whole subject is that
-                platform.
-
-                The ratio is why the width ceiling came DOWN to 17rem after
-                going up. At 4:5 every pixel of width costs 1.25 of height, so
-                the 19rem that was right for a square makes a 380px card: the
-                chat demo under it lands at 111% of a 768px tablet's fold and
-                131% of a phone's, and the desktop strip drops to 1.7 cards
-                across, at which point it stops reading as a strip of many and
-                starts reading as two big pictures. 17rem holds the tablet at
-                107% and keeps 2.5 cards on screen.
-
-                64vw is chosen so no phone ever gets a NARROWER card than the
-                square one it replaced: 230px at 360, 250 at 390, 272 at 440,
-                against a flat 230-240 before. Every screen gets a bigger
-                picture in both directions; the phones just pay for the extra
-                height below the fold, which is the same trade as above. */}
-            <div className="relative aspect-[4/5] w-[clamp(12rem,64vw,17rem)] overflow-hidden rounded-xl border border-ink/10 bg-white shadow-sm shadow-ink/5">
-              <MarqueeCard
-                item={{ ...item, first: i === 0 }}
-                isPrimary={i < ads.length}
-              />
+                  The floor is 104px: below that a 4:5 ad is under 84px wide
+                  and the ad copy inside the picture stops being legible. The
+                  ceiling is 160px because past it the strip starts competing
+                  with the chatbox for the eye, and the chatbox is the thing to
+                  click. */}
+              <div
+                className={`relative h-[clamp(6rem,17svh,10rem)] max-[380px]:h-[15svh] md:h-[clamp(9.5rem,17svh,10rem)] overflow-hidden rounded-xl border border-ink/10 bg-card shadow-sm shadow-ink/5 ${
+                  isCard ? "w-60" : "aspect-[4/5]"
+                }`}
+              >
+                <MarqueeCard
+                  item={{ ...item, first: i === 0 }}
+                  isPrimary={i < ads.length}
+                />
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

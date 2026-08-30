@@ -157,27 +157,47 @@ input[type="range"], input[type="color"], input[type="file"] {
   .animate-hero-marquee { animation: none; }
 }
 
-@keyframes marquee-vertical {
-  from { transform: translateY(0); }
-  to { transform: translateY(-50%); }
+/* The hero chat card's "Start for free" control, breathing.
+ *
+ * ⚠️ A RING, NOT A SCALE OR AN OPACITY. Scaling a button on a loop makes the
+ * text beside it look unstable, and this one sits inline with a sentence that is
+ * already typing itself; fading it would make the page's single most important
+ * control periodically harder to read. A shadow spreading and settling leaves
+ * the button itself completely still.
+ *
+ * 2.6s, which is slow enough to read as breathing rather than as blinking. The
+ * colour is cream at low alpha because the button sits on a coal card — a fixed
+ * anchor, dark in both themes — so the halo has to be lighter than its ground.
+ *
+ * ⚠️ IT STOPS ENTIRELY UNDER REDUCED MOTION. A pulse is decoration by
+ * definition: it carries no information the static button does not.
+ */
+/* The showcase tab rail scrolls on a phone and fits on desktop. Fading both
+   edges is what says the row continues past the screen; at md and up nothing is
+   ever clipped, so the mask would only be dimming the first and last labels. */
+@media (max-width: 767px) {
+  .showcase-rail {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 20px,
+      #000 calc(100% - 20px),
+      transparent 100%
+    );
+  }
 }
 
-/* Hero composer prompts: same duplicate-the-list trick as the ad strip, turned
-   90 degrees. 19s over six 28px rows is ~9px a second, so a sentence spends
-   about 9s inside the 84px window and can be read at a glance rather than
-   chased. Faster than this and the strip demands attention the headline needs;
-   slower and it looks stalled.
+.hero-cta-pulse {
+  animation: hero-cta-pulse 2.6s ease-in-out infinite;
+}
 
-   ⚠️ The duration is derived, not chosen: it is (rows x row height) / 9. The
-   rows got shorter (36px -> 28px) so the cycle got shorter with them, and 24s
-   would have dropped the strip to 7px a second and made it read as stalled.
-   Change the row height in HeroChatPrompts and this has to move with it. */
-.animate-hero-prompts {
-  animation: marquee-vertical 19s linear infinite;
+@keyframes hero-cta-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 248, 245, 0.32); }
+  55% { box-shadow: 0 0 0 10px rgba(250, 248, 245, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-hero-prompts { animation: none; }
+  .hero-cta-pulse { animation: none; }
 }
 
 @keyframes dot-pulse {
@@ -298,6 +318,127 @@ input[type="range"], input[type="color"], input[type="file"] {
 /* Reduced motion: no fade and no delay — the label just appears. */
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in { animation: none; }
+}
+
+/* ==========================================================================
+   Animations: Brand Sweep Text
+   The animated multi-colour text that used to be `.nav-glow-text`, rebuilt so
+   it cannot repeat that class's failure. Two things changed:
+
+   1. THE STOPS ARE TEXT-SAFE. nav-glow ran plum -> apricot -> grape, and in
+      light mode apricot measured 1.77 and grape 1.99 against paper, so every
+      glyph dropped far below AA for part of each loop. These ramps are built
+      from the `-deep` accents (and, on coal, from the bright fills) precisely
+      because those are the members of the palette that stay legible. Measured
+      worst-case across the WHOLE interpolated ramp, not just at the stops:
+        .brand-sweep-text          4.84 light/paper  5.09 dark/card
+        .brand-sweep-text-on-dark  6.54 on coal
+      ⚠️ NO AMBER. The palette's only other text-safe accents are amber-deep
+      and sage-deep; amber was tried and read as yellow, which is off-brand for
+      chat chrome, and sage is spoken for — it is the success/live signal, so
+      spending it on decoration would blur what green MEANS. That leaves plum,
+      grape and apricot, and which of those are legible depends on the ground,
+      hence the three ramps below.
+   2. NO `filter: hue-rotate()`. nav-glow rotated hue +/-15deg, which moves the
+      rendered colour off whatever you measured — the contrast above is only a
+      guarantee if the painted pixels are the stops. The organic motion comes
+      from the background-position orbit alone, which is what carried it
+      visually anyway.
+
+   ⚠️ Pick by the LOCAL surface, not the page theme. `bg-coal` is a fixed dark
+   anchor that does NOT flip, so a themed token painted on it is a light-mode
+   bug: `text-plum` on coal measures 2.67 in light. The chat input, the user
+   message bubble and the mention dropdown are all coal — those take
+   `-on-dark`. Everything sitting on the sand/paper/card/raised ramp takes the
+   plain class.
+
+   Reserve this for something that is HAPPENING (a live "working" line) or for
+   a token that is genuinely brand chrome. A static state is a fact, not an
+   event — see the motion policy note above the checklist glow.
+   ========================================================================== */
+
+@keyframes brand-sweep {
+  0%   { background-position: 0% 50%; }
+  25%  { background-position: 50% 100%; }
+  50%  { background-position: 100% 50%; }
+  75%  { background-position: 50% 0%; }
+  100% { background-position: 0% 50%; }
+}
+
+.brand-sweep-text,
+.brand-sweep-text-on-dark {
+  background-size: 300% 300%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: brand-sweep 6s ease-in-out infinite;
+}
+
+/* On the themed surface ramp. Symmetric, so the loop has no seam.
+
+   LIGHT gets two hues, not three: against light paper the only accents that
+   clear AA are plum (4.89), apricot-deep (4.84), amber-deep and sage-deep, and
+   the last two are ruled out above. So it oscillates plum <-> apricot-deep,
+   purple into rust. Worst case 4.84. */
+.brand-sweep-text {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-plum) 0%,
+    var(--color-apricot-deep) 25%,
+    var(--color-plum) 50%,
+    var(--color-apricot-deep) 75%,
+    var(--color-plum) 100%
+  );
+}
+
+/* DARK affords a third hue, and dark is the default theme, so it is worth the
+   one override. On a dark ground grape (8.39) and apricot (9.45) both clear AA
+   comfortably where they cannot in light, giving violet -> lavender -> peach
+   instead of a two-tone. Worst case 5.09 on card. */
+:root.dark .brand-sweep-text {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-plum) 0%,
+    var(--color-grape) 25%,
+    var(--color-apricot) 50%,
+    var(--color-grape) 75%,
+    var(--color-plum) 100%
+  );
+}
+
+/* On coal. Grape stands in for plum here: plum is the one brand accent that
+   flips, and neither end of that flip clears AA on coal (light 2.67, dark
+   4.37). Grape does not flip and measures 6.54, and it reads as the same
+   family — plum, lifted off a dark ground. */
+.brand-sweep-text-on-dark {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-grape) 0%,
+    var(--color-apricot) 25%,
+    var(--color-grape) 50%,
+    var(--color-apricot) 75%,
+    var(--color-grape) 100%
+  );
+}
+
+/* `background-clip: text` + transparent fill renders as INVISIBLE text when the
+   OS forces its own palette, because the background is dropped and the fill is
+   honoured. Hand the glyphs back their colour. */
+@media (forced-colors: active) {
+  /* ⚠️ `:root.dark .brand-sweep-text` must be repeated here. A media query adds
+     no specificity, so the bare class (0,1,0) loses to that override (0,2,1)
+     and the gradient would survive the reset — leaving transparent glyphs over
+     a dropped background, i.e. invisible text, in exactly the mode that needs
+     it most. */
+  .brand-sweep-text,
+  :root.dark .brand-sweep-text,
+  .brand-sweep-text-on-dark {
+    background-image: none;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+    animation: none;
+  }
 }
 
 /* ==========================================================================
@@ -458,7 +599,12 @@ input[type="range"], input[type="color"], input[type="file"] {
   .animate-blot-field-pulse,
   .blot-color-cycle,
   .checklist-pulse,
-  .nav-breadcrumb-animate {
+  .nav-breadcrumb-animate,
+  /* The sweep freezes rather than reverting to a flat colour: every stop on
+     both ramps clears AA on its own, so a held gradient is still fully legible,
+     and the status it decorates is carried by the words, not the motion. */
+  .brand-sweep-text,
+  .brand-sweep-text-on-dark {
     animation: none;
   }
 
