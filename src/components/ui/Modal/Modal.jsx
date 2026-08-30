@@ -66,8 +66,22 @@ export default function Modal({
 
   if (!isOpen) return null;
 
+  // ⚠️ black, NOT coal. A scrim has one job: make the ground DARKER than the
+  // floating surface so the surface reads as floating. coal (#2a2a2e) is one of
+  // the palette's two FIXED anchors — it does not flip with the theme — so on a
+  // dark page (sand #0b0a0e) `bg-coal/80` LIGHTENS the ground to #242428, which
+  // is 7 levels off the modal's own raised #2b2934. The modal and the scrim
+  // became the same colour and the box stopped having an edge.
+  //
+  // black/70 darkens whatever is behind it in both themes: #030304 on the dark
+  // page, still a proper dim on the light one. Same class of bug as a coal
+  // button on a raised surface; pick a scrim by what it must do to the ground,
+  // not from the surface ramp.
+  //
+  // The 20% default below has the same flaw but is a far milder dose and rides
+  // on a blur, so it is left alone rather than swept in here.
   const backdropClass = darkBackdrop
-    ? "bg-coal/80"
+    ? "bg-black/70"
     : "bg-coal/20 backdrop-blur-sm";
 
   const glowStyle = glow
@@ -88,7 +102,7 @@ export default function Modal({
       {isTall ? (
         // Tall layout: fixed height, pinned header + footer, scrollable body.
         <div
-          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} ${heightClass || "max-h-[90vh]"} flex flex-col overflow-hidden`}
+          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/50 w-full ${maxWidth} ${heightClass || "max-h-[90vh]"} flex flex-col overflow-hidden`}
           style={glowStyle}
         >
           {(title || showCloseButton || titleAccessory) && (
@@ -111,7 +125,7 @@ export default function Modal({
         </div>
       ) : (
         <div
-          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} p-6`}
+          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/50 w-full ${maxWidth} p-6`}
           style={glowStyle}
         >
           {/* Header with optional close button */}

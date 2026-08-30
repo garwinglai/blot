@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { XMarkIcon } from "@heroicons/react/24/outline";
 import { GoogleIcon, AnimatedBorder, Modal, ErrorMessage, Input } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
 import { getRedirectErrorMessage } from "@/lib/utils/authErrors";
+import AuditOffer from "./AuditOffer";
 
 export default function LoginModal({ isOpen, onClose, authError, next, defaultSignUp = false }) {
   const {
@@ -83,25 +85,43 @@ export default function LoginModal({ isOpen, onClose, authError, next, defaultSi
 
   const isLoading = googleLoading || emailLoading;
 
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={handleClose}
-      title={showResendForm ? (isExpiredLink ? "Link Expired" : "Verify Your Email") : isSignUp ? "Create Account" : "Sign In"}
-      showCloseButton
-      darkBackdrop
-      maxWidth="max-w-sm"
-    >
-      {/* Description */}
-      <p className="text-sm text-slate mb-6">
-        {showResendForm
-          ? isExpiredLink
-            ? "Your verification link has expired. Enter your email to receive a new one."
-            : "Your email hasn't been verified yet. Enter your email to receive a new verification link."
-          : isSignUp
-            ? "Create your account to get started with Blot."
-            : "Sign in to your Blot account."}
-      </p>
+  // The offer only rides along with a fresh sign-up.
+  //
+  // A returning user is here because something bounced them (expired session,
+  // dead email link, a deep link they weren't signed in for) and they arrive
+  // with the modal already open in sign-in mode. Selling a free audit to
+  // someone who has an account and is trying to get back into it is answering
+  // a question they didn't ask, so sign-in, resend and expired-link all keep
+  // the original narrow modal exactly as it was.
+  const showOffer = isSignUp && !showResendForm;
+
+  const title = showResendForm
+    ? isExpiredLink
+      ? "Link Expired"
+      : "Verify Your Email"
+    : isSignUp
+      ? "Create Account"
+      : "Sign In";
+
+  // The form, identical in both layouts. Built once and placed into either the
+  // narrow modal or the right half of the wide one, so the two can't drift.
+  const authColumn = (
+    <>
+      {/* Description. The wide layout drops it: the left column has already
+          made the case, and "Create your account to get started with Blot"
+          under a heading that says Create your account is one line saying
+          nothing twice. */}
+      {!showOffer && (
+        <p className="text-sm text-slate mb-6">
+          {showResendForm
+            ? isExpiredLink
+              ? "Your verification link has expired. Enter your email to receive a new one."
+              : "Your email hasn't been verified yet. Enter your email to receive a new verification link."
+            : isSignUp
+              ? "Create your account to get started with Blot."
+              : "Sign in to your Blot account."}
+        </p>
+      )}
 
       {/* Why the user landed back on the sign-in form */}
       {redirectMessage && (
@@ -140,7 +160,15 @@ export default function LoginModal({ isOpen, onClose, authError, next, defaultSi
             <button
               type="submit"
               disabled={isLoading || !email || (!showResendForm && !password)}
-              className="w-full px-4 py-2.5 rounded-md bg-coal text-cream text-sm font-medium hover:bg-coal/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              // ⚠️ bg-ink/text-paper, NOT bg-coal/text-cream. Same fix StartCta
+              // carries and for the same reason: coal and cream are the two
+              // FIXED anchors in the palette and do not flip with the theme, so
+              // a coal button (#2a2a2e) painted on this modal's raised surface
+              // (#2b2934 in dark) was a label floating on nothing. ink and paper
+              // DO flip, and as a pair: near-black on near-white in light,
+              // near-white on near-black in dark, ~15:1 both ways. This is the
+              // primary signup control on the site and it had no fill.
+              className="w-full px-4 py-2.5 rounded-md bg-ink text-paper text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {showResendForm
                 ? emailLoading ? "Sending..." : "Resend verification email"
@@ -210,6 +238,66 @@ export default function LoginModal({ isOpen, onClose, authError, next, defaultSi
             </button>
           </p>
         </>
+      )}
+    </>
+  );
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      // The wide layout owns its own header. Modal's title row would span both
+      // columns, which puts "Create Account" above a left column that already
+      // has a headline of its own, and its close button lands at the far left
+      // when there is no title to push it right.
+      title={showOffer ? undefined : title}
+      showCloseButton={!showOffer}
+      darkBackdrop
+      // ⚠️ 2xl, not 3xl. The width has to follow the offer panel's content: at
+      // 3xl the left column was wide enough that a two-line headline and one
+      // sentence sat in ~130px of dead space above and below, which reads as a
+      // modal sized for content that got deleted rather than as breathing room.
+      // Narrower makes the headline wrap to three lines and the two columns end
+      // near enough together to look deliberate. If the panel ever grows back,
+      // this goes back up with it.
+      maxWidth={showOffer ? "max-w-2xl" : "max-w-sm"}
+    >
+      {showOffer ? (
+        <div className="relative grid gap-10 md:grid-cols-2 md:gap-8">
+          <button
+            onClick={handleClose}
+            className="absolute top-0 right-0 p-1 hover:bg-coal/10 rounded transition-colors"
+            aria-label="Close modal"
+          >
+            <XMarkIcon className="w-5 h-5 text-slate" />
+          </button>
+
+          <AuditOffer />
+
+          {/* Offer first on a phone, form second. They tapped a button that
+              named the offer, so it is the continuation of what they clicked,
+              and it is short enough that the email field stays on screen.
+
+              ⚠️ The rule TURNS, it does not disappear. It is one border on this
+              column that is a top edge while the columns are stacked and a left
+              edge once they sit side by side, so the same hairline separates
+              the offer from the form at every width. It used to be md:border-l
+              only, which left the phone layout with two blocks of text running
+              into each other and nothing saying where one ended.
+
+              ⚠️ THE AIR AROUND IT IS WHAT MAKES IT A DIVIDER. The offer list is
+              already three plum rules in a stack, so a fourth hairline on the
+              same 50px rhythm just reads as a fourth item. gap-10 above plus
+              pt-10 below puts it in ~80px of space against that 50px, which is
+              the ratio that says "different kind of line". Desktop keeps gap-8:
+              there the rule is vertical and has nothing to be confused with. */}
+          <div className="border-t border-silver/50 pt-10 md:border-t-0 md:border-l md:pt-0 md:pl-8">
+            <h3 className="text-lg font-medium text-ink mb-5">Create your account</h3>
+            {authColumn}
+          </div>
+        </div>
+      ) : (
+        authColumn
       )}
     </Modal>
   );
