@@ -106,7 +106,14 @@ export async function middleware(request) {
   }
 
   // Landing page: redirect verified users to /home always; show error only for unconfirmed/unauthenticated
-  if (pathname === "/") {
+  //
+  // ⚠️ /signup RIDES ALONG HERE, and it has to. Sign-up moved off the landing
+  // page onto its own route, and a signed-in visitor has no more business on a
+  // create-account form than on the marketing page — without this they get
+  // offered an account they already have. It sits above the publicRoutes hatch
+  // below on purpose: /signup must be reachable signed OUT, and unreachable
+  // signed in, which is a different question from whether it needs auth.
+  if (pathname === "/" || pathname === "/signup") {
     const hasAuthError = request.nextUrl.searchParams.has("error");
     if (user && (user.email_confirmed_at || !hasAuthError)) {
       // A session that outlived the bounce still honours the deep link the user
@@ -123,7 +130,11 @@ export async function middleware(request) {
   }
 
   // Public pages (no auth required)
-  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing"];
+  // ⚠️ /signup is public and MUST stay in this list. It is the one page a
+  // signed-out stranger is sent to on purpose, so guarding it would bounce every
+  // new visitor to the landing page the CTA just took them off. Signed-IN
+  // visitors never reach this line: the block above sends them to /home.
+  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing", "/signup"];
   if (publicRoutes.some((route) => pathname.startsWith(route))) {
     return response;
   }

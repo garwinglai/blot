@@ -1,26 +1,31 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { TopNav } from "@/components/features/landing/TopNav";
 import { Footer } from "@/components/features/landing/Footer";
 import { LoginModal } from "@/components/features/auth";
 
 export default function BlogLayout({ children }) {
-  const [isSignupOpen, setIsSignupOpen] = useState(false);
+  const router = useRouter();
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
 
   return (
     <>
-      <TopNav onOpenSignup={() => setIsSignupOpen(true)} />
+      {/* Sign-up is a route, log-in is a modal. The blog gets both for the same
+          reasons the landing page does — see useAuthGate, which is where the
+          landing page's copy of this split lives. The blog can't use that hook:
+          it has no `next`/`error` bounce to read and no search params to wait on. */}
+      <TopNav
+        onOpenSignup={() => router.push("/signup")}
+        onOpenLogin={() => setIsLoginOpen(true)}
+      />
 
       <div className="pt-14 min-h-screen bg-paper">{children}</div>
 
       <Footer />
 
-      <LoginModal
-        isOpen={isSignupOpen}
-        onClose={() => setIsSignupOpen(false)}
-        defaultSignUp
-      />
+      <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} />
     </>
   );
 }

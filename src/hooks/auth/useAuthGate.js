@@ -1,40 +1,43 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 /**
- * Drives the sign-in modal on public pages.
+ * Drives the sign-in modal on public pages, and sends sign-up somewhere else.
  *
- * Most visitors open it by clicking a CTA, and they want to sign up. But the
- * platform also bounces people back here — an expired session, a deep link they
- * weren't signed in for, a dead email link — and those arrive carrying `error`
- * and `next` in the URL. Those visitors already have an account and are trying
- * to get somewhere, so the modal opens on its own, in sign-in mode, and says
- * what happened.
+ * ⚠️ THE TWO HALVES GO TO DIFFERENT PLACES NOW, and every CTA on the site routes
+ * through here, so this hook is the only file that has to know that.
+ *
+ * Sign-up is a page. It used to be this same modal opened on its sign-up tab,
+ * and an overlay hands every visitor a one-tap way to end the flow without
+ * deciding anything — the X. /signup has no dismiss control, and it has room for
+ * the argument that makes someone want an account.
+ *
+ * Log-in stays a modal. A returning user is mid-task: they clicked a thing, or
+ * the platform bounced them with an expired session and a `next` they were
+ * trying to reach. Navigating away for a password field throws that context out.
  */
 export function useAuthGate() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const authError = searchParams.get("error");
   const next = searchParams.get("next");
-  const returning = Boolean(authError || next);
+
+  // ⚠️ `login=1` is how /signup reaches back in here. Log-in has no route to
+  // link to, so the sign-up page sends the reader to "/" carrying an instruction
+  // to open the modal on arrival. Without this the "Already have an account?"
+  // link would drop them on the landing page with nothing open.
+  const wantsLogin = searchParams.get("login") === "1";
+  const returning = Boolean(authError || next || wantsLogin);
 
   const [isOpen, setIsOpen] = useState(returning);
-  const [defaultSignUp, setDefaultSignUp] = useState(!returning);
 
   const openSignup = useCallback(() => {
-    setDefaultSignUp(true);
-    setIsOpen(true);
-  }, []);
+    router.push(next ? `/signup?next=${encodeURIComponent(next)}` : "/signup");
+  }, [router, next]);
 
-  // ⚠️ THE SAME MODAL, OPENED ON THE OTHER TAB. The nav's Log in is for people
-  // who already have an account, and dropping them on the sign-up form makes
-  // them find the switch themselves — the one moment on the page where the
-  // visitor has told us exactly which of the two they want.
-  const openLogin = useCallback(() => {
-    setDefaultSignUp(false);
-    setIsOpen(true);
-  }, []);
+  const openLogin = useCallback(() => setIsOpen(true), []);
 
   const close = useCallback(() => {
     setIsOpen(false);
@@ -43,5 +46,5 @@ export function useAuthGate() {
     if (returning) window.history.replaceState(null, "", window.location.pathname);
   }, [returning]);
 
-  return { isOpen, openSignup, openLogin, close, authError, next, defaultSignUp };
+  return { isOpen, openSignup, openLogin, close, authError, next };
 }

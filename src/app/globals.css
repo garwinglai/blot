@@ -157,6 +157,44 @@ input[type="range"], input[type="color"], input[type="file"] {
   .animate-hero-marquee { animation: none; }
 }
 
+/* The /signup wall: three columns of Blot's own output rising past the reader.
+ *
+ * Same track trick as the marquees, turned 90 degrees — the column holds its
+ * tiles twice and travels exactly -50%, so the second copy lands where the first
+ * started and the loop has no seam.
+ *
+ * ⚠️ THREE DURATIONS, NONE A MULTIPLE OF ANOTHER. 68 / 86 / 76 means the three
+ * columns do not realign for well over an hour, which is what keeps this reading
+ * as a scattered wall rather than as one image sliding up. Equal speeds is the
+ * failure mode: the columns lock into rows and the whole thing turns into a
+ * table on the move.
+ *
+ * ⚠️ THE COLUMNS ALSO START AT DIFFERENT OFFSETS (see RisingTiles). Speed alone
+ * still leaves all three seams crossing the fold at the same moment on load,
+ * which is the one instant a visitor is guaranteed to be looking.
+ */
+@keyframes rise {
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+.animate-rise-a { animation: rise 68s linear infinite; }
+.animate-rise-b { animation: rise 86s linear infinite; }
+.animate-rise-c { animation: rise 76s linear infinite; }
+
+/* ⚠️ `none` is correct here, where it was wrong for the gallery. Those rows are
+ * wider than any screen, so freezing them hides tiles with no way to reach them.
+ * This wall is decorative and the top of every column is already on screen, so
+ * stopping it costs the reader nothing and hides nothing. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise-a,
+  .animate-rise-b,
+  .animate-rise-c {
+    animation: none;
+  }
+}
+
 /* The hero chat card's "Start for free" control, breathing.
  *
  * ⚠️ A RING, NOT A SCALE OR AN OPACITY. Scaling a button on a loop makes the

@@ -167,8 +167,9 @@ function useForceDark() {
 export default function LandingPageV2() {
   useForceDark();
 
-  // CTAs open sign-up. A bounce back from the platform opens sign-in instead,
-  // explains itself, and carries the page the user was after.
+  // Sign-up CTAs navigate to /signup. A bounce back from the platform, or a
+  // `login=1` arriving from the sign-up page, opens the sign-in modal instead,
+  // explains itself, and carries the page the user was after. See useAuthGate.
   const {
     isOpen: isSignupOpen,
     openSignup,
@@ -176,7 +177,6 @@ export default function LandingPageV2() {
     close: closeSignup,
     authError,
     next,
-    defaultSignUp,
   } = useAuthGate();
   const [isContactOpen, setIsContactOpen] = useState(false);
 
@@ -241,7 +241,6 @@ export default function LandingPageV2() {
         onClose={closeSignup}
         authError={authError}
         next={next}
-        defaultSignUp={defaultSignUp}
       />
 
       <AskQuestionModal
