@@ -51,6 +51,16 @@ export default function BusinessContextSection({
   // categories are resolved from it. The hidden fields aren't lost — they're
   // editable later in Settings, and Blot asks for what it needs in chat.
   essentialsOnly = false,
+  // Brand Kit renders the audience on its own Avatar tab, alongside the pain
+  // points and use cases that answer the same question. Onboarding keeps it
+  // here (default false) — it has no tabs to move it to.
+  hideAudience = false,
+  // The pre-signup panel at /start drops the address block. A street address is
+  // a local-targeting setting, not part of "here is what I learned about your
+  // business", and asking a stranger for one before they have an account reads
+  // as a form rather than as a read. It is still there in Settings the moment
+  // they sign up, and the lookup it needs belongs behind an account anyway.
+  hideAddress = false,
 }) {
   const handleChange = (field, value) => {
     onUpdate({ ...business, [field]: value });
@@ -65,7 +75,7 @@ export default function BusinessContextSection({
   const hasScraped = !!business?.source_url;
   const hasMissingFields =
     !business?.business_description?.trim() ||
-    !business?.target_audience?.trim() ||
+    (!hideAudience && !business?.target_audience?.trim()) ||
     !business?.industry?.trim();
   const showGapBanner = hasScraped && hasMissingFields && !isGapFilling && !suppressGapBanner;
 
@@ -122,7 +132,7 @@ export default function BusinessContextSection({
           )}
         </div>
 
-        {!essentialsOnly && (
+        {!essentialsOnly && !hideAudience && (
           <div>
             <SectionHeader label="Audience" subtitle="Who are you talking to?" />
             {showSkeleton("target_audience") ? <FieldSkeleton tall /> : (
@@ -144,7 +154,7 @@ export default function BusinessContextSection({
           field below). Onboarding keeps the plain address row — typing midway
           through an address would otherwise wipe lat/lng, so save only fires on
           a complete place pick from autocomplete (onSelect), not per keystroke. */}
-      {essentialsOnly ? null : renderAdRegion ? (
+      {essentialsOnly || hideAddress ? null : renderAdRegion ? (
         <AdRegionField business={business} onUpdate={onUpdate} />
       ) : (
         <div className="mt-8 pt-6 border-t border-silver/30">

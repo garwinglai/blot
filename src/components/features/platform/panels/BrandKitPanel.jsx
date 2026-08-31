@@ -11,10 +11,20 @@ import { BrandKitSection } from "@/components/features/settings/BrandKitSection"
 //                merged into the Business tab.
 //   "brand"    → still routes to the Brand tab.
 // Unknown values fall through to the default ("business").
+const CURRENT_TABS = new Set(["business", "brand", "voice", "avatar", "audience"]);
+
+// Renamed tabs, still reachable by their old keys. A stored panelData.tab
+// outlives the rename (chat cards, saved links), and falling through to
+// "business" would drop someone on the wrong page with no sign anything moved.
+const LEGACY_TABS = {
+  industry: "business", // industry/AOV/margin had their own tab; folded into Business
+  creative: "voice",    // "Creative Voice" split into Voice + Avatar
+  customers: "audience",
+};
+
 function mapLegacyTab(tab) {
-  if (tab === "industry") return "business";
-  if (tab === "brand" || tab === "business" || tab === "creative" || tab === "customers") return tab;
-  return "business";
+  if (CURRENT_TABS.has(tab)) return tab;
+  return LEGACY_TABS[tab] || "business";
 }
 
 export default function BrandKitPanel({ panelData }) {

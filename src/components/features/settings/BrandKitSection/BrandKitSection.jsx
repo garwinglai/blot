@@ -9,15 +9,23 @@ import { ShopifyConnectBanner } from "../../brand/ShopifyConnectBanner";
 import { useImportBrand } from "./useImportBrand";
 import BusinessTab from "./BusinessTab";
 import BrandTab from "./BrandTab";
-import CreativeTab from "./CreativeTab";
-import CustomersTab from "./CustomersTab";
+import VoiceTab from "./VoiceTab";
+import AvatarTab from "./AvatarTab";
+import AudienceTab from "./AudienceTab";
 import BrandKitSkeleton from "./BrandKitSkeleton";
 
+// Ordered as the work is done: what the business IS, how it LOOKS, how it
+// SOUNDS, who it is FOR, and who it can be shown TO.
+//
+// ⚠️ THE KEYS ARE DEEP-LINK TARGETS. "creative" and "customers" are still
+// pointed at by stored panelData; BrandKitPanel.mapLegacyTab maps them onto
+// "voice" and "audience" so an old link never silently lands on Business.
 const TABS = [
   { key: "business", label: "Business" },
   { key: "brand", label: "Brand" },
-  { key: "creative", label: "Creative Voice" },
-  { key: "customers", label: "Customers" },
+  { key: "voice", label: "Voice" },
+  { key: "avatar", label: "Avatar" },
+  { key: "audience", label: "Audience" },
 ];
 
 const VALID_TAB_KEYS = new Set(TABS.map((t) => t.key));
@@ -128,8 +136,9 @@ export function BrandKitSection({ initialTab = "business" }) {
           <div className="px-4 @min-[480px]:px-8">
             {activeTab === "business" && <BusinessTab brandKit={brandKit} />}
             {activeTab === "brand" && <BrandTab brandKit={brandKit} />}
-            {activeTab === "creative" && <CreativeTab brandKit={brandKit} />}
-            {activeTab === "customers" && <CustomersTab />}
+            {activeTab === "voice" && <VoiceTab brandKit={brandKit} />}
+            {activeTab === "avatar" && <AvatarTab brandKit={brandKit} />}
+            {activeTab === "audience" && <AudienceTab />}
           </div>
         )}
       </div>

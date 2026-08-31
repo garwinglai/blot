@@ -4,15 +4,21 @@ import { ScrapeGapsBanner } from "../../brand/ScrapeGapsBanner";
 import {
   BrandVoiceExamplesField,
   PositioningNotesField,
-  PainPointsField,
-  UseCasesField,
 } from "../../brand/BrandFeedstockSection";
 import { RestrictedTopicsField } from "../../brand/ComplianceSection";
 
-export default function CreativeTab({ brandKit }) {
+/**
+ * Brand Kit → Voice. How this brand SOUNDS, and what it will not say.
+ *
+ * ⚠️ IT USED TO ALSO HOLD "Your Buyer" (pain points, use cases). Those moved to
+ * the Avatar tab: who an ad is FOR and how an ad TALKS are different questions,
+ * and stacking them under one heading meant the buyer half was only ever found
+ * by someone already looking for voice settings.
+ */
+export default function VoiceTab({ brandKit }) {
   return (
     <>
-      <ScrapeGapsBanner brandKit={brandKit} scope="creative" />
+      <ScrapeGapsBanner brandKit={brandKit} scope="voice" />
 
       <div>
         <h2 className="text-lg font-medium text-ink mb-4">Your Voice</h2>
@@ -24,20 +30,6 @@ export default function CreativeTab({ brandKit }) {
           <PositioningNotesField
             value={brandKit.positioningNotes}
             onChange={brandKit.updatePositioningNotes}
-          />
-        </div>
-      </div>
-
-      <div className="mt-8 pt-8 border-t border-silver/30">
-        <h2 className="text-lg font-medium text-ink mb-4">Your Buyer</h2>
-        <div className="space-y-6">
-          <PainPointsField
-            items={brandKit.painPoints}
-            onChange={brandKit.updatePainPoints}
-          />
-          <UseCasesField
-            items={brandKit.useCases}
-            onChange={brandKit.updateUseCases}
           />
         </div>
       </div>

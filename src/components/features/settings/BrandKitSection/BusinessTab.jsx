@@ -18,6 +18,7 @@ export default function BusinessTab({ brandKit }) {
         business={brandKit.business}
         onUpdate={brandKit.updateBusiness}
         suppressGapBanner
+        hideAudience
         serviceAreaField={<ServiceAreaField />}
       />
     </>
