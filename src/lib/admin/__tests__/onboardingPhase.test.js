@@ -49,7 +49,11 @@ describe("describeOnboarding", () => {
 
   it("resolves survey codes to the labels the user was shown", () => {
     const { survey } = describeOnboarding(stalledAtPaywall);
-    expect(survey.acquisitionSource).toBe("Instagram post or reel");
+    // Labels come from surveyOptions.js and are the exact strings the user was
+    // shown, so a rename there has to land here too. "Organic: Instagram" is the
+    // current wording: the sources are grouped by paid versus organic now, which
+    // is the distinction the acquisition mix is read for.
+    expect(survey.acquisitionSource).toBe("Organic: Instagram");
     expect(survey.adsManagedBy).toBe("I do");
     expect(survey.monthlyAdBudget).toBe("Under $1,000");
   });
