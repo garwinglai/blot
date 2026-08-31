@@ -1,3 +1,5 @@
+import { withBotId } from "botid/next/config";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
@@ -66,4 +68,11 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+/**
+ * ⚠️ withBotId ADDS PROXY REWRITES, AND THEY ARE THE POINT. BotID's challenge
+ * script is served from our own origin under an opaque path rather than from
+ * Vercel's domain, so an ad-blocker or a privacy extension cannot quietly strip
+ * it — which would leave `checkBotId()` seeing no headers and failing every
+ * real visitor. Do not replace this with a bare `export default nextConfig`.
+ */
+export default withBotId(nextConfig);
