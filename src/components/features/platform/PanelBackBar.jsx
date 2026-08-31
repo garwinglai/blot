@@ -8,7 +8,7 @@ const PANEL_LABELS = {
   assets: "Assets",
   research: "Research",
   products: "Products",
-  brandkit: "Brand Kit",
+  brandkit: "Brand",
   settings: "Settings",
   docs: "Guides",
 };

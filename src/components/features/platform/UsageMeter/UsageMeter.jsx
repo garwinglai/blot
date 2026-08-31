@@ -112,8 +112,19 @@ export default function UsageMeter() {
     };
   }, [open, tab]);
 
-  const enrolled = !!(progress?.enrolled || progress?.pending || progress?.ended);
-  const pulsing = enrolled && !seen && !open;
+  /**
+   * ⚠️ HARD FALSE WHILE THE CHALLENGE IS RETIRED. This drove three things that
+   * announced the challenge without being asked: a pinging ring on the dock
+   * button, the button relabelling itself "Your challenge", and the popover
+   * opening onto a tab that no longer exists. Removing the dock and the tab
+   * while leaving these would have left the app advertising a feature with
+   * nowhere left to go.
+   *
+   * What it used to be, and what to restore:
+   *   const enrolled = !!(progress?.enrolled || progress?.pending || progress?.ended);
+   *   const pulsing = enrolled && !seen && !open;
+   */
+  const pulsing = false;
 
   const openTab = (next) => {
     setTab(next);
@@ -123,13 +134,10 @@ export default function UsageMeter() {
     }
   };
 
-  // A newly enrolled user lands on the tab that's new to them.
-  const toggle = () => {
-    setOpen((wasOpen) => {
-      if (!wasOpen && enrolled && !seen) openTab("challenge");
-      return !wasOpen;
-    });
-  };
+  // ⚠️ NO LONGER JUMPS TO THE CHALLENGE TAB. It used to open there for a newly
+  // enrolled user, and that tab is gone — see UsagePopover. Restoring the
+  // challenge means restoring this line with it.
+  const toggle = () => setOpen((wasOpen) => !wasOpen);
 
   return (
     <div ref={ref} className={`relative ${open ? "z-50" : ""}`}>

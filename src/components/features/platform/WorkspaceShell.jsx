@@ -25,7 +25,10 @@ const MIN_PANEL_PX_BY_PANEL = {
   research: 420,
   products: 360,
   assets: 360,
-  brandkit: 360,
+  // Same floor as landing (DEFAULT_MIN_PANEL_PX), for the reason in
+  // PANEL_OPEN_DEFAULTS: these two are a pair and must not resize differently
+  // when the window is small.
+  brandkit: 400,
   // Guides carry a fixed 176px index rail beside the prose (plus an on-this-page
   // rail that hides itself when there is no room), so the floor has to leave a
   // readable measure next to them rather than squeezing text to a column.
@@ -52,13 +55,21 @@ const PANEL_OPEN_DEFAULTS = {
   // beside a permanent screenshot — and needed the room for both. The screenshot moved into a
   // drawer and the crops moved onto the findings, so what is left is one column of text that reads
   // worse wide than narrow, while taking the chat's half of the screen to do it.
+  //
+  // ⚠️ landing AND brandkit ARE PINNED TOGETHER AT THE SAME NUMBER ON PURPOSE.
+  // They are the two cards the welcome screen offers side by side, so a reader
+  // opens one, closes it, opens the other, and any difference in width reads as
+  // the app moving under them. brandkit used to fall through to
+  // DEFAULT_PANEL_PCT, which happened to be the same 50 — an accident that would
+  // have broken the moment either default was touched. If one of these changes,
+  // change both.
+  //
+  // ⚠️ 50, AND WRITTEN OUT RATHER THAN LEFT TO FALL THROUGH. It is the same
+  // number as DEFAULT_PANEL_PCT today, which is exactly why it has to be
+  // explicit: an even split is a decision for these two (user's call,
+  // 2026-08-30), not a default they happen to land on, and inheriting it would
+  // silently move them the day the default changes for some unrelated panel.
   landing: 50,
-  // ⚠️ WRITTEN OUT RATHER THAN LEFT TO FALL THROUGH, though it is the same
-  // number DEFAULT_PANEL_PCT already gave it. brandkit and landing are the two
-  // cards the welcome screen offers side by side — a reader opens one, closes
-  // it, opens the other, and any difference in width reads as the app moving
-  // under them. Pinning it here means that pairing survives the day the default
-  // changes for some unrelated panel. If one of these two moves, move both.
   brandkit: 50,
 };
 

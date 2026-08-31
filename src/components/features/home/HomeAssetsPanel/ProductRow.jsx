@@ -136,10 +136,13 @@ export default function ProductRow({ product, images = [], onAddImages, selected
   }, [showImagePopover]);
 
   const handleDragStart = (e) => {
-    const pid = product.shopify_product_id || product.id;
+    // ⚠️ THE ROW UUID, AND NOTHING ELSE. Whatever is dropped here comes back as `img.productId` and
+    // is matched against the catalog in useChatInput. This used to fall back through
+    // `shopify_product_id` to `id` — both the SHOPIFY id on this shape — so a product that ever
+    // lacked `dbId` would drag a token that resolves to no product and grounds nothing.
     e.dataTransfer.setData(
       "application/json",
-      JSON.stringify({ type: "product", productId: product.dbId || pid, title: name || "Product", images: images || [] })
+      JSON.stringify({ type: "product", productId: product.dbId, title: name || "Product", images: images || [] })
     );
     e.dataTransfer.setData("text/plain", `@${name || "Product"}`);
     e.dataTransfer.effectAllowed = "copy";

@@ -32,12 +32,21 @@ export default function UsagePopover({
 
   return (
     <div className={`${POSITION} bg-paper border border-slate/20 rounded-xl shadow-lg overflow-hidden`}>
-      {/* Both tabs always. The Challenge tab explains itself when you're not in
-          it, so it's findable before you join rather than only after. */}
+      {/*
+        ⚠️ THE CHALLENGE TAB IS REMOVED, NOT HIDDEN BEHIND A FLAG. The money-back
+        challenge is being retired (user's call, 2026-08-30) and this was the
+        second of its two surfaces, the first being ChallengeDock in the platform
+        layout. ChallengeTab and every /api/challenge route still exist and still
+        work, so restoring it is putting this row back.
+
+        ⚠️ ONE TAB IS STILL A TAB BAR ON PURPOSE. Collapsing it would change the
+        popover's height and the whole dock's geometry with it, for a change that
+        is meant to be reversible. The row now labels the panel instead of
+        offering a choice.
+      */}
       <div className="flex border-b border-slate/10">
         {[
           { id: "usage", label: "Usage" },
-          { id: "challenge", label: "Challenge" },
         ].map((t) => (
           <button
             key={t.id}
