@@ -43,7 +43,18 @@ const SPEND_CALL =
 // What counts as "this file meters itself". recordScrapeUsage / recordWebSearchUsage
 // are the per-call-billed equivalents of passing a meter — they debit against the
 // ambient meter scope rather than taking one as an argument.
-const METERS_ITSELF = /\bmeter\b|runWithUsageMeter|recordScrapeUsage|recordWebSearchUsage/;
+//
+// ⚠️ `meter` HAS TO BE MATCHED AS CODE, NOT AS A WORD, or a comment satisfies the
+// guard. A bare /\bmeter\b/ passed any file that so much as MENTIONED metering —
+// found live when services/brand/analyzeBrandFromUrl.js sailed through this test
+// on the strength of a comment saying it deliberately has no meter. The forms
+// below are the ways a meter actually appears in code: passed as a property
+// (`meter:`), as an argument (`meter,` / `meter)`), assigned, or built by one of
+// the named helpers.
+// `}` is in the character class for the shorthand forms, which are the common
+// ones: `function f({ imageUrl, meter })` and `runFalOp({ ...input, meter })`.
+const METERS_ITSELF =
+  /\bmeter\s*[:,)}]|\bmeter\s*=[^=]|meterFor\b|runWithUsageMeter|recordScrapeUsage|recordWebSearchUsage/;
 
 /**
  * Files that spend money without wiring a meter themselves, and the scope that
@@ -100,19 +111,77 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/strategist/generateAngleTestFraming.js": "api/plans/[id]/push route",
 
   // Brand import / onboarding.
-  "lib/ai/agents/brand/brandAnalysis.js": "api/brand-kit/import route",
-  "lib/ai/agents/brand/classifyIndustry.js": "api/brand-kit/import route",
+  //
+  // ⚠️ FOUR OF THESE HAVE A SECOND CALLER THAT IS DELIBERATELY UNMETERED.
+  // services/brand/analyzeBrandFromUrl.js runs the same reads for a visitor at
+  // /start who has no account yet, so there is nothing to debit — the caps are
+  // the ONBOARDING_ANALYSES daily counter, the per-IP lead limit, and the 7-day
+  // same-domain reuse check in leadStore. Named on each line rather than in one
+  // note, because these entries are read one at a time.
+  //
+  // imageClassification is the exception and stays single-caller: the pre-signup
+  // path skips image work entirely.
+  "lib/ai/agents/brand/brandAnalysis.js":
+    "api/brand-kit/import route (+ api/onboarding/analyze, unmetered by design)",
+  "lib/ai/agents/brand/classifyIndustry.js":
+    "api/brand-kit/import route (+ api/onboarding/analyze, unmetered by design)",
   "lib/ai/agents/brand/imageClassification.js": "api/brand-kit/import route",
-  "lib/ai/agents/brand/visualProfileAnalysis.js": "api/brand-kit/import route",
+  "lib/ai/agents/brand/visualProfileAnalysis.js":
+    "api/brand-kit/import route (+ api/onboarding/analyze, unmetered by design)",
   // Covers BOTH kinds of spend here: the route wraps smartCrawlBrand in
   // runWithUsageMeter, so the router sees the meter for its LLM calls and
   // recordScrapeUsage sees it for the 1 + 3 + 3 pages Firecrawl fetches.
-  "services/scraping/smartCrawl.js": "api/brand-kit/import route",
-  "services/firecrawl/deriveBrandFeedstock.js": "api/brand-kit/import + derive-feedstock routes",
+  //
+  // ⚠️ IT HAS A SECOND CALLER NOW AND THAT ONE IS DELIBERATELY UNMETERED.
+  // services/brand/analyzeBrandFromUrl.js runs the same crawl for a visitor who
+  // has no account yet, so there is nothing to debit — see UNMETERED_BY_DESIGN
+  // below for what caps it instead. Naming it here so this entry does not read
+  // as "every crawl in the app is billed to somebody", which is no longer true.
+  "services/scraping/smartCrawl.js":
+    "api/brand-kit/import route (+ api/onboarding/analyze, unmetered by design)",
+  "services/firecrawl/deriveBrandFeedstock.js":
+    "api/brand-kit/import + derive-feedstock routes (+ api/onboarding/analyze, unmetered by design)",
 
   // Misc single-purpose calls.
   "lib/ai/agents/titler/generateTitle.js": "api/chat/stream route",
   "lib/ads/business/researchBenchmarkBands.js": "refreshProductBands",
+};
+
+/**
+ * Files that spend money with NO METER AT ALL, on purpose, because there is no
+ * account to bill.
+ *
+ * ⚠️ THIS IS A DIFFERENT CLAIM FROM COVERED_BY_SCOPE, WHICH IS WHY IT IS A
+ * DIFFERENT LIST. "Covered" means somebody pays and an outer scope attributes
+ * it. These mean NOBODY pays: the spend is ours, it happens before the visitor
+ * has an account, and it is marketing cost rather than cost of goods.
+ *
+ * ⚠️ EVERY LINE HERE IS AN UNBOUNDED PUBLIC SPEND UNLESS SOMETHING ELSE BOUNDS
+ * IT, so each one names its cap as well as its reason. A credit balance is what
+ * limits every other call site in this file; these have rate limits instead, and
+ * an entry added without one is a bill waiting to happen.
+ */
+const UNMETERED_BY_DESIGN = {
+  // The three free tools. Each passes `unmetered: true` explicitly, so the intent
+  // is not in doubt — they run for strangers with no account, and the caps are
+  // the ones their own rate limiter documents.
+  "services/tools/critiqueAdCreative.js":
+    "Free tool, no account exists. Gated on email verification, plus the FREE_TOOL_RUNS "
+    + "daily counter and the per-IP count in freeToolStore.",
+  "services/tools/diagnoseCampaign.js":
+    "Free tool, no account exists. Gated on email verification, plus the FREE_TOOL_RUNS "
+    + "daily counter and the per-IP count in freeToolStore.",
+  "services/tools/parseMetaCsv.js":
+    "Free tool, no account exists. Gated on email verification, plus the FREE_TOOL_RUNS "
+    + "daily counter and the per-IP count in freeToolStore.",
+
+  // Was api/onboarding/identify/route.js until the read was extracted here to be
+  // shared with the free tools. One Firecrawl page + one fast-tier caption.
+  "services/brand/readBusinessIdentity.js":
+    "No user exists on either caller. Pre-signup onboarding is capped by the per-IP "
+    + "limit on lead creation (3/hour, 10/day) in api/onboarding/lead; the free tools "
+    + "are gated on email verification plus the FREE_TOOL_RUNS daily counter and the "
+    + "per-IP count in freeToolStore.",
 };
 
 const SRC = join(process.cwd(), "src");
@@ -151,13 +220,15 @@ describe("every money-spending call site is accounted for", () => {
     const unaccounted = spenders
       .filter((f) => !METERS_ITSELF.test(f.body))
       .filter((f) => !COVERED_BY_SCOPE[f.rel])
+      .filter((f) => !UNMETERED_BY_DESIGN[f.rel])
       .map((f) => f.rel);
 
     expect(
       unaccounted,
       "These files spend provider money with no meter and no declared covering scope. "
         + "Either pass meterFor/meterForLLM, wrap the entry point in runWithUsageMeter, "
-        + "or add the file to COVERED_BY_SCOPE naming what covers it.",
+        + "add the file to COVERED_BY_SCOPE naming what covers it, or — if there is "
+        + "genuinely no account to bill — to UNMETERED_BY_DESIGN naming what caps it.",
     ).toEqual([]);
   });
 
@@ -168,6 +239,25 @@ describe("every money-spending call site is accounted for", () => {
       (rel) => !spenders.some((f) => f.rel === rel),
     );
     expect(stale, "Listed as scope-covered but no longer spends money").toEqual([]);
+  });
+
+  it("keeps the unmetered list free of stale entries", () => {
+    // Same rule, and it matters more here: a file that stopped spending but is
+    // still listed as deliberately-free is a standing invitation to add a new
+    // unmetered call to it without anyone noticing.
+    const stale = Object.keys(UNMETERED_BY_DESIGN).filter(
+      (rel) => !spenders.some((f) => f.rel === rel),
+    );
+    expect(stale, "Listed as unmetered-by-design but no longer spends money").toEqual([]);
+  });
+
+  it("names a cap for every unmetered-by-design entry", () => {
+    // These are the only money-spending paths in the app with no credit balance
+    // in front of them. The reason string has to say what stops them running
+    // away, because nothing else does.
+    for (const [file, reason] of Object.entries(UNMETERED_BY_DESIGN)) {
+      expect(reason, file).toMatch(/cap|limit|reuse|counter/i);
+    }
   });
 
   it("names a real covering scope for each entry, not a placeholder", () => {

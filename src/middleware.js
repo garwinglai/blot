@@ -134,7 +134,20 @@ export async function middleware(request) {
   // signed-out stranger is sent to on purpose, so guarding it would bounce every
   // new visitor to the landing page the CTA just took them off. Signed-IN
   // visitors never reach this line: the block above sends them to /home.
-  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing", "/signup"];
+  // ⚠️ /start IS THE PRE-SIGNUP ONBOARDING AND IT MUST WORK IN BOTH STATES.
+  // A stranger reaches it from every "Sign up" CTA, so it has to be public. But
+  // it is deliberately NOT in the signed-in bounce above with "/" and "/signup":
+  // someone who creates their account midway through (to connect Meta) comes
+  // straight back here to finish, and bouncing them to /home would strand them
+  // on a flow they were three steps from the end of.
+  // ⚠️ /tools IS PUBLIC AND STAYS PUBLIC IN BOTH DIRECTIONS. The free tools are
+  // a marketing surface for strangers, so they obviously have to work signed out.
+  // But unlike "/" and "/signup" they are deliberately NOT in the signed-in
+  // bounce above: an existing customer who is sent a report link, or who wants to
+  // check a page without opening a campaign, has a perfectly good reason to be
+  // here, and redirecting them to /home would break every emailed report URL the
+  // moment its owner logs in.
+  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing", "/signup", "/start", "/tools"];
   if (publicRoutes.some((route) => pathname.startsWith(route))) {
     return response;
   }

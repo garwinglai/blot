@@ -9,3 +9,5 @@ export {
   sendFeedbackNotificationEmail,
 } from "./resend";
 export { sendCriticalAlert, maybeSendAlert } from "./campaignAlerts";
+// The free tools' two emails: prove the address, then deliver the report.
+export { sendToolVerifyEmail, sendToolReportEmail } from "./freeTools";

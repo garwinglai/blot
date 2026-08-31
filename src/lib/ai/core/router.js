@@ -186,11 +186,27 @@ export function resolveModelConfig(tier, preferredModel) {
 
 /**
  * generateText with automatic fallback across a model chain.
+ *
+ * ⚠️ `preferredModel` EXISTS BECAUSE A CHAIN'S HEAD IS NOT RIGHT FOR EVERY JOB,
+ * and the `fast` chain leads with a REASONING model (o4-mini). A caller that
+ * sets a small `maxOutputTokens` on this tier gets an empty string back and pays
+ * for it: measured on the identify route, o4-mini spent 64/64 output tokens on
+ * reasoning at a 120 cap and 576/576 at a 600 cap, returning `finishReason:
+ * "length"` and no text both times. Raising the cap does not fix it, it only
+ * costs more.
+ *
+ * So a short, bounded, latency-sensitive generation should name a non-reasoning
+ * model. The rest of the chain still backs it up.
+ *
+ * Same parameter and same semantics as streamTextWithFallback, which has had it
+ * all along — the asymmetry was the trap.
+ *
  * @param {"fast"|"vision"|"premium"|"chat"} tier — which fallback chain to use
  * @param {object} options — same options as Vercel AI SDK generateText (minus model)
+ * @param {string} [preferredModel] — a MODELS key to try FIRST, before the chain
  * @returns {Promise<object>} generateText result from the first model that succeeds
  */
-export async function generateTextWithFallback(tier, options) {
+export async function generateTextWithFallback(tier, options, preferredModel) {
   const chain = CHAINS[tier];
   if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
 
@@ -201,7 +217,13 @@ export async function generateTextWithFallback(tier, options) {
   warnIfUnmetered(meter, tier, unmetered);
   let lastError;
 
-  for (const key of chain) {
+  // Preferred first (when it names a real model), then the chain in its own
+  // order, skipping the duplicate. Identical construction to the stream variant.
+  const attemptOrder = [];
+  if (preferredModel && MODELS[preferredModel]) attemptOrder.push(preferredModel);
+  for (const key of chain) if (key !== preferredModel) attemptOrder.push(key);
+
+  for (const key of attemptOrder) {
     const config = MODELS[key];
     if (!config) {
       console.warn(`[Router] Unknown model key: ${key}, skipping`);

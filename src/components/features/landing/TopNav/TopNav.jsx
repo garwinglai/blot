@@ -5,8 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import { HERO_V2 } from "@/content/landing-v2";
+import { TOOL_CATALOG } from "@/lib/tools/intake";
 import { StartCta } from "@/components/features/landing-v2/StartCta";
 import ContactDropdown from "./ContactDropdown";
+import FreeToolsDropdown from "./FreeToolsDropdown";
 
 function ContactNav({ onOpenContact }) {
   if (onOpenContact) {
@@ -145,7 +147,13 @@ export default function TopNav({ onOpenSignup, onOpenLogin, onOpenContact, onOpe
             a CTA and a hamburger across ~312px of usable width at 360, and a
             24px gutter between the last two spends room the button needs. */}
         <div className="flex items-center gap-2 md:gap-6">
+          {/* ⚠️ FREE TOOLS SITS FIRST, LEFT OF PRICING, AND THE ORDER IS THE
+              ARGUMENT. A stranger who has not decided Blot is worth anything is
+              not shopping for a price yet; they are looking for proof it can
+              think. Putting the thing that costs nothing before the thing that
+              costs money is the order the visit actually happens in. */}
           <div className="hidden md:flex items-center gap-6">
+            <FreeToolsDropdown />
             <PricingNav onOpenPricing={onOpenPricing} />
             <ContactNav onOpenContact={onOpenContact} />
             <LoginNav onOpenLogin={onOpenLogin} />
@@ -210,6 +218,24 @@ export default function TopNav({ onOpenSignup, onOpenLogin, onOpenContact, onOpe
       {isMobileMenuOpen && (
         <div className="md:hidden border-t border-silver/30 bg-paper">
           <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4">
+            {/* ⚠️ THE TOOLS ARE LISTED FLAT HERE, NOT PUT BEHIND A SECOND TAP.
+                The menu is already open — nesting a dropdown inside a dropdown
+                hides three links behind a disclosure the user has to guess is
+                there, and on a phone that is the difference between finding them
+                and not. */}
+            <div className="flex flex-col gap-3">
+              <span className="text-xs uppercase tracking-wide text-slate">Free AI tools</span>
+              {TOOL_CATALOG.map((tool) => (
+                <Link
+                  key={tool.slug}
+                  href={`/tools/${tool.slug}`}
+                  className="text-ink font-medium hover:text-slate transition-colors"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  {tool.name}
+                </Link>
+              ))}
+            </div>
             <PricingNav onOpenPricing={onOpenPricing} />
             <ContactNav onOpenContact={onOpenContact} />
             <LoginNav onOpenLogin={onOpenLogin} />

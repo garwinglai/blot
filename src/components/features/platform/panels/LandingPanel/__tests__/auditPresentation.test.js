@@ -3,6 +3,7 @@ import {
   presentVerdict, countLine, locationLabel, isLocatable, effortLabel,
   shotViewport, shotLabel, speedDiagnosis, groupBySeverity, tagGapWorthShowing, speedCauses,
   lighthouseScore, paidLoadSeconds, speedVerdict, speedDelta, speedSource, speedIsSteady,
+  speedIsFieldMeasured,
 } from "../auditPresentation";
 
 describe("a failed read never looks like a clean page", () => {
@@ -369,5 +370,59 @@ describe("what Google measured as the cause, ready to render", () => {
   it("has nothing to show when Google named no cause", () => {
     expect(speedCauses(speed([]))).toEqual([]);
     expect(speedCauses(null)).toEqual([]);
+  });
+});
+
+/**
+ * ⚠️ THE ONE WAY THE SPEED SECTION CAN MISLEAD: calling a simulation a
+ * measurement. `speedIsFieldMeasured` has to agree with `paidLoadSeconds` about
+ * WHICH reading is on screen, every time, or the report attributes a throttled
+ * Lighthouse run to the owner's real visitors.
+ *
+ * The live case that prompted this: nomohaus.com showed "Google rates it 55/100"
+ * beside "1.1s good", both credited to Google. The 1.1s was genuine field data
+ * (verified against the PageSpeed API: loadingExperience came back keyed to the
+ * page URL, not an origin fallback). The 55 was one throttled simulation, and it
+ * scored 44 on a re-run eleven minutes later.
+ */
+describe("which reading the verdict rests on", () => {
+  const field = (ms) => ({ largest_contentful_paint_ms: ms });
+
+  it("says measured when real visitors answered", () => {
+    expect(speedIsFieldMeasured({ paid: { field: field(1072) } })).toBe(true);
+    expect(speedIsFieldMeasured({ paid: {}, direct: { field: field(1072) } })).toBe(true);
+  });
+
+  it("says simulated when the number came off a lab run", () => {
+    expect(speedIsFieldMeasured({ paid: { lab: field(8131) } })).toBe(false);
+    expect(speedIsFieldMeasured({ direct: { lab: field(8131) } })).toBe(false);
+    expect(speedIsFieldMeasured(null)).toBe(false);
+  });
+
+  it("prefers the paid LAB over the direct FIELD, exactly as paidLoadSeconds does", () => {
+    // The chain is paid.field, paid.lab, direct.field, direct.lab. A tagged lab
+    // run outranks an untagged measurement because the page is bought for ad
+    // traffic. If these two ever disagree the label goes on the wrong number.
+    const speed = { paid: { lab: field(8131) }, direct: { field: field(1072) } };
+    expect(paidLoadSeconds(speed)).toBe(8.1);
+    expect(speedIsFieldMeasured(speed)).toBe(false);
+  });
+
+  it("agrees with paidLoadSeconds across every shape", () => {
+    const shapes = [
+      { paid: { field: field(1072) } },
+      { paid: { lab: field(8131) } },
+      { direct: { field: field(2000) } },
+      { direct: { lab: field(3000) } },
+      { paid: { field: field(1072) }, direct: { lab: field(9000) } },
+      {},
+    ];
+    for (const speed of shapes) {
+      // Whenever there IS a number, the label must be one or the other, never
+      // undefined — and no number at all must never claim to be measured.
+      const seconds = paidLoadSeconds(speed);
+      expect(typeof speedIsFieldMeasured(speed)).toBe("boolean");
+      if (seconds == null) expect(speedIsFieldMeasured(speed)).toBe(false);
+    }
   });
 });

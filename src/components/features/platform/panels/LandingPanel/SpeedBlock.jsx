@@ -2,7 +2,7 @@
 
 import {
   lighthouseScore, paidLoadSeconds, speedVerdict, speedDelta, speedSource, speedIsSteady,
-  speedDiagnosis, tagGapWorthShowing, speedCauses,
+  speedDiagnosis, tagGapWorthShowing, speedCauses, speedIsFieldMeasured,
 } from "./auditPresentation";
 import { citedSource } from "@/constants/citedSources";
 
@@ -27,7 +27,24 @@ export default function SpeedBlock({ speed, previous }) {
   if (seconds == null) return null;
 
   const verdict = speedVerdict(seconds);
-  const score = lighthouseScore(speed);
+  /**
+   * ⚠️ THE LAB SCORE IS HIDDEN WHENEVER REAL VISITORS ANSWERED THE QUESTION, and
+   * that is a correction, not a preference. The header read "Google rates it
+   * 55/100" directly beside "1.1s good", both attributed to Google, with nothing
+   * saying they measure different things — one is a throttled simulation on a
+   * mid-tier phone, the other is what Chrome users actually experienced over 28
+   * days. A reader cannot reconcile them and concludes the report is confused.
+   *
+   * ⚠️ IT IS ALSO UNSTABLE. The same page scored 55 and 44 minutes apart, which
+   * invites a re-check that disagrees with the report.
+   *
+   * When there is no field data the verdict already rests on that same lab run,
+   * so the score and the seconds agree and the badge is coherent. Nothing is
+   * lost either way: the ACTIONABLE half of the lab run is the per-file causes
+   * list below, which Lighthouse measured and which renders regardless.
+   */
+  const measured = speedIsFieldMeasured(speed);
+  const score = measured ? null : lighthouseScore(speed);
   const delta = speedDelta(speed, previous);
   // Where the number came from ("one simulated mobile run"), not to be confused with `source`
   // below, which is the reference for the thresholds it is judged against.
@@ -59,7 +76,9 @@ export default function SpeedBlock({ speed, previous }) {
     <section>
       <div className="flex items-baseline justify-between gap-3 mb-1">
         <h3 className="text-[13px] font-semibold text-ink uppercase tracking-wide">Load speed</h3>
-        {score != null && <span className="text-[12px] text-slate">Google rates it {score}/100</span>}
+        {score != null && (
+          <span className="text-[12px] text-slate">Simulated phone score {score}/100</span>
+        )}
       </div>
 
       <p className="text-[14px] text-ink leading-snug">

@@ -407,6 +407,23 @@ export async function auditLandingPage({
     // Null when there was nowhere to put them, when the render failed, or when the upload did. The
     // report renders its findings without pictures in all three cases.
     shot_paths: shot_paths || null,
+    /**
+     * Where the two captures live on the capture host, WITHOUT the tiles.
+     *
+     * ⚠️ FOR THE CALLER THAT HAS NOWHERE TO PUT PICTURES YET. The pre-signup read at /start runs
+     * with `storage: null` — the page-shots bucket is keyed by user folder and there is no user —
+     * so shot_paths is null and the evidence would be lost the moment Firecrawl expires these
+     * links. The claim re-renders from here once a folder exists. Two strings.
+     *
+     * ⚠️ NOT `scraped.viewports`, WHICH IS WHAT THIS WAS NEARLY. That object carries the tiled
+     * image data the model was shown, and the lead row it would be stored in is JSONB.
+     *
+     * storeAudit names its columns explicitly, so this never reaches landing_page_audits.
+     */
+    shot_sources: {
+      mobile: scraped.viewports?.mobile?.screenshot_url || null,
+      desktop: scraped.viewports?.desktop?.screenshot_url || null,
+    },
     content_hash: scraped.content_hash || null,
     error: null,
   };

@@ -22,6 +22,16 @@ import { renderFullPage, VIEWPORT_KEYS } from "./imageBytes";
 export const PAGE_SHOTS_BUCKET = "page-shots";
 
 /**
+ * Where the free tools put theirs.
+ *
+ * ⚠️ A SEPARATE BUCKET, NOT A CORNER OF page-shots. That bucket is carved into
+ * {user_id}/ folders with RLS on the first path segment, and a free-tool run has
+ * no user to name — putting run ids in there would quietly break the one
+ * invariant its policies rest on. Same shape, different owner, different bucket.
+ */
+export const FREE_TOOL_SHOTS_BUCKET = "free-tool-shots";
+
+/**
  * Render both viewports and put them in the bucket.
  *
  * ⚠️ ITS OWN FOLDER, NOT THE AUDIT'S ID. The row does not exist yet — this runs alongside the model
@@ -33,7 +43,7 @@ export const PAGE_SHOTS_BUCKET = "page-shots";
  * @param {Object} deps       { supabase, userId }
  * @returns {Promise<Object|null>} { mobile: {path,width,height,section_height,truncated}, desktop } or null
  */
-export async function persistPageShots(viewports, { supabase, userId }) {
+export async function persistPageShots(viewports, { supabase, userId, bucket = PAGE_SHOTS_BUCKET }) {
   if (!viewports || !supabase || !userId) return null;
   const folder = `${userId}/${crypto.randomUUID()}`;
 
@@ -48,7 +58,7 @@ export async function persistPageShots(viewports, { supabase, userId }) {
 
       const path = `${folder}/${viewport}.jpg`;
       const { error } = await supabase.storage
-        .from(PAGE_SHOTS_BUCKET)
+        .from(bucket)
         .upload(path, Buffer.from(page.image), { contentType: "image/jpeg", upsert: false });
       if (error) {
         console.warn(`[pageShots] ${viewport} upload failed:`, error.message);
@@ -77,10 +87,10 @@ export async function persistPageShots(viewports, { supabase, userId }) {
  * One stored shot's bytes plus the geometry the caller needs to slice it.
  * Returns { bytes: Buffer, width, height, sectionHeight, truncated } or null.
  */
-export async function readPageShot(shotPaths, viewport, { supabase }) {
+export async function readPageShot(shotPaths, viewport, { supabase, bucket = PAGE_SHOTS_BUCKET }) {
   const shot = shotPaths?.[viewport];
   if (!shot?.path || !supabase) return null;
-  const { data, error } = await supabase.storage.from(PAGE_SHOTS_BUCKET).download(shot.path);
+  const { data, error } = await supabase.storage.from(bucket).download(shot.path);
   if (error || !data) {
     // Not an error worth shouting about: a blob can be gone while its row survives a failed prune.
     console.warn(`[pageShots] download failed for ${viewport}:`, error?.message || "no data");
@@ -110,13 +120,13 @@ export function storedViewports(shotPaths) {
  *
  * @param {Array<Object|null>} shotPathsList  each row's shot_paths (nulls and old rows are fine)
  */
-export async function deletePageShots(shotPathsList, { supabase }) {
+export async function deletePageShots(shotPathsList, { supabase, bucket = PAGE_SHOTS_BUCKET }) {
   if (!supabase) return;
   const paths = (shotPathsList || [])
     .flatMap((shots) => VIEWPORT_KEYS.map((v) => shots?.[v]?.path))
     .filter(Boolean);
   if (!paths.length) return;
-  const { error } = await supabase.storage.from(PAGE_SHOTS_BUCKET).remove(paths);
+  const { error } = await supabase.storage.from(bucket).remove(paths);
   // Logged and swallowed. An orphaned image is a cost; a delete the owner cannot complete is a bug.
   if (error) console.warn("[pageShots] blob cleanup failed:", error.message, `(${paths.length} path(s))`);
 }

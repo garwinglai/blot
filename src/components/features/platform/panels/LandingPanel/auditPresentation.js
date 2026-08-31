@@ -148,6 +148,23 @@ export function lighthouseScore(speed) {
   return Number.isFinite(score) ? score : null;
 }
 
+/**
+ * Is the number on screen a MEASUREMENT of real visitors, or a SIMULATION?
+ *
+ * ⚠️ IT MIRRORS paidLoadSeconds' FALLBACK CHAIN EXACTLY, AND HAS TO. The two
+ * answer halves of one question — "how fast" and "how do we know" — and if the
+ * orders ever drift, the report labels a simulated number as a measurement or
+ * the reverse. That is the single way this section can mislead, which is why the
+ * chain is written out again rather than inferred from whether `field` exists
+ * somewhere on the object.
+ */
+export function speedIsFieldMeasured(speed) {
+  if (Number.isFinite(speed?.paid?.field?.largest_contentful_paint_ms)) return true;
+  if (Number.isFinite(speed?.paid?.lab?.largest_contentful_paint_ms)) return false;
+  if (Number.isFinite(speed?.direct?.field?.largest_contentful_paint_ms)) return true;
+  return false;
+}
+
 /** The load time a verdict rests on: what a PAID click gets, since that is who the page is bought for. */
 export function paidLoadSeconds(speed) {
   const lcp =
