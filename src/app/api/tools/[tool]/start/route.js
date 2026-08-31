@@ -21,7 +21,6 @@ import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { createAdminClient } from "@/services/database/admin";
 import { clientIp, hashIp } from "@/lib/onboarding/leadToken";
-import { checkDailyLimit } from "@/lib/utils/rateLimit";
 import { sendToolVerifyEmail } from "@/services/email/freeTools";
 import {
   TOOL_BY_SLUG,
@@ -31,7 +30,14 @@ import {
   isReachable,
 } from "@/lib/tools/intake";
 import { coerceField, typedFieldsForObjective } from "@/lib/tools/campaignFields";
-import { countRecentRuns, createRun, hasUsedTool, toolsUsed } from "@/lib/tools/freeToolStore";
+import {
+  countPaidRuns,
+  countRecentRuns,
+  createRun,
+  DAILY_RUN_CEILING,
+  hasUsedTool,
+  toolsUsed,
+} from "@/lib/tools/freeToolStore";
 
 // One reachability check plus an insert and a send. Nothing here crawls.
 export const maxDuration = 30;
@@ -213,18 +219,24 @@ export async function POST(request, { params }) {
   }
 
   // ── Abuse controls. Postgres first: it is the only count shared across instances. ──
+  // ⚠️ ALL THREE COUNTS IN ONE ROUND TRIP. They are independent questions and
+  // every one of them has to be answered before we mail anything, so asking them
+  // in sequence would put three round trips in front of a form submit for no
+  // reason. Postgres is the only place any of these counts is shared across
+  // instances, which is why none of them lives in memory.
   const ipHash = hashIp(clientIp(request));
-  const [lastHour, lastDay] = await Promise.all([
+  const [lastHour, lastDay, paidToday] = await Promise.all([
     countRecentRuns(ipHash, HOUR_MS),
     countRecentRuns(ipHash, DAY_MS),
+    countPaidRuns(DAY_MS),
   ]);
   if (lastHour >= PER_IP_HOURLY || lastDay >= PER_IP_DAILY) {
     return bad("That's a few requests in a short window. Try again a little later.", 429);
   }
-  // The in-memory global backstop. Refuses rather than defers: unlike the
-  // onboarding flow there is no signed-in state to fall back into, so a visitor
-  // who is told to come back tomorrow is better served than one left waiting.
-  if (!checkDailyLimit("free_tool_runs").allowed) {
+  // The global backstop. Refuses rather than defers: unlike the onboarding flow
+  // there is no signed-in state to fall back into, so a visitor who is told to
+  // come back tomorrow is better served than one left waiting.
+  if (paidToday >= DAILY_RUN_CEILING) {
     return bad("The free tools are at capacity for today. Try again tomorrow.", 429);
   }
 

@@ -23,10 +23,18 @@
  * address for. Same lesson as project_done_means_durable.
  */
 
-import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 import { createAdminClient } from "@/services/database/admin";
 import { looksLikeVerifyToken, isExpired } from "@/lib/tools/verifyToken";
-import { claimRun, getRunByToken, finishRun, failRun, releaseRun, publicRun } from "@/lib/tools/freeToolStore";
+import {
+  claimRun,
+  countPaidRuns,
+  DAILY_RUN_CEILING,
+  finishRun,
+  failRun,
+  getRunByToken,
+  publicRun,
+  releaseRun,
+} from "@/lib/tools/freeToolStore";
 import { runFreeTool } from "@/services/tools/runFreeTool";
 import { sendToolReportEmail } from "@/services/email/freeTools";
 
@@ -112,6 +120,32 @@ export async function POST(request) {
     );
   }
 
+  /**
+   * ── The global ceiling, BEFORE the claim. ──
+   *
+   * ⚠️ BEFORE, BECAUSE BEING AT CAPACITY IS OUR PROBLEM AND NOT THEIRS. This used
+   * to run after the claim and answer with `failRun`, and `failed` counts against
+   * the cap — so a visitor who happened to arrive on a busy day permanently spent
+   * their one free go on that tool, got no report for it, and had their uploaded
+   * ad swept for good measure. Checking first leaves the row pending, so their
+   * link still works and their file is still there when they come back.
+   *
+   * ⚠️ AFTER THE REPLAY BRANCHES ABOVE, TOO. A finished run costs nothing to hand
+   * back, and refusing to show somebody a report we have already written and
+   * already paid for would be pure loss.
+   *
+   * Two requests can pass this and then both claim, so the ceiling can be
+   * overshot by however many are in flight. That is correct for a runaway brake:
+   * exactness here would cost a lock on every run to save a few dollars on a day
+   * we are already refusing traffic.
+   */
+  if (await countPaidRuns() >= DAILY_RUN_CEILING) {
+    return Response.json(
+      { error: "The free tools are at capacity today. Your link still works, so try again tomorrow." },
+      { status: 429 },
+    );
+  }
+
   // ── Claim it. The loser of a double-open gets null and replays. ──
   const run = await claimRun(token);
   if (!run) {
@@ -126,15 +160,6 @@ export async function POST(request) {
       { status: 409 },
     );
   }
-
-  // The in-memory global backstop, checked after the claim so a refused run does
-  // not silently burn the visitor's one free go on this tool.
-  if (!checkDailyLimit("free_tool_runs").allowed) {
-    await failRun(run.id, "daily capacity reached");
-    await sweepUpload(run.upload_path);
-    return Response.json({ error: "The free tools are at capacity for today. Try again tomorrow." }, { status: 429 });
-  }
-  incrementUsage("free_tool_runs");
 
   const stream = new ReadableStream({
     async start(controller) {

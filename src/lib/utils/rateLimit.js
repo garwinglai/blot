@@ -31,25 +31,14 @@ const DAILY_LIMITS = {
   ONBOARDING_ANALYSES: 500,
 
   /**
-   * Free-tool analyses (/api/tools/run).
-   *
-   * ⚠️ THE SECOND PUBLIC, UNAUTHENTICATED SPEND IN THIS FILE, and the one behind
-   * a link rather than a form. The landing-page tool is the same cost as an
-   * onboarding analysis (two Firecrawl scrapes, a PageSpeed run and a vision
-   * call, call it $0.40-$1.00); the ad and campaign tools are cheaper but not
-   * free.
-   *
-   * ⚠️ EMAIL VERIFICATION IS THE REAL CONTROL, NOT THIS. Nothing here spends
-   * anything until somebody has opened a link in an inbox they actually own,
-   * which is a far higher bar than a form submit. This number and the per-IP
-   * count in freeToolStore are the backstops behind that: this one catches a
-   * runaway, the Postgres count is the one that is actually shared across
-   * instances.
-   *
-   * ⚠️ IN-MEMORY, SO PER INSTANCE, NOT GLOBAL — same caveat as the counter above.
-   * If this starts tripping, that is the signal to move it into the database.
+   * ⚠️ THE FREE-TOOL CEILING USED TO LIVE HERE AND DELIBERATELY DOES NOT ANY
+   * MORE. It is `DAILY_RUN_CEILING` in lib/tools/freeToolStore, counted in
+   * Postgres, because an in-memory counter is per PROCESS and Fluid Compute keeps
+   * several warm — the effective ceiling was 300 times however many instances
+   * were up, which is not a ceiling. Do not add it back; the same objection
+   * applies to ONBOARDING_ANALYSES above, whose own comment already says so.
    */
-  FREE_TOOL_RUNS: 300,
+
 };
 
 const ZERO_USAGE = {
@@ -57,7 +46,6 @@ const ZERO_USAGE = {
   lead_searches: 0,
   fal_generations: 0,
   onboarding_analyses: 0,
-  free_tool_runs: 0,
 };
 
 let usage = { ...ZERO_USAGE, date: new Date().toISOString().split("T")[0] };
@@ -99,6 +87,5 @@ export function getUsageStats() {
     lead_searches: { used: usage.lead_searches, limit: DAILY_LIMITS.LEAD_SEARCHES, remaining: Math.max(0, DAILY_LIMITS.LEAD_SEARCHES - usage.lead_searches) },
     fal_generations: { used: usage.fal_generations, limit: DAILY_LIMITS.FAL_GENERATIONS, remaining: Math.max(0, DAILY_LIMITS.FAL_GENERATIONS - usage.fal_generations) },
     onboarding_analyses: { used: usage.onboarding_analyses, limit: DAILY_LIMITS.ONBOARDING_ANALYSES, remaining: Math.max(0, DAILY_LIMITS.ONBOARDING_ANALYSES - usage.onboarding_analyses) },
-    free_tool_runs: { used: usage.free_tool_runs, limit: DAILY_LIMITS.FREE_TOOL_RUNS, remaining: Math.max(0, DAILY_LIMITS.FREE_TOOL_RUNS - usage.free_tool_runs) },
   };
 }

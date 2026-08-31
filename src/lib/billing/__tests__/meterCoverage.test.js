@@ -166,14 +166,14 @@ const UNMETERED_BY_DESIGN = {
   // is not in doubt — they run for strangers with no account, and the caps are
   // the ones their own rate limiter documents.
   "services/tools/critiqueAdCreative.js":
-    "Free tool, no account exists. Gated on email verification, plus the FREE_TOOL_RUNS "
-    + "daily counter and the per-IP count in freeToolStore.",
+    "Free tool, no account exists. Gated on email verification, plus the DAILY_RUN_CEILING "
+    + "daily cap and the per-IP cap, both counted in Postgres by freeToolStore.",
   "services/tools/diagnoseCampaign.js":
-    "Free tool, no account exists. Gated on email verification, plus the FREE_TOOL_RUNS "
-    + "daily counter and the per-IP count in freeToolStore.",
+    "Free tool, no account exists. Gated on email verification, plus the DAILY_RUN_CEILING "
+    + "daily cap and the per-IP cap, both counted in Postgres by freeToolStore.",
   "services/tools/parseMetaCsv.js":
-    "Free tool, no account exists. Gated on email verification, plus the FREE_TOOL_RUNS "
-    + "daily counter and the per-IP count in freeToolStore.",
+    "Free tool, no account exists. Gated on email verification, plus the DAILY_RUN_CEILING "
+    + "daily cap and the per-IP cap, both counted in Postgres by freeToolStore.",
 
   // Was api/onboarding/identify/route.js until the read was extracted here to be
   // shared with the free tools. One Firecrawl page + one fast-tier caption.
@@ -187,8 +187,8 @@ const UNMETERED_BY_DESIGN = {
   "services/brand/readBusinessIdentity.js":
     "No user exists on either caller. Pre-signup onboarding is capped by the per-IP "
     + "limit on lead creation (3/hour, 10/day) in api/onboarding/lead; the free tools "
-    + "are gated on email verification plus the FREE_TOOL_RUNS daily counter and the "
-    + "per-IP count in freeToolStore.",
+    + "are gated on email verification plus the DAILY_RUN_CEILING daily cap and the per-IP "
+    + "cap, both counted in Postgres by freeToolStore.",
 };
 
 const SRC = join(process.cwd(), "src");

@@ -52,8 +52,54 @@ function db() {
   return createAdminClient();
 }
 
+/**
+ * Providers that ignore dots in the local part. Nobody else does, so this is a
+ * per-provider rule and not a general one — `first.last@acme.com` and
+ * `firstlast@acme.com` really are two different people almost everywhere.
+ */
+const DOTLESS_DOMAINS = new Set(["gmail.com", "googlemail.com"]);
+
+/**
+ * The address as the CAP sees it. One inbox must resolve to one string here.
+ *
+ * ⚠️ THE +TAG IS WHY THIS IS MORE THAN toLowerCase(). Every provider that
+ * supports plus-addressing delivers `sam+1@acme.com` to `sam@acme.com`, so
+ * without stripping it one real mailbox buys unlimited free analyses — type a
+ * different number, get a different row, click the link in the same inbox. The
+ * comment on hasUsedTool calls email verification the real control; a tag
+ * anybody can type walks straight past it, which made the whole cap decorative.
+ *
+ * ⚠️ NOTHING HERE TOUCHES WHAT WE MAIL. `createRun` stores the typed address in
+ * `email` and this value in `email_normalized`, and the verification link is
+ * sent to the former — so a stripped tag can never misdeliver somebody's report.
+ *
+ * ⚠️ EXISTING ROWS ARE NOT REWRITTEN, and that is fine. A handful of historical
+ * `sam+1@` rows stop matching a new lookup for `sam@`, which at worst hands a few
+ * early testers one extra free run. Backfilling would be a write against the one
+ * table that is also our email list, to fix nothing that is still happening.
+ */
 export function normalizeEmail(email) {
-  return String(email || "").trim().toLowerCase();
+  const trimmed = String(email || "").trim().toLowerCase();
+
+  const at = trimmed.lastIndexOf("@");
+  // No local part or no domain — not an address, and validEmail has already
+  // refused it upstream. Hand back the plain form rather than inventing one.
+  if (at <= 0 || at === trimmed.length - 1) return trimmed;
+
+  let local = trimmed.slice(0, at);
+  let domain = trimmed.slice(at + 1);
+
+  // The same mailbox, spelled two ways, since Gmail's early days.
+  if (domain === "googlemail.com") domain = "gmail.com";
+
+  // `> 0`, not `>= 0`: a local part that STARTS with + is the whole name, and
+  // slicing it away would collapse every such address onto one empty string.
+  const plus = local.indexOf("+");
+  if (plus > 0) local = local.slice(0, plus);
+
+  if (DOTLESS_DOMAINS.has(domain)) local = local.split(".").join("");
+
+  return local ? `${local}@${domain}` : trimmed;
 }
 
 /**
@@ -139,6 +185,60 @@ export async function countRecentRuns(ipHash, windowMs) {
 
   if (error) {
     console.error("[freeToolStore] count failed:", error.message);
+    return Number.MAX_SAFE_INTEGER;
+  }
+  return count || 0;
+}
+
+/**
+ * The most analyses the free tools will pay for across everybody in 24 hours.
+ *
+ * ⚠️ THIS NUMBER ONLY MEANT ANYTHING ONCE IT MOVED HERE. It lived in
+ * lib/utils/rateLimit as an in-memory counter, which is per PROCESS — Fluid
+ * Compute keeps several warm, so the real ceiling was 300 times however many
+ * instances happened to be up. That is a number nobody could state, that moved
+ * with traffic, and that reset whenever an instance recycled. Counted in
+ * Postgres it is a ceiling in the ordinary sense of the word.
+ *
+ * At $0.40-$1.00 for a landing-page run this is a worst case of $120-$300 a day.
+ * It is a runaway brake, not a budget: the controls that shape normal traffic are
+ * the one-run-per-tool-per-address cap and the per-IP counts.
+ */
+export const DAILY_RUN_CEILING = 300;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How many analyses we have actually paid for in the window, across everybody.
+ *
+ * ⚠️ COUNTED ON `verified_at`, NOT `created_at`. Verification is the moment the
+ * spending starts, and a link can be opened up to 24 hours after the form was
+ * submitted — counting the submission would bill yesterday's window for work
+ * done today and let the ceiling drift by a day.
+ *
+ * ⚠️ PENDING ROWS ARE NOT COUNTED, WHICH IS THE POINT. A pending row is a form
+ * somebody submitted and never came back to; it has cost us an email and nothing
+ * else. Counting those would let one person close the free tools for everybody by
+ * submitting 300 forms, without us paying for a single analysis.
+ *
+ * ⚠️ BOUNDED COUNT, NOT A SELECT — an unbounded `.select()` truncates at 1000
+ * rows with no error (reference_postgrest_1000_row_cap), and this is exactly the
+ * count that would sail past 1000 first.
+ */
+export async function countPaidRuns(windowMs = DAY_MS) {
+  const since = new Date(Date.now() - windowMs).toISOString();
+
+  const { count, error } = await db()
+    .from("free_tool_runs")
+    .select("id", { count: "exact", head: true })
+    .in("status", ["verified", "done", "failed"])
+    .gte("verified_at", since);
+
+  if (error) {
+    console.error("[freeToolStore] ceiling count failed:", error.message);
+    // ⚠️ FAIL CLOSED, same as the per-IP count. We could not tell whether the
+    // ceiling was reached, and the alternative reading — "spend freely" — is an
+    // uncapped public spend endpoint every time the database has a bad minute.
     return Number.MAX_SAFE_INTEGER;
   }
   return count || 0;

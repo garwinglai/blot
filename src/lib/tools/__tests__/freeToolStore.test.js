@@ -3,8 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const from = vi.fn();
 vi.mock("@/services/database/admin", () => ({ createAdminClient: () => ({ from }) }));
 
-const { hasUsedTool, toolsUsed, countRecentRuns, publicRun, releaseRun, normalizeEmail, TOOLS } =
-  await import("../freeToolStore");
+const {
+  hasUsedTool, toolsUsed, countRecentRuns, countPaidRuns, publicRun, releaseRun,
+  normalizeEmail, DAILY_RUN_CEILING, TOOLS,
+} = await import("../freeToolStore");
 
 /** A chainable stub that resolves to whatever the test hands it. */
 function query(result) {
@@ -30,6 +32,71 @@ describe("normalizeEmail", () => {
   it("lowercases and trims", () => {
     expect(normalizeEmail("  Sam@Acme.com ")).toBe("sam@acme.com");
     expect(normalizeEmail(null)).toBe("");
+  });
+
+  /**
+   * ⚠️ THE BYPASS THIS EXISTS TO CLOSE. Every provider that supports plus
+   * addressing delivers sam+1@ to sam@, so an untagged cap was one keystroke from
+   * unlimited free analyses out of a single real mailbox — click the link, change
+   * the number, go again.
+   */
+  it("collapses a plus tag onto the mailbox it delivers to", () => {
+    expect(normalizeEmail("sam+1@acme.com")).toBe("sam@acme.com");
+    expect(normalizeEmail("sam+landing+ad@acme.com")).toBe("sam@acme.com");
+    expect(normalizeEmail("SAM+Whatever@Acme.com")).toBe("sam@acme.com");
+  });
+
+  it("keeps a local part that is entirely a tag", () => {
+    // Slicing at index 0 would collapse every such address onto one empty local
+    // part, so "+sam@" and "+dave@" would become the same person to the cap.
+    expect(normalizeEmail("+sam@acme.com")).toBe("+sam@acme.com");
+  });
+
+  it("ignores dots on Gmail only", () => {
+    expect(normalizeEmail("s.a.m@gmail.com")).toBe("sam@gmail.com");
+    expect(normalizeEmail("sam@googlemail.com")).toBe("sam@gmail.com");
+    // Everywhere else a dot is a real character and two people may own both.
+    expect(normalizeEmail("first.last@acme.com")).toBe("first.last@acme.com");
+  });
+
+  it("leaves a non-address alone rather than inventing one", () => {
+    expect(normalizeEmail("not-an-email")).toBe("not-an-email");
+    expect(normalizeEmail("@acme.com")).toBe("@acme.com");
+    expect(normalizeEmail("sam@")).toBe("sam@");
+  });
+});
+
+describe("countPaidRuns", () => {
+  it("counts only the statuses we actually paid for", async () => {
+    const chain = query({ count: 12, error: null });
+    from.mockReturnValue(chain);
+
+    expect(await countPaidRuns()).toBe(12);
+    expect(chain.in).toHaveBeenCalledWith("status", ["verified", "done", "failed"]);
+  });
+
+  /**
+   * ⚠️ ON verified_at, NOT created_at. Verification is when the spending starts,
+   * and a link can be opened a day after the form was submitted — counting the
+   * submission bills yesterday's window for today's work.
+   */
+  it("windows on when the run was verified", async () => {
+    const chain = query({ count: 0, error: null });
+    from.mockReturnValue(chain);
+
+    await countPaidRuns(60_000);
+    const [column, since] = chain.gte.mock.calls[0];
+    expect(column).toBe("verified_at");
+    expect(Date.now() - Date.parse(since)).toBeGreaterThanOrEqual(59_000);
+  });
+
+  /**
+   * ⚠️ FAIL CLOSED. The other reading of a failed count is "spend freely", which
+   * turns a bad database minute into an uncapped public spend endpoint.
+   */
+  it("treats an unanswerable count as at capacity", async () => {
+    from.mockReturnValue(query({ count: null, error: { message: "boom" } }));
+    expect(await countPaidRuns()).toBeGreaterThanOrEqual(DAILY_RUN_CEILING);
   });
 });
 
