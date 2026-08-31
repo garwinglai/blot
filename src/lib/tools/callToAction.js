@@ -33,15 +33,25 @@
  * ⚠️ SAYING "GENERAL READ" IS NOT AN APOLOGY FOR THE FREE TOOL. The work above
  * it has to stand on its own or none of this converts. It is a statement of what
  * changes, which is what makes the next step specific rather than a pitch.
+ *
+ * ⚠️ EACH ONE IS A QUESTION, AND THAT IS THE WHOLE MECHANISM. A statement of
+ * what Blot would do next is something to agree with and scroll past. A question
+ * cannot be read without answering it, and the answer to "want it to know your
+ * actual prices?" is yes before they have decided anything about signing up.
+ *
+ * ⚠️ THE QUESTION DOES NOT ALSO SAY "start your free trial". The button under it
+ * says that, and the line beside the button says the trial is seven days —
+ * putting it in the prose too states one offer three times inside twenty words,
+ * which reads as pleading rather than asking.
  */
 const ASKS = {
   landing_page: {
     subject: "on this page",
-    ask: "This was a general read. Sign up and Blot learns your products and prices, then goes deeper on this page and the rest of yours.",
+    ask: "That was a general read. Want Blot to read this page again knowing your products, your prices and your customers?",
   },
   ad: {
     subject: "on this ad",
-    ask: "This was a general read. Sign up and Blot learns your brand and your offer, then judges every ad you make against them.",
+    ask: "That was a general read. Want Blot judging your ads against your actual brand, your offer and what already works for you?",
   },
   campaign: {
     subject: "in this campaign",
@@ -56,7 +66,7 @@ const ASKS = {
      * 06:00 and monitor-campaign-plans sweeps every live plan at 07:30, notifying
      * when a watch condition trips. Checked before it was written down.
      */
-    ask: "This was a general read of one export. Sign up, connect Meta, and Blot works from your live numbers every morning.",
+    ask: "That was a general read of one export. Want Blot working from your live Meta numbers every morning instead?",
   },
 };
 
