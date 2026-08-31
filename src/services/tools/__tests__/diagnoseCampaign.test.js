@@ -131,6 +131,49 @@ describe("diagnoseCampaign", () => {
     expect(generateObjectWithFallback).not.toHaveBeenCalledWith("analysis", expect.anything());
   });
 
+  /**
+   * ⚠️ THE FALSE ALARM THIS EXISTS TO STOP. A 14-day leads campaign whose export
+   * had no page-view column was told, as its single most urgent finding, that
+   * "the pixel is not recording any page views, so every dollar spent after the
+   * click is untracked" — about an ad account Blot has never been connected to.
+   * `m.landing_page_views || 0` turned an absent column into a measured zero,
+   * gatherFacts correctly read 86 clicks against 0 views as a 100% loss, and the
+   * model reported the fabrication. Absent has to stay absent.
+   */
+  describe("a column the export did not carry", () => {
+    const LEADS = {
+      objective: "leads",
+      source: "csv",
+      metrics: { days_running: 14, daily_budget: 50, budget_level: "cbo", ad_sets: 1, ads: 1 },
+    };
+    const NO_LPV = [
+      "Campaign name,Amount spent (USD),Impressions,Link clicks,Leads,Frequency",
+      "Leads | US,200.00,2592,86,26,1.99",
+      "",
+    ].join("\n");
+
+    beforeEach(() => {
+      download.mockResolvedValue({ data: { text: async () => NO_LPV }, error: null });
+    });
+
+    it("never claims the clicks were lost on the way to the page", async () => {
+      await diagnoseCampaign({ input: LEADS, identity: IDENTITY, uploadPath: "x.csv" });
+      const { prompt } = generateObjectWithFallback.mock.calls.find(([tier]) => tier === "analysis")[1];
+
+      // The fact sheet must carry no arrival loss at all, rather than a 100% one.
+      expect(prompt).toContain('"page_arrival": null');
+      expect(prompt).not.toContain('"lost_pct": 100');
+    });
+
+    it("tells the model it cannot see the pixel and must not judge tracking", async () => {
+      await diagnoseCampaign({ input: LEADS, identity: IDENTITY, uploadPath: "x.csv" });
+      const { prompt } = generateObjectWithFallback.mock.calls.find(([tier]) => tier === "analysis")[1];
+
+      expect(prompt).toContain("NEVER diagnose the pixel");
+      expect(prompt).toContain("It is UNKNOWN, never zero");
+    });
+  });
+
   it("runs without a business identity rather than refusing", async () => {
     // The identity read is context and is allowed to fail; it must not cost the
     // analysis the visitor already paid a free run for.

@@ -159,7 +159,8 @@ export async function sendToolReportEmail({ email, tool, websiteUrl, result, tok
       from: FROM,
       to: [email],
       replyTo: REPLY_TO,
-      subject: `Your ${label.toLowerCase()}${websiteUrl ? `: ${websiteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}` : ""}`,
+      // One subject per tool, from the catalog that already names them everywhere else.
+      subject: meta?.emailSubject || `Here's your ${label.toLowerCase()}: Blot`,
       html: shell(`
         <h1 style="font-size:22px;font-weight:600;margin:0 0 6px;">${esc(label)}</h1>
         ${websiteUrl ? `<p style="font-size:14px;color:#6b7280;margin:0 0 24px;">${esc(websiteUrl)}</p>` : ""}

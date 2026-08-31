@@ -38,6 +38,16 @@ export const TOOL_CATALOG = [
      * up as neither.
      */
     name: "Analyze landing page",
+    /**
+     * ⚠️ THE SUBJECT LINE IS DELIVERY, NOT A LABEL. It used to read "Your
+     * landing page analysis: acme.com" — a filing-cabinet title, competing in an
+     * inbox against senders who sound like a person handing something over.
+     * "Here's your ..." says the work is done and attached.
+     *
+     * ⚠️ THE BRAND GOES LAST, AFTER THE COLON. It survives Gmail's truncation on
+     * a phone the way a prefix does not, and the promise gets the opening words.
+     */
+    emailSubject: "Here's your landing page analysis: Blot",
     blurb: "Point Blot at the product or service page your ads land on. It reads it on a phone and a desktop and tells you what is costing you sales.",
     cta: "Read my page",
   },
@@ -45,6 +55,7 @@ export const TOOL_CATALOG = [
     key: "ad",
     slug: "ad",
     name: "Analyze ad",
+    emailSubject: "Here's your ad analysis: Blot",
     blurb: "Drop in an ad. Blot judges the hook, the hierarchy and whether it survives a muted scroll.",
     cta: "Review my ad",
   },
@@ -52,6 +63,7 @@ export const TOOL_CATALOG = [
     key: "campaign",
     slug: "campaign",
     name: "Analyze campaign",
+    emailSubject: "Here's your campaign analysis: Blot",
     blurb: "Your numbers in, an agency-grade read out: where the funnel leaks and what to change.",
     cta: "Diagnose my campaign",
   },

@@ -21,29 +21,42 @@
  * did not ask; the free run already proved the thing they now want more of.
  */
 
+/**
+ * ⚠️ EVERY ASK NAMES WHAT THIS READ COULD NOT KNOW. The free run is deliberately
+ * context-poor: one page, one ad, or one exported CSV, judged against industry
+ * benchmarks by something that has never seen the business. That is honest to
+ * say out loud, and it is also the entire argument for signing up — the paid
+ * product reads the same things knowing the products, the prices, the brand and
+ * the live account, which is the difference between a good general read and a
+ * precise one.
+ *
+ * ⚠️ SAYING "GENERAL READ" IS NOT AN APOLOGY FOR THE FREE TOOL. The work above
+ * it has to stand on its own or none of this converts. It is a statement of what
+ * changes, which is what makes the next step specific rather than a pitch.
+ */
 const ASKS = {
   landing_page: {
     subject: "on this page",
-    ask: "Want to analyze your other landing pages?",
+    ask: "This was a general read. Sign up and Blot learns your products and prices, then goes deeper on this page and the rest of yours.",
   },
   ad: {
     subject: "on this ad",
-    ask: "Want to analyze the rest of your ads?",
+    ask: "This was a general read. Sign up and Blot learns your brand and your offer, then judges every ad you make against them.",
   },
   campaign: {
     subject: "in this campaign",
     /**
      * ⚠️ THE ONE TOOL WHOSE ASK IS NOT "MORE OF THE SAME", AND DELIBERATELY SO.
      * A page or an ad is a fixed thing that can be read once and stay read. A
-     * campaign moves every day, so the honest offer is the ongoing read rather
-     * than another snapshot — and the visitor has just exported a CSV by hand to
-     * get this one, which is the friction the answer removes.
+     * campaign moves every day, so the honest offer is the live read rather than
+     * another snapshot — and the visitor has just exported a CSV by hand to get
+     * this one, which is the friction the answer removes.
      *
-     * ⚠️ "DAILY ADVICE" IS A CLAIM WITH CODE BEHIND IT. sync-metrics pulls at
+     * ⚠️ "EVERY MORNING" IS A CLAIM WITH CODE BEHIND IT. sync-metrics pulls at
      * 06:00 and monitor-campaign-plans sweeps every live plan at 07:30, notifying
      * when a watch condition trips. Checked before it was written down.
      */
-    ask: "Want Blot monitoring your Meta campaigns and giving you daily advice to improve results?",
+    ask: "This was a general read of one export. Sign up, connect Meta, and Blot works from your live numbers every morning.",
   },
 };
 

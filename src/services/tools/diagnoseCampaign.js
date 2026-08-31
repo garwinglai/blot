@@ -136,10 +136,33 @@ function buildFresh(objective, m) {
     cpc: m.link_clicks > 0 ? Math.round((m.spend / m.link_clicks) * 100) / 100 : 0,
     cpm: m.impressions > 0 ? Math.round((m.spend / m.impressions) * 100000) : 0,
     frequency: m.frequency || null,
+    /**
+     * ⚠️ NULL MEANS "NOBODY TOLD US", ZERO MEANS "MEASURED NONE", AND WRITING THE
+     * SECOND WHEN YOU MEAN THE FIRST INVENTS A CRISIS. This shipped as
+     * `m.landing_page_views || 0`, so a leads export with no page-view column
+     * arrived as a measured zero. gatherFacts then did exactly what it should
+     * with a real zero: 86 link clicks, 0 page views, `page_arrival: { lost: 86,
+     * lost_pct: 100 }`. The model opened a live report with "the pixel is not
+     * recording any page views, so every dollar after the click is untracked" —
+     * about an account we have never been connected to, on a campaign whose
+     * tracking was fine. It cost the owner the top finding and a false alarm.
+     *
+     * ⚠️ pageArrivalLoss ALREADY GUARDS THIS and the guard was being defeated
+     * from here. It reads `funnel.landing_page_views ?? null` and returns null
+     * for absent, with a comment saying a missing page-view event "is unknown,
+     * not zero. Saying 'everyone bounced' there would be a lie." The `|| 0`
+     * turned the unknown into the lie before it ever got there.
+     *
+     * The intermediate ecom steps are the same story: the form has never asked
+     * for add to carts or checkouts, so they are unknown on every submission.
+     * funnelStages drops an empty intermediate when a later stage has volume, so
+     * null and 0 render identically there — this only changes what the checks
+     * that read the raw counts are allowed to conclude.
+     */
     funnel: {
-      landing_page_views: m.landing_page_views || 0,
-      add_to_carts: 0,
-      initiate_checkouts: 0,
+      landing_page_views: m.landing_page_views ?? null,
+      add_to_carts: null,
+      initiate_checkouts: null,
       purchases: objective === "sales" ? results : 0,
       leads: objective === "leads" ? results : 0,
     },
@@ -281,6 +304,17 @@ export async function diagnoseCampaign({ input, identity, uploadPath, onProgress
     "- No per ad set or per ad numbers. Do not name a specific ad set or ad as the problem.",
     "- No creative. Do not comment on the images or the copy.",
     "- No landing page. Do not diagnose the page unless the funnel numbers point at it, and then say it is an inference.",
+    /**
+     * ⚠️ THE TRACKING RULE IS HERE BECAUSE A REAL REPORT LED WITH A FALSE ALARM
+     * ABOUT IT. A leads export with no page-view column produced "the pixel is
+     * not recording any page views, so every dollar spent after the click is
+     * untracked" — as the single most urgent finding, about an ad account Blot
+     * has never been connected to. buildFresh now sends null instead of zero so
+     * the arithmetic cannot manufacture it, and this stops the model reasoning
+     * its way back to the same place from a column it simply cannot find.
+     */
+    "- No account, no pixel, no tag, no tracking setup of any kind. Blot has never been connected to this ad account and cannot see how anything is tracked. NEVER diagnose the pixel, the Conversions API, or tracking health, and never tell them a number is untracked or unreliable because of setup.",
+    "- A column missing from this export is a column they did not tick in Ads Manager. It is UNKNOWN, never zero, and never evidence that something is broken. Judge only the numbers actually on the fact sheet, against the benchmarks for their industry and objective.",
     "",
     // ⚠️ ALREADY A STRING. metaBestPractices.js ends its array literal with
     // `.join("\n")`, so this export is prose, not lines. Calling .join on it threw
