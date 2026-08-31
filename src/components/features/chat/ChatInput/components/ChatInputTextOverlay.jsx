@@ -43,7 +43,7 @@ export default function ChatInputTextOverlay({ value, trigger, products, assets 
       }
     } else if (seg.resolved) {
       parts.push(
-        <span key={`mention-${seg.start}`} className="text-plum font-normal">
+        <span key={`mention-${seg.start}`} className="brand-sweep-text-on-dark font-normal">
           {slice}
         </span>
       );
@@ -75,7 +75,7 @@ function renderActiveTrigger(parts, value, sliceStart, triggerStart, triggerEnd,
     );
   }
   parts.push(
-    <span key={`trigger-${triggerStart}`} className="mention-trigger-char text-plum font-normal">
+    <span key={`trigger-${triggerStart}`} className="mention-trigger-char brand-sweep-text-on-dark font-normal">
       {value.slice(triggerStart, triggerStart + 1)}
     </span>
   );

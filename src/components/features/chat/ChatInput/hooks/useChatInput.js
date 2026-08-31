@@ -519,8 +519,10 @@ export default function useChatInput({
     const assetIds = new Set(textMentions.assets);
     for (const img of selected) {
       if (img.productId || img.productTitle) {
-        const p = products?.find((x) => x.title === img.productTitle || (x.dbId || x.id) === img.productId);
-        if (p) productIds.add(p.dbId || p.id);
+        // Matched on `dbId` only: an attached image carries the row UUID (ProductRow writes it),
+        // and `x.id` here is the SHOPIFY id, so including it could match the wrong product.
+        const p = products?.find((x) => x.title === img.productTitle || x.dbId === img.productId);
+        if (p?.dbId) productIds.add(p.dbId);
       } else if (assets?.some((a) => a.id === img.id)) {
         assetIds.add(img.id);
       }

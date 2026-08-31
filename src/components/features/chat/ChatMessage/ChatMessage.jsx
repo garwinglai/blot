@@ -88,17 +88,19 @@ function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
 }
 
 
-// ⚠️ RETUNED WHEN THE USER BUBBLE LEFT COAL FOR bg-card (see below). coal is a
-// FIXED anchor that never flips, so a permanently-dark ground was guaranteed and
-// the bright fills were safe on it — grape 6.54, apricot 7.37. bg-card DOES flip
-// (#1f1d26 dark, #ffffff light), and on a white bubble those same two measure
-// 2.18 and 1.94, far under the 4.5 floor the palette is built to hold. Both are
-// now the theme-flipping member of their pair, which is what `-deep` is for.
-// Measured on bg-card, dark/light: product 5.09/5.35, asset 5.09/5.35,
-// unresolved 8.58/5.30. These numbers belong to the SURFACE — re-measure if the
-// bubble's token ever changes.
+// ⚠️ RETUNED WHEN THE USER BUBBLE LEFT COAL FOR bg-card. These used to be the
+// -on-dark set, correctly, because coal is a FIXED anchor that does not flip and
+// a themed token painted on it is a light-mode bug. `bg-card` DOES flip
+// (#1f1d26 dark, #ffffff light), so the bug is now the other way round: the
+// -on-dark sweep and the bright fills were built for a permanently dark ground
+// and measure 1.8-2.0 on a white bubble. Every one of these is now the themed
+// member of its pair, which is the same set the AI's prose uses — the two sit on
+// the same ramp now, so they can. Measured on bg-card, both themes: product
+// 5.09 dark / 4.84 light, asset 5.09 / 5.35, unresolved 8.58 / 5.30. See
+// globals.css above .brand-sweep-text before changing the bubble's surface —
+// these numbers are a property of THAT token, not of these classes.
 const USER_MENTION_COLORS = {
-  product: "text-plum font-semibold",
+  product: "brand-sweep-text font-semibold",
   asset: "text-plum",
   unresolved: "text-apricot-deep/90 underline decoration-dotted decoration-apricot-deep/60 underline-offset-2",
 };
@@ -113,9 +115,10 @@ const INTENT_MESSAGE_VERB = {
   archive: "Archive",
 };
 
+// An AI message has no bubble, so these sit directly on the themed page ramp.
 const AI_MENTION_COLORS = {
   asset: "text-plum",
-  integration: "text-plum font-semibold",
+  integration: "brand-sweep-text font-semibold",
 };
 
 /**
@@ -368,7 +371,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     return (
       <div className="py-2 flex justify-end">
         {/* ⚠️ bg-card, NOT bg-coal, AND THE RADIUS IS MIRRORED. coal is a fixed
-            dark anchor that does not flip with the theme — fine when this bubble
+            dark anchor that does not flip with the theme — fine when the bubble
             was the only dark thing in a light column, wrong now that the chat
             column IS dark (see WorkspaceShell), where coal is barely a step off
             the ground in dark and is an inverted blob in light. The square
@@ -378,11 +381,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             ⚠️ bg-card RATHER THAN THE bg-raised THE ONBOARDING TRANSCRIPT USES,
             and the difference is measured, not taste. That transcript carries
             plain sentences; this bubble carries @product and #asset mentions,
-            and on raised (#2b2934) plum falls to 4.37 — under the 4.5 floor. On
-            card it is 5.09, the surface every ramp in globals.css was measured
-            against. card is also what the ramp MEANS: cards and inputs, where
-            raised is popovers and modals. In light the two tokens are the same
-            #ffffff, so this is a dark-mode decision only.
+            and on raised (#2b2934) plum falls to 4.37 — under the 4.5 floor the
+            whole palette is built to hold. On card it is 5.09, which is the
+            surface every ramp in globals.css was measured against. card is also
+            what the ramp means: cards and inputs, where raised is popovers and
+            modals. In light the two tokens are the same #ffffff, so this
+            is a dark-mode decision only.
 
             Anything styled for the inside of this bubble lives in
             USER_MENTION_COLORS. */}

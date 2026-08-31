@@ -41,7 +41,7 @@ export function useProductListKeyboard({
         if (product) {
           handleSelect(
             {
-              id: product.dbId || product.id,
+              id: product.dbId,
               label: product.title,
               type: "product",
               url: product.images?.[0]?.url,

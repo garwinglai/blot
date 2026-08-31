@@ -939,7 +939,7 @@ export async function POST(request) {
       async start(controller) {
         try {
           // Page context → structured `unified*` blocks passed to buildBlotPrompt as context.
-          const VALID_PANELS = ["campaigns", "products", "assets", "canvas", "brandkit", "plan"];
+          const VALID_PANELS = ["campaigns", "products", "assets", "canvas", "brandkit", "landing", "plan"];
           // A planId alone is enough to load the plan — the server reads plan_data
           // fresh from the DB below, so we never depend on the client shipping a
           // (possibly stale or not-yet-loaded) plan_data snapshot. This keeps the

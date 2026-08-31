@@ -47,15 +47,15 @@ export default function ProductPickerView({
               <div className="space-y-1.5">
                 {filteredProducts.map((product, index) => {
                   const isHighlighted = index === highlightedIndex;
-                  const isSelected = selectedIds?.has(product.dbId || product.id);
+                  const isSelected = selectedIds?.has(product.dbId);
                   const imageCount = product.images?.length || 0;
                   return (
                     <button
-                      key={product.id || product.dbId}
+                      key={product.dbId}
                       type="button"
                       ref={(el) => { itemRefs.current[index] = el; }}
                       onClick={(e) => handleSelect({
-                        id: product.dbId || product.id,
+                        id: product.dbId,
                         label: product.title,
                         type: "product",
                         url: product.images?.[0]?.url,

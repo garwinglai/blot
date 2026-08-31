@@ -113,9 +113,9 @@ export default function MentionDropdown({
           className="flex items-center gap-2.5 w-full px-3 py-2.5 text-left transition-colors hover:bg-slate/20"
         >
           <span className="flex items-center justify-center w-7 h-7 rounded-md bg-slate/20 shrink-0">
-            <PlusIcon className="w-3.5 h-3.5 text-plum" />
+            <PlusIcon className="w-3.5 h-3.5 text-grape" />
           </span>
-          <span className="text-xs font-medium text-plum">{emptyLabel}</span>
+          <span className="text-xs font-medium brand-sweep-text-on-dark">{emptyLabel}</span>
         </button>
       ) : (
         <>

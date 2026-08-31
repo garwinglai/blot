@@ -10,8 +10,9 @@ const MAX_VISIBLE = 6;
 export function getAllOptions(type, data) {
   switch (type) {
     case 'product': {
-      return (data.products || []).map(p => ({
-        id: p.dbId || p.id,
+      // `dbId` is the row UUID; `id` on this shape is the SHOPIFY id. Only the UUID grounds a mention.
+      return (data.products || []).filter(p => p.dbId).map(p => ({
+        id: p.dbId,
         label: p.title,
         type: 'product',
         url: p.images?.[0]?.url || null,
