@@ -47,11 +47,11 @@
 const ASKS = {
   landing_page: {
     subject: "on this page",
-    ask: "That was a general read. Want Blot to read this page again knowing your products, your prices and your customers?",
+    ask: "Want this page analyzed against your real offer, your prices, and the campaign strategy sending traffic to it?",
   },
   ad: {
     subject: "on this ad",
-    ask: "That was a general read. Want Blot judging your ads against your actual brand, your offer and what already works for you?",
+    ask: "Want every ad you make analyzed against your real offer, your customers and the campaigns already running?",
   },
   campaign: {
     subject: "in this campaign",
@@ -66,9 +66,26 @@ const ASKS = {
      * 06:00 and monitor-campaign-plans sweeps every live plan at 07:30, notifying
      * when a watch condition trips. Checked before it was written down.
      */
-    ask: "That was a general read of one export. Want Blot working from your live Meta numbers every morning instead?",
+    ask: "Want Blot diagnosing your campaigns daily against your actual offer and margins, and telling you what to change?",
   },
 };
+
+/**
+ * The same sentence under all three reports.
+ *
+ * ⚠️ IT NAMES THE LIMIT BEFORE THE OFFER DOES, WHICH IS WHAT MAKES THE OFFER
+ * CREDIBLE. Every reader of a free AI analysis is already thinking "it doesn't
+ * know my business" — saying it first turns their objection into Blot's own
+ * observation, and the question underneath becomes the answer to it rather than
+ * a pitch arriving out of nowhere.
+ *
+ * ⚠️ IT IS NOT AN APOLOGY AND MUST NOT READ AS ONE. The work above it stands on
+ * its own or none of this converts. "General" is a statement of scope, not a
+ * hedge on quality, which is why it says what Blot lacked rather than what Blot
+ * might have got wrong.
+ */
+export const CTA_DISCLAIMER =
+  "Disclaimer: this was a general analysis, because Blot doesn't know your business yet.";
 
 /** "Start for free" everywhere, because that is what the rest of the site calls it. */
 export const CTA_BUTTON = "Start for free";
@@ -77,7 +94,7 @@ export const CTA_NOTE = "7 day free trial";
 /**
  * @param {string} tool                'landing_page' | 'ad' | 'campaign'
  * @param {Array}  findings            the report's findings, counted here
- * @returns {{ headline: string, ask: string, button: string, note: string }}
+ * @returns {{ headline: string, disclaimer: string, ask: string, button: string, note: string }}
  */
 export function callToAction(tool, findings = []) {
   const entry = ASKS[tool] || ASKS.landing_page;
@@ -89,6 +106,7 @@ export function callToAction(tool, findings = []) {
 
   return {
     headline: `Blot found ${what} to fix ${entry.subject}.`,
+    disclaimer: CTA_DISCLAIMER,
     ask: entry.ask,
     button: CTA_BUTTON,
     note: CTA_NOTE,

@@ -183,6 +183,7 @@ export async function sendToolReportEmail({ email, tool, websiteUrl, result, tok
 
         <div style="border-top:1px solid #e5e7eb;margin:32px 0 0;padding:24px 0 0;">
           <p style="font-size:17px;font-weight:600;line-height:1.5;color:#1a1a1a;margin:0 0 6px;">${esc(cta.headline)}</p>
+          <p style="font-size:13.5px;line-height:1.6;color:#6b7280;margin:0 0 10px;">${esc(cta.disclaimer)}</p>
           <p style="font-size:15px;line-height:1.6;color:#4a4a4a;margin:0 0 16px;">${esc(cta.ask)}</p>
           <p style="margin:0 0 8px;">
             <a href="${getAppUrl()}/start" style="display:inline-block;background:#1a1a1a;color:#fff;text-decoration:none;font-size:16px;font-weight:600;padding:14px 28px;border-radius:8px;">${esc(cta.button)}</a>
@@ -206,6 +207,7 @@ export async function sendToolReportEmail({ email, tool, websiteUrl, result, tok
         working.length ? `\nALREADY WORKING\n${working.slice(0, 6).map((w) => `- ${typeof w === "string" ? w : w?.note || ""}`).join("\n")}` : "",
         "",
         cta.headline,
+        cta.disclaimer,
         cta.ask,
         `${cta.button} (${cta.note}): ${getAppUrl()}/start`,
         `Full report (30 days): ${link}`,

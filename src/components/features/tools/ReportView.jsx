@@ -259,7 +259,12 @@ export default function ReportView({ run, token }) {
           is the exact impression this whole feature exists to avoid. */}
       <aside className="mt-14 rounded-xl border border-silver bg-raised p-6 sm:p-8">
         <h2 className="text-xl font-semibold text-ink">{cta.headline}</h2>
-        <p className="mt-2 text-slate leading-relaxed">{cta.ask}</p>
+        {/* ⚠️ THE CAVEAT SITS ABOVE THE QUESTION, NOT BELOW THE BUTTON. Under the
+            button it is small print nobody reads; here it is the setup, and the
+            question below becomes the answer to the objection the reader already
+            had. Smaller and quieter than both so it frames rather than competes. */}
+        <p className="mt-2 text-sm text-slate leading-relaxed">{cta.disclaimer}</p>
+        <p className="mt-3 text-ink leading-relaxed">{cta.ask}</p>
         <div className="mt-5 flex flex-wrap items-center gap-4">
           <Link href="/start">
             <Button size="lg">{cta.button}</Button>
