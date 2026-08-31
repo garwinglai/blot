@@ -23,19 +23,36 @@ const read = (p) => readFileSync(join(root, p), "utf8");
 describe("a claimed lead does not get asked to onboard again", () => {
   const callback = read("app/auth/callback/route.js");
 
-  it("claims the lead BEFORE it reads onboarding_completed", () => {
-    const claimAt = callback.indexOf("claimLeadForUser(");
-    const readAt = callback.indexOf('.select("onboarding_completed")');
-
-    expect(claimAt).toBeGreaterThan(-1);
-    expect(readAt).toBeGreaterThan(-1);
-    // The entire bug: the claim is what SETS onboarding_completed, so running it
-    // after this read sends a fully-onboarded account to /onboarding.
-    expect(claimAt).toBeLessThan(readAt);
+  /**
+   * ⚠️ THE ORIGINAL BUG IS NOW STRUCTURALLY IMPOSSIBLE, WHICH IS WHY THIS
+   * ASSERTION INVERTED. The claim sets `onboarding_completed`, and routing on a
+   * value the same request had just written was the race — a read that landed
+   * first sent a fully-onboarded account to /onboarding. There is no second
+   * onboarding to send anyone to now, so the callback does not read the flag at
+   * all, and the ordering it used to depend on cannot be got wrong again.
+   */
+  it("does not route on onboarding_completed at all any more", () => {
+    expect(callback).toContain("claimLeadForUser(");
+    expect(callback).not.toContain('.select("onboarding_completed")');
   });
 
-  it("sends a claimed lead to the welcome screen, never to /onboarding", () => {
-    expect(callback).toContain('if (claimedLead) destination = "/home?welcome=1"');
+  it("sends every account to /home, and a claimed one to the welcome screen", () => {
+    expect(callback).toContain('destination = claimedLead ? "/home?welcome=1" : "/home"');
+    // ⚠️ /onboarding is retired. A destination pointing there would be a
+    // redirect into a route whose only job now is to redirect back out.
+    expect(callback).not.toContain('destination = "/onboarding"');
+    expect(callback).not.toContain('"/onboarding?signup=1"');
+  });
+
+  /**
+   * ⚠️ AN ACCOUNT THAT NEVER HAD A LEAD IS STILL FINISHED. The `?fallback=1`
+   * outage path at /signup is the only way in without one, and leaving the flag
+   * false would strand that account outside the credit gate and the Getting
+   * Started checklist with no flow left that could ever flip it.
+   */
+  it("marks a lead-less new account complete, since nothing is left to ask it", () => {
+    expect(callback).toContain("if (isNewUser && !claimedLead)");
+    expect(callback).toContain("onboarding_completed: true");
   });
 
   /**

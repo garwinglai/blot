@@ -125,27 +125,46 @@ export async function GET(request) {
       if (next) {
         destination = safeRedirect(next, "/home");
       } else {
-        // Check onboarding status
-        const { data: profile } = await supabase
-          .from("user_profiles")
-          .select("onboarding_completed")
-          .eq("user_id", user.id)
-          .single();
-
         /**
-         * ⚠️ A CLAIMED LEAD GOES STRAIGHT TO THE WELCOME, NOT THROUGH ONBOARDING.
-         * claimLeadForUser has just written onboarding_completed, but this
-         * profile row was read from the same request that wrote it and Postgres
-         * read-your-writes is not something to bet a redirect on — so the flag
-         * from the claim is checked alongside it rather than instead of it.
+         * ⚠️ THERE IS NO SECOND ONBOARDING TO SEND ANYONE TO. /start is the
+         * onboarding and it finishes before the account exists, so every account
+         * arrives done — this used to read `onboarding_completed` and route to
+         * /onboarding when it was false, and that route is gone.
          *
          * `?welcome=1` is what raises the first-run screen. The old flow set a
          * sessionStorage key on the last step of OnboardingFlow, which this path
          * never touches; a URL parameter survives the redirect that
          * sessionStorage set on the server could not.
          */
-        destination = profile?.onboarding_completed ? "/home" : "/onboarding";
-        if (claimedLead) destination = "/home?welcome=1";
+        destination = claimedLead ? "/home?welcome=1" : "/home";
+      }
+
+      /**
+       * ⚠️ AN ACCOUNT WITH NO LEAD IS STILL FINISHED, AND THIS IS WHAT SAYS SO.
+       * The claim writes `onboarding_completed` for everyone who came through
+       * /start; this covers the only other way in, the `?fallback=1` outage path
+       * at /signup. Leaving the flag false used to mean "send them to
+       * /onboarding" and now means something worse — the flag ALSO gates credits
+       * (lib/billing/creditGate.js treats onboarding-time scraping as free and
+       * the same action later as metered) and hides the Getting Started
+       * checklist. An account stuck at false would sit outside both, forever,
+       * with no flow left that could ever flip it.
+       *
+       * They arrive with no website on file, which the checklist's first item
+       * ("Review brand kit") is where they fix.
+       */
+      if (isNewUser && !claimedLead) {
+        try {
+          await supabase
+            .from("user_profiles")
+            .update({
+              onboarding_completed: true,
+              onboarding_completed_at: new Date().toISOString(),
+            })
+            .eq("user_id", user.id);
+        } catch (err) {
+          console.error("[auth/callback] completing onboarding failed:", err?.message);
+        }
       }
 
       /**

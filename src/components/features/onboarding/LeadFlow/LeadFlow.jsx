@@ -212,7 +212,12 @@ export default function LeadFlow({ initialLead = null }) {
        * about what they typed, and bouncing them to /signup would look like the
        * page ignored them.
        */
-      if (created.status >= 500) return router.push(signupHref);
+      // ⚠️ `fallback=1` IS REQUIRED NOW. /signup turns away anyone with no lead
+      // and sends them back here, so without this marker a lead-store outage is
+      // a redirect loop between the two pages rather than a degraded signup.
+      if (created.status >= 500) {
+        return router.push(`${signupHref}${signupHref.includes("?") ? "&" : "?"}fallback=1`);
+      }
       setError(created.error);
       return setBusy(false);
     }

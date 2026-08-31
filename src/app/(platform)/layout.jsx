@@ -4,15 +4,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { FeedbackWidget } from "@/components/features/feedback";
 import { SessionWatcher } from "@/components/features/auth";
-// ⚠️ ON BOTH LAYOUT BRANCHES BELOW, AND IT HAS TO BE. A brand new account lands
-// on /onboarding (the minimal branch), and a returning one lands on /home (the
-// full branch) — a lead can be waiting to be claimed on either. Mounting it once
-// in the wrong half would silently lose the analysis for half of signups.
+// ⚠️ STILL HERE THOUGH /auth/callback ALSO CLAIMS. This covers the path the
+// callback never sees: an email confirmation link opened in a different browser,
+// where the cookie is on this request and not on the one that created the
+// session. The claim is idempotent in Postgres, so both running is free.
 import ClaimLead from "@/components/features/onboarding/ClaimLead";
 import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { useOnboarding } from "@/hooks";
 import { useGettingStarted } from "@/hooks/getting-started";
 import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import { ChallengeWidget } from "@/components/features/landing-v2/Challenge";
@@ -69,63 +68,39 @@ function GettingStartedFloat() {
   );
 }
 
-function OnboardingGuard({ children }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const { completed, loading } = useOnboarding();
+/**
+ * ⚠️ THIS USED TO BE OnboardingGuard AND THE GUARDING HALF IS GONE. It bounced
+ * anyone with `onboarding_completed` false to /onboarding, and that route no
+ * longer exists — onboarding happens at /start, before the account does, so
+ * every account arrives finished. A guard that can only ever redirect to a dead
+ * route is not a safety net, it is a trapdoor.
+ *
+ * ⚠️ IT ALSO HELD BACK THE FIRST RENDER (`if (loading) return null`) WAITING ON
+ * an SWR fetch, on every platform page load, for a question nobody asks any
+ * more. Dropping that is why the platform now paints without waiting.
+ *
+ * The Shopify refresh is the only part worth keeping, so it kept its own
+ * component rather than being folded into the tree it used to wrap.
+ */
+function ShopifySync() {
   const syncedRef = useRef(false);
 
-  const isOnboarding = pathname.startsWith("/onboarding");
-  const isSettings = pathname.startsWith("/settings");
-
   useEffect(() => {
-    if (loading) return;
-    if (!completed && !isOnboarding && !isSettings) {
-      router.replace("/onboarding");
-    }
-    // Silently refresh Shopify data if stale (>24h) — once per session
-    if (completed && !syncedRef.current) {
-      syncedRef.current = true;
-      fetch("/api/shopify/sync", { method: "POST" }).catch(() => {});
-    }
-  }, [completed, loading, isOnboarding, isSettings, router]);
+    // Silently refresh Shopify data if stale (>24h) — once per session.
+    if (syncedRef.current) return;
+    syncedRef.current = true;
+    fetch("/api/shopify/sync", { method: "POST" }).catch(() => {});
+  }, []);
 
-  if (loading) return null;
-  if (!completed && !isOnboarding && !isSettings) return null;
-
-  return children;
+  return null;
 }
 
 export default function PlatformLayout({ children }) {
   const pathname = usePathname();
-  const isOnboarding = pathname.startsWith("/onboarding");
   // Temporary preview route for the Phase 5 plan-brief redesign. Renders
   // children directly, bypassing WorkspaceShell. Delete this branch (and the
   // /design-preview folder) once the redesign lands.
   const isDesignPreview = pathname.startsWith("/design-preview");
-
-  // Onboarding: minimal layout — no sidebar, no TopBar, no providers
-  if (isOnboarding) {
-    return (
-      <ThemeProvider>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        <SessionWatcher />
-        <ClaimLead />
-        <div className="bg-paper h-screen overflow-y-auto relative flex flex-col">
-          <div className="relative z-10 flex-1 flex items-center justify-center">
-            {children}
-          </div>
-          {/* The money-back offer rides along through every onboarding step and
-              holds the rules the paywall at the end points at. */}
-          <ChallengeWidget />
-          {/* Renders only for an admin viewing this account, in their browser
-              alone. An account still in onboarding is a common thing to look at,
-              so it belongs on this branch too. */}
-          <AdminViewBar />
-        </div>
-      </ThemeProvider>
-    );
-  }
 
   return (
     <ThemeProvider>
@@ -135,8 +110,8 @@ export default function PlatformLayout({ children }) {
     <Suspense>
     <WorkspaceProvider>
       <CanvasProvider>
-        <OnboardingGuard>
-          <div className="bg-sand h-screen relative flex">
+        <ShopifySync />
+        <div className="bg-sand h-screen relative flex">
             {/* Col 1 — full-height left rail. Logo pinned at the top, then the
                 nav groups stacked top-down (New/History/Alerts + panel nav +
                 Settings/Docs). shrink-0 so it reserves horizontal space and the
@@ -196,7 +171,6 @@ export default function PlatformLayout({ children }) {
           {/* Top centre, clear of the logo and the checklist that floats top
               right. Renders only for an admin viewing this account. */}
           <AdminViewBar />
-        </OnboardingGuard>
       </CanvasProvider>
     </WorkspaceProvider>
     </Suspense>

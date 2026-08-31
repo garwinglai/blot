@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { SignupPage } from "@/components/features/signup";
 import { LEAD_COOKIE } from "@/lib/onboarding/leadToken";
 import { getLead } from "@/lib/onboarding/leadStore";
@@ -26,15 +27,31 @@ const forceDarkScript = `document.documentElement.classList.add('dark');`;
  * every outbound click, and in the access logs of anything in between — and this
  * one grants read access to somebody's email address and paid-for analysis.
  *
- * A direct visitor with no cookie gets the plain form and the fallback promise,
- * which is why both halves of the copy exist.
+ * ⚠️ YOU CANNOT GET HERE WITHOUT A LEAD ANY MORE. /start is the onboarding, and
+ * an account created without one arrives with no website, no brand read and no
+ * survey — which used to be fine because /onboarding asked for all of it
+ * afterwards, and is not fine now that it does not. A visitor with no cookie is
+ * sent to /start to do the part that comes first.
+ *
+ * ⚠️ `?fallback=1` IS THE ONE WAY PAST, AND IT IS NOT A HOLE. LeadFlow sets it
+ * when the lead store answers 5xx: if the row cannot be written then /start
+ * cannot run, and bouncing someone back to a route that is down is a loop with
+ * no exit. The worst a stranger does by typing it is reach the plain account
+ * form, which is exactly what this page was a week ago. 4xx deliberately does
+ * NOT set it — a rejected email is about what they typed, and belongs at /start.
  */
-export default async function Signup() {
+export default async function Signup({ searchParams }) {
   const token = (await cookies()).get(LEAD_COOKIE)?.value || null;
   const lead = token ? await getLead(token) : null;
   // Claimed leads are somebody's account already: prefilling from one would
   // hand a shared browser the previous person's address.
   const usable = lead && !lead.claimed_by ? lead : null;
+
+  const params = await searchParams;
+  if (!usable && params?.fallback !== "1") {
+    const next = typeof params?.next === "string" ? params.next : null;
+    redirect(next ? `/start?next=${encodeURIComponent(next)}` : "/start");
+  }
 
   return (
     <>
