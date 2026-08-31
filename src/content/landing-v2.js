@@ -312,13 +312,13 @@ export const FOR_OWNERS = {
  * an option means adding a case to AgencyLevelDetail.jsx, not just a string.
  */
 export const AGENCY_LEVEL = {
-  // ⚠️ "What to expect from Blot", NOT "Here's how we made Blot agency level."
+  // ⚠️ "What you can expect from Blot", NOT "Here's how we made Blot agency level."
   // The old one was about US — our process, our achievement — and a reader
   // deciding whether to hand over their ad account does not care how it was
   // built. This asks the question they are actually holding, and the four rows
   // below answer it in the order the relationship happens: it learns you, it
   // builds your voice, it keeps current, it gets better.
-  title: "What to expect from Blot",
+  title: "What you can expect from Blot",
   // ⚠️ THIS IS NOT THE OLD SUBHEAD RETURNING. That one read "We built Blot to
   // have your best interest, always" — a claim about our motives, which is
   // exactly the kind of thing a reader has no way to check and therefore

@@ -1,4 +1,4 @@
-// One-off: the ad creative the "What to expect from Blot" band shows off.
+// One-off: the ad creative the "What you can expect from Blot" band shows off.
 //
 // ⚠️ ONE BRAND ACROSS THE WHOLE BAND. Every card in AgencyLevel is Ridgeline
 // Supply — the pack, the $128, the $40 margin, the trail photo. Borrowing the

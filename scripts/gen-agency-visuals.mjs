@@ -1,4 +1,4 @@
-// One-off: imagery for the "What to expect from Blot" band.
+// One-off: imagery for the "What you can expect from Blot" band.
 //
 // ⚠️ THE PHOTO IS GENERATED, THE PAGE AROUND IT IS NOT. The obvious approach is
 // to ask for "a screenshot of a mobile product page" and get one picture. Image
