@@ -18,6 +18,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { checkBotId } from "botid/server";
 import { createAdminClient } from "@/services/database/admin";
 import { clientIp, hashIp } from "@/lib/onboarding/leadToken";
 import { checkDailyLimit } from "@/lib/utils/rateLimit";
@@ -179,6 +180,13 @@ function validateToolInput(toolKey, fields, file, siteUrl) {
 }
 
 export async function POST(request, { params }) {
+  // Unauthenticated, and it mails a link to whatever address it is handed.
+  // Unprotected that is our domain sending mail to strangers on request, which
+  // costs us deliverability rather than dollars — the more expensive currency.
+  if ((await checkBotId()).isBot) {
+    return NextResponse.json({ error: "Access denied" }, { status: 403 });
+  }
+
   const { tool: slug } = await params;
   const meta = TOOL_BY_SLUG[slug];
   if (!meta) return bad("Unknown tool.", 404);
