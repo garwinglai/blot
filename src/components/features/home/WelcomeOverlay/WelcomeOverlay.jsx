@@ -50,7 +50,12 @@ export default function WelcomeOverlay() {
       aria-label="Welcome to Blot"
     >
       <WelcomeConfetti />
-      <div className="h-full rounded-l-xl border-y border-l border-slate/20 bg-paper shadow-sm overflow-hidden">
+      {/* ⚠️ NO CARD, MATCHING THE CHAT COLUMN IT COVERS (see WorkspaceShell).
+          The tour stands in for the chat, so it wears the chat's clothes: the
+          page ground, no border, no lift. It still has to paint bg-sand rather
+          than paint nothing — it is an absolutely positioned overlay, and a
+          transparent one would show the conversation through the tour. */}
+      <div className="h-full bg-sand overflow-hidden">
         {/* Dimmed, not disabled. A panel opened from step 1 shouldn't stop the
             user reaching step 2 in the strip of tour still showing beside it. */}
         <div

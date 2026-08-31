@@ -88,10 +88,19 @@ function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
 }
 
 
+// ⚠️ RETUNED WHEN THE USER BUBBLE LEFT COAL FOR bg-card (see below). coal is a
+// FIXED anchor that never flips, so a permanently-dark ground was guaranteed and
+// the bright fills were safe on it — grape 6.54, apricot 7.37. bg-card DOES flip
+// (#1f1d26 dark, #ffffff light), and on a white bubble those same two measure
+// 2.18 and 1.94, far under the 4.5 floor the palette is built to hold. Both are
+// now the theme-flipping member of their pair, which is what `-deep` is for.
+// Measured on bg-card, dark/light: product 5.09/5.35, asset 5.09/5.35,
+// unresolved 8.58/5.30. These numbers belong to the SURFACE — re-measure if the
+// bubble's token ever changes.
 const USER_MENTION_COLORS = {
   product: "text-plum font-semibold",
-  asset: "text-grape",
-  unresolved: "text-apricot/80 underline decoration-dotted decoration-apricot/60 underline-offset-2",
+  asset: "text-plum",
+  unresolved: "text-apricot-deep/90 underline decoration-dotted decoration-apricot-deep/60 underline-offset-2",
 };
 
 // Phase 4I.4: plain-English verb for the user-facing message when the
@@ -290,7 +299,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   // User messages in campaign chat: also markdown
   if (isCampaign) {
     return (
-      <div className="text-[14px] leading-relaxed text-cream [&_strong]:font-semibold">
+      <div className="text-[14px] leading-relaxed text-ink [&_strong]:font-semibold">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean)}</ReactMarkdown>
       </div>
     );
@@ -302,7 +311,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   const parts = parseContent(content, { products, assets });
   const colors = USER_MENTION_COLORS;
   return (
-    <p className="whitespace-pre-wrap leading-relaxed text-cream text-[14px]">
+    <p className="whitespace-pre-wrap leading-relaxed text-ink text-[14px]">
       {parts.map((part, index) => {
         if (part.type === "mention") {
           const styleKey = part.unresolved ? "unresolved" : part.mentionType;
@@ -350,14 +359,36 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
 
   if (!message) return null;
 
-  // User message - left justified in ink box
+  // User message — right-aligned bubble, Blot's prose left. Same shape as the
+  // /start onboarding transcript (LeadFlow/Transcript.jsx), which is the read
+  // this replicates: the two speakers alternate sides, so the eye can find its
+  // own turns by position alone without reading a word.
   if (isUser) {
     if (message.metadata?._hidden) return null;
     return (
-      <div className="py-2">
+      <div className="py-2 flex justify-end">
+        {/* ⚠️ bg-card, NOT bg-coal, AND THE RADIUS IS MIRRORED. coal is a fixed
+            dark anchor that does not flip with the theme — fine when this bubble
+            was the only dark thing in a light column, wrong now that the chat
+            column IS dark (see WorkspaceShell), where coal is barely a step off
+            the ground in dark and is an inverted blob in light. The square
+            corner moves bottom-left to bottom-right so the tail still points at
+            the speaker's own side.
+
+            ⚠️ bg-card RATHER THAN THE bg-raised THE ONBOARDING TRANSCRIPT USES,
+            and the difference is measured, not taste. That transcript carries
+            plain sentences; this bubble carries @product and #asset mentions,
+            and on raised (#2b2934) plum falls to 4.37 — under the 4.5 floor. On
+            card it is 5.09, the surface every ramp in globals.css was measured
+            against. card is also what the ramp MEANS: cards and inputs, where
+            raised is popovers and modals. In light the two tokens are the same
+            #ffffff, so this is a dark-mode decision only.
+
+            Anything styled for the inside of this bubble lives in
+            USER_MENTION_COLORS. */}
         <div
-          className="inline-block bg-coal text-cream px-4 py-3 max-w-[85%] text-sm"
-          style={{ borderRadius: "12px 12px 12px 0" }}
+          className="inline-block bg-card text-ink px-3.5 py-2 max-w-[85%] text-sm"
+          style={{ borderRadius: "12px 12px 0 12px" }}
         >
           {/* A button-fired message says more to Blot than a person would type:
               the redraw ask carries "show me the new version for approval

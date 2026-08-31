@@ -12,8 +12,13 @@ import { CHAT_EXAMPLES } from "./tourContent";
  * which is why it is the only filled button on the page.
  */
 export default function WelcomeChat({ onGoToChat }) {
+  // ⚠️ bg-raised, NOT bg-sand/40. This was a RECESSED card back when the tour
+  // sat on bg-paper — a step below its ground. The tour is on bg-sand now (it
+  // covers the chat column, which is the page ground), and nothing recesses
+  // below the bottom of the ramp, so the fill was doing nothing. Lifted to the
+  // same step as the review cards beside it.
   return (
-    <aside className="rounded-xl border border-slate/20 bg-sand/40 p-5 flex flex-col">
+    <aside className="rounded-xl border border-slate/20 bg-raised p-5 flex flex-col">
       {/* Same size and weight as "How it works" beside it — the two are peers,
           one per column, and the step titles below sit a rung under both. */}
       <h2 className="text-[15px] font-semibold text-ink mb-2">Everything happens in chat</h2>

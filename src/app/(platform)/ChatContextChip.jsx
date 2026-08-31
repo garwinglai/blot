@@ -21,11 +21,14 @@ export default function ChatContextChip() {
   if (!label || !activePanel) return null;
 
   return (
-    // Sits in the gutter above the chat border, not floating over messages — so
-    // no drop shadow to lift it off the content, and sized to the gutter row.
-    // No border either: the fill alone carries the pill, and an outline in a row
-    // this small just reads as a second edge next to the panel's own.
-    <div className="inline-flex w-max max-w-full items-center gap-1.5 px-2 py-0.5 rounded-full bg-sand text-[11px] text-ink/75">
+    // Sits in the gutter above the chat, not floating over messages — so no drop
+    // shadow to lift it off the content, and sized to the gutter row. No border
+    // either: the fill alone carries the pill, and an outline in a row this small
+    // just reads as a second edge next to the panel's own.
+    // ⚠️ bg-card, NOT bg-sand. The chat column is bg-sand now (it is the page
+    // ground, see WorkspaceShell), so a sand fill here is the pill painted in the
+    // colour of the thing behind it — invisible.
+    <div className="inline-flex w-max max-w-full items-center gap-1.5 px-2 py-0.5 rounded-full bg-card text-[11px] text-ink/75">
       <ChatBubbleLeftIcon className="w-3 h-3 shrink-0 text-ink/60" />
       {/* min-w-0 so a long campaign name truncates inside the chip instead of
           stretching it past the column and knocking it off center. */}

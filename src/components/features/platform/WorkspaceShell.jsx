@@ -53,6 +53,13 @@ const PANEL_OPEN_DEFAULTS = {
   // drawer and the crops moved onto the findings, so what is left is one column of text that reads
   // worse wide than narrow, while taking the chat's half of the screen to do it.
   landing: 50,
+  // ⚠️ WRITTEN OUT RATHER THAN LEFT TO FALL THROUGH, though it is the same
+  // number DEFAULT_PANEL_PCT already gave it. brandkit and landing are the two
+  // cards the welcome screen offers side by side — a reader opens one, closes
+  // it, opens the other, and any difference in width reads as the app moving
+  // under them. Pinning it here means that pairing survives the day the default
+  // changes for some unrelated panel. If one of these two moves, move both.
+  brandkit: 50,
 };
 
 export default function WorkspaceShell() {
@@ -184,10 +191,18 @@ export default function WorkspaceShell() {
         <div className="shrink-0 h-6 mb-1 flex items-center justify-center px-2 empty:hidden">
           <ChatContextChip />
         </div>
-        {/* Cut into the right edge, mirroring the rail on the left: no right
-            border or radius, so the chat reads as a card peeking out of the
-            edge rather than one floating a gutter's width off it. */}
-        <div className="flex-1 min-h-0 overflow-hidden bg-paper rounded-l-xl border-y border-l border-slate/20 shadow-sm">
+        {/* ⚠️ NO CARD ON THE CHAT, DELIBERATELY — IT IS THE GROUND, NOT A PANEL.
+            Chat paints bg-sand, the sunken step of the ramp and the same colour
+            as the page behind everything, and carries no border, no radius and
+            no shadow. So with every panel closed the workspace is one unbroken
+            near-black surface — the /start onboarding conversation's look — and
+            the card treatment (the border, the lift, the lighter paper) is left
+            to mean "a panel is open" and nothing else.
+
+            ⚠️ THE COMPOSER'S STICKY FOOTER PAINTS THE SAME COLOUR, in
+            PersistentChatPanel. It has to be opaque or messages scroll visibly
+            under the input. Change one, change both. */}
+        <div className="flex-1 min-h-0 overflow-hidden bg-sand">
           <PersistentChatPanel />
         </div>
       </div>

@@ -123,7 +123,11 @@ function ChatView({ o }) {
           and the composer's animated border ring clears the scroll container's
           right-side scrollbar + overflow-x-hidden clip when a panel narrows
           the chat column. */}
-      <div className="relative px-4 pt-2 pb-3 bg-paper">
+      {/* ⚠️ bg-sand, MATCHING THE CHAT COLUMN IN WorkspaceShell. The chat has no
+          card of its own any more — it is the page ground — so this fill has to
+          be that same ground, and it has to stay opaque or the conversation
+          scrolls visibly behind the composer. */}
+      <div className="relative px-4 pt-2 pb-3 bg-sand">
         {/* Soft separator above the composer — a shadow only as wide as the
             input (max-w-2xl), fading out toward both the left and right edges
             instead of a full-width line. Matters most when the panel closes and
