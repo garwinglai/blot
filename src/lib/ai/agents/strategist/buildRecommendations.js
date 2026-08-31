@@ -50,7 +50,7 @@ const SOFT_ROW_BUILDERS = {
         ? "Your saved default for new campaigns is cold prospecting. Pick a real customer list in Brand Kit and every campaign can skip past buyers, find lookalikes, and enable retention ads."
         : "You haven't added any customer lists yet. Add one in Brand Kit under Customers and Blot can skip past buyers, find lookalikes, and run retention ads.",
       panel: "brandkit",
-      panelData: { tab: "customers" },
+      panelData: { tab: "audience" },
       icon_key: "audience",
     };
   },

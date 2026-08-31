@@ -20,6 +20,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getAd } from "@/services/meta/ads/read";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
+import { sniffImageMime } from "@/lib/ads/creative/sniffImageMime";
 
 const MAX_ADS = 4; // a refresh needs the current field, not the whole account
 const MAX_IMAGES = 6; // global frame budget across the requested ads
@@ -50,14 +51,6 @@ async function fetchBytes(url) {
     clearTimeout(timer);
   }
 }
-
-const mimeFromUrl = (url) => {
-  const path = String(url).split("?")[0].toLowerCase();
-  if (path.endsWith(".png")) return "image/png";
-  if (path.endsWith(".webp")) return "image/webp";
-  if (path.endsWith(".gif")) return "image/gif";
-  return "image/jpeg";
-};
 
 export function createViewRunningCreativeTool(context = {}) {
   const { metaAccessToken, hasCampaignContext } = context || {};
@@ -122,21 +115,33 @@ export function createViewRunningCreativeTool(context = {}) {
             missed.push({ ad_id: adId, name: ad?.name || null, reason: isVideo ? "video ad with no thumbnail to look at" : "no image found on the creative" });
             continue;
           }
+          let added = 0;
           for (const url of urls) {
             if (images.length >= MAX_IMAGES) break;
             try {
-              images.push({ adId, name: ad?.name || adId, bytes: await fetchBytes(url), mimeType: mimeFromUrl(url), isPoster: isVideo });
+              const bytes = await fetchBytes(url);
+              // Meta serves JPEGs from .png paths. Declaring the wrong type 400s the
+              // whole turn, so trust the bytes and skip anything we can't identify.
+              const mimeType = sniffImageMime(bytes);
+              if (!mimeType) {
+                missed.push({ ad_id: adId, name: ad?.name || null, reason: "that creative is in a format I can't view" });
+                continue;
+              }
+              images.push({ adId, name: ad?.name || adId, bytes, mimeType, isPoster: isVideo });
+              added += 1;
             } catch {
               missed.push({ ad_id: adId, name: ad?.name || null, reason: "the image wouldn't load" });
             }
           }
+          // Nothing usable came back — don't report it as seen.
+          if (!added) continue;
           seen.push({
             ad_id: adId,
             name: ad?.name || null,
             status: ad?.status || null,
             headline: rich.headline || rich.title || null,
             media_type: isVideo ? "video" : "image",
-            frames: urls.length,
+            frames: added,
             ...(isVideo && { note: "you're seeing its thumbnail, not the video" }),
           });
         } catch (err) {

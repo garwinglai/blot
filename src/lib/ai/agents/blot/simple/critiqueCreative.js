@@ -26,6 +26,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 import { meterForLLM } from "@/lib/billing/credits";
+import { sniffImageMime } from "@/lib/ads/creative/sniffImageMime";
 import { analyzeVideoCreative } from "./analyzeVideoCreative";
 
 const IMAGE_PROMPT = [
@@ -85,7 +86,16 @@ export function createCritiqueCreativeTool(context = {}) {
             : { ok: false, asset_id, media_type: "video", reason: result.reason };
         }
 
-        cache.set(asset_id, { kind: "image", bytes, mimeType: media.mimeType || "image/jpeg", goal: goal || null });
+        // The stored mime_type comes from the browser's guess at upload time. If it
+        // disagrees with the actual bytes the chat model rejects the whole request
+        // with an unretryable 400, so the bytes decide.
+        const mimeType = sniffImageMime(bytes);
+        if (!mimeType) {
+          cache.set(asset_id, { failed: true, reason: "That file isn't an image format I can look at." });
+          return { ok: false, asset_id, reason: "That file isn't an image format I can look at." };
+        }
+
+        cache.set(asset_id, { kind: "image", bytes, mimeType, goal: goal || null });
         return { ok: true, asset_id, media_type: "image", reviewed: true };
       } catch (err) {
         console.warn("[critique_creative] failed:", asset_id, err?.message);

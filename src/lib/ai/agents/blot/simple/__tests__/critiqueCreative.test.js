@@ -14,7 +14,13 @@ const CTX = { supabase: {}, userId: "u1" };
 const IMG_ID = "img-1";
 const VID_ID = "vid-1";
 
-function mockFetchBytes(bytes = Buffer.from("PIXELS")) {
+// Real magic bytes matter: the tool sniffs the file to decide the media type it
+// declares, because a type that disagrees with the bytes 400s the whole chat turn.
+const JPEG_HEADER = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01];
+const PNG_HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d];
+const withHeader = (header) => Buffer.concat([Buffer.from(header), Buffer.from("PIXELS")]);
+
+function mockFetchBytes(bytes = withHeader(JPEG_HEADER)) {
   global.fetch = vi.fn(async () => ({ ok: true, arrayBuffer: async () => bytes }));
 }
 
@@ -42,7 +48,7 @@ describe("critique_creative — image path sends real pixels to the chat model",
     const media = model.value.filter((p) => p.type === "media");
     expect(media).toHaveLength(1);
     expect(media[0].mediaType).toBe("image/jpeg");
-    expect(Buffer.from(media[0].data, "base64").toString()).toBe("PIXELS");
+    expect(Buffer.from(media[0].data, "base64").toString()).toContain("PIXELS");
   });
 
   it("keeps the heavy bytes OUT of the execute return (the UI/SSE payload)", async () => {
@@ -56,6 +62,38 @@ describe("critique_creative — image path sends real pixels to the chat model",
     const out = await t.execute({ asset_id: IMG_ID, goal: "does the headline read on mobile" });
     const text = t.toModelOutput({ output: out }).value[0].text;
     expect(text).toContain("does the headline read on mobile");
+  });
+
+  it("declares the type the BYTES are, not the one the asset row claims", async () => {
+    // A row saying png over real PNG bytes is fine; the guard is that the sniff
+    // decides. See the sibling case below for the mismatch that used to 400.
+    resolveAssetMedia.mockResolvedValue({
+      [IMG_ID]: { url: "https://cdn/one.png", mimeType: "image/png", isVideo: false },
+    });
+    mockFetchBytes(withHeader(JPEG_HEADER)); // ...but the file is really a JPEG
+    const t = createCritiqueCreativeTool(CTX);
+    const out = await t.execute({ asset_id: IMG_ID });
+    const media = t.toModelOutput({ output: out }).value.filter((p) => p.type === "media");
+    expect(media[0].mediaType).toBe("image/jpeg");
+  });
+
+  it("keeps a genuine PNG a PNG", async () => {
+    resolveAssetMedia.mockResolvedValue({
+      [IMG_ID]: { url: "https://cdn/one.jpg", mimeType: "image/jpeg", isVideo: false },
+    });
+    mockFetchBytes(withHeader(PNG_HEADER));
+    const t = createCritiqueCreativeTool(CTX);
+    const out = await t.execute({ asset_id: IMG_ID });
+    const media = t.toModelOutput({ output: out }).value.filter((p) => p.type === "media");
+    expect(media[0].mediaType).toBe("image/png");
+  });
+
+  it("refuses a file that isn't a viewable image instead of sending it", async () => {
+    mockFetchBytes(Buffer.from("not an image at all"));
+    const t = createCritiqueCreativeTool(CTX);
+    const out = await t.execute({ asset_id: IMG_ID });
+    expect(out.ok).toBe(false);
+    expect(t.toModelOutput({ output: out }).value.some((p) => p.type === "media")).toBe(false);
   });
 
   it("never calls the video reader for an image", async () => {
