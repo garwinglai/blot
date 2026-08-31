@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { MEDIA_TYPES, normalizeAd, searchAdLibrary } from "../adLibrary";
+import { MEDIA_TYPES, fetchAdvertiserAds, normalizeAd, searchAdLibrary } from "../adLibrary";
+import { scGet } from "../client";
 
 vi.mock("../client", () => ({
   scGet: vi.fn(async () => ({
@@ -132,5 +133,50 @@ describe("searchAdLibrary", () => {
     await searchAdLibrary({ query: "ai advertising agent", mediaType: "IMAGE" });
     // Not in MEDIA_TYPES, so it falls back to ALL and the param is omitted.
     expect(scGet.mock.calls[0][1]).not.toHaveProperty("media_type");
+  });
+});
+
+/**
+ * ⚠️ THE PER-ADVERTISER READ IS A DIFFERENT ENDPOINT WITH A DIFFERENT ENVELOPE,
+ * AND GETTING THE KEY WRONG RETURNS AN EMPTY ARRAY RATHER THAN AN ERROR.
+ * `search/ads` replies under `searchResults`; `company/ads` replies under
+ * `results`. Reading the wrong one silently shows a competitor with no ads.
+ */
+describe("fetchAdvertiserAds", () => {
+  it("reads `results`, not `searchResults`", async () => {
+    const raw = {
+      results: [
+        { ad_archive_id: "1", page_name: "Furbo", is_active: true, start_date: 1778655600, snapshot: { body: { text: "Hi" } } },
+      ],
+      searchResultsCount: 833,
+      cursor: "abc",
+    };
+    scGet.mockResolvedValue(raw);
+    const out = await fetchAdvertiserAds({ pageId: "9" });
+    expect(out.ads).toHaveLength(1);
+    expect(out.ads[0].page_name).toBe("Furbo");
+    expect(out.totalEver).toBe(833);
+    expect(out.cursor).toBe("abc");
+  });
+
+  /**
+   * ⚠️ A STOPPED AD IS NOT EVIDENCE OF ANYTHING WORKING, which is the whole
+   * premise of showing run length. `searchResultsCount` counts everything the
+   * page ever ran — 833 for one real brand — so treating it as "running" would
+   * be false by an order of magnitude.
+   */
+  it("drops ads that are no longer running", async () => {
+    scGet.mockResolvedValue({
+      results: [
+        { ad_archive_id: "1", page_name: "Furbo", is_active: true, snapshot: {} },
+        { ad_archive_id: "2", page_name: "Furbo", is_active: false, snapshot: {} },
+      ],
+    });
+    const out = await fetchAdvertiserAds({ pageId: "9" });
+    expect(out.ads.map((a) => a.id)).toEqual(["1"]);
+  });
+
+  it("refuses to call without a page id", async () => {
+    await expect(fetchAdvertiserAds({})).rejects.toThrow(/pageId/);
   });
 });

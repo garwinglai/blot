@@ -29,6 +29,34 @@ import { scGet } from "./client";
  * CDN to resize one ourselves (any added param 403s) — taking the smaller url it
  * already gave us is the only lever.
  */
+/**
+ * Which of Meta's three creative formats this ad is.
+ *
+ * ⚠️ CAROUSEL IS DECIDED BY THE CARD COUNT, NOT BY A FLAG. Meta sends a carousel
+ * as `cards[]` and a single image as `images[]`, but a plain link ad also
+ * arrives with one entry in `cards`, so "has cards" is not the test — "has more
+ * than one" is. Getting this wrong shows a brand running four single-image ads
+ * as a carousel strategy, which is a wrong read of how they buy.
+ */
+function creativeFormat(s = {}) {
+  if (s.videos?.length) return "video";
+  if ((s.cards?.length || 0) > 1) return "carousel";
+  return "image";
+}
+
+/** Where the ad sends people, for the card's footer. Meta shows the bare host. */
+function linkDomain(s = {}) {
+  const raw = s.link_url || s.caption || s.cards?.[0]?.link_url || null;
+  if (!raw) return null;
+  try {
+    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    return new URL(withScheme).hostname.replace(/^www\./i, "").toUpperCase();
+  } catch {
+    // `caption` is often already a bare domain rather than a url.
+    return String(raw).replace(/^www\./i, "").split("/")[0].toUpperCase() || null;
+  }
+}
+
 function extractCreative(snapshot = {}) {
   const video = snapshot.videos?.[0];
   if (video) {
@@ -85,6 +113,10 @@ export function normalizeAd(raw) {
     // is investing in this angle (Meta never exposes spend/impressions/CTR).
     variations: raw.collation_count || null,
     cta_text: s.cta_text || null,
+    // Additive, and the signed-in Research panel gets them for free: which of
+    // Meta's three formats this is, and the bare host it points at.
+    media_type: creativeFormat(s),
+    link_domain: linkDomain(s),
     ...extractProfileLinks(s, pageId),
     ...extractCreative(s),
   };
@@ -161,4 +193,44 @@ export async function searchAdLibrary({
   });
   const results = Array.isArray(json.searchResults) ? json.searchResults : [];
   return { ads: results.slice(0, limit).map(normalizeAd), cursor: json.cursor ?? null };
+}
+
+/**
+ * Every ad ONE advertiser is running, rather than the few that matched a keyword.
+ *
+ * ⚠️ THIS IS A DIFFERENT QUESTION FROM searchAdLibrary AND IT IS THE RIGHT ONE
+ * FOR COMPETITOR RESEARCH. A keyword search answers "who is advertising on this
+ * phrase", and the handful of ads it returns per advertiser are the ones that
+ * happened to contain those words — not that brand's best work, and not a
+ * representative sample of how they buy. Measured on Rhykin Pet Co: the keyword
+ * search surfaced 3 ads; their actual library holds 833.
+ *
+ * So the flow is find them by keyword, then read them by page. The mix that
+ * comes back is their real one (15 video / 12 image / 3 carousel for Rhykin,
+ * against a keyword sample that looked video-only).
+ *
+ * ⚠️ `results`, NOT `searchResults`. Same ad shape, different envelope key, and
+ * reading the wrong one returns an empty array rather than an error.
+ *
+ * ⚠️ ACTIVE ONLY, BY DEFAULT. `searchResultsCount` counts everything the page
+ * has ever run, so quoting it as "833 ads running" would be false — most are
+ * long dead. An ad that stopped is also not evidence of anything working, which
+ * is the entire premise of showing run length.
+ *
+ * @param {string} args.pageId — Meta page id, from a search result's page_id
+ * @param {number} [args.limit=30]
+ * @param {string|null} [args.cursor]
+ * @param {boolean} [args.activeOnly=true]
+ * @returns {Promise<{ads: Object[], cursor: string|null, totalEver: number|null}>}
+ */
+export async function fetchAdvertiserAds({ pageId, limit = 30, cursor = null, activeOnly = true }) {
+  if (!pageId) throw new Error("pageId must be a non-empty string");
+  const json = await scGet("/v1/facebook/adLibrary/company/ads", { pageId, cursor });
+  const raw = Array.isArray(json.results) ? json.results : [];
+  const kept = activeOnly ? raw.filter((a) => a.is_active !== false) : raw;
+  return {
+    ads: kept.slice(0, limit).map(normalizeAd),
+    cursor: json.cursor ?? null,
+    totalEver: Number.isFinite(json.searchResultsCount) ? json.searchResultsCount : null,
+  };
 }
