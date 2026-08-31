@@ -106,7 +106,10 @@ export function seedManualPlan({ objective = null, product = null, brandName = n
 
     product_focus: product
       ? {
-          product_id: product.dbId || product.id || null,
+          // ⚠️ `dbId` ONLY. On the product shape the API returns, `id` is the SHOPIFY id — falling
+          // back to it would write a non-UUID into product_focus.product_id, which every later
+          // lookup resolves to nothing. Not a crash: a plan quietly detached from its product.
+          product_id: product.dbId || null,
           name: productName,
           price_cents: product.price_cents ?? null,
           margin_percent: product.margin_percent ?? null,

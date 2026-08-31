@@ -7,14 +7,17 @@ import { useHeaderActionSlot } from "../headerActionSlot";
 import { useCampaignPlan } from "@/hooks/campaign";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
-import { getAdSets, getAdSetDestination } from "@/lib/ads/plan/adSetAccessors";
+import { getAdSets, getAdSetDestination, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
+import { adSetNavLabel } from "@/lib/ads/plan/naming";
+import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { Button } from "@/components/ui";
 import {
-  buildAdSetDestinationUpdate, buildAddAdSet, buildRemoveAdSet,
+  buildAdSetDestinationUpdate, buildAddAdSet,
 } from "@/lib/ads/plan/adSetEditTransforms";
 import PlanAdSetCard from "./PlanAdSetCard";
 import AdSetNavRail from "./AdSetNavRail";
+import RemoveAdSetModal from "./RemoveAdSetModal";
 
 // Resizable rail bounds (px). Narrow default so the card gets the room; the user
 // drags wider when the ad-set names run long.
@@ -43,6 +46,10 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
   // A structural mutation (add / remove ad set) is in flight — dims the content
   // + shows a spinner so the change is visible while the PATCH round-trips.
   const [busy, setBusy] = useState(false);
+  // The ad set the owner clicked the bin on, held until they confirm. Removing
+  // one now deletes its ads, so the click opens a dialog rather than acting.
+  const [pendingRemoval, setPendingRemoval] = useState(null);
+  const [removeError, setRemoveError] = useState(null);
   // Resizable rail width (px), draggable via the divider. Persisted so it sticks
   // across visits. Clamped to a sane range so it can't be dragged to nothing or
   // eat the whole panel.
@@ -153,16 +160,43 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
     }
   }
 
-  // Remove a set, then move the view to a set that still exists. Busy state so
-  // the user sees the change land instead of a silent swap.
+  /**
+   * Remove a set AND its ads, then move the view to a set that still exists.
+   *
+   * ⚠️ NOT A PLAN PATCH ANY MORE. An ad set lives on plan_data and its ads live
+   * on the cohort row; patching only the first is what let deleted ads come back
+   * under a neighbouring set. The route writes both in one ordered call, and
+   * returns the same envelope the ads route does so one broadcast updates the
+   * plan cache, the cohort cache, and the chat's ledger card together.
+   */
   async function handleRemoveAdSet(i) {
     setBusy(true);
+    setRemoveError(null);
     try {
-      await updatePlan(buildRemoveAdSet(planData, i));
+      const res = await fetch(`/api/plans/${plan.id}/ad-sets`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ad_set_index: i }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `Couldn't remove the ad set (${res.status})`);
+      broadcastPlanAdsUpdate(plan.id, data);
+      if (data.plan) await mutate({ plan: data.plan }, { revalidate: false });
+      setPendingRemoval(null);
       selectAdSet(Math.max(0, i - 1));
+    } catch (err) {
+      // Keep the dialog open on failure — closing it over an ad set that is
+      // still there reads as a delete that worked.
+      setRemoveError(err?.message || "Couldn't remove the ad set. Try again.");
     } finally {
       setBusy(false);
     }
+  }
+
+  /** How many ad boxes sit in a given set, for the confirm dialog's count. */
+  function adsInSet(i) {
+    const creatives = Array.isArray(draft?.creatives) ? draft.creatives : [];
+    return creatives.filter((c) => getCreativeAdSetIndex(c, planData) === i).length;
   }
 
   return (
@@ -238,10 +272,20 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
             isEditable={isEditable && !busy}
             onSetDestination={(loc) => updatePlan(buildAdSetDestinationUpdate(planData, activeIndex, loc))}
             onSave={updatePlan}
-            onRemove={() => handleRemoveAdSet(activeIndex)}
+            onRemove={() => { setRemoveError(null); setPendingRemoval(activeIndex); }}
           />
         </div>
       )}
+
+      <RemoveAdSetModal
+        isOpen={pendingRemoval != null}
+        name={pendingRemoval != null ? adSetNavLabel(adSets[pendingRemoval], pendingRemoval, { planData }) : null}
+        adCount={pendingRemoval != null ? adsInSet(pendingRemoval) : 0}
+        isRemoving={busy}
+        error={removeError}
+        onConfirm={() => handleRemoveAdSet(pendingRemoval)}
+        onCancel={() => { setPendingRemoval(null); setRemoveError(null); }}
+      />
 
       </div>
     </div>

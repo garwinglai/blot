@@ -28,7 +28,8 @@ import {
   deepMergePlanData,
 } from "@/lib/ads/plan/planEditTransforms";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
+import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
+import { buildRemoveAdSet } from "@/lib/ads/plan/adSetEditTransforms";
 import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import { mergeLedger } from "@/lib/ads/business/editLedger";
 import { hasStrategicEdit } from "@/lib/ads/business/restrategizeDiff";
@@ -89,11 +90,15 @@ async function saveCreatives(supabase, userId, planId, creatives, lockedState) {
  *
  * @returns {Promise<{plan: Object|null, editLedger: Object|null, synced: boolean}>}
  */
-async function syncPlanCount(supabase, userId, plan, nextAdCount) {
+async function syncPlanCount(supabase, userId, plan, nextAdCount, extraPartial = null) {
   const before = plan.plan_data || {};
+  // `extraPartial` is a STRUCTURAL change that has to land in the same write as
+  // the count it moves — removing an ad set is one. Two separate updates would
+  // race, and the loser silently reinstates the ad set the winner just removed.
+  const withExtra = extraPartial ? deepMergePlanData(before, extraPartial) : before;
   const after = deepMergePlanData(
-    before,
-    buildTestStructureUpdate(before, { ads: Math.max(1, nextAdCount) }),
+    withExtra,
+    buildTestStructureUpdate(withExtra, { ads: Math.max(1, nextAdCount) }),
   );
 
   let updated = null;
@@ -270,5 +275,112 @@ export async function removeAdsFromPlan({
     plan: updatedPlan,
     editLedger,
     countSynced: synced,
+  };
+}
+
+/**
+ * Remove an ad set AND the ads inside it.
+ *
+ * ⚠️ THE ADS USED TO SURVIVE, AND NOBODY WAS TOLD. `buildRemoveAdSet` only ever
+ * edited plan_data; the ad boxes live on a different row (creative_cohort_drafts)
+ * keyed by `ad_set_index`, and nothing rewrote them. So deleting ad set 1 of 2
+ * left its ads pointing at an index that no longer existed, `getCreativeAdSetIndex`
+ * clamped them into the surviving set, and three ads the owner thought they had
+ * just deleted reappeared under a different ad set with the budget re-split
+ * around them. An ad set is the box its ads live in: deleting it deletes them.
+ *
+ * @returns {Promise<{ok: true, removedAdSetIndex: number, removedAds: number[],
+ *                    adCount: number, draft: Object, plan: Object,
+ *                    editLedger: Object|null}
+ *                 | {ok: false, error: string}>}
+ */
+export async function removeAdSetFromPlan({ supabase, userId, planId, adSetIndex }) {
+  const plan = await loadPlan(supabase, userId, planId);
+  if (!plan) return { ok: false, error: "plan_not_found" };
+  if (plan.status === "pushed") return { ok: false, error: "plan_already_pushed" };
+
+  const adSets = getAdSets(plan.plan_data);
+  /**
+   * ⚠️ NO COERCION. `Number(null)` and `Number("")` are both 0, which is a valid
+   * index — so a call that forgot to pass one would delete the FIRST ad set and
+   * its ads. On a destructive operation an absent argument has to be an error,
+   * never a default. (The route validates too; this is the half that can't be
+   * bypassed by a future caller.)
+   */
+  if (typeof adSetIndex !== "number" || !Number.isInteger(adSetIndex)) {
+    return { ok: false, error: "ad_set_not_found" };
+  }
+  const index = adSetIndex;
+  if (index < 0 || index >= adSets.length) {
+    return { ok: false, error: "ad_set_not_found" };
+  }
+  // Meta has no campaign without one, and buildRemoveAdSet refuses too — catch it
+  // here so the caller gets a reason instead of a silent no-op.
+  if (adSets.length <= 1) return { ok: false, error: "last_ad_set" };
+
+  const draft = await loadDraft(supabase, userId, planId);
+  const creatives = Array.isArray(draft?.creatives) ? draft.creatives : [];
+
+  // Resolve every box against the plan AS IT STANDS NOW — getCreativeAdSetIndex
+  // is what every other reader uses, and it infers a set for a box that never
+  // stored one. Then drop this set's boxes and shift the rest down, since an
+  // ad_set_index is a position into the ad-set array and removal moves them.
+  //
+  // The resolved index is written back on purpose: removal changes what the
+  // inference would produce next time, so leaving it implicit would silently
+  // re-home boxes later that nobody asked to move.
+  const removedAds = [];
+  const nextCreatives = [];
+  for (const c of creatives) {
+    const at = getCreativeAdSetIndex(c, plan.plan_data);
+    if (at === index) {
+      removedAds.push(c?.ad_index);
+      continue;
+    }
+    nextCreatives.push({ ...c, ad_set_index: at > index ? at - 1 : at });
+  }
+
+  /**
+   * ⚠️ THE PLAN IS WRITTEN FIRST HERE, THE OPPOSITE ORDER TO addAdToPlan.
+   * There, the ad box is the user's intent and a failed count sync is survivable.
+   * Here the ads are what the call DESTROYS, so the write that can fail has to go
+   * first: delete the boxes before the plan and a failed plan write leaves an ad
+   * set standing with its ads gone, which nothing can undo. This order's worst
+   * case is the reverse — the set is gone and its boxes linger — and that is
+   * merely the behaviour that existed before this function, which the clamp in
+   * getCreativeAdSetIndex already absorbs.
+   */
+  const { plan: updatedPlan, editLedger, synced } = await syncPlanCount(
+    supabase,
+    userId,
+    plan,
+    getAdAndAngleCounts(plan.plan_data).adCount - removedAds.length,
+    buildRemoveAdSet(plan.plan_data, index),
+  );
+  if (!synced) return { ok: false, error: "plan_write_failed" };
+
+  // Written even when this set held no ads: the shift above re-pinned every
+  // surviving box's ad_set_index, and those have to persist with the removal.
+  let savedDraft = draft;
+  if (creatives.length > 0) {
+    savedDraft = await saveCreatives(supabase, userId, planId, nextCreatives, draft?.locked_state);
+  }
+
+  console.info("[plan/ad-sets] remove", {
+    plan_id: planId,
+    ad_set_index: index,
+    ad_sets_before: adSets.length,
+    removed_ads: removedAds.length,
+    creatives_after: nextCreatives.length,
+  });
+
+  return {
+    ok: true,
+    removedAdSetIndex: index,
+    removedAds,
+    adCount: nextCreatives.length,
+    draft: savedDraft,
+    plan: updatedPlan,
+    editLedger,
   };
 }

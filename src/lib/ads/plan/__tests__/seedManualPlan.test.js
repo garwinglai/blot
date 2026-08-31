@@ -96,6 +96,18 @@ describe("seedManualPlan", () => {
     expect(pd.margin_percent).toBe(62);
   });
 
+  // ⚠️ `id` on the product shape the API returns is the SHOPIFY id, not the row UUID. This used to
+  // read `product.dbId || product.id`, so a product arriving without a dbId wrote a non-UUID into
+  // product_focus.product_id — which does not throw, it just makes every later lookup resolve to
+  // nothing. A plan silently detached from its product is worse than one that admits it has none.
+  it("never falls back to the Shopify id when the row id is missing", () => {
+    const pd = seedManualPlan({
+      objective: "OUTCOME_SALES",
+      product: { ...product, dbId: undefined, id: "gid://shopify/Product/789" },
+    });
+    expect(pd.product_focus.product_id).toBeNull();
+  });
+
   it("names the campaign from the brand and product", () => {
     expect(seedManualPlan({ objective: "OUTCOME_SALES", product, brandName: "Ellie" }).campaign_name)
       .toBe("Ellie — Ellie Pad");

@@ -84,6 +84,8 @@ export function pickProductContext({ planData, vm, brandKit, products }) {
 function findProductRow(products, productId, name) {
   if (!Array.isArray(products) || products.length === 0) return null;
   if (productId) {
+    // Matches either id deliberately — see the note in planAccessors.getPlanLandingUrl. Reading
+    // stored history leniently is safe; minting an id from a fallback is what was not.
     const byId = products.find((p) => p.dbId === productId || p.id === productId);
     if (byId) return byId;
   }
