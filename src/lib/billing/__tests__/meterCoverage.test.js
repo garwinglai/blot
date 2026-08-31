@@ -177,6 +177,13 @@ const UNMETERED_BY_DESIGN = {
 
   // Was api/onboarding/identify/route.js until the read was extracted here to be
   // shared with the free tools. One Firecrawl page + one fast-tier caption.
+  // Competitor research on the pre-signup panel. One ScrapeCreators search plus
+  // one fast-tier pick, both for a stranger with no account.
+  "services/onboarding/competitorResearch.js":
+    "No user exists — this runs on /start before signup. Capped by the per-IP limit on "
+    + "lead creation (3/hour, 10/day) in api/onboarding/lead and the ONBOARDING_ANALYSES "
+    + "daily counter, the same two bounds as the brand read it runs beside.",
+
   "services/brand/readBusinessIdentity.js":
     "No user exists on either caller. Pre-signup onboarding is capped by the per-IP "
     + "limit on lead creation (3/hour, 10/day) in api/onboarding/lead; the free tools "

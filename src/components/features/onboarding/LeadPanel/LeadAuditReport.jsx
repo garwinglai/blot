@@ -1,0 +1,96 @@
+"use client";
+
+import SpeedBlock from "@/components/features/platform/panels/LandingPanel/SpeedBlock";
+import WorkingList from "@/components/features/platform/panels/LandingPanel/WorkingList";
+import { presentVerdict } from "@/components/features/platform/panels/LandingPanel/auditPresentation";
+import SignupWall from "./SignupWall";
+import LeadPageShots from "./LeadPageShots";
+
+/**
+ * The landing-page read, as a stranger sees it.
+ *
+ * ⚠️ THE SUBSTANTIVE PARTS ARE THE REAL COMPONENTS. SpeedBlock, WorkingList and
+ * presentVerdict come straight from the Landing Page panel, so Google's number,
+ * the tag-gap reasoning and the verdict wording are identical before and after
+ * signup. Only the layout scaffolding is written here, and only because the
+ * signed-in report's own scaffolding needs things this page cannot have.
+ *
+ * ⚠️ WHAT IT DELIBERATELY DOES NOT REUSE, and why. AuditReport pulls in
+ * PageAnalyzed (which calls useProducts, an authenticated hook), FirstScreen and
+ * PageDrawer (both need a stored audit id and screenshots in the page-shots
+ * bucket, which is keyed by user folder). None of those exist yet. Reaching for
+ * AuditReport wholesale would mean a 401 on a public page and two empty sections.
+ *
+ * ⚠️ ORDER MATCHES THE SIGNED-IN REPORT: what it was read as, the read, how
+ * fast, what is already right, then what to change. What is WORKING comes before
+ * what to change on purpose — an owner acting on a list of complaints will
+ * happily "improve" the two things carrying their page.
+ */
+export default function LeadAuditReport({ audit, onUnlock }) {
+  const verdict = presentVerdict(audit);
+
+  if (!audit) {
+    return (
+      <p className="text-sm text-slate">
+        Blot could not get into your landing page. You can point it at the page again once you
+        are signed in, where it has a few more ways in.
+      </p>
+    );
+  }
+
+  return (
+    <div className="h-full min-h-0 space-y-6 overflow-y-auto pr-2 pb-16">
+      {/* A failed read gets its own header. "Your page is fine" and "nobody
+          could open your page" must never look the same. */}
+      {verdict?.failed && (
+        <header>
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-apricot" />
+            <h2 className="text-[16px] font-semibold leading-tight text-ink">{verdict.label}</h2>
+          </div>
+          {verdict.detail && <p className="mt-1 text-[13.5px] leading-snug text-slate">{verdict.detail}</p>}
+        </header>
+      )}
+
+      {audit.page_type && !verdict?.failed && (
+        <section>
+          <h3 className="mb-1.5 text-[13px] font-semibold uppercase tracking-wide text-ink">
+            The read
+          </h3>
+          {/* ⚠️ SHOWN VERBATIM, WHICH IS THE POINT. Blot picks a frame for the
+              page and every finding hangs off it. On blot.dev it once read a
+              free-trial signup as a checkout and said to put $59/month on the
+              first screen. On screen, that is caught in one glance. */}
+          <p className="text-[13px] text-slate">Judged as {lowerFirst(audit.page_type)}</p>
+          {audit.summary && (
+            <p className="mt-1.5 text-[14px] leading-relaxed text-ink">{audit.summary}</p>
+          )}
+        </section>
+      )}
+
+      {/* ⚠️ THE EVIDENCE, BEFORE THE VERDICT'S CONSEQUENCES. A stranger is being
+          told what is wrong with their page by something that has not yet shown
+          them it looked at it. */}
+      {!verdict?.failed && <LeadPageShots audit={audit} />}
+
+      <SpeedBlock speed={audit.speed} />
+
+      {!verdict?.failed && (
+        <>
+          <WorkingList items={audit.working || []} />
+          <SignupWall
+            counts={audit.locked_finding_counts || {}}
+            total={audit.locked_findings || 0}
+            onUnlock={onUnlock}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+// "a free trial signup" reads as part of the sentence; "A free trial signup"
+// reads as a label that wandered into one.
+function lowerFirst(text) {
+  return typeof text === "string" && text ? text[0].toLowerCase() + text.slice(1) : text;
+}

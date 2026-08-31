@@ -33,8 +33,20 @@ export function useAuthGate() {
 
   const [isOpen, setIsOpen] = useState(returning);
 
+  /**
+   * ⚠️ "SIGN UP" NO LONGER GOES TO THE SIGN-UP FORM. It goes to /start, where
+   * Blot reads the visitor's brand and landing page BEFORE asking them to create
+   * anything, and the account is the last step rather than the first. The form
+   * still lives at /signup and /start sends them there when they are ready.
+   *
+   * ⚠️ THIS ONE LINE IS THE WHOLE SWITCH, AND THE WHOLE ROLLBACK. Every CTA on
+   * the site routes through this hook, which is why the split lives here and not
+   * at the call sites. Putting `/signup` back reverts the entire onboarding-first
+   * project in one edit, with no other file touched.
+   * See docs/ONBOARDING-FIRST-PLAN.md.
+   */
   const openSignup = useCallback(() => {
-    router.push(next ? `/signup?next=${encodeURIComponent(next)}` : "/signup");
+    router.push(next ? `/start?next=${encodeURIComponent(next)}` : "/start");
   }, [router, next]);
 
   const openLogin = useCallback(() => setIsOpen(true), []);

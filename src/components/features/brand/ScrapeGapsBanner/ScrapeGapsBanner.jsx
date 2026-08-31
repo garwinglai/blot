@@ -29,14 +29,35 @@ const SCOPES = {
     if (!Array.isArray(bk.voice) || bk.voice.length === 0) out.push("tone of voice");
     return out;
   },
-  creative: (bk) => {
+  // ⚠️ SPLIT OUT OF ONE "creative" SCOPE when Voice and Avatar became separate
+  // tabs. A scope must list only fields the tab it renders on can actually fix
+  // — a banner naming "pain points" above a page with no pain-points field is a
+  // dead end, and the fastest way to teach someone to dismiss every banner.
+  voice: (bk) => {
     const out = [];
-    if (!Array.isArray(bk.painPoints) || bk.painPoints.length === 0) out.push("pain points");
-    if (!Array.isArray(bk.useCases) || bk.useCases.length === 0) out.push("use cases");
     if (!Array.isArray(bk.brandVoiceExamples) || bk.brandVoiceExamples.length === 0) {
       out.push("brand voice examples");
     }
     if (!bk.positioningNotes?.trim()) out.push("positioning");
+    return out;
+  },
+  /**
+   * ⚠️ A WITHHELD FIELD IS NOT A GAP. On /start the pain points and use cases
+   * are stripped server-side before the row reaches the browser — they are what
+   * signing up buys — so both arrays arrive empty while Blot has in fact found
+   * six and seven of them. Reading emptiness alone printed "we couldn't pull
+   * these from your site" directly above a lock counting them.
+   *
+   * `withheld` is set only by useLeadBrandKit, so this is a no-op on the
+   * signed-in tab, where an empty array really does mean nothing was found.
+   */
+  avatar: (bk) => {
+    const out = [];
+    const hidden = new Set(bk.withheld || []);
+    const missing = (key) => !hidden.has(key) && (!Array.isArray(bk[key]) || bk[key].length === 0);
+    if (!bk.business?.target_audience?.trim()) out.push("who they are");
+    if (missing("painPoints")) out.push("pain points");
+    if (missing("useCases")) out.push("use cases");
     return out;
   },
 };

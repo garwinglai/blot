@@ -1,0 +1,74 @@
+/**
+ * The lead row's brand JSON, translated into the shape the real brand-kit tabs
+ * expect. Pure, so the translation is testable without a browser.
+ *
+ * ⚠️ THIS MAPPING IS THE THING THAT BREAKS SILENTLY. BusinessTab, VoiceTab and
+ * AvatarTab render whatever they are handed, so a key renamed on either side
+ * produces an EMPTY FIELD, not an error — and an empty field on this panel does
+ * not read as a bug, it reads as "Blot did not find anything about my
+ * business". That is the worst possible failure on the one screen where a
+ * stranger is deciding whether the product works.
+ *
+ * The two sides it bridges:
+ *   analyzeBrandFromUrl  → { analysis: {business_name, ...}, feedstock: {pain_points, ...} }
+ *   the tabs             → { business: {...}, painPoints, useCases, positioningNotes, ... }
+ */
+
+/**
+ * The business record, in the column names business_profiles uses.
+ *
+ * ⚠️ `source_url` AND `last_scraped_at` ARE LOAD-BEARING, not decoration.
+ * ScrapeGapsBanner renders nothing without a source_url, and that banner is what
+ * tells someone which fields Blot could not find on their site. The question is
+ * at its most useful right here, before they have committed to anything.
+ */
+export function leadBusiness(analysis = {}, lead = {}) {
+  return {
+    business_name: analysis.business_name || "",
+    business_description: analysis.business_description || "",
+    industry: analysis.industry || "",
+    target_audience: analysis.target_audience || "",
+    source_url: lead?.brand?.website_url || lead?.websiteUrl || null,
+    last_scraped_at: lead?.createdAt || null,
+  };
+}
+
+/** Which analysis keys an edit to the business record is allowed to touch. */
+export const BUSINESS_KEYS = [
+  "business_name",
+  "business_description",
+  "industry",
+  "target_audience",
+];
+
+export function businessPatch(next = {}) {
+  return Object.fromEntries(BUSINESS_KEYS.map((k) => [k, next[k]]));
+}
+
+/**
+ * The feedstock fields, defaulted so a tab never receives undefined where it
+ * expects a list. `.map` on undefined is a blank panel and a console error.
+ *
+ * ⚠️ THESE ARE FEEDSTOCK, NOT A TEMPLATE. They hold the owner's own words, which
+ * is what stops an angle built on them from being something a competitor could
+ * run verbatim. Empty arrays are a real answer here (the site did not say), and
+ * ScrapeGapsBanner reads exactly that to name the gap.
+ */
+export function leadFeedstock(feedstock = {}) {
+  return {
+    painPoints: Array.isArray(feedstock.pain_points) ? feedstock.pain_points : [],
+    useCases: Array.isArray(feedstock.use_cases) ? feedstock.use_cases : [],
+    positioningNotes: feedstock.positioning_notes || "",
+    brandVoiceExamples: Array.isArray(feedstock.brand_voice_examples)
+      ? feedstock.brand_voice_examples
+      : [],
+  };
+}
+
+/** The reverse: a tab's camelCase update, back into the stored snake_case. */
+export const FEEDSTOCK_KEYS = {
+  painPoints: "pain_points",
+  useCases: "use_cases",
+  positioningNotes: "positioning_notes",
+  brandVoiceExamples: "brand_voice_examples",
+};

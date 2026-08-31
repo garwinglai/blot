@@ -29,10 +29,32 @@ export const SIGNUP = {
 
   form: {
     title: "Start for free",
-    // The lead magnet, kept from the modal this page replaces. It lives here
-    // rather than in the proof half because that half is evidence and this is an
-    // offer — the thing you get for finishing the form it sits above.
-    sub: "Get a free brand and landing page audit the moment you sign up.",
+    /**
+     * ⚠️ THIS IS NO LONGER AN OFFER, IT IS A COLLECTION. Signup moved to the END
+     * of onboarding: by the time someone reads this, Blot has already read their
+     * brand and their landing page and is holding the fixes behind this form.
+     * "Get a free audit when you sign up" would be promising work they have just
+     * finished watching us do, which reads as a form that was not paying
+     * attention.
+     *
+     * ⚠️⚠️ THIS PROMISES A 7 DAY TRIAL THAT DOES NOT EXIST YET. User's
+     * explicit call, 2026-08-30, asked twice. Grep still finds no
+     * `trial_period_days` anywhere in billing: today a new account gets free
+     * credits and then the paywall. Every person who reads this line is being
+     * told something the product does not currently do, and the reader is an
+     * owner-operator who already runs ads and will notice on day eight.
+     *
+     * ⚠️ IT IS A DEBT WITH A DEADLINE, NOT A FINISHED DECISION. Either the trial
+     * ships in billing or this line comes back out. The guard in
+     * content/__tests__/signupPromises.test.js holds the gap open so it cannot
+     * close quietly. See docs/ONBOARDING-FIRST-PLAN.md §4.3.
+     *
+     * `subFallback` is for the visitor who reached /signup directly, with no
+     * analysis waiting. Promising them their recommendations would be a promise
+     * about something that does not exist.
+     */
+    sub: "7 day free trial. Your page recommendations are inside.",
+    subFallback: "7 day free trial to see everything Blot can do.",
   },
 
   /**

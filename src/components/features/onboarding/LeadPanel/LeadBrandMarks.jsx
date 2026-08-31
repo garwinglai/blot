@@ -1,0 +1,68 @@
+"use client";
+
+/**
+ * The logo and the palette Blot pulled off their site.
+ *
+ * ⚠️ THE FASTEST PROOF ON THE WHOLE PANEL, WHICH IS WHY IT SITS AT THE TOP.
+ * Everything else in the brand kit is text Blot wrote about them, and text takes
+ * reading before it can be judged. Their own logo and their own two colours are
+ * checked in a glance — right or wrong, no reading required. It is the moment
+ * the read stops being a claim.
+ *
+ * ⚠️ THE HEX IS PRINTED, NOT JUST SWATCHED. A colour chip alone invites "close
+ * enough"; the value beside it is checkable against whatever they actually use,
+ * and it is the thing they would paste to a designer.
+ *
+ * ⚠️ NOTHING HERE IS EDITABLE YET, AND THAT IS A GAP RATHER THAN A DECISION.
+ * Colours and logos live in `branding` and the `assets` bucket, both of which
+ * need a user id to write to — there is nothing behind them to save into before
+ * signup. The text fields below this ARE editable, so the difference is visible.
+ * Once claimed, both become editable in Brand Kit.
+ */
+
+function Swatch({ hex }) {
+  if (!hex) return null;
+  return (
+    <div className="flex items-center gap-2">
+      <span
+        className="h-8 w-8 shrink-0 rounded-md border border-silver/50"
+        style={{ backgroundColor: hex }}
+        aria-hidden="true"
+      />
+      <span className="font-mono text-[12px] uppercase text-slate">{hex}</span>
+    </div>
+  );
+}
+
+export default function LeadBrandMarks({ logoUrl, colors = [] }) {
+  const palette = (Array.isArray(colors) ? colors : []).filter(Boolean).slice(0, 3);
+  if (!logoUrl && !palette.length) return null;
+
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-lg border border-silver/30 bg-raised p-4">
+      {logoUrl && (
+        <div>
+          <p className="mb-2 text-[11px] uppercase tracking-wide text-slate">Your logo</p>
+          {/* Their own CDN, so there is no host to whitelist in next.config
+              ahead of time. Hidden on error rather than showing a broken frame:
+              a missing logo is not worth a visible failure. */}
+          <img
+            src={logoUrl}
+            alt="Your logo"
+            className="h-9 max-w-[180px] object-contain"
+            onError={(e) => { e.currentTarget.style.display = "none"; }}
+          />
+        </div>
+      )}
+
+      {palette.length > 0 && (
+        <div>
+          <p className="mb-2 text-[11px] uppercase tracking-wide text-slate">Your colours</p>
+          <div className="flex flex-wrap gap-4">
+            {palette.map((hex) => <Swatch key={hex} hex={hex} />)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

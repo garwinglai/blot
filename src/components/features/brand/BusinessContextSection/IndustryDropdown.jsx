@@ -26,6 +26,15 @@ export default function IndustryDropdown({
   confirmed = false,
   onConfirmedChange,
   invalid = false,
+  /**
+   * ⚠️ REQUIRED INSIDE A MODAL, AND THE DEFAULT IS WRONG THERE. The float below
+   * is `lg:absolute lg:left-full`, which puts the confirmation beside the picker
+   * in the wide Brand Kit form — correct there, because stacking it would push
+   * the next field down. In a max-w-md dialog `left-full` is OUTSIDE the dialog:
+   * the checkbox and the compliance disclaimer render over the page behind it,
+   * detached from the box they belong to. Seen live on the /start industry gate.
+   */
+  stackedConfirmation = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -99,7 +108,7 @@ export default function IndustryDropdown({
       {(disclaimer || (needsConfirmation && value)) && (
         <div
           className={
-            needsConfirmation
+            needsConfirmation && !stackedConfirmation
               ? "mt-2 space-y-2 lg:mt-0 lg:absolute lg:left-full lg:top-0 lg:ml-4 lg:w-64 lg:z-[5]"
               : "mt-2 space-y-2"
           }

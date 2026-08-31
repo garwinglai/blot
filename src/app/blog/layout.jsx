@@ -17,7 +17,11 @@ export default function BlogLayout({ children }) {
           landing page's copy of this split lives. The blog can't use that hook:
           it has no `next`/`error` bounce to read and no search params to wait on. */}
       <TopNav
-        onOpenSignup={() => router.push("/signup")}
+        // ⚠️ /start, NOT /signup — the blog carries its own copy of the split
+        // (it has no `next`/`error` bounce for useAuthGate to wait on), so it has
+        // to be changed alongside the hook or every blog CTA quietly skips
+        // onboarding. See useAuthGate.openSignup.
+        onOpenSignup={() => router.push("/start")}
         onOpenLogin={() => setIsLoginOpen(true)}
       />
 

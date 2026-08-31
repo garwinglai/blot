@@ -27,9 +27,17 @@ import { ACQUISITION_SOURCES, ADS_MANAGED_BY, MONTHLY_AD_BUDGETS } from "@/lib/o
 import { takePendingWebsite } from "@/lib/onboarding/pendingWebsite";
 
 /*
- * Step sequence (dynamic):
- *   Shopify:     website-url → shopify-products → survey ×3 → confirm → paywall
- *   Non-Shopify: website-url → survey ×3 → confirm → paywall
+ * Step sequence (dynamic — see lib/onboarding/steps.js, which owns it):
+ *   Claimed from /start:  your-name → paywall
+ *   Direct signup:        website-url → [shopify-products] → your-name → survey ×3
+ *                         → confirm → paywall
+ *
+ * ⚠️ THE SECOND ROW IS NOT DEAD CODE. Signup moved to the end of onboarding, so
+ * most accounts arrive with the website, the survey and the business review
+ * already answered at /start and skip straight to the name. But someone can
+ * still reach /signup with no lead behind them — a stale link, a bookmark, or
+ * the deliberate fallback in LeadFlow when the lead store is unavailable — and
+ * for them these steps are the only place any of it gets asked.
  *
  * Meta is deliberately NOT connected here. It used to sit between the website
  * and the brand review, and it was where signups died — a Facebook OAuth
@@ -107,7 +115,15 @@ export default function OnboardingFlow() {
 
   const { steps, currentStep, currentStepId } = resolveStep(state);
   const setupSteps = steps.filter((id) => SETUP_STEPS.has(id));
-  const surveyIndex = SURVEY_STEPS.indexOf(currentStepId);
+  /**
+   * ⚠️ COUNTED OUT OF THE QUESTIONS THIS USER IS ACTUALLY ASKED, not out of all
+   * three. An account claimed from /start has already answered some or all of
+   * the survey, so buildSteps drops those individually — and counting against
+   * the full list would show someone "Question 3 of 3" as the first thing they
+   * see, having never been shown 1 or 2.
+   */
+  const surveySteps = steps.filter((id) => SURVEY_STEPS.includes(id));
+  const surveyIndex = surveySteps.indexOf(currentStepId);
   const setupIndex = setupSteps.indexOf(currentStepId);
   const isSurvey = surveyIndex >= 0;
   const isPaywall = currentStepId === PAYWALL_STEP;
@@ -256,7 +272,7 @@ export default function OnboardingFlow() {
           )}
           <div className="pointer-events-auto">
             {isSurvey ? (
-              <StepProgress currentStep={surveyIndex + 1} totalSteps={SURVEY_STEPS.length} label="Question" />
+              <StepProgress currentStep={surveyIndex + 1} totalSteps={surveySteps.length} label="Question" />
             ) : setupIndex >= 0 ? (
               <StepProgress currentStep={setupIndex + 1} totalSteps={setupSteps.length} />
             ) : null}

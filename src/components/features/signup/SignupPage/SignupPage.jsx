@@ -42,7 +42,15 @@ import SignupForm from "./SignupForm";
  * `document.documentElement.scrollHeight` against `innerHeight` after touching
  * the spacing in SignupForm or ProofBand.
  */
-export default function SignupPage() {
+/**
+ * @param {Object} props
+ * @param {string|null} props.leadEmail  the address they gave at /start, read
+ *   from the httpOnly lead cookie by the SERVER component that renders this.
+ *   ⚠️ It never travels in the URL — see lib/onboarding/leadToken.
+ * @param {boolean} props.hasAnalysis    true when there is a finished read
+ *   waiting behind this form, which decides which promise the subtitle makes.
+ */
+export default function SignupPage({ leadEmail = null, hasAnalysis = false }) {
   // ⚠️ Re-asserted on mount, exactly as LandingPageV2 does it. The route's
   // inline script sets dark before first paint, but a client-side navigation
   // from the platform never re-runs it — so a user who set the platform to
@@ -57,7 +65,7 @@ export default function SignupPage() {
           from lg. ProofBand and ProofColumn both keep the default order and are
           never both present, so whichever one is showing takes first place. */}
       <div className="order-2 min-h-0">
-        <SignupForm />
+        <SignupForm initialEmail={leadEmail} hasAnalysis={hasAnalysis} />
       </div>
 
       <ProofBand />

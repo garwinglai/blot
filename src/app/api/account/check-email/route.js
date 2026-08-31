@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/services/database/admin";
+// ⚠️ SHARED WITH /start's step one, which asks the same question so a returning
+// user is sent to log in rather than walked through onboarding again. One
+// definition of "this account exists" — see lib/auth/accountExists.js.
+import { accountExists } from "@/lib/auth/accountExists";
 
 // In-memory IP rate limiter: 5 requests per 60 seconds per IP
 const ipHits = new Map();
@@ -33,41 +36,7 @@ export async function POST(req) {
     if (!email) {
       return NextResponse.json({ error: "Email required" }, { status: 400 });
     }
-
-    const admin = createAdminClient();
-    const normalizedEmail = email.toLowerCase();
-
-    // Check auth.users for the email and provider info
-    const { data } = await admin.auth.admin.listUsers({
-      page: 1,
-      perPage: 1,
-      filter: normalizedEmail,
-    });
-
-    const user = data?.users?.find(
-      (u) => u.email?.toLowerCase() === normalizedEmail
-    );
-
-    if (user) {
-      const isOAuth = user.identities?.some((id) => id.provider === "google");
-      return NextResponse.json({
-        exists: true,
-        provider: isOAuth ? "google" : "email",
-      });
-    }
-
-    // Fallback: check user_profiles in case auth.users doesn't match
-    const { data: profile } = await admin
-      .from("user_profiles")
-      .select("email")
-      .ilike("email", normalizedEmail)
-      .maybeSingle();
-
-    if (profile) {
-      return NextResponse.json({ exists: true, provider: "email" });
-    }
-
-    return NextResponse.json({ exists: false, provider: null });
+    return NextResponse.json(await accountExists(email));
   } catch {
     return NextResponse.json({ exists: false, provider: null }, { status: 500 });
   }

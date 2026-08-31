@@ -324,15 +324,61 @@ export function WorkspaceProvider({ children }) {
   // it's up.
   const [welcomeActive, setWelcomeActive] = useState(false);
 
-  // Set by OnboardingFlow on its last step. Read once, then cleared, so a
-  // reload doesn't put the tour back up.
+  /**
+   * Did the welcome come up because /auth/callback just CLAIMED a lead?
+   *
+   * ⚠️ IT IS THE ONE THING WE KNOW WITHOUT ASKING THE DATABASE, AND IT SAVES A
+   * VISIBLE LOAD ON TWO BUTTONS. The callback only ever sends `?welcome=1` after
+   * a successful claim, and a claim means Blot read this person's brand and page
+   * before the account existed. So on that path the review cards are known to be
+   * right on frame one, and WelcomeOverlay can render them instead of holding a
+   * skeleton while SWR confirms what the URL already told us.
+   *
+   * False for the other doors in (OnboardingFlow's sessionStorage key, the
+   * Reset welcome button), where we genuinely do not know yet and the skeleton
+   * is the honest thing to show.
+   */
+  const [welcomeFromClaim, setWelcomeFromClaim] = useState(false);
+
+  /**
+   * Two ways in, because there are two ways to finish onboarding.
+   *
+   *   - sessionStorage, set by OnboardingFlow on its last step. Client to client,
+   *     same tab.
+   *   - `?welcome=1`, set by /auth/callback when it claims a /start lead. That
+   *     account finished onboarding BEFORE it existed, so nothing client-side was
+   *     ever running to leave a key behind — and a server redirect cannot write
+   *     sessionStorage. The URL is the only channel that survives it.
+   *
+   * Both are read once and cleared, so a reload doesn't put the tour back up.
+   * The parameter is stripped with replaceState rather than a router push: this
+   * runs on the first paint of /home and a push here would re-render the whole
+   * workspace to remove a query string nobody is looking at.
+   */
   useEffect(() => {
+    let fromStorage = false;
     try {
       if (sessionStorage.getItem("blot:welcomeFlow") === "true") {
         sessionStorage.removeItem("blot:welcomeFlow");
-        setWelcomeActive(true);
+        fromStorage = true;
       }
     } catch {}
+
+    let fromUrl = false;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("welcome") === "1") {
+        fromUrl = true;
+        url.searchParams.delete("welcome");
+        // ⚠️ `signup` IS LEFT ALONE. It is the Meta conversion rule's target and
+        // the rule fires on the page load carrying it — stripping it client side
+        // is exactly the thing the comment in auth/callback warns against.
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      }
+    } catch {}
+
+    if (fromStorage || fromUrl) setWelcomeActive(true);
+    if (fromUrl) setWelcomeFromClaim(true);
   }, []);
 
   const dismissWelcome = useCallback(() => setWelcomeActive(false), []);
@@ -390,7 +436,7 @@ export function WorkspaceProvider({ children }) {
       openConvRequest, openConversation,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
       landingPrefill, setLandingPrefill, clearLandingPrefill,
-      welcomeActive, dismissWelcome, restartWelcome,
+      welcomeActive, welcomeFromClaim, dismissWelcome, restartWelcome,
       previousPanel: peekBack(trail), goBack,
       nextPanel: peekForward(trail), goForward,
       openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,
@@ -416,6 +462,7 @@ export function useWorkspace() {
       dismissWelcome: () => {},
       restartWelcome: () => {},
       welcomeActive: false,
+      welcomeFromClaim: false,
       triggerLibrary: () => {},
       setActiveConversationId: () => {},
       openConversation: () => {},

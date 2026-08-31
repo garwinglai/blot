@@ -7,10 +7,9 @@ import { meterForLLM } from "@/lib/billing/credits";
 import { outOfCreditsResponse, hasCompletedOnboarding } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
-import { deriveBrandFeedstock, mergeFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
+import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 // Price matching deferred — runs after user selects images to import
-import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
-import { getImageExtension } from "@/services/assets";
+import { fetchAndSaveLogo, persistBrandKit } from "@/services/brand/persistBrandKit";
 
 /**
  * Map AI-generated categories to our simplified category system
@@ -62,20 +61,6 @@ function mergeExtractedColors(firecrawlColors, aiColors) {
 
   return merged.length > 0 ? merged : aiList.slice(0, 2);
 }
-
-/**
- * Logo import error codes for debugging
- */
-const LOGO_ERROR = {
-  FETCH_TIMEOUT: "fetch_timeout",
-  FETCH_FAILED: "fetch_failed",
-  TOO_LARGE: "too_large",
-  TOO_SMALL: "too_small",
-  INVALID_TYPE: "invalid_type",
-  UPLOAD_FAILED: "upload_failed",
-  URL_GENERATION_FAILED: "url_generation_failed",
-  DB_INSERT_FAILED: "db_insert_failed",
-};
 
 /**
  * Extract product name from Shopify/ecommerce URL
@@ -234,140 +219,6 @@ function generateDescriptiveImageName(imageData, imageUrl, index) {
   return `${categoryPrefix}_${descriptiveName}`;
 }
 
-
-/**
- * Fetch logo and save to assets
- * Returns { success, data, error } for better error tracking
- */
-async function fetchAndSaveLogo(logoUrl, userId, businessName, supabase) {
-  try {
-    // Add timeout to prevent hanging on slow/unresponsive servers
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
-
-    let response;
-    try {
-      response = await fetch(logoUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; Blot.dev/1.0)",
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-    } catch (fetchError) {
-      clearTimeout(timeoutId);
-      const errorCode = fetchError.name === "AbortError" ? LOGO_ERROR.FETCH_TIMEOUT : LOGO_ERROR.FETCH_FAILED;
-      console.error(`[Logo Import] ${errorCode}:`, fetchError.message);
-      return { success: false, data: null, error: { code: errorCode, message: fetchError.message } };
-    }
-
-    if (!response.ok) {
-      console.error("[Logo Import] Failed to fetch:", response.status);
-      return { success: false, data: null, error: { code: LOGO_ERROR.FETCH_FAILED, message: `HTTP ${response.status}` } };
-    }
-
-    const contentType = response.headers.get("content-type");
-    const buffer = Buffer.from(await response.arrayBuffer());
-
-    // Skip if too large (over 5MB)
-    if (buffer.length > 5 * 1024 * 1024) {
-      console.warn("[Logo Import] Logo too large:", buffer.length);
-      return { success: false, data: null, error: { code: LOGO_ERROR.TOO_LARGE, message: `${(buffer.length / 1024 / 1024).toFixed(2)}MB exceeds 5MB limit` } };
-    }
-
-    // Skip if too small (likely broken)
-    if (buffer.length < 100) {
-      console.warn("[Logo Import] Logo too small:", buffer.length);
-      return { success: false, data: null, error: { code: LOGO_ERROR.TOO_SMALL, message: `${buffer.length} bytes (minimum 100)` } };
-    }
-
-    const ext = getImageExtension(logoUrl, contentType);
-    const sanitizedName = (businessName || "brand")
-      .replace(/[^a-zA-Z0-9\-]/g, "_")
-      .replace(/_+/g, "_")
-      .slice(0, 30);
-    const fileName = `${sanitizedName}_logo${ext}`;
-    const timestamp = Date.now();
-    const storagePath = `${userId}/${timestamp}_${fileName}`;
-
-    // Determine file type for database
-    const isValidImage = contentType?.startsWith("image/") || ext !== ".ico";
-    if (!isValidImage) {
-      console.warn("[Logo Import] Invalid image type:", contentType);
-      return { success: false, data: null, error: { code: LOGO_ERROR.INVALID_TYPE, message: `Content-Type: ${contentType}` } };
-    }
-
-    // Upload to Supabase storage
-    const { error: uploadError } = await supabase.storage
-      .from("assets")
-      .upload(storagePath, buffer, {
-        contentType: contentType || "image/png",
-        upsert: false,
-      });
-
-    if (uploadError) {
-      console.error("[Logo Import] Storage upload error:", uploadError);
-      return { success: false, data: null, error: { code: LOGO_ERROR.UPLOAD_FAILED, message: uploadError.message } };
-    }
-
-    // Generate signed URL
-    const { data: signedUrlData, error: urlError } = await supabase.storage
-      .from("assets")
-      .createSignedUrl(storagePath, 31536000); // 1 year
-
-    if (urlError) {
-      console.error("[Logo Import] Signed URL error:", urlError);
-      await supabase.storage.from("assets").remove([storagePath]);
-      return { success: false, data: null, error: { code: LOGO_ERROR.URL_GENERATION_FAILED, message: urlError.message } };
-    }
-
-    // Demote any existing logos for this user to regular assets so only the
-    // newly-imported one carries is_logo. Old logos stay in the assets library
-    // (LogoSection's assets.find(a => a.is_logo) can only match the new one).
-    // Done after the upload succeeds, so a failed fetch doesn't strip the
-    // user's current logo.
-    await supabase
-      .from("assets")
-      .update({ is_logo: false })
-      .eq("user_id", userId)
-      .eq("is_logo", true);
-
-    // Save metadata to database with is_logo flag
-    const { data: asset, error: dbError } = await supabase
-      .from("assets")
-      .insert({
-        user_id: userId,
-        file_name: fileName,
-        file_type: "image",
-        file_size: buffer.length,
-        storage_path: storagePath,
-        mime_type: contentType || "image/png",
-        is_logo: true,
-        source_url: logoUrl,
-      })
-      .select()
-      .single();
-
-    if (dbError) {
-      console.error("[Logo Import] Database insert error:", dbError);
-      await supabase.storage.from("assets").remove([storagePath]);
-      return { success: false, data: null, error: { code: LOGO_ERROR.DB_INSERT_FAILED, message: dbError.message } };
-    }
-
-    return {
-      success: true,
-      data: {
-        id: asset.id,
-        file_name: fileName,
-        url: signedUrlData.signedUrl,
-      },
-      error: null,
-    };
-  } catch (error) {
-    console.error("[Logo Import] Unexpected error:", error.message);
-    return { success: false, data: null, error: { code: "unexpected", message: error.message } };
-  }
-}
 
 /**
  * Classify product images with AI and return metadata for user selection.
@@ -560,10 +411,9 @@ export async function POST(request) {
         // industry are passed as null since we don't have the analysis result
         // yet — the LLM extracts directly from scraped content, so the names
         // are nice-to-have context rather than load-bearing.
-        const [textAnalysis, visualResult, businessProfileResult, prefilteredImages, derivedFeedstock] = await runWithUsageMeter(_usageMeter, () => Promise.all([
+        const [textAnalysis, visualResult, prefilteredImages, derivedFeedstock] = await runWithUsageMeter(_usageMeter, () => Promise.all([
           analyzeBrandFromContent(crawlData),
           visualProfilePromise,
-          supabase.from("business_profiles").select("id").eq("user_id", user.id).order("last_scraped_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
           hasImages ? filterImagesBySize(crawlResult.allImages) : Promise.resolve([]),
           deriveBrandFeedstock({
             brand_name: null,
@@ -587,66 +437,6 @@ export async function POST(request) {
 
         const visualProfile = visualResult.visual_profile || {};
         const adGuidance = visualResult.ad_guidance || {};
-        let businessProfile = businessProfileResult.data;
-
-        if (businessProfileResult.error) {
-          console.error("[Brand Import] Failed to fetch business profile:", businessProfileResult.error);
-        }
-
-        // Create business profile + branding record if none exists (new users during onboarding)
-        if (!businessProfile) {
-          const { data: newBp, error: createError } = await supabase
-            .from("business_profiles")
-            .insert({ user_id: user.id })
-            .select("id")
-            .single();
-          if (createError) {
-            if (createError.code === "23505") {
-              // Unique constraint — parallel shopify-hydrate created it first; re-fetch
-              const { data: refetched } = await supabase
-                .from("business_profiles")
-                .select("id")
-                .eq("user_id", user.id)
-                .limit(1)
-                .maybeSingle();
-              businessProfile = refetched;
-            } else {
-              console.error("[Brand Import] Failed to create business profile:", createError);
-            }
-          } else {
-            businessProfile = newBp;
-            await supabase.from("branding").insert({
-              business_id: newBp.id,
-              brand_colors: [],
-              typography_styles: [],
-              brand_voice: [],
-              visual_style_tags: [],
-              value_props: [],
-              words_to_avoid: [],
-            });
-          }
-        }
-
-        // Ensure branding record exists (may be missing if business_profiles was created by parallel shopify-hydrate)
-        if (businessProfile) {
-          const { data: existingBranding } = await supabase
-            .from("branding")
-            .select("id")
-            .eq("business_id", businessProfile.id)
-            .maybeSingle();
-          if (!existingBranding) {
-            await supabase.from("branding").insert({
-              business_id: businessProfile.id,
-              brand_colors: [],
-              typography_styles: [],
-              brand_voice: [],
-              visual_style_tags: [],
-              value_props: [],
-              words_to_avoid: [],
-            });
-          }
-        }
-
         // Normalize the AI's free-text industry to one of Blot's 28 canonical
         // labels (industriesMeta.js). This is what drives Meta's special_ad_categories
         // declaration, benchmark lookup, and business-model inference — so a
@@ -722,105 +512,31 @@ export async function POST(request) {
         send({ type: "progress", step: "saving", status: "Saving to brand kit..." });
         const phase4Start = Date.now();
 
-        const tailOps = [];
-
-        // Price matching deferred — images are saved after user selection, not during import
-
-        // Industry benchmarks
-        tailOps.push(
-          (async () => {
-            try {
-              const industryLabel = analysis.industry || "";
-              if (industryLabel && businessProfile?.id) {
-                const curated = lookupIndustryBenchmarks(industryLabel);
-                if (curated) {
-                  await supabase.from("business_profiles")
-                    .update({ industry_benchmarks: curated, benchmarks_fetched_at: new Date().toISOString() })
-                    .eq("id", businessProfile.id);
-                }
-              }
-            } catch (e) {
-              console.log("[Brand Import] Benchmark lookup skipped:", e.message);
-            }
-          })()
-        );
-
-        // DB updates (business profile + branding record)
-        if (businessProfile) {
-          tailOps.push(
-            supabase.from("business_profiles").update({
-              business_name: analysis.business_name || null,
-              industry: analysis.industry || null,
-              business_description: analysis.business_description || null,
-              target_audience: analysis.target_audience || null,
-              has_product_images: classifiedImages.length > 0,
-              source_url: url,
-              last_scraped_at: new Date().toISOString(),
-            }).eq("id", businessProfile.id)
-          );
-          tailOps.push(
-            supabase
-              .from("branding")
-              .select("id, pain_points, use_cases, brand_story, positioning_notes, brand_voice_examples")
-              .eq("business_id", businessProfile.id)
-              .single()
-              .then(({ data: brandingRecord }) => {
-                if (brandingRecord) {
-                  const brandingUpdate = {
-                    photography_style,
-                    visual_profile: visualProfile,
-                    ad_guidance: adGuidance,
-                    scraped_pages: scrapedPagesWithMarkdown,
-                    homepage_screenshot_url: crawlResult.homepage.screenshot || null,
-                  };
-                  // Persist AI-extracted brand fields (colors, typography, voice, messaging)
-                  if (Array.isArray(analysis.colors) && analysis.colors.length) {
-                    brandingUpdate.brand_colors = {
-                      primary: analysis.colors[0] ? [{ hex: analysis.colors[0] }] : [null],
-                      secondary: analysis.colors[1] ? [{ hex: analysis.colors[1] }] : [null],
-                      // ⚠️ THE COLOUR THE BRAND'S OWN PAGES SIT ON, and it used to be
-                      // thrown away. The analyser is told to keep neutrals out of
-                      // PRIMARY/SECONDARY, which is right — they are not accents. Nothing
-                      // then captured them, so a white site with two accent colours was
-                      // recorded as a brand that IS those two colours, and every generated
-                      // ad was painted edge to edge in them. Live 2026-08-19 on blot.dev.
-                      ...(analysis.ground_color ? { neutral: [{ hex: analysis.ground_color }] } : {}),
-                    };
-                  }
-                  if (analysis.typography_hints?.length) {
-                    brandingUpdate.typography_styles = ["styles", ...analysis.typography_hints];
-                  }
-                  if (analysis.voice && Object.keys(analysis.voice).length) {
-                    brandingUpdate.brand_voice = Object.values(analysis.voice);
-                  }
-                  if (analysis.tagline) {
-                    brandingUpdate.tagline = analysis.tagline;
-                  }
-                  if (analysis.value_props?.length) {
-                    brandingUpdate.value_props = analysis.value_props;
-                  }
-                  if (analysis.words_to_avoid?.length) {
-                    brandingUpdate.words_to_avoid = analysis.words_to_avoid;
-                  }
-                  // Merge derived feedstock with existing values — user edits
-                  // win, derived fills gaps. mergeFeedstock handles the
-                  // "non-empty existing wins" logic so re-imports never clobber
-                  // hand-curated copy.
-                  if (derivedFeedstock && !derivedFeedstock.declined) {
-                    const merged = mergeFeedstock(brandingRecord, derivedFeedstock);
-                    brandingUpdate.pain_points = merged.pain_points;
-                    brandingUpdate.use_cases = merged.use_cases;
-                    brandingUpdate.brand_story = merged.brand_story;
-                    brandingUpdate.positioning_notes = merged.positioning_notes;
-                    brandingUpdate.brand_voice_examples = merged.brand_voice_examples;
-                  }
-                  return supabase.from("branding").update(brandingUpdate).eq("id", brandingRecord.id);
-                }
-              })
-          );
-        }
-
-        await Promise.all(tailOps);
+        // ⚠️ THE WRITES MOVED TO services/brand/persistBrandKit.js, which the
+        // pre-signup claim also calls. A visitor at /start has their brand read
+        // before they have an account, and at signup that stored JSON has to land
+        // in exactly these columns — two copies of "how a brand kit is stored" is
+        // how a claimed account ends up subtly different from an imported one.
+        await persistBrandKit({
+          supabase,
+          userId: user.id,
+          url,
+          analysis,
+          visualProfile,
+          adGuidance,
+          feedstock: derivedFeedstock,
+          scrapedPages: scrapedPagesWithMarkdown,
+          homepageScreenshotUrl: crawlResult.homepage.screenshot || null,
+          photographyStyle: photography_style,
+          hasProductImages: classifiedImages.length > 0,
+          // ⚠️ NO businessProfileId, DELIBERATELY. persistBrandKit resolves it via
+          // ensureBusinessProfile, which also creates the BRANDING row when it is
+          // missing — and it can be missing while the profile exists, because
+          // Shopify hydration creates the profile on its own. Passing a
+          // pre-fetched id here would skip that check, and the symptom is a brand
+          // kit that saves its business row and silently drops every colour, font
+          // and voice field. The read it saves is one query.
+        });
         console.log(`[Brand Import] Phase 4 (save+prices+benchmarks): ${((Date.now() - phase4Start) / 1000).toFixed(1)}s`);
 
         send({ type: "progress", step: "saving", status: "Saved", done: true });

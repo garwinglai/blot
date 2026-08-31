@@ -1,0 +1,394 @@
+/**
+ * leadStore — the ONE place `onboarding_leads` is read from and written to.
+ *
+ * The table has RLS on with zero policies, so it is unreachable except with the
+ * secret key. That makes this module the entire access-control surface for
+ * pre-signup onboarding: if a caller can get a row out of here, the check that
+ * they were allowed to happened here or it did not happen at all.
+ *
+ * ⚠️ EVERY LOOKUP IS BY TOKEN, WITH ONE BOUNDED EXCEPTION. There is no
+ * getLeadById, no listLeads, no findByEmail. A route holds a cookie and gets
+ * that one row; nothing in the product enumerates leads. The exception is
+ * findResumableLead below, which needs BOTH the email and the website to match —
+ * read the warning on it before widening it, because a lookup on either one
+ * alone is a way to read a stranger's row.
+ *
+ * ⚠️ THE ANALYSIS IS WITHHELD UNTIL THE ROW IS CLAIMED. `publicLead` strips the
+ * findings out of the audit for an unclaimed lead. That is the signup wall, and
+ * it lives HERE rather than in the panel — a blur in CSS is a picture of a wall,
+ * and anyone who opens devtools walks through it. The findings must never be
+ * sent to a browser that has not signed up. See toPublicAudit below.
+ */
+
+import { createAdminClient } from "@/services/database/admin";
+import { mintLeadToken } from "./leadToken";
+import { hostOf } from "@/lib/utils/webUrl";
+
+/** Columns a request is allowed to change. Everything else is server-owned. */
+const WRITABLE = new Set([
+  "email",
+  "website_url",
+  "stage",
+  "identity",
+  "brand",
+  "audit",
+  "survey",
+  "transcript",
+  "industry",
+  "competitors",
+]);
+
+/** How long an unclaimed row lives. Matches the cookie and the migration's comment. */
+const LEAD_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * How long another visitor's read of the SAME site stands in for a fresh one.
+ *
+ * ⚠️ THIS IS NOT A CACHE TTL, IT IS A JUDGEMENT ABOUT PAGES — the same one
+ * AUDIT_REUSE_WINDOW_MS makes for signed-in owners. A landing page is not
+ * rewritten daily, and paying twice inside a week to learn the same thing about
+ * the same URL is money better spent elsewhere. Unclaimed rows only: a claimed
+ * row belongs to somebody's account and must never be handed to a stranger who
+ * happened to type the same address.
+ */
+const REUSE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function db() {
+  return createAdminClient();
+}
+
+/**
+ * Create a lead and hand back its token.
+ *
+ * The prune rides along here rather than on a cron: creating a lead is the one
+ * moment we are already writing to this table, it is off the visitor's critical
+ * path (fire and forget), and the tradeoff — a quiet week leaves expired rows
+ * around a little longer — costs nothing. Same shape the landing-page audit list
+ * route uses.
+ */
+export async function createLead({ email = null, websiteUrl = null, ipHash = null } = {}) {
+  const token = mintLeadToken();
+  const { data, error } = await db()
+    .from("onboarding_leads")
+    .insert({ token, email, website_url: websiteUrl, ip_hash: ipHash, stage: "identify" })
+    .select("*")
+    .single();
+
+  if (error) {
+    console.error("[leadStore] create failed:", error.message);
+    return null;
+  }
+
+  pruneExpiredLeads();
+  return data;
+}
+
+export async function getLead(token) {
+  if (!token) return null;
+  const { data, error } = await db()
+    .from("onboarding_leads")
+    .select("*")
+    .eq("token", token)
+    .maybeSingle();
+
+  if (error) {
+    console.error("[leadStore] read failed:", error.message);
+    return null;
+  }
+  return data || null;
+}
+
+/**
+ * Patch a lead, by token.
+ *
+ * ⚠️ THE WHITELIST IS LOAD-BEARING. This is fed from a public request body, and
+ * `claimed_by` sitting in that body would let a stranger declare a lead already
+ * claimed — locking the real visitor out of the audit they just watched Blot
+ * produce. Unknown keys are dropped silently rather than rejected: a client
+ * sending a field we removed should keep working, not 400.
+ */
+export async function updateLead(token, patch = {}) {
+  if (!token) return null;
+
+  const update = { updated_at: new Date().toISOString() };
+  for (const [key, value] of Object.entries(patch)) {
+    if (WRITABLE.has(key)) update[key] = value;
+  }
+  if (Object.keys(update).length === 1) return getLead(token);
+
+  const { data, error } = await db()
+    .from("onboarding_leads")
+    .update(update)
+    .eq("token", token)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    console.error("[leadStore] update failed:", error.message);
+    return null;
+  }
+  return data || null;
+}
+
+/**
+ * How many analyses this origin has started recently.
+ *
+ * ⚠️ BOUNDED SELECT, BECAUSE AN UNBOUNDED ONE TRUNCATES AT 1000 WITH NO ERROR.
+ * Here that would silently under-count a flood back down under the limit — the
+ * one input where being wrong helps an attacker. `head: true` with an exact
+ * count asks Postgres for the number instead of the rows, so there is nothing to
+ * truncate.
+ */
+export async function countRecentLeads(ipHash, windowMs) {
+  if (!ipHash) return 0;
+  const since = new Date(Date.now() - windowMs).toISOString();
+  const { count, error } = await db()
+    .from("onboarding_leads")
+    .select("id", { count: "exact", head: true })
+    .eq("ip_hash", ipHash)
+    .gte("created_at", since);
+
+  if (error) {
+    console.error("[leadStore] count failed:", error.message);
+    // ⚠️ FAIL CLOSED-ISH. We cannot verify the limit, so we report the caller as
+    // at it. A visitor gets told to try again in a minute; the alternative is an
+    // unmetered spend endpoint whenever the database is unhappy.
+    return Number.MAX_SAFE_INTEGER;
+  }
+  return count || 0;
+}
+
+/**
+ * A recent, unclaimed read of the same site — or null.
+ *
+ * Matched on HOST, not on the string the visitor typed. "acme.com",
+ * "www.acme.com" and "https://acme.com/" are one website, and comparing them
+ * literally would pay for the same crawl three times. Same looseness pageKey
+ * already applies for signed-in owners, and for the same reason: a false match
+ * reuses a read of a near-identical URL, a miss costs a full crawl.
+ */
+export async function findReusableAnalysis(websiteUrl) {
+  const host = hostOf(websiteUrl);
+  if (!host) return null;
+
+  const since = new Date(Date.now() - REUSE_WINDOW_MS).toISOString();
+  const { data, error } = await db()
+    .from("onboarding_leads")
+    .select("website_url, identity, brand, audit, created_at")
+    .is("claimed_by", null)
+    .not("brand", "is", null)
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error || !Array.isArray(data)) return null;
+  return data.find((row) => hostOf(row.website_url) === host) || null;
+}
+
+/**
+ * The lead this person abandoned, so they can pick it up on a new device.
+ *
+ * ⚠️ BOTH THE EMAIL AND THE WEBSITE MUST MATCH, AND THAT IS A PRIVACY BOUND, NOT
+ * A CONVENIENCE. This is the only lookup in the file that is not by token, so it
+ * is the only one where a stranger could aim at somebody else's row. On email
+ * alone, typing a known address would hand over that business's survey answers —
+ * what they spend on ads, who runs them — and confirm they had started signing
+ * up. Requiring the website too means an attacker must already know both facts
+ * about the target, and someone who genuinely abandoned the flow types both
+ * anyway, so the bound costs the real user nothing.
+ *
+ * ⚠️ UNCLAIMED ONLY. A claimed row belongs to an account, and handing it back on
+ * an email match would be handing over a customer's data to whoever typed their
+ * address.
+ *
+ * ⚠️ IT IS STILL A TRADE. Someone who knows a target's work email AND their
+ * domain — a colleague, a competitor — can see that they started, and read their
+ * survey answers. The brand and page analysis are reads of public pages, so
+ * those leak nothing new. Judged worth it for a flow whose whole point is not
+ * making people repeat work; revisit if the survey ever collects anything
+ * sharper. An emailed resume link would remove the trade entirely.
+ */
+export async function findResumableLead(email, websiteUrl) {
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const host = hostOf(websiteUrl);
+  if (!normalizedEmail || !host) return null;
+
+  const { data, error } = await db()
+    .from("onboarding_leads")
+    .select("*")
+    .eq("email", normalizedEmail)
+    .is("claimed_by", null)
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  if (error || !Array.isArray(data)) return null;
+  // Host comparison in JS for the same reason findReusableAnalysis does it: the
+  // www/bare/trailing-slash variants are one website and SQL equality is not.
+  return data.find((row) => hostOf(row.website_url) === host) || null;
+}
+
+/**
+ * Stamp the row as claimed. Returns null when it was ALREADY claimed.
+ *
+ * ⚠️ THE `is("claimed_by", null)` FILTER IS THE IDEMPOTENCY, and it has to be in
+ * the query rather than in a read-then-write. Both callers can fire at once — an
+ * OAuth callback and a page load racing on the same token — and a check in JS
+ * between two round trips is exactly the window where both see "unclaimed" and
+ * both write a brand kit. Postgres decides, once.
+ */
+export async function markClaimed(token, userId) {
+  if (!token || !userId) return null;
+  const { data, error } = await db()
+    .from("onboarding_leads")
+    .update({ claimed_by: userId, claimed_at: new Date().toISOString() })
+    .eq("token", token)
+    .is("claimed_by", null)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    console.error("[leadStore] claim failed:", error.message);
+    return null;
+  }
+  return data || null;
+}
+
+/** Best effort, never throws, never awaited by a request. */
+export function pruneExpiredLeads() {
+  const cutoff = new Date(Date.now() - LEAD_TTL_MS).toISOString();
+  db()
+    .from("onboarding_leads")
+    .delete()
+    .is("claimed_by", null)
+    .lt("created_at", cutoff)
+    .then(({ error }) => {
+      if (error) console.warn("[leadStore] prune failed:", error.message);
+    });
+}
+
+/**
+ * The audit as a browser is allowed to see it before signup.
+ *
+ * ⚠️ THIS FUNCTION IS THE SIGNUP WALL. Everything above the line is the read the
+ * visitor was promised for their email address: what Blot took the page to be,
+ * its verdict, Google's speed number, whose scripts it loads, and what the page
+ * already does right. `findings` is what they get for finishing signup, so it
+ * does not travel — not blurred, not truncated, not present.
+ *
+ * The counts DO travel. "4 important, 1 critical" is honest about how much is
+ * behind the wall without being any of it, and a wall with no shape behind it
+ * reads as a bluff.
+ */
+export function toPublicAudit(audit, { claimed = false } = {}) {
+  if (!audit || typeof audit !== "object") return null;
+  if (claimed) return audit;
+
+  const findings = Array.isArray(audit.findings) ? audit.findings : [];
+  const counts = findings.reduce((acc, f) => {
+    const key = typeof f?.severity === "string" ? f.severity.toLowerCase() : "minor";
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+
+  const { findings: _dropped, ...rest } = audit;
+  return { ...rest, findings: [], locked_finding_counts: counts, locked_findings: findings.length };
+}
+
+/**
+ * The brand read as a browser is allowed to see it before signup.
+ *
+ * ⚠️ WHAT BLOT OBSERVED IS FREE; WHAT IT INFERRED ABOUT THE BUYER IS NOT. The
+ * business name, the description, the colours, the voice and the audience
+ * sentence are all restatements of what the site already says — the visitor
+ * could read them off their own homepage, and showing them is what proves the
+ * crawl happened. `pain_points` and `use_cases` are different in kind: nothing
+ * on a homepage lists what its buyers struggle with, so those are Blot's own
+ * conclusions about the customer, and they are the feedstock every ad angle is
+ * later built from. That is the work, and the work is what signing up buys.
+ *
+ * ⚠️ STRIPPED HERE RATHER THAN HIDDEN IN THE PANEL, for the same reason the
+ * audit findings are: a field rendered behind a lock icon still holds its text
+ * in the DOM, and one devtools panel walks through it. These never reach the
+ * browser at all.
+ *
+ * The COUNTS travel, so the lock can say how much is behind it instead of
+ * bluffing.
+ */
+export function toPublicBrand(brand, { claimed = false } = {}) {
+  if (!brand || typeof brand !== "object") return null;
+  if (claimed) return brand;
+
+  const feedstock = brand.feedstock || {};
+  const pains = Array.isArray(feedstock.pain_points) ? feedstock.pain_points : [];
+  const uses = Array.isArray(feedstock.use_cases) ? feedstock.use_cases : [];
+  if (!pains.length && !uses.length) return brand;
+
+  const { pain_points: _p, use_cases: _u, ...restFeedstock } = feedstock;
+  return {
+    ...brand,
+    feedstock: {
+      ...restFeedstock,
+      pain_points: [],
+      use_cases: [],
+      locked_pain_points: pains.length,
+      locked_use_cases: uses.length,
+    },
+  };
+}
+
+/**
+ * The competitor research as a browser is allowed to see it before signup.
+ *
+ * ⚠️ THE SAME WALL AS toPublicAudit, FOR THE SAME REASON, IN THE SAME PLACE. The
+ * brands and their ads are free: they are public Ad Library entries that anyone
+ * could look up, and showing them is what proves Blot actually went and looked.
+ * `winners` is the part Blot wrote — what the longest-running ads have in common
+ * and what this business should do about it — and that is the work being paid
+ * for with a signup. It does not travel: not blurred, not truncated, not
+ * present.
+ *
+ * ⚠️ `snapshot` TRAVELS AND `winners` DOES NOT, AND THE LINE BETWEEN THEM IS
+ * OBSERVATION VERSUS INSTRUCTION. The snapshot says what these competitors are
+ * doing, read off ads the visitor can go and check themselves — it is the only
+ * demonstration on the whole page that Blot has judgment rather than an API key,
+ * and holding it back would wall the one thing that earns the signup. `winners`
+ * says what THIS business should do about it, which is the work being bought.
+ * Moving a field across that line is a product decision, not a refactor.
+ *
+ * The COUNT travels, for the same reason the finding counts do. "3 patterns" is
+ * honest about how much is behind the wall without being any of it.
+ */
+export function toPublicCompetitors(competitors, { claimed = false } = {}) {
+  if (!competitors || typeof competitors !== "object") return null;
+  if (claimed) return competitors;
+
+  const winners = Array.isArray(competitors.winners) ? competitors.winners : [];
+  const { winners: _dropped, ...rest } = competitors;
+  return { ...rest, winners: [], locked_winners: winners.length };
+}
+
+/**
+ * The lead as a browser is allowed to see it.
+ *
+ * `token` and `ip_hash` never leave the server — the first because the cookie
+ * already carries it and a copy in a JSON body is a copy in the page source, the
+ * second because it is ours for counting and nobody else's business.
+ */
+export function publicLead(row) {
+  if (!row) return null;
+  const claimed = Boolean(row.claimed_by);
+  return {
+    email: row.email,
+    websiteUrl: row.website_url,
+    stage: row.stage,
+    identity: row.identity,
+    brand: toPublicBrand(row.brand, { claimed }),
+    audit: toPublicAudit(row.audit, { claimed }),
+    competitors: toPublicCompetitors(row.competitors, { claimed }),
+    survey: row.survey,
+    transcript: row.transcript,
+    industry: row.industry,
+    claimed,
+    createdAt: row.created_at,
+  };
+}

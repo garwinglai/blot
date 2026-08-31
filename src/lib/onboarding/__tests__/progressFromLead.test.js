@@ -1,0 +1,52 @@
+import { describe, it, expect } from "vitest";
+import { progressFromLead } from "../progressFromLead";
+
+const done = (extra) => ({ stage: "done", ...extra });
+
+describe("the checklist after a reload", () => {
+  it("says nothing until the analysis has finished", () => {
+    // Mid-flight the stream is the truth; the row is not yet.
+    expect(progressFromLead({ stage: "analyzing", brand: {} })).toEqual([]);
+    expect(progressFromLead(null)).toEqual([]);
+  });
+
+  it("marks every step done from what the row holds", () => {
+    const out = progressFromLead(done({
+      brand: { pages_read: 7, analysis: { industry: "Pets & Animals" } },
+      audit: { status: "ok" },
+      competitors: { brands: [{}, {}, {}] },
+    }));
+    expect(out.every((s) => s.done)).toBe(true);
+    expect(out.every((s) => !s.failed)).toBe(true);
+    expect(out.find((s) => s.step === "crawl").status).toBe("Read 7 pages");
+    expect(out.find((s) => s.step === "industry").status).toBe("Pets & Animals");
+    expect(out.find((s) => s.step === "competitors").status).toBe("Found 3 competitors");
+  });
+
+  /**
+   * ⚠️ THE STEP THAT NEVER FINISHED. The stream replay predates the competitor
+   * step and never learned to send it, so this row sat pending forever on a
+   * completed analysis. Deriving from the row is what makes that impossible.
+   */
+  it("finishes the competitor row even when it found nothing", () => {
+    const out = progressFromLead(done({ brand: {}, audit: {} }));
+    const step = out.find((s) => s.step === "competitors");
+    expect(step.done).toBe(true);
+    expect(step.failed).toBe(true);
+    expect(step.status).toBe("No competitor ads found");
+  });
+
+  it("says which half is missing rather than claiming both worked", () => {
+    const out = progressFromLead(done({ brand: { analysis: {} }, audit: null }));
+    expect(out.find((s) => s.step === "page").failed).toBe(true);
+    expect(out.find((s) => s.step === "analysis").failed).toBe(false);
+  });
+
+  it("counts one page and one competitor without a plural", () => {
+    const out = progressFromLead(done({
+      brand: { pages_read: 1 }, competitors: { brands: [{}] },
+    }));
+    expect(out.find((s) => s.step === "crawl").status).toBe("Read 1 page");
+    expect(out.find((s) => s.step === "competitors").status).toBe("Found 1 competitor");
+  });
+});

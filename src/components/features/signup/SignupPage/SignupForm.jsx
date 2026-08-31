@@ -24,14 +24,35 @@ import { SIGNUP } from "@/content/signup";
  * that does not apply here: there the email field had to be the first thing
  * under the heading or the modal read as an OAuth wall.
  */
-export default function SignupForm() {
+/**
+ * @param {"page"|"modal"} [props.variant="page"] where this is being rendered.
+ *   ⚠️ ONE FORM, TWO FRAMES, RATHER THAN TWO FORMS. /signup renders the page
+ *   variant; /start opens the modal one over the analysis so the visitor never
+ *   leaves the report they are being asked to pay for with an account. Copying
+ *   the form would mean two places to wire auth, two places to fix a bug, and
+ *   two subtly different promises above the same button.
+ *
+ *   The modal variant drops the full-height centering, the `bg-paper` ground,
+ *   the seam border and the home link — all four belong to a column that owns a
+ *   whole screen, and inside a dialog they fight the dialog's own chrome. Every
+ *   other line is identical, deliberately.
+ */
+export default function SignupForm({ initialEmail = null, hasAnalysis = false, variant = "page" }) {
+  const isModal = variant === "modal";
   const searchParams = useSearchParams();
   const next = searchParams.get("next");
 
   const { signInWithGoogle, loading: googleLoading, error: googleError } = useGoogleAuth();
   const { signUp, loading: emailLoading, error: emailError } = useEmailAuth();
 
-  const [email, setEmail] = useState("");
+  /**
+   * ⚠️ PREFILLED FROM THE LEAD, BECAUSE THEY ALREADY TYPED IT. Asking for the
+   * same address twice in one flow is the clearest possible signal that the
+   * thing they just spent two minutes with was not paying attention. Editable,
+   * not locked: the address they used to save their place is not necessarily
+   * the one they want on the account.
+   */
+  const [email, setEmail] = useState(initialEmail || "");
   const [password, setPassword] = useState("");
   const [sent, setSent] = useState(false);
 
@@ -57,18 +78,32 @@ export default function SignupForm() {
   // across a full-height boundary. The hairline is what makes it a split rather
   // than a smudge.
   return (
-    <div className="flex h-full flex-col justify-center bg-paper px-6 py-6 sm:px-10 sm:py-12 lg:border-l lg:border-silver/30 lg:px-12">
-      <div className="mx-auto w-full max-w-sm">
-        <Link href="/" className="inline-block" aria-label="Blot home">
-          <Image src="/logo/wordmark-primary.png" alt="Blot" width={110} height={34} priority className="logo-light h-7 w-auto" />
-          <Image src="/logo/wordmark-secondary.png" alt="Blot" width={110} height={34} priority className="logo-dark h-7 w-auto" />
-        </Link>
+    <div
+      className={isModal
+        ? ""
+        : "flex h-full flex-col justify-center bg-paper px-6 py-6 sm:px-10 sm:py-12 lg:border-l lg:border-silver/30 lg:px-12"}
+    >
+      <div className={isModal ? "w-full" : "mx-auto w-full max-w-sm"}>
+        {/* The wordmark is a way OUT of the page. In a dialog the way out is the
+            close control, and a second one that navigates away mid-signup is a
+            trapdoor rather than a convenience. */}
+        {!isModal && (
+          <Link href="/" className="inline-block" aria-label="Blot home">
+            <Image src="/logo/wordmark-primary.png" alt="Blot" width={110} height={34} priority className="logo-light h-7 w-auto" />
+            <Image src="/logo/wordmark-secondary.png" alt="Blot" width={110} height={34} priority className="logo-dark h-7 w-auto" />
+          </Link>
+        )}
 
-        <h1 className="mt-5 text-[28px] sm:mt-10 font-bold leading-tight tracking-tight text-ink">
+        {/* The dialog supplies its own title, so the h1 would be a second one.
+            Sized down and demoted rather than repeated. */}
+        <h1 className={isModal
+          ? "text-[20px] font-bold leading-tight tracking-tight text-ink"
+          : "mt-5 text-[28px] sm:mt-10 font-bold leading-tight tracking-tight text-ink"}
+        >
           {SIGNUP.form.title}
         </h1>
         <p className="mt-2 text-[15px] leading-relaxed text-slate">
-          {SIGNUP.form.sub}
+          {hasAnalysis ? SIGNUP.form.sub : SIGNUP.form.subFallback}
         </p>
 
         {sent ? (

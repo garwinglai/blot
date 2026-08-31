@@ -1,0 +1,110 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
+
+const root = join(process.cwd(), "src");
+const read = (p) => readFileSync(join(root, p), "utf8");
+
+/**
+ * Where a finished onboarding lands, guarded structurally.
+ *
+ * ⚠️ THESE ARE SOURCE-TEXT ASSERTIONS, WHICH IS UNUSUAL AND DELIBERATE. Both
+ * bugs they cover were ORDERING and WIRING mistakes with no wrong output to
+ * assert on: every function returned exactly what it promised, the results just
+ * arrived after the decision that needed them, or never reached the screen that
+ * read them. A behavioural test would need a live Supabase, a real OAuth round
+ * trip and a mounted React tree to see either one — and this repo runs vitest in
+ * a node environment with no React testing library, on purpose.
+ *
+ * Both failures were also SILENT in exactly the same way: a working app that
+ * quietly showed someone less than it had. That is the kind of regression worth
+ * spending a structural test on.
+ */
+describe("a claimed lead does not get asked to onboard again", () => {
+  const callback = read("app/auth/callback/route.js");
+
+  it("claims the lead BEFORE it reads onboarding_completed", () => {
+    const claimAt = callback.indexOf("claimLeadForUser(");
+    const readAt = callback.indexOf('.select("onboarding_completed")');
+
+    expect(claimAt).toBeGreaterThan(-1);
+    expect(readAt).toBeGreaterThan(-1);
+    // The entire bug: the claim is what SETS onboarding_completed, so running it
+    // after this read sends a fully-onboarded account to /onboarding.
+    expect(claimAt).toBeLessThan(readAt);
+  });
+
+  it("sends a claimed lead to the welcome screen, never to /onboarding", () => {
+    expect(callback).toContain('if (claimedLead) destination = "/home?welcome=1"');
+  });
+
+  it("still marks the one-time signup conversion on the page that path lands on", () => {
+    // The Meta URL rule matches on the query string. A claimed lead never sees
+    // /onboarding?signup=1, so without this every /start account is invisible.
+    expect(callback).toContain("isNewUser && claimedLead");
+    expect(callback).toContain("signup=1");
+  });
+
+  it("finishes onboarding when it claims", () => {
+    const service = read("services/onboarding/claimLead.js");
+    expect(service).toContain("onboarding_completed: true");
+    expect(service).toContain("onboarding_completed_at");
+  });
+});
+
+describe("the welcome screen can see both halves of the analysis", () => {
+  it("revalidates the landing-audit list after a claim", () => {
+    const claimLead = read("components/features/onboarding/ClaimLead.jsx");
+    // WelcomeReview decides whether to offer "Review your landing page analysis"
+    // from this list. It was fetched before the claim wrote the row, and this
+    // key was missing from the mutate list — so the brand kit card appeared and
+    // the page analysis card silently did not.
+    expect(claimLead).toContain("LANDING_AUDITS_KEY");
+    expect(claimLead).toContain("mutate(LANDING_AUDITS_KEY)");
+    expect(claimLead).toContain('mutate("brand-kit")');
+  });
+
+  it("offers a card for each half, and only when that half exists", () => {
+    const review = read("components/features/home/WelcomeOverlay/WelcomeReview.jsx");
+    // Titles, not sentences: the cards were reworked to one title and one line
+    // each. What matters to this test is that both halves are offered.
+    expect(review).toContain("Your landing page");
+    expect(review).toContain("Your brand kit");
+    // Still gated, so a failed page read shows a brand card rather than a dead
+    // one — but `assumeBoth` lets the claim path render before the fetch lands.
+    // See the skeleton test below for why that exception exists.
+    expect(review).toContain("{(audit || assumeBoth) && (");
+    expect(review).toContain("{(hasBrand || assumeBoth) && (");
+  });
+
+  /**
+   * ⚠️ THE CLAIM PATH MUST NOT MAKE ANYONE WATCH TWO BUTTONS LOAD. The review
+   * cards carry static labels; the only thing SWR is fetching is whether to show
+   * them at all, plus the fix count. `?welcome=1` is sent only after a
+   * successful claim, and a claim means both halves were written — so on that
+   * path the answer is already known and the skeleton is pure waiting.
+   */
+  it("skips the skeleton when the URL already proves there is a review", () => {
+    const overlay = read("components/features/home/WelcomeOverlay/WelcomeOverlay.jsx");
+    expect(overlay).toContain("!welcomeFromClaim && Boolean(auditsLoading");
+    expect(overlay).toContain("welcomeFromClaim || Boolean(latestAudit");
+    expect(overlay).toContain("assumeBoth=");
+  });
+
+  it("never prints a made-up fix count while the real one is loading", () => {
+    const review = read("components/features/home/WelcomeOverlay/WelcomeReview.jsx");
+    // The chip appears a beat later rather than showing a placeholder number on
+    // the first screen of somebody's account.
+    expect(review).toContain("!audit\n                ? null");
+  });
+
+  it("raises the welcome from the URL, since a redirect cannot write sessionStorage", () => {
+    const ctx = read("contexts/WorkspaceContext.jsx");
+    expect(ctx).toContain('searchParams.get("welcome")');
+    expect(ctx).toContain('sessionStorage.getItem("blot:welcomeFlow")');
+    // ⚠️ `signup` must survive the strip — the conversion rule fires on the load
+    // that carries it.
+    expect(ctx).toContain('url.searchParams.delete("welcome")');
+    expect(ctx).not.toContain('searchParams.delete("signup")');
+  });
+});
