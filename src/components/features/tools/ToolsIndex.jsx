@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { TOOL_CATALOG } from "@/lib/tools/intake";
+import { signupPath } from "@/lib/auth/signupPath";
 
 /**
  * The three tools, on one page.
@@ -43,7 +44,7 @@ export default function ToolsIndex() {
         Each of these is one read, once. Blot does the same thing continuously on live campaigns:
         it writes the ads, watches the numbers daily and tells you what to change while it still
         matters.{" "}
-        <Link href="/start" className="text-ink underline underline-offset-2">
+        <Link href={signupPath()} className="text-ink underline underline-offset-2">
           See what it finds on your account
         </Link>
         .

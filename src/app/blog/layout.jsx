@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { TopNav } from "@/components/features/landing/TopNav";
 import { Footer } from "@/components/features/landing/Footer";
 import { LoginModal } from "@/components/features/auth";
+import { signupPath } from "@/lib/auth/signupPath";
 
 export default function BlogLayout({ children }) {
   const router = useRouter();
@@ -21,7 +22,7 @@ export default function BlogLayout({ children }) {
         // (it has no `next`/`error` bounce for useAuthGate to wait on), so it has
         // to be changed alongside the hook or every blog CTA quietly skips
         // onboarding. See useAuthGate.openSignup.
-        onOpenSignup={() => router.push("/start")}
+        onOpenSignup={() => router.push(signupPath())}
         onOpenLogin={() => setIsLoginOpen(true)}
       />
 

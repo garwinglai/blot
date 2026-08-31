@@ -38,11 +38,22 @@ describe("a claimed lead does not get asked to onboard again", () => {
     expect(callback).toContain('if (claimedLead) destination = "/home?welcome=1"');
   });
 
-  it("still marks the one-time signup conversion on the page that path lands on", () => {
-    // The Meta URL rule matches on the query string. A claimed lead never sees
-    // /onboarding?signup=1, so without this every /start account is invisible.
-    expect(callback).toContain("isNewUser && claimedLead");
-    expect(callback).toContain("signup=1");
+  /**
+   * ⚠️ THE MARKER IS APPLIED TO EVERY DESTINATION, NOT TO A LIST OF THEM. It
+   * used to be two special cases inside the `else`, which meant a signup that
+   * arrived carrying a `next` was counted by nobody — the account was real and
+   * only our record of it was missing. Marking once, outside the routing
+   * decision, is what makes "URL contains signup=1" a complete rule.
+   */
+  it("marks the one-time signup conversion whatever page that account lands on", () => {
+    const markAt = callback.indexOf("destination = markSignup(destination)");
+    expect(markAt).toBeGreaterThan(-1);
+    // Outside the branch: the `next` early-return assigns above it, and the
+    // onboarding/welcome branch closes before it.
+    expect(callback.indexOf('destination = safeRedirect(next, "/home")')).toBeLessThan(markAt);
+    expect(callback.indexOf('if (claimedLead) destination = "/home?welcome=1"')).toBeLessThan(markAt);
+    // Gated on the idempotent credit grant, so it fires once per account.
+    expect(callback).toContain("if (isNewUser) {");
   });
 
   it("finishes onboarding when it claims", () => {

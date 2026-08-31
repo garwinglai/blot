@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { signupPath } from "@/lib/auth/signupPath";
 
 /**
  * Drives the sign-in modal on public pages, and sends sign-up somewhere else.
@@ -39,14 +40,15 @@ export function useAuthGate() {
    * anything, and the account is the last step rather than the first. The form
    * still lives at /signup and /start sends them there when they are ready.
    *
-   * ⚠️ THIS ONE LINE IS THE WHOLE SWITCH, AND THE WHOLE ROLLBACK. Every CTA on
-   * the site routes through this hook, which is why the split lives here and not
-   * at the call sites. Putting `/signup` back reverts the entire onboarding-first
-   * project in one edit, with no other file touched.
-   * See docs/ONBOARDING-FIRST-PLAN.md.
+   * ⚠️ THE DESTINATION ITSELF LIVES IN lib/auth/signupPath.js, NOT HERE. This
+   * hook used to own it and describe itself as the only file that knew the
+   * split — which was no longer true: /blog and the three free-tool pages have
+   * no search params to read, so they cannot use this hook and each carried
+   * their own copy, and the log-in modal still linked to the pre-flip /signup.
+   * The switch has to sit somewhere all of them can reach.
    */
   const openSignup = useCallback(() => {
-    router.push(next ? `/start?next=${encodeURIComponent(next)}` : "/start");
+    router.push(signupPath(next));
   }, [router, next]);
 
   const openLogin = useCallback(() => setIsOpen(true), []);

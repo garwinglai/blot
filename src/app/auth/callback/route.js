@@ -6,6 +6,8 @@ import { ATTRIBUTION_COOKIE, parseAttribution } from "@/lib/utils/attribution";
 import { sendAdminPush } from "@/services/push/sendAdminPush";
 import { LEAD_COOKIE, clearLeadCookie } from "@/lib/onboarding/leadToken";
 import { claimLeadForUser } from "@/services/onboarding/claimLead";
+import { rejectNewOAuthLogin } from "@/lib/auth/rejectNewOAuthLogin";
+import { markSignup } from "@/lib/auth/markSignup";
 
 /**
  * ⚠️ RAISED BECAUSE THIS ROUTE NOW CLAIMS A LEAD, which downloads a logo and two
@@ -29,6 +31,20 @@ export async function GET(request) {
       const {
         data: { user },
       } = await supabase.auth.getUser();
+
+      /**
+       * ⚠️ THIS RUNS BEFORE ANYTHING IS PROVISIONED, AND THAT ORDERING IS THE
+       * WHOLE TRICK. `?mode=login` means the person came from the log-in modal,
+       * where "Continue with Google" is a promise that no account is being
+       * created. Google cannot keep that promise on its own — OAuth signs up
+       * whoever is not already there — so we keep it here, above the credit
+       * grant, the referral, the admin push and the lead claim. Below any of
+       * those, refusing the login would mean unpicking work already done.
+       */
+      if (searchParams.get("mode") === "login") {
+        const refused = await rejectNewOAuthLogin({ supabase, user });
+        if (refused) return signedOutRedirect(request, origin, searchParams.get("next"));
+      }
 
       // First-touch credit grant (idempotent — only the first time per user).
       // Waitlist members get flagged for the early-bird bonus. Never blocks auth.
@@ -106,7 +122,6 @@ export async function GET(request) {
       // default onboarding routing — navigation intent is independent of identity.
       const next = searchParams.get("next");
       let destination;
-      let clearAttribution = false;
       if (next) {
         destination = safeRedirect(next, "/home");
       } else {
@@ -131,6 +146,18 @@ export async function GET(request) {
          */
         destination = profile?.onboarding_completed ? "/home" : "/onboarding";
         if (claimedLead) destination = "/home?welcome=1";
+      }
+
+      /**
+       * ⚠️ EVERYTHING BELOW IS TRUE OF A NEW ACCOUNT REGARDLESS OF WHERE IT IS
+       * BEING SENT, WHICH IS WHY IT SITS OUTSIDE THE ROUTING DECISION ABOVE.
+       * Both of these used to live inside the `else`, so a signup that arrived
+       * carrying a `next` — a stranger bounced off a guarded page, or anyone who
+       * reached /start or /signup with one attached — was never counted and never
+       * attributed. The account was real; only our record of it was missing.
+       */
+      let clearAttribution = false;
+      if (isNewUser) {
         /**
          * ⚠️ THE ONE MOMENT AN ACCOUNT ACTUALLY EXISTS, MARKED SO A PIXEL CAN SEE IT.
          *
@@ -138,37 +165,30 @@ export async function GET(request) {
          * database, and every button upstream of here is a CLICK: "Try Free"
          * opens a form, "Continue with Google" opens Google's consent screen, and
          * either can be abandoned. Tracking those teaches Meta to find people who
-         * tap buttons and leave. `/onboarding` alone is not enough either — a
-         * returning user who quit onboarding lands there again and would
+         * tap buttons and leave. A bare landing path is not enough either — a
+         * returning user who quit onboarding lands on /onboarding again and would
          * re-register as a new signup.
          *
-         * `isNewUser` comes from grantSignupCredits, which is idempotent per user,
-         * so this parameter appears exactly once in an account's lifetime.
+         * `isNewUser` comes from grantSignupCredits, which is idempotent per
+         * user, so this parameter appears exactly ONCE in an account's lifetime,
+         * on whichever page that account happens to land on.
          *
          * ⚠️ THIS IS THE TARGET FOR A META EVENTS MANAGER URL RULE, AND IT EXISTS
-         * ONLY FOR THAT. A URL-based conversion is only trustworthy when the page
-         * is reachable ONLY AFTER the action completes, which is exactly what the
-         * isNewUser guard buys: bare `/onboarding` fails that test because a
-         * returning user who quit onboarding lands there again and would count as
-         * a fresh signup. Do not drop the parameter, and do not strip it client
-         * side — the rule fires on the page load that carries it.
+         * ONLY FOR THAT. The rule to write is `URL contains signup=1` — never a
+         * rule naming a path, because the landing page differs per account:
+         * /home?welcome=1&signup=1 for a claimed /start lead, /onboarding?signup=1
+         * for a direct /signup, and an arbitrary `next` for anyone deep-linked.
+         * One query parameter is the only thing all three share.
+         *
+         * Do not drop the parameter, and do not strip it client side — the rule
+         * fires on the page load that carries it. WorkspaceContext deliberately
+         * leaves `signup` in place while removing `welcome`.
          *
          * Deliberately set up in Events Manager rather than with fbq() here: Blot
          * has no access to a customer's code and tells them to do it the no-code
          * way, so we run the same path our users run.
          */
-        if (isNewUser && destination === "/onboarding") destination = "/onboarding?signup=1";
-        /**
-         * ⚠️ THE SAME CONVERSION EVENT, ON THE PAGE THIS PATH ACTUALLY LANDS ON.
-         * The Events Manager rule above matches `/onboarding?signup=1`, and a
-         * claimed lead never sees that URL — without this line every account
-         * created through /start would be invisible to Meta, which is most of
-         * them now. Add a second URL rule for `/home?signup=1`.
-         *
-         * It carries the same guarantee as the original: `isNewUser` comes from
-         * the idempotent credit grant, so it appears exactly once per account.
-         */
-        if (isNewUser && claimedLead) destination = "/home?welcome=1&signup=1";
+        destination = markSignup(destination);
 
         /**
          * Stamp the account with where this person actually came from.
@@ -182,33 +202,18 @@ export async function GET(request) {
          * signup. Losing one row of analytics is survivable; a redirect that
          * throws on the way into onboarding is not.
          */
-        if (isNewUser) {
-          try {
-            const attribution = parseAttribution(request.cookies.get(ATTRIBUTION_COOKIE)?.value);
-            if (attribution) {
-              await supabase.from("user_profiles").update({ attribution }).eq("user_id", user.id);
-              clearAttribution = true;
-            }
-          } catch (err) {
-            console.warn("[auth/callback] attribution stamp failed:", err.message);
+        try {
+          const attribution = parseAttribution(request.cookies.get(ATTRIBUTION_COOKIE)?.value);
+          if (attribution) {
+            await supabase.from("user_profiles").update({ attribution }).eq("user_id", user.id);
+            clearAttribution = true;
           }
+        } catch (err) {
+          console.warn("[auth/callback] attribution stamp failed:", err.message);
         }
       }
 
-      // Check for forwarded host (production behind proxy)
-      const forwardedHost = request.headers.get("x-forwarded-host");
-      const isLocalEnv = process.env.NODE_ENV === "development";
-
-      let redirectUrl;
-      if (isLocalEnv) {
-        redirectUrl = `${origin}${destination}`;
-      } else if (forwardedHost) {
-        redirectUrl = `https://${forwardedHost}${destination}`;
-      } else {
-        redirectUrl = `${origin}${destination}`;
-      }
-
-      const response = NextResponse.redirect(redirectUrl);
+      const response = NextResponse.redirect(absoluteUrl(request, origin, destination));
       response.cookies.delete("blot_ref");
       // The lead has an owner now. Leaving the cookie would hand the next person
       // on a shared browser a claimed row to try to claim again.
@@ -228,4 +233,43 @@ export async function GET(request) {
 
   // Auth failed - redirect to landing with error
   return NextResponse.redirect(`${origin}/?error=auth_failed`);
+}
+
+/**
+ * Where a relative destination actually lives, from inside this handler.
+ *
+ * Production sits behind a proxy, so `origin` is the internal host and only
+ * `x-forwarded-host` names the domain the browser knows. Dev has no proxy and
+ * must not be rewritten to https.
+ */
+function absoluteUrl(request, origin, destination) {
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const isLocalEnv = process.env.NODE_ENV === "development";
+  if (!isLocalEnv && forwardedHost) return `https://${forwardedHost}${destination}`;
+  return `${origin}${destination}`;
+}
+
+/**
+ * Send a refused log-in back to the landing page with no session left behind.
+ *
+ * ⚠️ THE COOKIE DELETIONS ARE NOT BELT-AND-BRACES. `signOut()` wrote its
+ * clearances through `next/headers`, and this handler returns a redirect it
+ * built itself — exactly the ambiguity `services/database/route.js` was written
+ * to avoid. Naming the cookies on the response we actually return is the only
+ * version of this that cannot leave a browser holding a session for an account
+ * that no longer exists.
+ *
+ * `error=email_not_found` is what raises the log-in modal on arrival and puts
+ * the "Sign up" link under the message — see hooks/auth/useAuthGate.js.
+ */
+function signedOutRedirect(request, origin, next) {
+  const params = new URLSearchParams({ error: "email_not_found" });
+  const safeNext = safeRedirect(next, "");
+  if (safeNext) params.set("next", safeNext);
+
+  const response = NextResponse.redirect(absoluteUrl(request, origin, `/?${params}`));
+  for (const cookie of request.cookies.getAll()) {
+    if (cookie.name.startsWith("sb-")) response.cookies.delete(cookie.name);
+  }
+  return response;
 }

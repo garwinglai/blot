@@ -5,6 +5,8 @@ import Link from "next/link";
 import { GoogleIcon, AnimatedBorder, Modal, ErrorMessage, Input } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
 import { getRedirectErrorMessage } from "@/lib/utils/authErrors";
+import { signupPath } from "@/lib/auth/signupPath";
+import AuthErrorHint from "./AuthErrorHint";
 
 /**
  * Log-in, and only log-in.
@@ -38,6 +40,8 @@ export default function LoginModal({ isOpen, onClose, authError, next }) {
   const [password, setPassword] = useState("");
   const [resendSuccess, setResendSuccess] = useState(false);
 
+  const signupHref = signupPath(next);
+
   const isExpiredLink = authError === "otp_expired";
   const isUnconfirmed =
     authError === "email_not_confirmed" || emailError?.code === "email_not_confirmed";
@@ -70,7 +74,6 @@ export default function LoginModal({ isOpen, onClose, authError, next }) {
   };
 
   const isLoading = googleLoading || emailLoading;
-  const signupHref = next ? `/signup?next=${encodeURIComponent(next)}` : "/signup";
 
   return (
     <Modal
@@ -92,6 +95,7 @@ export default function LoginModal({ isOpen, onClose, authError, next }) {
       {redirectMessage && (
         <div className="mb-4 rounded-md border border-apricot/30 bg-apricot/10 px-4 py-3 text-center text-sm text-ink">
           {redirectMessage}
+          <AuthErrorHint code={authError} signupHref={signupHref} />
         </div>
       )}
 
@@ -141,11 +145,7 @@ export default function LoginModal({ isOpen, onClose, authError, next }) {
               }`}
             >
               {emailError.message}
-              {emailError.code === "oauth_user" && (
-                <span className="mt-1 block text-slate">
-                  Use the Google button below to sign in.
-                </span>
-              )}
+              <AuthErrorHint code={emailError.code} signupHref={signupHref} />
             </div>
           )}
         </>
@@ -162,7 +162,7 @@ export default function LoginModal({ isOpen, onClose, authError, next }) {
           <div className="relative">
             <AnimatedBorder />
             <button
-              onClick={() => signInWithGoogle(next)}
+              onClick={() => signInWithGoogle(next, { mode: "login" })}
               disabled={isLoading}
               className="relative flex w-full items-center justify-center gap-3 rounded-md px-4 py-3 transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50"
             >

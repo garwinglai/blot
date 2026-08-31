@@ -5,7 +5,19 @@ export function useGoogleAuth() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const signInWithGoogle = async (next) => {
+  /**
+   * @param {string} [next] validated destination to land on after the callback
+   * @param {{ mode?: "login" }} [options]
+   *
+   * ⚠️ `mode: "login"` IS THE ONLY THING SEPARATING SIGN-IN FROM SIGN-UP HERE.
+   * Google's OAuth has no "existing accounts only" switch — `signInWithOAuth`
+   * creates the account when there isn't one, so without this flag the Log in
+   * button silently signs a stranger up and drops them into the product with no
+   * onboarding. The flag rides through Google on the callback URL and
+   * /auth/callback rolls the account back when it turns out to be brand new.
+   * See lib/auth/rejectNewOAuthLogin.js.
+   */
+  const signInWithGoogle = async (next, options = {}) => {
     setLoading(true);
     setError(null);
 
@@ -13,6 +25,7 @@ export function useGoogleAuth() {
       const supabase = createClient();
       const callbackUrl = new URL("/auth/callback", window.location.origin);
       if (typeof next === "string" && next) callbackUrl.searchParams.set("next", next);
+      if (options.mode === "login") callbackUrl.searchParams.set("mode", "login");
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {

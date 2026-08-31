@@ -8,6 +8,7 @@ import { SEVERITY_WORDS, countLine, presentVerdict } from "@/lib/tools/resultSha
 import { callToAction } from "@/lib/tools/callToAction";
 import { hostOf } from "@/lib/utils/webUrl";
 import LandingReport from "./LandingReport";
+import { signupPath } from "@/lib/auth/signupPath";
 
 /**
  * One renderer for all three tools, because all three produce the same thing.
@@ -266,7 +267,7 @@ export default function ReportView({ run, token }) {
         <p className="mt-2 text-sm text-slate leading-relaxed">{cta.disclaimer}</p>
         <p className="mt-3 text-ink leading-relaxed">{cta.ask}</p>
         <div className="mt-5 flex flex-wrap items-center gap-4">
-          <Link href="/start">
+          <Link href={signupPath()}>
             <Button size="lg">{cta.button}</Button>
           </Link>
           <span className="text-sm text-slate">{cta.note}</span>

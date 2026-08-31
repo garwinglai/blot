@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button, Input } from "@/components/ui";
 import { TOOL_CATALOG, validEmail, validateWebsite } from "@/lib/tools/intake";
+import { signupPath } from "@/lib/auth/signupPath";
 
 /**
  * One form, three tools. Email, website, whatever this tool needs, then Run.
@@ -153,7 +154,7 @@ export default function ToolIntake({
         ) : (
           <p className="mt-5 text-slate">
             That&apos;s all three. If you want this run continuously rather than once,{" "}
-            <Link href="/start" className="text-ink underline underline-offset-2">
+            <Link href={signupPath()} className="text-ink underline underline-offset-2">
               that is what Blot does
             </Link>
             .

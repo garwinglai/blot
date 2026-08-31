@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { TopNav } from "@/components/features/landing/TopNav";
 import { Footer } from "@/components/features/landing/Footer";
 import { LoginModal } from "@/components/features/auth";
+import { signupPath } from "@/lib/auth/signupPath";
 
 /**
  * The chrome every free-tool page wears.
@@ -26,7 +27,7 @@ export default function ToolShell({ children }) {
 
   return (
     <>
-      <TopNav onOpenSignup={() => router.push("/start")} onOpenLogin={() => setIsLoginOpen(true)} />
+      <TopNav onOpenSignup={() => router.push(signupPath())} onOpenLogin={() => setIsLoginOpen(true)} />
 
       {/* pt-14 clears the fixed nav. min-h-screen so a short page still paints
           the page color behind the footer rather than showing the browser's. */}
