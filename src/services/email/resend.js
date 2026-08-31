@@ -8,10 +8,29 @@ export function getResendClient() {
   return _resend;
 }
 
-// Get the app URL for logo and links
+/**
+ * The origin every link and image inside an email points at.
+ *
+ * ⚠️ A LOCALHOST ORIGIN IS REFUSED, DELIBERATELY. `NEXT_PUBLIC_APP_URL` is
+ * `https://localhost:3000` on a dev machine, which is right for OAuth redirects
+ * and Stripe returns — the browser sending those requests is the same browser
+ * that gets redirected back. Mail is the opposite: the link is opened later, by
+ * a person, in an inbox, usually on a phone. A localhost link there is dead on
+ * arrival, and the reader has no way to tell it was a dev artifact rather than
+ * us being broken. Free-tool verify links are the worst case, since the click IS
+ * the analysis — they never get their report.
+ *
+ * Every caller of this lives in `services/email/`, so refusing localhost cannot
+ * affect anything but a mailed link. To exercise a mailed link against local
+ * code, swap the origin in the URL bar — the path is identical, and free-tool
+ * tokens live in the same Supabase project either way.
+ */
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:|\/|$)/i;
+
 export const getAppUrl = () => {
-  if (process.env.NEXT_PUBLIC_APP_URL) {
-    return process.env.NEXT_PUBLIC_APP_URL;
+  const configured = process.env.NEXT_PUBLIC_APP_URL;
+  if (configured && !LOCAL_ORIGIN.test(configured.trim())) {
+    return configured.trim().replace(/\/+$/, "");
   }
   if (process.env.VERCEL_URL) {
     return `https://${process.env.VERCEL_URL}`;
