@@ -11,10 +11,11 @@
 
 export const ACQUISITION_SOURCES = [
   { value: "x", label: "X" },
-  { value: "instagram_organic", label: "Instagram post or reel" },
   { value: "tiktok_organic", label: "TikTok" },
-  { value: "facebook_ad", label: "Facebook ad" },
-  { value: "instagram_ad", label: "Instagram ad" },
+  { value: "instagram_ad", label: "Advertising: Instagram" },
+  { value: "instagram_organic", label: "Organic: Instagram" },
+  { value: "facebook_ad", label: "Advertising: Facebook" },
+  { value: "linkedin", label: "LinkedIn" },
   { value: "referral", label: "Someone told me about it" },
   { value: "other", label: "Somewhere else" },
 ];
