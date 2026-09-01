@@ -3,9 +3,8 @@
 import { useState, useEffect } from "react";
 import { ChevronDownIcon, ChevronUpIcon } from "@heroicons/react/24/outline";
 
-import { useBrandKit, useShopifyConnectPrompt } from "@/hooks";
+import { useBrandKit } from "@/hooks";
 import { ImportHero } from "../../brand/ImportHero";
-import { ShopifyConnectBanner } from "../../brand/ShopifyConnectBanner";
 import { useImportBrand } from "./useImportBrand";
 import BusinessTab from "./BusinessTab";
 import BrandTab from "./BrandTab";
@@ -42,9 +41,6 @@ export function BrandKitSection({ initialTab = "business" }) {
   useEffect(() => {
     if (VALID_TAB_KEYS.has(initialTab)) setActiveTab(initialTab);
   }, [initialTab]);
-  const shopifyPrompt = useShopifyConnectPrompt(
-    isImporting ? null : brandKit.business?.source_url || null
-  );
 
   const hasExistingData = Boolean(
     brandKit.business?.business_name ||
@@ -100,14 +96,6 @@ export function BrandKitSection({ initialTab = "business" }) {
             <span className="text-sm text-ink font-medium">Share your website with Blot</span>
             <ChevronDownIcon className="w-4 h-4 text-slate group-hover:text-ink shrink-0" />
           </button>
-        )}
-
-        {shopifyPrompt.show && (
-          <ShopifyConnectBanner
-            mismatch={shopifyPrompt.mismatch}
-            connectedShop={shopifyPrompt.connectedShop}
-            detectedShop={shopifyPrompt.detectedShop}
-          />
         )}
       </div>
 
