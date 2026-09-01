@@ -87,7 +87,7 @@ for (const k of keys) {
     empty: !out || !out.brands?.length,
     keywords: out?.keywords || [],
     market: out?.market || null,
-    reads: out?.reads || [],
+    read: out?.read || null,
     brands: (out?.brands || []).map((b) => ({
       page_name: b.page_name.trim(),
       ad_count: b.ad_count,
@@ -116,7 +116,7 @@ for (const k of keys) {
     console.log(`  MARKET: ${m.live} live across ${m.brands} · proven ${m.durability.proven} / building ${m.durability.building} / testing ${m.durability.testing}`
       + ` · ${m.formats.video}v/${m.formats.image}i/${m.formats.carousel}c · dominant ${m.dominant_format || "mixed"} · longest ${m.longest_days}d`);
   }
-  for (const r of row.reads) console.log(`  READ[${r.chart}] ${r.read}`);
+  if (row.read) console.log(`  READ: ${row.read}`);
 }
 
 function median(xs) {

@@ -40,6 +40,47 @@ export const maxDuration = 300;
 
 const json = (obj) => new TextEncoder().encode(JSON.stringify(obj) + "\n");
 
+/**
+ * Search for competitors, store them, and report what happened.
+ *
+ * ⚠️ ONE FUNCTION BECAUSE THERE ARE TWO CALLERS AND THEY DRIFTED. The fresh
+ * analysis ran this inline while the reuse branch did not run it at all, which
+ * is how the second visitor to any site got a tab reporting "No competitor ads
+ * found" for a search nobody had attempted. Two copies of a step that reports
+ * its own progress will always drift; one cannot.
+ *
+ * ⚠️ THE STEP REPORTS WHETHER THE ROW WAS WRITTEN, NOT WHETHER THE SEARCH RAN.
+ * These are different questions and conflating them cost a whole afternoon: with
+ * the migration unapplied the search worked, found three brands, failed to store
+ * them against a column that did not exist, and still reported "Found 3
+ * competitors" and ticked. The panel then showed a disabled tab with no
+ * explanation, because the only thing it can see is the stored row.
+ */
+async function runCompetitorStep({ token, url, lead, brand, send }) {
+  send({ type: "progress", step: "competitors", status: "Looking up who else advertises here" });
+
+  const competitors = await researchCompetitors({
+    brand,
+    businessName: lead.identity?.name || brand.analysis?.business_name,
+    host: hostOf(url),
+  });
+
+  const found = competitors?.brands?.length || 0;
+  const stored = found ? await updateLead(token, { competitors }) : null;
+  send({
+    type: "progress",
+    step: "competitors",
+    status: stored
+      ? `Found ${found} ${found === 1 ? "competitor" : "competitors"}`
+      : found
+        ? "Found them, but could not save them"
+        : "No competitor ads found",
+    done: true,
+    failed: !stored,
+  });
+  return stored ? competitors : null;
+}
+
 export async function POST(request) {
   /**
    * ⚠️ CHECKED HERE TOO, NOT ONLY ON LEAD CREATION. A lead token is a cookie,
@@ -126,6 +167,39 @@ export async function POST(request) {
           send({ type: "progress", step: "analysis", status: "Brand profile ready", done: true });
           send({ type: "progress", step: "industry", status: reusable.brand?.analysis?.industry || "Industry ready", done: true });
           if (reusable.audit) send({ type: "progress", step: "page", status: "Landing page read", done: true });
+
+          /**
+           * ⚠️ THE COMPETITOR HALF IS NOT REUSED BY DEFAULT AND FOR A WHILE IT WAS
+           * NOT RUN EITHER, WHICH GAVE THE SECOND VISITOR TO ANY SITE AN EMPTY
+           * TAB. This branch predates the competitor search: it copied the brand
+           * and the audit, returned, and left `competitors` null with the stage
+           * already done — so the checklist reported "No competitor ads found"
+           * for a search that had never been attempted. Exactly the class of bug
+           * progressFromLead was written to kill, one branch further up.
+           *
+           * ⚠️ COPIED WHEN THE CACHED ROW HAS ONE, RUN WHEN IT DOES NOT, RATHER
+           * THAN ALWAYS SKIPPED. The reuse exists to avoid paying twice for the
+           * same URL, and a stored competitor set is exactly that. But a row
+           * written before this feature, or one whose search came back empty, has
+           * nothing to hand over — and running the cheap half while still saving
+           * the expensive one (nine crawl pages, PageSpeed, a vision call) is the
+           * trade this whole branch is built on.
+           */
+          const cached = reusable.competitors?.brands?.length ? reusable.competitors : null;
+          if (cached) {
+            const stored = await updateLead(token, { competitors: cached });
+            send({
+              type: "progress",
+              step: "competitors",
+              status: stored ? `Found ${cached.brands.length} competitors` : "Found them, but could not save them",
+              done: true,
+              failed: !stored,
+            });
+          } else {
+            await runCompetitorStep({ token, url, lead, brand: reusable.brand, send });
+          }
+
+          await updateLead(token, { stage: "done" });
           send({ type: "result", ok: true, reused: true, reused_at: reusable.created_at });
           return close();
         }
@@ -233,38 +307,9 @@ export async function POST(request) {
          * A competitor search that dies must cost a tab, never the analysis the
          * visitor actually came for.
          */
-        const competitorWork = brandWork.then(async (brand) => {
-          if (!brand) return null;
-          send({ type: "progress", step: "competitors", status: "Looking up who else advertises here" });
-          const competitors = await researchCompetitors({
-            brand,
-            businessName: lead.identity?.name || brand.analysis?.business_name,
-            host: hostOf(url),
-          });
-          /**
-           * ⚠️ THE STEP REPORTS WHETHER THE ROW WAS WRITTEN, NOT WHETHER THE
-           * SEARCH RAN. These are different questions and conflating them cost
-           * a whole afternoon: with the migration unapplied the search worked,
-           * found three brands, failed to store them against a column that did
-           * not exist, and still reported "Found 3 competitors" and ticked. The
-           * panel then showed a disabled tab with no explanation, because the
-           * only thing it can see is the stored row.
-           */
-          const found = competitors?.brands?.length || 0;
-          const stored = found ? await updateLead(token, { competitors }) : null;
-          send({
-            type: "progress",
-            step: "competitors",
-            status: stored
-              ? `Found ${found} competitors`
-              : found
-                ? "Found them, but could not save them"
-                : "No competitor ads found",
-            done: true,
-            failed: !stored,
-          });
-          return stored ? competitors : null;
-        });
+        const competitorWork = brandWork.then((brand) => (
+          brand ? runCompetitorStep({ token, url, lead, brand, send }) : null
+        ));
 
         const [brand, audit] = await Promise.all([brandWork, pageWork, competitorWork]);
 

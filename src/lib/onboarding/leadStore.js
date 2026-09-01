@@ -174,7 +174,11 @@ export async function findReusableAnalysis(websiteUrl) {
   const since = new Date(Date.now() - REUSE_WINDOW_MS).toISOString();
   const { data, error } = await db()
     .from("onboarding_leads")
-    .select("website_url, identity, brand, audit, created_at")
+    // ⚠️ `competitors` IS SELECTED SO THE REUSE BRANCH CAN HAND IT OVER. Without
+    // it the caller sees undefined, decides the cached row has no competitors,
+    // and pays for a fresh search on every reuse — which is the opposite of
+    // what this function is for.
+    .select("website_url, identity, brand, audit, competitors, created_at")
     .is("claimed_by", null)
     .not("brand", "is", null)
     .gte("created_at", since)

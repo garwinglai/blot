@@ -247,14 +247,9 @@ const READ_SCHEMA = z.object({
    * whether this thing can think has to see it think at least once, and every
    * sentence here is checkable against the chart directly above it.
    */
-  reads: z
-    .array(
-      z.object({
-        chart: z.enum(["slate", "runners", "format"]).describe("Which chart this belongs to"),
-        read: z.string().describe("One sentence. What a media buyer should take from this chart, said to this business. No invented spend, impressions or click-through."),
-      }),
-    )
-    .describe("Exactly three reads, one per chart: slate, runners, format"),
+  read: z
+    .string()
+    .describe("One or two sentences: what a media buyer should take from this competitive set. No invented spend, impressions or click-through."),
   /**
    * ⚠️ WALLED. The difference between this and `snapshot` is observation versus
    * instruction: the snapshot says what competitors are doing, this says what
@@ -332,21 +327,21 @@ ${brands.map((b, i) => `${i + 1}. ${describe(b)}${statLine(b)}`).join("\n")}
 
 FIRST, check each one belongs. You are seeing what they actually advertise for the first time — the shortlist was built from a keyword search, so a brand can qualify on one stray ad and sell something else entirely. Reject any whose ads are for a different product, a different buyer, or a different market than "${business}". Reject marketplaces, retailers carrying many brands, affiliates and content pages. Return their page_name in the reject list, and leave it empty when all of them belong.
 
-SECOND, write ONE sentence over each of the three charts this page draws. The numbers are already computed and shown — do not restate them, say what they MEAN to a media buyer running this business:
+SECOND, write ONE read of this competitive set. One or two sentences, no more.
 
-  slate — one bar per rival: how many ads they keep live, split by how long each has run. The read is about the creative cadence this business has to match, and how much of what it is looking at is proven rather than still being tested.
-  runners — the individual longest-running ads on the page, against a ${PROVEN_DAYS} day line. The read is about which specific concepts have survived, since an ad nobody has switched off is the only evidence of durability that exists here.
-  format — the video / image / carousel split across the whole set. The read is about which format the category has actually committed to, and what choosing the other one means for this business.
+The page already draws the numbers: how many ads each rival keeps live, how many have run past ${PROVEN_DAYS} days, and which format the category buys. Your job is the thing a reader cannot get from a bar — what the SHAPE means for how "${business}" should buy.
 
-⚠️ DO NOT REPEAT THE NUMBERS. Every count above is already drawn on the chart the sentence sits under, and a sentence that restates them competes with the chart and loses: a live run wrote "5 running over 30 days (proven)" under a chart reading 0 proven, because it re-derived a figure it did not need. Name a brand where naming one helps, and otherwise write about what the shape MEANS. If a number is genuinely load-bearing, use at most one.
+The strongest reads say something a stranger could act on this week. "This category finds a message and leaves it running for a year, so you are competing on how good the message is rather than how fast you ship" beats "competitors have proven portfolios".
 
-Every sentence must be checkable against the numbers above. Do not invent spend, impressions or click-through rates — Meta does not publish them and claiming one would be a lie this reader is equipped to catch. Do not say "top performing"; run length is the only public evidence, so say "longest running".
+⚠️ DO NOT REPEAT THE NUMBERS. Every count is already on screen beside your sentence, and a sentence that restates them competes with the chart and loses: a live run wrote "5 running over 30 days (proven)" next to data reading 0 proven, because it re-derived a figure it did not need. Name a brand where naming one helps. Use at most one number, and only if it is load-bearing.
+
+It must be checkable against the numbers above. Do not invent spend, impressions or click-through rates — Meta does not publish them and claiming one would be a lie this reader is equipped to catch. Do not say "top performing"; run length is the only public evidence, so say "longest running".
 
 THIRD, say what "${business}" should take from it. An ad still running after many months is the only durability signal available here, so weight the long runners.`,
   });
   return {
     reject: Array.isArray(object?.reject) ? object.reject : [],
-    reads: Array.isArray(object?.reads) ? object.reads : [],
+    read: typeof object?.read === "string" ? object.read.trim() : null,
     winners: Array.isArray(object?.winners) ? object.winners : [],
   };
 }
@@ -691,17 +686,17 @@ export async function researchCompetitors({ brand, businessName, host }) {
     // ⚠️ READ AFTER THE FETCH, so the snapshot describes the ads on screen. The
     // heading says "what the ads above say"; before this split it was written
     // from the keyword sample, which is a different set of ads entirely.
-    let reads = [];
+    let read = null;
     let winners = [];
     let kept = shown;
     try {
-      const read = await readCompetitors({
+      const out = await readCompetitors({
         brands: shown,
         business: businessName || brand?.analysis?.business_name || "this business",
         industry: brand?.analysis?.industry,
       });
-      reads = read.reads;
-      winners = read.winners;
+      read = out.read;
+      winners = out.winners;
 
       /**
        * ⚠️ THE REJECTION IS HONOURED, BUT NEVER DOWN TO NOTHING. If the model
@@ -716,7 +711,7 @@ export async function researchCompetitors({ brand, businessName, host }) {
        * here. Rare enough to accept, and named so the next person knows it was a
        * decision rather than an oversight.
        */
-      kept = applyGate(shown, new Set(read.reject.map((n) => String(n).trim().toLowerCase())), "read");
+      kept = applyGate(shown, new Set(out.reject.map((n) => String(n).trim().toLowerCase())), "read");
     } catch (err) {
       // The ads still stand on their own. What is lost is the reading, and the
       // wall is not drawn when there is nothing behind it.
@@ -735,7 +730,7 @@ export async function researchCompetitors({ brand, businessName, host }) {
        * describe the set without it.
        */
       market: marketStats(kept),
-      reads,
+      read,
       winners,
     };
   } catch (err) {

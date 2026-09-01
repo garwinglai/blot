@@ -130,3 +130,33 @@ function median(xs = []) {
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
 }
+
+/**
+ * The format split as a phrase, because for most businesses it is not a chart.
+ *
+ * ⚠️ THIS REPLACED A BAR. The format mix rendered as its own stacked bar with a
+ * legend and a caption, and on the first real business it drew a single segment
+ * at 100% — a chart of one value, which is a stat wearing a chart's chrome. The
+ * split only has a shape worth drawing when it is genuinely mixed, and by then a
+ * phrase says it faster anyway: "all static images" and "mostly video" are the
+ * two answers a reader needs, and neither of them needs an axis.
+ */
+export function formatHeadline(market) {
+  const formats = market?.formats;
+  if (!formats) return null;
+  const total = (formats.video || 0) + (formats.image || 0) + (formats.carousel || 0);
+  if (!total) return null;
+
+  const NAMES = { video: "video", image: "static images", carousel: "carousels" };
+  const [key, count] = Object.entries(formats).sort((a, b) => b[1] - a[1])[0];
+  const share = Math.round((count / total) * 100);
+
+  if (share === 100) return { value: `All ${NAMES[key]}`, detail: onlyOther(key) };
+  if (share >= 50) return { value: `Mostly ${NAMES[key]}`, detail: `${share}% of the slate` };
+  return { value: "Mixed formats", detail: "no clear default" };
+}
+
+/** What a category running one format exclusively is NOT running. */
+function onlyOther(key) {
+  return key === "video" ? "no statics at all" : "no video at all";
+}

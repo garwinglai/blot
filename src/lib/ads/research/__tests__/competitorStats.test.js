@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  BUILDING_DAYS, PROVEN_DAYS, adStats, dominant, durabilityOf, marketStats,
+  BUILDING_DAYS, PROVEN_DAYS, adStats, dominant, durabilityOf, formatHeadline, marketStats,
 } from "../competitorStats";
 
 const NOW = Date.parse("2026-09-01T00:00:00.000Z");
@@ -114,5 +114,33 @@ describe("marketStats", () => {
   it("returns null for an empty set", () => {
     expect(marketStats([])).toBeNull();
     expect(marketStats()).toBeNull();
+  });
+});
+
+describe("formatHeadline", () => {
+  /**
+   * The case that killed the format chart: a real category running nothing but
+   * statics drew one segment at 100%, which is a stat wearing a chart's chrome.
+   */
+  it("names what an all-one-format category is NOT running", () => {
+    expect(formatHeadline({ formats: { video: 0, image: 21, carousel: 0 } }))
+      .toEqual({ value: "All static images", detail: "no video at all" });
+    expect(formatHeadline({ formats: { video: 12, image: 0, carousel: 0 } }))
+      .toEqual({ value: "All video", detail: "no statics at all" });
+  });
+
+  it("gives the share when one format leads but does not own the slate", () => {
+    expect(formatHeadline({ formats: { video: 19, image: 7, carousel: 1 } }))
+      .toEqual({ value: "Mostly video", detail: "70% of the slate" });
+  });
+
+  it("refuses to call a plurality a default", () => {
+    expect(formatHeadline({ formats: { video: 4, image: 3, carousel: 3 } }))
+      .toEqual({ value: "Mixed formats", detail: "no clear default" });
+  });
+
+  it("returns null when there is nothing to describe", () => {
+    expect(formatHeadline(null)).toBeNull();
+    expect(formatHeadline({ formats: { video: 0, image: 0, carousel: 0 } })).toBeNull();
   });
 });
