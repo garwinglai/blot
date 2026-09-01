@@ -7,7 +7,7 @@ export function useGoogleAuth() {
 
   /**
    * @param {string} [next] validated destination to land on after the callback
-   * @param {{ mode?: "login" }} [options]
+   * @param {{ mode?: "login", from?: string }} [options]
    *
    * ⚠️ `mode: "login"` IS THE ONLY THING SEPARATING SIGN-IN FROM SIGN-UP HERE.
    * Google's OAuth has no "existing accounts only" switch — `signInWithOAuth`
@@ -16,6 +16,13 @@ export function useGoogleAuth() {
    * onboarding. The flag rides through Google on the callback URL and
    * /auth/callback rolls the account back when it turns out to be brand new.
    * See lib/auth/rejectNewOAuthLogin.js.
+   *
+   * ⚠️ `from` IS WHERE THE MODAL WAS OPENED, WHICH IS NOT `next`. `next` is
+   * where a SUCCESSFUL login lands. A REFUSED one has to go back to the page the
+   * reader was on, and those are different places: log in from /start with no
+   * account and `next` is empty, so the refusal fell through to the landing page
+   * and threw away the onboarding they were halfway into. Reusing `next` for
+   * both would send successful logins to /start too.
    */
   const signInWithGoogle = async (next, options = {}) => {
     setLoading(true);
@@ -26,6 +33,7 @@ export function useGoogleAuth() {
       const callbackUrl = new URL("/auth/callback", window.location.origin);
       if (typeof next === "string" && next) callbackUrl.searchParams.set("next", next);
       if (options.mode === "login") callbackUrl.searchParams.set("mode", "login");
+      if (options.from) callbackUrl.searchParams.set("from", options.from);
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {

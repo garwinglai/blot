@@ -43,7 +43,9 @@ export async function GET(request) {
        */
       if (searchParams.get("mode") === "login") {
         const refused = await rejectNewOAuthLogin({ supabase, user });
-        if (refused) return signedOutRedirect(request, origin, searchParams.get("next"));
+        if (refused) {
+          return signedOutRedirect(request, origin, searchParams.get("next"), searchParams.get("from"));
+        }
       }
 
       // First-touch credit grant (idempotent — only the first time per user).
@@ -281,12 +283,21 @@ function absoluteUrl(request, origin, destination) {
  * `error=email_not_found` is what raises the log-in modal on arrival and puts
  * the "Sign up" link under the message — see hooks/auth/useAuthGate.js.
  */
-function signedOutRedirect(request, origin, next) {
+function signedOutRedirect(request, origin, next, from) {
   const params = new URLSearchParams({ error: "email_not_found" });
   const safeNext = safeRedirect(next, "");
   if (safeNext) params.set("next", safeNext);
 
-  const response = NextResponse.redirect(absoluteUrl(request, origin, `/?${params}`));
+  /**
+   * ⚠️ BACK TO THE PAGE THE LOG-IN WAS OPENED ON, NOT ALWAYS THE LANDING PAGE.
+   * This hardcoded "/" until /start grew a log-in link, and then a stranger who
+   * mis-clicked Log in on the onboarding flow was refused correctly and dumped
+   * on the marketing page — losing the flow they were in, which is the exact
+   * mistake the link exists to undo. safeRedirect keeps it a local path.
+   */
+  const dest = safeRedirect(from, "/");
+
+  const response = NextResponse.redirect(absoluteUrl(request, origin, `${dest}?${params}`));
   for (const cookie of request.cookies.getAll()) {
     if (cookie.name.startsWith("sb-")) response.cookies.delete(cookie.name);
   }

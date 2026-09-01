@@ -27,7 +27,7 @@ import WebsiteClaimModal from "./WebsiteClaimModal";
  * missing — an empty form is indistinguishable from work that was thrown away.
  */
 export default function StartCard({
-  onSubmit, busy, error, initialEmail, initialSite, existingAccount, existingWebsite,
+  onSubmit, onLogin, busy, error, initialEmail, initialSite, existingAccount, existingWebsite,
 }) {
   const [email, setEmail] = useState(initialEmail || "");
   const [site, setSite] = useState(initialSite || "");
@@ -113,6 +113,30 @@ export default function StartCard({
           {busy ? "Looking for your site" : "Analyze my brand"}
         </button>
       </form>
+
+      {/* ⚠️ UNCONDITIONAL, UNLIKE THE TWO NOTICES BELOW. Those appear only once
+          we have discovered an account, which is after a submit — and the person
+          who needs this has not submitted anything: they clicked "Start for
+          free" meaning "log in" and are now looking at a form asking for a
+          website they set up months ago. The only moment it helps is before they
+          fill anything in.
+
+          ⚠️ IT OPENS THE MODAL RATHER THAN LINKING TO "/?login=1" LIKE THE
+          NOTICES BELOW DO. Those two already know the reader has an account, so
+          sending them to the landing page costs nothing. This one is a guess
+          about a stranger mid-form, and a navigation would throw away whatever
+          they had typed to act on it. Log-in is a modal everywhere else on the
+          site for the same reason — see useAuthGate. */}
+      <p className="mt-5 text-center text-sm text-slate">
+        Have an account?{" "}
+        <button
+          type="button"
+          onClick={onLogin}
+          className="font-medium text-ink underline underline-offset-2 hover:opacity-80"
+        >
+          Log in instead
+        </button>
+      </p>
 
       {/* ⚠️ A KNOWN ADDRESS IS NOT AN ERROR, IT IS A DIFFERENT DOOR. Walking a
           returning customer through an onboarding they finished months ago, and

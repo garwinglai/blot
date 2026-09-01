@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { GoogleIcon, AnimatedBorder, Modal, ErrorMessage, Input } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
 import { getRedirectErrorMessage } from "@/lib/utils/authErrors";
@@ -27,6 +28,14 @@ import AuthErrorHint from "./AuthErrorHint";
  * arrive by the same bounce and belong to someone who already has an account.
  */
 export default function LoginModal({ isOpen, onClose, authError, next }) {
+  /**
+   * ⚠️ READ HERE RATHER THAN PASSED IN, SO EVERY MOUNT SITE GETS IT. This modal
+   * now opens on the landing page, /blog, the free tools and /start, and a
+   * refused Google login has to return to whichever one the reader was on. A
+   * prop would mean four call sites to keep correct and one that silently is
+   * not; the component already knows where it is.
+   */
+  const pathname = usePathname();
   const { signInWithGoogle, loading: googleLoading, error: googleError } = useGoogleAuth();
   const {
     signIn,
@@ -162,7 +171,7 @@ export default function LoginModal({ isOpen, onClose, authError, next }) {
           <div className="relative">
             <AnimatedBorder />
             <button
-              onClick={() => signInWithGoogle(next, { mode: "login" })}
+              onClick={() => signInWithGoogle(next, { mode: "login", from: pathname })}
               disabled={isLoading}
               className="relative flex w-full items-center justify-center gap-3 rounded-md px-4 py-3 transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50"
             >

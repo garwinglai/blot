@@ -16,6 +16,7 @@ import ConfirmIndustryModal from "../ConfirmIndustryModal";
 import Conversation from "./Conversation";
 import SignupBackLink from "./SignupBackLink";
 import LeadPanel from "../LeadPanel/LeadPanel";
+import { LoginModal } from "@/components/features/auth";
 
 /**
  * Pre-signup onboarding: one form, one confirmation, then Blot works.
@@ -46,7 +47,21 @@ export default function LeadFlow({ initialLead = null }) {
   // A deep link someone was bounced off on the way in. It rides through the
   // whole flow so a visitor who arrived wanting a specific page still gets there
   // after signing up, rather than being dropped on /home.
-  const next = useSearchParams().get("next");
+  const params = useSearchParams();
+  const next = params.get("next");
+  /**
+   * ⚠️ THE MODAL OPENS ON `error`, NOT ON `next`, AND THAT DISTINCTION IS THE
+   * WHOLE REASON THIS IS NOT useAuthGate. That hook opens on `error || next ||
+   * login=1`, which is right on the landing page and wrong here: signupPath()
+   * sends every "Sign up" click to `/start?next=...`, so borrowing the hook
+   * would greet everyone who chose SIGN UP with the LOG IN modal.
+   *
+   * `error` is how a refused Google log-in gets back here — /auth/callback
+   * returns to `from` carrying `error=email_not_found`, which is what puts "No
+   * account found with that email" and the Sign up link back on screen.
+   */
+  const authError = params.get("error");
+  const [loginOpen, setLoginOpen] = useState(Boolean(authError));
   const { lead, loading, startLead, identify, patchLead, refresh } = useLead({ initialLead });
   const analysis = useNDJSONStream("/api/onboarding/analyze");
   const [busy, setBusy] = useState(false);
@@ -423,6 +438,31 @@ export default function LeadFlow({ initialLead = null }) {
 
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto bg-sand px-6 py-10">
+      {/**
+        * ⚠️ THE SAME MODAL THE REST OF THE SITE USES, NOT A COPY. Everything the
+        * reader needs here already lives in it: e-mail log-in answers "No account
+        * found with that email", Google is sent with mode=login so /auth/callback
+        * rolls back an account it would otherwise have silently created, and both
+        * dead ends print the same Sign up link underneath. A second log-in form
+        * on this page is how those three behaviours drift apart.
+        *
+        * ⚠️ MOUNTED ONLY IN THIS RETURN, DELIBERATELY. The link that opens it is
+        * on StartCard, so the reader is in "start" or "confirm" both when they
+        * leave for Google and when the refusal brings them back. The "working"
+        * screen above has no way to reach this modal.
+        */}
+      <LoginModal
+        isOpen={loginOpen}
+        onClose={() => {
+          setLoginOpen(false);
+          // Drop the bounce context so a refresh does not reopen the modal with
+          // an error the reader has already read and dismissed. Same reasoning
+          // as useAuthGate.close, and the lead cookie carries their place.
+          if (authError) window.history.replaceState(null, "", window.location.pathname);
+        }}
+        authError={authError}
+        next={next}
+      />
       <AnimatePresence mode="wait">
         <motion.div
           key={phase === "start" && busy ? "looking" : phase}
@@ -451,6 +491,7 @@ export default function LeadFlow({ initialLead = null }) {
               initialSite={lead?.websiteUrl}
               existingAccount={existingAccount}
               existingWebsite={existingWebsite}
+              onLogin={() => setLoginOpen(true)}
             />
           ) : (
             <>
