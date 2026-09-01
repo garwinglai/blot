@@ -59,6 +59,7 @@ export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) 
         problem={problem}
         message={message}
         onConnect={(shopDomain) => onContinue({ shopUrl: shopDomain })}
+        onBack={startOver}
         onClose={onClose}
       />
     );

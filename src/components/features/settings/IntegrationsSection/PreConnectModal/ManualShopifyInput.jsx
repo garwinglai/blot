@@ -10,7 +10,7 @@ import { readShopDomain } from "@/lib/integrations/shopifyDomain";
  * appear to do nothing. `message` is the instruction that follows it, and it
  * stands alone when there is no problem to report.
  */
-export default function ManualShopifyInput({ problem, message, onConnect, onClose }) {
+export default function ManualShopifyInput({ problem, message, onConnect, onBack, onClose }) {
   const [shopUrl, setShopUrl] = useState("");
   const [error, setError] = useState(null);
 
@@ -46,6 +46,18 @@ export default function ManualShopifyInput({ problem, message, onConnect, onClos
       >
         Connect Shopify
       </button>
+      {/*
+        ⚠️ THE WAY BACK MATTERS MORE HERE THAN ANYWHERE ELSE IN THIS MODAL. This
+        view is reached by a lookup that did not go well, and the commonest reason
+        is a typo in the address on the previous screen. Without this the only
+        exit was Cancel, which throws the whole modal away and makes correcting
+        one character mean starting over.
+      */}
+      {onBack && (
+        <button onClick={onBack} className="w-full px-4 py-2 text-slate hover:text-ink text-sm">
+          Check a different address
+        </button>
+      )}
       <button onClick={onClose} className="w-full px-4 py-2 text-slate hover:text-ink text-sm">
         Cancel
       </button>
