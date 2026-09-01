@@ -4,6 +4,7 @@ import {
   looksForeign,
   advertisesTheThing,
   termReach,
+  isAdvertorial,
 } from "../groupByAdvertiser";
 
 const ad = (page_name, page_id, start, extra = {}) => ({
@@ -361,5 +362,55 @@ describe("cross-term corroboration", () => {
   it("is zero rather than throwing when nothing was tagged", () => {
     expect(termReach({ ads: [{}] })).toBe(0);
     expect(termReach({})).toBe(0);
+  });
+});
+
+/**
+ * The advertorial filter. Lengths here are the real ones measured across the
+ * three live Lolliday runs — see MAX_AD_BODY for where they came from.
+ */
+describe("isAdvertorial", () => {
+  const withBody = (n) => ({ ad_creative_bodies: ["x".repeat(n)] });
+
+  it("keeps the longest genuine vendor ad seen live (1179 chars)", () => {
+    expect(isAdvertorial(withBody(1179))).toBe(false);
+  });
+
+  it("drops the shortest advertorial seen live (1743 chars)", () => {
+    expect(isAdvertorial(withBody(1743))).toBe(true);
+  });
+
+  it("drops a 22k-character supplement advertorial", () => {
+    expect(isAdvertorial(withBody(22012))).toBe(true);
+  });
+
+  it("treats a missing body as not an advertorial", () => {
+    expect(isAdvertorial({})).toBe(false);
+    expect(isAdvertorial(null)).toBe(false);
+  });
+});
+
+describe("groupByAdvertiser drops advertorial farms", () => {
+  const body = (n) => "x".repeat(n);
+
+  it("removes an advertiser whose ads are all long-form advertorials", () => {
+    const ads = [
+      { page_name: "Bounce House Atlanta", page_id: "1", ad_creative_bodies: [body(474)], creative_image_url: "a.jpg" },
+      { page_name: "Bounce House Atlanta", page_id: "1", ad_creative_bodies: [body(518)], creative_image_url: "b.jpg" },
+      { page_name: "The Vascular Standard", page_id: "2", ad_creative_bodies: [body(18261)], creative_image_url: "c.jpg" },
+      { page_name: "The Vascular Standard", page_id: "2", ad_creative_bodies: [body(29590)], creative_image_url: "d.jpg" },
+    ];
+    const out = groupByAdvertiser(ads, {});
+    expect(out.map((b) => b.page_name)).toEqual(["Bounce House Atlanta"]);
+  });
+
+  it("keeps a real brand that happens to run one long ad, on its shorter ones", () => {
+    const ads = [
+      { page_name: "Jumptastic", page_id: "1", ad_creative_bodies: [body(664)], creative_image_url: "a.jpg" },
+      { page_name: "Jumptastic", page_id: "1", ad_creative_bodies: [body(9000)], creative_image_url: "b.jpg" },
+    ];
+    const [brand] = groupByAdvertiser(ads, {});
+    expect(brand.page_name).toBe("Jumptastic");
+    expect(brand.ad_count).toBe(1);
   });
 });

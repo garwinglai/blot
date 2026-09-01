@@ -35,9 +35,25 @@ import {
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 
 const BRANDS = 3;
+/**
+ * Below this, say nothing rather than pad.
+ *
+ * ⚠️ A THIN POOL USED TO SHIP THREE CONFIDENT SECTIONS ANYWAY, AND THAT IS THE
+ * WORST THING THIS FEATURE CAN DO. A live Lolliday run searched six terms across
+ * all three rounds, ended with ONE advertiser clearing the bar, and still
+ * rendered three — the other two being an anti-aging skincare advertorial and an
+ * artery supplement. "No competitor ads found" is already a supported state in
+ * the checklist and in LeadCompetitors, and on a stranger's audition it is worth
+ * more than three sections that are visibly wrong.
+ */
+const MIN_BRANDS = 2;
 const ADS_PER_BRAND = 5;
 const SEARCH_LIMIT = 50;
 const MAX_ROUNDS = 3;
+
+/** Two searches whose words match in any order are one search. */
+const termKey = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ")
+  .split(/\s+/).filter(Boolean).sort().join(" ");
 
 /**
  * How many usable candidates end the search.
@@ -91,6 +107,22 @@ const TERMS_SCHEMA = z.object({
     .describe("2 to 3 short product search phrases a buyer would type, most central first"),
 });
 
+/**
+ * ⚠️ A RETRY THAT IS ONLY TOLD "NOT ENOUGH" REPHRASES ITSELF. The two ways a
+ * term fails need opposite corrections, and the model cannot tell them apart
+ * from a count: a term that was too narrow returned almost nothing and wants a
+ * broader trade word, while a term built from occasion words returned plenty of
+ * the wrong thing and wants a narrower one. Live, the retry was given only the
+ * count and produced three word-order permutations of the term that had already
+ * failed.
+ */
+function diagnose(tried) {
+  return `The likeliest reason: those phrases are not what a vendor in this trade writes on an ad.`
+    + ` Either they were too narrow to appear in anyone's copy (like "custom balloon arch Atlanta", which returned 1 ad),`
+    + ` or they were built from everyday occasion words that long-form advertorials also contain (like "Atlanta kids party package", which returned 24 ads that were almost all supplement funnels).`
+    + ` Name the TRADE this time, the way a business in it would describe itself in a directory.`;
+}
+
 async function pickSearchTerms(brand, { tried = [], found = 0 } = {}) {
   const a = brand?.analysis || {};
   /**
@@ -101,7 +133,10 @@ async function pickSearchTerms(brand, { tried = [], found = 0 } = {}) {
    */
   const retry = tried.length
     ? `\n\nAlready searched, and it found only ${found} usable advertisers: ${tried.map((t) => `"${t}"`).join(", ")}.
-Give DIFFERENT angles this time, not rewordings. Try another product they sell, the problem the buyer is trying to solve, or the category name a shopper would use.`
+
+${diagnose(tried)}
+
+Give a DIFFERENT ANGLE, not a rewording. Word order is ignored by this API, so "party backdrop rental Atlanta" is the same search as "Atlanta party backdrop rental" and buys nothing. Change the WORDS: name another service they sell, or the trade name for what they do.`
     : "";
   const { object } = await generateObjectWithFallback("fast", {
     schema: TERMS_SCHEMA,
@@ -127,13 +162,19 @@ Rules that matter, each one learned from a search that failed:
 
 3. Two to four words each. The Ad Library matches keyword by keyword, so a sentence matches nothing.
 
-4. Use the words a BUYER would type, not the words the brand uses about itself.
+4. Use the words a VENDOR PUTS ON THEIR OWN ADS, not the words a shopper would type into Google. This is the most important rule here and it is the opposite of search-engine instinct, because the Ad Library is not a search engine: it matches your words literally against ad COPY. The only phrases that retrieve anything are phrases your competitors have already written down themselves. Measured on an Atlanta kids-party company:
+     "Atlanta party rentals"  → Jumptastic, Bounce House Atlanta, Jump and Slide Atlanta
+     "Atlanta birthday party" → a blood-pressure advertorial and an artery-supplement funnel
+   Both describe the same business. The first is how the vendor sells. The second is the occasion the customer is shopping for, and no vendor writes it on an ad.
 
-5. If they sell several distinct things, give a term for each rather than one term that covers none of them well.
+5. NEVER name the occasion, the customer or the feeling. "birthday", "kids", "party ideas", "package", "celebration", "special day", "big day" are words that turn up in ordinary storytelling, and that is exactly what makes them poison here: the Ad Library matches ALL your words anywhere in the copy with no penalty for length, so a 20,000-character supplement advertorial contains nearly every common English word and matches nearly any query built from them. Measured: "Atlanta birthday party" returned 29 ads whose MEDIAN body was 19,735 characters, twenty of them advertorials; "Atlanta party rentals" returned a median of 438 characters and the real vendors. Trade words are rare inside a personal narrative. Occasion words are not.
+   Name the trade: "party rentals", "balloon installation", "florist", "event decorator", "caterer", "photo booth rental".
 
-6. Prefer a term that would be useless for any OTHER industry. If the phrase could plausibly appear in an ad for something unrelated, it is too broad.
+6. If they sell several distinct things, give a term for each rather than one term that covers none of them well.
 
-7. If the description names a CITY or region, put it in every term. A Denver pilates studio competes with Denver studios, not with NordicTrack and a national gym chain — and dropping the city is exactly what returned those. Measured: "Denver reformer pilates" returns local studios, "reformer pilates classes" returns equipment brands.`,
+7. Prefer a term that would be useless for any OTHER industry. If the phrase could plausibly appear in an ad for something unrelated, it is too broad.
+
+8. If the description names a CITY or region, put it in every term. A Denver pilates studio competes with Denver studios, not with NordicTrack and a national gym chain — and dropping the city is exactly what returned those. Measured: "Denver reformer pilates" returns local studios, "reformer pilates classes" returns equipment brands.`,
   });
   return (object?.terms || []).map((t) => String(t).trim()).filter(Boolean).slice(0, 3);
 }
@@ -385,8 +426,19 @@ export async function researchCompetitors({ brand, businessName, host }) {
         if (!fallback) return null;
         terms = [fallback];
       }
-      // A repeat term costs a request and adds nothing we do not already hold.
-      terms = terms.filter((t) => !searched.some((s2) => s2.toLowerCase() === t.toLowerCase()));
+      /**
+       * A repeat term costs a request and adds nothing we do not already hold.
+       *
+       * ⚠️ COMPARED ON SORTED WORDS, BECAUSE EXACT-STRING MATCHING LET THE RETRY
+       * REPHRASE ITSELF PAST THE CHECK. A live run spent all three rounds on
+       * "Atlanta party backdrop rental", "Atlanta event backdrop rental" and
+       * "party backdrop rental Atlanta" — three searches returning three ads
+       * between them. `search_type=keyword_unordered` ignores word order, so
+       * those are literally one query, and the retry prompt asking for "different
+       * angles, not rewordings" was the only thing enforcing it. It is not
+       * enough on its own.
+       */
+      terms = terms.filter((t) => !searched.some((s2) => termKey(s2) === termKey(t)));
       if (!terms.length) break;
 
       for (const term of terms) {
@@ -412,10 +464,34 @@ export async function researchCompetitors({ brand, businessName, host }) {
 
     if (!candidates.length) return null;
 
+    /**
+     * ⚠️ THE BAR RUNS BEFORE THE MODEL SEES ANYTHING, NOT ONLY OVER THE BACKFILL.
+     * THIS WAS THE BUG. `worthShowing` was consulted for the loop's stop
+     * condition and for topping the list up, and nowhere else — so the pick was
+     * handed every advertiser in the pool including single-ad affiliates, and
+     * whatever it chose shipped unchecked. On the live Lolliday run the two
+     * wrong brands had exactly ONE keyword-pool ad each, meaning they could never
+     * have been backfilled: the model picked them, out of twelve candidates of
+     * which one was real, because it was asked for three.
+     *
+     * Their ad counts then LOOKED substantial (23 and 12) only because
+     * fetchAdvertiserAds reads each winner's own library afterwards. The bar has
+     * to be applied to the keyword evidence, which is the only evidence that
+     * exists at the moment of choosing.
+     */
+    const shortlist = candidates.filter(worthShowing);
+    if (shortlist.length < MIN_BRANDS) {
+      console.warn(
+        `[competitors] only ${shortlist.length} of ${candidates.length} advertisers cleared the bar `
+        + `after ${searched.length} searches (${searched.join(", ")}) — reporting none`,
+      );
+      return null;
+    }
+
     let chosen = [];
     try {
       chosen = await pickCompetitors({
-        candidates: candidates.slice(0, 12),
+        candidates: shortlist.slice(0, 12),
         business: businessName || brand?.analysis?.business_name || "this business",
         industry: brand?.analysis?.industry,
       });
@@ -440,7 +516,7 @@ export async function researchCompetitors({ brand, businessName, host }) {
      * a real run showed ONE section because of it.
      */
     const key = (n) => String(n || "").trim().toLowerCase();
-    const byName = new Map(candidates.map((b) => [key(b.page_name), b]));
+    const byName = new Map(shortlist.map((b) => [key(b.page_name), b]));
     const picked = chosen.map((n) => byName.get(key(n))).filter(Boolean);
     /**
      * ⚠️ TOPPED UP ONLY FROM CANDIDATES THAT CLEAR A BAR, NEVER BY AD COUNT
@@ -462,12 +538,12 @@ export async function researchCompetitors({ brand, businessName, host }) {
     // ⚠️ CORROBORATED CANDIDATES FILL FIRST. A brand found by two different
     // phrasings of what this business sells is far likelier to be a rival than
     // one that dominates a single farmed keyword.
-    const backfill = candidates
-      .filter((b) => !chosenNames.has(b.page_name) && worthShowing(b))
+    const backfill = shortlist
+      .filter((b) => !chosenNames.has(b.page_name))
       .sort((a, b) => termReach(b) - termReach(a));
     const filled = picked.length
       ? [...picked, ...backfill].slice(0, BRANDS)
-      : candidates.slice(0, BRANDS);
+      : shortlist.slice(0, BRANDS);
 
     /**
      * ⚠️ NOW GO AND READ EACH BRAND'S ACTUAL LIBRARY. Up to here every ad we
@@ -544,14 +620,18 @@ export async function researchCompetitors({ brand, businessName, host }) {
     const applyGate = (list, rejectedNames, label) => {
       if (!rejectedNames.size) return list;
       const survivors = list.filter((b) => !rejectedNames.has(b.page_name.trim().toLowerCase()));
-      const floor = Math.ceil(list.length / 2);
-      if (survivors.length >= floor) return survivors;
-      console.warn(`[competitors] ${label} rejected ${list.length - survivors.length}/${list.length}, ignoring`);
+      if (survivors.length) {
+        if (survivors.length < list.length) {
+          console.warn(`[competitors] ${label} rejected ${list.length - survivors.length}/${list.length}`);
+        }
+        return survivors;
+      }
+      console.warn(`[competitors] ${label} rejected all ${list.length}, ignoring`);
       return list;
     };
 
     const onTopic = brands.filter((b) => advertisesTheThing(b.ads, searched));
-    let shown = onTopic.length >= Math.ceil(brands.length / 2) ? onTopic : brands;
+    let shown = onTopic.length ? onTopic : brands;
 
     /**
      * ⚠️ THE LAST GATE, AND THE ONLY ONE THAT LOOKS. Everything above reads

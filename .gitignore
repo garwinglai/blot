@@ -65,3 +65,6 @@ certificates
 
 # Pre-launch DB backup (contains OAuth tokens + PII)
 .backup-prelaunch/
+
+# Output of scripts/probe-competitors.mjs
+probe-competitors.json

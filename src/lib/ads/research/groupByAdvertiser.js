@@ -130,7 +130,7 @@ export function groupByAdvertiser(ads = [], { brandName, host, minAds = 1 } = {}
   const list = Array.isArray(ads) ? ads : [];
   for (let index = 0; index < list.length; index += 1) {
     const ad = list[index];
-    if (!ad || isSelf(ad, { brandName, host })) continue;
+    if (!ad || isSelf(ad, { brandName, host }) || isAdvertorial(ad)) continue;
     // page_id is the real identity; the name is a display string an advertiser
     // can change. Falling back to the name keeps a page with no id groupable
     // rather than dropping it.
@@ -314,6 +314,37 @@ export function isRecruitmentAd(ad) {
   const text = `${ad?.ad_creative_bodies?.[0] || ""} ${ad?.ad_creative_link_titles?.[0] || ""}`.toLowerCase();
   if (!text.trim()) return false;
   return /\b(now hiring|we're hiring|we are hiring|join our team|apply (now|today)|hiring|job opening|is looking for (a|an|passionate)|accepting applications)\b/.test(text);
+}
+
+/**
+ * The length above which an "ad" is a long-form advertorial, not competitive creative.
+ *
+ * ⚠️ THIS IS A RETRIEVAL FIX, NOT A TASTE ONE, AND IT IS THE CHEAPEST DEFENCE WE
+ * HAVE AGAINST THE WORST FAILURE THIS FEATURE HAS. `keyword_unordered` is a
+ * literal AND-match over ad copy with NO length normalisation, so a 20,000
+ * character supplement advertorial contains nearly every common English word and
+ * therefore matches nearly every query built from ordinary ones. Measured on a
+ * live Lolliday run: "Atlanta birthday party" returned 29 ads with a MEDIAN body
+ * of 19,735 characters — twenty of them advertorials — while "Atlanta party
+ * rentals" returned a median of 438 and the real vendors.
+ *
+ * ⚠️ THE SEPARATION IS WIDE, WHICH IS WHY A FIXED NUMBER IS SAFE HERE. Across
+ * every ad shown in three real runs, genuine advertisers topped out at 810
+ * characters (Jumptastic 432-810, Bounce House Atlanta 411-518, Bear Ridge
+ * Paintball 324-636) and the advertorials bottomed out at 1,743 (Ageless Beauty
+ * Secrets 1,743-12,261, The Vascular Standard 3,991-29,590). Broader probing put
+ * the longest legitimate local ad at 1,179. 1,500 sits in the gap.
+ *
+ * ⚠️ PER AD, NOT PER ADVERTISER, SO A MIXED BRAND SURVIVES ON ITS SHORTER ADS. A
+ * real business that runs one long-form ad keeps its other creative and stays a
+ * candidate. An advertorial farm runs nothing BUT these, so it loses every ad and
+ * falls out of the pool on the minAds floor — which is the intended effect.
+ */
+const MAX_AD_BODY = 1500;
+
+/** Is this a long-form advertorial farming the keyword rather than an ad? */
+export function isAdvertorial(ad) {
+  return (ad?.ad_creative_bodies?.[0] || "").length > MAX_AD_BODY;
 }
 
 /** An ad with nothing written on it teaches nothing and costs a slot. */
