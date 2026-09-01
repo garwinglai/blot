@@ -21,7 +21,7 @@ export const SEMIANNUAL_LABEL = "Pay for 6 months at once";
  *
  * ⚠️ THIS SWITCH IS NO LONGER ON THE LANDING PAGE. That section moved to a
  * segmented Monthly / Bi-annual control above the cards
- * (landing-v2/Pricing/IntervalToggle), because one term now drives both cards
+ * (ui/IntervalToggle), because one term now drives both cards
  * and a per-card switch drawn twice for a single choice reads as two choices.
  * The remaining callers are the onboarding paywall and billing settings, where a
  * per-card switch is still the right shape — so the styling here is unchanged
