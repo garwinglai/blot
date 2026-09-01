@@ -95,11 +95,11 @@ export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) 
   const showNotFound = submitted && !detection.detecting && detection.platform === null && !detection.error;
 
   if (showManual) {
-    return <ManualShopifyInput message="We detected Shopify but need your store URL to connect:" onConnect={handleConnect} onClose={onClose} />;
+    return <ManualShopifyInput message="This is a Shopify store. Enter its .myshopify.com address to connect it." onConnect={handleConnect} onClose={onClose} />;
   }
 
   if (showNotFound) {
-    return <ManualShopifyInput message="We couldn't detect a Shopify store at that URL. Enter your myshopify.com URL directly:" onConnect={handleConnect} onClose={onClose} />;
+    return <ManualShopifyInput message="We couldn't find a Shopify store at that address. If your site is built on Shopify, enter its .myshopify.com address below." onConnect={handleConnect} onClose={onClose} />;
   }
 
   const displayError = inputError || detection.error;
@@ -112,7 +112,7 @@ export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) 
         value={url}
         onChange={(e) => { setUrl(e.target.value); handleEdit(); }}
         onKeyDown={(e) => { if (e.key === "Enter" && url.trim() && !detection.detecting) handleSubmit(); }}
-        placeholder="www.yourbrand.com"
+        placeholder="yourbrand.com"
         className="w-full px-3 py-2 text-sm border border-slate/30 rounded-lg bg-paper text-ink placeholder:text-slate focus:outline-none focus:border-plum/50 focus:ring-1 focus:ring-plum/20"
         disabled={detection.detecting}
       />

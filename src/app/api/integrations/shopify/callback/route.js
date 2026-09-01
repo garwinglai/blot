@@ -20,7 +20,7 @@ export async function GET(request) {
     // Validate required params
     if (!code || !state) {
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=shopify_invalid_callback", baseUrl)
+        new URL("/oauth-callback?error=shopify_invalid_callback", baseUrl)
       );
     }
 
@@ -30,7 +30,7 @@ export async function GET(request) {
     if (!decoded) {
       console.error("[Shopify Callback] Invalid or expired state");
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=shopify_state_mismatch", baseUrl)
+        new URL("/oauth-callback?error=shopify_state_mismatch", baseUrl)
       );
     }
 
@@ -38,7 +38,7 @@ export async function GET(request) {
     const { shop, userId } = decoded;
     if (!shop || !userId) {
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=shopify_invalid_state", baseUrl)
+        new URL("/oauth-callback?error=shopify_invalid_state", baseUrl)
       );
     }
 
@@ -83,17 +83,17 @@ export async function GET(request) {
     if (insertError) {
       console.error("[Shopify Callback] Failed to save integration:", insertError);
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=shopify_save_failed", baseUrl)
+        new URL("/oauth-callback?error=shopify_save_failed", baseUrl)
       );
     }
 
     return NextResponse.redirect(
-      new URL("/settings/oauth-callback?integration=shopify&status=connected", baseUrl)
+      new URL("/oauth-callback?integration=shopify&status=connected", baseUrl)
     );
   } catch (err) {
     console.error("[Shopify Callback] Error:", err);
     return NextResponse.redirect(
-      new URL(`/settings/oauth-callback?error=shopify_callback_failed&message=${encodeURIComponent(err.message)}`, baseUrl)
+      new URL(`/oauth-callback?error=shopify_callback_failed&message=${encodeURIComponent(err.message)}`, baseUrl)
     );
   }
 }

@@ -1,19 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { readShopDomain } from "@/lib/integrations/shopifyDomain";
 
 export default function ManualShopifyInput({ message, onConnect, onClose }) {
   const [shopUrl, setShopUrl] = useState("");
   const [error, setError] = useState(null);
 
   const handleConnect = () => {
-    const normalized = normalizeShopUrl(shopUrl);
-    if (!normalized) {
-      setError("Enter a valid myshopify.com URL (e.g. mystore.myshopify.com)");
+    // Reading the address and explaining a bad one are the same job, so they
+    // live together in lib/integrations/shopifyDomain and are tested there.
+    const { domain, error: reason } = readShopDomain(shopUrl);
+    if (!domain) {
+      setError(reason);
       return;
     }
     setError(null);
-    onConnect(normalized);
+    onConnect(domain);
   };
 
   return (
@@ -40,16 +43,4 @@ export default function ManualShopifyInput({ message, onConnect, onClose }) {
       </button>
     </div>
   );
-}
-
-function normalizeShopUrl(input) {
-  if (!input) return null;
-  let domain = input.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
-  if (!domain.includes(".")) {
-    domain = `${domain}.myshopify.com`;
-  }
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/.test(domain)) {
-    return null;
-  }
-  return domain;
 }

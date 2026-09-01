@@ -1,79 +1,23 @@
-"use client";
-
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { redirect } from "next/navigation";
 
 /**
- * OAuth Callback Page for Popup Flow
+ * The OAuth bridge moved to /oauth-callback, outside this route group.
  *
- * This page runs in the popup window after OAuth completes.
- * It sends the result to the parent window and closes itself.
+ * ⚠️ IT HAD TO MOVE: (platform)/layout.jsx renders `children` for /design-preview
+ * and discards them for every other path, so a page here never runs. The popup
+ * showed the home workspace and no integration ever handed its result back.
+ *
+ * This forwards rather than 404s so an OAuth flow already in the air when the
+ * move deployed still lands somewhere that works. Same thin-entry-point idea as
+ * settings/page.jsx. Safe to delete once nothing points here.
  */
-export default function OAuthCallbackPage() {
-  return (
-    <Suspense fallback={<CallbackUI />}>
-      <OAuthCallbackContent />
-    </Suspense>
-  );
-}
-
-function CallbackUI({ showClose }) {
-  if (showClose) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-paper">
-        <div className="text-center">
-          <p className="text-ink font-medium mb-2">Connection complete</p>
-          <p className="text-slate text-sm">You can close this window.</p>
-        </div>
-      </div>
-    );
+export default async function LegacyOAuthCallback({ searchParams }) {
+  const sp = (await searchParams) ?? {};
+  const params = new URLSearchParams();
+  for (const key of ["integration", "status", "error", "message"]) {
+    const value = Array.isArray(sp[key]) ? sp[key][0] : sp[key];
+    if (value) params.set(key, value);
   }
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-paper">
-      <div className="text-center">
-        <div className="w-8 h-8 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-slate">Completing connection...</p>
-      </div>
-    </div>
-  );
-}
-
-function OAuthCallbackContent() {
-  const searchParams = useSearchParams();
-  const [showClose, setShowClose] = useState(false);
-
-  useEffect(() => {
-    const integration = searchParams.get("integration");
-    const status = searchParams.get("status");
-    const error = searchParams.get("error");
-    const message = searchParams.get("message");
-
-    const result = {
-      type: "oauth_callback",
-      integration,
-      status,
-      error,
-      message,
-      success: !error && status !== "error",
-    };
-
-    // Always write to localStorage so parent can poll for it
-    try {
-      localStorage.setItem("oauth_callback_result", JSON.stringify({ ...result, timestamp: Date.now() }));
-    } catch { /* ignore */ }
-
-    // Also try postMessage if opener is available
-    if (window.opener) {
-      window.opener.postMessage(result, window.location.origin);
-    }
-
-    // Try to close the popup; if it fails, show fallback UI
-    setTimeout(() => {
-      window.close();
-      // If still open after 500ms, show "you can close this window"
-      setTimeout(() => setShowClose(true), 500);
-    }, 300);
-  }, [searchParams]);
-
-  return <CallbackUI showClose={showClose} />;
+  const query = params.toString();
+  redirect(query ? `/oauth-callback?${query}` : "/oauth-callback");
 }

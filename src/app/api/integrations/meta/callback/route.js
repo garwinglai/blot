@@ -31,14 +31,14 @@ export async function GET(request) {
     if (error) {
       console.error("[Meta Callback] OAuth error:", error, errorReason);
       return NextResponse.redirect(
-        new URL(`/settings/oauth-callback?error=meta_denied&message=${errorReason || error}`, baseUrl)
+        new URL(`/oauth-callback?error=meta_denied&message=${errorReason || error}`, baseUrl)
       );
     }
 
     // Validate required params
     if (!code || !state) {
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=meta_invalid_callback", baseUrl)
+        new URL("/oauth-callback?error=meta_invalid_callback", baseUrl)
       );
     }
 
@@ -49,7 +49,7 @@ export async function GET(request) {
     if (!storedState || storedState !== state) {
       console.error("[Meta Callback] State mismatch");
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=meta_state_mismatch", baseUrl)
+        new URL("/oauth-callback?error=meta_state_mismatch", baseUrl)
       );
     }
 
@@ -59,7 +59,7 @@ export async function GET(request) {
     // Get authenticated user
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) {
-      return NextResponse.redirect(new URL("/settings/oauth-callback?error=unauthorized", baseUrl));
+      return NextResponse.redirect(new URL("/oauth-callback?error=unauthorized", baseUrl));
     }
 
     // Exchange code for short-lived token
@@ -195,7 +195,7 @@ export async function GET(request) {
     if (insertError) {
       console.error("[Meta Callback] Failed to save integration:", insertError);
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=meta_save_failed", baseUrl)
+        new URL("/oauth-callback?error=meta_save_failed", baseUrl)
       );
     }
 
@@ -203,15 +203,15 @@ export async function GET(request) {
     // setup_required (no granted accounts). No more select_account — Meta's
     // OAuth consent screen already asked the user which accounts to share.
     const redirectUrl = hasAdAccounts
-      ? "/settings/oauth-callback?integration=meta&status=connected"
-      : "/settings/oauth-callback?integration=meta&status=setup_required";
+      ? "/oauth-callback?integration=meta&status=connected"
+      : "/oauth-callback?integration=meta&status=setup_required";
 
     return NextResponse.redirect(new URL(redirectUrl, baseUrl));
   } catch (err) {
     console.error("[Meta Callback] Unexpected error:", err);
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
     return NextResponse.redirect(
-      new URL(`/settings/oauth-callback?error=meta_callback_failed&message=${encodeURIComponent(err.message)}`, baseUrl)
+      new URL(`/oauth-callback?error=meta_callback_failed&message=${encodeURIComponent(err.message)}`, baseUrl)
     );
   }
 }

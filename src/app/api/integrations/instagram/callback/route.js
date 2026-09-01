@@ -27,13 +27,13 @@ export async function GET(request) {
     if (error) {
       console.error("[Instagram Callback] OAuth error:", error, errorReason);
       return NextResponse.redirect(
-        new URL(`/settings/oauth-callback?error=instagram_denied&message=${errorReason || error}`, baseUrl)
+        new URL(`/oauth-callback?error=instagram_denied&message=${errorReason || error}`, baseUrl)
       );
     }
 
     if (!code || !state) {
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=instagram_invalid_callback", baseUrl)
+        new URL("/oauth-callback?error=instagram_invalid_callback", baseUrl)
       );
     }
 
@@ -42,7 +42,7 @@ export async function GET(request) {
     if (!decoded) {
       console.error("[Instagram Callback] Invalid or expired state parameter");
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=instagram_state_mismatch", baseUrl)
+        new URL("/oauth-callback?error=instagram_state_mismatch", baseUrl)
       );
     }
     const userId = decoded.userId;
@@ -66,7 +66,7 @@ export async function GET(request) {
           : "We found your Facebook Page, but no Instagram business account is linked to it. Open your Facebook Page settings, link your Instagram account there, then reconnect.";
       return NextResponse.redirect(
         new URL(
-          "/settings/oauth-callback?integration=instagram&error=instagram_no_account&message=" +
+          "/oauth-callback?integration=instagram&error=instagram_no_account&message=" +
             encodeURIComponent(reason),
           baseUrl
         )
@@ -114,17 +114,17 @@ export async function GET(request) {
     if (insertError) {
       console.error("[Instagram Callback] Save failed:", insertError);
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=instagram_save_failed", baseUrl)
+        new URL("/oauth-callback?error=instagram_save_failed", baseUrl)
       );
     }
 
     return NextResponse.redirect(
-      new URL("/settings/oauth-callback?integration=instagram&status=connected", baseUrl)
+      new URL("/oauth-callback?integration=instagram&status=connected", baseUrl)
     );
   } catch (err) {
     console.error("[Instagram Callback] Unexpected error:", err);
     return NextResponse.redirect(
-      new URL(`/settings/oauth-callback?error=instagram_callback_failed&message=${encodeURIComponent(err.message)}`, baseUrl)
+      new URL(`/oauth-callback?error=instagram_callback_failed&message=${encodeURIComponent(err.message)}`, baseUrl)
     );
   }
 }

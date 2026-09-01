@@ -21,13 +21,13 @@ export async function GET(request) {
   try {
     if (error) {
       return NextResponse.redirect(
-        new URL(`/settings/oauth-callback?error=canva_denied&message=${encodeURIComponent(error)}`, baseUrl)
+        new URL(`/oauth-callback?error=canva_denied&message=${encodeURIComponent(error)}`, baseUrl)
       );
     }
 
     if (!code || !state) {
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=canva_invalid_callback", baseUrl)
+        new URL("/oauth-callback?error=canva_invalid_callback", baseUrl)
       );
     }
 
@@ -36,7 +36,7 @@ export async function GET(request) {
     if (!decoded) {
       console.error("[Canva Callback] Invalid or expired state parameter");
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=canva_state_mismatch", baseUrl)
+        new URL("/oauth-callback?error=canva_state_mismatch", baseUrl)
       );
     }
 
@@ -67,7 +67,7 @@ export async function GET(request) {
     if (!canvaUserId) {
       console.error("[Canva Callback] Missing user_id from Canva API:", JSON.stringify(meData));
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=canva_callback_failed&message=Missing+user+info", baseUrl)
+        new URL("/oauth-callback?error=canva_callback_failed&message=Missing+user+info", baseUrl)
       );
     }
 
@@ -95,17 +95,17 @@ export async function GET(request) {
     if (insertError) {
       console.error("[Canva Callback] Save failed:", insertError);
       return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=canva_save_failed", baseUrl)
+        new URL("/oauth-callback?error=canva_save_failed", baseUrl)
       );
     }
 
     return NextResponse.redirect(
-      new URL("/settings/oauth-callback?integration=canva&status=connected", baseUrl)
+      new URL("/oauth-callback?integration=canva&status=connected", baseUrl)
     );
   } catch (err) {
     console.error("[Canva Callback] Error:", err);
     return NextResponse.redirect(
-      new URL(`/settings/oauth-callback?error=canva_callback_failed&message=${encodeURIComponent(err.message)}`, baseUrl)
+      new URL(`/oauth-callback?error=canva_callback_failed&message=${encodeURIComponent(err.message)}`, baseUrl)
     );
   }
 }

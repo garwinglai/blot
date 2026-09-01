@@ -147,7 +147,12 @@ export async function middleware(request) {
   // check a page without opening a campaign, has a perfectly good reason to be
   // here, and redirecting them to /home would break every emailed report URL the
   // moment its owner logs in.
-  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing", "/signup", "/start", "/tools"];
+  // ⚠️ /oauth-callback IS PUBLIC BECAUSE THE POPUP MUST REPORT BACK EITHER WAY.
+  // It reads four query parameters and echoes them to an opener on this origin,
+  // so there is nothing here to protect. Behind auth, a popup whose session
+  // cookie went missing would land on a login screen and the connection that
+  // already succeeded server-side would never reach the page that asked for it.
+  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing", "/signup", "/start", "/tools", "/oauth-callback"];
   if (publicRoutes.some((route) => pathname.startsWith(route))) {
     return response;
   }
