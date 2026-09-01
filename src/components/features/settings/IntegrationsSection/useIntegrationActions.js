@@ -8,7 +8,7 @@ import { INTEGRATIONS, groupIntegrations } from "@/data/integrations";
 import useSettingsShopifyHydration from "@/hooks/settings/useSettingsShopifyHydration";
 import useSettingsCanvaSync from "@/hooks/settings/useSettingsCanvaSync";
 import { startMetaEmbeddedSignup } from "@/lib/integrations/meta/embeddedSignup";
-import { openOAuthPopup, sendPopupTo, closeOAuthPopup } from "@/lib/integrations/oauthPopup";
+import { openOAuthPopup, closeOAuthPopup } from "@/lib/integrations/oauthPopup";
 
 export default function useIntegrationActions() {
   const searchParams = useSearchParams();
@@ -233,15 +233,12 @@ export default function useIntegrationActions() {
     const popupUrl = connectUrl;
 
     /**
-     * ⚠️ A CALLER THAT HAD TO DO ASYNC WORK FIRST HANDS US ITS WINDOW. Shopify
-     * has to detect the store before it knows the connect URL, and by then the
-     * click's transient activation has expired and `window.open` here would be
-     * refused. It reserves a blank window inside its own click handler and passes
-     * it through; all we do is point it. See lib/integrations/oauthPopup.
+     * ⚠️ EVERY CALLER REACHES HERE FROM A CLICK, AND THAT IS LOAD-BEARING. A
+     * browser refuses a popup opened after an await, so a flow with async work to
+     * do (Shopify has to look the store up) shows its result and takes a second
+     * click rather than opening a window nobody is asking for any more.
      */
-    const popup = options.popup
-      ? sendPopupTo(options.popup, popupUrl)
-      : openOAuthPopup(`${integration.id}_oauth`, popupUrl);
+    const popup = openOAuthPopup(`${integration.id}_oauth`, popupUrl);
     popupRef.current = popup;
 
     if (!popup) {

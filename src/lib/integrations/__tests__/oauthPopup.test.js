@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { openOAuthPopup, reserveOAuthPopup, sendPopupTo, closeOAuthPopup } from "../oauthPopup";
+import { openOAuthPopup, closeOAuthPopup } from "../oauthPopup";
 
 /**
  * ⚠️ THE CONTRACT UNDER TEST IS "A BLOCKED POPUP RETURNS NULL AND NEVER THROWS".
@@ -47,36 +47,6 @@ describe("openOAuthPopup", () => {
     stubWindow(vi.fn(() => { throw new Error("blocked"); }));
     expect(() => openOAuthPopup("x")).not.toThrow();
     expect(openOAuthPopup("x")).toBeNull();
-  });
-});
-
-describe("reserveOAuthPopup", () => {
-  /**
-   * ⚠️ about:blank IS THE POINT. The window has to exist before the async work
-   * starts, because the click's transient activation expires during it — by the
-   * time Shopify detection answers, opening a window is no longer allowed.
-   */
-  it("opens a blank window to be pointed later", () => {
-    reserveOAuthPopup("shopify_oauth");
-    expect(window.open.mock.calls[0][0]).toBe("about:blank");
-  });
-});
-
-describe("sendPopupTo", () => {
-  it("navigates a reserved window and hands it back", () => {
-    const popup = { closed: false, location: {} };
-    expect(sendPopupTo(popup, "https://example.com/go")).toBe(popup);
-    expect(popup.location.href).toBe("https://example.com/go");
-  });
-
-  it("returns null for a window the visitor already closed", () => {
-    expect(sendPopupTo({ closed: true, location: {} }, "https://example.com")).toBeNull();
-    expect(sendPopupTo(null, "https://example.com")).toBeNull();
-  });
-
-  it("returns null rather than throwing when the window is no longer reachable", () => {
-    const popup = { closed: false, get location() { throw new Error("severed"); } };
-    expect(sendPopupTo(popup, "https://example.com")).toBeNull();
   });
 });
 

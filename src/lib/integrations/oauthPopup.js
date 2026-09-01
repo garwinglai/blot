@@ -6,14 +6,13 @@
  * ⚠️ A POPUP CAN ONLY BE OPENED WHILE A CLICK IS STILL "ACTIVE". Browsers grant
  * transient activation on a user gesture and take it back about a second later,
  * so `window.open` from a promise callback, a `useEffect`, or anything after an
- * `await` is refused — silently, with a null return and no console error. That
- * is why `reserveOAuthPopup` exists: open a blank window inside the handler while
- * the gesture is live, do the async work, then `sendPopupTo` it once you know the
- * URL. The window survives the wait; the permission to create one does not.
+ * `await` is refused — silently, with a null return and no console error. So a
+ * flow with async work to do first has to show its result and take a second
+ * click, rather than opening a window on the visitor's behalf when they are no
+ * longer clicking. ShopifyConnectFlow learned this one the hard way.
  *
- * ⚠️ SIZING LIVES HERE SO IT CANNOT DRIFT. Two callers open the same popup — the
- * connect button and the Shopify detection flow — and a second copy of the
- * feature string is how one of them quietly ends up a different size.
+ * ⚠️ SIZING LIVES HERE SO IT CANNOT DRIFT. A second copy of the feature string
+ * elsewhere is how one caller quietly ends up with a differently sized window.
  */
 
 const WIDTH = 600;
@@ -39,28 +38,6 @@ function features() {
 export function openOAuthPopup(name, url = "about:blank") {
   try {
     return window.open(url, name, features()) || null;
-  } catch {
-    return null;
-  }
-}
-
-/** Reserve a blank window now, to be pointed somewhere once the URL is known. */
-export function reserveOAuthPopup(name) {
-  return openOAuthPopup(name);
-}
-
-/**
- * Point a reserved window at the real URL, or null if it is no longer usable.
- *
- * about:blank inherits the opener's origin, so this is a same-origin navigation
- * and setting `location` is allowed. A window the visitor already closed is not
- * an error worth surfacing — the caller opens a fresh one.
- */
-export function sendPopupTo(popup, url) {
-  if (!popup || popup.closed) return null;
-  try {
-    popup.location.href = url;
-    return popup;
   } catch {
     return null;
   }

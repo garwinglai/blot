@@ -3,7 +3,14 @@
 import { useState } from "react";
 import { readShopDomain } from "@/lib/integrations/shopifyDomain";
 
-export default function ManualShopifyInput({ message, onConnect, onClose }) {
+/**
+ * ⚠️ `problem` AND `message` ARE TWO DIFFERENT SENTENCES ON PURPOSE. What went
+ * wrong has to read as a finding, in the colour findings use, because muted grey
+ * help text under a form is invisible to somebody who has just watched a button
+ * appear to do nothing. `message` is the instruction that follows it, and it
+ * stands alone when there is no problem to report.
+ */
+export default function ManualShopifyInput({ problem, message, onConnect, onClose }) {
   const [shopUrl, setShopUrl] = useState("");
   const [error, setError] = useState(null);
 
@@ -21,6 +28,7 @@ export default function ManualShopifyInput({ message, onConnect, onClose }) {
 
   return (
     <div className="space-y-3">
+      {problem && <p className="text-sm text-apricot">{problem}</p>}
       <p className="text-xs text-slate">{message}</p>
       <input
         type="text"
