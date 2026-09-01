@@ -15,6 +15,7 @@ import {
   REFERRAL_HOLD_DAYS,
   referralHoldOutcome,
   usdToCredits,
+  BUNDLED_ACTIONS,
   creditsForGeneration,
   costUsdForGeneration,
   creditsForLLM,
@@ -88,7 +89,7 @@ export const meterForLLM = (context, action = "chat", { comped = false } = {}) =
  * Never throws — same contract as the debit path it replaces. A failed comp row
  * costs us a dashboard line, and must never break the user's onboarding.
  */
-export async function recordCompedCost({ userId, action, model, costUsd, metadata = {} }) {
+export async function recordCompedCost({ userId, action, model, costUsd, metadata = {}, bundled = false }) {
   if (!userId || !(costUsd > 0)) return;
   try {
     const admin = createAdminClient();
@@ -107,7 +108,15 @@ export async function recordCompedCost({ userId, action, model, costUsd, metadat
       model,
       est_cost_usd: costUsd,
       balance_after: (data?.balance || 0) + (data?.subscription_balance || 0),
-      metadata: { ...metadata, comped: true, would_have_charged: usdToCredits(costUsd) },
+      // `bundled` and `comped` are BOTH zero-credit rows carrying a real cost, and
+      // they are not the same claim. Comped = we chose to give this away (onboarding).
+      // Bundled = the charge rounded to nothing because a parent action already
+      // billed for it (see BUNDLED_ACTIONS). Both must reach /admin/cogs, which is
+      // why they share reason "comp"; only the metadata tells them apart, so a
+      // margin question can ask which kind of free this was.
+      metadata: bundled
+        ? { ...metadata, bundled: true, would_have_charged: usdToCredits(costUsd, { allowZero: true }) }
+        : { ...metadata, comped: true, would_have_charged: usdToCredits(costUsd) },
     });
     if (error) console.error("[credits] recordCompedCost insert failed:", error.message);
   } catch (e) {
@@ -324,8 +333,10 @@ export async function debitLLM({ userId, model, tokens, action = "chat", metadat
     ...u,
     outputTokens: Math.max(u.outputTokens, u.totalTokens - u.inputTokens),
   };
-  const credits = creditsForLLM(model, usage);
-  if (!(credits > 0)) return;
+  // Bundled actions (classify, titler) may round to zero credits — they run inside
+  // a chat turn that already bills. Everything else keeps the 1-credit floor.
+  const isBundled = BUNDLED_ACTIONS.has(action);
+  const credits = creditsForLLM(model, usage, { allowZero: isBundled });
   const cost = costUsdForLLM(model, usage);
   // Stamp the TOKENS THE CHARGE WAS DERIVED FROM, not just the dollar figure.
   //
@@ -352,6 +363,16 @@ export async function debitLLM({ userId, model, tokens, action = "chat", metadat
   // the same cost, and the same cache breakdown a real debit would have, so a
   // COGS audit reads both kinds of row identically.
   if (comped) return recordCompedCost({ userId, action, model, costUsd: cost, metadata });
+
+  // ⚠️ ZERO CREDITS IS NOT ZERO COST, AND THIS BRANCH IS THE ONLY THING THAT KEEPS
+  // THE DIFFERENCE VISIBLE. debit_credits returns early on p_amount <= 0 and writes
+  // NO ledger row, so before this existed a bundled call would have spent real
+  // money at Anthropic and left nothing behind for /admin/cogs to find — the exact
+  // shape of leak the metering work was done to end. Record the cost, skip the
+  // balance. `classify` alone is ~$2.53 of lifetime COGS that would have vanished.
+  if (!(credits > 0)) {
+    return recordCompedCost({ userId, action, model, costUsd: cost, metadata, bundled: true });
+  }
 
   // Post-paid: the turn already ran, so a metering failure must never bubble up
   // and break the response. Log and move on.
@@ -389,11 +410,23 @@ export async function debitLLM({ userId, model, tokens, action = "chat", metadat
  */
 export async function debitScrape({ userId, pages = 1, action = "scrape", metadata = {}, comped = false }) {
   if (!userId || !(pages > 0)) return;
-  const credits = creditsForScrape(pages);
+  // A page is $0.001, so at the $0.01 peg even a 7-page brand import rounds to
+  // zero credits. `scrape` is in BUNDLED_ACTIONS for exactly that reason: it never
+  // runs on its own, only inside a page read or a brand import that bills.
+  const isBundled = BUNDLED_ACTIONS.has(action);
+  const credits = creditsForScrape(pages, { allowZero: isBundled });
   const cost = SCRAPE_COST_USD * pages;
   if (comped) {
     return recordCompedCost({
       userId, action, model: SCRAPE_MODEL_SLUG, costUsd: cost,
+      metadata: { ...metadata, pages, measured: true },
+    });
+  }
+  // Zero credits, real cost — record it so Firecrawl spend stays on /admin/cogs.
+  // See the same branch in debitLLM for why this cannot just return.
+  if (!(credits > 0)) {
+    return recordCompedCost({
+      userId, action, model: SCRAPE_MODEL_SLUG, costUsd: cost, bundled: true,
       metadata: { ...metadata, pages, measured: true },
     });
   }

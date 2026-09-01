@@ -144,7 +144,7 @@ export async function POST() {
       prompt,
       maxTokens: 1024,
       // Free while the user is still onboarding, for the same reason the brand
-      // import is: a new account has to land on its full 3,000-credit grant.
+      // import is: a new account has to land on its full SIGNUP_GRANT.
       // Server flag, not a request body field — see hasCompletedOnboarding.
       meter: meterForLLM({ userId: user.id, supabase }, "brand", {
         comped: !(await hasCompletedOnboarding(user.id, supabase)),

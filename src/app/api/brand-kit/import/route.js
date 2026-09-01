@@ -266,8 +266,8 @@ export async function POST(request) {
   //
   // FREE HAS TO MEAN FREE ON BOTH SIDES. This used to waive only the gate, so a
   // zero-balance user could start the import and then be charged for it anyway —
-  // the import bills ~67 credits (2 scrapes + 4 LLM calls), which is 2% of the
-  // 3,000-credit signup grant spent before the user has typed a word. A new
+  // the import bills ~7 credits (2 scrapes + 4 LLM calls), which is 2% of the
+  // signup grant spent before the user has typed a word. A new
   // account must land on its full grant, so the same flag now also comps the
   // meter: we still record what it cost US, we just don't bill THEM.
   const onboardingDone = user ? await hasCompletedOnboarding(user.id, supabase) : true;

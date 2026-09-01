@@ -40,7 +40,7 @@ export default function PricingV2({ onOpenSignup }) {
           the FAQ link and any external deep link are unchanged. */}
       <div id="pricing" className="mx-auto max-w-2xl scroll-mt-24 text-center">
         {/* Heading over subhead, where this was one heading carrying the signup
-            grant ("Join and get 3,000 credits to try"). The grant has not been
+            grant ("Join and get free credits to try"). The grant has not been
             dropped — PricingCard still states it on both cards — it just stopped
             being the headline of the section. A reader at a pricing section is
             asking what it costs and what happens if they hate it, and those are

@@ -69,7 +69,8 @@ describe("comped onboarding work", () => {
     expect(row.model).toBe("claude-sonnet");
     expect(row.action).toBe("brand");
     // What we chose not to bill — the number that says if the giveaway is sized right.
-    expect(row.metadata.would_have_charged).toBe(33);
+    // $0.032856 at 100 credits/$ = 3.29, rounded to nearest = 3.
+    expect(row.metadata.would_have_charged).toBe(3);
     expect(row.metadata.comped).toBe(true);
   });
 
@@ -95,7 +96,7 @@ describe("comped onboarding work", () => {
     expect(state.inserts).toHaveLength(0);
 
     const args = state.admin.rpc.mock.calls[0][1];
-    expect(args.p_amount).toBe(33);
+    expect(args.p_amount).toBe(3);
   });
 
   it("builds meters that are not comped unless asked", () => {

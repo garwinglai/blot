@@ -1,9 +1,15 @@
 "use client";
 
 import { Input } from "@/components/ui";
+import { PLANS, REFERRAL_REWARD } from "@/lib/billing/creditConfig";
 
 // Roughly: a taste, a month of Light, a month of Pro.
-const ADD_PRESETS = [5000, 13000, 36000];
+//
+// ⚠️ DERIVED, NOT TYPED. These were [5000, 13000, 36000] and silently became a
+// 10x over-grant the moment CREDITS_PER_USD moved 1000 -> 100 — the button still
+// said "13,000" and would have handed out ten months of Light. A preset that
+// names a plan has to READ the plan.
+const ADD_PRESETS = [REFERRAL_REWARD, PLANS.light.monthlyGrant, PLANS.pro.monthlyGrant];
 
 /**
  * Direction + amount for one credit adjustment.
@@ -16,8 +22,8 @@ const ADD_PRESETS = [5000, 13000, 36000];
 export default function AmountField({ mode, onModeChange, amount, onAmountChange, purchased }) {
   const removing = mode === "remove";
   // Removing has exactly one preset worth offering, and it is the balance itself.
-  // 5,000 / 13,000 / 36,000 are grant-shaped numbers; against a real balance they
-  // are almost always wrong, and every one of them would be clamped.
+  // The add presets are grant-shaped numbers; against a real balance they are
+  // almost always wrong, and every one of them would be clamped.
   const presets = removing ? (purchased > 0 ? [purchased] : []) : ADD_PRESETS;
 
   return (

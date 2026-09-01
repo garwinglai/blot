@@ -14,6 +14,7 @@
 import { describe, it, expect } from "vitest";
 import {
   costUsdForGeneration, creditsForGeneration, GEN_COSTS_USD, GEN_COST_SCALING, CREDITS_PER_USD,
+  PLANS, PAID_PLAN_IDS, SEMIANNUAL_MONTHS,
 } from "../creditConfig";
 
 const REF = "fal-ai/kling-video/o1/reference-to-video";
@@ -27,8 +28,8 @@ describe("reference-to-video, the clip the campaign path builds", () => {
     expect(costUsdForGeneration(REF, { op: "reference_reel", durationSec: 10 })).toBeCloseTo(1.12, 5);
   });
 
-  it("bills 560 credits for a 5s clip", () => {
-    expect(creditsForGeneration(REF, { op: "reference_reel", durationSec: 5 })).toBe(560);
+  it("bills 56 credits for a 5s clip", () => {
+    expect(creditsForGeneration(REF, { op: "reference_reel", durationSec: 5 })).toBe(56);
   });
 
   // The bug in one assertion: the old fallback would have returned 0.05 here.
@@ -83,12 +84,24 @@ describe("an unpriced slug", () => {
  */
 describe("margin holds on every plan", () => {
   // rev/month, credits/month. Semi-annual divides its total by six.
-  const plans = [
-    ["light monthly", 59, 13000],
-    ["light semi-annual", 299 / 6, 13000],
-    ["pro monthly", 119, 36000],
-    ["pro semi-annual", 599 / 6, 36000],
-  ];
+  //
+  // ⚠️ DERIVED FROM PLANS, NEVER TYPED. These were hardcoded as 13000/36000 and
+  // went stale the moment CREDITS_PER_USD moved 1000 -> 100, turning a passing
+  // margin test into four failures that looked like a pricing blowout and were
+  // really just four numbers nobody updated. A margin guard that has to be
+  // hand-synced with the thing it guards is not a guard.
+  const plans = PAID_PLAN_IDS.flatMap((id) => {
+    const plan = PLANS[id];
+    const out = [[`${plan.label.toLowerCase()} monthly`, plan.priceUsd, plan.monthlyGrant]];
+    if (plan.semiAnnual) {
+      out.push([
+        `${plan.label.toLowerCase()} semi-annual`,
+        plan.semiAnnual.totalUsd / SEMIANNUAL_MONTHS,
+        plan.monthlyGrant,
+      ]);
+    }
+    return out;
+  });
 
   for (const [name, revPerMonth, credits] of plans) {
     it(`${name} still makes money if every credit becomes a video`, () => {
@@ -98,7 +111,10 @@ describe("margin holds on every plan", () => {
     });
   }
 
-  it("a credit is worth a tenth of a cent of our cost, which is what makes the above true", () => {
-    expect(CREDITS_PER_USD).toBe(1000);
+  // The margin proof above only holds because credits are DERIVED from COGS. Pin
+  // the peg so a change to it arrives as this failing line — naming the invariant
+  // — rather than as four confusing margin failures.
+  it("prices a credit at one cent of our cost, which is what makes the above true", () => {
+    expect(CREDITS_PER_USD).toBe(100);
   });
 });

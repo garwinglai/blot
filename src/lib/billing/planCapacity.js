@@ -75,7 +75,12 @@
 
 import { PLANS } from "./creditConfig";
 
-const UNIT_COST = { campaign: 2200, analysis: 200, landingPage: 100, adImage: 150 };
+// ⚠️ DIVIDED BY 10 ON 2026-08-31 WITH THE PEG, NOT RE-DERIVED. CREDITS_PER_USD went
+// 1000 -> 100, so every figure here means the same dollars it always did:
+// campaign $2.20, analysis $0.20, landingPage $0.10, adImage $0.15. The four
+// counts the pricing card quotes are unchanged, which is the check that this
+// migration was arithmetic and not a repricing.
+const UNIT_COST = { campaign: 220, analysis: 20, landingPage: 10, adImage: 15 };
 
 /**
  * Share of a month's credits each activity gets.

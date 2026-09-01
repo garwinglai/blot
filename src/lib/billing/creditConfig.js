@@ -1,17 +1,49 @@
 /**
  * Credit pricing — the single source of truth for what everything costs.
  *
- * Peg: 1 credit = $0.001 of our real AI cost. Every action's credit cost is its
- * provider cost × 1000, so expensive models simply deduct more credits. Chat,
+ * Peg: 1 credit = $0.01 of our real AI cost. Every action's credit cost is its
+ * provider cost × 100, so expensive models simply deduct more credits. Chat,
  * image, and video all run through the same meter.
  *
- * WHY 1000 AND NOT 100: the unit has to be smaller than the cheapest thing we
- * sell, or `Math.max(1, ceil(...))` silently rounds every cheap action UP to the
- * unit. At $0.01/credit a light chat turn costing $0.0021 billed 1 credit — a
- * 376% overcharge — and background removal at $0.002 billed 400% over. Worse,
- * it made cheaper models pointless to the user: switching to a model 23% cheaper
- * still billed 1 credit, so the saving never reached them. At $0.001/credit the
- * same turn bills 3 credits and a real price drop shows up as a real drop.
+ * ⚠️ THIS PEG WAS 1000 ($0.001/credit) AND MOVED TO 100 ON 2026-08-31. The old
+ * note here argued 1000 was structurally necessary, so read why that stopped
+ * being true before moving it back.
+ *
+ * The old argument: the unit must stay under the cheapest thing we sell, or
+ * `Math.max(1, ceil(...))` rounds every cheap action up to a full unit. It cited
+ * a chat turn costing $0.0021 billing a whole cent, a 376% overcharge. That
+ * number is now historical — it was measured before the tool surface and system
+ * prompt grew. A chat turn today averages **$0.119** and an ad image $0.096
+ * (n = 1,578 and 731 real ledger rows). The things we actually sell got two
+ * orders of magnitude more expensive, so a one-cent unit is no longer coarse
+ * relative to them: a turn bills ~12 credits and an image ~10.
+ *
+ * ⚠️ BUT THE CHEAPER-MODEL SIGNAL DID NARROW, AND HALF OF IT IS GONE. On one
+ * realistic turn the PREMIUM tier still separates cleanly — Sonnet 4, o4-mini 6,
+ * Opus 7, GPT-5.2 10 — so the tier where a user actually picks a model still
+ * passes a price cut through as a smaller number. The FAST tier collapses:
+ * claude-haiku and gemini-3.1-flash-lite both bill 1 credit despite a 3.7x cost
+ * gap, and at the old peg they billed 13 and 4. That is a real loss, accepted
+ * because fast-tier calls are the bundled ones (classify, titler) that now bill
+ * ZERO anyway — nobody was reading those credits. If the fast tier ever becomes
+ * a user-facing choice, this is the reason to revisit the peg.
+ *
+ * What DID have to change is the rounding, because `ceil` with a floor of 1 at
+ * this unit really does overcharge. Measured over all 4,092 debit rows:
+ *
+ *   ceil + floor of 1, peg 100     $310.63 billed vs $289.89 true   +7.16%
+ *   round-to-nearest, no floor     $286.47                          −1.18%
+ *   round-to-nearest, floor 1,
+ *     zero allowed for BUNDLED     $286.86                          −1.04%   ← shipped
+ *
+ * The last rule is the one below. We absorb ~1% rather than overcharge ~7%, and
+ * the floor means nothing a USER can trigger is ever free (background removal at
+ * $0.002 would otherwise round to nothing and be loopable).
+ *
+ * WHY NOT GO COARSER STILL: at 1 credit = $0.10 a plan reads 130 instead of
+ * 1,300, but a chat turn and an image both bill 1 credit and a cheaper model
+ * stops reaching the user as a cheaper bill. 100 is the coarsest peg where the
+ * two things people actually buy still carry two significant figures.
  *
  * Margin is unaffected either way — credits are DERIVED from actual COGS, so the
  * markup (4.5x Light / 3.3x Pro) is a property of the plan price, not the unit.
@@ -24,7 +56,7 @@
 
 import { normalizeUsage } from "./usage";
 
-export const CREDITS_PER_USD = 1000; // 1 credit = $0.001 COGS
+export const CREDITS_PER_USD = 100; // 1 credit = $0.01 COGS
 
 /**
  * Ledger reasons that represent REAL PROVIDER SPEND — what /admin/cogs and
@@ -42,8 +74,43 @@ export const CREDITS_PER_USD = 1000; // 1 credit = $0.001 COGS
  */
 export const COGS_LEDGER_REASONS = ["debit", "comp"];
 
-/** Convert a real dollar cost to credits (always at least 1). */
-export const usdToCredits = (usd) => Math.max(1, Math.ceil((usd || 0) * CREDITS_PER_USD));
+/**
+ * Actions whose charge is allowed to round to ZERO credits.
+ *
+ * ⚠️ EVERY ONE OF THESE IS AN INTERNAL CALL THAT RUNS INSIDE A PARENT ACTION
+ * THAT ALREADY BILLS. That is the entire justification, and it is the test a new
+ * entry has to pass. `classify` and `titler` run inside a chat turn charged at
+ * ~12 credits; `scrape` runs inside a page read charged at ~8. Zeroing them is
+ * bundling, not a giveaway — the parent already carries the cost, and the user
+ * stops seeing three sub-cent line items they never asked for.
+ *
+ * ⚠️ NEVER ADD AN ACTION A USER CAN TRIGGER DIRECTLY. Anything reachable from a
+ * button is loopable, and a loopable action that bills nothing is an unbounded
+ * spend with no error and no ledger signal. Background removal ($0.002) is the
+ * live example: it rounds to zero at this peg and is deliberately NOT here, so
+ * the floor below charges it 1 credit.
+ *
+ * What zero does NOT mean: unrecorded. debitLLM/debitScrape still write a ledger
+ * row carrying `est_cost_usd`, so /admin/cogs sees the real spend. Only the
+ * user's balance is left alone. Measured cost of that choice: ~$3.18 of $289.89
+ * lifetime COGS, 94% of it `classify`.
+ */
+export const BUNDLED_ACTIONS = new Set(["classify", "titler", "scrape"]);
+
+/**
+ * Convert a real dollar cost to credits.
+ *
+ * Round-to-NEAREST, not ceil: at 1 credit = $0.01, always rounding up overcharges
+ * by 7.16% across real usage (see the peg note at the top of this file). Nearest
+ * lands at −1.04%, which is the direction to be wrong on a bill.
+ *
+ * The floor of 1 stands for everything EXCEPT the bundled internal actions above,
+ * so no user-triggerable action can ever cost nothing.
+ */
+export const usdToCredits = (usd, { allowZero = false } = {}) => {
+  const credits = Math.round((usd || 0) * CREDITS_PER_USD);
+  return allowZero ? credits : Math.max(1, credits);
+};
 
 // ── Plans ────────────────────────────────────────────────────────────
 
@@ -53,12 +120,12 @@ export const PLANS = {
   // actual grant is read from SIGNUP_GRANT — but it feeds the plan-comparison UI,
   // so the two must move together. monthlyGrant stays 0: the signup gift is
   // one-time and lands in the rollover pool, it is not a recurring allotment.
-  free: { id: "free", label: "Free", credits: 3000, monthlyGrant: 0, priceUsd: 0 },
+  free: { id: "free", label: "Free", credits: 300, monthlyGrant: 0, priceUsd: 0 },
   light: {
     id: "light",
     label: "Light",
-    credits: 13000,
-    monthlyGrant: 13000, // re-granted each CREDIT CYCLE (always monthly, see below)
+    credits: 1300,
+    monthlyGrant: 1300, // re-granted each CREDIT CYCLE (always monthly, see below)
     priceUsd: 59,
     stripePriceId: process.env.STRIPE_PRICE_LIGHT,
     semiAnnual: { totalUsd: 299, stripePriceId: process.env.STRIPE_PRICE_LIGHT_6MO },
@@ -66,8 +133,8 @@ export const PLANS = {
   pro: {
     id: "pro",
     label: "Pro",
-    credits: 36000,
-    monthlyGrant: 36000,
+    credits: 3600,
+    monthlyGrant: 3600,
     priceUsd: 119,
     stripePriceId: process.env.STRIPE_PRICE_PRO,
     semiAnnual: { totalUsd: 599, stripePriceId: process.env.STRIPE_PRICE_PRO_6MO },
@@ -342,7 +409,7 @@ export function nextCreditCycleEnd(start) {
  * regenerations, which is what a new user actually spends a trial doing), and a
  * trial that never produced an ad converts at zero.
  */
-export const SIGNUP_GRANT = 3000;
+export const SIGNUP_GRANT = 300;
 
 /**
  * Referral rewards — DOUBLE-SIDED, but the two halves are paid on DIFFERENT
@@ -373,8 +440,8 @@ export const SIGNUP_GRANT = 3000;
  * peg) against a $59 first month at the cheapest paid plan, and only 5,000 of
  * that is reachable before the refund window closes.
  */
-export const REFERRAL_REWARD = 5000; // to the referrer, after the hold
-export const REFERRAL_FRIEND_REWARD = 5000; // to the friend, on payment
+export const REFERRAL_REWARD = 500; // to the referrer, after the hold
+export const REFERRAL_FRIEND_REWARD = 500; // to the friend, on payment
 
 /**
  * How long the referrer's half is held after the friend's first paid invoice.
@@ -416,7 +483,7 @@ export function referralHoldOutcome(payment, now = Date.now()) {
  * Paid once per user, ever (testimonials.user_id is UNIQUE), which caps total
  * exposure at this amount per account.
  */
-export const TESTIMONIAL_REWARD = 250;
+export const TESTIMONIAL_REWARD = 25;
 
 /**
  * Pay-as-you-go top-ups — a flexible dollar amount at a flat rate, priced ABOVE
@@ -425,7 +492,7 @@ export const TESTIMONIAL_REWARD = 250;
  * top-up. No fixed Stripe products — the checkout builds the price from the
  * amount, so credits scale with whatever the user pays.
  */
-export const TOPUP_PER_CREDIT_USD = 0.005; // 1 credit = half a cent
+export const TOPUP_PER_CREDIT_USD = 0.05; // retail: 1 credit = 5 cents (5x the $0.01 COGS peg)
 export const TOPUP_MIN_USD = 5;
 export const TOPUP_MAX_USD = 500; // sanity cap against typos
 export const TOPUP_PRESETS_USD = [5, 20, 50]; // quick-pick buttons
@@ -541,7 +608,7 @@ export function costUsdForLLM(model, usage = {}) {
 }
 
 /** Credits for one LLM/chat turn. */
-export const creditsForLLM = (model, usage) => usdToCredits(costUsdForLLM(model, usage));
+export const creditsForLLM = (model, usage, opts) => usdToCredits(costUsdForLLM(model, usage), opts);
 
 // ── Image / video cost (USD per generation) ──────────────────────────
 // Keyed by Fal model slug (see src/services/fal/models.js). Verified 2026 prices.
@@ -698,7 +765,7 @@ export const SCRAPE_COST_USD = 0.001;
 export const SCRAPE_MODEL_SLUG = "firecrawl/scrape";
 
 /** Credits for fetching `pages` pages. One page is 1 credit at the peg. */
-export const creditsForScrape = (pages = 1) => usdToCredits(SCRAPE_COST_USD * pages);
+export const creditsForScrape = (pages = 1, opts) => usdToCredits(SCRAPE_COST_USD * pages, opts);
 
 // ── Web search cost (USD per Tavily search) ──────────────────────────
 /**
