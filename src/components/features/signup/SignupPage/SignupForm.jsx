@@ -18,11 +18,15 @@ import { SIGNUP } from "@/content/signup";
  * sign-in form they did not ask for. Returning users get a link out to the
  * modal, which is where log-in lives.
  *
- * ⚠️ Google sits ABOVE the email fields. Most people take it, and putting the
- * one-click path under two text inputs asks everyone to read past the slow way
- * to find the fast one. The landing modal has the opposite order for a reason
- * that does not apply here: there the email field had to be the first thing
- * under the heading or the modal read as an OAuth wall.
+ * ⚠️ EMAIL FIRST, GOOGLE UNDER THE RULE — THE SAME ORDER AS EVERY OTHER AUTH
+ * SURFACE. LoginModal and AdminLoginPage both put the email fields directly
+ * under the heading and Google below the "or", and this page used to be the one
+ * exception, on the argument that most people take Google and should not read
+ * past the slow path to find the fast one. That argument is real, but it is not
+ * worth showing a visitor two different shapes for the same act inside one
+ * session: they arrive here from the login modal's "Sign up" link and go back
+ * out through "Already have an account?", so the two forms are seen minutes
+ * apart. One order, everywhere. If this ever flips back, flip all three.
  */
 /**
  * @param {"page"|"modal"} [props.variant="page"] where this is being rendered.
@@ -112,7 +116,31 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
           </div>
         ) : (
           <>
-            <div className="relative mt-5 sm:mt-8">
+            <form onSubmit={handleSubmit} className="mt-5 space-y-2.5 sm:mt-8 sm:space-y-3">
+              <Input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isLoading} autoComplete="email" />
+              <Input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} autoComplete="new-password" />
+              <button
+                type="submit"
+                disabled={isLoading || !email || !password}
+                className="w-full rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {emailLoading ? "Creating account..." : "Continue with email"}
+              </button>
+            </form>
+
+            {/* Each error sits directly under the control that produced it, so
+                the rule never separates a failure from the button it belongs to. */}
+            {emailError && (
+              <p className="mt-4 text-center text-sm text-apricot">{emailError.message}</p>
+            )}
+
+            <div className="my-4 flex items-center gap-3 sm:my-5">
+              <div className="h-px flex-1 bg-silver/50" />
+              <span className="text-xs text-slate">or</span>
+              <div className="h-px flex-1 bg-silver/50" />
+            </div>
+
+            <div className="relative">
               <AnimatedBorder />
               <button
                 type="button"
@@ -127,27 +155,6 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
               </button>
             </div>
 
-            <div className="my-4 flex items-center gap-3 sm:my-5">
-              <div className="h-px flex-1 bg-silver/50" />
-              <span className="text-xs text-slate">or</span>
-              <div className="h-px flex-1 bg-silver/50" />
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
-              <Input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isLoading} autoComplete="email" />
-              <Input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} autoComplete="new-password" />
-              <button
-                type="submit"
-                disabled={isLoading || !email || !password}
-                className="w-full rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {emailLoading ? "Creating account..." : "Continue with email"}
-              </button>
-            </form>
-
-            {emailError && (
-              <p className="mt-4 text-center text-sm text-apricot">{emailError.message}</p>
-            )}
             <ErrorMessage message={googleError} className="mt-4 text-center" />
           </>
         )}
