@@ -32,6 +32,9 @@ import {
   advertisesTheThing, brandDomain, dedupeAdvertisers, groupByAdvertiser, longestRunning,
   mediaMix, relevantFirst, runningDays, termReach,
 } from "@/lib/ads/research/groupByAdvertiser";
+import {
+  BUILDING_DAYS, PROVEN_DAYS, adStats, marketStats,
+} from "@/lib/ads/research/competitorStats";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 
 const BRANDS = 3;
@@ -233,20 +236,25 @@ const READ_SCHEMA = z.object({
     .array(z.string())
     .describe("page_name of any brand above that is NOT a real competitor. Empty when all belong."),
   /**
-   * ⚠️ VISIBLE. Everything else Blot writes on this page is behind the wall, and
-   * should be — but a stranger deciding whether this thing can think needs to
-   * see it think at least once. The snapshot is observation about ads the
-   * visitor can go and check.
+   * ⚠️ VISIBLE, AND IT IS NOW A CAPTION ON A CHART RATHER THAN A CARD OF ITS
+   * OWN. The old shape asked the model for its own metric and label beside its
+   * read, which meant the number on screen was a model's transcription of a
+   * number we had already computed — a second source of truth, and the one more
+   * likely to be wrong. The charts own the arithmetic now. This owns the
+   * sentence a strategist would say over the top of it.
+   *
+   * Still visible, for the same reason the snapshot was: a stranger deciding
+   * whether this thing can think has to see it think at least once, and every
+   * sentence here is checkable against the chart directly above it.
    */
-  snapshot: z
+  reads: z
     .array(
       z.object({
-        metric: z.string().nullable().describe("A number or short value, e.g. '12' or '131 days'. Null when the point is not numeric."),
-        label: z.string().describe("What the number is. Three or four words."),
-        read: z.string().describe("What it means, in one sentence. Plain language."),
+        chart: z.enum(["slate", "runners", "format"]).describe("Which chart this belongs to"),
+        read: z.string().describe("One sentence. What a media buyer should take from this chart, said to this business. No invented spend, impressions or click-through."),
       }),
     )
-    .describe("4 to 6 observations about how these brands are advertising"),
+    .describe("Exactly three reads, one per chart: slate, runners, format"),
   /**
    * ⚠️ WALLED. The difference between this and `snapshot` is observation versus
    * instruction: the snapshot says what competitors are doing, this says what
@@ -262,6 +270,21 @@ const READ_SCHEMA = z.object({
     )
     .describe("2 to 4 patterns visible in the ads that have run longest"),
 });
+
+/**
+ * The computed numbers, handed over so the sentence is written about the same
+ * arithmetic the chart draws. Skipped entirely for a brand with no stats, which
+ * is every brand stored before this shipped.
+ */
+function statLine(b) {
+  const st = b.stats;
+  if (!st) return "";
+  const d = st.durability || {};
+  return `\n     ${st.live} live ads · ${d.proven || 0} past ${PROVEN_DAYS} days, ${d.building || 0} past ${BUILDING_DAYS}, ${d.testing || 0} newer`
+    + ` · longest ${st.longest_days ?? "unknown"} days`
+    + ` · ${st.formats.video} video / ${st.formats.image} image / ${st.formats.carousel} carousel`
+    + (st.variations ? ` · ${st.variations} creative variations` : "");
+}
 
 function describe(b) {
   const mix = mediaMix(b.ads);
@@ -305,19 +328,25 @@ async function readCompetitors({ brands, business, industry }) {
 
 These are its competitors and the ads each one is running right now, taken from their own Meta Ad Library pages:
 
-${brands.map((b, i) => `${i + 1}. ${describe(b)}`).join("\n")}
+${brands.map((b, i) => `${i + 1}. ${describe(b)}${statLine(b)}`).join("\n")}
 
 FIRST, check each one belongs. You are seeing what they actually advertise for the first time — the shortlist was built from a keyword search, so a brand can qualify on one stray ad and sell something else entirely. Reject any whose ads are for a different product, a different buyer, or a different market than "${business}". Reject marketplaces, retailers carrying many brands, affiliates and content pages. Return their page_name in the reject list, and leave it empty when all of them belong.
 
-SECOND, write a snapshot of what they are doing. Read it the way an agency strategist would brief a client: creative volume, which formats they lean on, which single ad has outlasted the rest and what that says.
+SECOND, write ONE sentence over each of the three charts this page draws. The numbers are already computed and shown — do not restate them, say what they MEAN to a media buyer running this business:
 
-Every point must be checkable against the numbers above. Do not invent spend, impressions or click-through rates — Meta does not publish them and claiming one would be a lie the reader can catch.
+  slate — one bar per rival: how many ads they keep live, split by how long each has run. The read is about the creative cadence this business has to match, and how much of what it is looking at is proven rather than still being tested.
+  runners — the individual longest-running ads on the page, against a ${PROVEN_DAYS} day line. The read is about which specific concepts have survived, since an ad nobody has switched off is the only evidence of durability that exists here.
+  format — the video / image / carousel split across the whole set. The read is about which format the category has actually committed to, and what choosing the other one means for this business.
+
+⚠️ DO NOT REPEAT THE NUMBERS. Every count above is already drawn on the chart the sentence sits under, and a sentence that restates them competes with the chart and loses: a live run wrote "5 running over 30 days (proven)" under a chart reading 0 proven, because it re-derived a figure it did not need. Name a brand where naming one helps, and otherwise write about what the shape MEANS. If a number is genuinely load-bearing, use at most one.
+
+Every sentence must be checkable against the numbers above. Do not invent spend, impressions or click-through rates — Meta does not publish them and claiming one would be a lie this reader is equipped to catch. Do not say "top performing"; run length is the only public evidence, so say "longest running".
 
 THIRD, say what "${business}" should take from it. An ad still running after many months is the only durability signal available here, so weight the long runners.`,
   });
   return {
     reject: Array.isArray(object?.reject) ? object.reject : [],
-    snapshot: Array.isArray(object?.snapshot) ? object.snapshot : [],
+    reads: Array.isArray(object?.reads) ? object.reads : [],
     winners: Array.isArray(object?.winners) ? object.winners : [],
   };
 }
@@ -589,6 +618,13 @@ export async function researchCompetitors({ brand, businessName, host }) {
         // ⚠️ RELEVANCE GATES, LONGEVITY ORDERS. Their whole library's longest
         // runners were a different product entirely — see relevantFirst.
         ads: relevantFirst(ads, searched, ADS_PER_BRAND),
+        /**
+         * ⚠️ COUNTED ON `ads`, WHICH IS THE WHOLE LIBRARY, NOT ON THE FIVE THE
+         * LINE ABOVE KEEPS. The charts say "3 of 11 ads have run past 90 days";
+         * counting the display slice would say "3 of 5" and quietly overstate
+         * how much of a rival's slate is proven.
+         */
+        stats: adStats(ads),
       };
     }));
 
@@ -655,7 +691,7 @@ export async function researchCompetitors({ brand, businessName, host }) {
     // ⚠️ READ AFTER THE FETCH, so the snapshot describes the ads on screen. The
     // heading says "what the ads above say"; before this split it was written
     // from the keyword sample, which is a different set of ads entirely.
-    let snapshot = [];
+    let reads = [];
     let winners = [];
     let kept = shown;
     try {
@@ -664,7 +700,7 @@ export async function researchCompetitors({ brand, businessName, host }) {
         business: businessName || brand?.analysis?.business_name || "this business",
         industry: brand?.analysis?.industry,
       });
-      snapshot = read.snapshot;
+      reads = read.reads;
       winners = read.winners;
 
       /**
@@ -688,7 +724,20 @@ export async function researchCompetitors({ brand, businessName, host }) {
     }
 
     // `keyword` stays for rows written before the search took several terms.
-    return { keyword: searched[0] || null, keywords: searched, brands: kept, snapshot, winners };
+    return {
+      keyword: searched[0] || null,
+      keywords: searched,
+      brands: kept,
+      /**
+       * ⚠️ SUMMED AFTER THE GATES, NOT BEFORE. A brand the vision or read check
+       * dropped is not part of the market picture, and totalling `shown` would
+       * put the rejected advertiser's ads back into the very charts drawn to
+       * describe the set without it.
+       */
+      market: marketStats(kept),
+      reads,
+      winners,
+    };
   } catch (err) {
     console.warn("[competitors] search failed:", err.message);
     return null;

@@ -86,12 +86,14 @@ for (const k of keys) {
     error: out?._error || null,
     empty: !out || !out.brands?.length,
     keywords: out?.keywords || [],
-    snapshot: out?.snapshot || [],
+    market: out?.market || null,
+    reads: out?.reads || [],
     brands: (out?.brands || []).map((b) => ({
       page_name: b.page_name.trim(),
       ad_count: b.ad_count,
       link_domain: b.link_domain,
       shown_ads: b.ads.length,
+      stats: b.stats || null,
       median_body: median(b.ads.map((a) => (a.ad_creative_bodies?.[0] || "").length)),
       sample: (b.ads[0]?.ad_creative_bodies?.[0] || "").slice(0, 150),
     })),
@@ -102,9 +104,19 @@ for (const k of keys) {
   if (row.error) console.log(`  ERROR: ${row.error}`);
   else if (row.empty) console.log("  -> no competitors reported (honest empty state)");
   else for (const b of row.brands) {
-    console.log(`     ${String(b.ad_count).padStart(3)} ads  ${b.page_name.padEnd(30).slice(0, 30)}  ${String(b.link_domain || "-").padEnd(28)} body~${b.median_body}`);
+    const d = b.stats?.durability;
+    const f = b.stats?.formats;
+    console.log(
+      `     ${String(b.ad_count).padStart(3)} ads  ${b.page_name.padEnd(28).slice(0, 28)}  ${String(b.link_domain || "-").padEnd(26)}`
+      + (d ? ` proven ${d.proven}/${b.stats.live}  longest ${b.stats.longest_days}d  ${f.video}v/${f.image}i/${f.carousel}c` : ""),
+    );
   }
-  console.log(`  snapshot points: ${row.snapshot.length}`);
+  if (row.market) {
+    const m = row.market;
+    console.log(`  MARKET: ${m.live} live across ${m.brands} · proven ${m.durability.proven} / building ${m.durability.building} / testing ${m.durability.testing}`
+      + ` · ${m.formats.video}v/${m.formats.image}i/${m.formats.carousel}c · dominant ${m.dominant_format || "mixed"} · longest ${m.longest_days}d`);
+  }
+  for (const r of row.reads) console.log(`  READ[${r.chart}] ${r.read}`);
 }
 
 function median(xs) {

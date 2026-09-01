@@ -3,7 +3,7 @@
 import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { mediaMixPills } from "@/lib/ads/research/groupByAdvertiser";
 import LeadCompetitorAd from "./LeadCompetitorAd";
-import CompetitorSnapshot from "./CompetitorSnapshot";
+import CompetitorCharts from "./CompetitorCharts";
 
 /**
  * Three competitors, how they buy, their longest-running ads, and Blot's read.
@@ -64,6 +64,14 @@ export default function LeadCompetitors({ competitors, businessName, onUnlock })
         </p>
       </header>
 
+      {/* ⚠️ THE NUMBERS COME BEFORE THE BRANDS. A Competitors tab is read for
+          the category first — how much creative is in play, how much of it is
+          proven, what everyone is making — and the brands below are the evidence
+          for it. This was the other way round when the read was six snapshot
+          cards, and they landed after three long brand sections where nobody
+          scrolled to them. */}
+      <CompetitorCharts competitors={competitors} />
+
       {/* ⚠️ A RULE BETWEEN SECTIONS, NOT MORE SPACE. Three brands each carrying a
           header, pills and a row of ad cards ran together as one column — the
           gap that separates a brand from its own ads is not much smaller than
@@ -77,13 +85,6 @@ export default function LeadCompetitors({ competitors, businessName, onUnlock })
           divided={i > 0}
         />
       ))}
-
-      <CompetitorSnapshot
-        points={competitors?.snapshot || []}
-        businessName={businessName}
-        lockedCount={locked}
-        onUnlock={onUnlock}
-      />
 
       {locked > 0 && <WinnersWall count={locked} businessName={businessName} onUnlock={onUnlock} />}
     </div>
