@@ -38,8 +38,14 @@ export default function LeadBrandMarks({ logoUrl, colors = [] }) {
   const palette = (Array.isArray(colors) ? colors : []).filter(Boolean).slice(0, 3);
   if (!logoUrl && !palette.length) return null;
 
+  /**
+   * items-start, not items-center: the palette carries a line of caption under
+   * it now, so centring floated the logo halfway down its column and pulled
+   * "Your logo" out of line with "Your colours". The two labels are the
+   * alignment the eye actually uses here.
+   */
   return (
-    <div className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-lg border border-silver/30 bg-raised p-4">
+    <div className="mb-6 flex flex-wrap items-start gap-x-8 gap-y-4 rounded-lg border border-silver/30 bg-raised p-4">
       {logoUrl && (
         <div>
           <p className="mb-2 text-[11px] uppercase tracking-wide text-slate">Your logo</p>
@@ -61,6 +67,17 @@ export default function LeadBrandMarks({ logoUrl, colors = [] }) {
           <div className="flex flex-wrap gap-4">
             {palette.map((hex) => <Swatch key={hex} hex={hex} />)}
           </div>
+          {/* ⚠️ IT SAYS WHERE THESE CAME FROM AND THAT THEY ARE NOT FINAL. A
+              palette presented without either reads as a decision Blot has made
+              about their brand, so a wrong pick lands as "it got my brand wrong"
+              rather than as "it read my page". Naming the source makes a wrong
+              swatch checkable instead of insulting, and saying it is changeable
+              removes the only reason to argue with it here — there is nothing to
+              save into before signup, so this is the one place the gap has to be
+              spoken rather than shown. */}
+          <p className="mt-2.5 max-w-[34ch] text-[11.5px] leading-snug text-slate">
+            The colours used most on your page. You can change them in the app.
+          </p>
         </div>
       )}
     </div>
