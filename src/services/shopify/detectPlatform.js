@@ -57,10 +57,33 @@ export async function detectShopifyFromUrl(rawUrl) {
     return { platform: null, shopDomain: null, canonicalUrl, needsManualInput: false, error: msg };
   }
 
-  // Check Content-Type — bail if not HTML
+  /**
+   * ⚠️ A REFUSAL IS NOT A VERDICT, AND CONFLATING THE TWO CALLED A REAL SHOPIFY
+   * STORE A NON-STORE. The status used to be ignored entirely: a store behind
+   * bot protection answers 403 with an HTML challenge page, which carries no
+   * Shopify markers, so it fell through to the same "no store here" result as a
+   * plain WordPress site. Live on nomohaus.com — Shopify, resolves to
+   * 7fe222-36.myshopify.com from a residential address, blocked from Vercel's.
+   * The owner was then told their own store was not a Shopify store.
+   *
+   * Anything we could not actually read comes back as an error so the UI can say
+   * "we could not read it" rather than making a claim about what is there.
+   */
+  if (!response.ok) {
+    return {
+      platform: null, shopDomain: null, canonicalUrl, needsManualInput: false,
+      error: `Site answered ${response.status}`,
+    };
+  }
+
+  // Not HTML is the same kind of unknown: there is nothing here to read, which
+  // is not the same as having read it and found no Shopify.
   const contentType = response.headers.get("content-type") || "";
   if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
-    return { platform: null, shopDomain: null, canonicalUrl, needsManualInput: false, error: null };
+    return {
+      platform: null, shopDomain: null, canonicalUrl, needsManualInput: false,
+      error: "Site did not return a web page",
+    };
   }
 
   // Check headers for Shopify signals

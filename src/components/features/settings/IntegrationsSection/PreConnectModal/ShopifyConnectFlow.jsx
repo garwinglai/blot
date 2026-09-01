@@ -91,18 +91,37 @@ export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) 
     onContinue({ shopUrl: shopDomain });
   };
 
-  const showManual = detection.platform === "shopify" && detection.needsManualInput;
-  const showNotFound = submitted && !detection.detecting && detection.platform === null && !detection.error;
+  /**
+   * ⚠️ EVERY FINISHED DETECTION THAT DID NOT RESOLVE A DOMAIN ENDS UP HERE, and
+   * it used to matter enormously which kind of failure it was. A reachable site
+   * with no Shopify markers got the manual box; a site we could not read got a
+   * one-line error under the original input and no way to continue at all — the
+   * "it blinks and nothing happens" case. Detection is a convenience, never a
+   * gate: whatever it decides, typing the myshopify address still connects the
+   * store, so that box has to be reachable from all three outcomes.
+   */
+  const finished = submitted && !detection.detecting;
+  const resolvedDomain =
+    detection.platform === "shopify" && detection.shopDomain && !detection.needsManualInput;
 
-  if (showManual) {
-    return <ManualShopifyInput message="This is a Shopify store. Enter its .myshopify.com address to connect it." onConnect={handleConnect} onClose={onClose} />;
+  /**
+   * ⚠️ THE MESSAGE ONLY CLAIMS WHAT WE ACTUALLY LEARNED. "We couldn't find a
+   * Shopify store" is a statement about the site, and we are only entitled to it
+   * when we read the page and found nothing. When the fetch was refused we know
+   * nothing about the site, and saying otherwise told a real store owner their
+   * own store did not exist.
+   */
+  const manualMessage = detection.platform === "shopify"
+    ? "This is a Shopify store. Enter its .myshopify.com address to connect it."
+    : detection.error
+      ? "We couldn't read that site from here, which is normal for a store that blocks automated visits. If it's built on Shopify, enter its .myshopify.com address below."
+      : "We couldn't find a Shopify store at that address. If your site is built on Shopify, enter its .myshopify.com address below.";
+
+  if (finished && !resolvedDomain) {
+    return <ManualShopifyInput message={manualMessage} onConnect={handleConnect} onClose={onClose} />;
   }
 
-  if (showNotFound) {
-    return <ManualShopifyInput message="We couldn't find a Shopify store at that address. If your site is built on Shopify, enter its .myshopify.com address below." onConnect={handleConnect} onClose={onClose} />;
-  }
-
-  const displayError = inputError || detection.error;
+  const displayError = inputError;
 
   return (
     <div className="space-y-3">
