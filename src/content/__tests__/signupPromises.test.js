@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { SIGNUP } from "../signup";
+import { TRIAL_DAYS } from "@/lib/billing/trial";
 
 /**
  * ⚠️ THIS FILE MAKES PROMISES TO STRANGERS, AND TWO OF THEM ARE EASY TO GET
@@ -14,26 +15,25 @@ import { SIGNUP } from "../signup";
 
 describe("the signup form's promise", () => {
   /**
-   * ⚠️⚠️ THE COPY NOW PROMISES A 7 DAY TRIAL AND BILLING DOES NOT IMPLEMENT ONE.
+   * ⚠️ THIS TEST CHANGED JOBS ON 2026-08-31 AND THAT IS THE POINT.
    *
-   * This test used to assert the opposite, that the word "trial" never appeared,
-   * because the trial was asked for and deliberately deferred until after the
-   * onboarding-first work. The copy was then changed on the user's explicit
-   * instruction while billing stayed exactly where it was. So the guard is
-   * INVERTED rather than deleted: it now holds the gap open instead of holding
-   * the copy back.
+   * It began as "the copy must never say trial" (billing had none). It was then
+   * INVERTED into "the copy promises a trial billing does not honour" — a
+   * deliberate marker holding a known gap open so it could not close quietly,
+   * with instructions to delete it once the trial shipped.
    *
-   * ⚠️ WHAT TO DO WITH IT. When the trial genuinely ships in Stripe, delete this
-   * test in the same commit as the billing change. If the trial is abandoned
-   * instead, this test names the two lines to revert. Deleting it while the gap
-   * is still open is the failure mode it exists to catch.
+   * The trial shipped. Rather than delete it, the guard is now pointed at
+   * something permanently worth checking: the number in the copy and the number
+   * the gate enforces are the same number. TRIAL_DAYS is what spendGate counts,
+   * so a change to one and not the other fails here instead of on a customer's
+   * day eight.
    *
-   * The product today: free credits, then the paywall. No `trial_period_days`
-   * exists anywhere in billing.
+   * The other three tests in this file were never about the trial and stay as
+   * they are.
    */
-  it("promises a trial that billing does not yet honour", () => {
+  it("quotes the same number of days the gate actually enforces", () => {
     for (const line of [SIGNUP.form.sub, SIGNUP.form.subFallback]) {
-      expect(line.toLowerCase(), line).toContain("7 day free trial");
+      expect(line.toLowerCase(), line).toContain(`${TRIAL_DAYS} day free trial`);
     }
   });
 

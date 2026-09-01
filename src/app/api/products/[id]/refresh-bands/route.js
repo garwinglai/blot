@@ -14,7 +14,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { refreshProductBands } from "@/services/benchmarks/refreshProductBands";
-import { outOfCreditsResponse } from "@/lib/billing/creditGate";
+import { spendGate } from "@/lib/billing/creditGate";
 
 export async function POST(request, { params }) {
   try {
@@ -24,7 +24,7 @@ export async function POST(request, { params }) {
     }
 
     // Benchmark refresh runs a premium LLM + web search — gate before it.
-    const gate = await outOfCreditsResponse(user.id, supabase);
+    const gate = await spendGate(user, supabase);
     if (gate) return gate;
 
     const { id } = await params;

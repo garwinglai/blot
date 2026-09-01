@@ -21,7 +21,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { runGeneration } from "@/lib/ai/agents/blot/creativePhase/generation/runGeneration";
-import { outOfCreditsResponse } from "@/lib/billing/creditGate";
+import { spendGate } from "@/lib/billing/creditGate";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -50,7 +50,7 @@ export async function POST(_request, { params }) {
   // Fail fast at zero credits rather than starting a build every box will
   // refuse. Matches build-ad-set-creatives, and gives the client the billing
   // payload it already knows how to surface.
-  const gate = await outOfCreditsResponse(user.id, supabase);
+  const gate = await spendGate(user, supabase);
   if (gate) return gate;
 
   try {

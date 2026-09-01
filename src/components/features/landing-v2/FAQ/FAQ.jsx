@@ -3,12 +3,10 @@
 import { useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { FAQS_V2 } from "@/content/landing-v2";
-import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
 import { REFUND_MAX_USED_PCT, REFUND_WINDOW_DAYS } from "@/lib/billing/refundPolicy";
 import { CTAV2 } from "../CTA";
 import HighlightText from "../HighlightText";
 
-const fmt = (n) => n.toLocaleString("en-US");
 
 function ShimmerDivider({ delay, duration }) {
   return (
@@ -51,11 +49,15 @@ function FAQItem({ number, question, answer, bullets, pricingLink, onOpenPricing
             // ⚠️ THE REFUND NUMBERS COME FROM THE MODULE THAT ENFORCES THEM.
             // Typing "10%" here would be a public policy claim with nothing
             // holding it to the check the cancel flow actually runs.
+            // ⚠️ THE {signup} TOKEN AND ITS ACCENT ARE GONE BECAUSE THE COPY
+            // STOPPED USING THEM. The answer used to quote a credit grant; it
+            // now says "free for 7 days". A .replace for a token no answer
+            // contains is a no-op, and an accent naming a phrase that cannot
+            // match silently highlights nothing — both looked like working code.
             text={answer
-              .replace("{signup}", fmt(SIGNUP_GRANT))
               .replace("{refundPct}", `${Math.round(REFUND_MAX_USED_PCT * 100)}%`)
               .replace("{refundDays}", String(REFUND_WINDOW_DAYS))}
-            accent={`${fmt(SIGNUP_GRANT)} free credits`}
+            accent="free for 7 days"
           />
           {pricingLink && onOpenPricing && (
             <>

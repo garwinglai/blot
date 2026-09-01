@@ -16,6 +16,7 @@ import { buildLedgerRevert } from "@/lib/ads/business/ledgerRevert";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
+import { useTrialStatus } from "@/hooks/billing/useTrialStatus";
 
 /**
  * Orchestrates conversation lifecycle: hooks, state derivation, handlers.
@@ -73,7 +74,7 @@ export function useChatOrchestration() {
     messages, conversationData, conversationMissing, isLoading, isFetchingConversation,
     streamingContent, ackContent, streamingPromptForChoice, thinkingStep,
     pipelineSteps, error, activePlanId, streamingPlanData, streamingPlanPending,
-    sendMessage, abort: abortChat, clearError, refetchMessages,
+    sendMessage, abort: abortChat, clearError, refetchMessages, appendLocalNotice,
     latestPlanMessageId, planRevising, updateMessagePlanData,
     loadOlder, hasMoreOlder, isLoadingOlder,
   } = useChat(currentId);
@@ -119,6 +120,24 @@ export function useChatOrchestration() {
     }
     window.addEventListener("blot:out-of-credits", onOOC);
     return () => window.removeEventListener("blot:out-of-credits", onOOC);
+  }, []);
+
+  // The trial clock. Read here for ONE reason beyond display: handleSend blocks
+  // on `trialExpired` so an expired trial never gets an optimistic bubble and a
+  // stream it is about to lose. The pill keeps this warm, so the check is free.
+  const { expired: trialExpired } = useTrialStatus();
+
+  // Trial expiry — a THIRD billing modal, distinct from both of the others. The
+  // credit modal is about a balance, the free-limit modal is about a count, this
+  // one is about a date. Raised by preflightClient before an action fires and by
+  // the chat error path when a turn is refused mid-flight.
+  const [trialOver, setTrialOver] = useState({ open: false, plan: "free" });
+  useEffect(() => {
+    function onTrialOver(e) {
+      setTrialOver({ open: true, plan: e?.detail?.plan || "free" });
+    }
+    window.addEventListener("blot:trial-over", onTrialOver);
+    return () => window.removeEventListener("blot:trial-over", onTrialOver);
   }, []);
 
   // Free-plan count limit (1 campaign push, 1 analysis run) — distinct from the
@@ -378,6 +397,32 @@ export function useChatOrchestration() {
       // message and the ResizeObserver fires. Deliberately ahead of the
       // queue-if-streaming branch below: a queued send never flips isLoading,
       // so it would otherwise leave a scrolled-up reader stranded.
+      // ⚠️ BEFORE followNow, BEFORE THE OPTIMISTIC BUBBLE, BEFORE ANYTHING.
+      // The server gate refuses this turn anyway, but it only gets to say so
+      // after the request is out — which is why an expired trial used to watch
+      // its own message appear, start streaming, and only THEN meet the paywall.
+      // The bubble showing up and being yanked back is the worst version of this
+      // moment.
+      //
+      // Read from the SWR cache the countdown pill already keeps warm, so this
+      // costs no round-trip. Stale or missing reads FALL THROUGH to sending and
+      // let the server decide: refusing a paying customer on a stale client
+      // value is far worse than one wasted request.
+      if (trialExpired) {
+        // A bubble AND the modal. The modal can be dismissed, and without a trace
+        // in the thread the chat would sit there having visibly done nothing with
+        // what the owner just typed. The bubble is local-only — nothing was sent,
+        // so nothing should be written to chat_messages.
+        appendLocalNotice(
+          "Your free trial has ended. Pick a plan to keep going. Everything you have made is saved, and anything already running on Meta keeps running.",
+          "trial_over",
+        );
+        window.dispatchEvent(
+          new CustomEvent("blot:trial-over", { detail: { plan: "free" } }),
+        );
+        return;
+      }
+
       followNow();
       // Fill in mentions from the message text when the caller didn't pass
       // any (some callers ship `null`/{}).
@@ -541,6 +586,16 @@ export function useChatOrchestration() {
           setTimeout(() => refresh(), 2000);
         }
       } catch (err) {
+        if (err?.type === "trial_over") {
+          // Same shape as the out-of-credits path below: one event so the modal
+          // AND the composer-restore in ChatInput both fire. Different event so
+          // the user is told the true reason — the deadline, not the balance.
+          window.dispatchEvent(
+            new CustomEvent("blot:trial-over", {
+              detail: { plan: err.plan || "free", endsAt: err.endsAt || null },
+            }),
+          );
+        }
         if (err?.type === "out_of_credits") {
           // Route through the shared signal so BOTH the modal (our listener
           // below) and the composer-restore (ChatInput) fire off one event. The
@@ -575,7 +630,7 @@ export function useChatOrchestration() {
         }
       }
     },
-    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets, ensureNotifyPermission, followNow, resetConversation]
+    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets, ensureNotifyPermission, followNow, resetConversation, trialExpired, appendLocalNotice]
   );
 
   // Keep the self-ref pointed at the latest closure so the queue-flush in
@@ -1042,7 +1097,7 @@ export function useChatOrchestration() {
     editLedger, onLedgerReReview, onLedgerDeny, onLedgerUndo,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
-    outOfCredits, setOutOfCredits, freeLimit, setFreeLimit, homeResetKey,
+    outOfCredits, setOutOfCredits, freeLimit, setFreeLimit, trialOver, setTrialOver, homeResetKey,
     deleteConversation: handleDeleteConversation, deleteAllConversations: handleDeleteAllConversations, updateConversationTitle,
     isLoading,
   };

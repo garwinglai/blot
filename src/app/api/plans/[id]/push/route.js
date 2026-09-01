@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { freeCampaignPushBlocked } from "@/lib/billing/creditGate";
+import { freeCampaignPushBlocked, spendGate } from "@/lib/billing/creditGate";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
 import { checkFundingSource } from "@/services/meta/checks";
@@ -94,6 +94,13 @@ export async function POST(request, { params }) {
     // FreeLimitModal. Subscribers are never limited here.
     const freeGate = await freeCampaignPushBlocked(user.id, supabase);
     if (freeGate) return freeGate;
+
+    // Pushing also runs generateAngleTestFraming (an LLM pass), so it needs the
+    // spend gate too. Deliberately AFTER the free-campaign check: "you've used
+    // your free launch" is a more useful thing to be told than "your trial ended"
+    // when both are true.
+    const gate = await spendGate(user, supabase);
+    if (gate) return gate;
 
     // ── Meta credentials ──
     // Embedded signup writes one row per granted ad account, so a multi-account

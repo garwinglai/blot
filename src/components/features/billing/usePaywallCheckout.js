@@ -3,6 +3,13 @@
 import { useState } from "react";
 
 /**
+ * ⚠️ MOVED HERE FROM onboarding/PaywallStep/ SO TWO SURFACES CAN SHARE IT. The
+ * end-of-onboarding paywall and the trial-over modal run the identical flow —
+ * open embedded checkout, confirm the session the moment it is paid — and the
+ * alternative was chat reaching into the onboarding feature folder for a hook.
+ * `onPaid` is the only thing that differs between them, which is why it is the
+ * only thing either caller passes.
+ *
  * Subscribe from the paywall: open Stripe's embedded checkout for a plan, then
  * confirm the session the moment it's paid so credits land without waiting on
  * the webhook (the webhook also grants, deduped — exactly once).

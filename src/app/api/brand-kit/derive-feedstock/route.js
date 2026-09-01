@@ -18,6 +18,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { spendGate } from "@/lib/billing/creditGate";
 import { meterForLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import {
@@ -31,6 +32,10 @@ export async function POST(request) {
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // Firecrawl pages + an LLM pass. Ungated until now.
+    const gate = await spendGate(user, supabase);
+    if (gate) return gate;
 
     // Load the user's branding + business row
     const { data: businessProfile } = await supabase

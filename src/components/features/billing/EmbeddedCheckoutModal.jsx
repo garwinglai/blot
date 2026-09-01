@@ -38,7 +38,11 @@ export default function EmbeddedCheckoutModal({ clientSecret, onClose, onComplet
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-coal/30 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-md max-h-[88vh] flex flex-col">
+      {/* bg-raised, not bg-paper: this is a floating surface and every other one
+          (including the Modal primitive right beside it) uses raised. On the dark
+          theme paper reads as the page ground, so the checkout box lost its edge
+          against the backdrop. */}
+      <div className="relative bg-raised rounded-2xl shadow-xl border border-silver/30 w-full max-w-md max-h-[88vh] flex flex-col">
         <button
           onClick={onClose}
           aria-label="Close"

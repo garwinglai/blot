@@ -1,8 +1,7 @@
 "use client";
 
 import { GlowEffect } from "@/components/ui";
-import { GLOW_COLORS, GLOW_COLORS_LIGHT } from "@/constants/glowColors";
-import { useTheme } from "@/contexts/ThemeContext";
+import { GLOW_COLORS } from "@/constants/glowColors";
 
 /**
  * The glass pill that rides the chat input's image row — the chrome, with nothing said about what
@@ -20,8 +19,9 @@ import { useTheme } from "@/contexts/ThemeContext";
  * learns to stop seeing the row.
  */
 export default function ComposerPill({ icon: Icon, label, badge = null, onClick, viewed = false, ariaLabel }) {
-  const { isDark } = useTheme();
-  const glowColors = isDark ? GLOW_COLORS : GLOW_COLORS_LIGHT;
+  // Theme-aware via CSS custom properties — no isDark branch, so nothing here
+  // can differ between the server render and hydration. See constants/glowColors.
+  const glowColors = GLOW_COLORS;
 
   return (
     <div className="relative group">

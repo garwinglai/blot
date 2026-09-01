@@ -18,6 +18,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { spendGate } from "@/lib/billing/creditGate";
 import { editImage } from "@/services/fal";
 import { meterFor } from "@/lib/billing/credits";
 import { saveImageUrlToAssets } from "@/services/assets/saveImageUrlToAssets";
@@ -41,6 +42,10 @@ export async function POST(request, { params }) {
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // Reframing re-renders the image through Fal. Ungated until now.
+    const gate = await spendGate(user, supabase);
+    if (gate) return gate;
 
     const { planId, adIndex: adIndexParam } = await params;
     if (!planId || !UUID_PATTERN.test(planId)) {

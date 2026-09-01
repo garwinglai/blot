@@ -29,6 +29,12 @@ import { MIN_SEMIANNUAL_SAVINGS_PCT } from "@/lib/billing/creditConfig";
  * this; typing "15%" here would go stale the first time a price moved and would
  * overstate the moment Light's discount narrowed.
  *
+ * ⚠️ MOVED OUT OF landing-v2/Pricing INTO ui/ ON 2026-09-01, because the
+ * trial-over modal needs the identical control. Someone whose trial just ended
+ * is being asked the same question the pricing section asks, and answering it
+ * with a different-looking control in a different place would read as a
+ * different offer.
+ *
  * ⚠️ THE TRACK GEOMETRY MATCHES ui/BillingIntervalSwitch EXACTLY. That switch is
  * still what the onboarding paywall and billing settings draw, and a visitor
  * meets both within a couple of clicks. Same track, same knob, same travel — only

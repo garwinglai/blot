@@ -18,6 +18,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { spendGate } from "@/lib/billing/creditGate";
 import { synthesizeOverview } from "@/services/overview/synthesize";
 import {
   runInferredPlanGeneration,
@@ -29,6 +30,10 @@ export async function POST(_request, { params }) {
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // Re-runs the overview synthesis, which is a full LLM pass. Ungated until now.
+  const gate = await spendGate(user, supabase);
+  if (gate) return gate;
 
   const { id: metaCampaignId } = await params;
   if (!metaCampaignId) {

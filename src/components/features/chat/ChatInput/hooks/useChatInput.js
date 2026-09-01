@@ -737,8 +737,16 @@ export default function useChatInput({
         sessionStorage.setItem(draftKeyFor(activeIdRef.current), serializeDraft(activeIdRef.current, text, draftImages));
       } catch {}
     }
+    // ⚠️ BOTH BILLING BLOCKS RESTORE THE DRAFT. A trial that lapses mid-sentence
+    // eats the user's typing exactly like an out-of-credits bounce does, and
+    // losing a paragraph is a worse first impression of the paywall than the
+    // paywall itself.
     window.addEventListener("blot:out-of-credits", onOOC);
-    return () => window.removeEventListener("blot:out-of-credits", onOOC);
+    window.addEventListener("blot:trial-over", onOOC);
+    return () => {
+      window.removeEventListener("blot:out-of-credits", onOOC);
+      window.removeEventListener("blot:trial-over", onOOC);
+    };
   }, [value, draftImages]);
 
   // Commit a confirmed selection from the picker modal. The modal stages the

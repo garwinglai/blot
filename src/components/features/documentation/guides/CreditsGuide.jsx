@@ -5,8 +5,8 @@ import {
   TOPUP_MAX_USD,
   TOPUP_PER_CREDIT_USD,
   TOPUP_PRESETS_USD,
-  SIGNUP_GRANT,
 } from "@/lib/billing/creditConfig";
+import { TRIAL_DAYS } from "@/lib/billing/trial";
 import { planCapacity } from "@/lib/billing/planCapacity";
 
 // Numbers come from the billing config, never retyped. A price change should
@@ -69,7 +69,7 @@ export default function CreditsGuide() {
             // every time a unit cost moves, and this line has no planCapacity to
             // derive from (free grants no monthly credits, so it returns null).
             // A claim with no number in it cannot go stale.
-            `Free. ${n(SIGNUP_GRANT)} credits when you sign up, to try Blot. Enough to build a campaign, generate the ads that go with it, and read one analysis.`,
+            `Free for ${TRIAL_DAYS} days. Enough to build a campaign, generate the ads that go with it, and read one analysis. After that, pick a plan.`,
             `${light.label}. $${light.priceUsd} a month for ${n(light.credits)} credits a month, or $${light.semiAnnual.totalUsd} for six months.`,
             `${pro.label}. $${pro.priceUsd} a month for ${n(pro.credits)} credits a month, or $${pro.semiAnnual.totalUsd} for six months.`,
           ]}

@@ -24,7 +24,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { outOfCreditsResponse } from "@/lib/billing/creditGate";
+import { spendGate } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterForLLM } from "@/lib/billing/credits";
 import { auditLandingPage } from "@/services/analysis/onDemand/auditLandingPage";
@@ -45,7 +45,7 @@ export async function POST(request) {
   if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   // The real lock. The client pre-flight is UX only and can be bypassed.
-  const broke = await outOfCreditsResponse(user.id, supabase);
+  const broke = await spendGate(user, supabase);
   if (broke) return broke;
 
   const { url, productId, objective, forceFresh } = await request.json().catch(() => ({}));

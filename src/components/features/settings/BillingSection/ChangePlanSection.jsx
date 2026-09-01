@@ -6,8 +6,6 @@ import { Modal } from "@/components/ui/Modal";
 import BillingIntervalSwitch from "@/components/ui/BillingIntervalSwitch";
 import RollingNumber from "@/components/ui/RollingNumber";
 import { describePrice } from "@/lib/billing/priceDisplay";
-import { CHALLENGE } from "@/content/landing-v2";
-import { ChallengeModal, ChallengeCountdown } from "@/components/features/landing-v2/Challenge";
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString() : "period end");
 const fmt = (n) => (n || 0).toLocaleString();
@@ -28,7 +26,6 @@ const fmt = (n) => (n || 0).toLocaleString();
 export default function ChangePlanSection({ status, busy, onRefresh, onStartCheckout }) {
   const [confirm, setConfirm] = useState(null); // { plan, mode } | null
   const [submitting, setSubmitting] = useState(false);
-  const [challengeOpen, setChallengeOpen] = useState(false);
   // Seeded from the live subscription so a bi-annual subscriber doesn't open the
   // page being quoted monthly prices they aren't on.
   const [billingInterval, setBillingInterval] = useState(status.interval || "monthly"); // named to avoid shadowing the global setInterval
@@ -170,24 +167,6 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
             Every plan gets the full team and the same models. The difference is monthly credits.
           </div>
         </div>
-        {/* Same plum bar as the floating offer, so it reads as the same thing in
-            a second place — countdown lifted out to its own pill above it there
-            and here alike, which leaves the bar one clean line of type. Gated on
-            the same server-side eligibility, so it never offers a first-term
-            refund to someone who already had one. */}
-        {status.challengeEligible ? (
-          <div className="flex shrink-0 flex-col items-end gap-2">
-            <ChallengeCountdown expiresAt={status.challengeExpiresAt} />
-            <button
-              type="button"
-              onClick={() => setChallengeOpen(true)}
-              className="flex items-center gap-2 rounded-full bg-plum px-3.5 py-1.5 text-xs font-semibold text-on-plum transition-colors duration-200 hover:bg-plum/90"
-            >
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-apricot" />
-              {CHALLENGE.widget.bar}
-            </button>
-          </div>
-        ) : null}
       </div>
 
       <div className="mt-6 space-y-2.5">
@@ -347,7 +326,6 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
 
       {/* No CTA passed on purpose: the plans it would send them to are already
           on screen behind this. */}
-      <ChallengeModal isOpen={challengeOpen} onClose={() => setChallengeOpen(false)} />
     </div>
   );
 }

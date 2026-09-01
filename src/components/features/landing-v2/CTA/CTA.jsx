@@ -1,4 +1,3 @@
-import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
 import { StartCta } from "../StartCta";
 
 /*
@@ -23,10 +22,10 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
             action. This names what the button below does.
 
             ⚠️ IT MUST AGREE WITH PRICING_V2.subhead, one section down, which
-            also says 7 days. Both are downstream of REFUND_WINDOW_DAYS = 7 in
-            billing/refundPolicy, and both are still promises Stripe does not
-            keep yet: what exists is a 7-day refund window and a credit grant,
-            not a trialing subscription. */}
+            also says 7 days. The trial is REAL as of 2026-08-31 — trial.js owns
+            the clock, trial_grants records who has had one, and spendGate turns
+            it into a paywall on day eight. The old warning here said Stripe did
+            not keep this promise; it does now, ours does. */}
         <p className="text-xl md:text-2xl font-medium text-ink leading-snug mb-6">
           Try free for 7 days
         </p>
@@ -52,10 +51,18 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
             Ask us anything
           </button>
         </div>
-        {/* Interpolated, not literal — this was the one spot in the app that
-            hardcoded the grant and would have contradicted every other surface. */}
+        {/* ⚠️ THE CREDIT NUMBER CAME OUT ON PURPOSE. It read "1,300 free
+            credits", which is true and useless: it asks the reader to price a
+            unit they have never seen in order to judge an offer whose actual
+            shape is a week. The trial is the offer; the credits are the fuse
+            behind it, and a fuse is not a headline.
+
+            ⚠️ "No card required" IS DELIBERATELY SMALL AND DELIBERATELY NOT THE
+            HEADLINE. Card-required is the likely next move (it converts ~3x), so
+            this line has to be removable without it reading as a broken promise.
+            The half that must survive that change is "free for 7 days". */}
         <p className="mt-5 text-xs text-slate">
-          {SIGNUP_GRANT.toLocaleString()} free credits. No card required.
+          7 days free. No card required.
         </p>
       </div>
     </div>

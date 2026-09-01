@@ -7,7 +7,7 @@
 import { createAdminClient } from "@/services/database/admin";
 import { getStripe } from "@/services/stripe";
 import {
-  SIGNUP_GRANT,
+  TRIAL_GRANT,
   PLANS,
   planById,
   REFERRAL_REWARD,
@@ -30,6 +30,8 @@ import {
 } from "./creditConfig";
 import { normalizeUsage } from "./usage";
 import { getUsageMeter } from "./usageContext";
+import { recordPublicSpend } from "./publicSpend";
+import { startTrial } from "./trialStore";
 
 /**
  * Build a `meter` object for a Fal generation from a tool's context. Returns
@@ -131,9 +133,24 @@ export async function recordCompedCost({ userId, action, model, costUsd, metadat
  * model-registry key (LLM_PRICES key). Never throws (debitLLM swallows).
  */
 export async function recordLLMUsage({ meter, model, usage }) {
-  if (!meter?.userId || !usage) return;
+  if (!meter || !usage) return;
   const u = normalizeUsage(usage);
   if (!(u.totalTokens > 0) && !(u.outputTokens > 0)) return;
+  // Pre-signup / free-tool scope: record the COGS, charge nobody.
+  if (!meter.userId && meter.publicSource) {
+    return recordPublicSpend({
+      source: meter.publicSource,
+      action: meter.action || null,
+      model,
+      costUsd: costUsdForLLM(model, u),
+      metadata: {
+        measured: u.measured,
+        input_tokens: u.inputTokens,
+        output_tokens: u.outputTokens,
+      },
+    });
+  }
+  if (!meter.userId) return;
   await debitLLM({
     userId: meter.userId,
     model,
@@ -472,7 +489,18 @@ export async function debitScrape({ userId, pages = 1, action = "scrape", metada
  */
 export async function recordScrapeUsage({ pages = 1, via } = {}) {
   const meter = getUsageMeter();
-  if (!meter?.userId || !(pages > 0)) return;
+  if (!(pages > 0)) return;
+  // Pre-signup / free-tool scope: nobody to bill, but the pages still cost us.
+  if (!meter?.userId && meter?.publicSource) {
+    return recordPublicSpend({
+      source: meter.publicSource,
+      action: "scrape",
+      model: SCRAPE_MODEL_SLUG,
+      costUsd: SCRAPE_COST_USD * pages,
+      metadata: { pages, via: via || meter.action || null, measured: true },
+    });
+  }
+  if (!meter?.userId) return;
   await debitScrape({
     userId: meter.userId,
     pages,
@@ -558,7 +586,17 @@ export async function debitWebSearch({
  */
 export async function recordWebSearchUsage({ searches = 1, depth = "advanced", via } = {}) {
   const meter = getUsageMeter();
-  if (!meter?.userId || !(searches > 0)) return;
+  if (!(searches > 0)) return;
+  if (!meter?.userId && meter?.publicSource) {
+    return recordPublicSpend({
+      source: meter.publicSource,
+      action: "web_search",
+      model: WEB_SEARCH_MODEL_SLUG,
+      costUsd: costUsdForWebSearch(searches, depth),
+      metadata: { searches, depth, via: via || meter.action || null, measured: true },
+    });
+  }
+  if (!meter?.userId) return;
   await debitWebSearch({
     userId: meter.userId,
     searches,
@@ -578,6 +616,18 @@ export async function grantSignupCredits(userId, email) {
   if (!userId) return;
   const admin = createAdminClient();
 
+  // ⚠️ BEFORE THE EARLY RETURN, DELIBERATELY. The trial clock has to be recorded
+  // on every signup, including one whose credit row already exists — the two are
+  // keyed differently (credits by user_id, the trial by EMAIL) and only the email
+  // key survives an account deletion. Putting this after the `existing` check
+  // would silently skip the clock for anyone whose row was created by another
+  // path, which is the one person who most needs a start date on file.
+  //
+  // startTrial never overwrites an existing row, so a returning user resumes the
+  // remainder of their original window rather than getting a fresh seven days.
+  // It also never throws — a signup must not fail over bookkeeping.
+  await startTrial({ userId, email });
+
   const { data: existing } = await admin
     .from("user_credits").select("user_id").eq("user_id", userId).maybeSingle();
   if (existing) return false; // already granted
@@ -590,15 +640,15 @@ export async function grantSignupCredits(userId, email) {
   }
 
   const { error } = await admin.from("user_credits").insert({
-    user_id: userId, plan: "free", balance: SIGNUP_GRANT, early_bird: earlyBird,
+    user_id: userId, plan: "free", balance: TRIAL_GRANT, early_bird: earlyBird,
   });
   if (error) {
     if (error.code === "23505") return false; // race — another request already created it
     throw error;
   }
   await admin.from("credit_ledger").insert({
-    user_id: userId, delta: SIGNUP_GRANT, reason: "grant_signup",
-    balance_after: SIGNUP_GRANT, metadata: { early_bird: earlyBird, bucket: "rollover" },
+    user_id: userId, delta: TRIAL_GRANT, reason: "grant_signup",
+    balance_after: TRIAL_GRANT, metadata: { early_bird: earlyBird, bucket: "rollover" },
   });
   return true; // newly created — caller may attribute a referral
 }

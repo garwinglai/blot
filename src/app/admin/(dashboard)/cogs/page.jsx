@@ -21,5 +21,22 @@ export default async function CogsPage() {
     (q) => q.in("reason", COGS_LEDGER_REASONS).order("created_at", { ascending: false }),
   );
 
-  return <CogsReconciliation {...rollUpCogs(debits)} />;
+  // ⚠️ TWO SOURCES, ONE ROLL-UP. public_spend holds what we spend on people who
+  // have no account — the /start brand crawl and landing audit, and the free
+  // tools. It was invisible here until 2026-08-31, which meant this page
+  // answered "what do our USERS cost" while claiming to answer "what do we pay
+  // Anthropic". With a no-card trial in front of every signup, the pre-account
+  // half is a real share of acquisition cost and reading COGS without it
+  // flatters margin exactly where we started spending to acquire.
+  //
+  // The shapes match on purpose (created_at, model, est_cost_usd, metadata), so
+  // this is a concatenation and rollUpCogs needs no knowledge of either table.
+  const publicSpend = await fetchAll(
+    admin,
+    "public_spend",
+    "created_at, model, est_cost_usd, metadata",
+    (q) => q.order("created_at", { ascending: false }),
+  );
+
+  return <CogsReconciliation {...rollUpCogs([...debits, ...publicSpend])} />;
 }

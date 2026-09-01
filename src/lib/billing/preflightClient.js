@@ -56,15 +56,25 @@ export async function gateCreditsOrSignal() {
   const pre = await preflightCredits();
   if (pre && pre.ok === false) {
     if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("blot:out-of-credits", {
-          detail: {
-            plan: pre.plan || "free",
-            heldBack: pre.heldBack || false,
-            purchasedDollars: pre.purchasedDollars || 0,
-          },
-        }),
-      );
+      // ⚠️ TWO DIFFERENT EVENTS, AND TELLING THEM APART IS NOT COSMETIC. An
+      // expired trial usually still has credits, so "you're out of credits" would
+      // be a false statement the user can disprove by looking at their balance.
+      // The trial verdict is checked FIRST for the same reason the server checks
+      // it first — when both are true, the deadline is the real reason.
+      const { event, detail } = pre.trialOver
+        ? {
+            event: "blot:trial-over",
+            detail: { plan: pre.plan || "free", endsAt: pre.trialEndsAt || null },
+          }
+        : {
+            event: "blot:out-of-credits",
+            detail: {
+              plan: pre.plan || "free",
+              heldBack: pre.heldBack || false,
+              purchasedDollars: pre.purchasedDollars || 0,
+            },
+          };
+      window.dispatchEvent(new CustomEvent(event, { detail }));
     }
     return false;
   }

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { PRICING_V2 } from "@/content/landing-v2";
 import PricingCard from "./PricingCard";
-import IntervalToggle from "./IntervalToggle";
+import IntervalToggle from "@/components/ui/IntervalToggle";
 
 /**
  * ⚠️ THE TERM IS CHOSEN ONCE, ABOVE THE CARDS. The state has always lived here

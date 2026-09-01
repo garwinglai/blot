@@ -31,6 +31,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { spendGate } from "@/lib/billing/creditGate";
 import {
   checkMetaAccountConnected,
   checkFacebookPageSelected,
@@ -60,6 +61,10 @@ export async function GET(_request, { params }) {
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // Launch checks read the destination page (Firecrawl + vision). Ungated until now.
+    const gate = await spendGate(user, supabase);
+    if (gate) return gate;
     const { planId } = await params;
     if (!planId || !UUID_PATTERN.test(planId)) {
       return NextResponse.json({ error: "Invalid plan id" }, { status: 400 });

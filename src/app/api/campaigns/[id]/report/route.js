@@ -14,7 +14,7 @@ import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAdminClient } from "@/services/database/admin";
 import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
 import { isSyntheticCampaignId, syntheticEnabled } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
-import { outOfCreditsResponse, freeAnalysisBlocked } from "@/lib/billing/creditGate";
+import { spendGate, freeAnalysisBlocked } from "@/lib/billing/creditGate";
 import { checkAnalysisCooldown } from "@/services/analysis/analysisCooldown";
 
 export async function POST(request, { params }) {
@@ -36,7 +36,7 @@ export async function POST(request, { params }) {
 
   // Analysis is a paid LLM turn — gate before touching Meta or the stream so a
   // user with no credits gets the 402 (and the modal) instantly, no wasted run.
-  const gate = await outOfCreditsResponse(user.id, supabase);
+  const gate = await spendGate(user, supabase);
   if (gate) return gate;
 
   // Reanalyze cooldown — LAST of the gates, because the two above are permanent blocks

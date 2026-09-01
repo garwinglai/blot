@@ -18,6 +18,8 @@
 
 import { NextResponse } from "next/server";
 import { readBusinessIdentity } from "@/services/brand/readBusinessIdentity";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
+import { PUBLIC_SPEND_SOURCES } from "@/lib/billing/publicSpend";
 import { readLeadToken } from "@/lib/onboarding/leadToken";
 import { getLead, updateLead, publicLead } from "@/lib/onboarding/leadStore";
 
@@ -41,7 +43,12 @@ export async function POST(request) {
     return NextResponse.json({ lead: publicLead(lead) });
   }
 
-  const read = await readBusinessIdentity(url);
+  // Pre-signup: one Firecrawl page + one fast-tier caption, for a visitor with
+  // no account. Counted, never charged.
+  const read = await runWithUsageMeter(
+    { publicSource: PUBLIC_SPEND_SOURCES.ONBOARDING, action: "identify" },
+    () => readBusinessIdentity(url),
+  );
   if (!read.ok) {
     // A dead page is the visitor's typo to fix (422 with a `dead` flag the panel
     // reads); anything else is the fetch failing on us (502).

@@ -25,7 +25,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { outOfCreditsResponse } from "@/lib/billing/creditGate";
+import { spendGate } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { regenerateFields } from "@/lib/ai/agents/blot/creativePhase/generation/regenerateFields";
 import { regenerateAdMedia } from "@/lib/ai/agents/blot/creativePhase/generation/regenerateAdMedia";
@@ -65,7 +65,7 @@ export async function POST(request, { params }) {
     );
   }
 
-  const gate = await outOfCreditsResponse(user.id, supabase);
+  const gate = await spendGate(user, supabase);
   if (gate) return gate;
 
   try {

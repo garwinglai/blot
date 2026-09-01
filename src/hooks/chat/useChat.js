@@ -287,6 +287,14 @@ export function useChat(conversationId) {
             err.heldBack = errorHeldBack;
             err.purchasedDollars = errorPurchasedDollars;
           }
+          // The trial deadline, not the balance. Kept as its own type so the
+          // draft-restoring listener and the modal can tell the two apart — an
+          // expired trial usually still has credits, and saying "you're out of
+          // credits" to someone looking at a balance is a lie they can check.
+          if (errorType === "trial_over") {
+            err.type = "trial_over";
+            err.plan = errorPlan;
+          }
           throw err;
         }
 
@@ -511,11 +519,11 @@ export function useChat(conversationId) {
           return null;
         }
 
-        // out-of-credits isn't a failure — it's a handled state that opens the
-        // billing modal upstream. Don't log it as an error or flash the error
-        // banner; just re-throw below so the parent can surface the CTA.
-        const isOutOfCredits = err.type === "out_of_credits";
-        if (!isAbort && !isOutOfCredits) {
+        // out-of-credits and trial-over aren't failures — they're handled states
+        // that open a billing modal upstream. Don't log them as errors or flash
+        // the error banner; just re-throw below so the parent can surface the CTA.
+        const isBillingBlock = err.type === "out_of_credits" || err.type === "trial_over";
+        if (!isAbort && !isBillingBlock) {
           console.error("sendMessage error:", err);
           setError(err.message);
         }
@@ -528,8 +536,8 @@ export function useChat(conversationId) {
         if (!isAbort) {
           setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         }
-        // Re-throw out-of-credits so the parent can surface the upgrade CTA.
-        if (err.type === "out_of_credits") throw err;
+        // Re-throw either billing block so the parent can surface the upgrade CTA.
+        if (isBillingBlock) throw err;
         return null;
       } finally {
         // Only clean up refs/loading if this send still owns the current conversation
@@ -654,8 +662,33 @@ export function useChat(conversationId) {
     abortControllerRef.current?.abort();
   }, []);
 
+  /**
+   * Put a client-side notice into the thread. NOT persisted and never sent to the
+   * server — it exists so a refused action leaves a visible trace in the
+   * conversation instead of only a modal that can be dismissed into silence.
+   *
+   * ⚠️ NARROW ON PURPOSE, RATHER THAN EXPOSING setMessages. Handing the raw
+   * setter out would let any caller rewrite history in a hook whose entire job is
+   * keeping the thread consistent with chat_messages. This can only append, and
+   * only a notice.
+   */
+  const appendLocalNotice = useCallback((content, kind) => {
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `notice-${kind}-${Date.now()}`,
+        role: "assistant",
+        content,
+        // `local_notice` is the flag anything persisting or re-sending must check.
+        metadata: { local_notice: true, kind },
+        created_at: new Date().toISOString(),
+      },
+    ]);
+  }, []);
+
   return {
     messages: allMessages,
+    appendLocalNotice,
     loadOlder,
     hasMoreOlder,
     isLoadingOlder,

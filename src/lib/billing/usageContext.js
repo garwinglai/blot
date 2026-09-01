@@ -19,11 +19,24 @@ const meterStore = new AsyncLocalStorage();
 
 /**
  * Run `fn` with `meter` ({ userId, supabase, action }) active for the duration of
- * its async execution. A meter without a userId is a no-op passthrough (background /
- * unauthenticated work runs unmetered, same rule as meterFor/meterForLLM).
+ * its async execution.
+ *
+ * TWO kinds of meter open a scope:
+ *
+ *   BILLING meter  — has `userId`. Downstream calls debit that user's credits.
+ *   PUBLIC meter   — has `publicSource` and NO userId. Downstream calls record
+ *                    their cost to `public_spend` and charge nobody.
+ *
+ * ⚠️ A PUBLIC METER IS NOT A BILLING METER WITH A MISSING FIELD, AND THE `userId`
+ * CHECK BELOW IS LOAD-BEARING. Everything downstream keys "should I charge?" off
+ * `meter.userId`, so a public scope can never accidentally debit: there is nobody
+ * to debit. It only unlocks the COST recording that used to be skipped entirely.
+ *
+ * Anything else (background jobs, a meter that is just undefined) is still a
+ * no-op passthrough and runs with no scope at all.
  */
 export function runWithUsageMeter(meter, fn) {
-  if (!meter?.userId) return fn();
+  if (!meter?.userId && !meter?.publicSource) return fn();
   return meterStore.run(meter, fn);
 }
 

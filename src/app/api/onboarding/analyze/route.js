@@ -32,6 +32,8 @@ import { researchCompetitors } from "@/services/onboarding/competitorResearch";
 import { auditLandingPage } from "@/services/analysis/onDemand/auditLandingPage";
 import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 import { readLeadToken } from "@/lib/onboarding/leadToken";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
+import { PUBLIC_SPEND_SOURCES } from "@/lib/billing/publicSpend";
 import { findReusableAnalysis, getLead, updateLead } from "@/lib/onboarding/leadStore";
 
 // A cold PageSpeed pass alone runs to 35s, on top of a multi-page crawl, two
@@ -59,11 +61,14 @@ const json = (obj) => new TextEncoder().encode(JSON.stringify(obj) + "\n");
 async function runCompetitorStep({ token, url, lead, brand, send }) {
   send({ type: "progress", step: "competitors", status: "Looking up who else advertises here" });
 
-  const competitors = await researchCompetitors({
-    brand,
-    businessName: lead.identity?.name || brand.analysis?.business_name,
-    host: hostOf(url),
-  });
+  const competitors = await runWithUsageMeter(
+    { publicSource: PUBLIC_SPEND_SOURCES.ONBOARDING, action: "competitors" },
+    () => researchCompetitors({
+      brand,
+      businessName: lead.identity?.name || brand.analysis?.business_name,
+      host: hostOf(url),
+    }),
+  );
 
   const found = competitors?.brands?.length || 0;
   const stored = found ? await updateLead(token, { competitors }) : null;
@@ -248,9 +253,18 @@ export async function POST(request) {
             }
           : null;
 
-        const brandWork = analyzeBrandFromUrl(url, {
-          onProgress: (step, detail) => send({ type: "progress", step, ...detail }),
-        })
+        // ⚠️ WRAPPED, NOT THREADED. runWithUsageMeter opens an AsyncLocalStorage
+        // scope for the whole async subtree this call starts, so every Firecrawl
+        // page and every LLM call inside analyzeBrandFromUrl records its cost —
+        // without passing a meter through a dozen signatures. No userId in the
+        // scope, so nothing can be debited: it only turns spend from invisible
+        // into counted. Same pattern on the call below.
+        const brandWork = runWithUsageMeter(
+          { publicSource: PUBLIC_SPEND_SOURCES.ONBOARDING, action: "brand" },
+          () => analyzeBrandFromUrl(url, {
+            onProgress: (step, detail) => send({ type: "progress", step, ...detail }),
+          }),
+        )
           .then(async (brand) => {
             if (!brand) {
               send({ type: "progress", step: "analysis", status: "Couldn't read your site", done: true, failed: true });
@@ -266,17 +280,20 @@ export async function POST(request) {
           });
 
         send({ type: "progress", step: "page", status: "Opening your landing page" });
-        const pageWork = auditLandingPage({
-          url,
-          product: null,
-          business,
-          objective: null,
-          // ⚠️ Cancelling has to stop the spending, not just the waiting. Next
-          // aborts this when the browser drops, which is what closing the tab
-          // does — passed down to the vision call, the expensive half.
-          abortSignal: request.signal,
-          storage: null,
-        })
+        const pageWork = runWithUsageMeter(
+          { publicSource: PUBLIC_SPEND_SOURCES.ONBOARDING, action: "page_audit" },
+          () => auditLandingPage({
+            url,
+            product: null,
+            business,
+            objective: null,
+            // ⚠️ Cancelling has to stop the spending, not just the waiting. Next
+            // aborts this when the browser drops, which is what closing the tab
+            // does — passed down to the vision call, the expensive half.
+            abortSignal: request.signal,
+            storage: null,
+          }),
+        )
           .then(async (audit) => {
             if (!audit) return null;
             await updateLead(token, { audit });

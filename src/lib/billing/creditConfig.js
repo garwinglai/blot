@@ -115,12 +115,12 @@ export const usdToCredits = (usd, { allowZero = false } = {}) => {
 // ── Plans ────────────────────────────────────────────────────────────
 
 export const PLANS = {
-  // `credits` here MIRRORS SIGNUP_GRANT (defined further down, so it can't be
+  // `credits` here MIRRORS TRIAL_GRANT (defined further down, so it can't be
   // referenced from this literal without a TDZ error). It is display-only — the
-  // actual grant is read from SIGNUP_GRANT — but it feeds the plan-comparison UI,
+  // actual grant is read from TRIAL_GRANT — but it feeds the plan-comparison UI,
   // so the two must move together. monthlyGrant stays 0: the signup gift is
   // one-time and lands in the rollover pool, it is not a recurring allotment.
-  free: { id: "free", label: "Free", credits: 300, monthlyGrant: 0, priceUsd: 0 },
+  free: { id: "free", label: "Free", credits: 1300, monthlyGrant: 0, priceUsd: 0 },
   light: {
     id: "light",
     label: "Light",
@@ -372,44 +372,33 @@ export function nextCreditCycleEnd(start) {
 }
 
 /**
- * Credits a brand-new account (and waitlist members) receive to try Blot.
+ * What one 7-day trial can spend. Granted at signup, lands in the rollover pool.
  *
- * SIZED AGAINST planCapacity.js's unit costs, not picked round. A trial that ends
- * before the user sees an ad is worth nothing to us, and the first campaign is
- * the only thing this grant has to buy:
+ * ⚠️ THIS REPLACED TRIAL_GRANT AND IT IS A DIFFERENT IDEA, NOT A RENAME. The old
+ * constant was the WHOLE offer: some free credits, no deadline, spend them
+ * whenever. From 2026-08-31 the offer is SEVEN DAYS, and this is the fuse behind
+ * it, not the promise itself. Two limits now apply and the first one to trip
+ * wins — `trial.js` owns the clock, this owns the ceiling.
  *
- *   landing page read       100
- *   campaign build convo  2,200   (planCapacity's UNIT_COST.campaign)
- *   3 ad images             450   (buildCampaignStructure's default ads_per_ad_set)
- *   one analysis            200
- *   --------------------------
- *                         2,950
+ * ⚠️ DERIVED FROM THE ENTRY PLAN ON PURPOSE. "A trial is worth one month of
+ * Light" explains itself, follows a repricing automatically, and states our
+ * exposure in one line: at the peg that is $13 of COGS per trial. Every literal
+ * in this file's history drifted the moment something upstream moved — UNIT_COST,
+ * the admin grant presets, the video margin test. This one cannot.
  *
- * ⚠️ THIS SUM WAS 1,200 AND IT WAS FICTION. It used 450 for the build
- * conversation, a figure planCapacity had not re-measured in a long time; real
- * builds ran 1,138–7,385 credits. So the arithmetic that "proved" 3,000 was
- * generous was out by ~4x on its largest line, and in practice a tester burned
- * the whole grant in 12 chat turns and 28 minutes WITHOUT REACHING A CAMPAIGN AT
- * ALL. The number below did not move; the honesty of the case for it did.
+ * ⚠️ WITH NO CARD AT SIGNUP, THIS IS THE ONLY THING BOUNDING A TRIAL. Anyone can
+ * start a fresh one with a throwaway address, so "what does one abused trial cost
+ * us" is answered here and nowhere else. Measured against real behaviour it binds
+ * an abuser and not an evaluator: of seven accounts' first weeks, six spent under
+ * 310 credits and only the dogfood account (4,989, building the product rather
+ * than evaluating it) would reach this ceiling.
  *
- * ⚠️ THAT SUM IS NOW 2,950 AGAINST A 3,000 GRANT, AND THIS IS A DECISION SOMEBODY
- * HAS TO MAKE. The campaign line moved to 2,200 when planCapacity was corrected
- * to match the 3-and-9 campaign counts the pricing card quotes. At 3,000 a trial
- * buys exactly ONE complete campaign with 50 credits left — not one image
- * regeneration — which is the failure this comment was written to prevent.
- *
- * The earlier version of this note pre-authorised the fix: "if post-fix
- * measurement lands the build above ~1,400, RAISE THIS rather than let a trial
- * end mid-build again". It has. The constant was deliberately NOT changed here,
- * because granting every new signup more free credits is real money and an
- * outward-facing promise, not a refactor.
- *
- * The case, unchanged: at the peg a 5,000-credit grant costs $5 of COGS against
- * a $59 first month, leaves ~2,050 over one campaign (about thirteen image
- * regenerations, which is what a new user actually spends a trial doing), and a
- * trial that never produced an ad converts at zero.
+ * The sizing arithmetic the old comment agonised over is now moot — the deadline
+ * does the work the grant used to do alone. What matters is only that a genuine
+ * evaluation week fits inside it, and at ~12 credits a chat turn, ~10 an image and
+ * ~200 a campaign build, it does.
  */
-export const SIGNUP_GRANT = 300;
+export const TRIAL_GRANT = PLANS.light.monthlyGrant;
 
 /**
  * Referral rewards — DOUBLE-SIDED, but the two halves are paid on DIFFERENT

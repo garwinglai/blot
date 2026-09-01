@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 
@@ -64,7 +64,21 @@ export default function Modal({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  // ⚠️ THE PORTAL WAITS FOR MOUNT, AND THIS IS NOT DEFENSIVE PADDING.
+  // The return used to be `typeof document !== "undefined" ? createPortal(...) : null`
+  // — the exact server/client branch React's hydration error names as its first
+  // cause. The server has no `document`, so it rendered NOTHING here; the client
+  // rendered a portal on its very first pass. Any page with a modal already open
+  // at SSR (`/?next=…` opens the login modal) hydrated a tree the server never
+  // sent and React tore the subtree down and rebuilt it.
+  //
+  // Gating on state instead means the first CLIENT render also returns null,
+  // matching the server exactly, and the portal appears in the commit after
+  // hydration. Same visible result, no mismatch.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  if (!isOpen || !mounted) return null;
 
   // ⚠️ black, NOT coal. A scrim has one job: make the ground DARKER than the
   // floating surface so the surface reads as floating. coal (#2a2a2e) is one of
@@ -172,7 +186,6 @@ export default function Modal({
     </div>
   );
 
-  return typeof document !== "undefined"
-    ? createPortal(modalContent, document.body)
-    : null;
+  // `mounted` already guarantees a browser here, so no typeof check.
+  return createPortal(modalContent, document.body);
 }

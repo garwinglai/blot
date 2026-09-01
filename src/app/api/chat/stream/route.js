@@ -7,6 +7,7 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { getCredits, meterForLLM } from "@/lib/billing/credits";
+import { trialExpiredResponse } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
@@ -145,6 +146,20 @@ export async function POST(request) {
           .eq("conversation_id", conversationId)
           .order("created_at", { ascending: true }),
       ]);
+
+    // Trial first, for the same reason spendGate checks it first: an expired
+    // trial user usually still HAS credits, so the credit check below would wave
+    // them straight through. This route keeps its own inline checks rather than
+    // calling spendGate because it must answer with a plain Response, not a
+    // NextResponse, and it already has `credits` loaded from the parallel fetch.
+    const trialBlock = await trialExpiredResponse(user, supabase);
+    if (trialBlock) {
+      const body = await trialBlock.json();
+      return new Response(JSON.stringify(body), {
+        status: 402,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
 
     // Out of credits — block the turn and let the UI surface the upgrade CTA.
     // Gate on SPENDABLE, not total balance: an active-sub user who turned

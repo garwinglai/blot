@@ -11,6 +11,119 @@
 import { NextResponse } from "next/server";
 import { getCredits } from "./credits";
 import { TOPUP_PER_CREDIT_USD } from "./creditConfig";
+import { getTrialStart } from "./trialStore";
+import { trialState, neverSubscribed } from "./trial";
+
+/**
+ * Money-spending routes that are DELIBERATELY NOT GATED, and why.
+ *
+ * An import graph over src/app/api finds 27 routes that reach a paid provider.
+ * Twenty run `spendGate`. These seven do not, and each one is a decision rather
+ * than an oversight — so a future sweep that "finds ungated spend" can check this
+ * list before adding a gate that breaks something.
+ *
+ *   cron/collect-video-jobs      No user session. Finishes work already paid for;
+ *   cron/resume-creative-builds  gating would strand a half-built campaign whose
+ *                                credits were debited when it started.
+ *
+ *   onboarding/analyze           PRE-SIGNUP. These run at /start for a visitor with
+ *   onboarding/identify          no account, so there is no trial to be over and
+ *                                nobody to bill. Bounded by the per-IP lead limit
+ *                                (3/hour, 10/day) and the ONBOARDING_ANALYSES
+ *                                counter — see UNMETERED_BY_DESIGN in
+ *                                meterCoverage.test.js.
+ *
+ *   onboarding/claim             Runs immediately after signup to attach the
+ *                                pre-signup work to the new account. The trial is
+ *                                hours old at that point, so a gate could only ever
+ *                                fire on a bug, and firing would strand the lead.
+ *
+ *   tools/run                    Public lead magnet, no account. Capped by email
+ *                                verification + DAILY_RUN_CEILING + per-IP limit.
+ *
+ *   contact                      Public form.
+ *
+ *   challenge/progress           VERIFIED SHORT-CIRCUIT, not an omission.
+ *                                computeChallengeProgress returns NOT_ENROLLED on
+ *                                `!stripeSubscriptionId && !forced`, so a trial user
+ *                                never reaches the paid web search. Gating it would
+ *                                add a trial_grants read to a route that runs on
+ *                                every tracker load, protecting nothing.
+ *
+ * ⚠️ THE PAUSE BUTTON IS NOT ON THIS LIST BECAUSE IT NEVER NEEDED TO BE.
+ * campaign-actions/execute spends nothing, so it is open by construction — and it
+ * must stay that way. If a trial lapses while a campaign is live on Meta, the
+ * owner's ad budget keeps spending; blocking pause or kill would be holding their
+ * money hostage. Never add a gate there.
+ */
+
+/**
+ * The ONE gate every money-spending route runs. Trial first, then credits.
+ *
+ * ⚠️ USE THIS, NOT outOfCreditsResponse, ON ANY NEW SPEND ROUTE. Two separate
+ * calls at a call site is two chances to add one and forget the other, and the
+ * one people forget is whichever shipped second. Composing them here means a
+ * route cannot be half-gated.
+ *
+ * ⚠️ ORDER IS DELIBERATE: TRIAL BEFORE CREDITS. An expired trial user may still
+ * have credits sitting in their balance — the clock runs out first for most
+ * people, and the grant is a ceiling, not a schedule. Checking credits first
+ * would wave them straight through with a perfectly healthy balance.
+ *
+ * Takes the whole `user` (not a userId) because the trial clock needs the email
+ * and created_at that `getAuthUser` has already loaded — passing the id alone
+ * would mean a second round-trip to auth for something we are holding.
+ *
+ * Returns a 402 Response, or null when the action may proceed.
+ */
+export async function spendGate(user, supabase) {
+  const trial = await trialExpiredResponse(user, supabase);
+  if (trial) return trial;
+  return outOfCreditsResponse(user?.id, supabase);
+}
+
+/**
+ * 402 when this account's 7 days are up and they never subscribed, else null.
+ *
+ * The response carries `daysLeft` and `endsAt` as well as the verdict so the
+ * modal can say something true without a second request.
+ *
+ * ⚠️ FAILS OPEN ON ITS OWN ERRORS, LIKE EVERY OTHER GATE HERE. getTrialStart
+ * swallows read failures and hands back the account's created_at; trialEndsAt
+ * returns null for anything unparseable and isTrialExpired reads null as NOT
+ * expired. A database blip must never paywall someone.
+ */
+export async function trialExpiredResponse(user, supabase) {
+  if (!user?.id) return null;
+
+  const { data: uc } = await supabase
+    .from("user_credits")
+    .select("plan, subscription_status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  // Cheap short-circuit: a subscriber (or ex-subscriber) is outside the trial
+  // system entirely, so skip the trial_grants read for everyone who has ever
+  // paid us. `neverSubscribed` is the same allowlist isTrialExpired applies, so
+  // this can only skip work, never change a verdict.
+  const account = { plan: uc?.plan, subscriptionStatus: uc?.subscription_status };
+  if (!neverSubscribed(account)) return null;
+
+  const startedAt = await getTrialStart({ email: user.email, accountCreatedAt: user.created_at });
+  const state = trialState({ ...account, startedAt });
+  if (!state.expired) return null;
+
+  return NextResponse.json(
+    {
+      error: "trial_over",
+      message: "Your free trial has ended. Choose a plan to keep going.",
+      plan: uc?.plan || "free",
+      endsAt: state.endsAt,
+      daysLeft: 0,
+    },
+    { status: 402 },
+  );
+}
 
 /**
  * Returns a 402 Response when the user can't afford an action, else null.

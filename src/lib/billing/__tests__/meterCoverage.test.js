@@ -78,6 +78,18 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/blot/creativePhase/vision/describeProvidedVideo.js": "runBlot (via describeProvidedImages)",
   "lib/ai/agents/blot/creativePhase/generation/regenerateFields.js": "runBlot (via propose_ad_regeneration tool) + redraft-part route",
 
+  /**
+   * Angle tagging has exactly one caller, competitorResearch, and inherits that
+   * caller's two worlds: on /start there is no account and the flag is passed
+   * through as unmetered:true; from the Research panel the whole run sits inside
+   * runWithUsageMeter in services/research/runResearch.js, so this call is billed
+   * with the other four. The `unmetered` it forwards is the SAME flag, which is
+   * what keeps the two from drifting apart.
+   */
+  "services/research/tagAdAngles.js":
+    "researchCompetitors — runWithUsageMeter in runResearch.js for the panel; "
+    + "unmetered pre-signup, capped by the same per-IP lead limits as its caller",
+
   // Campaign analysis — analyzeCampaign wraps the whole pipeline.
   "lib/ai/agents/strategist/funnelEstimator.js": "runBlot + analyzeCampaign",
 
@@ -148,13 +160,24 @@ const COVERED_BY_SCOPE = {
 };
 
 /**
- * Files that spend money with NO METER AT ALL, on purpose, because there is no
- * account to bill.
+ * Files that spend money with NO USER TO BILL, on purpose.
  *
  * ⚠️ THIS IS A DIFFERENT CLAIM FROM COVERED_BY_SCOPE, WHICH IS WHY IT IS A
  * DIFFERENT LIST. "Covered" means somebody pays and an outer scope attributes
  * it. These mean NOBODY pays: the spend is ours, it happens before the visitor
- * has an account, and it is marketing cost rather than cost of goods.
+ * has an account, and it is acquisition cost rather than cost of goods.
+ *
+ * ⚠️ "NOBODY PAYS" NO LONGER MEANS "NOBODY COUNTS", AND THAT CHANGED ON
+ * 2026-08-31. Every entry here now runs inside a PUBLIC meter scope
+ * (runWithUsageMeter with `publicSource` and no userId) opened at its route, so
+ * the cost lands in `public_spend` and shows up on /admin/cogs. It still debits
+ * nobody — there is nobody to debit — but the money is visible.
+ *
+ * The distinction this list was drawn on was who PAYS. Read as "this spend is
+ * unmeasured" it was true for a long time and is now wrong: the whole ledger
+ * held 27 comp rows worth $0.26 while these paths ran a 7-page crawl for every
+ * visitor. With a no-card trial in front of signup, that gap was the first half
+ * of every acquisition cost.
  *
  * ⚠️ EVERY LINE HERE IS AN UNBOUNDED PUBLIC SPEND UNLESS SOMETHING ELSE BOUNDS
  * IT, so each one names its cap as well as its reason. A credit balance is what
@@ -180,9 +203,14 @@ const UNMETERED_BY_DESIGN = {
   // Competitor research on the pre-signup panel. One ScrapeCreators search plus
   // one fast-tier pick, both for a stranger with no account.
   "services/onboarding/competitorResearch.js":
-    "No user exists — this runs on /start before signup. Capped by the per-IP limit on "
-    + "lead creation (3/hour, 10/day) in api/onboarding/lead and the ONBOARDING_ANALYSES "
-    + "daily counter, the same two bounds as the brand read it runs beside.",
+    "TWO CALLERS, AND ONLY THE PRE-SIGNUP ONE IS UNMETERED. On /start no user exists, so "
+    + "there is nothing to debit; it is capped by the per-IP limit on lead creation "
+    + "(3/hour, 10/day) in api/onboarding/lead and the ONBOARDING_ANALYSES daily counter, "
+    + "the same two bounds as the brand read it runs beside. The signed-in Research panel "
+    + "calls the SAME function with unmetered:false, inside the runWithUsageMeter scope in "
+    + "services/research/runResearch.js, so those four model calls are billed normally. "
+    + "The `unmetered: true` this scan matches on is now conditional — if that flag ever "
+    + "becomes unconditional again, the panel's runs go free and nothing here would notice.",
 
   "services/brand/readBusinessIdentity.js":
     "No user exists on either caller. Pre-signup onboarding is capped by the per-IP "

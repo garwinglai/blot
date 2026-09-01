@@ -36,6 +36,8 @@ import {
   releaseRun,
 } from "@/lib/tools/freeToolStore";
 import { runFreeTool } from "@/services/tools/runFreeTool";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
+import { PUBLIC_SPEND_SOURCES } from "@/lib/billing/publicSpend";
 import { sendToolReportEmail } from "@/services/email/freeTools";
 
 // A cold PageSpeed pass alone runs to 35s, on top of two Firecrawl scrapes, the
@@ -181,7 +183,13 @@ export async function POST(request) {
       try {
         send({ type: "start", tool: run.tool, website: run.website_url });
 
-        const result = await runFreeTool({
+        // The only money-spending route in the free-tool flow. One scope over the
+        // whole run so the analysis, the page reads and any search inside it all
+        // record their cost — nobody to bill, but `free_tool` on /admin/cogs is
+        // how the lead magnets get priced against the leads they produce.
+        const result = await runWithUsageMeter(
+          { publicSource: PUBLIC_SPEND_SOURCES.FREE_TOOL, action: run.tool },
+          () => runFreeTool({
           tool: run.tool,
           // Becomes the folder the page screenshots are stored under, and the
           // thing the shot route checks a token against before serving one.
@@ -194,7 +202,8 @@ export async function POST(request) {
           // aborts this when the browser drops the connection, and it is passed
           // straight down to the expensive model calls.
           abortSignal: request.signal,
-        });
+          }),
+        );
 
         // A CSV goes as soon as it has been read. An ad creative stays, because
         // the report is about it and has to show it. See keepsUpload.

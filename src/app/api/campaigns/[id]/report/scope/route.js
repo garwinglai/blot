@@ -10,6 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { spendGate } from "@/lib/billing/creditGate";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAdminClient } from "@/services/database/admin";
 import { scopeCampaignFacts } from "@/services/analysis/onDemand/analyzeCampaign";
@@ -19,10 +20,16 @@ import { scopeCampaignFacts } from "@/services/analysis/onDemand/analyzeCampaign
 const ALLOWED_WINDOWS = new Set(["maximum", "last_7d", "last_14d", "last_30d", "last_90d"]);
 
 export async function GET(request, { params }) {
-  const { user, error: authError } = await getAuthUser();
+  // `supabase` is destructured for the gate — this route used the admin client
+  // for its own reads and never needed the user's client before.
+  const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // Scoping a report reads the landing page (Firecrawl + vision). Ungated until now.
+  const gate = await spendGate(user, supabase);
+  if (gate) return gate;
 
   const { id: metaCampaignId } = await params;
   if (!metaCampaignId) {

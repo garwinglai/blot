@@ -13,7 +13,6 @@ const fmt = (n) => n.toLocaleString("en-US");
 // The switch is drawn in this card but owned by PaywallStep, so both cards move
 // together.
 export default function PaywallPlanCard({ planId, interval, onIntervalChange, busy, onSubscribe }) {
-  const challengeTerm = interval === "semiannual";
   const config = PLANS[planId];
   const badge = PRICING_V2.plans.find((plan) => plan.planId === planId)?.badge;
 
@@ -36,19 +35,8 @@ export default function PaywallPlanCard({ planId, interval, onIntervalChange, bu
         disabled={!!busy}
         className="mt-5 w-full rounded-lg bg-plum px-4 py-3 text-sm font-medium text-on-plum transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {busy === planId ? "Opening checkout..." : challengeTerm ? PAYWALL.cta : PAYWALL.ctaPlain}
+        {busy === planId ? "Opening checkout..." : PAYWALL.cta}
       </button>
-
-      {/* Why the button just stopped saying "Start the challenge". Stays mounted
-          and fades so flipping the switch never resizes the card. */}
-      <p
-        aria-hidden={challengeTerm}
-        className={`mt-2 min-h-5 text-center text-xs text-slate transition-opacity duration-300 ${
-          challengeTerm ? "opacity-0" : "opacity-100"
-        }`}
-      >
-        {PAYWALL.monthlyNote}
-      </p>
     </div>
   );
 }

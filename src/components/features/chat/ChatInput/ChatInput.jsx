@@ -3,9 +3,8 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from "react";
 import { motion } from "motion/react";
 import { GlowEffect } from "@/components/ui";
-import { GLOW_COLORS, GLOW_COLORS_LIGHT } from "@/constants/glowColors";
+import { GLOW_COLORS } from "@/constants/glowColors";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import useChatInput from "./hooks/useChatInput";
 import { ChatImageRow, useChatImageRow } from "../ChatImageRow";
 import MentionSearchModal from "./mentions/MentionSearchModal";
@@ -44,8 +43,9 @@ export default function ChatInput({
   composerPills = null,
 }) {
   const { openPanel } = useWorkspace();
-  const { isDark } = useTheme();
-  const glowColors = isDark ? GLOW_COLORS : GLOW_COLORS_LIGHT;
+  // Theme-aware via CSS custom properties — no isDark branch, so nothing here
+  // can differ between the server render and hydration. See constants/glowColors.
+  const glowColors = GLOW_COLORS;
 
   const handleAddNew = useCallback((triggerType) => {
     openPanel(triggerType === 'product' ? "products" : "assets");

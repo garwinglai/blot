@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/services/database/server";
 import { generateTextWithFallback } from "@/lib/ai/core";
 import { meterForLLM } from "@/lib/billing/credits";
-import { hasCompletedOnboarding } from "@/lib/billing/creditGate";
+import { hasCompletedOnboarding, spendGate } from "@/lib/billing/creditGate";
 
 /**
  * POST /api/onboarding/generate-description
@@ -12,6 +12,11 @@ export async function POST(request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  // Comped during onboarding (see below), but comped is still our money — an
+  // account that came back on day nine to finish onboarding has had its week.
+  const gate = await spendGate(user, supabase);
+  if (gate) return gate;
 
   const { business_name, industry, products } = await request.json();
 

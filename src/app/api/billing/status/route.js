@@ -15,14 +15,13 @@ import {
   intervalForStripePrice,
   planForStripePrice,
   canPurchaseCredits,
-  SIGNUP_GRANT,
+  TRIAL_GRANT,
   REFERRAL_REWARD,
   REFERRAL_FRIEND_REWARD,
   TOPUP_PER_CREDIT_USD,
   TOPUP_MIN_USD,
   TOPUP_PRESETS_USD,
 } from "@/lib/billing/creditConfig";
-import { isChallengeEligible, challengeExpiresAt } from "@/lib/billing/challengeEligibility";
 
 const appUrl = () =>
   process.env.NEXT_PUBLIC_APP_URL ||
@@ -102,13 +101,6 @@ export async function GET() {
     }
   }
 
-  // Per-user offer window, counted from signup. See challengeEligibility.
-  const challengeOpen = isChallengeEligible({
-    plan: uc?.plan,
-    subscriptionStatus: uc?.subscription_status,
-    accountCreatedAt: user.created_at,
-  });
-
   // balance column = purchased pool; subscription_balance = plan/free allotment.
   const planBalance = uc?.subscription_balance || 0;
   const purchasedBalance = uc?.balance || 0;
@@ -137,8 +129,6 @@ export async function GET() {
     subscriptionStatus: uc?.subscription_status || "inactive",
     // Same rule the floating widget uses, so the billing page and the widget
     // never disagree about whether the offer is open — or about when it closes.
-    challengeEligible: challengeOpen,
-    challengeExpiresAt: challengeOpen ? challengeExpiresAt(user.created_at) : null,
     refundRequested: !!uc?.refund_requested_at,
     periodEnd, // credits reset
     renewsOn, // Stripe charges / cancellation takes effect
@@ -150,7 +140,7 @@ export async function GET() {
     referralReward: REFERRAL_REWARD,
     referralFriendReward: REFERRAL_FRIEND_REWARD,
     referralLink: `${appUrl()}/?ref=${user.id}`,
-    freeGrant: SIGNUP_GRANT,
+    freeGrant: TRIAL_GRANT,
     // What the account switches to at period end, resolved from the Stripe
     // schedule. Either may be null — a tier switch, an interval switch, or both.
     pendingPlan,

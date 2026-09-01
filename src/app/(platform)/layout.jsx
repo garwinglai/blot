@@ -14,7 +14,7 @@ import { CanvasProvider } from "@/contexts/CanvasContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useGettingStarted } from "@/hooks/getting-started";
 import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
-import { ChallengeWidget } from "@/components/features/landing-v2/Challenge";
+import TrialCountdownPill from "@/components/features/billing/TrialCountdownPill";
 import AppSidebar from "@/components/features/platform/AppSidebar";
 import { RAIL_WIDTH_PX } from "@/components/features/platform/railCard";
 import ChatRailPanel from "@/components/features/platform/ChatRailPanel";
@@ -155,22 +155,18 @@ export default function PlatformLayout({ children }) {
           </div>
           <CanvasModal />
           <FeedbackWidget />
-          {/*
-            ⚠️ ChallengeDock IS DELIBERATELY NOT RENDERED. The money-back
-            challenge is being retired (user's call, 2026-08-30) and this was its
-            most visible surface: a floating offer bottom right on every page,
-            counting down to a deadline for a thing we are no longer running.
-            Only the UI is gone. The component, the eligibility rules, the
-            enrolment and the /api/challenge routes are all untouched and still
-            work, so this is one line to restore if the call reverses. Removing
-            the feature itself is a separate piece of work.
-          */}
           {/* Bottom right. Dev + preview only, so it never shares the
               corner with the dock on a real account. */}
           <ResetWelcomeButton />
           {/* Top centre, clear of the logo and the checklist that floats top
               right. Renders only for an admin viewing this account. */}
           <AdminViewBar />
+          {/* Top centre too, sitting BELOW AdminViewBar rather than under it —
+              both are fixed to the same corner at z-50. Renders only while a
+              trial is actually running: subscribers and expired trials get
+              nothing, so it is never a countdown at someone who has paid or a
+              second copy of the paywall's news. */}
+          <TrialCountdownPill />
       </CanvasProvider>
     </WorkspaceProvider>
     </Suspense>

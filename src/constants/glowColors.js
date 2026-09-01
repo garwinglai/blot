@@ -1,13 +1,33 @@
 /**
- * Shared glow effect colors used across chat and animation components
- * Used in: ChatInput, ChatAnimation, HomeChatLibrary, BlogSubscribeForm
+ * The rotating glow ring on the chat composer, as CSS custom properties.
+ *
+ * ⚠️ THESE ARE var() REFERENCES, NOT HEX, AND THAT IS THE WHOLE POINT. There
+ * used to be two arrays here — GLOW_COLORS and GLOW_COLORS_LIGHT — chosen at
+ * render time with `useTheme().isDark`. That is a hydration bug by construction:
+ * ThemeProvider starts dark and only reads localStorage in an effect, so the
+ * server always emitted the dark ring, and a light-mode client hydrated a
+ * different conic-gradient. React reported an unpatchable mismatch on /home.
+ *
+ * Guarding the branch on `mounted` was tried and was NOT enough — the provider's
+ * effect can run before this subtree hydrates, flipping the value mid-hydration.
+ * The only version that cannot break is one where the rendered string does not
+ * depend on the theme at all. The browser substitutes the colours from :root /
+ * :root.dark in globals.css.
+ *
+ * Bonus: the ring now follows the theme toggle instantly, with no re-render.
+ *
+ * ⚠️ ADDING A COLOUR MEANS ADDING A TOKEN IN BOTH BLOCKS of globals.css. A
+ * var() with no definition resolves to nothing and the gradient stop vanishes.
  */
-export const GLOW_COLORS = ["#795da5", "#bba8cF", "#F4A798", "#795da5"];
+export const GLOW_COLORS = [
+  "var(--glow-1)",
+  "var(--glow-2)",
+  "var(--glow-3)",
+  "var(--glow-4)",
+];
 
 /**
- * Light-mode variant. The default pastels (lavender #bba8cf, apricot #F4A798)
- * wash out against the cream background, so the rotating border barely reads.
- * These are the same brand hues with the saturation turned up so the rainbow
- * ring stays clearly visible on a light surface. Pick via `useTheme().isDark`.
+ * @deprecated Kept as an alias so nothing breaks mid-refactor. Both names now
+ * resolve to the same theme-aware tokens; there is no second palette to pick.
  */
-export const GLOW_COLORS_LIGHT = ["#6a4d96", "#9b7fd4", "#ef7e69", "#6a4d96"];
+export const GLOW_COLORS_LIGHT = GLOW_COLORS;

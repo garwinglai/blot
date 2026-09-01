@@ -32,7 +32,7 @@
  *              size, and nothing ever re-measured it. Joining credit_ledger to
  *              campaign_plans over 14 real builds puts the true range at
  *              1,138–7,385 credits, median ~1,900. So this card quoted a month
- *              that did not exist — and SIGNUP_GRANT was sized off the same
+ *              that did not exist — and TRIAL_GRANT was sized off the same
  *              fiction, which is why a tester's 3,000 free credits ran out in 12
  *              chat turns without ever reaching a campaign.
  *

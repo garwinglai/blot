@@ -42,7 +42,11 @@ function withToolCallSanitizer(callerPrepareStep) {
  * function can freeze.
  */
 async function meterRouterUsage(meter, modelKey, usage, providerMetadata) {
-  if (!meter?.userId) return;
+  // `publicSource` is a scope with no user: pre-signup onboarding and the free
+  // tools. recordLLMUsage sends those to public_spend instead of debiting, so
+  // the old `!meter?.userId` bail would have dropped exactly the spend we added
+  // that table to see.
+  if (!meter?.userId && !meter?.publicSource) return;
   try {
     // When the provider priced the call itself, bill THAT rather than our own
     // token math. Only OpenRouter does; everything else falls back to LLM_PRICES.
@@ -67,7 +71,9 @@ async function meterRouterUsage(meter, modelKey, usage, providerMetadata) {
  * expected to be unmetered — those callers pass `unmetered` to say so on purpose.
  */
 function warnIfUnmetered(meter, tier, unmetered) {
-  if (meter?.userId || unmetered) return;
+  // A public scope IS metered — to public_spend rather than to a balance — so it
+  // must not trip this warning, or every /start visit logs a false alarm.
+  if (meter?.userId || meter?.publicSource || unmetered) return;
   console.warn(
     `[Router] UNMETERED ${tier} call — no explicit meter and no request-scoped meter in `
       + `AsyncLocalStorage, so this LLM cost is not billed to anyone. Pass meterForLLM(ctx, "<action>"), `

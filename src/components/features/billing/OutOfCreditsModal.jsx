@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import TrialBanner from "./TrialBanner";
 
 const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
 
@@ -57,9 +58,23 @@ export default function OutOfCreditsModal({
         {hasHeldCredits
           ? `You have ${fmtUsd(purchasedDollars)} in purchased credits, but they're switched off so we left them untouched. Turn them on to keep going with the credits you already paid for.`
           : isFree
-            ? "You've used your free credits. Subscribe to keep creating, or come back next month."
+            // ⚠️ THIS USED TO SAY "or come back next month" AND THAT IS NOT TRUE.
+            // A free account has no monthly reset — monthlyGrant is 0 — so the
+            // sentence promised a refill that never arrives. The trial made it
+            // worse: someone who spends the trial's credits on day three would be
+            // told to wait a month while their 7 days quietly ran out.
+            ? "You've used everything included with your trial. Pick a plan to keep going."
             : "You've used this period's credits. Add credits to keep going, or wait for your next reset."}
       </p>
+      {/* ⚠️ THE TRIAL DEADLINE BELONGS HERE TOO. Someone who burns the trial's
+          credits on day three is told they are out of credits, which is true and
+          incomplete — they also have four days left, and "come back next month"
+          used to be the only thing this modal said about time. Renders nothing
+          for subscribers and nothing outside a trial. */}
+      <div className="mb-5">
+        <TrialBanner compact />
+      </div>
+
       <div className="flex gap-2 justify-end">
         <Button variant="ghost" onClick={goToBilling}>
           View billing

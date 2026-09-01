@@ -11,6 +11,7 @@ import ActiveView from "@/components/features/home/ActiveView";
 import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
 import OutOfCreditsModal from "@/components/features/billing/OutOfCreditsModal";
 import FreeLimitModal from "@/components/features/billing/FreeLimitModal";
+import TrialOverModal from "@/components/features/billing/TrialOverModal";
 import { useEffect, useRef } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
@@ -103,6 +104,11 @@ export default function PersistentChatPanel() {
         purchasedDollars={o.outOfCredits.purchasedDollars}
         onClose={() => o.setOutOfCredits({ open: false, plan: "free" })}
       />
+      <TrialOverModal
+        isOpen={o.trialOver.open}
+        onClose={() => o.setTrialOver({ open: false, plan: "free" })}
+      />
+
       <FreeLimitModal
         isOpen={o.freeLimit.open}
         limit={o.freeLimit.limit}

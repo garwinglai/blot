@@ -90,11 +90,34 @@
 
 :root {
   color-scheme: light;
+  /* Rotating glow ring on the chat composer.
+     ⚠️ THESE ARE CSS, NOT JS, BECAUSE JS CANNOT KNOW THE THEME AT SSR TIME.
+     They used to be two arrays in constants/glowColors.js picked with
+     `useTheme().isDark` — but ThemeProvider starts dark and only reads
+     localStorage in an effect, so the server ALWAYS rendered the dark ring. A
+     light-mode client then hydrated a conic-gradient built from different hex
+     values and React reported a mismatch it could not patch. Guarding on
+     `mounted` did not fix it either: the provider's effect can land before this
+     subtree hydrates, so the branch flipped mid-hydration.
+     As custom properties the gradient STRING is identical on both sides and the
+     browser substitutes the colours, which also makes the theme toggle instant
+     with no React re-render. */
+  --glow-1: #6a4d96;
+  --glow-2: #9b7fd4;
+  --glow-3: #ef7e69;
+  --glow-4: #6a4d96;
 }
 
 /* Use :root.dark for higher specificity than the @theme-generated :root. */
 :root.dark {
   color-scheme: dark;
+  /* The default pastels wash out on cream, so light mode runs the saturated
+     variants above; on the dark ground these softer brand hues are the ones
+     that read. Same four stops, resolved by the cascade. */
+  --glow-1: #795da5;
+  --glow-2: #bba8cf;
+  --glow-3: #F4A798;
+  --glow-4: #795da5;
   --color-sand: #0b0a0e; /* sunken — the page ground */
   --color-paper: #151419; /* base — panels and columns */
   --color-card: #1f1d26; /* elevated — cards and inputs */

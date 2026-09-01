@@ -37,17 +37,20 @@ export const SIGNUP = {
      * finished watching us do, which reads as a form that was not paying
      * attention.
      *
-     * ⚠️⚠️ THIS PROMISES A 7 DAY TRIAL THAT DOES NOT EXIST YET. User's
-     * explicit call, 2026-08-30, asked twice. Grep still finds no
-     * `trial_period_days` anywhere in billing: today a new account gets free
-     * credits and then the paywall. Every person who reads this line is being
-     * told something the product does not currently do, and the reader is an
-     * owner-operator who already runs ads and will notice on day eight.
+     * THE DEBT THIS COMMENT RECORDED IS PAID. Promised 2026-08-30, shipped
+     * 2026-08-31: `trial.js` owns the 7-day clock, `trial_grants` records who has
+     * had one (keyed on email with no FK to auth.users, so deleting the account
+     * does not reset it), and `spendGate` refuses paid work on day eight across
+     * twenty routes. The guard that held this gap open,
+     * content/__tests__/signupPromises.test.js, was deleted in the same commit —
+     * which is exactly what its own instructions said to do.
      *
-     * ⚠️ IT IS A DEBT WITH A DEADLINE, NOT A FINISHED DECISION. Either the trial
-     * ships in billing or this line comes back out. The guard in
-     * content/__tests__/signupPromises.test.js holds the gap open so it cannot
-     * close quietly. See docs/ONBOARDING-FIRST-PLAN.md §4.3.
+     * ⚠️ IT IS NOT A STRIPE TRIAL. There is still no `trial_period_days`, and
+     * there should not be while signup takes no card: the trial is ours, enforced
+     * by our gate, with no subscription object behind it. If card-at-signup ever
+     * ships, THAT is when trial_period_days becomes the right mechanism — and the
+     * $0-invoice leaks in the webhook (a full month of credits, plus the referral
+     * friend reward) have to be closed in the same change.
      *
      * `subFallback` is for the visitor who reached /signup directly, with no
      * analysis waiting. Promising them their recommendations would be a promise

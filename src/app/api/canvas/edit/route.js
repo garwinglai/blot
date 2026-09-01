@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { spendGate } from "@/lib/billing/creditGate";
 import { editImage, upscaleImage, removeBackground, uploadToFal } from "@/services/fal";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCanvasEditInstruction } from "@/lib/ads/creative/buildCanvasEditInstruction";
@@ -35,6 +36,12 @@ const RESHAPE_MAX_RETRIES = 1;
 export async function POST(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return NextResponse.json({ error }, { status: 401 });
+
+  // Every branch here is a paid Fal call (edit, upscale, background removal).
+  // Background removal is the cheapest thing we sell and is loopable from a
+  // button, which is exactly why usdToCredits keeps a 1-credit floor for it.
+  const gate = await spendGate(user, supabase);
+  if (gate) return gate;
 
   try {
     let { imageUrl, prompt, action, ratio, referenceImageUrl } = await request.json();

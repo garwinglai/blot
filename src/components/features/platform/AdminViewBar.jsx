@@ -26,8 +26,12 @@ export default function AdminViewBar() {
 
   if (!email) return null;
 
+  // ⚠️ top-16, NOT top-3, SINCE 2026-09-01. TrialCountdownPill took the top slot:
+  // it is customer-facing and renders on every page of a live trial, while this
+  // bar is an internal tool for an admin impersonating an account. Both are fixed
+  // to this corner at z-50, so one of them had to move and it is this one.
   return (
-    <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-full bg-coal px-4 py-2 text-sm text-cream shadow-lg">
+    <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-full bg-coal px-4 py-2 text-sm text-cream shadow-lg">
       <span className="h-1.5 w-1.5 rounded-full bg-apricot shrink-0" />
       <span className="truncate">
         Viewing <span className="font-medium">{email}</span> · read-only

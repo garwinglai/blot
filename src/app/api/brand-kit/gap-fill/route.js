@@ -11,7 +11,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { generateTextWithFallback } from "@/lib/ai/core";
 import { meterForLLM } from "@/lib/billing/credits";
-import { hasCompletedOnboarding } from "@/lib/billing/creditGate";
+import { hasCompletedOnboarding, spendGate } from "@/lib/billing/creditGate";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 import { VOICE_SPECTRUMS } from "@/data/brandOptions";
 
@@ -87,6 +87,13 @@ export async function POST() {
     return NextResponse.json({ error: authError }, { status: 401 });
   }
 
+  // ⚠️ THE GATE AND THE COMP ANSWER DIFFERENT QUESTIONS. `comped` below decides
+  // who PAYS (onboarding is on us); this decides whether the work RUNS. Someone
+  // who signed up, abandoned onboarding and came back on day nine has had their
+  // week, and comped work is still our money.
+  const gate = await spendGate(user, supabase);
+  if (gate) return gate;
+
   try {
     // Fetch business profile + branding
     const { data: bp } = await supabase
@@ -144,7 +151,7 @@ export async function POST() {
       prompt,
       maxTokens: 1024,
       // Free while the user is still onboarding, for the same reason the brand
-      // import is: a new account has to land on its full SIGNUP_GRANT.
+      // import is: a new account has to land on its full TRIAL_GRANT.
       // Server flag, not a request body field — see hasCompletedOnboarding.
       meter: meterForLLM({ userId: user.id, supabase }, "brand", {
         comped: !(await hasCompletedOnboarding(user.id, supabase)),

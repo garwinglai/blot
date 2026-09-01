@@ -84,7 +84,12 @@ export default function GlowEffect({
     <motion.div
       style={{
         ...style,
-        "--scale": scale,
+        // ⚠️ String(), NOT the raw number. React writes a CSS CUSTOM PROPERTY into
+        // the server HTML as text ("1") but keeps the JS value a number (1) on the
+        // client, then compares the two and reports a hydration mismatch. Custom
+        // properties get no unit handling, so nothing else normalises them. This
+        // was the first line of a real hydration error on /home.
+        "--scale": String(scale),
         willChange: "transform",
         backfaceVisibility: "hidden",
       }}

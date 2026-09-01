@@ -4,7 +4,7 @@ import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
 import { meterForLLM } from "@/lib/billing/credits";
-import { outOfCreditsResponse, hasCompletedOnboarding } from "@/lib/billing/creditGate";
+import { spendGate, hasCompletedOnboarding } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
@@ -272,7 +272,7 @@ export async function POST(request) {
   // meter: we still record what it cost US, we just don't bill THEM.
   const onboardingDone = user ? await hasCompletedOnboarding(user.id, supabase) : true;
   if (user && onboardingDone) {
-    const gate = await outOfCreditsResponse(user.id, supabase);
+    const gate = await spendGate(user, supabase);
     if (gate) return gate;
   }
 

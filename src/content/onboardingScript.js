@@ -150,9 +150,10 @@ export const SCRIPT = {
        * ⚠️ THE COST QUESTION WAS REMOVED (user's call, 2026-08-30) AND ITS
        * ANSWER IS WHY IT COULD NOT SIMPLY BE LEFT. It said "you start free and
        * you do not need a card" and pointed at "a money back offer" on the
-       * bi-annual plan. Both are now wrong: the signup page promises a 7 day
-       * trial, and the money-back challenge is being retired. A pricing answer
-       * that contradicts the page it leads to is worse than no pricing answer.
+       * bi-annual plan. Both were wrong: the signup page promises a 7 day trial
+       * (real since 2026-08-31), and the money-back challenge was retired and
+       * deleted on 2026-09-01. A pricing answer that contradicts the page it
+       * leads to is worse than no pricing answer.
        *
        * ⚠️ OLD TRANSCRIPTS ARE SAFE. buildConversation looks the id up in this
        * list and skips what it cannot find, so a visitor who already tapped it
@@ -178,6 +179,21 @@ export const SCRIPT = {
      * the visitor has proof rather than promises.
      */
     review: "Have a look on the left. Your brand kit is there, and what I found on your page.",
+    /**
+     * Only when the three questions are still sitting there unanswered.
+     *
+     * ⚠️ IT EXISTS BECAUSE THE READ NOW LANDS WHETHER OR NOT THEY ANSWERED, and
+     * without it the screen contradicts itself: Blot says it is done, a question
+     * card is still waiting, and a signup button has appeared under it. A
+     * visitor cannot tell from that whether the questions are a gate they have
+     * to clear. This says they are not.
+     *
+     * ⚠️ IT SAYS WHAT THE ANSWERS ARE FOR RATHER THAN ASKING AGAIN. Repeating
+     * the request at the moment we stop requiring it is how a skippable step
+     * turns into a nag. Naming what they buy is the only honest reason to answer
+     * them now.
+     */
+    surveyOpen: "The questions above are still open. They sharpen what I recommend, but they are not in your way.",
     /**
      * ⚠️ `connect` LIVED HERE AND WENT WITH THE CARD, 2026-08-31. It read "one
      * more thing, connect your accounts" — an ask with nothing behind it once
