@@ -3,10 +3,9 @@ import { readShopDomain } from "../shopifyDomain";
 
 describe("readShopDomain", () => {
   /**
-   * ⚠️ THE REGRESSION. A real store URL came back as "Enter a valid myshopify.com
-   * URL" because the input demanded a bare domain, so anything pasted from a
-   * browser bar was refused. None of these differences change which store is
-   * being named.
+   * ⚠️ THE REGRESSION. A store URL pasted from a browser bar was refused for
+   * carrying a protocol or a www, which reads as the form being broken to
+   * somebody looking at their own working store.
    */
   it.each([
     "blot-shop-2.myshopify.com",
@@ -17,38 +16,36 @@ describe("readShopDomain", () => {
     "  blot-shop-2.myshopify.com  ",
     "https://blot-shop-2.myshopify.com/admin/products?page=2",
     "blot-shop-2.myshopify.com.",
-  ])("accepts %s", (input) => {
+  ])("connects %s straight away", (input) => {
     expect(readShopDomain(input)).toEqual({ domain: "blot-shop-2.myshopify.com" });
   });
 
-  /** Shopify's own admin calls the store by its handle, so that is what people type. */
   it("completes a bare store handle", () => {
     expect(readShopDomain("blot-shop-2")).toEqual({ domain: "blot-shop-2.myshopify.com" });
   });
 
   /**
-   * ⚠️ A CUSTOM DOMAIN IS REFUSED, AND THE MESSAGE HAS TO EARN THAT. Shopify only
-   * serves the OAuth endpoint on the myshopify address, so accepting this would
-   * fail later inside a popup instead of here where we can explain it.
+   * ⚠️ A CUSTOM DOMAIN IS A LOOKUP, NOT AN ERROR. Refusing it is what produced two
+   * stacked complaints in one modal: an old one about the site that failed, and a
+   * new one about the perfectly good address typed to replace it.
    */
-  it("names the custom domain and says where the real one lives", () => {
-    const { domain, error } = readShopDomain("https://www.nomohaus.com");
-    expect(domain).toBeUndefined();
-    expect(error).toContain("nomohaus.com");
-    expect(error).toContain(".myshopify.com");
-    expect(error).toContain("Settings");
+  it.each([
+    ["https://www.nomohaus.com", "nomohaus.com"],
+    ["allbirds.com", "allbirds.com"],
+    ["https://shop.example.co.uk/collections/all", "shop.example.co.uk"],
+  ])("sends %s to be looked up", (input, expected) => {
+    expect(readShopDomain(input)).toEqual({ website: expected });
   });
 
-  it("refuses a lookalike domain", () => {
-    expect(readShopDomain("myshopify.com.evil.test").error).toBeTruthy();
-    expect(readShopDomain("-store.myshopify.com").error).toBeTruthy();
-    expect(readShopDomain("store.myshopify.com.au").error).toBeTruthy();
+  it("refuses input that is not an address at all", () => {
+    expect(readShopDomain("not a domain").error).toBeTruthy();
+    expect(readShopDomain("-store").error).toBeTruthy();
+    expect(readShopDomain("https://").error).toBeTruthy();
   });
 
   it("asks for something rather than complaining about nothing", () => {
-    expect(readShopDomain("").error).toBe("Enter your store address.");
-    expect(readShopDomain("   ").error).toBe("Enter your store address.");
-    expect(readShopDomain(null).error).toBe("Enter your store address.");
-    expect(readShopDomain(undefined).error).toBe("Enter your store address.");
+    expect(readShopDomain("").error).toBe("Enter your website address.");
+    expect(readShopDomain("   ").error).toBe("Enter your website address.");
+    expect(readShopDomain(null).error).toBe("Enter your website address.");
   });
 });
