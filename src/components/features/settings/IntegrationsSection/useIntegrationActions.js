@@ -8,6 +8,7 @@ import { INTEGRATIONS, groupIntegrations } from "@/data/integrations";
 import useSettingsShopifyHydration from "@/hooks/settings/useSettingsShopifyHydration";
 import useSettingsCanvaSync from "@/hooks/settings/useSettingsCanvaSync";
 import { startMetaEmbeddedSignup } from "@/lib/integrations/meta/embeddedSignup";
+import { openOAuthPopup, sendPopupTo, closeOAuthPopup } from "@/lib/integrations/oauthPopup";
 
 export default function useIntegrationActions() {
   const searchParams = useSearchParams();
@@ -77,6 +78,17 @@ export default function useIntegrationActions() {
 
     const { integration, status, error, message } = event.data;
     if (integration) setConnecting((prev) => ({ ...prev, [integration]: false }));
+
+    /**
+     * ⚠️ WE CLOSE IT, BECAUSE IT OFTEN CANNOT CLOSE ITSELF. The callback page
+     * calls window.close(), but a provider that sends Cross-Origin-Opener-Policy
+     * on its consent screen severs the popup from its opener for good, and a
+     * severed window is refused when it tries. That is why the page has a "you
+     * can close this window" fallback, and why people were closing it by hand.
+     * The handle we kept still works from this side more often than not.
+     */
+    closeOAuthPopup(popupRef.current);
+    popupRef.current = null;
 
     // Handle different statuses
     if (status === "setup_required" && integration) {
@@ -218,19 +230,18 @@ export default function useIntegrationActions() {
       connectUrl = `${connectUrl}${sep}shop=${encodeURIComponent(options.shopUrl)}`;
     }
 
-    let popupUrl = connectUrl;
+    const popupUrl = connectUrl;
 
-    const width = 600, height = 700;
-    const left = window.screenX + (window.outerWidth - width) / 2;
-    const top = window.screenY + (window.outerHeight - height) / 2;
-
-    const features = [
-      `width=${width}`, `height=${height}`, `left=${left}`, `top=${top}`,
-      "popup=yes", "menubar=no", "toolbar=no", "location=yes",
-      "status=no", "resizable=yes", "scrollbars=yes",
-    ].join(",");
-
-    const popup = window.open(popupUrl, `${integration.id}_oauth`, features);
+    /**
+     * ⚠️ A CALLER THAT HAD TO DO ASYNC WORK FIRST HANDS US ITS WINDOW. Shopify
+     * has to detect the store before it knows the connect URL, and by then the
+     * click's transient activation has expired and `window.open` here would be
+     * refused. It reserves a blank window inside its own click handler and passes
+     * it through; all we do is point it. See lib/integrations/oauthPopup.
+     */
+    const popup = options.popup
+      ? sendPopupTo(options.popup, popupUrl)
+      : openOAuthPopup(`${integration.id}_oauth`, popupUrl);
     popupRef.current = popup;
 
     if (!popup) {
@@ -247,12 +258,20 @@ export default function useIntegrationActions() {
     }, 1000);
 
     const checkClosed = setInterval(() => {
-      if (popup.closed) {
-        clearInterval(checkClosed);
-        setConnecting((prev) => ({ ...prev, [integration.id]: false }));
-      }
+      if (!popup.closed) return;
+      clearInterval(checkClosed);
+      setConnecting((prev) => ({ ...prev, [integration.id]: false }));
+      /**
+       * ⚠️ REFETCH ON CLOSE, NOT ONLY ON THE MESSAGE. postMessage needs an opener
+       * the provider's COOP header may have severed, and the localStorage fallback
+       * needs the callback page to have run at all. Both can miss, and when they
+       * did the connection was already saved server-side while the page went on
+       * showing "Connect" until somebody reloaded it. A closed popup is the one
+       * signal that survives either failure, so it is the one we refresh on.
+       */
+      refetch();
     }, 500);
-  }, [showNotification, handleOAuthMessage]);
+  }, [showNotification, handleOAuthMessage, refetch]);
 
   // Retry Instagram connect after the user fixes their account setup.
   const handleInstagramRetry = useCallback(() => {

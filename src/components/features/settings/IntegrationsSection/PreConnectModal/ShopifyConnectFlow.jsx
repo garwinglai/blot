@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import usePlatformDetection from "@/hooks/onboarding/usePlatformDetection";
+import { reserveOAuthPopup, closeOAuthPopup } from "@/lib/integrations/oauthPopup";
 import ManualShopifyInput from "./ManualShopifyInput";
 
 /**
@@ -14,14 +15,56 @@ export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) 
   const [inputError, setInputError] = useState(null);
   const detection = usePlatformDetection();
   const autoConnected = useRef(false);
+  const reserved = useRef(null);
 
-  // Auto-connect when Shopify detected with domain resolved
+  /** Give back a window we opened but found no journey for. */
+  const releaseReserved = useCallback(() => {
+    const win = reserved.current;
+    reserved.current = null;
+    closeOAuthPopup(win);
+  }, []);
+
+  useEffect(() => releaseReserved, [releaseReserved]);
+
+  /**
+   * Auto-connect once detection resolves a store.
+   *
+   * ⚠️ THE WINDOW IS THE ONE RESERVED ON THE CLICK, NOT A NEW ONE. Opening it
+   * here is what broke Shopify connect: this runs after an await, the click's
+   * transient activation is long expired, and the browser refuses the popup
+   * without a word — the modal closed, the card spun, and nothing else happened.
+   * Detection has to finish before we know the myshopify domain, so the only way
+   * to keep the gesture is to have opened the window before we went looking.
+   *
+   * A null `reserved` is fine and deliberate: the popup was blocked at click time
+   * too, and startOAuth still has its own open-and-fall-back-to-redirect path.
+   */
   useEffect(() => {
-    if (detection.platform === "shopify" && detection.shopDomain && !detection.needsManualInput && !autoConnected.current) {
-      autoConnected.current = true;
-      onContinue({ shopUrl: detection.shopDomain });
+    if (detection.detecting) return;
+
+    const resolved =
+      detection.platform === "shopify" && detection.shopDomain && !detection.needsManualInput;
+
+    if (!resolved) {
+      // Manual entry, not-found and error all end in another button, and that
+      // click can open its own window. This one has nowhere to go.
+      releaseReserved();
+      return;
     }
-  }, [detection.platform, detection.shopDomain, detection.needsManualInput, onContinue]);
+    if (autoConnected.current) return;
+
+    autoConnected.current = true;
+    const win = reserved.current;
+    reserved.current = null;
+    onContinue({ shopUrl: detection.shopDomain, popup: win });
+  }, [
+    detection.detecting,
+    detection.platform,
+    detection.shopDomain,
+    detection.needsManualInput,
+    onContinue,
+    releaseReserved,
+  ]);
 
   const handleSubmit = () => {
     const trimmed = url.trim();
@@ -31,6 +74,8 @@ export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) 
     setInputError(null);
     setSubmitted(true);
     autoConnected.current = false;
+    // ⚠️ HERE, INSIDE THE CLICK. See the effect above for why this cannot wait.
+    reserved.current = reserveOAuthPopup("shopify_oauth");
     detection.detect(fullUrl);
   };
 
@@ -39,6 +84,7 @@ export default function ShopifyConnectFlow({ defaultUrl, onContinue, onClose }) 
     setSubmitted(false);
     setInputError(null);
     autoConnected.current = false;
+    releaseReserved();
   };
 
   const handleConnect = (shopDomain) => {
