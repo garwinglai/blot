@@ -61,27 +61,61 @@ describe("sharedWords", () => {
 });
 
 /**
- * ⚠️ THE MEASURED FAILURE: "only 0 of 10 advertisers cleared the bar after 4
- * searches". Ten real Atlanta florists with real domains were rejected before
- * the pick saw any of them, because the two-ad floor was read as an entry
- * requirement and `ad_count` at that point is the KEYWORD POOL, not the rival's
- * library. On a city-scoped term almost every local vendor surfaces once.
+ * ⚠️ TWO MEASURED FAILURES, ONE AFTER THE OTHER, AND THE SECOND WAS MY FIX FOR
+ * THE FIRST.
+ *
+ *   "only 0 of 10 advertisers cleared the bar after 4 searches"
+ * Ten real Atlanta florists rejected before the pick saw them, because the
+ * two-ad floor was an entry requirement and `ad_count` at that point is the
+ * KEYWORD POOL, not the rival's library.
+ *
+ *   "shortlist 1 of 10 (1 with 2+ pool ads)"
+ * Making the floor adaptive only moved the bug onto the domain requirement. Nine
+ * of the ten were local shops that boost posts or link to a Facebook page.
+ *
+ * Both bars are gone. What is left drops visible funnels and orders the rest.
  */
-describe("the shortlist bar adapts to the pool", () => {
+describe("the shortlist bar", () => {
   const engine = read("services/onboarding/competitorResearch.js");
-
-  it("keeps the two-ad floor as a preference, not an entry requirement", () => {
-    expect(engine).toContain("function shortlistFrom");
-    expect(engine).toContain("return strong.length ? strong : real;");
-  });
 
   it("no longer builds the shortlist by filtering on worthShowing", () => {
     expect(engine).toContain("const shortlist = shortlistFrom(candidates);");
     expect(engine).not.toContain("const shortlist = candidates.filter(worthShowing);");
   });
 
-  it("still requires a real domain, which is what a funnel lacks", () => {
-    expect(engine).toContain("const hasOwnDomain =");
-    expect(engine).toContain("(candidates || []).filter(hasOwnDomain)");
+  it("keeps worthShowing as a ranking signal, not a gate", () => {
+    expect(engine).toContain("function shortlistFrom");
+    expect(engine).not.toContain("const strong = real.filter");
+  });
+});
+
+describe("the shortlist hands the model a real choice", () => {
+  const engine = read("services/onboarding/competitorResearch.js");
+
+  it("filters funnels rather than requiring a website", () => {
+    expect(engine).toContain("!looksLikeFunnel(b.ads)");
+    expect(engine).not.toContain(".filter(hasOwnDomain)");
+  });
+
+  it("sorts the strongest evidence first instead of dropping the rest", () => {
+    expect(engine).toContain("Number(worthShowing(b)) - Number(worthShowing(a))");
+  });
+});
+
+/**
+ * ⚠️ "vision rejected all 1, ignoring" then "read rejected all 1, ignoring" —
+ * the same brand rejected by two independent checks and shown anyway.
+ */
+describe("two gates that agree may empty the set", () => {
+  const engine = read("services/onboarding/competitorResearch.js");
+
+  it("keeps both gates' verdicts so they can be compared", () => {
+    expect(engine).toContain("const visionRejected = new Set()");
+    expect(engine).toContain("readRejected = new Set(out.reject.map(key))");
+  });
+
+  it("reports nobody when vision and read both reject every brand", () => {
+    expect(engine).toContain("kept.length && kept.every(doubted)");
+    expect(engine).toContain("vision AND read both rejected all");
   });
 });

@@ -293,6 +293,35 @@ export function looksForeign(domain) {
   return parts.length > 2 && FOREIGN_TLDS.has(parts[0]);
 }
 
+/**
+ * Does this advertiser look like a funnel rather than a business?
+ *
+ * ⚠️ THIS REPLACES "MUST HAVE ITS OWN DOMAIN", WHICH DELETED NINE OF TEN REAL
+ * LOCAL FLORISTS. Measured live: "shortlist 1 of 10". Requiring a brand domain
+ * was meant to catch a quiz host on quiz.try-turmskin.com, and it does — but a
+ * local business boosts posts with no link at all, or points at its Facebook
+ * page because it has no website. NOT_A_BRAND_DOMAIN says so in its own comment,
+ * two functions above, and then brandDomain was used as a qualification test
+ * anyway. A shop with no website is still a rival.
+ *
+ * So the test is the DESTINATION'S CHARACTER, not its absence. A shortener or a
+ * quiz/landing subdomain is somebody running a funnel. Facebook, Instagram and
+ * no link at all are somebody running a business.
+ */
+const FUNNEL_PREFIX = /^(quiz|try|go|get|offer|offers|lp|click|track|start|join|apply|vsl)\./;
+const SHORTENERS = new Set([
+  "geni.us", "shorturl.at", "tinyurl.com", "rebrand.ly", "lnk.to", "bit.ly",
+]);
+
+export function looksLikeFunnel(ads = []) {
+  const domains = [...new Set((Array.isArray(ads) ? ads : [])
+    .map((a) => String(a?.link_domain || "").toLowerCase().replace(/^www\./, ""))
+    .filter(Boolean))];
+  // No link anywhere is a boosted post, which is how a local business advertises.
+  if (!domains.length) return false;
+  return domains.every((d) => SHORTENERS.has(d) || FUNNEL_PREFIX.test(d));
+}
+
 export function brandDomain(ad) {
   const raw = ad?.link_domain;
   if (!raw) return null;

@@ -35,7 +35,7 @@ import { fetchAdvertiserAds, searchAdLibrary } from "@/services/scrapeCreators/a
 import { rankCompetitorAds } from "@/lib/ads/research/rankCompetitorAds";
 import {
   advertisesTheThing, brandDomain, dedupeAdvertisers, groupByAdvertiser, longestRunning,
-  mediaMix, relevantFirst, runningDays, termReach,
+  looksLikeFunnel, mediaMix, relevantFirst, runningDays, termReach,
 } from "@/lib/ads/research/groupByAdvertiser";
 import {
   BUILDING_DAYS, PROVEN_DAYS, adStats, marketStats,
@@ -128,10 +128,22 @@ const worthShowing = (b) => (b.ad_count || 0) >= 2 && hasOwnDomain(b);
  * So the floor applies when the pool can satisfy it and steps aside when it
  * cannot. Same rule the gates below already follow: thin the set, never gut it.
  */
+/**
+ * ⚠️ AND THE DOMAIN REQUIREMENT WENT THE SAME WAY, FOR THE SAME REASON. Tiering
+ * on it only moved the bug: measured live, "shortlist 1 of 10" handed the model
+ * a single candidate and called it a choice. Nine were local florists that boost
+ * posts or link to their Facebook page, which is how a business without a
+ * website advertises — see looksLikeFunnel.
+ *
+ * Nothing is filtered here now except advertisers that are visibly funnels. The
+ * strong ones sort first so a truncated list keeps the best evidence, and the
+ * pick decides, which is what this file has always said should happen: quality
+ * is the model's job, and it has three peer tests to do it with.
+ */
 function shortlistFrom(candidates) {
-  const real = (candidates || []).filter(hasOwnDomain);
-  const strong = real.filter((b) => (b.ad_count || 0) >= 2);
-  return strong.length ? strong : real;
+  return (candidates || [])
+    .filter((b) => !looksLikeFunnel(b.ads))
+    .sort((a, b) => Number(worthShowing(b)) - Number(worthShowing(a)));
 }
 
 /**
@@ -883,7 +895,7 @@ export async function researchCompetitors({
     const shortlist = shortlistFrom(candidates);
     if (shortlist.length < MIN_BRANDS) {
       console.warn(
-        `[competitors] ${shortlist.length} of ${candidates.length} advertisers had their own domain `
+        `[competitors] ${shortlist.length} of ${candidates.length} advertisers were not funnels `
         + `after ${searched.length} searches (${searched.join(", ")}) — reporting none`,
       );
       return emptyResult(searched);
@@ -1074,16 +1086,17 @@ export async function researchCompetitors({
      * stray, never empty the tab — if every brand fails, the search was wrong
      * rather than the brands.
      */
+    // Hoisted: whether the two gates AGREE is a stronger signal than either of
+    // them alone, and that can only be asked once both have answered.
+    const visionRejected = new Set();
     try {
-      const rejected = new Set(
-        (await visionCheck({
-          brands: shown,
-          business: businessName || brand?.analysis?.business_name || "this business",
-          industry: brand?.analysis?.industry,
-          unmetered,
-        })).map((n) => String(n).trim().toLowerCase()),
-      );
-      shown = applyGate(shown, rejected, "vision");
+      for (const n of await visionCheck({
+        brands: shown,
+        business: businessName || brand?.analysis?.business_name || "this business",
+        industry: brand?.analysis?.industry,
+        unmetered,
+      })) visionRejected.add(key(n));
+      shown = applyGate(shown, visionRejected, "vision");
     } catch (err) {
       console.warn("[competitors] vision check failed:", err.message);
     }
@@ -1094,6 +1107,7 @@ export async function researchCompetitors({
     let read = null;
     let winners = [];
     let kept = shown;
+    let readRejected = new Set();
     step("reading", { brands: shown.length });
     try {
       const out = await readCompetitors({
@@ -1118,11 +1132,39 @@ export async function researchCompetitors({
        * here. Rare enough to accept, and named so the next person knows it was a
        * decision rather than an oversight.
        */
-      kept = applyGate(shown, new Set(out.reject.map((n) => String(n).trim().toLowerCase())), "read");
+      readRejected = new Set(out.reject.map(key));
+      kept = applyGate(shown, readRejected, "read");
     } catch (err) {
       // The ads still stand on their own. What is lost is the reading, and the
       // wall is not drawn when there is nothing behind it.
       console.warn("[competitors] read failed:", err.message);
+    }
+
+    /**
+     * ⚠️ ONE GATE MAY NOT GUT THE SET. TWO THAT AGREE MAY.
+     *
+     * applyGate ignores a unanimous rejection on the reasoning that a check
+     * wanting to reject everything is likelier wrong than the set is — true of
+     * any single narrow judgment. It stops being true when two INDEPENDENT
+     * checks reach the same verdict about the same brand: one read the pictures,
+     * the other read the copy and the numbers.
+     *
+     * Measured live on an Atlanta florist scoped to its flower service:
+     *   [competitors] vision rejected all 1, ignoring
+     *   [competitors] read rejected all 1, ignoring
+     * A retail flower shop and garden centre, shown as the rival of an event
+     * floral installer, over the objection of both checks. The read even said so
+     * out loud: "No ads here actually offer professional services."
+     *
+     * Reporting nobody is the honest answer there, and it is now an answer this
+     * function is allowed to give — see MIN_BRANDS.
+     */
+    const doubted = (b) => visionRejected.has(key(b.page_name)) && readRejected.has(key(b.page_name));
+    if (kept.length && kept.every(doubted)) {
+      console.warn(
+        `[competitors] vision AND read both rejected all ${kept.length} — reporting none`,
+      );
+      return emptyResult(searched);
     }
 
     // `keyword` stays for rows written before the search took several terms.

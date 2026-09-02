@@ -4,6 +4,7 @@ import {
   looksForeign,
   advertisesTheThing,
   isPageLikeAd,
+  looksLikeFunnel,
   termReach,
   isAdvertorial,
 } from "../groupByAdvertiser";
@@ -494,5 +495,47 @@ describe("the on-topic gate matches phrases, not loose words", () => {
     const ads = [body("Our cooling mat gives instant relief")]
       .concat(Array.from({ length: 29 }, () => body("Deshedding brush for heavy coats")));
     expect(advertisesTheThing(ads, ["cooling mat"])).toBe(false);
+  });
+});
+
+/**
+ * ⚠️ "shortlist 1 of 10" — nine real Atlanta florists deleted for not owning a
+ * website. Requiring a brand domain was meant to catch a quiz funnel; a local
+ * business boosts posts or links to its Facebook page, and NOT_A_BRAND_DOMAIN
+ * says so in its own comment. The test is the destination's CHARACTER now.
+ */
+describe("funnels versus businesses without a website", () => {
+  const linked = (...domains) => domains.map((link_domain) => ({ link_domain }));
+
+  it("keeps a local business that boosts posts with no link at all", () => {
+    expect(looksLikeFunnel([{ ad_creative_bodies: ["Fresh flowers daily"] }])).toBe(false);
+  });
+
+  it("keeps a shop whose only destination is its Facebook page", () => {
+    expect(looksLikeFunnel(linked("facebook.com", "facebook.com"))).toBe(false);
+  });
+
+  it("keeps a shop that links to Instagram", () => {
+    expect(looksLikeFunnel(linked("instagram.com"))).toBe(false);
+  });
+
+  it("catches the quiz host that motivated the old domain rule", () => {
+    expect(looksLikeFunnel(linked("quiz.try-turmskin.com"))).toBe(true);
+  });
+
+  it("catches link shorteners and landing subdomains", () => {
+    expect(looksLikeFunnel(linked("geni.us"))).toBe(true);
+    expect(looksLikeFunnel(linked("go.example.com"))).toBe(true);
+    expect(looksLikeFunnel(linked("lp.example.com"))).toBe(true);
+  });
+
+  it("keeps a real brand", () => {
+    expect(looksLikeFunnel(linked("hallsflowershop.com"))).toBe(false);
+    expect(looksLikeFunnel(linked("www.jumptastic.com"))).toBe(false);
+  });
+
+  // One funnel link among real ones is not a funnel advertiser.
+  it("needs every destination to be a funnel, not just one", () => {
+    expect(looksLikeFunnel(linked("hallsflowershop.com", "bit.ly"))).toBe(false);
   });
 });
