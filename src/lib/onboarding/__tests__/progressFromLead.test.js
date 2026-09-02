@@ -28,12 +28,27 @@ describe("the checklist after a reload", () => {
    * step and never learned to send it, so this row sat pending forever on a
    * completed analysis. Deriving from the row is what makes that impossible.
    */
-  it("finishes the competitor row even when it found nothing", () => {
+  it("finishes the competitor row even when the search could not run", () => {
     const out = progressFromLead(done({ brand: {}, audit: {} }));
     const step = out.find((s) => s.step === "competitors");
     expect(step.done).toBe(true);
     expect(step.failed).toBe(true);
-    expect(step.status).toBe("No competitor ads found");
+  });
+
+  /**
+   * ⚠️ A SEARCH THAT FOUND NOBODY IS NOT A FAILED SEARCH, and reading it as one
+   * put "finding who else advertises here failed" under a run where seven terms
+   * went out and every advertiser was correctly rejected. The stored row is the
+   * difference: an empty result means it ran, null means it could not.
+   */
+  it("does not call an empty search a failure", () => {
+    const out = progressFromLead(done({
+      brand: {}, audit: {}, competitors: { brands: [], keywords: ["a", "b", "c"] },
+    }));
+    const step = out.find((s) => s.step === "competitors");
+    expect(step.done).toBe(true);
+    expect(step.failed).toBeUndefined();
+    expect(step.status).toBe("Searched 3 terms, no one is advertising");
   });
 
   it("says which half is missing rather than claiming both worked", () => {

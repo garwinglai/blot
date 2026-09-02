@@ -1,6 +1,6 @@
 "use client";
 
-import SelectPopover from "./SelectPopover";
+import { SelectPopover } from "@/components/ui";
 
 /**
  * Past reads, so an owner can come back to one instead of paying to re-run it.

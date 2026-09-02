@@ -5,7 +5,6 @@ import {
   EVENT,
   buildConversation,
   needsWaiting,
-  nextSurveyQuestion,
   surveyAnswers,
 } from "@/lib/onboarding/leadScript";
 import { SURVEY_QUESTIONS } from "@/content/onboardingScript";
@@ -41,7 +40,7 @@ export default function Conversation({ lead, patchLead, onFinishSignup }) {
    * is cheaper than the bug.
    */
   const key = JSON.stringify(transcript);
-  const { messages, card } = useMemo(() => buildConversation(transcript), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { messages, cards } = useMemo(() => buildConversation(transcript), [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * ⚠️ `busy` IS NOT SET FOR AN ANSWER, AND THAT IS THE FIX FOR "I CANNOT CLICK
@@ -81,17 +80,23 @@ export default function Conversation({ lead, patchLead, onFinishSignup }) {
     const finished = lead?.stage === "done";
     const already = transcript.some((e) => e?.t === EVENT.ANALYSIS_READY);
     /**
-     * ⚠️ NOT BEFORE THE SURVEY IS DONE. The analysis usually lands mid-survey,
-     * and announcing it there would talk over a question the visitor is halfway
-     * through answering.
+     * ⚠️ IT USED TO WAIT FOR THE SURVEY AND THAT WAS A DEAD END. The reasoning
+     * was that announcing the read mid-survey talks over a question the visitor
+     * is halfway through answering, which is true and is not worth what it cost:
+     * anyone who did not want to answer three questions never heard the analysis
+     * land at all. The read finished, the panel filled up, and the conversation
+     * sat on question one with no door out of it.
+     *
+     * So the announcement is unconditional now, and the talking-over is handled
+     * where it belongs — leadScript keeps the question card open underneath the
+     * ready lines, and adds one sentence saying the questions are still there
+     * and are not a gate.
      *
      * ⚠️ IT USED TO WAIT FOR THE INTEGRATIONS CARD, AND THAT WOULD NOW DEADLOCK.
-     * The integrations card is offered by pickCard only AFTER this event exists,
-     * so waiting on it would mean each is waiting for the other and the
-     * conversation stops dead at the questions card.
+     * The integrations card was offered only AFTER this event existed, so
+     * waiting on it meant each was waiting for the other.
      */
-    const reachedIt = nextSurveyQuestion(transcript) === null;
-    if (!finished || already || !reachedIt || autoRef.current.ready) return;
+    if (!finished || already || autoRef.current.ready) return;
     autoRef.current.ready = true;
     append({ t: EVENT.ANALYSIS_READY, brand: Boolean(lead.brand), audit: Boolean(lead.audit) });
   }, [lead?.stage, lead?.brand, lead?.audit, transcript, append]);
@@ -105,31 +110,50 @@ export default function Conversation({ lead, patchLead, onFinishSignup }) {
     append(event, { survey: surveyAnswers([...transcript, event]) });
   };
 
-  return (
-    <Transcript messages={messages}>
-      {card?.type === "survey" && (
+  /**
+   * ⚠️ A LIST, IN THE ORDER THE REDUCER PUT THEM IN. Usually one card; the
+   * exception is a read that landed while the survey was still open, where the
+   * question stays put and the door goes underneath it. Keyed by type because
+   * that is what identifies a card here — there is never a second survey card
+   * beside the first.
+   */
+  const render = (card) => {
+    if (card.type === "survey") {
+      return (
         <SurveyWizardCard
+          key="survey"
           question={card.question}
           index={SURVEY_QUESTIONS.findIndex((q) => q.key === card.question.key)}
           total={SURVEY_QUESTIONS.length}
           onAnswer={handleAnswer}
         />
-      )}
-
-      {card?.type === "questions" && (
+      );
+    }
+    if (card.type === "questions") {
+      return (
         <QuestionsCard
+          key="questions"
           items={card.items}
           onAsk={(id) => append({ t: EVENT.QUESTION, id })}
         />
-      )}
+      );
+    }
+    return (
+      <FinishSignupCard
+        key="finish"
+        lockedCount={lead?.audit?.locked_findings || 0}
+        onFinish={onFinishSignup}
+        busy={busy}
+      />
+    );
+  };
 
-      {card?.type === "finish" && (
-        <FinishSignupCard
-          lockedCount={lead?.audit?.locked_findings || 0}
-          onFinish={onFinishSignup}
-          busy={busy}
-        />
-      )}
+  /* `gap-2` on top of each card's own `mt-2`: the offset from the last message
+     belongs to the card, the space BETWEEN two stacked cards belongs to the
+     stack. Eight pixels reads as one control with a stray button under it. */
+  return (
+    <Transcript messages={messages}>
+      <div className="flex flex-col gap-2">{cards.map(render)}</div>
     </Transcript>
   );
 }

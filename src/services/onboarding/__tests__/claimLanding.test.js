@@ -136,3 +136,49 @@ describe("the welcome screen can see both halves of the analysis", () => {
     expect(ctx).not.toContain('searchParams.delete("signup")');
   });
 });
+
+/**
+ * ⚠️ THE COMPETITOR RESEARCH USED TO BE COMPUTED AND THEN DROPPED, and it is the
+ * same class of failure the rest of this file guards: a working app that quietly
+ * showed someone less than it had. The brand read, the logo and the page audit
+ * all crossed over at claim; the deepest of the four did not, so the signed-in
+ * product was weaker than the demo that sold it. Nothing errored, nothing
+ * looked broken, and the only symptom was an empty panel.
+ */
+describe("the signup analysis survives the claim", () => {
+  const claim = read("services/onboarding/claimLead.js");
+
+  it("writes the lead's competitors into the research table", () => {
+    expect(claim).toContain("storeResearchRun");
+    expect(claim).toContain("claimCompetitors(");
+    expect(claim).toContain('source: "onboarding"');
+  });
+
+  it("passes the SERVER row, so the walled patterns arrive unlocked", () => {
+    // toPublicCompetitors strips `winners` for a browser. Claiming through that
+    // redaction would hand the new account an empty recommendations list — the
+    // one thing signing up was supposed to buy.
+    //
+    // ⚠️ THE CALL, NOT THE WORD. The claim's own comment explains why it reads
+    // the server row, so a bare substring check fails on the documentation that
+    // exists to prevent the bug.
+    expect(claim).toContain("lead?.competitors");
+    expect(claim).not.toContain("toPublicCompetitors(");
+    expect(claim).not.toContain("import { toPublicCompetitors");
+  });
+
+  it("cannot cost anyone their account when it fails", () => {
+    // Same shape as every other transfer here: its own try/catch, non-fatal.
+    // A dead Ad Library thumbnail must never fail a signup.
+    expect(claim).toContain('console.error("[claim] competitors failed:');
+  });
+
+  it("is read back by the panel that shows it", () => {
+    const tab = read("components/features/platform/panels/ResearchPanel/BlotResearchTab.jsx");
+    expect(tab).toContain("useResearchRuns");
+    expect(tab).toContain("CompetitorReport");
+    // The source line is what stops a brand-new account reading its own signup
+    // research as something that appeared from nowhere.
+    expect(tab).toContain('run.source === "onboarding"');
+  });
+});

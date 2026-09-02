@@ -1,5 +1,5 @@
 /**
- * GET /api/research/search?query=X&country=US&cursor=Y&media_type=VIDEO
+ * GET /api/research/search?query=X&country=US&cursor=Y&media_type=VIDEO&status=ALL
  *
  * Powers the Research panel's "Load more" — fetches the next full page of
  * competitor ads for a keyword. Cursor pagination returns non-overlapping ads,
@@ -15,7 +15,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { searchAdLibrary } from "@/services/scrapeCreators/adLibrary";
+import { searchAdLibrary, AD_STATUSES, MEDIA_TYPES } from "@/services/scrapeCreators/adLibrary";
 import { rankCompetitorAds } from "@/lib/ads/research/rankCompetitorAds";
 
 export async function GET(request) {
@@ -29,7 +29,14 @@ export async function GET(request) {
     const query = sp.get("query");
     const country = (sp.get("country") || "US").toUpperCase();
     const cursor = sp.get("cursor") || null;
-    const mediaType = (sp.get("media_type") || "ALL").toUpperCase();
+    // ⚠️ VALIDATED AGAINST OUR OWN LISTS, NOT FORWARDED. These land in a
+    // provider query string, and a value Meta does not know is a search that
+    // quietly ignores the filter rather than one that fails — the owner sees a
+    // full grid and believes it was filtered.
+    const rawMedia = (sp.get("media_type") || "ALL").toUpperCase();
+    const mediaType = MEDIA_TYPES.includes(rawMedia) ? rawMedia : "ALL";
+    const rawStatus = (sp.get("status") || "ACTIVE").toUpperCase();
+    const status = AD_STATUSES.includes(rawStatus) ? rawStatus : "ACTIVE";
 
     if (!query) {
       return NextResponse.json({ error: "query required" }, { status: 400 });
@@ -38,7 +45,7 @@ export async function GET(request) {
     // Pull the whole next page (one paid call) and rank it the same way the
     // chat tool does, so appended/re-rolled pages match the first.
     const { ads, cursor: nextCursor } = await searchAdLibrary({
-      query, country, cursor, mediaType, limit: 50,
+      query, country, cursor, mediaType, status, limit: 50,
     });
     return NextResponse.json({ ads: rankCompetitorAds(ads, 50), cursor: nextCursor });
   } catch (err) {

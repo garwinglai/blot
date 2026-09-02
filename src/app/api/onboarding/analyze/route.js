@@ -27,14 +27,15 @@
 
 import { checkBotId } from "botid/server";
 import { analyzeBrandFromUrl } from "@/services/brand/analyzeBrandFromUrl";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
+import { PUBLIC_SPEND_SOURCES } from "@/lib/billing/publicSpend";
 import { hostOf } from "@/lib/utils/webUrl";
 import { researchCompetitors } from "@/services/onboarding/competitorResearch";
 import { auditLandingPage } from "@/services/analysis/onDemand/auditLandingPage";
 import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 import { readLeadToken } from "@/lib/onboarding/leadToken";
-import { runWithUsageMeter } from "@/lib/billing/usageContext";
-import { PUBLIC_SPEND_SOURCES } from "@/lib/billing/publicSpend";
 import { findReusableAnalysis, getLead, updateLead } from "@/lib/onboarding/leadStore";
+import { competitorStep } from "@/lib/onboarding/progressFromLead";
 
 // A cold PageSpeed pass alone runs to 35s, on top of a multi-page crawl, two
 // more scrapes and a vision call over both viewports.
@@ -70,19 +71,26 @@ async function runCompetitorStep({ token, url, lead, brand, send }) {
     }),
   );
 
+  /**
+   * ⚠️ AN EMPTY RESULT IS STORED TOO, AND THAT IS WHAT PUTS THE TAB ON SCREEN.
+   * Writing nothing when the search found nobody left the panel unable to tell
+   * "we looked and the category is quiet" from "this feature did not run", so it
+   * showed a disabled tab and a warning triangle. The row now carries the terms
+   * that were tried, which is the whole content of the empty tab.
+   */
+  const stored = competitors ? await updateLead(token, { competitors }) : null;
   const found = competitors?.brands?.length || 0;
-  const stored = found ? await updateLead(token, { competitors }) : null;
-  send({
-    type: "progress",
-    step: "competitors",
-    status: stored
-      ? `Found ${found} ${found === 1 ? "competitor" : "competitors"}`
-      : found
-        ? "Found them, but could not save them"
-        : "No competitor ads found",
-    done: true,
-    failed: !stored,
-  });
+  send(
+    stored || !competitors
+      ? { type: "progress", ...competitorStep(stored ? competitors : null) }
+      : {
+        type: "progress",
+        step: "competitors",
+        status: found ? "Found them, but could not save them" : "Could not save the search",
+        done: true,
+        failed: true,
+      },
+  );
   return stored ? competitors : null;
 }
 
@@ -141,15 +149,7 @@ export async function POST(request) {
            * adding it to this list too — which is exactly why the panel now
            * prefers progressFromLead, where there is no second list to forget.
            */
-          send({
-            type: "progress",
-            step: "competitors",
-            status: lead.competitors?.brands?.length
-              ? `Found ${lead.competitors.brands.length} competitors`
-              : "No competitor ads found",
-            done: true,
-            failed: !lead.competitors?.brands?.length,
-          });
+          send({ type: "progress", ...competitorStep(lead.competitors) });
           send({ type: "result", ok: true, cached: true });
           return close();
         }
@@ -193,13 +193,17 @@ export async function POST(request) {
           const cached = reusable.competitors?.brands?.length ? reusable.competitors : null;
           if (cached) {
             const stored = await updateLead(token, { competitors: cached });
-            send({
-              type: "progress",
-              step: "competitors",
-              status: stored ? `Found ${cached.brands.length} competitors` : "Found them, but could not save them",
-              done: true,
-              failed: !stored,
-            });
+            send(
+              stored
+                ? { type: "progress", ...competitorStep(cached) }
+                : {
+                  type: "progress",
+                  step: "competitors",
+                  status: "Found them, but could not save them",
+                  done: true,
+                  failed: true,
+                },
+            );
           } else {
             await runCompetitorStep({ token, url, lead, brand: reusable.brand, send });
           }
@@ -258,7 +262,7 @@ export async function POST(request) {
         // page and every LLM call inside analyzeBrandFromUrl records its cost —
         // without passing a meter through a dozen signatures. No userId in the
         // scope, so nothing can be debited: it only turns spend from invisible
-        // into counted. Same pattern on the call below.
+        // into counted. Same pattern on the two calls below.
         const brandWork = runWithUsageMeter(
           { publicSource: PUBLIC_SPEND_SOURCES.ONBOARDING, action: "brand" },
           () => analyzeBrandFromUrl(url, {

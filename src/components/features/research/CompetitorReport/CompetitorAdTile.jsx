@@ -25,7 +25,7 @@ import { cardImageUrl, useMediaSrc } from "@/components/features/platform/panels
  * with sound, and iOS Safari takes an unmuted video fullscreen. Without both,
  * this silently does not play on a phone.
  */
-export default function LeadCompetitorAd({ ad }) {
+export default function CompetitorAdTile({ ad }) {
   const { src, onError, failed } = useMediaSrc(cardImageUrl(ad));
   const videoRef = useRef(null);
   const [videoBroken, setVideoBroken] = useState(false);
@@ -76,9 +76,17 @@ export default function LeadCompetitorAd({ ad }) {
       </header>
 
       {/* Meta clamps the body to a few lines with a "See more". Three lines is
-          the same idea without a control that would do nothing here. */}
+          the same idea without a control that would do nothing here.
+
+          ⚠️ THE GAP BELOW IS A MARGIN, NOT PADDING, AND THE CLAMP IS WHY. A clamp
+          is `overflow: hidden`, which clips at the PADDING box — so with `pb-2`
+          the fourth line rendered into that 8px strip and a sliver of it showed
+          under the ellipsis. Measured: a 59px content box (exactly three lines)
+          inside a 67px padding box, with line four visible in the difference.
+          Margin sits outside the clip, so there is nothing for text to bleed
+          into. */}
       {(rawBody || headline) && (
-        <p className="line-clamp-3 px-3 pb-2 text-[12px] leading-relaxed text-slate">
+        <p className="line-clamp-3 px-3 mb-2 text-[12px] leading-relaxed text-slate">
           {rawBody || headline}
         </p>
       )}
@@ -120,11 +128,31 @@ export default function LeadCompetitorAd({ ad }) {
       {(ad.link_domain || headline || ad.cta_text) && (
         <footer className="flex items-center justify-between gap-2 border-t border-silver/20 px-3 py-2">
           <span className="min-w-0">
-            {ad.link_domain && (
+            {/* ⚠️ THE HOST IS THE LABEL, THE LINK IS THE PAGE. Meta shows the bare
+                domain and so do we, but "see the landing page" means the page
+                this ad sells on, not the brand's homepage. Older stored runs
+                have no link_url, so the host stays plain text rather than
+                becoming a dead link.
+
+                rel is not decoration here: this is a competitor's url opened
+                from inside the owner's account. noreferrer keeps our panel out
+                of their analytics, and nofollow keeps us from endorsing it. */}
+            {ad.link_domain && (ad.link_url ? (
+              <a
+                href={ad.link_url}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                onClick={(e) => e.stopPropagation()}
+                className="block truncate text-[10px] uppercase tracking-wide text-slate underline decoration-slate/30 underline-offset-2 transition-colors hover:text-ink"
+                title={`Open ${ad.link_domain.toLowerCase()} in a new tab`}
+              >
+                {ad.link_domain}
+              </a>
+            ) : (
               <span className="block truncate text-[10px] uppercase tracking-wide text-slate">
                 {ad.link_domain}
               </span>
-            )}
+            ))}
             {headline && (
               <span className="block truncate text-[12px] font-medium text-ink">{headline}</span>
             )}

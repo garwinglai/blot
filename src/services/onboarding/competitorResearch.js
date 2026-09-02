@@ -19,6 +19,11 @@
  * brand read and the page audit on a public endpoint. A competitor search that
  * 500s must cost a tab, never the analysis the visitor actually came for.
  *
+ * ⚠️ FINDING NOBODY IS NOT ONE OF THOSE FAILURES. A search that ran cleanly and
+ * turned up no advertisers comes back as a result with an empty `brands` and the
+ * terms it tried, so the tab can say what was searched. Null means the search
+ * could not be run — no usable keyword, or something threw.
+ *
  * ⚠️ UNMETERED, DELIBERATELY. There is no account to bill. What bounds it is the
  * per-IP limit on lead creation (3/hour, 10/day) and the ONBOARDING_ANALYSES
  * daily cap, the same two that bound the brand read. Listed in
@@ -36,6 +41,7 @@ import {
   BUILDING_DAYS, PROVEN_DAYS, adStats, marketStats,
 } from "@/lib/ads/research/competitorStats";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
+import { tagAdAngles } from "@/services/research/tagAdAngles";
 
 const BRANDS = 3;
 /**
@@ -119,15 +125,82 @@ const TERMS_SCHEMA = z.object({
  * count and produced three word-order permutations of the term that had already
  * failed.
  */
+/**
+ * Words present in EVERY phrase that was tried.
+ *
+ * ⚠️ THIS IS HOW A CITY GETS CAUGHT WITHOUT KNOWING IT IS A CITY. The engine
+ * never receives the location as a field — it only ever appears inside a brand
+ * description — so the only reliable signal that a whole round was scoped to one
+ * place is that every term carried the same word. Whatever that word is, it is
+ * the constant across three searches that between them found nobody, and it is
+ * the first thing worth changing.
+ */
+/**
+ * ⚠️ STOP WORDS ARE EXCLUDED, OR THE ADVICE READS AS NONSENSE. "and" is three
+ * letters and clears a bare length check, so two terms joined by it would have
+ * the retry told to drop the word "and" from every phrase. Kept to the handful
+ * that actually turn up in a two-to-four-word trade phrase — anything longer
+ * would start eating real trade words like "spa", "gym" or "dog".
+ */
+const TERM_STOP_WORDS = new Set(["and", "for", "the", "with", "your", "our"]);
+
+export function sharedWords(tried) {
+  const sets = (tried || []).map((t) => new Set(
+    termKey(t).split(" ").filter((w) => w.length > 2 && !TERM_STOP_WORDS.has(w)),
+  ));
+  if (sets.length < 2) return [];
+  return [...sets[0]].filter((w) => sets.every((s) => s.has(w)));
+}
+
 function diagnose(tried) {
+  const shared = sharedWords(tried);
+  /**
+   * ⚠️ THE CITY IS THE FIRST THING TO DROP, AND RULE 8 IS WHY IT WAS THERE.
+   * "Put the city in every term" is right for a trade that advertises locally at
+   * scale and catastrophic for one that does not — the Ad Library matches
+   * literally, so a city word nobody writes on an ad removes every result.
+   * Measured live on the Atlanta florist trade:
+   *     "Atlanta floral installations" →  1 ad,  1 advertiser
+   *     "Atlanta floral arrangements"  → 10 ads, 1 clearing the 2-ad bar
+   *     "florist"                      → 30 ads, 17 advertisers
+   *     "flower delivery"              → 29 ads, 20 advertisers
+   * The same city is fine for the trade next door: "Atlanta party rentals"
+   * returns 30 ads across 9 real local vendors. So local goes first and the
+   * retry is where it comes off, rather than never trying local at all.
+   */
+  const dropShared = shared.length
+    ? ` Every phrase you tried contains "${shared.join('" and "')}". If that is a place or a qualifier, DROP IT FROM EVERY TERM this round — this OVERRIDES rule 8, which has now been tried and has not worked.`
+      + ` A trade whose vendors do not run local ads returns almost nothing with a city attached and plenty without it — measured: "Atlanta floral installations" found 1 advertiser, the bare "florist" found 17.`
+      + ` Do not repeat any phrase above: word order is ignored, so a reordering is the same search and buys nothing.`
+    : "";
+
   return `The likeliest reason: those phrases are not what a vendor in this trade writes on an ad.`
     + ` Either they were too narrow to appear in anyone's copy (like "custom balloon arch Atlanta", which returned 1 ad),`
     + ` or they were built from everyday occasion words that long-form advertorials also contain (like "Atlanta kids party package", which returned 24 ads that were almost all supplement funnels).`
+    + dropShared
     + ` Name the TRADE this time, the way a business in it would describe itself in a directory.`;
 }
 
-async function pickSearchTerms(brand, { tried = [], found = 0 } = {}) {
+/**
+ * The product block, when a run is scoped to one.
+ *
+ * ⚠️ THE TITLE ALONE IS OFTEN TWO WORDS, which is why the type and description
+ * come too. An owner typing "flower service" into the product field has told us
+ * the trade and nothing else; the description is where "installations for
+ * weddings and events" lives, and that is what separates a florist from a flower
+ * delivery service.
+ */
+export function productBlock(product) {
+  if (!product?.title) return null;
+  const lines = [`  ${product.title}${product.product_type ? ` (${product.product_type})` : ""}`];
+  const about = String(product.description || "").replace(/\s+/g, " ").trim().slice(0, 400);
+  if (about) lines.push(`  ${about}`);
+  return lines.join("\n");
+}
+
+async function pickSearchTerms(brand, { tried = [], found = 0, unmetered = true, product = null } = {}) {
   const a = brand?.analysis || {};
+  const scope = productBlock(product);
   /**
    * ⚠️ A SECOND ROUND IS TOLD WHAT FAILED, otherwise it produces near-synonyms
    * of the terms that just came back thin — "pet cooling mat" becomes "dog
@@ -143,17 +216,23 @@ Give a DIFFERENT ANGLE, not a rewording. Word order is ignored by this API, so "
     : "";
   const { object } = await generateObjectWithFallback("fast", {
     schema: TERMS_SCHEMA,
-    unmetered: true,
-    prompt: `A business describes itself like this:
+    ...(unmetered ? { unmetered: true } : {}),
+    prompt: `${scope ? `Find the other brands advertising THIS:
+
+${scope}
+
+The business selling it, for CONTEXT ONLY — where they operate and how their trade talks:` : "A business describes itself like this:"}
 
 Name: ${a.business_name || "unknown"}
 Category: ${a.industry || "unknown"}
-What they sell: ${a.business_description || a.tagline || "unknown"}
+${scope ? "Everything they do" : "What they sell"}: ${a.business_description || a.tagline || "unknown"}
 
 Give 2 or 3 short phrases to search Meta's Ad Library with, to find the OTHER brands advertising the same kind of product.
 
 Rules that matter, each one learned from a search that failed:
-
+${scope ? `
+0. THE PRODUCT AT THE TOP IS THE SCOPE. THE BUSINESS DESCRIPTION IS NOT. Take the CITY and the trade VOCABULARY from the business; take the TRADE ITSELF from the product. A company that does flowers AND balloon installations, scoped to its flower service, competes with florists — not with balloon companies. Measured live on exactly that business: naming "flower service" returned "Atlanta balloon installation", "Atlanta backdrop rental" and "Atlanta event styling" — three searches for the products nobody asked about, and word for word what naming NO product returned. If your terms would be the same with the product removed, they are wrong.
+` : ""}
 1. Search the PRODUCT, never the slogan. "pet cooling mat" finds competitors. "Playful pet goods for the design-obsessed" found a graphics tablet company and a property developer, because it matched on the words "design" and "goods".
 
 2. Be SPECIFIC, not categorical. This is the difference between a useful answer and a useless one, measured on real searches:
@@ -177,7 +256,7 @@ Rules that matter, each one learned from a search that failed:
 
 7. Prefer a term that would be useless for any OTHER industry. If the phrase could plausibly appear in an ad for something unrelated, it is too broad.
 
-8. If the description names a CITY or region, put it in every term. A Denver pilates studio competes with Denver studios, not with NordicTrack and a national gym chain — and dropping the city is exactly what returned those. Measured: "Denver reformer pilates" returns local studios, "reformer pilates classes" returns equipment brands.`,
+8. If the description names a CITY or region, put it in MOST terms but not all — leave at least one phrase bare. The city is what separates a Denver pilates studio from NordicTrack ("Denver reformer pilates" returns local studios, "reformer pilates classes" returns equipment brands), and it is also what can empty a search completely: the Ad Library matches literally, so a trade whose vendors do not run local ads returns nothing at all with a city attached. Measured in Atlanta: "Atlanta party rentals" found 9 real local vendors, while "Atlanta floral installations" found 1 advertiser and the bare "florist" found 17. One bare term is the hedge that costs nothing when the local trade does advertise.`,
   });
   return (object?.terms || []).map((t) => String(t).trim()).filter(Boolean).slice(0, 3);
 }
@@ -249,7 +328,15 @@ const READ_SCHEMA = z.object({
    */
   read: z
     .string()
-    .describe("One or two sentences: what a media buyer should take from this competitive set. No invented spend, impressions or click-through."),
+    .describe(
+      "One or two sentences: what a media buyer should take from this competitive set. "
+      + "No invented spend, impressions or click-through. "
+      // ⚠️ THIS IS UI COPY, AND THE HOUSE RULE IS NO EM DASHES OR SEMICOLONS —
+      // a model writing product prose reaches for both constantly. Seen live:
+      // "the wrong category—swap in genuine footwear advertisers". Asking for
+      // plain sentences here is cheaper than post-processing punctuation.
+      + "Write plain sentences. No em dashes and no semicolons.",
+    ),
   /**
    * ⚠️ WALLED. The difference between this and `snapshot` is observation versus
    * instruction: the snapshot says what competitors are doing, this says what
@@ -258,8 +345,13 @@ const READ_SCHEMA = z.object({
   winners: z
     .array(
       z.object({
-        pattern: z.string().describe("What repeats across the longest-running ads. One sentence."),
-        why: z.string().describe("Why it keeps working, in plain language."),
+        pattern: z.string().describe(
+          "What repeats across the longest-running ads. One plain sentence, "
+          + "no em dashes and no semicolons.",
+        ),
+        why: z.string().describe(
+          "Why it keeps working, in plain language. No em dashes and no semicolons.",
+        ),
         applies_to: z.string().nullable().describe("What this business should do about it."),
       }),
     )
@@ -295,10 +387,10 @@ function describe(b) {
 }
 
 /** Which of these advertisers are actually competitors. */
-async function pickCompetitors({ candidates, business, industry }) {
+async function pickCompetitors({ candidates, business, industry, unmetered = true }) {
   const { object } = await generateObjectWithFallback("fast", {
     schema: PICK_SCHEMA,
-    unmetered: true,
+    ...(unmetered ? { unmetered: true } : {}),
     prompt: `A business called "${business}" sells in the ${industry || "unknown"} category.
 
 These advertisers all run Meta ads on the same search terms:
@@ -315,10 +407,10 @@ Copy page_name values exactly as written above.`,
 }
 
 /** What those brands are doing, read off the ads that will actually be shown. */
-async function readCompetitors({ brands, business, industry }) {
+async function readCompetitors({ brands, business, industry, unmetered = true }) {
   const { object } = await generateObjectWithFallback("fast", {
     schema: READ_SCHEMA,
-    unmetered: true,
+    ...(unmetered ? { unmetered: true } : {}),
     prompt: `A business called "${business}" sells in the ${industry || "unknown"} category.
 
 These are its competitors and the ads each one is running right now, taken from their own Meta Ad Library pages:
@@ -365,7 +457,7 @@ THIRD, say what "${business}" should take from it. An ad still running after man
  * happily invent a preference; given a yes/no about product category it is
  * answering something it can actually see.
  */
-async function visionCheck({ brands, business, industry }) {
+async function visionCheck({ brands, business, industry, unmetered = true }) {
   const shots = [];
   for (const b of brands) {
     const url = b.ads.map((a) => a.creative_thumb_url || a.creative_image_url).find(Boolean);
@@ -399,16 +491,81 @@ Return page_name values exactly as labelled. Return an empty list when all of th
     schema: z.object({
       reject: z.array(z.string()).describe("page_name of brands selling a different kind of product"),
     }),
-    unmetered: true,
+    ...(unmetered ? { unmetered: true } : {}),
     messages: [{ role: "user", content }],
   });
   return Array.isArray(object?.reject) ? object.reject : [];
 }
 
 /**
- * @returns {Promise<null | {keyword, brands: Array, winners: Array}>}
+ * A search that ran and found nobody, with the words it tried.
+ *
+ * ⚠️ THE SHAPE IS THE SAME AS A FULL RESULT, DELIBERATELY. A caller that has to
+ * ask "is this the empty kind" before reading `brands` is a caller that will one
+ * day forget to. Everything downstream already reads `brands.length`.
  */
-export async function researchCompetitors({ brand, businessName, host }) {
+const emptyResult = (searched = []) => ({
+  keyword: searched[0] || null,
+  keywords: searched,
+  brands: [],
+  market: null,
+  read: null,
+  winners: [],
+});
+
+/**
+ * ⚠️ EVERY OPTION DEFAULTS TO WHAT ONBOARDING ALREADY DID. The signed-in panel
+ * runs the same engine with a bigger set, a real meter and sometimes a list of
+ * brands the owner named — but this function is the pre-signup audition, the
+ * highest-stakes surface in the product, so the parameters were added in a shape
+ * where calling it the old way is byte-for-byte the old behaviour.
+ *
+ * @param {number} [maxBrands=3] — how many rivals to end up showing.
+ * @param {boolean} [unmetered=true] — false lets the request-scoped meter bill
+ *   the four model calls. There is no account to bill before signup, which is
+ *   why true is the default here and wrong everywhere else.
+ * @param {Array} [named] — advertisers the owner asked for by name
+ *   ({ page_id, page_name }). When present the keyword search is skipped
+ *   entirely: they already told us who the competitors are.
+ * @param {(step: string, detail?: Object) => void} [onProgress] — phase events
+ *   for the panel's checklist. Never awaited, never allowed to throw.
+ * @param {boolean} [tagAngles] — label every ad by angle, hook and offer.
+ *   ⚠️ DEFAULTS OFF BEFORE SIGNUP, WHICH IS WHY IT KEYS OFF THE METER. /start is
+ *   the most conversion-sensitive surface in the product and a visitor is
+ *   already waiting on a brand read, a page audit and three rounds of search;
+ *   another model call is more unmetered spend and more seconds on the one
+ *   screen that cannot afford either. The signed-in panel has an account to bill
+ *   and an owner who chose to wait, so it tags. Flip this to `true` here if the
+ *   matrix turns out to be worth the latency on the funnel.
+ * @param {string} [country="US"] — the market being researched.
+ *   ⚠️ IT HAS TO REACH BOTH CALLS OR THE NUMBERS DISAGREE WITH EACH OTHER. The
+ *   keyword search was already US-only while the per-advertiser library read
+ *   defaulted to every country, so a brand found by a US search was then counted
+ *   worldwide. Measured on Allbirds: 0 active US ads, 30 globally — reported as a
+ *   busy advertiser in a market it has actually left.
+ * @returns {Promise<null | {keyword, keywords: string[], brands: Array, winners: Array}>}
+ *   null when the search could not run; `brands: []` when it ran and found none.
+ */
+export async function researchCompetitors({
+  brand,
+  businessName,
+  host,
+  maxBrands = BRANDS,
+  unmetered = true,
+  named = [],
+  keywords = [],
+  product = null,
+  onProgress = null,
+  country = "US",
+  tagAngles = !unmetered,
+}) {
+  // A progress callback is a UI convenience on a paid job; a throwing one must
+  // not take the research down with it.
+  const step = (name, detail) => {
+    try {
+      onProgress?.(name, detail);
+    } catch { /* a broken listener is not the run's problem */ }
+  };
   /**
    * ⚠️ SEVERAL TERMS, MERGED, RATHER THAN ONE GOOD ONE. A live probe found that
    * even a correct-looking product term can be worthless: "elevated dog bed"
@@ -422,6 +579,89 @@ export async function researchCompetitors({ brand, businessName, host }) {
     const searched = [];
     let pool = [];
     let candidates = [];
+
+    /**
+     * ⚠️ NAMING BRANDS SKIPS THE SEARCH ENTIRELY, AND SKIPS THE GATES WITH IT.
+     * Every filter below this exists to answer "is this stranger actually a
+     * competitor" — the two-ad floor, the on-topic check, the vision check, the
+     * model's pick. An owner who typed "Rhykin, PuppyPad" has already answered
+     * it, with knowledge of their own market that none of those gates have, and
+     * a gate that can overrule them is a gate that tells someone their own
+     * competitor is not one.
+     *
+     * ⚠️ A NAMED BRAND WITH NO LIVE ADS IS A FINDING, NOT A FAILURE. Measured on
+     * Allbirds: 0 active ads against 12 stopped ones. Dropping them silently
+     * would answer "who is Allbirds competing with" with an empty page; keeping
+     * them with a zero says the true and more useful thing, which is that they
+     * have stopped advertising.
+     */
+    if (named.length) {
+      step("libraries", { total: named.length });
+      const brands = await Promise.all(named.map(async (n) => {
+        const own = await fetchAdvertiserAds({ pageId: n.page_id, limit: 30, country })
+          .catch((err) => {
+            console.warn(`[competitors] library fetch for ${n.page_name} failed:`, err.message);
+            return null;
+          });
+        const raw = own?.ads || [];
+        const [deduped] = raw.length ? groupByAdvertiser(raw, self) : [];
+        const ads = deduped?.ads || raw;
+        step("library", { page_name: n.page_name, ad_count: ads.length });
+        return {
+          page_id: n.page_id,
+          page_name: deduped?.page_name || n.page_name,
+          ad_count: deduped?.ad_count ?? ads.length,
+          link_domain: ads.map(brandDomain).find(Boolean) || null,
+          page_url: ads.find((a) => a.page_url)?.page_url || null,
+          // No search terms to be relevant to, so relevantFirst falls through to
+          // longest-running — which is the right order for a brand you chose.
+          ads: relevantFirst(ads, [], ADS_PER_BRAND),
+          stats: adStats(ads),
+        };
+      }));
+
+      const withAds = brands.filter((b) => b.ads.length);
+      if (!withAds.length) {
+        step("done", { brands: 0 });
+        return { keyword: null, keywords: [], brands, market: null, read: null, winners: [] };
+      }
+
+      step("reading", { brands: withAds.length });
+      let read = null;
+      let winners = [];
+      try {
+        const out = await readCompetitors({
+          brands: withAds,
+          business: businessName || brand?.analysis?.business_name || "this business",
+          industry: brand?.analysis?.industry,
+          unmetered,
+        });
+        read = out.read;
+        winners = out.winners;
+      } catch (err) {
+        console.warn("[competitors] read failed:", err.message);
+      }
+
+      let tagged = withAds;
+      if (tagAngles) {
+        step("angles", { ads: withAds.reduce((n, b) => n + b.ads.length, 0) });
+        tagged = await tagAdAngles(withAds, { industry: brand?.analysis?.industry, unmetered });
+      }
+      // Matched back by name so a named brand with no live ads still travels
+      // with its zero rather than being dropped from the set.
+      const byName = new Map(tagged.map((b) => [b.page_name, b]));
+      const finalBrands = brands.map((b) => byName.get(b.page_name) || b);
+
+      step("done", { brands: finalBrands.length });
+      return {
+        keyword: null,
+        keywords: [],
+        brands: finalBrands,
+        market: marketStats(tagged),
+        read,
+        winners,
+      };
+    }
 
     /**
      * ⚠️ IT STOPS AS SOON AS IT HAS ENOUGH, AND NEVER RUNS MORE THAN THREE
@@ -440,13 +680,31 @@ export async function researchCompetitors({ brand, businessName, host }) {
       const usable = candidates.filter(worthShowing).length;
       if (usable >= ENOUGH_CANDIDATES) break;
 
-      let terms = await pickSearchTerms(brand, { tried: searched, found: usable })
-        .catch((err) => {
-          console.warn("[competitors] term pick failed:", err.message);
-          return [];
-        });
+      /**
+       * ⚠️ THE OWNER'S OWN PHRASES GO FIRST, VERBATIM, AND NO MODEL TOUCHES THEM.
+       * They know the phrase their rivals bid on; Blot is guessing it from a
+       * brand read. Rewriting or "improving" one would spend their round on a
+       * near-synonym of their own words, which is exactly the failure the retry
+       * prompt already produces on its own ("Atlanta party backdrop rental",
+       * "Atlanta event backdrop rental", "party backdrop rental Atlanta" — three
+       * searches, three ads).
+       *
+       * ⚠️ ROUND ONE ONLY. If their phrases come back thin, rounds two and three
+       * still widen the way they always did — the alternative is a run that finds
+       * nothing and reports nothing because the owner picked one narrow term.
+       */
+      let terms = round === 1 && keywords.length
+        ? keywords
+        : await pickSearchTerms(brand, { tried: searched, found: usable, unmetered, product })
+          .catch((err) => {
+            console.warn("[competitors] term pick failed:", err.message);
+            return [];
+          });
       if (!terms.length && round === 1) {
-        const fallback = searchKeyword(brand);
+        // ⚠️ THE PRODUCT IS THE FALLBACK BEFORE THE BRAND BLURB IS, for the same
+        // reason it leads the prompt: a scoped run that loses its model call must
+        // not silently widen to the whole catalogue.
+        const fallback = product?.title || searchKeyword(brand);
         if (!fallback) return null;
         terms = [fallback];
       }
@@ -464,9 +722,10 @@ export async function researchCompetitors({ brand, businessName, host }) {
        */
       terms = terms.filter((t) => !searched.some((s2) => termKey(s2) === termKey(t)));
       if (!terms.length) break;
+      step("searching", { round, terms });
 
       for (const term of terms) {
-        const found = await searchAdLibrary({ query: term, limit: SEARCH_LIMIT }).catch((err) => {
+        const found = await searchAdLibrary({ query: term, limit: SEARCH_LIMIT, country }).catch((err) => {
           console.warn(`[competitors] search "${term}" failed:`, err.message);
           return null;
         });
@@ -486,7 +745,18 @@ export async function researchCompetitors({ brand, businessName, host }) {
       }
     }
 
-    if (!candidates.length) return null;
+    /**
+     * ⚠️ "WE LOOKED AND FOUND NOBODY" IS AN ANSWER, AND IT COMES BACK AS A
+     * RESULT RATHER THAN AS NULL. Returning null threw away the one thing an
+     * empty search still has to say — which words were tried — so the panel
+     * could only report "failed", and the visitor was left unable to tell a
+     * broken search from a category with no Meta advertisers in it. The terms
+     * ride back with an empty `brands`, and the tab says both.
+     *
+     * Null is still the answer when the search could not be RUN at all (no
+     * usable keyword, an exception). That is a failure and reads as one.
+     */
+    if (!candidates.length) return emptyResult(searched);
 
     /**
      * ⚠️ THE BAR RUNS BEFORE THE MODEL SEES ANYTHING, NOT ONLY OVER THE BACKFILL.
@@ -509,15 +779,17 @@ export async function researchCompetitors({ brand, businessName, host }) {
         `[competitors] only ${shortlist.length} of ${candidates.length} advertisers cleared the bar `
         + `after ${searched.length} searches (${searched.join(", ")}) — reporting none`,
       );
-      return null;
+      return emptyResult(searched);
     }
 
+    step("picking", { candidates: shortlist.length });
     let chosen = [];
     try {
       chosen = await pickCompetitors({
         candidates: shortlist.slice(0, 12),
         business: businessName || brand?.analysis?.business_name || "this business",
         industry: brand?.analysis?.industry,
+        unmetered,
       });
     } catch (err) {
       // ⚠️ THE MODEL IS THE JUDGMENT, NOT THE DATA. If it fails we still have
@@ -566,8 +838,8 @@ export async function researchCompetitors({ brand, businessName, host }) {
       .filter((b) => !chosenNames.has(b.page_name))
       .sort((a, b) => termReach(b) - termReach(a));
     const filled = picked.length
-      ? [...picked, ...backfill].slice(0, BRANDS)
-      : shortlist.slice(0, BRANDS);
+      ? [...picked, ...backfill].slice(0, maxBrands)
+      : shortlist.slice(0, maxBrands);
 
     /**
      * ⚠️ NOW GO AND READ EACH BRAND'S ACTUAL LIBRARY. Up to here every ad we
@@ -581,12 +853,13 @@ export async function researchCompetitors({ brand, businessName, host }) {
      * pick already rejected. A failed fetch falls back to the keyword ads, which
      * is what this rendered before the per-advertiser read existed.
      */
+    step("libraries", { total: filled.length });
     const brands = await Promise.all(filled.map(async (b) => {
       let ads = b.ads;
       let activeCount = b.ad_count;
 
       if (b.page_id) {
-        const own = await fetchAdvertiserAds({ pageId: b.page_id, limit: 30 })
+        const own = await fetchAdvertiserAds({ pageId: b.page_id, limit: 30, country })
           .catch((err) => {
             console.warn(`[competitors] library fetch for ${b.page_name} failed:`, err.message);
             return null;
@@ -676,6 +949,7 @@ export async function researchCompetitors({ brand, businessName, host }) {
           brands: shown,
           business: businessName || brand?.analysis?.business_name || "this business",
           industry: brand?.analysis?.industry,
+          unmetered,
         })).map((n) => String(n).trim().toLowerCase()),
       );
       shown = applyGate(shown, rejected, "vision");
@@ -689,11 +963,13 @@ export async function researchCompetitors({ brand, businessName, host }) {
     let read = null;
     let winners = [];
     let kept = shown;
+    step("reading", { brands: shown.length });
     try {
       const out = await readCompetitors({
         brands: shown,
         business: businessName || brand?.analysis?.business_name || "this business",
         industry: brand?.analysis?.industry,
+        unmetered,
       });
       read = out.read;
       winners = out.winners;
@@ -719,6 +995,17 @@ export async function researchCompetitors({ brand, businessName, host }) {
     }
 
     // `keyword` stays for rows written before the search took several terms.
+    /**
+     * ⚠️ TAGGED AFTER THE GATES, NOT BEFORE. Labelling every candidate would pay
+     * to analyse advertisers the read is about to reject, and the matrix would
+     * then count angles belonging to brands nobody can see on the page.
+     */
+    if (tagAngles) {
+      step("angles", { ads: kept.reduce((n, b) => n + (b.ads?.length || 0), 0) });
+      kept = await tagAdAngles(kept, { industry: brand?.analysis?.industry, unmetered });
+    }
+
+    step("done", { brands: kept.length });
     return {
       keyword: searched[0] || null,
       keywords: searched,

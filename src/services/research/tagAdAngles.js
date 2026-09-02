@@ -1,0 +1,135 @@
+/**
+ * Label every ad in a report with the angle it sells on, how it opens, and the
+ * offer it states.
+ *
+ * ⚠️ THIS IS THE AFTERNOON OF WORK AN AGENCY BILLS FOR. Tagging sixty ads across
+ * five rivals by angle is the labour our owner does not have time for — they are
+ * time-poor, not skill-poor, and they already know what an angle is. It is also
+ * the only step that turns a wall of competitor ads into a decision: what the
+ * category has converged on, and what one rival is trying alone.
+ *
+ * ⚠️ IT LABELS, IT DOES NOT COUNT. The matrix — who runs what, how many, how
+ * long — is computed deterministically in lib/ads/research/angleMatrix.js from
+ * these labels. A model asked for both would hand back a tally nobody can check
+ * against the ads printed underneath it, and this whole feature rests on every
+ * number being checkable. Same rule the charts follow.
+ *
+ * ⚠️ FEW LABELS, REUSED, OR THE MATRIX IS WORTHLESS. Left to itself a model will
+ * write "Durability", "Long-lasting", "Built to last" and "Won't wear out" for
+ * four ads making one claim, and the matrix then reports four angles with one
+ * brand each instead of one angle with four. Reuse is the single most important
+ * instruction in the prompt.
+ *
+ * ⚠️ NON-FATAL. A failed tagging returns the brands untouched: the report is
+ * still a real competitive set with real ads, and losing the angles is much
+ * cheaper than losing the run.
+ */
+
+import { z } from "zod";
+import { generateObjectWithFallback } from "@/lib/ai/core/router";
+
+/** Copy is truncated hard: an advertorial body can run to 20,000 characters. */
+const COPY_CHARS = 300;
+const MAX_ADS = 60;
+
+const TAGS_SCHEMA = z.object({
+  tags: z.array(z.object({
+    i: z.number().describe("The ad's number, exactly as given in the list"),
+    angle: z.string().describe(
+      "Two or three words for what this ad SELLS ON. Reuse a label you have "
+      + "already used whenever the claim is the same.",
+    ),
+    hook: z.string().describe(
+      "Two or three words for how the ad OPENS. Reuse labels the same way.",
+    ),
+    offer: z.string().nullable().describe(
+      "The deal stated in the copy, in the ad's own terms. Null when it states none.",
+    ),
+  })),
+});
+
+function flatten(brands) {
+  const rows = [];
+  for (const brand of brands || []) {
+    for (const ad of brand.ads || []) {
+      rows.push({ brand, ad });
+      if (rows.length >= MAX_ADS) return rows;
+    }
+  }
+  return rows;
+}
+
+function describeAd({ brand, ad }, i) {
+  const body = (ad.ad_creative_bodies?.[0] || "").replace(/\s+/g, " ").trim().slice(0, COPY_CHARS);
+  const title = (ad.ad_creative_link_titles?.[0] || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  return `${i}. [${brand.page_name}] ${title ? `HEADLINE: ${title} | ` : ""}BODY: ${body || "(no copy)"}`;
+}
+
+/**
+ * @param {Array} brands — report brands whose ads carry copy
+ * @param {Object} opts
+ * @param {string} [opts.industry]
+ * @param {boolean} [opts.unmetered=false]
+ * @returns {Promise<Array>} the same brands, with angle/hook/offer on each ad
+ */
+export async function tagAdAngles(brands, { industry = null, unmetered = false } = {}) {
+  const rows = flatten(brands);
+  if (rows.length < 2) return brands;
+
+  let tags = [];
+  try {
+    const { object } = await generateObjectWithFallback("fast", {
+      schema: TAGS_SCHEMA,
+      ...(unmetered ? { unmetered: true } : {}),
+      prompt: `Below are real Meta ads from competing ${industry || "businesses"}.
+
+Label each one with three things.
+
+ANGLE — what the ad sells ON. The pain, desire or objection it leans on, not the
+product and not the format. "Durability", "Price", "Speed", "Social proof",
+"Ease of use", "Health claim", "Status", "Guarantee", "Time saved".
+
+HOOK — how the ad OPENS. "Customer testimonial", "Founder to camera",
+"Before and after", "Problem callout", "Direct offer", "Question", "Demo",
+"Listicle", "Bold claim".
+
+OFFER — the deal the copy actually states. "30% off", "Free shipping over $50",
+"60 day guarantee", "Buy one get one". Null when the copy states no deal. Never
+infer one that is not written down.
+
+THE MOST IMPORTANT RULE: use as FEW distinct angle names and hook names as you
+can. These labels get counted across brands to find what the category has
+converged on, so four ads making the same claim MUST get the same label. If you
+write "Durability" for one ad and "Long-lasting" for another making the same
+point, the count is wrong and the finding is lost. Reuse relentlessly. Aim for
+under eight distinct angles across the whole list.
+
+Return one entry per ad, using the number given.
+
+${rows.map(describeAd).join("\n")}`,
+    });
+    tags = Array.isArray(object?.tags) ? object.tags : [];
+  } catch (err) {
+    console.warn("[angles] tagging failed:", err.message);
+    return brands;
+  }
+
+  const byIndex = new Map(tags.map((t) => [Number(t.i), t]));
+  // Rebuilt by position rather than mutated: the ads are about to be written to
+  // a row, and the caller's copy should not change under it.
+  let n = 0;
+  return (brands || []).map((brand) => ({
+    ...brand,
+    ads: (brand.ads || []).map((ad) => {
+      const t = byIndex.get(n);
+      n += 1;
+      if (!t) return ad;
+      return {
+        ...ad,
+        angle: typeof t.angle === "string" ? t.angle.trim() : null,
+        hook: typeof t.hook === "string" ? t.hook.trim() : null,
+        offer: typeof t.offer === "string" && t.offer.trim() ? t.offer.trim() : null,
+      };
+    }),
+  }));
+}

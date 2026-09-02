@@ -16,6 +16,9 @@ export default function useNDJSONStream(url) {
   const [status, setStatus] = useState("idle");
   const [progress, setProgress] = useState([]);
   const [error, setError] = useState(null);
+  // The status and body of a pre-stream failure, for callers that must tell a
+  // 402 from a 500. Null for in-stream errors, which have no status by then.
+  const [errorResponse, setErrorResponse] = useState(null);
   const [result, setResult] = useState(null);
   const [events, setEvents] = useState({});
   const abortRef = useRef(null);
@@ -30,6 +33,7 @@ export default function useNDJSONStream(url) {
     setStatus("streaming");
     setProgress([]);
     setError(null);
+    setErrorResponse(null);
     setResult(null);
     setEvents({});
 
@@ -46,7 +50,15 @@ export default function useNDJSONStream(url) {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `Request failed (${response.status})`);
+        const err = new Error(errorData.message || errorData.error || `Request failed (${response.status})`);
+        // ⚠️ THE STATUS AND BODY RIDE ALONG, because flattening them to a string
+        // loses the only thing a 402 is for: the out-of-credits modal reads the
+        // plan and the held-back balance out of that payload and cannot ask for
+        // them again. Additive — every existing consumer reads `error` and is
+        // unaffected.
+        err.status = response.status;
+        err.body = errorData;
+        throw err;
       }
 
       const reader = response.body.getReader();
@@ -96,9 +108,10 @@ export default function useNDJSONStream(url) {
     } catch (err) {
       if (err.name === "AbortError") return;
       setError(err.message);
+      if (err.status) setErrorResponse({ status: err.status, body: err.body });
       setStatus("error");
     }
   }, [url]);
 
-  return { status, progress, error, result, events, start };
+  return { status, progress, error, errorResponse, result, events, start };
 }

@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  runLength,
+  durabilityFacts,
   BUILDING_DAYS, PROVEN_DAYS, adStats, dominant, durabilityOf, formatHeadline, marketStats,
 } from "../competitorStats";
 
@@ -142,5 +144,51 @@ describe("formatHeadline", () => {
   it("returns null when there is nothing to describe", () => {
     expect(formatHeadline(null)).toBeNull();
     expect(formatHeadline({ formats: { video: 0, image: 0, carousel: 0 } })).toBeNull();
+  });
+});
+
+describe("runLength", () => {
+  it("rounds down to the unit the evidence supports", () => {
+    expect(runLength(12)).toBe("12d");
+    expect(runLength(44)).toBe("44d");
+    expect(runLength(45)).toBe("1mo");
+    expect(runLength(200)).toBe("6mo");
+    expect(runLength(364)).toBe("12mo");
+    // ⚠️ "14 months" from a start date is false precision on a number Meta only
+    // reports as a start.
+    expect(runLength(500)).toBe("over a year");
+  });
+
+  it("says nothing when there is no date to reason from", () => {
+    expect(runLength(null)).toBeNull();
+    expect(runLength(undefined)).toBeNull();
+    expect(runLength(NaN)).toBeNull();
+  });
+});
+
+describe("durabilityFacts", () => {
+  it("leads with the longest runner and follows with the churn rate", () => {
+    expect(durabilityFacts({ longest_days: 240, median_days: 11, variations: 34 }))
+      .toEqual(["longest 8mo", "half under 11d", "34 variations"]);
+  });
+
+  /**
+   * ⚠️ ONE NUMBER SHOWN TWICE READS AS TWO FINDINGS. A brand running a single ad
+   * has an identical longest and median, and "longest 90d · half under 90d" says
+   * nothing the first phrase did not.
+   */
+  it("drops the median when it is the same number as the longest", () => {
+    expect(durabilityFacts({ longest_days: 90, median_days: 90, variations: 0 }))
+      .toEqual(["longest 3mo"]);
+  });
+
+  it("says variation, singular, when there is one", () => {
+    expect(durabilityFacts({ longest_days: 10, median_days: 10, variations: 1 }))
+      .toEqual(["longest 10d", "1 variation"]);
+  });
+
+  it("returns nothing rather than empty phrases for a brand with no stats", () => {
+    expect(durabilityFacts(null)).toEqual([]);
+    expect(durabilityFacts({})).toEqual([]);
   });
 });

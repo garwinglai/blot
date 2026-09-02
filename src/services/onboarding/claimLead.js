@@ -32,6 +32,8 @@ import { persistPageShots } from "@/services/analysis/onDemand/pageShots";
 import { surveyColumns } from "@/lib/onboarding/surveyColumns";
 import { recordSurveyResponse } from "@/lib/onboarding/surveyResponse";
 import { getLead, markClaimed } from "@/lib/onboarding/leadStore";
+import { storeResearchRun } from "@/services/research/researchRunStore";
+import { deriveSubject } from "@/lib/ads/research/researchSubject";
 
 /**
  * The landing-page read, into the table the panel already reads from.
@@ -47,6 +49,42 @@ import { getLead, markClaimed } from "@/lib/onboarding/leadStore";
  * the viewer already handles. Losing the whole audit over a dead image URL would
  * be the wrong trade in every case.
  */
+/**
+ * The competitor research, into the table the Research panel reads from.
+ *
+ * ⚠️ THIS USED TO BE THROWN AWAY, AND IT WAS THE WORST THING THE CLAIM DID. The
+ * brand read, the logo and the page audit all crossed over; the deepest work of
+ * the three — a real competitive set, each rival's whole library counted, and
+ * the patterns behind the signup wall — was computed for a stranger, shown once,
+ * and dropped the moment they became a customer. The signed-in product was
+ * literally weaker than the demo that sold it.
+ *
+ * ⚠️ THE WINNERS ARRIVE UNLOCKED, AND THAT IS THE POINT. `lead.competitors`
+ * is the server-side row, so it still carries the patterns toPublicCompetitors
+ * strips for a browser. What was walled to earn the signup is the first thing
+ * the account opens on, which is the promise being kept rather than a feature
+ * being given away.
+ *
+ * ⚠️ NO PRODUCT TO TIE IT TO. Products arrive later, from Shopify or by hand, so
+ * this run is about the business rather than about one thing it sells. Recorded
+ * honestly as null rather than guessed at — the same call claimAudit makes.
+ */
+async function claimCompetitors({ supabase, userId, lead }) {
+  const competitors = lead?.competitors;
+  if (!competitors?.brands?.length) return null;
+
+  const businessName = lead.brand?.analysis?.business_name || null;
+  return storeResearchRun({
+    supabase,
+    userId,
+    research: competitors,
+    subject: deriveSubject({ businessName }),
+    productId: null,
+    country: "US",
+    source: "onboarding",
+  });
+}
+
 async function claimAudit({ supabase, userId, audit }) {
   if (!audit) return null;
 
@@ -176,7 +214,7 @@ export async function claimLeadForUser({ supabase, user, token }) {
   if (!claimed) return { claimed: false, reason: "already_claimed" };
 
   const brand = claimed.brand || null;
-  const results = { brand: false, audit: false, auditId: null };
+  const results = { brand: false, audit: false, auditId: null, research: false, researchId: null };
 
   try {
     if (brand) {
@@ -218,6 +256,14 @@ export async function claimLeadForUser({ supabase, user, token }) {
     results.auditId = stored?.id || null;
   } catch (err) {
     console.error("[claim] audit failed:", err.message);
+  }
+
+  try {
+    const run = await claimCompetitors({ supabase, userId: user.id, lead: claimed });
+    results.research = Boolean(run);
+    results.researchId = run?.id || null;
+  } catch (err) {
+    console.error("[claim] competitors failed:", err.message);
   }
 
   try {

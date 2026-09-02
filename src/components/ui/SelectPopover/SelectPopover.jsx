@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronUpDownIcon, CheckIcon } from "@heroicons/react/24/outline";
-import { useClickOutside } from "@/hooks";
+import { placement } from "./placement";
+import { useAnchoredPopover } from "./useAnchoredPopover";
 
 /**
  * A dropdown that can show what it is offering.
@@ -39,18 +40,14 @@ import { useClickOutside } from "@/hooks";
 export default function SelectPopover({
   value, onChange, options = [], ariaLabel, footer = null, triggerLabel = null, compact = false,
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  // Stable, or the listener is torn down and re-attached on every render.
-  const close = useCallback(() => setOpen(false), []);
-  useClickOutside(ref, close, open);
+  const { open, setOpen, rect, anchorRef, floatRef } = useAnchoredPopover();
 
   const selected = value === null || value === undefined
     ? null
     : options.find((o) => o.key === value) || null;
 
   return (
-    <div className={compact ? "relative inline-block" : "relative"} ref={ref}>
+    <div className={compact ? "relative inline-block" : "relative"} ref={anchorRef}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -86,13 +83,11 @@ export default function SelectPopover({
         />
       </button>
 
-      {open && (
+      {open && rect && createPortal((
         <div
-          className={`absolute z-50 mt-1 flex flex-col rounded-lg border border-silver bg-paper shadow-lg overflow-hidden ${
-            // w-80 over w-72 for the same reason the type shrank: the panel never goes below 400px,
-            // so the extra 32px is free and it is 5 more characters of URL.
-            compact ? "left-0 w-80" : "w-full"
-          }`}
+          ref={floatRef}
+          style={placement(rect, { compact, vw: window.innerWidth, vh: window.innerHeight })}
+          className="fixed z-[100] flex flex-col rounded-lg border border-silver bg-paper shadow-lg overflow-hidden"
         >
           {/*
             ⚠️ THE SCROLL BELONGS TO THE LIST, NOT TO THE WHOLE POPOVER. With the footer inside the
@@ -102,7 +97,7 @@ export default function SelectPopover({
             hidden behind everything already there. Both are about the list as a whole; they stay put
             while it moves.
           */}
-          <div role="listbox" aria-label={ariaLabel} className="max-h-72 overflow-y-auto py-1">
+          <div role="listbox" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto py-1">
             {options.map((o) => {
               const active = o.key === value;
               return (
@@ -135,7 +130,8 @@ export default function SelectPopover({
           </div>
           {footer && <div className="shrink-0 border-t border-silver bg-paper">{footer}</div>}
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 }
+

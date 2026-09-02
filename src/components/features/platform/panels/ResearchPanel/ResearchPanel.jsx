@@ -1,497 +1,133 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import EmptyState from "@/components/ui/EmptyState/EmptyState";
-import { Toast } from "@/components/ui";
-import { revalidateAssets } from "@/hooks/brand/useAssets";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import {
-  useSavedCompetitorAds,
-  saveCompetitorAd,
-  unsaveCompetitorAd,
-} from "@/hooks/research/useSavedCompetitorAds";
-import { filterByMedia, mediaCounts, mediaFilterToApi } from "@/lib/ads/research/mediaKind";
-import { sortResearchAds } from "@/lib/ads/research/sortResearchAds";
-import ResearchTip from "./ResearchTip";
-import ResearchSkeleton from "./ResearchSkeleton";
-import ResearchFilters from "./ResearchFilters";
-import CompetitorAdCard from "./CompetitorAdCard";
-import CompetitorAdModal from "./CompetitorAdModal";
+import PlanTabs from "../PlanTabs";
+import { AD_LIBRARY_DEFAULTS } from "@/lib/ads/research/adLibraryFilters";
+import AdLibraryFilters from "./AdLibraryFilters";
+import BlotResearchTab from "./BlotResearchTab";
+import AdLibraryTab from "./AdLibraryTab";
+
+/**
+ * The Research panel: two tabs over one question, "who else is advertising this".
+ *
+ * Blot's Research is the deep read — a competitive set, how each rival buys, and
+ * what a media buyer should take from it. The Ad Library is the keyword search:
+ * Meta's own public tool, driven by hand. The second is a convenience the owner
+ * could get for free in another window; the first is the reason to be here. That
+ * ordering is why Blot's Research is the first tab.
+ *
+ * ⚠️ BOTH TABS STAY MOUNTED. Conditionally rendering the inactive one would throw
+ * away everything the Ad Library holds in local state — the loaded page, the
+ * pages appended by "Load more", and the per-conversation cache that makes going
+ * back to an earlier chat instant. A tab switch is a change of view, not a reason
+ * to refetch, and once a research run can be in flight the cost of unmounting
+ * stops being a refetch and starts being lost work.
+ */
+const TABS = [
+  { id: "research", label: "Blot's Research" },
+  { id: "library", label: "Ad Library" },
+];
+
+const TAB_IDS = new Set(TABS.map((t) => t.id));
+
+/**
+ * ⚠️ BLOT'S RESEARCH IS THE DEFAULT NOW THAT IT HAS SOMETHING TO SAY. It opened
+ * on the Ad Library while the other tab was a placeholder; since the claim
+ * writes the signup analysis in as run #1, an owner arriving from onboarding
+ * lands on a real report about their own market instead of on an empty keyword
+ * box. An owner with no runs gets the empty state, one click from the library.
+ *
+ * The chat card names its own tab, so ad results are unaffected by this.
+ */
+const DEFAULT_TAB = "research";
 
 export default function ResearchPanel() {
-  const { panelData, openTick, activeConversationId } = useWorkspace();
-  const { ads: savedAds, savedIds, mutate } = useSavedCompetitorAds();
+  const { panelData, openPanel, activePanel } = useWorkspace();
 
-  // Identity comes from the workspace (mirrors useConversations.currentId), NOT
-  // useParams — new chat and replaceState-based switches don't update route
-  // params, so useParams would go stale and bleed one chat's ads into another.
-  // null = a fresh/unsaved chat → the panel shows empty.
-  const convId = activeConversationId;
-  const convIdRef = useRef(convId);
-  convIdRef.current = convId;
+  /**
+   * A counter that steps every time the panel is opened.
+   *
+   * ⚠️ OPENING THE PANEL IS A FRESH START, NOT A RESUME. Both tabs used to come
+   * back exactly as they were left — the newest report on one, the last keyword's
+   * ads on the other — so the surface for STARTING research opened on research
+   * already done, and the way to begin was to first dismiss what was there. Both
+   * tabs reset to their entry screen on this key; past work stays one click away
+   * in the history control and the chat.
+   *
+   * ⚠️ IT WATCHES activePanel, NOT openTick. Persistent panels are kept mounted
+   * with display toggled (see ContextPanel), so there is no mount to hook. And
+   * openTick is the wrong signal twice over: the sidebar opens with no data so it
+   * never bumps, while a tab switch passes `{ tab }` so it always does — exactly
+   * backwards. What "opened" means is that this panel became the active one.
+   */
+  /**
+   * ⚠️ THE AD LIBRARY'S FILTERS LIVE UP HERE BECAUSE THE CONTROL DOES. They are
+   * the tab's state by rights, but they are rendered in the panel's top row —
+   * the only place with room beside the close X — and the tab bar belongs to the
+   * shell. Lifting three values is cheaper than teaching the shell to reach into
+   * a tab.
+   */
+  const [libraryFilters, setLibraryFilters] = useState(AD_LIBRARY_DEFAULTS);
 
-  // Competitor ads (Meta Ad Library) are the panel's only view. The Instagram
-  // own-posts view is parked with its Settings integration — ResearchViewTabs and
-  // InstagramResearch stay on disk, unimported, for when that comes back.
-  const [searchAds, setSearchAds] = useState([]);
-  const [searchTerm, setSearchTerm] = useState(null);
-  const [country, setCountry] = useState("US");
-  // One cursor PER media type. A cursor is a position in the result set the
-  // whole param set defines, so the unfiltered cursor can't page a video-only
-  // search. A filter we've never paged simply has none and starts from page 1
-  // (handleLoadMore dedupes the overlap).
-  const [cursors, setCursors] = useState({});
-  // The media type the SERVER search ran under (ALL unless Blot narrowed it).
-  // "All" in the panel means "whatever that search covered", not "everything".
-  const [searchMediaType, setSearchMediaType] = useState("ALL");
-  const [selectedAd, setSelectedAd] = useState(null);
-  // Start loading when a saved set is about to be restored, so opening the panel
-  // lands on a skeleton rather than flashing "Find competitor ads" at someone
-  // whose research is one fetch away. Effects run after the first paint, so
-  // useState(false) here guarantees a frame of the wrong screen — and that frame
-  // is the whole panel reading as empty. Nothing to restore (a fresh chat, or a
-  // chat card that already handed us its ads) starts false and stays false.
-  const [loading, setLoading] = useState(
-    () => !!activeConversationId && !panelData?.ads?.length,
-  );
-  const [loadingMore, setLoadingMore] = useState(false);
-  // Last failed save/unsave, shown under the header until the next attempt.
-  const [actionError, setActionError] = useState(null);
-  const [toast, setToast] = useState(null);
-  // The meta_ad_id whose save/remove is in flight, so its bookmark can spin.
-  const [savingId, setSavingId] = useState(null);
-  // View-only controls: both are free and never hit the network. The filter
-  // narrows what's loaded; the sort reorders it. Relevance is the load order.
-  const [mediaFilter, setMediaFilter] = useState("all");
-  const [sortBy, setSortBy] = useState("relevance");
-
-  // After "Load more" appends a page, scroll the user to the first new ad.
-  const gridRef = useRef(null);
-  const [scrollToId, setScrollToId] = useState(null);
-
-  // Per-conversation research, kept for the session so returning to a chat shows
-  // its results — including everything pulled via "Find 10 more". The panel is a
-  // persistent panel (mounted once), so this Map survives navigation. The DB
-  // (/api/research/latest) is the cross-reload baseline.
-  // Map<convId, { ads, searchTerm, country, cursors, searchMediaType }>.
-  const cacheRef = useRef(new Map());
-
-  // Write-through: keep React state and the conversation's cache entry in sync.
-  const setResearch = useCallback((s) => {
-    const next = {
-      ads: s.ads || [],
-      searchTerm: s.searchTerm ?? null,
-      country: s.country || "US",
-      cursors: s.cursors || {},
-      searchMediaType: s.searchMediaType || "ALL",
-    };
-    setSearchAds(next.ads);
-    setSearchTerm(next.searchTerm);
-    setCountry(next.country);
-    setCursors(next.cursors);
-    setSearchMediaType(next.searchMediaType);
-    if (convIdRef.current) cacheRef.current.set(convIdRef.current, next);
-  }, []);
-
-  const clearDisplay = useCallback(() => {
-    setSearchAds([]);
-    setSearchTerm(null);
-    setCursors({});
-    setSearchMediaType("ALL");
-    setSelectedAd(null);
-    setMediaFilter("all");
-    setSortBy("relevance");
-  }, []);
-
-  // Durably persist the conversation's research set onto its research message so
-  // it survives reload (find-more pages live only in client state otherwise).
-  // Fire-and-forget: the session cache already reflects the change.
-  const persistResearch = useCallback((ads, nextCursors, mediaType) => {
-    const id = convIdRef.current;
-    if (!id) return;
-    fetch("/api/research/latest", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        conversationId: id,
-        ads,
-        cursors: nextCursors || {},
-        media_type: mediaType || "ALL",
-      }),
-    }).catch(() => {});
-  }, []);
-
-  // Clear results: empty the panel, its session cache, and the persisted set so
-  // it stays empty on the next visit and after reload (until new research runs).
-  const clearSearch = useCallback(() => {
-    clearDisplay();
-    if (convIdRef.current) {
-      cacheRef.current.set(convIdRef.current, {
-        ads: [], searchTerm: null, country: "US", cursors: {}, searchMediaType: "ALL",
-      });
-    }
-    persistResearch([], {}, "ALL");
-  }, [clearDisplay, persistResearch]);
-
-  // A chat "View competitor ads" card opens the panel with a specific payload —
-  // show it immediately (no DB round-trip) and cache it for this conversation.
+  const [openKey, setOpenKey] = useState(0);
+  const wasActive = useRef(false);
   useEffect(() => {
-    if (panelData?.ads && Array.isArray(panelData.ads)) {
-      const media = panelData.mediaType || "ALL";
-      setResearch({
-        ads: panelData.ads,
-        searchTerm: panelData.searchTerm,
-        country: panelData.country,
-        // Seed the cursor under the media type it was fetched with, so the first
-        // "Load more" continues that search instead of restarting it.
-        cursors: panelData.cursor ? { [media]: panelData.cursor } : {},
-        searchMediaType: media,
-      });
-    }
-  }, [openTick, panelData?.ads, panelData?.searchTerm, setResearch]);
+    const active = activePanel === "research";
+    if (active && !wasActive.current) setOpenKey((k) => k + 1);
+    wasActive.current = active;
+  }, [activePanel]);
 
-  // The one place that decides what the panel shows for a conversation. On a
-  // conversation change: restore from the session cache → else load the most
-  // recent research from the DB → else empty. New chat (convId null) → empty.
-  // prevConvRef starts undefined so the first mount loads (it never matches a
-  // real id or null). The forConv guard drops results from a chat we left.
-  const prevConvRef = useRef(undefined);
-  useEffect(() => {
-    if (prevConvRef.current === convId) return;
-    prevConvRef.current = convId;
-    setSelectedAd(null);
+  /**
+   * ⚠️ THE TAB LIVES IN `panelData.tab`, AND THAT KEY IS SHARED. `tab` is a real
+   * URL param, which is what lets a chat card open the tab it means and what
+   * carries a tab across a refresh — a panelData key the URL does not hold is
+   * deleted a tick after it is set (see project_panel_data_url_echo).
+   *
+   * The catch is that the campaign detail page writes the same param, and syncUrl
+   * deliberately never clears it, so a stale `tab=creatives` can arrive here from
+   * a campaign the owner was just looking at. Validating against our own ids
+   * rather than trusting the value is what keeps that from rendering nothing.
+   */
+  const activeTab = TAB_IDS.has(panelData?.tab) ? panelData.tab : DEFAULT_TAB;
 
-    if (!convId) { clearDisplay(); setLoading(false); return; }
-
-    const cachedAds = cacheRef.current.get(convId);
-    if (cachedAds) {
-      setSearchAds(cachedAds.ads || []);
-      setSearchTerm(cachedAds.searchTerm ?? null);
-      setCountry(cachedAds.country || "US");
-      setCursors(cachedAds.cursors || {});
-      setSearchMediaType(cachedAds.searchMediaType || "ALL");
-      setMediaFilter("all");
-      setSortBy("relevance");
-      setLoading(false);
-      return;
-    }
-
-    clearDisplay();
-    const forConv = convId;
-    setLoading(true);
-    fetch(`/api/research/latest?conversationId=${encodeURIComponent(forConv)}`)
-      .then((r) => r.json())
-      .then(({ research }) => {
-        if (forConv !== convIdRef.current) return; // switched away mid-flight
-        if (research?.ads?.length) {
-          const media = research.media_type || "ALL";
-          setResearch({
-            ads: research.ads,
-            searchTerm: research.search_term,
-            country: research.country,
-            // `cursors` on newer rows; older rows only ever stored a single
-            // `cursor`, which belonged to whatever media type they searched.
-            cursors: research.cursors || (research.cursor ? { [media]: research.cursor } : {}),
-            searchMediaType: media,
-          });
-        } else {
-          clearDisplay();
-          cacheRef.current.set(forConv, {
-            ads: [], searchTerm: null, country: "US", cursors: {}, searchMediaType: "ALL",
-          });
-        }
-      })
-      .catch(() => {})
-      .finally(() => { if (forConv === convIdRef.current) setLoading(false); });
-  }, [convId, clearDisplay, setResearch]);
-
-  // Optimistic save: drop a placeholder row into the SWR cache immediately so
-  // the bookmark flips filled the instant the user clicks (no wait on the POST),
-  // then swap in the real row. rollbackOnError restores the cache if the save
-  // fails. revalidate:false — the POST returns the authoritative row, so no refetch.
-  const handleSave = async (ad) => {
-    const optimisticRow = {
-      id: `optimistic-${ad.id}`,
-      meta_ad_id: ad.id,
-      search_term: searchTerm,
-      ad_data: ad,
-    };
-    try {
-      setActionError(null);
-      // The card's icon spins for the duration. This is a real wait — the bytes
-      // are pulled from Meta's CDN, copied into our bucket, and mirrored into the
-      // asset library — so the honest sequence is: spinner while it runs, then
-      // confirm what actually happened. Confirming on the click instead meant the
-      // notice could promise the asset library before the mirror had run.
-      setSavingId(ad.id);
-      let mirrored = true;
-      await mutate(
-        async (current) => {
-          const saved = await saveCompetitorAd({ meta_ad_id: ad.id, search_term: searchTerm, ad_data: ad });
-          mirrored = saved?.__mirrored !== false;
-          const others = (current?.ads || []).filter((r) => r.meta_ad_id !== ad.id);
-          return { ...current, ads: [saved, ...others] };
-        },
-        {
-          optimisticData: (current) => {
-            const others = (current?.ads || []).filter((r) => r.meta_ad_id !== ad.id);
-            return { ...current, ads: [optimisticRow, ...others] };
-          },
-          rollbackOnError: true,
-          revalidate: false,
-        },
-      );
-      if (mirrored) {
-        setToast("Saved to assets");
-        // ⚠️ The row was written server-side, so the Assets panel's own SWR cache
-        // knows nothing about it — without this, opening Assets showed a stale list
-        // until a manual refresh. Same key the assets hook uses.
-        revalidateAssets();
-      } else {
-        setActionError("Saved to your research, but this one has no still image we can store, so it won't appear in your assets to tag in chat.");
-      }
-    } catch (err) {
-      console.error("[ResearchPanel] save failed:", err.message);
-      setActionError(err.message || "Couldn't save that ad. Try again.");
-    } finally {
-      setSavingId(null);
-    }
-  };
-
-  // Optimistic unsave by row id — remove the row from the cache right away.
-  const removeRowOptimistically = async (rowId) => {
-    await mutate(
-      async (current) => {
-        await unsaveCompetitorAd(rowId);
-        return { ...current, ads: (current?.ads || []).filter((r) => r.id !== rowId) };
-      },
-      {
-        optimisticData: (current) => ({ ...current, ads: (current?.ads || []).filter((r) => r.id !== rowId) }),
-        rollbackOnError: true,
-        revalidate: false,
-      },
-    );
-  };
-
-  // A failed unsave rolls the row back into the grid, which on its own just looks
-  // like the click didn't register. Say what went wrong instead of failing quietly.
-  const handleUnsaveByMetaId = async (metaAdId) => {
-    const row = savedAds.find((a) => a.meta_ad_id === metaAdId);
-    if (!row) return;
-    try {
-      setActionError(null);
-      setSavingId(metaAdId);
-      await removeRowOptimistically(row.id);
-      // Removing takes the asset back out of the library, so it needs the same
-      // confirmation and the same cache refresh as saving — otherwise the Assets
-      // panel keeps showing an ad the owner just removed.
-      setToast("Removed from assets");
-      revalidateAssets();
-    } catch (err) {
-      console.error("[ResearchPanel] unsave failed:", err.message);
-      setActionError(err.message || "Couldn't remove that ad. Try again.");
-    } finally {
-      setSavingId(null);
-    }
-  };
-
-  // Load more pages the ACTIVE filter, so asking for more video gets more video
-  // rather than another mixed page you'd have to filter again. This is the only
-  // control in the panel that spends a paid search, hence the explicit label.
-  //
-  // "All" pages whatever the original search covered — if Blot searched video,
-  // "all" here still means that video search, not a fresh unfiltered one.
-  const loadMoreApiMedia = mediaFilter === "all" ? searchMediaType : mediaFilterToApi(mediaFilter);
-
-  const handleLoadMore = async () => {
-    if (!searchTerm || loadingMore) return;
-    setLoadingMore(true);
-    setActionError(null);
-    try {
-      const qs = new URLSearchParams({ query: searchTerm, country });
-      if (loadMoreApiMedia !== "ALL") qs.set("media_type", loadMoreApiMedia);
-      // No cursor for this media type yet means we've never paged it — start at
-      // page 1. It will re-serve ads we already hold; the dedupe below drops them.
-      const cursor = cursors[loadMoreApiMedia];
-      if (cursor) qs.set("cursor", cursor);
-
-      const res = await fetch(`/api/research/search?${qs.toString()}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || `Search failed (HTTP ${res.status})`);
-
-      const seen = new Set(searchAds.map((a) => a.id));
-      const fresh = (data.ads || []).filter((a) => !seen.has(a.id));
-      const nextCursors = { ...cursors, [loadMoreApiMedia]: data.cursor || null };
-      if (!fresh.length) {
-        // Nothing new: still bank the cursor so the next click moves forward
-        // instead of re-fetching this same page.
-        setCursors(nextCursors);
-        setActionError("No more ads for that search. Try a different keyword.");
-        return;
-      }
-      const combined = [...searchAds, ...fresh];
-      setResearch({
-        ads: combined, searchTerm, country, cursors: nextCursors, searchMediaType,
-      });
-      persistResearch(combined, nextCursors, searchMediaType); // survive reload
-      setScrollToId(fresh[0].id); // jump to the first new ad after it renders
-    } catch (err) {
-      console.error("[ResearchPanel] load more failed:", err.message);
-      setActionError(err.message || "Couldn't load more ads. Try again.");
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
-  // What the grid actually renders: the loaded set narrowed by the media filter,
-  // then reordered. Both are pure view operations over ads we already paid for.
-  const counts = mediaCounts(searchAds);
-  const visibleAds = sortResearchAds(filterByMedia(searchAds, mediaFilter), sortBy);
-
-  // Once the appended page has rendered, smooth-scroll the first NEW ad into
-  // view. Resolve it by id, not by index — the grid shows the filtered+sorted
-  // list, so a freshly appended ad is rarely last and may not be visible at all.
-  useEffect(() => {
-    if (scrollToId == null) return;
-    const idx = visibleAds.findIndex((a) => a.id === scrollToId);
-    if (idx >= 0) {
-      gridRef.current?.children?.[idx]?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    setScrollToId(null);
-  }, [scrollToId, visibleAds]);
-
-  // Unified favorite toggle for the detail modal — works whether the ad was
-  // opened from the Search or Saved grid (savedIds is the source of truth).
-  const selectedSaved = selectedAd ? savedIds.has(selectedAd.id) : false;
-  const toggleSelectedSave = () => {
-    if (!selectedAd) return;
-    if (selectedSaved) handleUnsaveByMetaId(selectedAd.id);
-    else handleSave(selectedAd);
-  };
+  /**
+   * ⚠️ THE TAB IS THE ONLY THING WRITTEN BACK, AND DROPPING THE REST IS THE POINT.
+   * Carrying `ads`/`searchTerm` through would re-fire the Ad Library's seed effect
+   * (openPanel bumps openTick), which re-seeds the grid from the chat card's
+   * original payload and silently discards every page the owner loaded after it.
+   * Passing the tab alone makes that effect a no-op, and the ads survive because
+   * they live in the tab's own state — with the conversation's persisted set as
+   * the baseline a refresh restores from.
+   */
+  const selectTab = useCallback((tab) => {
+    openPanel("research", { tab });
+  }, [openPanel]);
 
   return (
     <div className="flex flex-col h-full overflow-hidden p-3">
-      {/* pr-9 keeps the right-aligned actions clear of the panel's close X (absolute top-3 right-3). */}
-      <div className="flex items-center gap-2 mb-3 pl-1 pr-9">
-        <h2 className="text-lg font-semibold text-ink shrink-0">Research</h2>
-        {searchTerm && (
-          <span className="text-sm text-slate truncate min-w-0">&middot; &ldquo;{searchTerm}&rdquo;</span>
-        )}
-        {/* Clearing acts on the results for this term, so it sits with the term
-            rather than off in the right-hand actions. */}
-        {searchAds.length > 0 && (
-          <button
-            type="button"
-            onClick={clearSearch}
-            className="shrink-0 inline-flex items-center gap-1 text-xs text-slate hover:text-ink transition-colors"
-            aria-label="Clear research results"
-          >
-            <XMarkIcon className="w-3.5 h-3.5" />
-            Clear results
-          </button>
-        )}
-        {/* The saved-ads grid used to live behind a "Saved" toggle here. Saving
-            now writes the ad into the asset library, so the Assets panel IS the
-            saved view — a second place to look at the same ads was one surface
-            too many, and it was the surface where they were NOT taggable. */}
-      </div>
-
-      {actionError && (
-        <p className="mb-3 px-1 text-xs text-apricot">{actionError}</p>
-      )}
-
-      <div className="mb-3">
-        <ResearchTip />
-      </div>
-
-      <div className="@container flex-1 min-h-0 overflow-y-auto mt-3">
-        {(
-          <>
-            {loading && searchAds.length === 0 && <ResearchSkeleton />}
-            {!loading && searchAds.length === 0 && (
-              <EmptyState
-                icon={<MagnifyingGlassIcon className="w-10 h-10" />}
-                title="Find competitor ads"
-                description="Ask Blot in chat to find competitors with keywords. The top ads will appear here."
-              />
-            )}
-            {searchAds.length > 0 && (
-              <>
-                <p className="text-xs text-slate leading-relaxed mb-3 px-1">
-                  {"Meta doesn't share competitors' spend or results, so nothing here is ranked by how well it did. These are the closest matches for your keyword. How long an ad has run is the one public clue that it's working."}
-                </p>
-
-                <div className="mb-3 px-1">
-                  <ResearchFilters
-                    counts={counts}
-                    mediaFilter={mediaFilter}
-                    onMediaFilterChange={setMediaFilter}
-                    sortBy={sortBy}
-                    onSortChange={setSortBy}
-                  />
-                </div>
-
-                {visibleAds.length === 0 ? (
-                  <p className="text-sm text-slate text-center mt-8 px-6 leading-relaxed">
-                    {mediaFilter === "video"
-                      ? "No video ads in these results yet."
-                      : "No statics in these results yet."}
-                    <br />
-                    <span className="text-slate">Load more searches Meta for this format.</span>
-                  </p>
-                ) : (
-                  <div ref={gridRef} className="grid grid-cols-1 @min-[360px]:grid-cols-2 @min-[520px]:grid-cols-3 @min-[860px]:grid-cols-4 gap-3">
-                    {visibleAds.map((ad) => (
-                      <CompetitorAdCard
-                        key={ad.id}
-                        ad={ad}
-                        saved={savedIds.has(ad.id)}
-                        saving={savingId === ad.id}
-                        onSave={() => handleSave(ad)}
-                        onUnsave={() => handleUnsaveByMetaId(ad.id)}
-                        onOpen={() => setSelectedAd(ad)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </>
-        )}
-      </div>
-
-      {searchTerm && searchAds.length > 0 && (
-        <div className="shrink-0 pt-3 mt-1 border-t border-slate/15">
-          {/* The one control here that runs a real (paid) search, so it names
-              the format it will go looking for rather than just saying "more". */}
-          <button
-            type="button"
-            onClick={handleLoadMore}
-            disabled={loadingMore}
-            className="w-full inline-flex items-center justify-center px-3 py-2 rounded-lg border border-slate/15 text-sm font-medium text-ink hover:bg-slate/5 active:bg-slate/10 disabled:opacity-50 disabled:cursor-default transition-colors"
-          >
-            {loadingMore
-              ? "Searching…"
-              : mediaFilter === "video"
-                ? "Load more video"
-                : mediaFilter === "static"
-                  ? "Load more statics"
-                  : "Load more"}
-          </button>
+      {/* pr-9 keeps the row clear of the panel's close X (absolute top-3 right-3),
+          which is what "to the left of the X" means in practice — the filters sit
+          at the end of this row and the padding holds the gap. */}
+      <div className="mb-3 flex items-center gap-2 pl-1 pr-9">
+        <div className="min-w-0 flex-1">
+          <PlanTabs tabs={TABS} activeTab={activeTab} onTabChange={selectTab} />
         </div>
-      )}
+        {/* Only on the tab they belong to. On Blot's Research they would be
+            filters over nothing. */}
+        {activeTab === "library" && (
+          <AdLibraryFilters value={libraryFilters} onChange={setLibraryFilters} />
+        )}
+      </div>
 
-      <CompetitorAdModal
-        ad={selectedAd}
-        isOpen={!!selectedAd}
-        onClose={() => setSelectedAd(null)}
-        saved={selectedSaved}
-        saving={!!selectedAd && savingId === selectedAd.id}
-        onToggleSave={toggleSelectedSave}
-      />
-
-      <Toast message={toast} isOpen={!!toast} onDismiss={() => setToast(null)} />
+      <div className="flex-1 min-h-0">
+        <div className={activeTab === "research" ? "h-full min-h-0" : "hidden"}>
+          <BlotResearchTab openKey={openKey} />
+        </div>
+        <div className={activeTab === "library" ? "h-full min-h-0" : "hidden"}>
+          <AdLibraryTab openKey={openKey} filters={libraryFilters} />
+        </div>
+      </div>
     </div>
   );
 }

@@ -5,8 +5,8 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
  * Inline card rendered below an assistant message when the model called
- * research_competitor_ads. Click → opens the Research panel pre-loaded with
- * the returned ads via openPanel("research", { searchTerm, ads, fetchedAt }).
+ * research_competitor_ads. Click → opens the Research panel on its Ad Library
+ * tab, pre-loaded with the returned ads.
  *
  * Talks to WorkspaceContext directly instead of taking an onOpen handler
  * via props — every other surface that opens a panel does the same, and
@@ -29,6 +29,10 @@ export default function OpenResearchPanelCard({ research }) {
 
   const handleClick = () => {
     openPanel("research", {
+      // ⚠️ NAME THE TAB. These are keyword ads, so they belong on the Ad Library
+      // tab, and saying so is what keeps this card correct when the panel's
+      // default tab moves to Blot's Research.
+      tab: "library",
       searchTerm: research.search_term,
       ads: research.ads,
       country: research.country,

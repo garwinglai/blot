@@ -160,3 +160,47 @@ export function formatHeadline(market) {
 function onlyOther(key) {
   return key === "video" ? "no statics at all" : "no video at all";
 }
+
+/**
+ * How long a run of days is, said the way the evidence supports.
+ *
+ * ⚠️ ROUNDED DOWN TO THE UNIT THAT IS TRUE. "14 months" from a start date we
+ * trust to the day is false precision on a number Meta itself only reports as a
+ * start; "over a year" is the claim the data actually supports. Same rule the ad
+ * card uses on its own run time.
+ */
+export function runLength(days) {
+  if (days == null || !Number.isFinite(days)) return null;
+  if (days < 45) return `${days}d`;
+  if (days < 365) return `${Math.floor(days / 30)}mo`;
+  return "over a year";
+}
+
+/**
+ * The durability facts for one brand, as short phrases.
+ *
+ * ⚠️ THE MEDIAN IS THE ONE NOBODY ELSE SHOWS, AND IT IS THE STRATEGIST'S NUMBER.
+ * "Longest 8mo" says a concept survived; "half under 12d" says how fast they
+ * cycle everything else, which is the difference between a rival who found one
+ * winner and sat on it and a rival testing hard every week. adStats has computed
+ * it since the beginning and nothing has ever drawn it.
+ *
+ * ⚠️ VARIATIONS IS AN INVESTMENT SIGNAL, NOT A SPEND FIGURE. It counts the
+ * near-identical copies Meta groups together — a brand running one concept in
+ * twelve variations is testing that concept hard, and that is all it says.
+ * Nothing here is a performance number, because Meta publishes none.
+ */
+export function durabilityFacts(stats) {
+  if (!stats) return [];
+  const out = [];
+  const longest = runLength(stats.longest_days);
+  if (longest) out.push(`longest ${longest}`);
+  const median = runLength(stats.median_days);
+  // Only when it differs from the longest — repeating one number as two facts
+  // reads as two findings.
+  if (median && stats.median_days !== stats.longest_days) out.push(`half under ${median}`);
+  if (stats.variations > 0) {
+    out.push(`${stats.variations} variation${stats.variations === 1 ? "" : "s"}`);
+  }
+  return out;
+}

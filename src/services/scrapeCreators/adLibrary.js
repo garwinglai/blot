@@ -44,6 +44,39 @@ function creativeFormat(s = {}) {
   return "image";
 }
 
+/**
+ * The full destination, so a reader can open the page an ad actually sells on.
+ *
+ * ⚠️ THE DOMAIN ALONE IS NOT A LANDING PAGE. The card has always shown the bare
+ * host, which is right for identifying an advertiser and useless for "show me
+ * where this ad goes" — a link to the homepage of a brand whose ad points at one
+ * product page answers a different question. Kept beside linkDomain rather than
+ * replacing it: the footer still SHOWS the host, it just links to the page.
+ *
+ * Null when the ad only carried a bare domain, which is common on catalogue ads.
+ */
+function linkUrl(s = {}) {
+  const raw = String(s.link_url || s.cards?.[0]?.link_url || "").trim();
+  if (!raw) return null;
+
+  /**
+   * ⚠️ REJECT A FOREIGN SCHEME, NEVER PREFIX ONE. The obvious shape is "add
+   * https:// unless it already starts with http" — and that silently LAUNDERS a
+   * hostile scheme instead of refusing it: "file:///etc/passwd" came back as
+   * "https://file///etc/passwd", a live link to a host called `file`. Deciding
+   * whether a scheme is present has to come before deciding to add one.
+   */
+  const scheme = raw.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase();
+  if (scheme && scheme !== "http" && scheme !== "https") return null;
+
+  try {
+    const url = new URL(scheme ? raw : `https://${raw}`);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Where the ad sends people, for the card's footer. Meta shows the bare host. */
 function linkDomain(s = {}) {
   const raw = s.link_url || s.caption || s.cards?.[0]?.link_url || null;
@@ -117,6 +150,7 @@ export function normalizeAd(raw) {
     // Meta's three formats this is, and the bare host it points at.
     media_type: creativeFormat(s),
     link_domain: linkDomain(s),
+    link_url: linkUrl(s),
     ...extractProfileLinks(s, pageId),
     ...extractCreative(s),
   };
@@ -139,6 +173,9 @@ export function normalizeAd(raw) {
  * IMAGE returns an empty page that reads to the user as "no competitors exist".
  */
 export const MEDIA_TYPES = ["ALL", "VIDEO", "MEME", "IMAGE_AND_MEME"];
+
+/** Meta's "Active status" filter. The endpoint's own default is ACTIVE. */
+export const AD_STATUSES = ["ACTIVE", "INACTIVE", "ALL"];
 
 /**
  * Search the Ad Library by keyword. Returns { ads, cursor } — the cursor feeds
@@ -170,6 +207,13 @@ export const MEDIA_TYPES = ["ALL", "VIDEO", "MEME", "IMAGE_AND_MEME"];
  * @param {string} [args.mediaType="ALL"] — one of MEDIA_TYPES
  * @param {boolean} [args.exactPhrase=false] — match the phrase verbatim. Sharper
  *   top results, but the highest chance of returning nothing. Opt-in only.
+ * @param {"ACTIVE"|"INACTIVE"|"ALL"} [args.status="ACTIVE"] — Meta's own "Active
+ *   status" filter. ⚠️ THE ENDPOINT DEFAULTS TO ACTIVE, so this only ever needs
+ *   sending to ask for MORE than that. Probed 2026-09-01 on "protein powder":
+ *   no param and ACTIVE both return 30 live ads, INACTIVE returns 30 with none
+ *   live, ALL returns a mix (13 of 30 live). A stopped ad is not evidence of
+ *   anything working — which is the premise of showing run length — so ACTIVE
+ *   stays the default and asking for the rest is a deliberate choice.
  * @returns {Promise<{ ads: Object[], cursor: string|null }>}
  */
 export async function searchAdLibrary({
@@ -179,17 +223,20 @@ export async function searchAdLibrary({
   cursor = null,
   mediaType = "ALL",
   exactPhrase = false,
+  status = "ACTIVE",
 }) {
   if (!query || typeof query !== "string") {
     throw new Error("query must be a non-empty string");
   }
   const media = MEDIA_TYPES.includes(mediaType) ? mediaType : "ALL";
+  const state = AD_STATUSES.includes(status) ? status : "ACTIVE";
   const json = await scGet("/v1/facebook/adLibrary/search/ads", {
     query,
     country,
     cursor,
     search_type: exactPhrase ? "keyword_exact_phrase" : "keyword_unordered",
     ...(media !== "ALL" && { media_type: media }),
+    ...(state !== "ACTIVE" && { status: state }),
   });
   const results = Array.isArray(json.searchResults) ? json.searchResults : [];
   return { ads: results.slice(0, limit).map(normalizeAd), cursor: json.cursor ?? null };
@@ -217,20 +264,90 @@ export async function searchAdLibrary({
  * long dead. An ad that stopped is also not evidence of anything working, which
  * is the entire premise of showing run length.
  *
+ * ⚠️ `activeOnly` ALONE COULD NEVER REACH A DEAD AD, WHICH MADE IT LOOK BROKEN.
+ * The endpoint takes its own `status` and defaults to ACTIVE, so the client-side
+ * filter was choosing between "the active ads" and "the active ads". Asking for
+ * a stopped ad means sending status=ALL — measured on Rhykin Pet Co: ACTIVE
+ * returns 553 lifetime results, ALL returns 2576, and 20 of the first 30 under
+ * ALL are is_active:false.
+ *
  * @param {string} args.pageId — Meta page id, from a search result's page_id
  * @param {number} [args.limit=30]
  * @param {string|null} [args.cursor]
- * @param {boolean} [args.activeOnly=true]
+ * @param {boolean} [args.activeOnly=true] — drop stopped ads from the response
+ * @param {"ACTIVE"|"INACTIVE"|"ALL"} [args.status] — what to ASK Meta for.
+ *   Defaults to matching activeOnly, so existing callers are unchanged.
+ * @param {string} [args.country="US"] — market to read. ⚠️ THIS ENDPOINT
+ *   DEFAULTS TO EVERY COUNTRY AND THAT MADE THE NUMBERS LIE. Measured on
+ *   Allbirds: 0 active ads in the US, 30 worldwide. Reading a rival's global
+ *   library while the keyword search that found them was US-only reports a brand
+ *   as a busy advertiser in a market it has left — and "they have stopped
+ *   advertising here" is exactly the finding worth having.
  * @returns {Promise<{ads: Object[], cursor: string|null, totalEver: number|null}>}
  */
-export async function fetchAdvertiserAds({ pageId, limit = 30, cursor = null, activeOnly = true }) {
+export async function fetchAdvertiserAds({
+  pageId, limit = 30, cursor = null, activeOnly = true, status = null, country = "US",
+}) {
   if (!pageId) throw new Error("pageId must be a non-empty string");
-  const json = await scGet("/v1/facebook/adLibrary/company/ads", { pageId, cursor });
+  const ask = status || (activeOnly ? "ACTIVE" : "ALL");
+  const json = await scGet("/v1/facebook/adLibrary/company/ads", {
+    pageId, cursor, status: ask, country,
+  });
   const raw = Array.isArray(json.results) ? json.results : [];
+  // ⚠️ THE CLIENT FILTER STAYS EVEN WHEN WE ASKED FOR ACTIVE. It looks redundant
+  // — status=ACTIVE does return only live ads today — and it is the cheap half
+  // of a guarantee the callers depend on: "ads" never contains a stopped ad
+  // unless the caller asked for one. Making it conditional would rest that
+  // guarantee entirely on a third party's filter staying correct.
   const kept = activeOnly ? raw.filter((a) => a.is_active !== false) : raw;
   return {
     ads: kept.slice(0, limit).map(normalizeAd),
     cursor: json.cursor ?? null,
     totalEver: Number.isFinite(json.searchResultsCount) ? json.searchResultsCount : null,
   };
+}
+
+/**
+ * Find an advertiser by the name a person would type.
+ *
+ * ⚠️ THIS IS THE ONLY WAY TO RESEARCH A NAMED BRAND, and without it "show me
+ * Athletic Greens ads" could only be run as a keyword search — which matches the
+ * words against ad COPY, so it returns whoever mentions the phrase rather than
+ * the brand itself.
+ *
+ * ⚠️ IT IS A FUZZY MATCH AND THE FIRST RESULT IS REGULARLY WRONG. Measured live:
+ * "Bloom" returns Asharq Bloomberg, then Bloomberg, then Mike Bloomberg before
+ * anything called Bloom; "Allbirds" returns the real page (267k likes) alongside
+ * "Allbirds Nordic" (32 likes), "Allbirds New Zealand", and an unrelated
+ * "Allbirds" filed under Business Supply Service. So the caller must let a human
+ * choose, and `likes`, `category` and the Instagram following are what make that
+ * choice possible — a page with 32 followers is not the brand anyone meant.
+ *
+ * One credit per call regardless of how many results come back.
+ *
+ * @param {string} args.query — the brand name as the owner typed it
+ * @param {number} [args.limit=8]
+ * @returns {Promise<Object[]>} candidates, best-known first
+ */
+export async function searchCompanies({ query, limit = 8 }) {
+  if (!query || typeof query !== "string") {
+    throw new Error("query must be a non-empty string");
+  }
+  const json = await scGet("/v1/facebook/adLibrary/search/companies", { query });
+  const results = Array.isArray(json.searchResults) ? json.searchResults : [];
+  return results
+    // A deleted page can run no ads, so offering one is offering a dead end.
+    .filter((r) => r?.page_id && !r.page_is_deleted)
+    .slice(0, limit)
+    .map((r) => ({
+      page_id: String(r.page_id),
+      page_name: r.name || "Unknown brand",
+      category: r.category || null,
+      likes: Number.isFinite(r.likes) ? r.likes : null,
+      verified: r.verification === "BLUE_VERIFIED",
+      image_url: r.image_uri || null,
+      instagram_handle: r.ig_username || null,
+      instagram_followers: Number.isFinite(r.ig_followers) ? r.ig_followers : null,
+      page_alias: r.page_alias || null,
+    }));
 }

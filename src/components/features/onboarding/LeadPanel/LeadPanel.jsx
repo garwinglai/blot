@@ -18,14 +18,20 @@ import LeadCompetitors from "./LeadCompetitors";
  * stays visible above the tabs even after both halves land, because it is the
  * receipt for the minute they just spent.
  *
- * ⚠️ THE TABS APPEAR AS THEIR CONTENT DOES, NOT BOTH AT THE END. The brand read
- * and the page read finish at different times and neither waits for the other,
- * so holding the first one back until the second arrives would waste the gap on
- * an empty panel.
+ * ⚠️ THE REPORT APPEARS WHEN THE WHOLE ANALYSIS IS DONE, NOT AS EACH HALF LANDS.
+ * This used to open the tabs on the first half to arrive, on the reasoning that
+ * an empty panel wastes the gap. It reads worse than it sounds: the brand kit
+ * slid in under a checklist still spinning on "Finding who else advertises
+ * here", so the finished-looking report was missing a tab and the visitor had no
+ * way to know whether it was still coming. A report that arrives whole, once,
+ * after a wait the checklist has been narrating the entire time, is the better
+ * trade — the gap is not empty, it is the checklist doing its job.
  *
- * ⚠️ THE PANEL CHROME PAINTS ON FRAME ONE. Title, tabs and checklist rows are
- * all present immediately, greyed where there is no data yet. Only data
- * skeletons, never a blank panel — see project_panel_loading_states.
+ * ⚠️ THE PANEL CHROME PAINTS ON FRAME ONE. Title, wait line and every checklist
+ * row are present immediately, greyed where there is no data yet. Only data
+ * skeletons, never a blank panel — see project_panel_loading_states. The tabs
+ * are the exception and they are chrome for content that does not exist yet:
+ * they arrive with the report, all at once, per the note above.
  */
 
 const TABS = [
@@ -48,12 +54,21 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
 
   const hasBrand = Boolean(lead?.brand);
   const hasAudit = Boolean(lead?.audit);
-  // ⚠️ GATED ON THERE BEING BRANDS, NOT ON THE COLUMN EXISTING. A search that
-  // came back empty writes nothing, and a lead from before this feature has no
-  // column at all — both are the same thing to this panel: a tab with nothing
-  // in it, which is worse than no tab.
-  const hasCompetitors = Boolean(lead?.competitors?.brands?.length);
-  const ready = hasBrand || hasAudit || hasCompetitors;
+  /**
+   * ⚠️ GATED ON THE SEARCH HAVING RUN, NOT ON IT HAVING FOUND ANYONE. This was
+   * `brands?.length` and it hid the tab on exactly the run that needed
+   * explaining: seven terms searched, fifty-seven advertisers seen, none good
+   * enough to show. A greyed-out tab says "broken"; the tab says what was tried
+   * and offers a deeper search after signup. A lead from before this feature has
+   * no column at all, and that one correctly gets no tab.
+   */
+  const hasCompetitors = Boolean(lead?.competitors);
+  /**
+   * ⚠️ `!streaming` IS THE GATE, so nothing opens until every step has landed.
+   * See the note at the top of this file: half a report under a live checklist
+   * looks like a report with a piece missing.
+   */
+  const ready = !streaming && (hasBrand || hasAudit || hasCompetitors);
 
   // Land on whichever half arrived. The brand read usually wins the race, but
   // opening on an empty Brand tab because it happened to lose would read as the

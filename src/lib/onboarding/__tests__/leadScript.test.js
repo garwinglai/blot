@@ -22,19 +22,22 @@ const allAnswers = SURVEY_QUESTIONS.map((q) => answer(q.key, q.options[0].value)
 const ready = { t: EVENT.ANALYSIS_READY, brand: true, audit: true };
 
 const text = (result) => result.messages.map((m) => m.text).join("\n");
+/** The cards, by type, in the order the reducer offers them. */
+const types = (result) => result.cards.map((c) => c.type);
+const cardOf = (result, type) => result.cards.find((c) => c.type === type) || null;
 
 describe("before the site is confirmed", () => {
   it("says nothing at all", () => {
     // The confirm card is its own centered screen. A transcript that had already
     // started talking would render a conversation behind a question that has not
     // been answered yet.
-    expect(buildConversation([])).toEqual({ messages: [], card: null });
+    expect(buildConversation([])).toEqual({ messages: [], cards: [] });
   });
 
   it("ignores events that arrived out of order", () => {
     const result = buildConversation([answer("adsManagedBy", "me")]);
     expect(result.messages).toEqual([]);
-    expect(result.card).toBeNull();
+    expect(result.cards).toEqual([]);
   });
 });
 
@@ -42,7 +45,7 @@ describe("the survey", () => {
   it("opens with the confirmation lines and the first question", () => {
     const result = buildConversation(confirmed);
     expect(text(result)).toContain(SCRIPT.confirmed[0]);
-    expect(result.card).toEqual({ type: "survey", question: SURVEY_QUESTIONS[0] });
+    expect(result.cards).toEqual([{ type: "survey", question: SURVEY_QUESTIONS[0] }]);
   });
 
   it("asks who runs their ads FIRST and how they found us LAST", () => {
@@ -56,7 +59,7 @@ describe("the survey", () => {
 
   it("walks one question at a time", () => {
     const t = [...confirmed, answer("adsManagedBy", "agency")];
-    expect(buildConversation(t).card.question.key).toBe("monthlyAdBudget");
+    expect(cardOf(buildConversation(t), "survey").question.key).toBe("monthlyAdBudget");
   });
 
   it("echoes the answer as words, not as a stored value", () => {
@@ -74,7 +77,7 @@ describe("the survey", () => {
   it("does NOT ask for an account before the analysis has landed", () => {
     const result = buildConversation([...confirmed, ...allAnswers]);
     expect(text(result)).toContain(SCRIPT.surveyDone[0]);
-    expect(result.card.type).toBe("questions");
+    expect(types(result)).toEqual(["questions"]);
     expect(text(result)).not.toContain(SCRIPT.ready.review);
   });
 
@@ -113,7 +116,7 @@ describe("a transcript from before the integrations card was removed", () => {
 
   it("still reaches the door", () => {
     const result = buildConversation([...base, { t: EVENT.INTEGRATIONS, connected: ["Meta"] }]);
-    expect(result.card).toEqual({ type: "finish" });
+    expect(result.cards).toEqual([{ type: "finish" }]);
   });
 });
 
@@ -131,8 +134,8 @@ describe("the wait", () => {
 
   it("offers the curated questions", () => {
     const result = buildConversation([...base, { t: EVENT.WAITING }]);
-    expect(result.card.type).toBe("questions");
-    expect(result.card.items).toHaveLength(SCRIPT.questions.items.length);
+    expect(types(result)).toEqual(["questions"]);
+    expect(cardOf(result, "questions").items).toHaveLength(SCRIPT.questions.items.length);
   });
 
   it("prints the written answer and drops the question from the card", () => {
@@ -144,7 +147,7 @@ describe("the wait", () => {
     const t = [...base, { t: EVENT.WAITING }, { t: EVENT.QUESTION, id: first.id }];
     const result = buildConversation(t);
     expect(text(result)).toContain(first.a);
-    expect(result.card.items.map((i) => i.id)).not.toContain(first.id);
+    expect(cardOf(result, "questions").items.map((i) => i.id)).not.toContain(first.id);
   });
 
   it("has no card left once every question has been asked", () => {
@@ -153,7 +156,7 @@ describe("the wait", () => {
       { t: EVENT.WAITING },
       ...SCRIPT.questions.items.map((q) => ({ t: EVENT.QUESTION, id: q.id })),
     ];
-    expect(buildConversation(t).card).toBeNull();
+    expect(buildConversation(t).cards).toEqual([]);
   });
 
   it("ignores a question id that no longer exists in the script", () => {
@@ -197,8 +200,10 @@ describe("the analysis landing", () => {
     // ⚠️ AND NOTHING IS ASKED OF THEM. The connect pitch used to follow this
     // line; it went with the card that could have honoured it.
     expect(said).not.toMatch(/[Cc]onnect your accounts/);
-    // The read is in, so the only card left is the door.
-    expect(result.card).toEqual({ type: "finish" });
+    // The read is in and the survey is answered, so the only card left is the door.
+    expect(result.cards).toEqual([{ type: "finish" }]);
+    // And nothing tells them about questions they have already finished.
+    expect(said).not.toContain(SCRIPT.ready.surveyOpen);
   });
 
   it("admits which half is missing rather than papering over it", () => {
@@ -216,7 +221,69 @@ describe("the analysis landing", () => {
     // No "have a look on the left" when there is nothing on the left to look at.
     expect(text(result)).not.toContain(SCRIPT.ready.review);
     // Still a door: the brand kit and the re-read both work from inside.
-    expect(result.card).toEqual({ type: "finish" });
+    expect(result.cards).toEqual([{ type: "finish" }]);
+  });
+});
+
+/**
+ * ⚠️ THE DEAD END THIS SECTION EXISTS FOR. The read used to be announced only
+ * once all three questions were answered, so a visitor who did not want to
+ * answer them watched the panel on the left fill up completely while the
+ * conversation sat on question one with no way forward. Every card was behind a
+ * survey nobody had agreed to take.
+ */
+describe("the analysis landing on a survey nobody answered", () => {
+  const skipped = [...confirmed, ready];
+
+  it("still says the read is done", () => {
+    const said = text(buildConversation(skipped));
+    expect(said).toContain(SCRIPT.ready.both);
+    expect(said).toContain(SCRIPT.ready.review);
+  });
+
+  it("keeps the question open and puts the door underneath it", () => {
+    const result = buildConversation(skipped);
+    expect(types(result)).toEqual(["survey", "finish"]);
+    // The question they are actually on, not a restart.
+    expect(cardOf(result, "survey").question.key).toBe(SURVEY_QUESTIONS[0].key);
+  });
+
+  it("says the questions are not a gate", () => {
+    expect(text(buildConversation(skipped))).toContain(SCRIPT.ready.surveyOpen);
+  });
+
+  it("holds the door open through a half-answered survey", () => {
+    const half = [...confirmed, answer(SURVEY_QUESTIONS[0].key, SURVEY_QUESTIONS[0].options[0].value), ready];
+    const result = buildConversation(half);
+    expect(types(result)).toEqual(["survey", "finish"]);
+    expect(cardOf(result, "survey").question.key).toBe(SURVEY_QUESTIONS[1].key);
+  });
+
+  it("drops to the door alone once they answer the rest", () => {
+    const finished = [...confirmed, ready, ...allAnswers];
+    const result = buildConversation(finished);
+    expect(types(result)).toEqual(["finish"]);
+    // ⚠️ AND THE LINE STAYS. It was true when it was said, and this transcript
+    // is a record rather than a status display — same rule as the waiting line.
+    expect(text(result)).toContain(SCRIPT.ready.surveyOpen);
+    // Answering after the fact still gets the handoff, in the order it happened.
+    expect(text(result)).toContain(SCRIPT.surveyDone[0]);
+  });
+
+  it("says it even when both halves failed, because the door is still there", () => {
+    const dead = [...confirmed, { t: EVENT.ANALYSIS_READY, brand: false, audit: false }];
+    const result = buildConversation(dead);
+    expect(text(result)).toContain(SCRIPT.failed[0]);
+    expect(types(result)).toEqual(["survey", "finish"]);
+  });
+
+  /**
+   * ⚠️ ONE CARD WHILE A QUESTION IS OPEN AND THE READ HAS NOT LANDED. Stacking
+   * the curated questions under a live survey question is not a conversation,
+   * it is a form.
+   */
+  it("does not stack the curated questions under a live survey question", () => {
+    expect(types(buildConversation(confirmed))).toEqual(["survey"]);
   });
 });
 
@@ -237,7 +304,7 @@ describe("resume", () => {
 
   it("survives a malformed event without losing the conversation", () => {
     const t = [...confirmed, null, { t: "who_knows" }, ...allAnswers];
-    expect(buildConversation(t).card.type).toBe("questions");
+    expect(types(buildConversation(t))).toEqual(["questions"]);
   });
 });
 

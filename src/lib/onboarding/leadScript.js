@@ -101,7 +101,7 @@ function readyLine(event) {
 
 /**
  * @param {Array} transcript  onboarding_leads.transcript, in order
- * @returns {{messages: Array<{id,from,text}>, card: Object|null}}
+ * @returns {{messages: Array<{id,from,text}>, cards: Array<Object>}}
  */
 export function buildConversation(transcript = []) {
   const messages = [];
@@ -110,7 +110,7 @@ export function buildConversation(transcript = []) {
 
   // Before they confirm the site there is no conversation — the confirm card is
   // its own centered screen, not a message in a transcript.
-  if (!has(transcript, EVENT.SITE_CONFIRMED)) return { messages, card: null };
+  if (!has(transcript, EVENT.SITE_CONFIRMED)) return { messages, cards: [] };
 
   SCRIPT.confirmed.forEach((text, i) => blot(`confirmed-${i}`, text));
 
@@ -155,6 +155,22 @@ export function buildConversation(transcript = []) {
           // brand kit and the re-read both work from inside an account.
           SCRIPT.failed.forEach((text, i) => blot(`failed-${index}-${i}`, text));
         }
+        /**
+         * ⚠️ SAID ONLY WHEN THE SURVEY WAS STILL OPEN AT THIS POINT IN THE
+         * TRANSCRIPT, which `answered` is the record of — the walk has already
+         * passed every answer that came before this event. Without the line, a
+         * visitor who ignored the questions gets "have a look on the left" over
+         * a question card that still looks compulsory and a signup button that
+         * appears to be jumping the queue. Neither is true and neither is
+         * obvious, so it is said.
+         *
+         * It stays on screen after they answer, like the waiting line does. It
+         * was true when it was said, and the transcript is a record rather than
+         * a status display.
+         */
+        if (answered < SURVEY_QUESTIONS.length) {
+          blot(`ready-survey-${index}`, SCRIPT.ready.surveyOpen);
+        }
         break;
       }
 
@@ -163,19 +179,29 @@ export function buildConversation(transcript = []) {
     }
   });
 
-  return { messages, card: pickCard(transcript) };
+  return { messages, cards: pickCards(transcript) };
 }
 
 /**
- * What the visitor can do next. One card at a time, always at the bottom.
+ * What the visitor can do next, top to bottom, always at the end of the
+ * transcript.
+ *
+ * ⚠️ IT IS A LIST BECAUSE THERE IS EXACTLY ONE MOMENT WHERE TWO THINGS ARE TRUE
+ * AT ONCE, AND RETURNING ONE CARD MADE THAT MOMENT A DEAD END. The survey used
+ * to win outright, so a visitor who did not want to answer three questions never
+ * saw the read land and never got a door — the analysis finished behind a
+ * question card that was waiting for them, forever. The questions are useful,
+ * not compulsory, and the flow now says so by leaving them open with the door
+ * underneath rather than by closing them.
  *
  * Order of checks is the order of the flow, and each is a question about the
  * transcript rather than about a stored step — so an event list assembled in any
- * order still resolves to the right card.
+ * order still resolves to the right cards.
  */
-function pickCard(transcript) {
+function pickCards(transcript) {
+  const cards = [];
   const question = nextSurveyQuestion(transcript);
-  if (question) return { type: "survey", question };
+  if (question) cards.push({ type: "survey", question });
 
   /**
    * ⚠️ NOTHING IS ASKED OF THEM WHILE THE ANALYSIS RUNS. The integrations card
@@ -184,16 +210,23 @@ function pickCard(transcript) {
    * arrived before the proof. Until the read lands the only card offered is the
    * curated questions, minus the ones already asked (a card that keeps offering
    * a question they just had answered reads as a loop).
+   *
+   * ⚠️ AND NOT UNDER A LIVE SURVEY. Two things to answer is not a conversation,
+   * it is a form. While a question is open, that question is the only card.
    */
   if (!has(transcript, EVENT.ANALYSIS_READY)) {
+    if (question) return cards;
     const asked = new Set(
       transcript.filter((e) => e?.t === EVENT.QUESTION).map((e) => e.id),
     );
     const items = SCRIPT.questions.items.filter((q) => !asked.has(q.id));
-    return items.length ? { type: "questions", items } : null;
+    if (items.length) cards.push({ type: "questions", items });
+    return cards;
   }
 
-  // The read is in and on screen, so the only thing left is the door. The
-  // integrations card used to sit here — see EVENT.INTEGRATIONS for why it went.
-  return { type: "finish" };
+  // The read is in and on screen, so the door goes at the bottom — under a live
+  // survey question if there still is one. The integrations card used to sit
+  // here — see EVENT.INTEGRATIONS for why it went.
+  cards.push({ type: "finish" });
+  return cards;
 }

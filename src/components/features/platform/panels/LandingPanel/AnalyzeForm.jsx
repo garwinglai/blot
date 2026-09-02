@@ -2,14 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
-import { Input, AnimatedBorder } from "@/components/ui";
+import { Input, AnimatedBorder, SelectPopover } from "@/components/ui";
 import { useProducts } from "@/hooks/products/useProducts";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { OBJECTIVE_OPTIONS } from "@/lib/ads/plan/objectiveOptions";
 import { productChoices } from "@/components/features/ads/ProductChoiceModal/productChoices";
 import { isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
 import AddProductModal from "@/components/features/home/HomeAssetsPanel/AddProductModal/AddProductModal";
-import SelectPopover from "./SelectPopover";
 import StepRow from "./StepRow";
 import { nextPrefill } from "./prefillUrl";
 
