@@ -19,6 +19,8 @@
  * nothing renders a library ad. What is wanted from it is the date.
  */
 
+import { deriveFindings } from "@/lib/ads/research/researchFindings";
+
 /** UTC midnight, because `started_on` is a date and Date.parse should not guess. */
 const startedOn = (ad) => {
   const raw = String(ad?.ad_delivery_start_time || "");
@@ -27,6 +29,11 @@ const startedOn = (ad) => {
 };
 
 const MEDIA = new Set(["video", "image", "carousel"]);
+/** Mirrors the check constraint on competitor_research_ads.offer_kinds. */
+const OFFER_KINDS = new Set([
+  "discount", "price", "guarantee", "deadline",
+  "free_shipping", "credential", "proof", "bundle",
+]);
 const trim = (v, max) => {
   const s = typeof v === "string" ? v.trim() : "";
   return s ? s.slice(0, max) : null;
@@ -79,6 +86,11 @@ export function adRow({ runId, brandId, userId, ad, displayed }) {
     angle: trim(ad?.angle, 120),
     hook: trim(ad?.hook, 120),
     offer: trim(ad?.offer, 300),
+    // ⚠️ FILTERED TO THE VOCABULARY THE COLUMN ALLOWS. A kind outside the check
+    // constraint fails the whole batch insert, taking the run's other ads with
+    // it, so an unknown label is dropped rather than written.
+    offer_kinds: (Array.isArray(ad?.offer_kinds) ? ad.offer_kinds : [])
+      .filter((k) => OFFER_KINDS.has(k)),
     displayed: Boolean(displayed),
   };
 }
@@ -177,7 +189,7 @@ export function rowsFromResearch({ runId, userId, research, newId = () => crypto
   });
 
   // `winners` were always a model's read of a pattern, never a count.
-  (Array.isArray(research.winners) ? research.winners : []).forEach((w, i) => {
+  (Array.isArray(research.winners) ? research.winners : []).forEach((w) => {
     const label = trim(w?.pattern, 300);
     if (!label) return;
     out.findings.push({
@@ -191,9 +203,30 @@ export function rowsFromResearch({ runId, userId, research, newId = () => crypto
       numerator: null,
       denominator: null,
       brand_id: null,
-      position: i,
+      position: out.findings.length,
     });
   });
+
+  /**
+   * ⚠️ DERIVED FROM THE ROWS, NOT FROM THE PAYLOAD, so every count is over
+   * exactly what was stored. Counting the payload would count ads adRow has
+   * just rejected, and the report would cite a denominator nothing on the page
+   * adds up to.
+   *
+   * ⚠️ AND APPENDED AFTER THE WINNERS, so `position` keeps the model's patterns
+   * where the report already reads them from.
+   */
+  for (const f of deriveFindings(out.brands, out.ads, {
+    candidatesFound: Number.isInteger(research.candidates_found) ? research.candidates_found : null,
+  })) {
+    out.findings.push({
+      ...f,
+      run_id: runId,
+      user_id: userId,
+      brand_id: null,
+      position: out.findings.length,
+    });
+  }
 
   return out;
 }

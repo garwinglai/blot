@@ -1202,6 +1202,11 @@ export async function researchCompetitors({
       keywords: searched,
       brands: out.brands,
       libraries: out.libraries,
+      // ⚠️ HOW MANY THE SEARCH FOUND, NOT HOW MANY SURVIVED. Every count in the
+      // report is only as good as the set it was measured over, and a reader who
+      // cannot see that three rivals came from twelve advertisers will trust a
+      // count of three the way they would trust a count of thirty.
+      candidates_found: candidates.length,
       /**
        * ⚠️ SUMMED AFTER THE GATES, NOT BEFORE. A brand the vision or read check
        * dropped is not part of the market picture, and totalling `shown` would

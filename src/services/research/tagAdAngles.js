@@ -32,6 +32,19 @@ import { generateObjectWithFallback } from "@/lib/ai/core/router";
 const COPY_CHARS = 300;
 const MAX_ADS = 60;
 
+/**
+ * The closed vocabulary of things an ad can put on the table.
+ *
+ * ⚠️ CLOSED ON PURPOSE, AND SMALL. Left open, a model writes "70% off", "big
+ * savings" and "sale" for one thing, and a count across rivals becomes three
+ * findings of one instead of one finding of three. Same reasoning as the angle
+ * labels below, enforced by the schema rather than by asking nicely.
+ */
+const OFFER_KIND = z.enum([
+  "discount", "price", "guarantee", "deadline",
+  "free_shipping", "credential", "proof", "bundle",
+]);
+
 const TAGS_SCHEMA = z.object({
   tags: z.array(z.object({
     i: z.number().describe("The ad's number, exactly as given in the list"),
@@ -44,6 +57,20 @@ const TAGS_SCHEMA = z.object({
     ),
     offer: z.string().nullable().describe(
       "The deal stated in the copy, in the ad's own terms. Null when it states none.",
+    ),
+    /**
+     * ⚠️ THE TYPE EXISTS SO ABSENCE CAN BE COUNTED. `offer` is the advertiser's
+     * own words, which is right for display and useless for arithmetic: "Save Up
+     * To 70%" and "30% off" are one KIND of offer and no query can tell. The
+     * finding an owner acts on is not what one rival wrote, it is that NOBODY in
+     * the category states a guarantee — and a null text field cannot separate
+     * "no discount" from "no discount, no price, no guarantee, no deadline".
+     *
+     * ⚠️ AN ARRAY, BECAUSE ONE AD MAKES SEVERAL. "5.0 rated, fully licensed and
+     * insured, book by Friday" is proof, credential and deadline at once.
+     */
+    offer_kinds: z.array(OFFER_KIND).describe(
+      "Every kind of offer this ad's copy actually states. Empty when it states none.",
     ),
   })),
 });
@@ -101,9 +128,25 @@ HOOK — how the ad OPENS. "Customer testimonial", "Founder to camera",
 "Before and after", "Problem callout", "Direct offer", "Question", "Demo",
 "Listicle", "Bold claim".
 
-OFFER — the deal the copy actually states. "30% off", "Free shipping over $50",
-"60 day guarantee", "Buy one get one". Null when the copy states no deal. Never
-infer one that is not written down.
+OFFER — the deal the copy actually states, in the ad's own words. "30% off",
+"Free shipping over $50", "60 day guarantee", "Buy one get one". Null when the
+copy states no deal. Never infer one that is not written down.
+
+OFFER_KINDS — the same thing typed, so it can be counted across rivals. Every
+kind the copy states, and an empty list when it states none:
+  discount       a percentage or amount off, a sale, buy-one-get-one
+  price          an actual price appears in the copy
+  guarantee      money back, warranty, a satisfaction promise
+  deadline       book by, ends soon, spots filling, limited run
+  free_shipping
+  credential     licensed, insured, certified, bonded, veteran owned
+  proof          a rating, a review count, "#1", customers served
+  bundle         a package or kit, more for the same money
+
+⚠️ ONLY WHAT IS WRITTEN DOWN. "Atlanta's Best" is a boast, not proof — proof is a
+number somebody else assigned them. "Quality guaranteed" as a slogan is not a
+guarantee; "60 day money back" is. An empty list is the correct and common
+answer, and it is the one this whole field exists to record.
 
 THE MOST IMPORTANT RULE: use as FEW distinct angle names and hook names as you
 can. These labels get counted across brands to find what the category has
@@ -137,6 +180,9 @@ ${rows.map(describeAd).join("\n")}`,
         angle: typeof t.angle === "string" ? t.angle.trim() : null,
         hook: typeof t.hook === "string" ? t.hook.trim() : null,
         offer: typeof t.offer === "string" && t.offer.trim() ? t.offer.trim() : null,
+        // Deduped: a model listing "proof" twice for one ad would double every
+        // count it appears in.
+        offer_kinds: [...new Set(Array.isArray(t.offer_kinds) ? t.offer_kinds : [])],
       };
     }),
   }));

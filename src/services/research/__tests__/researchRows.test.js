@@ -104,13 +104,54 @@ describe("rowsFromResearch", () => {
   });
 
   it("carries winners over as read findings, never as counted ones", () => {
-    const out = rows(research());
-    expect(out.findings).toEqual([expect.objectContaining({
+    const patterns = rows(research()).findings.filter((f) => f.kind === "proven_pattern");
+    expect(patterns).toEqual([expect.objectContaining({
       kind: "proven_pattern",
       evidence_kind: "read",
       label: "Claim plus inventory list",
       applies_to: "Do it",
+      // A read has no arithmetic to show, and the check constraint only demands
+      // it of a counted one.
+      numerator: null,
     })]);
+  });
+
+  /**
+   * ⚠️ THE MODEL'S PATTERNS AND THE ARITHMETIC LIVE IN ONE TABLE, SEPARATED BY
+   * `evidence_kind`. That is what lets campaign planning weight a count
+   * differently from a judgement without re-deriving either.
+   */
+  it("appends the counted findings after the model's patterns", () => {
+    const out = rows(research());
+    const counted = out.findings.filter((f) => f.evidence_kind === "counted");
+    expect(counted.length).toBeGreaterThan(0);
+    expect(counted.every((f) => f.numerator !== null && f.denominator !== null)).toBe(true);
+    // Positions stay contiguous across both kinds, so a report can order them.
+    expect(out.findings.map((f) => f.position)).toEqual(out.findings.map((_, i) => i));
+    // The read findings come first, where the report already looks for them.
+    expect(out.findings[0].kind).toBe("proven_pattern");
+  });
+
+  it("counts the findings over stored rows, so denominators match the page", () => {
+    const out = rowsFromResearch({
+      runId: RUN, userId: USER, newId,
+      research: { ...research(), candidates_found: 9 },
+    });
+    const sample = out.findings.find((f) => f.kind === "sample_limit");
+    expect(sample.numerator).toBe(out.brands.length);
+    expect(sample.denominator).toBe(9);
+  });
+
+  it("keeps offer kinds the column's check constraint would reject out of the row", () => {
+    const out = rows(research({
+      brands: [{
+        page_id: "p1",
+        page_name: "Jumptastic",
+        ads: [ad({ offer_kinds: ["discount", "vibes", "proof"] })],
+      }],
+      libraries: [],
+    }));
+    expect(out.ads[0].offer_kinds).toEqual(["discount", "proof"]);
   });
 
   it("takes rich terms when the engine supplies them", () => {
