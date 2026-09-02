@@ -98,12 +98,41 @@ export const termKey = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9\s]
 const ENOUGH_CANDIDATES = BRANDS + 2;
 
 /**
- * The bar for counting toward "enough". Its own domain separates a business
- * from a funnel; more than one live ad separates a competitor from an
- * experiment. Both failure modes were found live — a quiz host with a single
- * ad, and an affiliate network with nineteen.
+ * Its own domain separates a business from a funnel. A quiz host on
+ * quiz.try-turmskin.com is not a competitor, and a link-in-bio is not a brand.
  */
-const worthShowing = (b) => (b.ad_count || 0) >= 2 && b.ads.some((a) => brandDomain(a));
+const hasOwnDomain = (b) => (b.ads || []).some((a) => brandDomain(a));
+
+/**
+ * The bar for counting toward "enough" while the search is still running.
+ * More than one live ad separates a competitor from an experiment.
+ */
+const worthShowing = (b) => (b.ad_count || 0) >= 2 && hasOwnDomain(b);
+
+/**
+ * Who the model gets to choose between.
+ *
+ * ⚠️ THE TWO-AD FLOOR IS A PREFERENCE, NOT AN ENTRY REQUIREMENT, AND TREATING IT
+ * AS ONE REJECTED WHOLE CATEGORIES. Measured live on an Atlanta florist:
+ * "0 of 10 advertisers cleared the bar after 4 searches". Ten real advertisers
+ * with real domains were thrown away before the pick ever saw them, and the
+ * owner was told Blot could not find enough competitors.
+ *
+ * ⚠️ AND `ad_count` HERE IS THE KEYWORD POOL, NOT THE LIBRARY. The rival's own
+ * page is not read until after the pick, so this number counts how many of their
+ * ads happened to contain our words — one, for almost every local vendor on a
+ * city-scoped term. groupByAdvertiser learned this and dropped its own floor to
+ * one for exactly this reason; the lesson simply never crossed the file
+ * boundary. A florist who surfaces once on "Atlanta florist" may run twenty ads.
+ *
+ * So the floor applies when the pool can satisfy it and steps aside when it
+ * cannot. Same rule the gates below already follow: thin the set, never gut it.
+ */
+function shortlistFrom(candidates) {
+  const real = (candidates || []).filter(hasOwnDomain);
+  const strong = real.filter((b) => (b.ad_count || 0) >= 2);
+  return strong.length ? strong : real;
+}
 
 /**
  * ⚠️ THE SEARCH TERM DECIDES EVERYTHING DOWNSTREAM, AND A HEURISTIC GOT IT
@@ -851,14 +880,18 @@ export async function researchCompetitors({
      * to be applied to the keyword evidence, which is the only evidence that
      * exists at the moment of choosing.
      */
-    const shortlist = candidates.filter(worthShowing);
+    const shortlist = shortlistFrom(candidates);
     if (shortlist.length < MIN_BRANDS) {
       console.warn(
-        `[competitors] only ${shortlist.length} of ${candidates.length} advertisers cleared the bar `
+        `[competitors] ${shortlist.length} of ${candidates.length} advertisers had their own domain `
         + `after ${searched.length} searches (${searched.join(", ")}) — reporting none`,
       );
       return emptyResult(searched);
     }
+    console.info(
+      `[competitors] shortlist ${shortlist.length} of ${candidates.length} `
+      + `(${candidates.filter(worthShowing).length} with 2+ pool ads) after ${searched.length} searches`,
+    );
 
     step("picking", { candidates: shortlist.length });
     let chosen = [];

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
 import { sharedWords, termKey } from "../competitorResearch";
+
+const read = (rel) => readFileSync(join(process.cwd(), "src", rel), "utf8");
 
 /**
  * termKey decides whether a search has already been paid for. Getting it wrong
@@ -53,5 +57,31 @@ describe("sharedWords", () => {
 
   it("has no opinion about a single phrase", () => {
     expect(sharedWords(["Atlanta florist"])).toEqual([]);
+  });
+});
+
+/**
+ * ⚠️ THE MEASURED FAILURE: "only 0 of 10 advertisers cleared the bar after 4
+ * searches". Ten real Atlanta florists with real domains were rejected before
+ * the pick saw any of them, because the two-ad floor was read as an entry
+ * requirement and `ad_count` at that point is the KEYWORD POOL, not the rival's
+ * library. On a city-scoped term almost every local vendor surfaces once.
+ */
+describe("the shortlist bar adapts to the pool", () => {
+  const engine = read("services/onboarding/competitorResearch.js");
+
+  it("keeps the two-ad floor as a preference, not an entry requirement", () => {
+    expect(engine).toContain("function shortlistFrom");
+    expect(engine).toContain("return strong.length ? strong : real;");
+  });
+
+  it("no longer builds the shortlist by filtering on worthShowing", () => {
+    expect(engine).toContain("const shortlist = shortlistFrom(candidates);");
+    expect(engine).not.toContain("const shortlist = candidates.filter(worthShowing);");
+  });
+
+  it("still requires a real domain, which is what a funnel lacks", () => {
+    expect(engine).toContain("const hasOwnDomain =");
+    expect(engine).toContain("(candidates || []).filter(hasOwnDomain)");
   });
 });
