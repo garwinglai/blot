@@ -128,3 +128,54 @@ export function hookMix(brands = []) {
   }
   return [...counts.values()].sort((a, b) => b.ads - a.ads);
 }
+
+/**
+ * The offer ladder: what each rival puts on the table, and what nobody does.
+ *
+ * ⚠️ THE EMPTY ROWS ARE THE FINDING, WHICH IS WHY THIS RETURNS THEM. `offerTable`
+ * above lists what advertisers wrote and drops anyone who wrote nothing, so a
+ * category where NOBODY states a deal renders as an absent section — measured on
+ * a live three-rival set of 21 ads with zero offers, which was the strongest
+ * thing in the run. Every kind gets a row here whether or not anyone runs it.
+ *
+ * ⚠️ COUNTED OVER TAGGED ADS ONLY. Only the displayed slice is labelled, so an
+ * untagged library ad has no opinion about offers and must not be read as "no".
+ */
+export const OFFER_ROWS = [
+  { key: "discount", label: "Discount" },
+  { key: "price", label: "Price shown" },
+  { key: "guarantee", label: "Guarantee" },
+  { key: "deadline", label: "Deadline" },
+  { key: "free_shipping", label: "Free shipping" },
+  { key: "bundle", label: "Bundle" },
+  { key: "credential", label: "Licensed or certified" },
+  { key: "proof", label: "Rating or proof" },
+];
+
+export function offerGrid(brands = []) {
+  const list = (Array.isArray(brands) ? brands : []).map((b) => {
+    const ads = (b.ads || []).filter(
+      (a) => a?.angle || a?.hook || a?.offer || a?.offer_kinds?.length,
+    );
+    const kinds = new Set(ads.flatMap((a) => a?.offer_kinds || []));
+    return { page_name: b.page_name, kinds, tagged: ads.length };
+  });
+
+  // Nothing tagged means nothing to say, rather than a grid of confident noes.
+  if (!list.some((b) => b.tagged)) return null;
+
+  const rows = OFFER_ROWS.map((r) => ({
+    ...r,
+    // The advertiser's own wording, when they gave one, for the tooltip.
+    cells: list.map((b) => b.kinds.has(r.key)),
+    count: list.filter((b) => b.kinds.has(r.key)).length,
+  }));
+
+  return {
+    brands: list.map((b) => b.page_name),
+    rows,
+    // Rows nobody in the set runs, which is where an owner has no competition.
+    empty: rows.filter((r) => r.count === 0).map((r) => r.label),
+    tagged: list.reduce((n, b) => n + b.tagged, 0),
+  };
+}

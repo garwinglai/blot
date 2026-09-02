@@ -18,7 +18,7 @@
  * user's own scrolling, and it buys very little on a list of five. Anchors do
  * the whole job — `scroll-mt` on the sections keeps a heading clear of the top.
  */
-export default function ReportNav({ brands, sectionId, winnersCount, hasAngles }) {
+export default function ReportNav({ brands, sectionId, movesCount, hasOffers }) {
   if (!brands.length) return null;
 
   return (
@@ -30,20 +30,20 @@ export default function ReportNav({ brands, sectionId, winnersCount, hasAngles }
           list that disagrees with the thing it scrolls is worse than none: the
           reader learns its order once and then it lies to them. */}
       <ul className="flex gap-1 overflow-x-auto pb-1 @[52rem]:flex-col @[52rem]:gap-0.5 @[52rem]:overflow-visible @[52rem]:pb-0">
-        {hasAngles && (
+        {hasOffers && (
           <li className="shrink-0 @[52rem]:shrink">
             <a
-              href="#research-angles"
+              href="#research-offers"
               className="block rounded-md px-2 py-1 text-[12px] font-medium leading-snug text-slate transition-colors hover:bg-slate/10 hover:text-ink"
             >
-              What they sell on
+              What they offer
             </a>
           </li>
         )}
-        {winnersCount > 0 && (
+        {movesCount > 0 && (
           <li className="shrink-0 @[52rem]:shrink">
             <a
-              href="#research-winners"
+              href="#research-moves"
               className="block rounded-md px-2 py-1 text-[12px] font-medium leading-snug text-slate transition-colors hover:bg-slate/10 hover:text-ink"
             >
               What to take from this

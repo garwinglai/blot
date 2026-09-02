@@ -121,6 +121,18 @@ export function researchFromRows({ run, terms = [], brands = [], ads = [], findi
       found_by_term: b.found_by_term || null,
       peer_class: b.peer_class || null,
       ads: rows.filter((r) => r.displayed).map((r) => adFromRow(r, b.page_name)),
+      /**
+       * ⚠️ EVERY AD'S DATE, DISPLAYED OR NOT, AND NOTHING ELSE. The timeline is
+       * the only thing that needs the stored library, and it needs four fields
+       * per ad rather than a whole card. Handing it `all` would ship twenty-five
+       * ad bodies per rival to a browser that renders five.
+       */
+      timeline: rows.map((r) => ({
+        started_on: r.started_on,
+        media_type: r.media_type,
+        angle: r.angle,
+        displayed: r.displayed,
+      })),
       // ⚠️ Over `all`, never over the five above. See the note at the top.
       stats: statsFor(b, all),
     };

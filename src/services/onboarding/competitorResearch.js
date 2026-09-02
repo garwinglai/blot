@@ -647,14 +647,18 @@ const emptyResult = (searched = []) => ({
  *   entirely: they already told us who the competitors are.
  * @param {(step: string, detail?: Object) => void} [onProgress] — phase events
  *   for the panel's checklist. Never awaited, never allowed to throw.
- * @param {boolean} [tagAngles] — label every ad by angle, hook and offer.
- *   ⚠️ DEFAULTS OFF BEFORE SIGNUP, WHICH IS WHY IT KEYS OFF THE METER. /start is
- *   the most conversion-sensitive surface in the product and a visitor is
- *   already waiting on a brand read, a page audit and three rounds of search;
- *   another model call is more unmetered spend and more seconds on the one
- *   screen that cannot afford either. The signed-in panel has an account to bill
- *   and an owner who chose to wait, so it tags. Flip this to `true` here if the
- *   matrix turns out to be worth the latency on the funnel.
+ * @param {boolean} [tagAngles=true] — label every ad by angle, hook and offer.
+ *   ⚠️ IT USED TO DEFAULT OFF BEFORE SIGNUP, AND THE NUMBERS SAY THAT WAS WRONG.
+ *   The reasoning was that /start is the most conversion-sensitive surface in
+ *   the product and cannot afford another unmetered call. Measured against
+ *   credit_ledger across twelve real runs: a whole run is $0.033 to $0.073, and
+ *   tagging is ONE of its seven calls at about $0.007 — now less, since it names
+ *   a non-reasoning model. So the saving was under a cent and a few seconds.
+ *
+ *   What it cost instead was the tease. Without labels there is no offer grid,
+ *   no angle findings and no crowded-versus-alone split, so the pre-signup
+ *   report loses the sections that show Blot did the afternoon of work an agency
+ *   bills for — on the one screen whose entire job is proving that.
  * @param {string} [country="US"] — the market being researched.
  *   ⚠️ IT HAS TO REACH BOTH CALLS OR THE NUMBERS DISAGREE WITH EACH OTHER. The
  *   keyword search was already US-only while the per-advertiser library read
@@ -675,7 +679,7 @@ export async function researchCompetitors({
   product = null,
   onProgress = null,
   country = "US",
-  tagAngles = !unmetered,
+  tagAngles = true,
 }) {
   // A progress callback is a UI convenience on a paid job; a throwing one must
   // not take the research down with it.

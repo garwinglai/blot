@@ -44,8 +44,16 @@ describe("the research engine defaults to what onboarding needed", () => {
    * Keying it to the meter is what keeps "is there an account" and "should we
    * spend" as one decision instead of two that can drift apart.
    */
-  it("tags angles only when there is an account to bill", () => {
-    expect(engine).toContain("tagAngles = !unmetered");
+  /**
+   * ⚠️ REVERSED ON MEASUREMENT. This asserted `tagAngles = !unmetered` — tagging
+   * off before signup, to protect the funnel from an unmetered call. The ledger
+   * says a whole run is $0.033-$0.073 across seven calls and tagging is one of
+   * them, so the saving was under a cent, while the cost was every section that
+   * proves Blot did the work: the offer grid, the angles, the crowded split.
+   */
+  it("tags angles on every run, including before there is an account", () => {
+    expect(engine).toContain("tagAngles = true,");
+    expect(engine).not.toContain("tagAngles = !unmetered");
     expect(engine).toContain("if (tagAngles) {");
   });
 
