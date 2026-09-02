@@ -24,6 +24,23 @@
 
 import { storeCreativeThumbnail } from "@/lib/research/thumbnailStore";
 import { subjectKey } from "@/lib/ads/research/researchSubject";
+import { rowsFromResearch } from "./researchRows";
+import { researchFromRows } from "./researchPayload";
+
+/**
+ * ⚠️ THE JSONB COLUMNS ARE STILL WRITTEN, AND THEY ARE NO LONGER READ.
+ * `brands` / `keywords` / `winners` / `market` are a rollback lane, not a source
+ * of truth: reverting this deploy has to find its data where it left it. They
+ * hold the DISPLAYED ads only, the way they always did, so they are also the one
+ * shape that cannot answer the questions the tables were added for. The
+ * migration that drops them is the one that ends this comment.
+ */
+const CHILD_TABLES = [
+  ["competitor_research_terms", "terms"],
+  ["competitor_research_brands", "brands"],
+  ["competitor_research_ads", "ads"],
+  ["competitor_research_findings", "findings"],
+];
 
 const MAX_ROWS = 50;
 /** How many expired runs one panel open is allowed to clean up. See prune. */
@@ -106,16 +123,31 @@ export async function storeResearchRun({
   country = "US",
   source = "panel",
   status = "ok",
+  durationMs = null,
 }) {
   if (!supabase || !userId || !research) return null;
 
   const id = crypto.randomUUID();
   const brands = await mirrorBrands(supabase, userId, id, research.brands);
 
+  /**
+   * ⚠️ THE ROWS ARE BUILT BEFORE THE PARENT IS WRITTEN, because the parent
+   * carries their counts. Deriving brand_count and ad_count from the payload
+   * instead would count ads the mapping is about to reject, and the history list
+   * would promise a slate the report cannot show.
+   */
+  const rows = rowsFromResearch({ runId: id, userId, research: { ...research, brands } });
+  if (rows.dropped) {
+    console.warn(`[researchRunStore] ${rows.dropped} ad(s) had no id or no usable start date`);
+  }
+
   const { data, error } = await supabase
     .from("competitor_research_runs")
     .insert({
       id,
+      brand_count: rows.brands.length,
+      ad_count: rows.ads.length,
+      duration_ms: Number.isInteger(durationMs) ? durationMs : null,
       user_id: userId,
       product_id: productId || null,
       subject,
@@ -137,10 +169,78 @@ export async function storeResearchRun({
     console.error("[researchRunStore] insert failed:", error.message);
     // The row is what makes the blobs reachable, so blobs without one are dead
     // weight. Same recoverable order as the audit prune, in reverse.
-    await removeRunThumbnails(supabase, brands);
+    await removeRunThumbnails(supabase, null, brands);
     return null;
   }
+
+  /**
+   * ⚠️ THE CHILDREN GO IN AFTER THE PARENT AND ALL OR NOTHING. Every child row
+   * carries a foreign key to this run, so the parent has to exist first; and a
+   * run whose brands landed but whose ads did not is a report that renders three
+   * rivals with no creative, which is worse than no report. PostgREST gives us
+   * no transaction across four inserts, so the compensation is explicit: drop
+   * the run, let the cascade take whatever did land, and report the failure.
+   */
+  for (const [table, key] of CHILD_TABLES) {
+    if (!rows[key].length) continue;
+    const { error: childError } = await supabase.from(table).insert(rows[key]);
+    if (!childError) continue;
+
+    console.error(`[researchRunStore] ${table} insert failed:`, childError.message);
+    await removeRunThumbnails(supabase, null, brands);
+    await supabase.from("competitor_research_runs").delete().eq("id", id).eq("user_id", userId);
+    return null;
+  }
+
   return data;
+}
+
+/**
+ * One run, rebuilt from its rows into the payload every surface already reads.
+ *
+ * ⚠️ FOUR QUERIES IN PARALLEL, NOT A NESTED SELECT. PostgREST can embed children
+ * in one request, but it applies its row cap per embedded collection — a five
+ * rival run with thirty ads each is 150 ads, and a silent truncation at the
+ * default would show a rival's slate as smaller than it is with no error to
+ * catch. Explicit selects with explicit limits fail loudly instead.
+ *
+ * @returns {Promise<Object|null>} the run row with the payload merged onto it
+ */
+const MAX_ADS_PER_RUN = 2000;
+
+export async function loadResearchRun(supabase, userId, run) {
+  if (!run?.id) return null;
+
+  const scoped = (table, limit) => supabase
+    .from(table)
+    .select("*")
+    .eq("run_id", run.id)
+    .eq("user_id", userId)
+    .limit(limit);
+
+  const [terms, brands, ads, findings] = await Promise.all([
+    scoped("competitor_research_terms", 50),
+    scoped("competitor_research_brands", 50),
+    scoped("competitor_research_ads", MAX_ADS_PER_RUN),
+    scoped("competitor_research_findings", 100),
+  ]);
+
+  const failed = [terms, brands, ads, findings].find((r) => r.error);
+  if (failed) {
+    console.error("[researchRunStore] load failed:", failed.error.message);
+    return null;
+  }
+
+  return {
+    ...run,
+    ...researchFromRows({
+      run,
+      terms: terms.data || [],
+      brands: brands.data || [],
+      ads: ads.data || [],
+      findings: findings.data || [],
+    }),
+  };
 }
 
 /**
@@ -157,11 +257,36 @@ export async function storeResearchRun({
  */
 const REMOVE_BATCH = 100;
 
-export async function removeRunThumbnails(supabase, brands) {
-  const paths = (brands || [])
-    .flatMap((b) => b?.ads || [])
-    .map((a) => a?.creative_thumb_path)
-    .filter(Boolean);
+/**
+ * @param {string|null} runId — read the paths from the ad rows. The normal case.
+ * @param {Array|null} [fallbackBrands] — the in-memory payload, for the one
+ *   moment no rows exist yet: a parent or child insert that failed and left
+ *   posters already mirrored under a run id that is about to be deleted.
+ */
+export async function removeRunThumbnails(supabase, runId, fallbackBrands = null) {
+  let paths = [];
+
+  if (runId) {
+    const { data, error } = await supabase
+      .from("competitor_research_ads")
+      .select("thumb_path")
+      .eq("run_id", runId)
+      .not("thumb_path", "is", null)
+      .limit(MAX_ADS_PER_RUN);
+    if (error) console.warn("[researchRunStore] thumb lookup failed:", error.message);
+    paths = (data || []).map((r) => r.thumb_path).filter(Boolean);
+  }
+
+  // ⚠️ THE JSONB IS STILL THE FALLBACK, AND HAS TO BE UNTIL IT IS DROPPED. A run
+  // written before the tables existed has its paths nowhere else, and deleting
+  // its row without them would orphan every poster it owns.
+  if (!paths.length && fallbackBrands) {
+    paths = (fallbackBrands || [])
+      .flatMap((b) => b?.ads || [])
+      .map((a) => a?.creative_thumb_path)
+      .filter(Boolean);
+  }
+
   if (!paths.length) return;
   for (let i = 0; i < paths.length; i += REMOVE_BATCH) {
     try {
@@ -203,8 +328,15 @@ export async function pruneResearchRuns(supabase, userId) {
   }
   if (!expired?.length) return;
 
-  for (const row of expired) await removeRunThumbnails(supabase, row.brands);
+  for (const row of expired) await removeRunThumbnails(supabase, row.id, row.brands);
 
+  /**
+   * ⚠️ THE CHILDREN GO WITH IT, AND POSTGRES DOES THAT, NOT THIS. Every child
+   * table references the run `on delete cascade`, so deleting the parent takes
+   * its terms, brands, ads and findings with it in one statement. Deleting them
+   * here as well would be four more round trips to do what the database has
+   * already promised.
+   */
   const { error: delError } = await supabase
     .from("competitor_research_runs")
     .delete()

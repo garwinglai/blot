@@ -115,6 +115,7 @@ export function researchStream({ supabase, user, product, named, keywords = [], 
       try {
         const { brand, businessName, host } = await loadResearchBrand(supabase, user.id, product);
         progress("started", { subject });
+        const startedAt = Date.now();
 
         const research = await runWithUsageMeter(
           { userId: user.id, supabase, action: "competitor_research" },
@@ -170,13 +171,24 @@ export function researchStream({ supabase, user, product, named, keywords = [], 
           namedCompetitors: named,
           country,
           source: "panel",
+          // Recorded so the latency work has something to measure against
+          // rather than a stopwatch and a memory.
+          durationMs: Date.now() - startedAt,
         });
 
         if (!run) {
           fail("The research finished but couldn't be saved. Please try again.");
           return;
         }
-        send({ type: "result", run });
+        /**
+         * ⚠️ THE JSONB COLUMNS DO NOT RIDE BACK. The panel takes the id from
+         * here and reads the report from /api/research/runs, which rebuilds it
+         * from rows; the columns still on this row are the rollback lane and
+         * hold only the displayed five. Sending them would hand the client a
+         * second, staler copy of the same report and invite something to read it.
+         */
+        const { brands: _b, market: _m, winners: _w, ...meta } = run;
+        send({ type: "result", run: meta });
       } catch (err) {
         console.error("[research/runs POST] failed:", err?.message);
         fail("Something went wrong running that research. Please try again.");

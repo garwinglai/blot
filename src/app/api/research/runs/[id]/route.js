@@ -17,7 +17,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { removeRunThumbnails } from "@/services/research/researchRunStore";
+import { loadResearchRun, removeRunThumbnails } from "@/services/research/researchRunStore";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -40,9 +40,15 @@ export async function GET(_request, { params }) {
   }
   if (!data) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  // ⚠️ REBUILT FROM ROWS. The jsonb columns are still written as a rollback lane
+  // and still hold only the displayed five, so serving `data` directly would
+  // keep the old undercount alive on the surface that shows the charts.
+  const run = await loadResearchRun(supabase, user.id, data);
+  if (!run) return NextResponse.json({ error: "Couldn't load that research." }, { status: 500 });
+
   const { data: prior } = await supabase
     .from("competitor_research_runs")
-    .select("id, subject, market, created_at")
+    .select("id, subject, brand_count, ad_count, created_at")
     .eq("user_id", user.id)
     .eq("subject_key", data.subject_key)
     .lt("created_at", data.created_at)
@@ -50,7 +56,7 @@ export async function GET(_request, { params }) {
     .limit(1)
     .maybeSingle();
 
-  return NextResponse.json({ run: data, previous: prior || null });
+  return NextResponse.json({ run, previous: prior || null });
 }
 
 export async function DELETE(_request, { params }) {
@@ -69,8 +75,10 @@ export async function DELETE(_request, { params }) {
     .maybeSingle();
   if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  await removeRunThumbnails(supabase, row.brands);
+  await removeRunThumbnails(supabase, id, row.brands);
 
+  // Terms, brands, ads and findings reference the run `on delete cascade`, so
+  // this one statement takes all of them.
   const { error } = await supabase
     .from("competitor_research_runs")
     .delete()

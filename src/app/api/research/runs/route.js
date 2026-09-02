@@ -17,7 +17,9 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { pruneResearchRuns, RETENTION_DAYS } from "@/services/research/researchRunStore";
+import {
+  loadResearchRun, pruneResearchRuns, RETENTION_DAYS,
+} from "@/services/research/researchRunStore";
 import { researchStream } from "@/services/research/runResearch";
 import { deriveSubject } from "@/lib/ads/research/researchSubject";
 import { cleanKeywords } from "@/lib/ads/research/researchKeywords";
@@ -27,8 +29,12 @@ import { spendGate } from "@/lib/billing/creditGate";
 // calls and up to 25 thumbnail copies. Comfortably past the default.
 export const maxDuration = 300;
 
+// ⚠️ brand_count IS A COLUMN NOW, NOT A READ THROUGH THE MARKET BLOB. It used
+// to be dug out of `market.brands`, which meant listing fifty runs de-TOASTed
+// fifty jsonb documents to draw a dropdown that shows one number.
 const LIST_FIELDS =
-  "id, subject, subject_key, product_id, country, status, source, keywords, market, created_at";
+  "id, subject, subject_key, product_id, country, status, source, keywords,"
+  + " brand_count, ad_count, duration_ms, created_at";
 const MAX_ROWS = 50;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_NAMED = 5;
@@ -54,14 +60,7 @@ export async function GET() {
     return NextResponse.json({ error: "Couldn't load your past research." }, { status: 500 });
   }
 
-  // How many rivals the run ended up showing, taken from the computed market
-  // rather than by counting brands — the market totals are what survived the
-  // gates, and they are already on the light projection.
-  const runs = (data || []).map(({ market, ...row }) => ({
-    ...row,
-    brand_count: market?.brands ?? 0,
-    live_ads: market?.live ?? 0,
-  }));
+  const runs = data || [];
 
   /**
    * ⚠️ THE NEWEST RUN TRAVELS IN FULL, AND ONLY THE NEWEST. Opening the panel
@@ -84,7 +83,10 @@ export async function GET() {
       .eq("id", runs[0].id)
       .eq("user_id", user.id)
       .maybeSingle();
-    latest = newest || null;
+    // ⚠️ THE PAYLOAD IS REBUILT FROM ROWS, NOT READ OFF THE ROW. The jsonb
+    // columns still exist and still hold the displayed five, so returning the
+    // row as-is would silently keep serving the old shape and the old counts.
+    latest = newest ? await loadResearchRun(supabase, user.id, newest) : null;
   }
 
   return NextResponse.json({ runs, latest, retentionDays: RETENTION_DAYS });

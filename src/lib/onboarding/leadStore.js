@@ -362,12 +362,21 @@ export function toPublicBrand(brand, { claimed = false } = {}) {
  * The COUNT travels, for the same reason the finding counts do. "3 patterns" is
  * honest about how much is behind the wall without being any of it.
  */
+/**
+ * ⚠️ `libraries` NEVER TRAVELS, CLAIMED OR NOT, AND IT IS NOT A WALL. It is the
+ * ads a rival runs that the report does NOT show, carried so storeResearchRun
+ * can write their launch dates as rows. Nothing in a browser renders one, and
+ * shipping five rivals' worth is a payload nobody reads. The claim reads the raw
+ * lead row rather than this, so stripping here costs the writer nothing.
+ */
 export function toPublicCompetitors(competitors, { claimed = false } = {}) {
   if (!competitors || typeof competitors !== "object") return null;
-  if (claimed) return competitors;
 
-  const winners = Array.isArray(competitors.winners) ? competitors.winners : [];
-  const { winners: _dropped, ...rest } = competitors;
+  const { libraries: _internal, ...visible } = competitors;
+  if (claimed) return visible;
+
+  const winners = Array.isArray(visible.winners) ? visible.winners : [];
+  const { winners: _dropped, ...rest } = visible;
   return { ...rest, winners: [], locked_winners: winners.length };
 }
 

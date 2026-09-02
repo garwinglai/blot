@@ -498,6 +498,38 @@ Return page_name values exactly as labelled. Return an empty list when all of th
 }
 
 /**
+ * The ads a brand runs that the report does not show.
+ *
+ * ⚠️ SLIM, AND DELIBERATELY NOT WHOLE ADS. fetchAdvertiserAds returns thirty per
+ * rival and relevantFirst shows five; the other twenty-five used to be dropped,
+ * taking their launch dates with them, which is the only reason the report
+ * cannot draw how fast a rival ships new creative. What a timeline needs is the
+ * date and the format. Carrying the full objects instead would put 150 ad bodies
+ * into a lead row on a public endpoint, and mirror nothing renders.
+ *
+ * ⚠️ IT TRAVELS UNDER ITS OWN KEY, NOT ON THE BRAND. toPublicCompetitors spreads
+ * the brand object, so a field added there is a field shipped to a stranger's
+ * browser before signup.
+ */
+const SLIM_KEYS = ["id", "ad_delivery_start_time", "media_type", "variations", "link_domain"];
+function unshownAds(all, shown) {
+  const on = new Set(shown.map((a) => a.id).filter(Boolean));
+  return all
+    .filter((a) => a?.id && !on.has(a.id))
+    .map((a) => Object.fromEntries(SLIM_KEYS.map((k) => [k, a[k] ?? null])));
+}
+
+/** Split the library off a brand, so what reaches a browser stays the brand. */
+function splitLibraries(brands) {
+  const libraries = [];
+  const clean = brands.map(({ _library, ...b }) => {
+    if (_library?.length) libraries.push({ page_id: b.page_id, ads: _library });
+    return b;
+  });
+  return { brands: clean, libraries };
+}
+
+/**
  * A search that ran and found nobody, with the words it tried.
  *
  * ⚠️ THE SHAPE IS THE SAME AS A FULL RESULT, DELIBERATELY. A caller that has to
@@ -606,6 +638,7 @@ export async function researchCompetitors({
         const raw = own?.ads || [];
         const [deduped] = raw.length ? groupByAdvertiser(raw, self) : [];
         const ads = deduped?.ads || raw;
+        const shown = relevantFirst(ads, [], ADS_PER_BRAND);
         step("library", { page_name: n.page_name, ad_count: ads.length });
         return {
           page_id: n.page_id,
@@ -615,7 +648,8 @@ export async function researchCompetitors({
           page_url: ads.find((a) => a.page_url)?.page_url || null,
           // No search terms to be relevant to, so relevantFirst falls through to
           // longest-running — which is the right order for a brand you chose.
-          ads: relevantFirst(ads, [], ADS_PER_BRAND),
+          ads: shown,
+          _library: unshownAds(ads, shown),
           stats: adStats(ads),
         };
       }));
@@ -653,10 +687,12 @@ export async function researchCompetitors({
       const finalBrands = brands.map((b) => byName.get(b.page_name) || b);
 
       step("done", { brands: finalBrands.length });
+      const named_out = splitLibraries(finalBrands);
       return {
         keyword: null,
         keywords: [],
-        brands: finalBrands,
+        brands: named_out.brands,
+        libraries: named_out.libraries,
         market: marketStats(tagged),
         read,
         winners,
@@ -873,10 +909,16 @@ export async function researchCompetitors({
         }
       }
 
+      const shown = relevantFirst(ads, searched, ADS_PER_BRAND);
+
       return {
         page_id: b.page_id,
         page_name: b.page_name,
         ad_count: activeCount,
+        // Which search surfaced this rival. Grouping discards it, so it is
+        // recovered from the keyword-pool ads that entered the shortlist.
+        found_by_term: b.ads.map((a) => a?._term).find(Boolean) || null,
+        _library: unshownAds(ads, shown),
         // ⚠️ brandDomain, NOT link_domain. A local business with no website
         // points its ads at Facebook, and "FB.COM" under a brand name reads as
         // the brand's website. Better to show none — see NOT_A_BRAND_DOMAIN.
@@ -885,7 +927,7 @@ export async function researchCompetitors({
         page_url: ads.find((a) => a.page_url)?.page_url || null,
         // ⚠️ RELEVANCE GATES, LONGEVITY ORDERS. Their whole library's longest
         // runners were a different product entirely — see relevantFirst.
-        ads: relevantFirst(ads, searched, ADS_PER_BRAND),
+        ads: shown,
         /**
          * ⚠️ COUNTED ON `ads`, WHICH IS THE WHOLE LIBRARY, NOT ON THE FIVE THE
          * LINE ABOVE KEEPS. The charts say "3 of 11 ads have run past 90 days";
@@ -1006,17 +1048,19 @@ export async function researchCompetitors({
     }
 
     step("done", { brands: kept.length });
+    const out = splitLibraries(kept);
     return {
       keyword: searched[0] || null,
       keywords: searched,
-      brands: kept,
+      brands: out.brands,
+      libraries: out.libraries,
       /**
        * ⚠️ SUMMED AFTER THE GATES, NOT BEFORE. A brand the vision or read check
        * dropped is not part of the market picture, and totalling `shown` would
        * put the rejected advertiser's ads back into the very charts drawn to
        * describe the set without it.
        */
-      market: marketStats(kept),
+      market: marketStats(out.brands),
       read,
       winners,
     };
