@@ -23,8 +23,35 @@ export default function UsageMeter() {
 
   useClickOutside(ref, () => setOpen(false));
 
-
-
+  /**
+   * Fetched on open, and re-fetched on EVERY open so the bars are current after a
+   * generation has spent credits. Costs nothing on page load, when nobody is
+   * looking at it.
+   *
+   * ⚠️ THIS IS WHAT THE POPOVER MEANS BY "COULDN'T LOAD USAGE" — there is no
+   * separate error state. `status` null after loading finishes IS the error
+   * branch, so deleting this effect doesn't blank the popover, it makes it lie
+   * about a failed request. That is exactly what happened: the money-back
+   * challenge cleanup (c1f88c72) removed both effects in this component, and only
+   * one of them belonged to the challenge.
+   */
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setLoading(true);
+    fetch("/api/billing/status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setStatus(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const toggle = () => setOpen((wasOpen) => !wasOpen);
 

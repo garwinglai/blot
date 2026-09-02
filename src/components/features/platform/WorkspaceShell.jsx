@@ -11,7 +11,15 @@ import PersistentChatPanel from "./PersistentChatPanel";
 
 const MIN_PANEL_PCT = 20;
 const MAX_PANEL_PCT = 80;
-const DEFAULT_PANEL_PCT = 50;
+// ⚠️ ONE OPEN WIDTH FOR EVERY PANEL — two thirds of the workspace. This used to
+// be a per-panel table (50 for landing and brand kit, 62 for docs, 66 for
+// research, 70 for campaigns) and each number was defensible on its own, but a
+// reader who opens two panels in a row does not see two considered widths, they
+// see the app moving under them. The pairing argument that pinned landing and
+// brand kit together applies to all of them. Two thirds because the widest
+// content (dense tables, ad-card grids) needs the room and the chat still keeps
+// a usable third. The splitter is right there for anyone who wants otherwise.
+const DEFAULT_PANEL_PCT = 200 / 3;
 
 // Hard pixel floor for the panel, on top of the percent floor. Per-panel: the
 // dense table panels (campaign detail + plan brief carry multi-column financial
@@ -25,9 +33,9 @@ const MIN_PANEL_PX_BY_PANEL = {
   research: 420,
   products: 360,
   assets: 360,
-  // Same floor as landing (DEFAULT_MIN_PANEL_PX), for the reason in
-  // PANEL_OPEN_DEFAULTS: these two are a pair and must not resize differently
-  // when the window is small.
+  // Same floor as landing (DEFAULT_MIN_PANEL_PX), written out rather than left
+  // to fall through: these two are the cards the welcome screen offers side by
+  // side, so they must not resize differently when the window is small.
   brandkit: 400,
   // Guides carry a fixed 176px index rail beside the prose (plus an on-this-page
   // rail that hides itself when there is no room), so the floor has to leave a
@@ -44,49 +52,20 @@ function minPanelPct(containerWidth, panel) {
   return Math.max(MIN_PANEL_PCT, (px / containerWidth) * 100);
 }
 
-// Per-panel open-time defaults. When the active panel changes to one of
-// these keys, we snap the width to the listed pct. The user can still
-// drag to resize once it's open — this is just the initial value each
-// time the panel opens.
-const PANEL_OPEN_DEFAULTS = {
-  campaigns: 70, // campaign detail + the draft builder carry dense tables
-  docs: 62, // index rail + prose + on-this-page, read side by side with chat
-  // ⚠️ 70 WAS FOR A LAYOUT THAT NO LONGER EXISTS. The report was two columns — recommendations
-  // beside a permanent screenshot — and needed the room for both. The screenshot moved into a
-  // drawer and the crops moved onto the findings, so what is left is one column of text that reads
-  // worse wide than narrow, while taking the chat's half of the screen to do it.
-  //
-  // ⚠️ landing AND brandkit ARE PINNED TOGETHER AT THE SAME NUMBER ON PURPOSE.
-  // They are the two cards the welcome screen offers side by side, so a reader
-  // opens one, closes it, opens the other, and any difference in width reads as
-  // the app moving under them. brandkit used to fall through to
-  // DEFAULT_PANEL_PCT, which happened to be the same 50 — an accident that would
-  // have broken the moment either default was touched. If one of these changes,
-  // change both.
-  //
-  // ⚠️ 50, AND WRITTEN OUT RATHER THAN LEFT TO FALL THROUGH. It is the same
-  // number as DEFAULT_PANEL_PCT today, which is exactly why it has to be
-  // explicit: an even split is a decision for these two (user's call,
-  // 2026-08-30), not a default they happen to land on, and inheriting it would
-  // silently move them the day the default changes for some unrelated panel.
-  landing: 50,
-  brandkit: 50,
-};
-
 export default function WorkspaceShell() {
   const { activePanel, closePanel, welcomeActive } = useWorkspace();
   const containerRef = useRef(null);
   const [panelPct, setPanelPct] = useState(DEFAULT_PANEL_PCT);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Reset to the per-panel default every time the active panel changes.
-  // Effect fires only on activePanel transitions, so dragging the splitter
-  // mid-session doesn't get clobbered.
+  // Snap back to the default width every time the active panel changes, so a
+  // panel dragged wider doesn't hand its width to the next one opened. Effect
+  // fires only on activePanel transitions, so dragging the splitter mid-session
+  // doesn't get clobbered.
   useEffect(() => {
     if (!activePanel) return;
-    const next = PANEL_OPEN_DEFAULTS[activePanel] ?? DEFAULT_PANEL_PCT;
     const minPct = minPanelPct(containerRef.current?.getBoundingClientRect().width, activePanel);
-    setPanelPct(Math.min(MAX_PANEL_PCT, Math.max(minPct, next)));
+    setPanelPct(Math.min(MAX_PANEL_PCT, Math.max(minPct, DEFAULT_PANEL_PCT)));
   }, [activePanel]);
 
   // Percent-based width scales with the container, so shrinking the window can

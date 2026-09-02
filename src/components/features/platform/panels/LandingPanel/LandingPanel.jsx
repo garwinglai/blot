@@ -6,7 +6,6 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { SkeletonBar, SkeletonBlock, SkeletonRows } from "@/components/ui";
 import { useLandingAudits, useLandingAudit, runLandingAudit } from "@/hooks/landingPage/useLandingAudits";
 import AnalyzeForm from "./AnalyzeForm";
-import WhatWeCheck from "./WhatWeCheck";
 import AuditReport from "./AuditReport";
 import AuditHistory from "./AuditHistory";
 import AnalyzingChecklist from "./AnalyzingChecklist";
@@ -253,16 +252,14 @@ export default function LandingPanel({ panelData }) {
                   </button>
                 </div>
               ) : (
-                <>
-                  <div className="mt-6">
-                    <WhatWeCheck />
-                  </div>
-                  {/* A rule, not a gap: it says the list above is context and the form below is the
-                      thing to do, without needing a second heading to say so. */}
-                  <div className="mt-6 pt-6 border-t border-silver">
-                    <AnalyzeForm onAnalyze={analyze} running={running} error={error} />
-                  </div>
-                </>
+                /* ⚠️ NO RULE ABOVE THE FORM ANY MORE, AND NOTHING REPLACED IT. There used to be a
+                   row of three "what we check" tiles here, and the border-t under them earned its
+                   line by saying "that was context, this is the thing to do". With the tiles gone
+                   the screen is a heading, one sentence and the box to fill in — one unit — and a
+                   rule through it would only split the sentence from the field it explains. */
+                <div className="mt-7">
+                  <AnalyzeForm onAnalyze={analyze} running={running} error={error} />
+                </div>
               )}
             </div>
           </div>
