@@ -25,12 +25,27 @@ import { angleMatrix, angleSplit } from "./angleMatrix";
 /** Offer kinds that are terms of a deal, as opposed to claims about the seller. */
 const COMMERCIAL_KINDS = ["discount", "price", "guarantee", "deadline", "free_shipping", "bundle"];
 
+/**
+ * ⚠️ TWO SPELLINGS, BECAUSE ONE OF THEM SITS AFTER "No". Carrying the article in
+ * a single map produced the label "No a guarantee, a deadline, free shipping or
+ * a bundle" on the first end-to-end render. The label is a headline and wants
+ * the bare noun; only the sentence underneath wants the article.
+ */
 const NAMES = {
+  discount: "discount",
+  price: "price",
+  guarantee: "guarantee",
+  deadline: "deadline",
+  free_shipping: "free shipping",
+  bundle: "bundle",
+};
+
+const A_NAMES = {
+  ...NAMES,
   discount: "a discount",
   price: "a price",
   guarantee: "a guarantee",
   deadline: "a deadline",
-  free_shipping: "free shipping",
   bundle: "a bundle",
 };
 
@@ -91,7 +106,7 @@ export function deriveFindings(brands = [], ads = [], { candidatesFound = null }
       add({
         kind: "offer_gap",
         label: "Nobody sells on terms",
-        detail: `Not one of these ads names ${list(COMMERCIAL_KINDS.slice(0, 3).map((k) => NAMES[k]))}. `
+        detail: `Not one of these ads names ${list(COMMERCIAL_KINDS.slice(0, 3).map((k) => A_NAMES[k]))}. `
           + "The category competes on claims about itself, so an offer would be the only one on screen.",
         applies_to: null,
         numerator: 0,

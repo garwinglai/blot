@@ -68,11 +68,17 @@ describe("deriveFindings", () => {
       expect(f.numerator).toBe(0);
     });
 
-    it("names only the rungs of the ladder that are empty", () => {
+    /**
+     * ⚠️ THE LABEL TAKES THE BARE NOUN AND THE SENTENCE TAKES THE ARTICLE. One
+     * map for both rendered "No a guarantee, a deadline, free shipping or a
+     * bundle" on the first end-to-end render, which is the kind of thing a
+     * reader reads as carelessness about everything else on the page.
+     */
+    it("names only the rungs of the ladder that are empty, in plain English", () => {
       const ads = [...set(4), ...set(2, { offer_kinds: ["discount", "price"] })];
       const [f] = find(deriveFindings([brand("b1", "A")], ads), "offer_gap");
-      expect(f.label).toContain("a guarantee");
-      expect(f.label).not.toContain("a discount");
+      expect(f.label).toBe("No guarantee, deadline, free shipping or bundle");
+      expect(f.label).not.toMatch(/No a |, a /);
       expect(f.numerator).toBe(2);
       expect(f.denominator).toBe(6);
     });
