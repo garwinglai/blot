@@ -110,12 +110,49 @@ describe("two gates that agree may empty the set", () => {
   const engine = read("services/onboarding/competitorResearch.js");
 
   it("keeps both gates' verdicts so they can be compared", () => {
-    expect(engine).toContain("const visionRejected = new Set()");
-    expect(engine).toContain("readRejected = new Set(out.reject.map(key))");
+    expect(engine).toContain("const visionRejected = new Set((visionOut || []).map(key))");
+    expect(engine).toContain("const readRejected = new Set((readOut?.reject || []).map(key))");
+  });
+
+  /**
+   * ⚠️ AGREEMENT ONLY MEANS SOMETHING IF BOTH GATES SAW THE SAME SET. While they
+   * ran in series, read only ever judged what vision had already spared, so it
+   * could not independently reject the same brand.
+   */
+  it("judges both gates against the identical set, concurrently", () => {
+    expect(engine).toContain("visionCheck({ brands: shown, ...subject })");
+    expect(engine).toContain("readCompetitors({ brands: shown, ...subject })");
+    expect(engine).toMatch(/const \[visionOut, readOut\] = await Promise\.all\(\[/);
   });
 
   it("reports nobody when vision and read both reject every brand", () => {
     expect(engine).toContain("kept.length && kept.every(doubted)");
     expect(engine).toContain("vision AND read both rejected all");
+  });
+});
+
+/**
+ * ⚠️ WALL TIME WAS THE WHOLE PHASE 2 GOAL, AND THREE LOOPS WERE SEQUENTIAL FOR
+ * NO REASON. Measured before: 154s, then 102s, then ~60s. The searches within a
+ * round were the largest single block.
+ */
+describe("nothing waits on something it does not need", () => {
+  const engine = read("services/onboarding/competitorResearch.js");
+  const tagger = read("services/research/tagAdAngles.js");
+
+  it("sends every term in a round at once", () => {
+    expect(engine).toContain("await Promise.all(terms.map((term) => (");
+    // The old shape: one await per term, with an early break inside the loop.
+    expect(engine).not.toContain("for (const term of terms) {");
+  });
+
+  it("fetches the vision check's creatives together", () => {
+    expect(engine).toContain("(await Promise.all(brands.map(async (b) => {");
+  });
+
+  it("labels ads with a model that does not reason", () => {
+    // The fast chain leads with o4-mini, which bills reasoning tokens for a
+    // transcription job. See the note above the call.
+    expect(tagger).toContain('}, "gemini-3.1-flash-lite");');
   });
 });

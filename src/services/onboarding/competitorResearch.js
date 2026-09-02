@@ -541,18 +541,21 @@ THIRD, say what "${business}" should take from it. An ad still running after man
  * answering something it can actually see.
  */
 async function visionCheck({ brands, business, industry, unmetered = true }) {
-  const shots = [];
-  for (const b of brands) {
+  // ⚠️ TOGETHER, NOT ONE AT A TIME. Five posters fetched in series is five round
+  // trips to Meta's CDN before the model sees anything, on a call that is itself
+  // the last thing between the owner and their report.
+  //
+  // Fetched here rather than handed over as a url: fbcdn links are signed and a
+  // provider-side fetch failing would take the whole call down with it.
+  const shots = (await Promise.all(brands.map(async (b) => {
     const url = b.ads.map((a) => a.creative_thumb_url || a.creative_image_url).find(Boolean);
-    if (!url) continue;
-    // Fetched here rather than handed over as a url: fbcdn links are signed and
-    // a provider-side fetch failing would take the whole call down with it.
+    if (!url) return null;
     const bytes = await fetch(url)
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .then((b2) => (b2 ? new Uint8Array(b2) : null))
       .catch(() => null);
-    if (bytes) shots.push({ name: b.page_name, bytes });
-  }
+    return bytes ? { name: b.page_name, bytes } : null;
+  }))).filter(Boolean);
   if (!shots.length) return [];
 
   const content = [{
@@ -843,25 +846,36 @@ export async function researchCompetitors({
       if (!terms.length) break;
       step("searching", { round, terms });
 
-      for (const term of terms) {
-        const found = await searchAdLibrary({ query: term, limit: SEARCH_LIMIT, country }).catch((err) => {
-          console.warn(`[competitors] search "${term}" failed:`, err.message);
-          return null;
-        });
-        if (!found?.ads?.length) continue;
+      /**
+       * ⚠️ THE TERMS IN A ROUND GO OUT TOGETHER. They were sequential, and a
+       * round of three cost three round trips at roughly seven seconds each on
+       * a run somebody is watching — the single largest block of wall time in
+       * the feature. Nothing in a round depends on another term in the SAME
+       * round; only the next round depends on this one's results, and that
+       * ordering is preserved by the loop.
+       *
+       * The cost is the early exit inside a round: we now always pay for every
+       * term we decided to search. At most two extra provider calls, against
+       * fourteen seconds saved per round.
+       */
+      const results = await Promise.all(terms.map((term) => (
+        searchAdLibrary({ query: term, limit: SEARCH_LIMIT, country })
+          .then((found) => ({ term, ads: found?.ads || [] }))
+          .catch((err) => {
+            console.warn(`[competitors] search "${term}" failed:`, err.message);
+            return { term, ads: [] };
+          })
+      )));
 
+      for (const { term, ads } of results) {
+        if (!ads.length) continue;
         searched.push(term);
         // ⚠️ TAGGED WITH THE SEARCH THAT FOUND IT. Grouping throws away which
         // term each ad came from, and how many DIFFERENT searches surfaced a
         // brand is the cheapest evidence we have that it is real — see termReach.
-        pool = [...pool, ...found.ads.map((a) => ({ ...a, _term: term }))];
-        candidates = dedupeAdvertisers(groupByAdvertiser(rankCompetitorAds(pool, 300), self));
-
-        // ⚠️ ENOUGH TO CHOOSE FROM, NOT ENOUGH TO SHOW. Handing the model exactly
-        // three candidates is a formality rather than a choice, and it is how a
-        // marketplace ends up on the page.
-        if (candidates.filter(worthShowing).length >= ENOUGH_CANDIDATES && searched.length >= 2) break;
+        pool = [...pool, ...ads.map((a) => ({ ...a, _term: term }))];
       }
+      candidates = dedupeAdvertisers(groupByAdvertiser(rankCompetitorAds(pool, 300), self));
     }
 
     /**
@@ -1088,57 +1102,60 @@ export async function researchCompetitors({
      */
     // Hoisted: whether the two gates AGREE is a stronger signal than either of
     // them alone, and that can only be asked once both have answered.
-    const visionRejected = new Set();
-    try {
-      for (const n of await visionCheck({
-        brands: shown,
-        business: businessName || brand?.analysis?.business_name || "this business",
-        industry: brand?.analysis?.industry,
-        unmetered,
-      })) visionRejected.add(key(n));
-      shown = applyGate(shown, visionRejected, "vision");
-    } catch (err) {
-      console.warn("[competitors] vision check failed:", err.message);
-    }
-
-    // ⚠️ READ AFTER THE FETCH, so the snapshot describes the ads on screen. The
-    // heading says "what the ads above say"; before this split it was written
-    // from the keyword sample, which is a different set of ads entirely.
-    let read = null;
-    let winners = [];
-    let kept = shown;
-    let readRejected = new Set();
+    /**
+     * ⚠️ THE TWO GATES RUN TOGETHER, AND THEY JUDGE THE SAME SET.
+     *
+     * They were sequential, which cost a full model round trip and quietly
+     * weakened the agreement rule below: read only ever saw what vision had
+     * already spared, so it could never independently reject the same brand.
+     * "Both gates rejected X" was unaskable except in the one case where vision
+     * rejected everything and was overruled.
+     *
+     * Nothing links them. One reads pictures, the other reads copy and numbers,
+     * and neither needs the other's answer. Running them on the identical set
+     * makes their agreement a real second opinion rather than a leftover.
+     *
+     * ⚠️ THE PRICE IS THAT THE READ IS WRITTEN ABOUT A BRAND VISION MAY REJECT.
+     * That seam already existed and is already documented below for the read's
+     * own rejections; this widens it by one gate. A sentence describing a
+     * dropped rival is worth less than a round trip on every single run.
+     */
+    const subject = {
+      business: businessName || brand?.analysis?.business_name || "this business",
+      industry: brand?.analysis?.industry,
+      unmetered,
+    };
     step("reading", { brands: shown.length });
-    try {
-      const out = await readCompetitors({
-        brands: shown,
-        business: businessName || brand?.analysis?.business_name || "this business",
-        industry: brand?.analysis?.industry,
-        unmetered,
-      });
-      read = out.read;
-      winners = out.winners;
 
-      /**
-       * ⚠️ THE REJECTION IS HONOURED, BUT NEVER DOWN TO NOTHING. If the model
-       * rejects everything the search was wrong rather than the brands, and an
-       * empty Competitors tab teaches a visitor less than three imperfect
-       * sections do. Same reasoning as the structural gate above.
-       *
-       * ⚠️ AND THE SNAPSHOT IS THEN STALE FOR THE DROPPED BRAND — it was written
-       * before the rejection was known. That is the price of one call instead of
-       * two; the snapshot describes the set it was given, and dropping a brand
-       * from the grid while a card still mentions it is the one visible seam
-       * here. Rare enough to accept, and named so the next person knows it was a
-       * decision rather than an oversight.
-       */
-      readRejected = new Set(out.reject.map(key));
-      kept = applyGate(shown, readRejected, "read");
-    } catch (err) {
-      // The ads still stand on their own. What is lost is the reading, and the
-      // wall is not drawn when there is nothing behind it.
-      console.warn("[competitors] read failed:", err.message);
-    }
+    const [visionOut, readOut] = await Promise.all([
+      visionCheck({ brands: shown, ...subject }).catch((err) => {
+        console.warn("[competitors] vision check failed:", err.message);
+        return [];
+      }),
+      readCompetitors({ brands: shown, ...subject }).catch((err) => {
+        // The ads still stand on their own. What is lost is the reading, and the
+        // wall is not drawn when there is nothing behind it.
+        console.warn("[competitors] read failed:", err.message);
+        return null;
+      }),
+    ]);
+
+    const visionRejected = new Set((visionOut || []).map(key));
+    const readRejected = new Set((readOut?.reject || []).map(key));
+    const read = readOut?.read || null;
+    const winners = readOut?.winners || [];
+
+    /**
+     * ⚠️ APPLIED IN SEQUENCE EVEN THOUGH THEY RAN TOGETHER, so each gate is
+     * still only allowed to thin what reaches it. Vision first, because it
+     * judges the product rather than the prose.
+     *
+     * ⚠️ AND NEVER DOWN TO NOTHING, INDIVIDUALLY. If one check rejects
+     * everything, the search was wrong rather than the brands, and an empty tab
+     * teaches a reader less than an imperfect section does.
+     */
+    shown = applyGate(shown, visionRejected, "vision");
+    let kept = applyGate(shown, readRejected, "read");
 
     /**
      * ⚠️ ONE GATE MAY NOT GUT THE SET. TWO THAT AGREE MAY.

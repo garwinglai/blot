@@ -270,7 +270,23 @@ export async function generateTextWithFallback(tier, options, preferredModel) {
  * @param {object} options — same as Vercel AI SDK generateObject (minus model)
  * @returns {Promise<{ object: T }>} Parsed and validated object
  */
-export async function generateObjectWithFallback(tier, options) {
+/**
+ * ⚠️ `preferredModel` CLOSES AN ASYMMETRY THAT COST REAL MONEY AND SECONDS.
+ * generateText and streamText have taken this parameter all along; the object
+ * variant did not, so a caller doing STRUCTURED work had no way off the head of
+ * the chain. The `fast` chain leads with o4-mini, which REASONS — right for a
+ * judgment call, pure waste for labelling sixty ads with an angle each, where
+ * the reasoning tokens are billed and thrown away. Same trap the doc on
+ * generateTextWithFallback describes, one function down.
+ *
+ * Same construction as the other two: preferred first when it names a real
+ * model, then the chain in its own order, skipping the duplicate.
+ *
+ * @param {"fast"|"vision"|"premium"|"chat"} tier
+ * @param {object} options — generateObject options (minus model)
+ * @param {string} [preferredModel] — a MODELS key to try FIRST
+ */
+export async function generateObjectWithFallback(tier, options, preferredModel) {
   const chain = CHAINS[tier];
   if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
 
@@ -293,8 +309,12 @@ export async function generateObjectWithFallback(tier, options) {
     ...staticOptions,
   };
 
+  const attemptOrder = [];
+  if (preferredModel && MODELS[preferredModel]) attemptOrder.push(preferredModel);
+  for (const key of chain) if (key !== preferredModel) attemptOrder.push(key);
+
   let lastError;
-  for (const key of chain) {
+  for (const key of attemptOrder) {
     const config = MODELS[key];
     if (!config) continue;
     const callOptions = providerOptionsFor

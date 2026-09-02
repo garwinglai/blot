@@ -78,6 +78,14 @@ export async function tagAdAngles(brands, { industry = null, unmetered = false }
 
   let tags = [];
   try {
+    /**
+     * ⚠️ NAMED, BECAUSE THE `fast` CHAIN LEADS WITH A REASONING MODEL AND THIS IS
+     * NOT A REASONING JOB. Labelling sixty ads with an angle, a hook and an offer
+     * is transcription with a controlled vocabulary. o4-mini spends billed output
+     * tokens thinking about it and returns the same labels; flash-lite is roughly
+     * a quarter of the price per token, does not reason, and answers faster. The
+     * chain still backs it up if it fails.
+     */
     const { object } = await generateObjectWithFallback("fast", {
       schema: TAGS_SCHEMA,
       ...(unmetered ? { unmetered: true } : {}),
@@ -107,7 +115,7 @@ under eight distinct angles across the whole list.
 Return one entry per ad, using the number given.
 
 ${rows.map(describeAd).join("\n")}`,
-    });
+    }, "gemini-3.1-flash-lite");
     tags = Array.isArray(object?.tags) ? object.tags : [];
   } catch (err) {
     console.warn("[angles] tagging failed:", err.message);

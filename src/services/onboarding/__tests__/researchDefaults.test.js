@@ -61,10 +61,29 @@ describe("the research engine defaults to what onboarding needed", () => {
       const sig = engine.match(new RegExp(`async function ${fn}\\(([^)]*)\\)`))?.[1] || "";
       expect(sig, `${fn} must take the meter flag`).toContain("unmetered");
     }
-    // ...and each call site must pass it. Four helpers + the engine's own
-    // parameter is five defaults; four call sites forward it.
+    // ...and each call site must pass it. Four helpers plus the engine's own
+    // parameter is five defaults.
     expect(engine.match(/unmetered = true/g)?.length).toBe(5);
-    expect(engine.match(/^\s+unmetered,$/gm)?.length).toBe(4);
+
+    /**
+     * ⚠️ ASSERTED BY CALL SITE, NOT BY COUNTING THE LITERAL. This used to count
+     * four `unmetered,` lines, and the count broke the moment the vision and
+     * read gates were merged into one Promise.all sharing a `subject` object —
+     * while every call was still metered. A count cannot tell a real regression
+     * from a refactor, so it is the wrong instrument for an invariant that
+     * exists because one call really did run free.
+     */
+    expect(engine).toMatch(/const subject = \{[\s\S]*?unmetered,[\s\S]*?\};/);
+    for (const call of [
+      "visionCheck({ brands: shown, ...subject })",
+      "readCompetitors({ brands: shown, ...subject })",
+    ]) {
+      expect(engine, "concurrent gate must inherit the meter flag").toContain(call);
+    }
+    for (const fn of ["pickSearchTerms", "pickCompetitors"]) {
+      const call = engine.slice(engine.indexOf(`await ${fn}(`));
+      expect(call.slice(0, 400), `${fn} call must pass the meter flag`).toContain("unmetered");
+    }
   });
 
   /**
