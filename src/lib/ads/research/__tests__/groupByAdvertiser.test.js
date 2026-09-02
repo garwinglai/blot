@@ -3,6 +3,7 @@ import {
   dedupeAdvertisers, groupByAdvertiser, longestRunning, mediaMixPills, relevantFirst, runningDays,
   looksForeign,
   advertisesTheThing,
+  isPageLikeAd,
   termReach,
   isAdvertorial,
 } from "../groupByAdvertiser";
@@ -412,5 +413,86 @@ describe("groupByAdvertiser drops advertorial farms", () => {
     const [brand] = groupByAdvertiser(ads, {});
     expect(brand.page_name).toBe("Jumptastic");
     expect(brand.ad_count).toBe(1);
+  });
+});
+
+/**
+ * Every fixture below is copy taken from a real run that beat the old gates.
+ */
+describe("page-like ads", () => {
+  const body = (text, extra = {}) => ({ ad_creative_bodies: [text], ...extra });
+
+  it("recognises a Like Page promo, which sells nothing", () => {
+    expect(isPageLikeAd({ cta_text: "Like Page" })).toBe(true);
+    expect(isPageLikeAd({ cta_text: "like page" })).toBe(true);
+    expect(isPageLikeAd({ cta_text: "Follow Page" })).toBe(true);
+  });
+
+  it("leaves a commercial CTA alone", () => {
+    expect(isPageLikeAd({ cta_text: "Shop now" })).toBe(false);
+    expect(isPageLikeAd({ cta_text: "Book now" })).toBe(false);
+    expect(isPageLikeAd({})).toBe(false);
+  });
+
+  /**
+   * ⚠️ THE CTA, NOT THE DOMAIN. A local service business with no website points
+   * its real ads at Facebook, which is why NOT_A_BRAND_DOMAIN exists. Judging on
+   * the domain would delete those ads along with the page promos.
+   */
+  it("keeps a real ad that happens to link to Facebook", () => {
+    expect(isPageLikeAd({ link_domain: "facebook.com", cta_text: "Send message" })).toBe(false);
+  });
+
+  /**
+   * The measured failure: Rockcastle Florist's oldest ad was a Like Page promo
+   * running 1,863 days, so longevity ordering handed it the first card and it
+   * produced the run's entire longest_days.
+   */
+  it("keeps a five-year page promo out of the proven slot", () => {
+    const ads = [
+      body("Rockcastle Florist is a local florist with three locations", {
+        ad_delivery_start_time: "2021-07-27", cta_text: "Like Page",
+      }),
+      body("Rockcastle Florist offers the best selection of fresh flowers & gifts", {
+        ad_delivery_start_time: "2025-01-24", cta_text: "Shop now",
+      }),
+    ];
+    const shown = relevantFirst(ads, [], 5);
+    expect(shown).toHaveLength(1);
+    expect(shown[0].cta_text).toBe("Shop now");
+  });
+});
+
+describe("the on-topic gate matches phrases, not loose words", () => {
+  const body = (text) => ({ ad_creative_bodies: [text] });
+
+  /**
+   * ⚠️ THE ALIBABA REGRESSION. Searching "flower shop" and "flower delivery" put
+   * "shop" and "delivery" into one bag of tokens, and every Alibaba ad says
+   * "Shop smarter" or "Fast 7-day delivery". Two unrelated words carried a
+   * Chinese wholesale marketplace onto an Atlanta florist's report.
+   */
+  it("rejects a marketplace that only matches stray words", () => {
+    const ads = [
+      body("Shop smarter with the Alibaba B2B App! Explore millions of products"),
+      body("Trending products at wholesale prices! Fast 7-day delivery, you sell"),
+      body("Source Apparel on Alibaba.com. World's Leading B2B Marketplace."),
+    ];
+    expect(advertisesTheThing(ads, ["flower shop", "flower delivery"])).toBe(false);
+  });
+
+  it("keeps a florist whose ads carry the whole phrase", () => {
+    const ads = [
+      body("Shop our best selling flower arrangements from our flower shop"),
+      body("Same day flower delivery across the city"),
+    ];
+    expect(advertisesTheThing(ads, ["flower shop", "flower delivery"])).toBe(true);
+  });
+
+  // One match in thirty is the outlier the gate exists to catch.
+  it("drops a brand where the match is a single stray ad in a big library", () => {
+    const ads = [body("Our cooling mat gives instant relief")]
+      .concat(Array.from({ length: 29 }, () => body("Deshedding brush for heavy coats")));
+    expect(advertisesTheThing(ads, ["cooling mat"])).toBe(false);
   });
 });

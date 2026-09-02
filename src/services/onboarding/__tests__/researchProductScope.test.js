@@ -146,22 +146,64 @@ describe("sharedWords", () => {
   });
 });
 
-describe("the location hedge", () => {
+/**
+ * ⚠️ THIS BLOCK USED TO ASSERT THE OPPOSITE, AND THE REVERSAL IS THE POINT. The
+ * old rule left one search term without the city, on the reasoning that a bare
+ * term finds more advertisers when the local trade is thin on Meta. It does, and
+ * they are advertisers in someone else's market: a live Atlanta florist run
+ * widened to bare "florist" and "flower delivery" and returned Rockcastle
+ * Florist, three locations in Rochester New York, every ad naming the Finger
+ * Lakes Region. It cleared every gate because it IS a florist.
+ *
+ * Finding one real local rival beats finding five real rivals 900 miles away.
+ * Widening now happens by naming another PRODUCT, with the city still attached.
+ * (User's call, 2026-09-02.)
+ */
+describe("the city stays in every term", () => {
   const engine = read("services/onboarding/competitorResearch.js");
 
-  /** All-or-nothing on the city is what emptied the Atlanta florist search. */
-  it("asks for the city in most terms, not every term", () => {
-    expect(engine).toContain("put it in MOST terms but not all — leave at least one phrase bare");
-    expect(engine).not.toContain("put it in every term");
+  it("asks for the city in every term, with no bare hedge", () => {
+    expect(engine).toContain("PUT IT IN EVERY TERM. Not most, every");
+    expect(engine).not.toContain("put it in MOST terms but not all");
   });
 
-  /**
-   * ⚠️ THE RETRY HAS TO OUTRANK RULE 8 EXPLICITLY. Without saying so, the two
-   * argue inside one prompt and the model keeps the city — measured: a retry
-   * told only to "drop it" returned two more phrases carrying it.
-   */
-  it("overrides rule 8 on the retry once the city has already failed", () => {
-    expect(engine).toContain("this OVERRIDES rule 8, which has now been tried and has not worked");
-    expect(engine).toContain("DROP IT FROM EVERY TERM this round");
+  it("names the run that proved a bare term finds the wrong market", () => {
+    expect(engine).toContain("Rochester New York");
+    expect(engine).toContain("A BARE TERM IS NOT A SAFE HEDGE");
+  });
+
+  it("tells the retry to keep the city and widen by product instead", () => {
+    expect(engine).toContain("If that is the CITY, KEEP IT");
+    expect(engine).toContain("Widen by naming a DIFFERENT product or service");
+    // The instruction it replaced would send the retry the other way.
+    expect(engine).not.toContain("DROP IT FROM EVERY TERM this round");
+  });
+
+  it("still drops a shared word that is not a place", () => {
+    expect(engine).toContain("If the shared word is NOT a place, drop it");
+  });
+});
+
+describe("the pick is binding", () => {
+  const engine = read("services/onboarding/competitorResearch.js");
+
+  it("asks the model for as many rivals as the surface shows", () => {
+    expect(engine).toContain("want: maxBrands");
+    expect(engine).toContain("Pick up to ${want}");
+  });
+
+  it("backfills only to the floor, never up to the full set", () => {
+    expect(engine).toContain("const need = Math.max(0, MIN_BRANDS - picked.length)");
+    expect(engine).toContain("backfill.slice(0, need)");
+  });
+
+  it("applies a peer test rather than only a marketplace blocklist", () => {
+    for (const test of ["SAME BUYER", "SAME PURCHASE", "SAME MARKET"]) {
+      expect(engine).toContain(test);
+    }
+  });
+
+  it("treats one real rival as an answer", () => {
+    expect(engine).toContain("const MIN_BRANDS = 1;");
   });
 });

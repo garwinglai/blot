@@ -55,14 +55,33 @@ const BRANDS = 3;
  * the checklist and in LeadCompetitors, and on a stranger's audition it is worth
  * more than three sections that are visibly wrong.
  */
-const MIN_BRANDS = 2;
+/**
+ * ⚠️ ONE, NOT TWO, AND THE TWO WAS PADDING THE PAGE. A floor of two meant a
+ * category with a single genuine advertiser reported nothing at all, while a
+ * category with one genuine advertiser and one marketplace reported both — so
+ * the system was structurally rewarded for keeping the marketplace. "One rival
+ * in your trade buys Meta ads" is a finding an owner can act on: attention is
+ * cheap and demand is unproven. Nothing is a finding they cannot.
+ */
+const MIN_BRANDS = 1;
 const ADS_PER_BRAND = 5;
 const SEARCH_LIMIT = 50;
 const MAX_ROUNDS = 3;
 
-/** Two searches whose words match in any order are one search. */
-const termKey = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ")
-  .split(/\s+/).filter(Boolean).sort().join(" ");
+/**
+ * Two searches whose words match in any order are one search.
+ *
+ * ⚠️ AND A PLURAL IS THE SAME WORD. A live run searched "Atlanta bounce house
+ * rentals" and "Atlanta bounce house rental" in the same three rounds and paid
+ * for both, because sorted-word comparison treats "rentals" and "rental" as
+ * different. Stemming is crude on purpose: it only has to be CONSISTENT, so
+ * "business" collapsing to "busines" costs nothing as long as both spellings do.
+ */
+const stem = (w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w);
+export const termKey = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ")
+  .split(/\s+/).filter(Boolean).map(stem)
+  .sort()
+  .join(" ");
 
 /**
  * How many usable candidates end the search.
@@ -169,9 +188,11 @@ function diagnose(tried) {
    * retry is where it comes off, rather than never trying local at all.
    */
   const dropShared = shared.length
-    ? ` Every phrase you tried contains "${shared.join('" and "')}". If that is a place or a qualifier, DROP IT FROM EVERY TERM this round — this OVERRIDES rule 8, which has now been tried and has not worked.`
-      + ` A trade whose vendors do not run local ads returns almost nothing with a city attached and plenty without it — measured: "Atlanta floral installations" found 1 advertiser, the bare "florist" found 17.`
-      + ` Do not repeat any phrase above: word order is ignored, so a reordering is the same search and buys nothing.`
+    ? ` Every phrase you tried contains "${shared.join('" and "')}".`
+      + ` If that is the CITY, KEEP IT. Widen by naming a DIFFERENT product or service this business sells, not by deleting the place.`
+      + ` Dropping the city is what finds advertisers who are not competitors: measured on an Atlanta florist, the bare terms "florist" and "flower delivery" returned Rockcastle Florist, a shop with three locations in Rochester New York whose every ad names the Finger Lakes. Real, durable, and 900 miles from this customer.`
+      + ` If the shared word is NOT a place, drop it.`
+      + ` Do not repeat any phrase above: word order and plurals are ignored, so a reordering or a singular is the same search and buys nothing.`
     : "";
 
   return `The likeliest reason: those phrases are not what a vendor in this trade writes on an ad.`
@@ -256,7 +277,11 @@ ${scope ? `
 
 7. Prefer a term that would be useless for any OTHER industry. If the phrase could plausibly appear in an ad for something unrelated, it is too broad.
 
-8. If the description names a CITY or region, put it in MOST terms but not all — leave at least one phrase bare. The city is what separates a Denver pilates studio from NordicTrack ("Denver reformer pilates" returns local studios, "reformer pilates classes" returns equipment brands), and it is also what can empty a search completely: the Ad Library matches literally, so a trade whose vendors do not run local ads returns nothing at all with a city attached. Measured in Atlanta: "Atlanta party rentals" found 9 real local vendors, while "Atlanta floral installations" found 1 advertiser and the bare "florist" found 17. One bare term is the hedge that costs nothing when the local trade does advertise.`,
+8. If the description names a CITY or region, PUT IT IN EVERY TERM. Not most, every. The city is what separates a Denver pilates studio from NordicTrack ("Denver reformer pilates" returns local studios, "reformer pilates classes" returns equipment brands), and a local business competes only with businesses its customers can actually buy from.
+
+   ⚠️ A BARE TERM IS NOT A SAFE HEDGE, AND THAT IS THE CORRECTION. It used to be advice here to leave one phrase without the city, on the grounds that a bare term finds more advertisers. It does, and they are the wrong ones. Measured on an Atlanta florist: the bare terms "florist" and "flower delivery" returned Rockcastle Florist, a real shop with three locations in Rochester New York, every ad naming the Finger Lakes Region. It cleared every gate because it IS a florist. It is 900 miles from this customer. Finding fewer real rivals beats finding more advertisers in someone else's market.
+
+   If the city genuinely returns nobody, the widening move is another PRODUCT this business sells, still with the city attached. Reporting one local rival is a finding. Reporting a florist in another state is a mistake the owner will catch immediately.`,
   });
   return (object?.terms || []).map((t) => String(t).trim()).filter(Boolean).slice(0, 3);
 }
@@ -387,7 +412,14 @@ function describe(b) {
 }
 
 /** Which of these advertisers are actually competitors. */
-async function pickCompetitors({ candidates, business, industry, unmetered = true }) {
+/**
+ * ⚠️ IT PICKS THE WHOLE SET NOW, NOT THREE OF IT. The panel shows five and the
+ * model was only ever asked for three, so two slots were always filled by a
+ * backfill the model never saw — which is how an advertiser it had just declined
+ * got onto the page anyway. Asking for as many as the surface shows is what
+ * makes the pick binding.
+ */
+async function pickCompetitors({ candidates, business, industry, want = BRANDS, unmetered = true }) {
   const { object } = await generateObjectWithFallback("fast", {
     schema: PICK_SCHEMA,
     ...(unmetered ? { unmetered: true } : {}),
@@ -397,9 +429,19 @@ These advertisers all run Meta ads on the same search terms:
 
 ${candidates.map((b, i) => `${i + 1}. ${describe(b)}`).join("\n")}
 
-Pick the ${BRANDS} that a competent media buyer would call this business's real competitors. Prefer brands selling a comparable product to a comparable buyer. Skip marketplaces, retailers carrying many brands, affiliates, drop-shippers and content pages, even when they run the most ads.
+Pick up to ${want} that a competent media buyer would call this business's real competitors.
 
-⚠️ Returning FEWER than ${BRANDS} is correct when fewer than ${BRANDS} genuinely compete with this business. A list padded with a marketplace is worse than a short list.
+A competitor passes THREE tests, and failing any one of them is a rejection:
+
+  SAME BUYER. The same person, shopping for the same reason. A wholesale marketplace selling to resellers is not a competitor to a shop selling to consumers, however many ads it runs.
+
+  SAME PURCHASE. Roughly the same kind of transaction and the same order of magnitude of money. A £40 bouquet and a pallet of stems are different businesses.
+
+  SAME MARKET. Somewhere this business's customers can actually buy from. A real, durable, well-run advertiser in another country or another region is not a rival, it is a stranger. Measured: an Atlanta florist search returned a Rochester New York florist whose every ad names the Finger Lakes Region. It is a genuine florist and it is the wrong answer.
+
+Skip marketplaces, retailers carrying many brands, affiliates, drop-shippers and content pages, even when they run the most ads.
+
+⚠️ Returning FEWER than ${want} is correct, and returning ONE is correct when one genuinely competes. Nothing fills the slots you leave empty, so a name you are unsure about is a name on the page. A short list of real rivals is the answer; a padded one is a mistake the owner spots in seconds.
 
 Copy page_name values exactly as written above.`,
   });
@@ -822,7 +864,9 @@ export async function researchCompetitors({
     let chosen = [];
     try {
       chosen = await pickCompetitors({
-        candidates: shortlist.slice(0, 12),
+        // Enough to choose from for the number actually being shown.
+        candidates: shortlist.slice(0, Math.max(12, maxBrands * 3)),
+        want: maxBrands,
         business: businessName || brand?.analysis?.business_name || "this business",
         industry: brand?.analysis?.industry,
         unmetered,
@@ -873,8 +917,20 @@ export async function researchCompetitors({
     const backfill = shortlist
       .filter((b) => !chosenNames.has(b.page_name))
       .sort((a, b) => termReach(b) - termReach(a));
+    /**
+     * ⚠️ THE MODEL'S SILENCE IS A REJECTION, AND HONOURING IT IS THE FIX. This
+     * used to top the list all the way up to maxBrands from candidates the pick
+     * had just declined, which made the pick advisory about ORDER and nothing
+     * else — every advertiser on the shortlist shipped anyway. A live florist
+     * run put a Chinese wholesale marketplace on the page that way.
+     *
+     * The backfill survives only to reach the floor, because a report with
+     * nothing on it teaches less than one imperfect section. Past that, fewer is
+     * the answer the model gave.
+     */
+    const need = Math.max(0, MIN_BRANDS - picked.length);
     const filled = picked.length
-      ? [...picked, ...backfill].slice(0, maxBrands)
+      ? [...picked, ...backfill.slice(0, need)].slice(0, maxBrands)
       : shortlist.slice(0, maxBrands);
 
     /**

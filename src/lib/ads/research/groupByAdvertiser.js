@@ -317,6 +317,27 @@ export function isRecruitmentAd(ad) {
 }
 
 /**
+ * Is this ad selling anything, or is it buying the page a follower?
+ *
+ * ⚠️ A PAGE-LIKE AD CAN BE A RIVAL'S OLDEST RUNNER AND THEREFORE ANCHOR THE
+ * WHOLE DURABILITY READ. Rockcastle Florist's slot-one ad was a "Like Page"
+ * promo pointing at facebook.com, running 1,863 days — five years of somebody
+ * paying a few dollars a week for followers. Longevity ordering handed it the
+ * first card, it produced the run's entire `longest_days`, and the angle tagger
+ * labelled it "Speed", which is a selling angle a page ad does not have.
+ *
+ * ⚠️ THE CTA IS THE TEST, NEVER THE DOMAIN. A local service business often has
+ * no website and points its real ads at Facebook — NOT_A_BRAND_DOMAIN exists
+ * because of exactly that. "Like Page" is what separates promoting the page from
+ * selling through it, and it means the same thing whatever the ad links to.
+ */
+const PAGE_CTAS = new Set(["like page", "follow page", "follow", "like"]);
+
+export function isPageLikeAd(ad) {
+  return PAGE_CTAS.has(String(ad?.cta_text || "").trim().toLowerCase());
+}
+
+/**
  * The length above which an "ad" is a long-form advertorial, not competitive creative.
  *
  * ⚠️ THIS IS A RETRIEVAL FIX, NOT A TASTE ONE, AND IT IS THE CHEAPEST DEFENCE WE
@@ -395,8 +416,10 @@ export function dedupeAdvertisers(brands = []) {
 export function relevantFirst(ads = [], terms = [], limit = 5) {
   // ⚠️ FILTERED BEFORE ANYTHING IS RANKED. A hiring ad that has run for a year
   // is a durable hiring ad, so longevity ordering promotes exactly the ones a
-  // reader least wants to see.
-  const usable = (Array.isArray(ads) ? ads : []).filter((a) => hasCopy(a) && !isRecruitmentAd(a));
+  // reader least wants to see. A five-year "Like Page" ad is the same problem
+  // wearing a different CTA — see isPageLikeAd.
+  const usable = (Array.isArray(ads) ? ads : [])
+    .filter((a) => hasCopy(a) && !isRecruitmentAd(a) && !isPageLikeAd(a));
   const pool = usable.length ? usable : ads;
 
   const words = terms
@@ -429,16 +452,40 @@ export function relevantFirst(ads = [], terms = [], limit = 5) {
  * should be on the page at all. They are different questions and both are needed:
  * ordering a set that should not exist still shows it.
  */
-export function advertisesTheThing(ads = [], terms = []) {
-  const words = terms
-    .flatMap((t) => String(t).toLowerCase().split(/\s+/))
-    .filter((w) => w.length > 3);
-  if (!words.length) return true;
+/**
+ * ⚠️ EVERY WORD OF ONE TERM, NOT ANY WORD OF ANY TERM, AND THAT WAS THE BUG THAT
+ * PUT A CHINESE WHOLESALE MARKETPLACE IN FRONT OF AN ATLANTA FLORIST. The old
+ * version flattened all the searched phrases into one bag of tokens over three
+ * characters and passed a brand if ONE ad contained ONE of them. Searching
+ * "flower shop" and "flower delivery" put "shop" and "delivery" in that bag, and
+ * every Alibaba ad says "Shop smarter" or "Fast 7-day delivery". Two unrelated
+ * tokens carried it through a gate whose whole job was to catch it.
+ *
+ * A term is a phrase, so matching it means matching all of it. "flower shop"
+ * needs "flower" AND "shop" in the same ad, which Alibaba never has.
+ *
+ * ⚠️ AND AS A SHARE OF THE LIBRARY, NOT A FIXED COUNT. A single match in thirty
+ * ads is the outlier this gate exists to catch — Rhykin entered on one cooling
+ * mat and turned out to be running a deshedding comb campaign. One match in two
+ * ads is half the evidence there is. A flat floor of two cannot tell those
+ * apart and drops the second, so the bar scales: a fifth of the library, and
+ * never less than one.
+ */
+const ON_TOPIC_SHARE = 0.2;
 
-  return (Array.isArray(ads) ? ads : []).some((ad) => {
+export function advertisesTheThing(ads = [], terms = [], share = ON_TOPIC_SHARE) {
+  const phrases = terms
+    .map((t) => String(t).toLowerCase().split(/\s+/).filter((w) => w.length > 3))
+    .filter((ws) => ws.length);
+  if (!phrases.length) return true;
+
+  const list = Array.isArray(ads) ? ads : [];
+  const hits = list.filter((ad) => {
     const text = `${ad?.ad_creative_bodies?.[0] || ""} ${ad?.ad_creative_link_titles?.[0] || ""}`.toLowerCase();
-    return words.some((w) => text.includes(w));
+    return phrases.some((ws) => ws.every((w) => text.includes(w)));
   });
+
+  return hits.length >= Math.max(1, Math.ceil(list.length * share));
 }
 
 /**
