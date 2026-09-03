@@ -18,6 +18,13 @@ import { axisMarks, PROVEN_DAYS, slateRows } from "@/lib/ads/research/slateScale
  * ⚠️ THE LABELS SIT ABOVE THEIR BARS, NOT BESIDE THEM. A left gutter has to be
  * sized for the longest rival name plus a domain plus the term that found it,
  * and the first real run overflowed straight through the bars.
+ *
+ * ⚠️ AND WHEN NOTHING CROSSES THE RULE, THE RULE SAYS SO. A live run drew five
+ * identical 72-day bars under "90 DAYS · PROVEN FROM HERE RIGHT", with forty per
+ * cent of the chart shaded for a zone no ad reached. The shading was a promise
+ * the data could not keep, and an empty region reads as missing data rather than
+ * as the finding it is. The rule stays — it is the scale anchor and the point —
+ * and its caption states the fact instead.
  */
 const BAR = 20;
 const PITCH = 26;
@@ -31,7 +38,7 @@ const W = 900;
 const CH = 6.02; // IBM Plex Mono advance at 10.5px, the label face
 
 export default function SlateTimeline({ brands = [] }) {
-  const { span, rows } = slateRows(brands);
+  const { span, rows, proven } = slateRows(brands);
   if (!rows.length) return null;
 
   const plot = W - RIGHT;
@@ -58,11 +65,14 @@ export default function SlateTimeline({ brands = [] }) {
           role="img"
           aria-label="Every competitor ad, measured from today back to the day it launched"
         >
-          {/* Everything right of ninety days has survived a full fatigue cycle. */}
-          <rect
-            x={x(PROVEN_DAYS)} y={TOP} width={plot - x(PROVEN_DAYS)} height={bottom - TOP}
-            fill="var(--color-plum)" opacity="0.05"
-          />
+          {/* Everything right of ninety days has survived a full fatigue cycle.
+              Unshaded when nothing got there, so the band is never a promise. */}
+          {proven > 0 && (
+            <rect
+              x={x(PROVEN_DAYS)} y={TOP} width={plot - x(PROVEN_DAYS)} height={bottom - TOP}
+              fill="var(--color-plum)" opacity="0.05"
+            />
+          )}
           {axisMarks(span).map((m) => (
             <line
               key={m.days} x1={x(m.days)} y1={TOP} x2={x(m.days)} y2={bottom}
@@ -71,13 +81,16 @@ export default function SlateTimeline({ brands = [] }) {
           ))}
           <line
             x1={x(PROVEN_DAYS)} y1={TOP - 13} x2={x(PROVEN_DAYS)} y2={bottom}
-            stroke="var(--color-plum)" strokeWidth="1.5" strokeDasharray="4 4"
+            stroke={proven > 0 ? "var(--color-plum)" : "var(--color-silver)"}
+            strokeWidth="1.5" strokeDasharray="4 4"
           />
           <text
             x={x(PROVEN_DAYS) + 8} y={TOP - 7}
-            className="fill-plum font-mono text-[9.5px] font-medium tracking-[0.11em]"
+            className={`font-mono text-[9.5px] font-medium tracking-[0.11em] ${
+              proven > 0 ? "fill-plum" : "fill-slate"
+            }`}
           >
-            90 DAYS · PROVEN FROM HERE RIGHT
+            {proven > 0 ? "90 DAYS · PROVEN FROM HERE RIGHT" : "90 DAYS · NOTHING REACHED HERE"}
           </text>
 
           <text x="0" y={bottom + 16} className="fill-slate font-mono text-[10px] tracking-[0.06em]">
@@ -164,6 +177,7 @@ export default function SlateTimeline({ brands = [] }) {
         Each bar is one ad, reaching back from today to the day it launched, so the longest bar is
         the oldest ad still running. Ticks are the rest of that rival&rsquo;s library. Meta publishes
         start dates but no spend, impressions or clicks, so length is the only evidence of what works.
+        {proven === 0 && " Nothing in this set has reached ninety days, so none of it is proven yet."}
       </figcaption>
     </figure>
   );

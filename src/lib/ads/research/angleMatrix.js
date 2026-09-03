@@ -68,19 +68,25 @@ export function angleMatrix(brands = [], now = Date.now()) {
  * The two lists worth acting on: what the category has converged on, and what
  * only one rival is trying.
  *
- * ⚠️ "CROWDED" NEEDS MORE THAN ONE BRAND AND MORE THAN HALF THE SET. A two-brand
- * report would otherwise call every angle crowded the moment both ran it, which
- * is true and useless. Below two rivals there is no convergence to report.
+ * ⚠️ CONVERGENCE IS UNREPORTABLE BELOW THREE RIVALS, AND TWO WAS NOT ENOUGH.
+ * The floor used to be two, and a live two-rival run printed "Time saved · 2 of
+ * 2" and "Ease of use · 2 of 2" under the words "most of the set already leads
+ * here". With two rivals every angle is either 1/2 or 2/2, so both lists fire on
+ * every angle and neither carries information — the arithmetic is right and the
+ * finding is empty. Three is the smallest set where "most" excludes anybody.
  *
  * ⚠️ AN ANGLE NOBODY RUNS CANNOT BE COUNTED, ONLY GUESSED, so this never claims
  * one. What it reports is the angles a SINGLE rival is running while the rest do
  * not, which is a fact about the ads on screen. Whether that is an opening or a
  * dead end is the owner's call, and the copy has to leave it to them.
  */
+export const MIN_RIVALS_FOR_CONVERGENCE = 3;
+
 export function angleSplit(matrix = [], brandCount = 0) {
   const rivals = Number(brandCount) || 0;
+  if (rivals < MIN_RIVALS_FOR_CONVERGENCE) return { crowded: [], lonely: [] };
   const crowded = matrix.filter((a) => a.brands.length >= 2 && a.brands.length * 2 >= rivals);
-  const lonely = matrix.filter((a) => a.brands.length === 1 && rivals >= 2);
+  const lonely = matrix.filter((a) => a.brands.length === 1);
   return { crowded, lonely };
 }
 
@@ -177,5 +183,13 @@ export function offerGrid(brands = []) {
     // Rows nobody in the set runs, which is where an owner has no competition.
     empty: rows.filter((r) => r.count === 0).map((r) => r.label),
     tagged: list.reduce((n, b) => n + b.tagged, 0),
+    /**
+     * ⚠️ HOW MANY ADVERTISERS THE COLUMNS ACTUALLY REPRESENT. A live run drew
+     * this grid for ONE rival and captioned it "those rows are empty across the
+     * whole set" — a market claim about one company. The grid is still worth
+     * drawing for one advertiser; the sentence underneath it is not the same
+     * sentence, so the caller has to be able to tell.
+     */
+    rivals: list.filter((b) => b.tagged).length,
   };
 }

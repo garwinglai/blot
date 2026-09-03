@@ -106,9 +106,15 @@ export function slateRows(brands = [], { now = Date.now(), limit = 5 } = {}) {
     };
   }).filter((r) => r.bars.length || r.ticks.length);
 
-  const longest = Math.max(0, ...rows.flatMap((r) => [
-    ...r.bars.map((x) => x.days), ...r.ticks,
-  ]));
+  const every = rows.flatMap((r) => [...r.bars.map((x) => x.days), ...r.ticks]);
+  const longest = Math.max(0, ...every);
 
-  return { span: axisSpan(longest), rows };
+  /**
+   * ⚠️ HOW MANY ADS ACTUALLY CROSS THE RULE, BECAUSE THE CHART PROMISES A ZONE.
+   * A live run drew five bars of identical length, all short of ninety days,
+   * under a rule captioned "PROVEN FROM HERE RIGHT" — forty per cent of the
+   * chart was an empty pledge. The caller needs to know the zone is empty so it
+   * can say that instead.
+   */
+  return { span: axisSpan(longest), rows, proven: every.filter((d) => d >= PROVEN_DAYS).length };
 }

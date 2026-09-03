@@ -78,9 +78,16 @@ describe("sharedWords", () => {
 describe("the shortlist bar", () => {
   const engine = read("services/onboarding/competitorResearch.js");
 
+  /**
+   * ⚠️ ASSERTED AS A SHAPE, NOT A LITERAL. This read
+   * `toContain("shortlistFrom(candidates);")` and broke the day the ledger was
+   * threaded through as a second argument — the invariant (the shortlist comes
+   * from shortlistFrom, never from a worthShowing filter) held perfectly while
+   * the exact call text moved. Same lesson the meter test learned.
+   */
   it("no longer builds the shortlist by filtering on worthShowing", () => {
-    expect(engine).toContain("const shortlist = shortlistFrom(candidates);");
-    expect(engine).not.toContain("const shortlist = candidates.filter(worthShowing);");
+    expect(engine).toMatch(/const shortlist = shortlistFrom\(candidates\b/);
+    expect(engine).not.toMatch(/const shortlist = candidates\.filter\(worthShowing\)/);
   });
 
   it("keeps worthShowing as a ranking signal, not a gate", () => {
@@ -93,8 +100,16 @@ describe("the shortlist hands the model a real choice", () => {
   const engine = read("services/onboarding/competitorResearch.js");
 
   it("filters funnels rather than requiring a website", () => {
-    expect(engine).toContain("!looksLikeFunnel(b.ads)");
+    expect(engine).toMatch(/looksLikeFunnel\(b\.ads\)/);
     expect(engine).not.toContain(".filter(hasOwnDomain)");
+  });
+
+  /**
+   * ⚠️ AND THE FUNNEL DROP IS RECORDED. Filtering silently is how 70 of 71
+   * advertisers vanished with no way to ask why.
+   */
+  it("tells the ledger which advertisers it filtered", () => {
+    expect(engine).toMatch(/ledger\?\.drop\(b, DISCARD_REASONS\.FUNNEL\)/);
   });
 
   it("sorts the strongest evidence first instead of dropping the rest", () => {

@@ -188,6 +188,45 @@ export function rowsFromResearch({ runId, userId, research, newId = () => crypto
     }
   });
 
+  /**
+   * ⚠️ THE ADVERTISERS THE RUN FOUND AND DID NOT SHOW, WHICH WAS NEVER STORED.
+   * `discard_reason` sat on this table unwritten through 34 brand rows, so the
+   * only answer to "why did 70 of 71 advertisers not make it" lived in a
+   * terminal. These rows carry no ads on purpose — a name, a count, the term
+   * that surfaced them and the stage that dropped them is the whole diagnosis.
+   *
+   * ⚠️ AND THEY CANNOT COLLIDE WITH A KEPT BRAND. The unique index is
+   * (run_id, page_id); an advertiser that was dropped at one gate and kept
+   * elsewhere would abort the batch, so anything already written wins.
+   */
+  const keptPages = new Set(out.brands.map((b) => b.page_id));
+  (Array.isArray(research.discarded) ? research.discarded : []).forEach((d, i) => {
+    const page_id = trim(d?.page_id, 64);
+    const page_name = trim(d?.page_name, 200);
+    const reason = trim(d?.discard_reason, 40);
+    // The check constraint pairs them: a discarded row MUST name a reason.
+    if (!page_id || !page_name || !reason || keptPages.has(page_id)) return;
+    keptPages.add(page_id);
+    out.brands.push({
+      id: newId(),
+      run_id: runId,
+      user_id: userId,
+      page_id,
+      page_name,
+      link_domain: trim(d?.link_domain, 253)?.toLowerCase() || null,
+      page_url: null,
+      status: "discarded",
+      discard_reason: reason,
+      peer_class: null,
+      found_by_term: trim(d?.found_by_term, 200),
+      live_ad_count: Number.isInteger(d?.ad_count) ? d.ad_count : 0,
+      // ⚠️ AFTER EVERY KEPT BRAND. `position` orders the report, and a discard
+      // has no place in it — researchPayload filters them out, but a shared
+      // sequence means a future reader cannot accidentally interleave them.
+      position: 1000 + i,
+    });
+  });
+
   // `winners` were always a model's read of a pattern, never a count.
   (Array.isArray(research.winners) ? research.winners : []).forEach((w) => {
     const label = trim(w?.pattern, 300);

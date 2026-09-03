@@ -16,17 +16,33 @@ const ad = (brand_id, over = {}) => ({
   ...over,
 });
 
-const set = (n, over = {}) => Array.from({ length: n }, () => ad("b1", over));
+/** Two rivals: the floor for any finding phrased across a set. */
+const two = () => [brand("b1", "A"), brand("b2", "B")];
+const three = () => [...two(), brand("b3", "C")];
+
+/**
+ * ⚠️ SPREAD ACROSS RIVALS, NOT PILED ON ONE. Every fixture here used to hand
+ * `b1` all the ads, which is exactly the shape a live run produced when it kept
+ * 1 advertiser of 71 — and this file asserted that "not one rival has tested the
+ * rest" and "untouched by the whole set" were correct findings about one
+ * company. The default fixture is a real set now, and the single-rival case gets
+ * its own block below asserting silence.
+ */
+const set = (n, over = {}) => Array.from(
+  { length: n }, (_, i) => ad(i % 2 ? "b2" : "b1", over),
+);
+/** The same ads, all from one advertiser. */
+const solo = (n, over = {}) => Array.from({ length: n }, () => ad("b1", over));
 const find = (rows, kind) => rows.filter((f) => f.kind === kind);
 
 describe("deriveFindings", () => {
   it("says nothing about an empty set", () => {
     expect(deriveFindings([], [])).toEqual([]);
-    expect(deriveFindings([brand("b1", "A")], [])).toEqual([]);
+    expect(deriveFindings(two(), [])).toEqual([]);
   });
 
   it("marks every derived finding as counted, with its arithmetic", () => {
-    const rows = deriveFindings([brand("b1", "A")], set(6));
+    const rows = deriveFindings(two(), set(6));
     expect(rows.length).toBeGreaterThan(0);
     for (const f of rows) {
       expect(f.evidence_kind).toBe("counted");
@@ -38,7 +54,7 @@ describe("deriveFindings", () => {
 
   describe("format", () => {
     it("names the formats nobody runs", () => {
-      const [f] = find(deriveFindings([brand("b1", "A")], set(6)), "format_gap");
+      const [f] = find(deriveFindings(two(), set(6)), "format_gap");
       expect(f.label).toBe("No video or carousels");
       expect(f.denominator).toBe(6);
       expect(f.numerator).toBe(0);
@@ -46,14 +62,14 @@ describe("deriveFindings", () => {
 
     // "Nobody runs video" off three ads is a coincidence with a headline.
     it("stays quiet when the set is too small to mean anything", () => {
-      expect(find(deriveFindings([brand("b1", "A")], set(3)), "format_gap")).toEqual([]);
+      expect(find(deriveFindings(two(), set(3)), "format_gap")).toEqual([]);
     });
 
     it("stays quiet when the category is genuinely mixed", () => {
       const ads = [
         ...set(2), ...set(2, { media_type: "video" }), ...set(2, { media_type: "carousel" }),
       ];
-      expect(find(deriveFindings([brand("b1", "A")], ads), "format_gap")).toEqual([]);
+      expect(find(deriveFindings(two(), ads), "format_gap")).toEqual([]);
     });
   });
 
@@ -63,7 +79,7 @@ describe("deriveFindings", () => {
      * deal, and the old report rendered it as an empty section.
      */
     it("reports a category that sells on no terms at all", () => {
-      const [f] = find(deriveFindings([brand("b1", "A")], set(6)), "offer_gap");
+      const [f] = find(deriveFindings(two(), set(6)), "offer_gap");
       expect(f.label).toBe("Nobody sells on terms");
       expect(f.numerator).toBe(0);
     });
@@ -76,7 +92,7 @@ describe("deriveFindings", () => {
      */
     it("names only the rungs of the ladder that are empty, in plain English", () => {
       const ads = [...set(4), ...set(2, { offer_kinds: ["discount", "price"] })];
-      const [f] = find(deriveFindings([brand("b1", "A")], ads), "offer_gap");
+      const [f] = find(deriveFindings(two(), ads), "offer_gap");
       expect(f.label).toBe("No guarantee, deadline, free shipping or bundle");
       expect(f.label).not.toMatch(/No a |, a /);
       expect(f.numerator).toBe(2);
@@ -87,7 +103,7 @@ describe("deriveFindings", () => {
       const ads = set(6, {
         offer_kinds: ["discount", "price", "guarantee", "deadline", "free_shipping", "bundle"],
       });
-      expect(find(deriveFindings([brand("b1", "A")], ads), "offer_gap")).toEqual([]);
+      expect(find(deriveFindings(two(), ads), "offer_gap")).toEqual([]);
     });
 
     /**
@@ -101,74 +117,145 @@ describe("deriveFindings", () => {
         // Library ads: dates and formats, no labels.
         ...set(20, { angle: null, hook: null, offer: null, offer_kinds: [] }),
       ];
-      expect(find(deriveFindings([brand("b1", "A")], ads), "offer_gap")).toEqual([]);
+      expect(find(deriveFindings(two(), ads), "offer_gap")).toEqual([]);
     });
   });
 
   describe("angles", () => {
+    /**
+     * ⚠️ THREE RIVALS, NOT TWO, AND TWO WAS THE OLD FLOOR. A live two-rival run
+     * printed "Time saved · 2 of 2" and "Ease of use · 2 of 2" under the words
+     * "most of the set already leads here" — with two rivals every angle is
+     * either 1/2 or 2/2, so both lists fire on every angle and neither carries
+     * information.
+     */
     it("reports what most of the set has converged on", () => {
-      const rows = deriveFindings(
-        [brand("b1", "A"), brand("b2", "B")],
-        [ad("b1"), ad("b1"), ad("b2"), ad("b2")],
-      );
+      const rows = deriveFindings(three(), [
+        ad("b1"), ad("b1"), ad("b2"), ad("b2"), ad("b3", { angle: "Safety" }),
+      ]);
       const [f] = find(rows, "angle_crowded");
       expect(f.label).toBe("Entertainment");
       expect(f.numerator).toBe(2);
-      expect(f.denominator).toBe(2);
+      expect(f.denominator).toBe(3);
     });
 
-    /**
-     * ⚠️ THREE RIVALS, NOT TWO. With two rivals running one angle each, BOTH are
-     * single-rival angles and neither is crowded — true, and useless. The split
-     * only says something once a majority can exist.
-     */
     it("separates what the set converged on from what one rival is alone on", () => {
-      const rows = deriveFindings(
-        [brand("b1", "A"), brand("b2", "B"), brand("b3", "C")],
-        [
-          ad("b1"), ad("b1"),
-          ad("b2"), ad("b2"),
-          ad("b3", { angle: "Safety" }), ad("b3", { angle: "Safety" }),
-        ],
-      );
+      const rows = deriveFindings(three(), [
+        ad("b1"), ad("b1"),
+        ad("b2"), ad("b2"),
+        ad("b3", { angle: "Safety" }), ad("b3", { angle: "Safety" }),
+      ]);
       expect(find(rows, "angle_crowded").map((f) => f.label)).toEqual(["Entertainment"]);
       expect(find(rows, "angle_single").map((f) => f.label)).toEqual(["Safety"]);
-      expect(find(rows, "angle_crowded")[0].numerator).toBe(2);
-      expect(find(rows, "angle_crowded")[0].denominator).toBe(3);
     });
   });
 
   describe("cadence", () => {
     it("counts what the set has launched in the last quarter", () => {
       const ads = [...set(3), ...set(2, { started_on: daysAgo(10) })];
-      const [f] = find(deriveFindings([brand("b1", "A")], ads), "cadence");
+      const [f] = find(deriveFindings(two(), ads), "cadence");
       expect(f.label).toBe("2 new ads in 90 days");
       expect(f.numerator).toBe(2);
       expect(f.denominator).toBe(5);
     });
 
+    it("says how many have outlasted the window, so the pace has a contrast", () => {
+      const ads = [...set(3), ...set(2, { started_on: daysAgo(10) })];
+      const [f] = find(deriveFindings(two(), ads), "cadence");
+      expect(f.detail).toContain("3 ads have run longer");
+    });
+
     it("says so when the whole set is running old creative", () => {
-      const [f] = find(deriveFindings([brand("b1", "A")], set(5)), "cadence");
+      const [f] = find(deriveFindings(two(), set(5)), "cadence");
       expect(f.label).toBe("No new ads in 90 days");
       expect(f.numerator).toBe(0);
     });
+  });
 
-    it("counts an ad launched today", () => {
-      const [f] = find(deriveFindings([brand("b1", "A")], set(4, { started_on: today })), "cadence");
-      expect(f.numerator).toBe(4);
+  /**
+   * ⚠️ THE MEASURED RUN THAT PROMPTED THIS. 27 stored ads, every one under 73
+   * days, reported as "27 new ads in 90 days · 27 of 27" — a ratio of 1.0, which
+   * says only that everything we could see is recent. The real finding is that
+   * the set has proved nothing, and it is why the timeline's proven zone was
+   * empty on the same page.
+   */
+  describe("durability, when nothing has survived the window", () => {
+    const rows = () => deriveFindings(two(), set(8, { started_on: daysAgo(40) }));
+
+    it("reports a durability gap instead of a tautological cadence", () => {
+      expect(find(rows(), "cadence")).toEqual([]);
+      const [f] = find(rows(), "durability_gap");
+      expect(f.label).toBe("Nothing here has run past 90 days");
+      expect(f.numerator).toBe(0);
+      expect(f.denominator).toBe(8);
+    });
+
+    it("names both explanations, because the ads cannot tell them apart", () => {
+      const [f] = find(rows(), "durability_gap");
+      expect(f.detail).toMatch(/refreshes everything at once/);
+      expect(f.detail).toMatch(/left the Ad Library/);
+      expect(f.detail).toMatch(/no proven message here to copy/);
+    });
+
+    it("counts an ad launched today as inside the window", () => {
+      const [f] = find(deriveFindings(two(), set(4, { started_on: today })), "durability_gap");
+      expect(f.denominator).toBe(4);
+    });
+
+    it("goes quiet the moment one ad clears the rule", () => {
+      const ads = [...set(7, { started_on: daysAgo(40) }), ad("b1", { started_on: daysAgo(120) })];
+      expect(find(deriveFindings(two(), ads), "durability_gap")).toEqual([]);
+      expect(find(deriveFindings(two(), ads), "cadence")).toHaveLength(1);
+    });
+  });
+
+  /**
+   * ⚠️ ONE ADVERTISER IS NOT A MARKET, AND THIS FILE USED TO SAY IT WAS. Live
+   * run a00add42 kept 1 of 71 and rendered "not one rival has tested the rest",
+   * "untouched by the whole set" and "most of the set already leads here" — four
+   * findings, all about one company.
+   */
+  describe("a single rival", () => {
+    const one = () => [brand("b1", "A")];
+
+    it("makes no claim about formats", () => {
+      expect(find(deriveFindings(one(), solo(12)), "format_gap")).toEqual([]);
+    });
+
+    it("makes no claim about offers", () => {
+      expect(find(deriveFindings(one(), solo(6)), "offer_gap")).toEqual([]);
+    });
+
+    it("makes no claim about angles", () => {
+      const rows = deriveFindings(one(), solo(6));
+      expect(find(rows, "angle_crowded")).toEqual([]);
+      expect(find(rows, "angle_single")).toEqual([]);
+    });
+
+    it("still reports the facts that are about the ads themselves", () => {
+      const rows = deriveFindings(one(), solo(6), { candidatesFound: 71 });
+      expect(rows.map((f) => f.kind)).toEqual(["cadence", "sample_limit"]);
+    });
+
+    it("says in words that this is one company, not the category", () => {
+      const [f] = find(deriveFindings(one(), solo(6), { candidatesFound: 71 }), "sample_limit");
+      expect(f.label).toBe("Only 1 rival found, out of 71 advertisers");
+      expect(f.detail).toContain("one company's playbook");
+      expect(f.numerator).toBe(1);
+      expect(f.denominator).toBe(71);
     });
   });
 
   describe("sample", () => {
     it("says how thin the set behind every other count is", () => {
-      const rows = deriveFindings([brand("b1", "A")], set(5), { candidatesFound: 12 });
+      const rows = deriveFindings(two(), set(5), { candidatesFound: 12 });
       const [f] = find(rows, "sample_limit");
-      expect(f.label).toBe("1 of 12 advertisers");
+      expect(f.label).toBe("2 of 12 advertisers");
       expect(f.detail).toContain("One strong new entrant");
     });
 
     it("stays quiet when the candidate count was never recorded", () => {
-      expect(find(deriveFindings([brand("b1", "A")], set(5)), "sample_limit")).toEqual([]);
+      expect(find(deriveFindings(two(), set(5)), "sample_limit")).toEqual([]);
     });
   });
 
@@ -182,7 +269,7 @@ describe("deriveFindings", () => {
   });
 
   it("numbers its findings in order, so a report can render them", () => {
-    const rows = deriveFindings([brand("b1", "A")], set(6), { candidatesFound: 9 });
+    const rows = deriveFindings(two(), set(6), { candidatesFound: 9 });
     expect(rows.map((f) => f.position)).toEqual(rows.map((_, i) => i));
   });
 });

@@ -363,16 +363,20 @@ export function toPublicBrand(brand, { claimed = false } = {}) {
  * honest about how much is behind the wall without being any of it.
  */
 /**
- * ⚠️ `libraries` NEVER TRAVELS, CLAIMED OR NOT, AND IT IS NOT A WALL. It is the
- * ads a rival runs that the report does NOT show, carried so storeResearchRun
- * can write their launch dates as rows. Nothing in a browser renders one, and
- * shipping five rivals' worth is a payload nobody reads. The claim reads the raw
- * lead row rather than this, so stripping here costs the writer nothing.
+ * ⚠️ `libraries` AND `discarded` NEVER TRAVEL, CLAIMED OR NOT, AND NEITHER IS A
+ * WALL. `libraries` is the ads a rival runs that the report does NOT show,
+ * carried so storeResearchRun can write their launch dates as rows.
+ * `discarded` is up to a hundred advertisers the run rejected, carried so their
+ * reasons can be stored — it is diagnostic exhaust, and shipping a stranger the
+ * names of seventy pages Blot threw away is both a payload nobody reads and a
+ * look inside the machine that helps no one. Nothing in a browser renders
+ * either. The claim reads the raw lead row rather than this, so stripping here
+ * costs the writer nothing.
  */
 export function toPublicCompetitors(competitors, { claimed = false } = {}) {
   if (!competitors || typeof competitors !== "object") return null;
 
-  const { libraries: _internal, ...visible } = competitors;
+  const { libraries: _internal, discarded: _diagnostic, ...visible } = competitors;
   if (claimed) return visible;
 
   const winners = Array.isArray(visible.winners) ? visible.winners : [];

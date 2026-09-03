@@ -141,11 +141,18 @@ export async function storeResearchRun({
     console.warn(`[researchRunStore] ${rows.dropped} ad(s) had no id or no usable start date`);
   }
 
+  /**
+   * ⚠️ KEPT ONLY. `rows.brands` carries the discarded advertisers now, and
+   * counting them here would report a 1-rival run as 71 rivals in the history
+   * list and in every downstream read of brand_count.
+   */
+  const keptCount = rows.brands.filter((b) => b.status !== "discarded").length;
+
   const { data, error } = await supabase
     .from("competitor_research_runs")
     .insert({
       id,
-      brand_count: rows.brands.length,
+      brand_count: keptCount,
       ad_count: rows.ads.length,
       duration_ms: Number.isInteger(durationMs) ? durationMs : null,
       user_id: userId,

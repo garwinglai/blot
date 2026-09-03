@@ -129,6 +129,30 @@ describe("slateRows", () => {
     const { rows } = slateRows([{ page_name: "Old", ad_count: 4 }], { now: NOW });
     expect(rows).toEqual([]);
   });
+
+  /**
+   * ⚠️ THE CHART CAPTIONS A ZONE, SO IT HAS TO KNOW WHETHER THE ZONE IS EMPTY. A
+   * live run drew five identical 72-day bars under "90 DAYS · PROVEN FROM HERE
+   * RIGHT", with forty per cent of the chart shaded for a region no ad reached.
+   */
+  describe("how many ads cross the rule", () => {
+    it("counts bars and ticks alike", () => {
+      const { proven } = slateRows([brand()], { now: NOW });
+      expect(proven).toBe(2);
+    });
+
+    it("is zero when the whole set is younger than the rule", () => {
+      const young = brand({ timeline: [at("2026-08-01"), at("2026-07-20"), at("2026-06-25")] });
+      expect(slateRows([young], { now: NOW }).proven).toBe(0);
+    });
+
+    it("counts an unshown library ad that outlasted every shown one", () => {
+      const b = brand({
+        timeline: [at("2026-08-30"), at("2025-01-01", { displayed: false })],
+      });
+      expect(slateRows([b], { now: NOW }).proven).toBe(1);
+    });
+  });
 });
 
 /**

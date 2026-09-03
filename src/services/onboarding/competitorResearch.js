@@ -37,6 +37,8 @@ import {
   advertisesTheThing, brandDomain, dedupeAdvertisers, groupByAdvertiser, longestRunning,
   looksLikeFunnel, mediaMix, relevantFirst, runningDays, termReach,
 } from "@/lib/ads/research/groupByAdvertiser";
+import { DISCARD_REASONS, discardLedger } from "@/lib/ads/research/discardLedger";
+import { brandDisplayName } from "@/lib/ads/research/brandName";
 import {
   BUILDING_DAYS, PROVEN_DAYS, adStats, marketStats,
 } from "@/lib/ads/research/competitorStats";
@@ -140,10 +142,13 @@ const worthShowing = (b) => (b.ad_count || 0) >= 2 && hasOwnDomain(b);
  * pick decides, which is what this file has always said should happen: quality
  * is the model's job, and it has three peer tests to do it with.
  */
-function shortlistFrom(candidates) {
-  return (candidates || [])
-    .filter((b) => !looksLikeFunnel(b.ads))
-    .sort((a, b) => Number(worthShowing(b)) - Number(worthShowing(a)));
+function shortlistFrom(candidates, ledger = null) {
+  const kept = [];
+  for (const b of candidates || []) {
+    if (looksLikeFunnel(b.ads)) { ledger?.drop(b, DISCARD_REASONS.FUNNEL); continue; }
+    kept.push(b);
+  }
+  return kept.sort((a, b) => Number(worthShowing(b)) - Number(worthShowing(a)));
 }
 
 /**
@@ -622,10 +627,16 @@ function splitLibraries(brands) {
  * ask "is this the empty kind" before reading `brands` is a caller that will one
  * day forget to. Everything downstream already reads `brands.length`.
  */
-const emptyResult = (searched = []) => ({
+/**
+ * ⚠️ AND IT CARRIES THE DISCARDS, BECAUSE AN EMPTY RUN IS THE ONE MOST WORTH
+ * DIAGNOSING. "We found nobody" with no record of the sixty advertisers we threw
+ * away is the exact hole the ledger was built to close.
+ */
+const emptyResult = (searched = [], discarded = []) => ({
   keyword: searched[0] || null,
   keywords: searched,
   brands: [],
+  discarded,
   market: null,
   read: null,
   winners: [],
@@ -896,6 +907,13 @@ export async function researchCompetitors({
     if (!candidates.length) return emptyResult(searched);
 
     /**
+     * ⚠️ EVERY DROP FROM HERE DOWN IS RECORDED. See lib/ads/research/discardLedger:
+     * a live run kept 1 of 71 advertisers and left no trace of the other 70, so
+     * the funnel could only be read from terminal logs of a finished run.
+     */
+    const ledger = discardLedger();
+
+    /**
      * ⚠️ THE BAR RUNS BEFORE THE MODEL SEES ANYTHING, NOT ONLY OVER THE BACKFILL.
      * THIS WAS THE BUG. `worthShowing` was consulted for the loop's stop
      * condition and for topping the list up, and nowhere else — so the pick was
@@ -910,13 +928,13 @@ export async function researchCompetitors({
      * to be applied to the keyword evidence, which is the only evidence that
      * exists at the moment of choosing.
      */
-    const shortlist = shortlistFrom(candidates);
+    const shortlist = shortlistFrom(candidates, ledger);
     if (shortlist.length < MIN_BRANDS) {
       console.warn(
         `[competitors] ${shortlist.length} of ${candidates.length} advertisers were not funnels `
         + `after ${searched.length} searches (${searched.join(", ")}) — reporting none`,
       );
-      return emptyResult(searched);
+      return emptyResult(searched, ledger.rows());
     }
     console.info(
       `[competitors] shortlist ${shortlist.length} of ${candidates.length} `
@@ -924,11 +942,20 @@ export async function researchCompetitors({
     );
 
     step("picking", { candidates: shortlist.length });
+    /**
+     * ⚠️ THE PICK IS NOT SHOWN THE WHOLE SHORTLIST, AND THE LEDGER HAS TO SAY SO.
+     * A run with 71 candidates offers the model twelve; the other fifty-nine were
+     * never rejected, they were never seen. Recording both as "not picked" would
+     * blame the model's judgment for a slice width.
+     */
+    const offered = shortlist.slice(0, Math.max(12, maxBrands * 3));
+    ledger.dropAllExcept(shortlist, offered.map((b) => b.page_name), DISCARD_REASONS.NOT_OFFERED);
+
     let chosen = [];
     try {
       chosen = await pickCompetitors({
         // Enough to choose from for the number actually being shown.
-        candidates: shortlist.slice(0, Math.max(12, maxBrands * 3)),
+        candidates: offered,
         want: maxBrands,
         business: businessName || brand?.analysis?.business_name || "this business",
         industry: brand?.analysis?.industry,
@@ -996,6 +1023,10 @@ export async function researchCompetitors({
       ? [...picked, ...backfill.slice(0, need)].slice(0, maxBrands)
       : shortlist.slice(0, maxBrands);
 
+    // Everyone the pick saw and did not take. This is usually the biggest
+    // bucket by far, and until now it was the invisible one.
+    ledger.dropAllExcept(offered, filled.map((b) => b.page_name), DISCARD_REASONS.NOT_PICKED);
+
     /**
      * ⚠️ NOW GO AND READ EACH BRAND'S ACTUAL LIBRARY. Up to here every ad we
      * hold for a competitor is one that happened to contain our search words —
@@ -1032,7 +1063,15 @@ export async function researchCompetitors({
 
       return {
         page_id: b.page_id,
-        page_name: b.page_name,
+        /**
+         * ⚠️ NORMALIZED HERE AND NOWHERE ELSE, AND THE POSITION MATTERS. A page
+         * named after its domain printed "madgicx.com" three times on a live
+         * report. Doing it earlier would break `byName`, which the pick's answer
+         * is matched against by raw name; doing it later would leave the two
+         * gates judging one spelling while the row stores another, and both
+         * gates match on page_name.
+         */
+        page_name: brandDisplayName(b.page_name),
         ad_count: activeCount,
         // Which search surfaced this rival. Grouping discards it, so it is
         // recovered from the keyword-pool ads that entered the shortlist.
@@ -1097,6 +1136,7 @@ export async function researchCompetitors({
 
     const onTopic = brands.filter((b) => advertisesTheThing(b.ads, searched));
     let shown = onTopic.length ? onTopic : brands;
+    ledger.dropAllExcept(brands, shown.map((b) => b.page_name), DISCARD_REASONS.OFF_TOPIC);
 
     /**
      * ⚠️ THE LAST GATE, AND THE ONLY ONE THAT LOOKS. Everything above reads
@@ -1158,8 +1198,12 @@ export async function researchCompetitors({
      * everything, the search was wrong rather than the brands, and an empty tab
      * teaches a reader less than an imperfect section does.
      */
+    const beforeVision = shown;
     shown = applyGate(shown, visionRejected, "vision");
+    ledger.dropAllExcept(beforeVision, shown.map((b) => b.page_name), DISCARD_REASONS.VISION);
+
     let kept = applyGate(shown, readRejected, "read");
+    ledger.dropAllExcept(shown, kept.map((b) => b.page_name), DISCARD_REASONS.READ);
 
     /**
      * ⚠️ ONE GATE MAY NOT GUT THE SET. TWO THAT AGREE MAY.
@@ -1185,7 +1229,7 @@ export async function researchCompetitors({
       console.warn(
         `[competitors] vision AND read both rejected all ${kept.length} — reporting none`,
       );
-      return emptyResult(searched);
+      return emptyResult(searched, ledger.rows());
     }
 
     // `keyword` stays for rows written before the search took several terms.
@@ -1200,8 +1244,13 @@ export async function researchCompetitors({
     }
 
     step("done", { brands: kept.length });
+    console.info(
+      `[competitors] kept ${kept.length} of ${candidates.length}; dropped ${ledger.summary()}`,
+    );
     const out = splitLibraries(kept);
     return {
+      // Who was found and not shown, with the stage that dropped them.
+      discarded: ledger.rows(),
       keyword: searched[0] || null,
       keywords: searched,
       brands: out.brands,

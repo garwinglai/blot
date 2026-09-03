@@ -115,6 +115,42 @@ describe("angleSplit", () => {
     const { crowded } = angleSplit(matrix, 4);
     expect(crowded.every((a) => a.brands.length >= 2)).toBe(true);
   });
+
+  /**
+   * ⚠️ TWO RIVALS IS ALSO TOO FEW, AND THE FLOOR USED TO BE TWO. A live run
+   * printed "Time saved · 2 of 2" and "Ease of use · 2 of 2" under "most of the
+   * set already leads here": with two rivals every angle is 1/2 or 2/2, so both
+   * lists fire on every angle and neither carries information. Three is the
+   * smallest set where "most" can exclude somebody.
+   */
+  describe("two rivals cannot converge", () => {
+    const pair = angleMatrix([
+      brand("A", [ad("Time saved"), ad("Ease of use")]),
+      brand("B", [ad("Time saved"), ad("Ease of use")]),
+    ], NOW);
+
+    it("reports nothing crowded", () => {
+      expect(angleSplit(pair, 2).crowded).toEqual([]);
+    });
+
+    it("reports nothing lonely either", () => {
+      const split = angleMatrix([
+        brand("A", [ad("Time saved")]),
+        brand("B", [ad("Price")]),
+      ], NOW);
+      expect(angleSplit(split, 2).lonely).toEqual([]);
+    });
+
+    it("starts speaking at three", () => {
+      const trio = angleMatrix([
+        brand("A", [ad("Time saved")]),
+        brand("B", [ad("Time saved")]),
+        brand("C", [ad("Price")]),
+      ], NOW);
+      expect(angleSplit(trio, 3).crowded.map((a) => a.key)).toEqual(["time saved"]);
+      expect(angleSplit(trio, 3).lonely.map((a) => a.key)).toEqual(["price"]);
+    });
+  });
 });
 
 describe("offerTable", () => {

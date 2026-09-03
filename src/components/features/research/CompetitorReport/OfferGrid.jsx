@@ -13,6 +13,11 @@ import { offerGrid } from "@/lib/ads/research/angleMatrix";
  *
  * ⚠️ A DOT IS A FACT AND A RING IS THE ABSENCE OF ONE. Both are drawn, because
  * a blank cell reads as missing data rather than as a rival who does not do it.
+ *
+ * ⚠️ AND ONE COLUMN IS NOT A SET. The closing line generalizes across rivals, so
+ * with a single advertiser it said "those rows are empty across the whole set"
+ * about one company. The grid still earns its place there — it is what that one
+ * rival offers — but the sentence has to name whose gaps these are.
  */
 export default function OfferGrid({ brands = [] }) {
   const grid = offerGrid(brands);
@@ -73,11 +78,15 @@ export default function OfferGrid({ brands = [] }) {
 
       {grid.empty.length > 0 && (
         <p className="mt-5 max-w-[58ch] text-[13.5px] leading-relaxed text-ink">
-          <span className="font-medium">Nobody here offers {grid.empty.length === 1
-            ? grid.empty[0].toLowerCase()
-            : `${grid.empty.slice(0, -1).join(", ").toLowerCase()} or ${grid.empty[grid.empty.length - 1].toLowerCase()}`}.
+          <span className="font-medium">
+            {grid.rivals > 1 ? "Nobody here offers " : `${grid.brands[0]} does not offer `}
+            {grid.empty.length === 1
+              ? grid.empty[0].toLowerCase()
+              : `${grid.empty.slice(0, -1).join(", ").toLowerCase()} or ${grid.empty[grid.empty.length - 1].toLowerCase()}`}.
           </span>{" "}
-          Those rows are empty across the whole set, so anything you put there is the only one on screen.
+          {grid.rivals > 1
+            ? "Those rows are empty across the whole set, so anything you put there is the only one on screen."
+            : "That is one advertiser's choices, not the category's. Only a wider set can tell you whether these rows are an opening."}
         </p>
       )}
     </section>

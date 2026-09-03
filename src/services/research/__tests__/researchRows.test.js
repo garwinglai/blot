@@ -165,6 +165,68 @@ describe("rowsFromResearch", () => {
     const out = rows(research({ terms: [{ term: "florist", source: "vibes" }] }));
     expect(out.terms[0].source).toBe("unknown");
   });
+
+  /**
+   * ⚠️ THE DISCARDS, WHICH WERE NEVER STORED AT ALL. `discard_reason` sat on
+   * this table unwritten through 34 brand rows while a live run kept 1
+   * advertiser of 71, so the only answer to "what did it throw away" lived in a
+   * terminal.
+   */
+  describe("the advertisers the run rejected", () => {
+    const discarded = [
+      { page_id: "p9", page_name: "Alibaba", ad_count: 40, found_by_term: "flowers", discard_reason: "not_picked" },
+      { page_id: "p8", page_name: "Quiz Funnel", ad_count: 1, discard_reason: "funnel" },
+    ];
+
+    it("writes them as brand rows carrying their reason", () => {
+      const out = rows(research({ discarded }));
+      const dropped = out.brands.filter((b) => b.status === "discarded");
+      expect(dropped.map((b) => b.page_name)).toEqual(["Alibaba", "Quiz Funnel"]);
+      expect(dropped[0]).toMatchObject({
+        discard_reason: "not_picked", live_ad_count: 40, found_by_term: "flowers",
+      });
+    });
+
+    // The check constraint pairs them: discarded iff a reason is named.
+    it("refuses a discard with no reason rather than failing the insert", () => {
+      const out = rows(research({ discarded: [{ page_id: "p7", page_name: "Nameless" }] }));
+      expect(out.brands.filter((b) => b.status === "discarded")).toEqual([]);
+    });
+
+    /** The unique index is (run_id, page_id), so a collision aborts the batch. */
+    it("never writes an advertiser that was also kept", () => {
+      const out = rows(research({
+        discarded: [{ page_id: "p1", page_name: "Jumptastic", discard_reason: "read_reject" }],
+      }));
+      expect(out.brands.filter((b) => b.page_id === "p1")).toHaveLength(1);
+      expect(out.brands[0].status).toBe("kept");
+    });
+
+    it("orders them after every kept brand", () => {
+      const out = rows(research({ discarded }));
+      const kept = out.brands.filter((b) => b.status !== "discarded");
+      const dropped = out.brands.filter((b) => b.status === "discarded");
+      expect(Math.max(...kept.map((b) => b.position)))
+        .toBeLessThan(Math.min(...dropped.map((b) => b.position)));
+    });
+
+    it("stores no ads for them", () => {
+      const out = rows(research({ discarded }));
+      const ids = new Set(out.brands.filter((b) => b.status === "discarded").map((b) => b.id));
+      expect(out.ads.filter((a) => ids.has(a.brand_id))).toEqual([]);
+    });
+
+    it("leaves them out of every counted finding", () => {
+      const out = rows(research({ discarded, candidates_found: 71 }));
+      const sample = out.findings.find((f) => f.kind === "sample_limit");
+      expect(sample.numerator).toBe(1);
+      expect(sample.denominator).toBe(71);
+    });
+
+    it("survives a run that recorded none", () => {
+      expect(rows(research()).brands.every((b) => b.status === "kept")).toBe(true);
+    });
+  });
 });
 
 describe("researchFromRows", () => {
