@@ -7,6 +7,7 @@ import { AD_LIBRARY_DEFAULTS } from "@/lib/ads/research/adLibraryFilters";
 import AdLibraryFilters from "./AdLibraryFilters";
 import BlotResearchTab from "./BlotResearchTab";
 import AdLibraryTab from "./AdLibraryTab";
+import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
 
 /**
  * The Research panel: two tabs over one question, "who else is advertising this".
@@ -24,8 +25,15 @@ import AdLibraryTab from "./AdLibraryTab";
  * to refetch, and once a research run can be in flight the cost of unmounting
  * stops being a refetch and starts being lost work.
  */
+/**
+ * ⚠️ BLOT'S RESEARCH IS BEHIND A KILL SWITCH — see competitorResearchEnabled.js.
+ * Its retrieval is not good enough to show anyone yet. The tab is filtered out
+ * rather than deleted, and TAB_IDS follows, so a stale `?tab=research` deep link
+ * falls through the validation below to the Ad Library instead of rendering an
+ * empty panel.
+ */
 const TABS = [
-  { id: "research", label: "Blot's Research" },
+  ...(COMPETITOR_RESEARCH_ENABLED ? [{ id: "research", label: "Blot's Research" }] : []),
   { id: "library", label: "Ad Library" },
 ];
 
@@ -40,7 +48,7 @@ const TAB_IDS = new Set(TABS.map((t) => t.id));
  *
  * The chat card names its own tab, so ad results are unaffected by this.
  */
-const DEFAULT_TAB = "research";
+const DEFAULT_TAB = COMPETITOR_RESEARCH_ENABLED ? "research" : "library";
 
 export default function ResearchPanel() {
   const { panelData, openPanel, activePanel } = useWorkspace();
@@ -121,9 +129,14 @@ export default function ResearchPanel() {
       </div>
 
       <div className="flex-1 min-h-0">
-        <div className={activeTab === "research" ? "h-full min-h-0" : "hidden"}>
-          <BlotResearchTab openKey={openKey} />
-        </div>
+        {/* ⚠️ NOT MOUNTED AT ALL WHEN OFF. Rendering it hidden would still let
+            BlotResearchTab's hooks fetch run history behind a tab nobody can
+            reach. */}
+        {COMPETITOR_RESEARCH_ENABLED && (
+          <div className={activeTab === "research" ? "h-full min-h-0" : "hidden"}>
+            <BlotResearchTab openKey={openKey} />
+          </div>
+        )}
         <div className={activeTab === "library" ? "h-full min-h-0" : "hidden"}>
           <AdLibraryTab openKey={openKey} filters={libraryFilters} />
         </div>

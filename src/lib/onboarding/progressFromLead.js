@@ -1,3 +1,5 @@
+import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
+
 /**
  * The checklist, rebuilt from the row instead of replayed from a stream.
  *
@@ -92,6 +94,8 @@ export function progressFromLead(lead) {
       done: true,
       failed: !audit,
     },
-    competitorStep(lead.competitors),
+    // ⚠️ OMITTED WHEN THE FEATURE IS OFF, or a reloaded lead rebuilds a row the
+    // checklist no longer draws and the two disagree about how many steps ran.
+    ...(COMPETITOR_RESEARCH_ENABLED ? [competitorStep(lead.competitors)] : []),
   ];
 }

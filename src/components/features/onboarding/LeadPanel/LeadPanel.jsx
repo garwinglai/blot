@@ -7,6 +7,7 @@ import AnalysisChecklist from "./AnalysisChecklist";
 import LeadBrandKit from "./LeadBrandKit";
 import LeadAuditReport from "./LeadAuditReport";
 import LeadCompetitors from "./LeadCompetitors";
+import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
 
 /**
  * The left half: what Blot found, in two tabs.
@@ -34,10 +35,16 @@ import LeadCompetitors from "./LeadCompetitors";
  * they arrive with the report, all at once, per the note above.
  */
 
+/**
+ * ⚠️ COMPETITORS IS BEHIND A KILL SWITCH — see competitorResearchEnabled.js. The
+ * tab is filtered out rather than deleted, and `hasCompetitors` below is forced
+ * false with it, so a lead row written while the feature was on does not open a
+ * tab that no longer renders.
+ */
 const TABS = [
   { id: "brand", label: "Brand kit" },
   { id: "page", label: "Page analysis" },
-  { id: "competitors", label: "Competitors" },
+  ...(COMPETITOR_RESEARCH_ENABLED ? [{ id: "competitors", label: "Competitors" }] : []),
 ];
 
 export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlock }) {
@@ -62,7 +69,7 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
    * and offers a deeper search after signup. A lead from before this feature has
    * no column at all, and that one correctly gets no tab.
    */
-  const hasCompetitors = Boolean(lead?.competitors);
+  const hasCompetitors = COMPETITOR_RESEARCH_ENABLED && Boolean(lead?.competitors);
   /**
    * ⚠️ `!streaming` IS THE GATE, so nothing opens until every step has landed.
    * See the note at the top of this file: half a report under a live checklist
@@ -92,7 +99,9 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
             Quoting the floor would make the common case feel late. */}
         <p className="mt-1 text-sm text-slate">
           {streaming
-            ? "Working through your site now. This might take a minute or two."
+            ? `Working through your site now. This might take ${
+              COMPETITOR_RESEARCH_ENABLED ? "a minute or two" : "about a minute"
+            }.`
             : "Here is what came back."}
         </p>
       </header>

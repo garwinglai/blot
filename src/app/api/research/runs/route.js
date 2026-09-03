@@ -23,6 +23,10 @@ import {
 import { researchStream } from "@/services/research/runResearch";
 import { deriveSubject } from "@/lib/ads/research/researchSubject";
 import { cleanKeywords } from "@/lib/ads/research/researchKeywords";
+import {
+  COMPETITOR_RESEARCH_ENABLED,
+  COMPETITOR_RESEARCH_OFF_MESSAGE,
+} from "@/lib/ads/research/competitorResearchEnabled";
 import { spendGate } from "@/lib/billing/creditGate";
 
 // Three rounds of Ad Library searches, five advertiser libraries, four model
@@ -109,6 +113,16 @@ export async function GET() {
 export async function POST(request) {
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  /**
+   * ⚠️ THE SERVER REFUSES, NOT JUST THE PANEL. Hiding the tab while this route
+   * still spends is a cosmetic fix — a stale tab, a bookmarked deep link or a
+   * direct POST would all still run a paid search. 503 rather than 404 because
+   * the route exists and will answer again. See competitorResearchEnabled.js.
+   */
+  if (!COMPETITOR_RESEARCH_ENABLED) {
+    return NextResponse.json({ error: COMPETITOR_RESEARCH_OFF_MESSAGE }, { status: 503 });
+  }
 
   // The real lock. Any client-side pre-flight is UX only and can be bypassed.
   const broke = await spendGate(user, supabase);

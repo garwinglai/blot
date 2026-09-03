@@ -1,4 +1,15 @@
-import { describe, it, expect } from "vitest";
+/**
+ * ⚠️ THE COMPETITOR ROW ONLY EXISTS WHEN THE FEATURE IS ON, and it is OFF by
+ * default — see competitorResearchEnabled.js. These tests describe the
+ * checklist as it behaves with the feature enabled, which is the contract that
+ * has to keep working for the day it comes back. The disabled shape is asserted
+ * in competitorResearchEnabled.test.js.
+ */
+vi.mock("@/lib/ads/research/competitorResearchEnabled", () => ({
+  COMPETITOR_RESEARCH_ENABLED: true,
+}));
+
+import { describe, it, expect, vi } from "vitest";
 import { progressFromLead } from "../progressFromLead";
 
 const done = (extra) => ({ stage: "done", ...extra });

@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
+import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
 
 /**
  * What Blot is doing, while it does it.
@@ -48,7 +49,12 @@ export const ANALYSIS_TRACKS = [
       { step: "crawl", label: "Reading your site to learn the business" },
       { step: "analysis", label: "Working out what you sell" },
       { step: "industry", label: "Matching you to an industry" },
-      { step: "competitors", label: "Finding who else advertises here" },
+      // ⚠️ A ROW HERE WITH THE FEATURE OFF WOULD NEVER TICK. The analyze stream
+      // does not run the search, so the step emits no event and the checklist
+      // sits on a permanent spinner. See competitorResearchEnabled.js.
+      ...(COMPETITOR_RESEARCH_ENABLED
+        ? [{ step: "competitors", label: "Finding who else advertises here" }]
+        : []),
     ],
   },
   {

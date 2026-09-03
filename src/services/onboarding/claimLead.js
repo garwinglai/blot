@@ -33,6 +33,7 @@ import { surveyColumns } from "@/lib/onboarding/surveyColumns";
 import { recordSurveyResponse } from "@/lib/onboarding/surveyResponse";
 import { getLead, markClaimed } from "@/lib/onboarding/leadStore";
 import { storeResearchRun } from "@/services/research/researchRunStore";
+import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
 import { deriveSubject } from "@/lib/ads/research/researchSubject";
 
 /**
@@ -258,12 +259,19 @@ export async function claimLeadForUser({ supabase, user, token }) {
     console.error("[claim] audit failed:", err.message);
   }
 
-  try {
-    const run = await claimCompetitors({ supabase, userId: user.id, lead: claimed });
-    results.research = Boolean(run);
-    results.researchId = run?.id || null;
-  } catch (err) {
-    console.error("[claim] competitors failed:", err.message);
+  /**
+   * ⚠️ THE CLAIM IS WHY AN OWNER HAS A RUN THEY NEVER STARTED. It copies the
+   * signup analysis in as run #1, which is the right behaviour when the feature
+   * is on and a way to seed a hidden panel with a bad report when it is off.
+   */
+  if (COMPETITOR_RESEARCH_ENABLED) {
+    try {
+      const run = await claimCompetitors({ supabase, userId: user.id, lead: claimed });
+      results.research = Boolean(run);
+      results.researchId = run?.id || null;
+    } catch (err) {
+      console.error("[claim] competitors failed:", err.message);
+    }
   }
 
   try {

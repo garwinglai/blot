@@ -35,6 +35,7 @@ import { auditLandingPage } from "@/services/analysis/onDemand/auditLandingPage"
 import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 import { readLeadToken } from "@/lib/onboarding/leadToken";
 import { findReusableAnalysis, getLead, updateLead } from "@/lib/onboarding/leadStore";
+import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
 import { competitorStep } from "@/lib/onboarding/progressFromLead";
 
 // A cold PageSpeed pass alone runs to 35s, on top of a multi-page crawl, two
@@ -149,7 +150,9 @@ export async function POST(request) {
            * adding it to this list too — which is exactly why the panel now
            * prefers progressFromLead, where there is no second list to forget.
            */
-          send({ type: "progress", ...competitorStep(lead.competitors) });
+          if (COMPETITOR_RESEARCH_ENABLED) {
+            send({ type: "progress", ...competitorStep(lead.competitors) });
+          }
           send({ type: "result", ok: true, cached: true });
           return close();
         }
@@ -190,8 +193,11 @@ export async function POST(request) {
            * the expensive one (nine crawl pages, PageSpeed, a vision call) is the
            * trade this whole branch is built on.
            */
-          const cached = reusable.competitors?.brands?.length ? reusable.competitors : null;
-          if (cached) {
+          const cached = COMPETITOR_RESEARCH_ENABLED
+            && (reusable.competitors?.brands?.length ? reusable.competitors : null);
+          if (!COMPETITOR_RESEARCH_ENABLED) {
+            // Nothing to copy and nothing to run; the checklist has no row for it.
+          } else if (cached) {
             const stored = await updateLead(token, { competitors: cached });
             send(
               stored
@@ -328,9 +334,18 @@ export async function POST(request) {
          * A competitor search that dies must cost a tab, never the analysis the
          * visitor actually came for.
          */
-        const competitorWork = brandWork.then((brand) => (
-          brand ? runCompetitorStep({ token, url, lead, brand, send }) : null
-        ));
+        /**
+         * ⚠️ SKIPPED ENTIRELY WHEN THE FEATURE IS OFF, NOT JUST HIDDEN. This is
+         * the only unmetered paid search in the product — it runs for a stranger
+         * with no account, before signup — so leaving it running behind a hidden
+         * tab would spend real money on a report nobody can open. See
+         * competitorResearchEnabled.js.
+         */
+        const competitorWork = COMPETITOR_RESEARCH_ENABLED
+          ? brandWork.then((brand) => (
+            brand ? runCompetitorStep({ token, url, lead, brand, send }) : null
+          ))
+          : Promise.resolve(null);
 
         const [brand, audit] = await Promise.all([brandWork, pageWork, competitorWork]);
 

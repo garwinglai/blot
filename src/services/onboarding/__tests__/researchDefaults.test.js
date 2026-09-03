@@ -32,9 +32,14 @@ describe("the research engine defaults to what onboarding needed", () => {
   it("still lets the onboarding route call it with three arguments", () => {
     const route = read("app/api/onboarding/analyze/route.js");
     expect(route).toContain("researchCompetitors({");
-    // No panel-only option leaked into the funnel's call.
-    expect(route).not.toContain("maxBrands");
-    expect(route).not.toContain("unmetered");
+    /**
+     * No panel-only OPTION leaked into the funnel's call. Asserted as the option
+     * syntax rather than the bare word: this read `not.toContain("unmetered")`
+     * and broke on a comment that used the word in prose, while the invariant
+     * held. Same lesson as the meter test.
+     */
+    expect(route).not.toMatch(/\bmaxBrands\s*:/);
+    expect(route).not.toMatch(/\bunmetered\s*:/);
   });
 
   /**
