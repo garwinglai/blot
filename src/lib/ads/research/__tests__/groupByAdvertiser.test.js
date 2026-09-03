@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   dedupeAdvertisers, groupByAdvertiser, longestRunning, mediaMixPills, relevantFirst, runningDays,
   looksForeign,
-  advertisesTheThing,
+  onTopicCount,
   isPageLikeAd,
   looksLikeFunnel,
   termReach,
@@ -322,31 +322,62 @@ describe("advertisers selling into another market", () => {
   });
 });
 
-describe("the on-topic gate", () => {
+/**
+ * ⚠️ IT COUNTS, IT DOES NOT JUDGE. This was `advertisesTheThing`, a boolean gate
+ * with a one-fifth threshold applied AFTER the pick — and it deleted Madgicx,
+ * the one genuine rival in a live set of three, 27 ads, because their copy reads
+ * "Your workflow right now is just a stack of tabs held together by stress" and
+ * matches no searched phrase. The keyword-stuffed personal brands it kept say
+ * "AI powered ad optimization" outright. A filter that selects for keyword
+ * stuffing and against good creative is doing the opposite of its job.
+ *
+ * The count is still real evidence and still goes to the read gate. What is gone
+ * is the threshold, and with it the veto over a model that can read the copy.
+ */
+describe("the on-topic count", () => {
   /**
    * ⚠️ A BRAND ENTERS THE POOL ON ONE MATCHING AD. Reading its page can then
    * reveal that ad was the outlier — Rhykin qualified on a cooling mat and
    * turned out to be running a deshedding comb campaign.
    */
-  it("keeps a brand that advertises what we searched for", () => {
+  it("counts the ads that mention what we searched for", () => {
     const ads = [
       { ad_creative_bodies: ["Our cooling mat gives instant relief"] },
       { ad_creative_bodies: ["Something else entirely"] },
     ];
-    expect(advertisesTheThing(ads, ["pet cooling mat"])).toBe(true);
+    expect(onTopicCount(ads, ["pet cooling mat"])).toEqual({ hits: 1, total: 2 });
   });
 
-  it("drops a brand whose whole library is about something else", () => {
+  it("reports zero for a library about something else, rather than a verdict", () => {
     const ads = [
       { ad_creative_bodies: ["The #1 groomer-approved deshedding brush"] },
       { ad_creative_bodies: ["Save on nail clippers this week"] },
     ];
-    expect(advertisesTheThing(ads, ["pet cooling mat"])).toBe(false);
+    expect(onTopicCount(ads, ["pet cooling mat"])).toEqual({ hits: 0, total: 2 });
   });
 
-  it("keeps everything when there is nothing to match against", () => {
-    // No terms means no opinion, not a rejection of the entire page.
-    expect(advertisesTheThing([{ ad_creative_bodies: ["anything"] }], [])).toBe(true);
+  /**
+   * ⚠️ THE MEASURED FAILURE THAT ENDED THE VETO. Real marketing copy matches no
+   * search phrase, and under a threshold that read as "off topic".
+   */
+  it("reports zero for a real rival who simply writes like a marketer", () => {
+    const madgicx = [
+      { ad_creative_bodies: ["She hasn't touched Ads Manager in months and her ROAS has never been higher"] },
+      { ad_creative_bodies: ["Your workflow right now is just a stack of tabs held together by stress"] },
+    ];
+    expect(onTopicCount(madgicx, ["Automate Meta ads", "AI ad management platform"]))
+      .toEqual({ hits: 0, total: 2 });
+  });
+
+  it("has no opinion when there is nothing to match against", () => {
+    // No terms means every ad counts, so the read gate is told nothing useful
+    // rather than told something false.
+    expect(onTopicCount([{ ad_creative_bodies: ["anything"] }], []))
+      .toEqual({ hits: 1, total: 1 });
+  });
+
+  it("survives an empty library", () => {
+    expect(onTopicCount([], ["flower shop"])).toEqual({ hits: 0, total: 0 });
   });
 });
 
@@ -479,22 +510,22 @@ describe("the on-topic gate matches phrases, not loose words", () => {
       body("Trending products at wholesale prices! Fast 7-day delivery, you sell"),
       body("Source Apparel on Alibaba.com. World's Leading B2B Marketplace."),
     ];
-    expect(advertisesTheThing(ads, ["flower shop", "flower delivery"])).toBe(false);
+    expect(onTopicCount(ads, ["flower shop", "flower delivery"]).hits).toBe(0);
   });
 
-  it("keeps a florist whose ads carry the whole phrase", () => {
+  it("counts a florist whose ads carry the whole phrase", () => {
     const ads = [
       body("Shop our best selling flower arrangements from our flower shop"),
       body("Same day flower delivery across the city"),
     ];
-    expect(advertisesTheThing(ads, ["flower shop", "flower delivery"])).toBe(true);
+    expect(onTopicCount(ads, ["flower shop", "flower delivery"]).hits).toBe(2);
   });
 
-  // One match in thirty is the outlier the gate exists to catch.
-  it("drops a brand where the match is a single stray ad in a big library", () => {
+  // One match in thirty is the outlier. The count says so; the read gate rules.
+  it("reports the share when the match is a single stray ad in a big library", () => {
     const ads = [body("Our cooling mat gives instant relief")]
       .concat(Array.from({ length: 29 }, () => body("Deshedding brush for heavy coats")));
-    expect(advertisesTheThing(ads, ["cooling mat"])).toBe(false);
+    expect(onTopicCount(ads, ["cooling mat"])).toEqual({ hits: 1, total: 30 });
   });
 });
 

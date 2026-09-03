@@ -123,6 +123,39 @@ describe("selfBlock", () => {
  * check all decide whether a candidate is a peer. Two spellings of who is asking
  * is two gates that can disagree about it.
  */
+/**
+ * ⚠️ NO KEYWORD MATCH MAY VETO THE MODEL. `advertisesTheThing` filtered brands
+ * AFTER the pick and deleted Madgicx — the one real rival in a live three-brand
+ * set, 27 ads — because its copy reads like marketing rather than like a search
+ * query, while keyword-stuffed personal brands passed. The count is evidence
+ * for the read gate now, never a gate of its own.
+ */
+describe("the keyword count is evidence, not a veto", () => {
+  const src = readFileSync(
+    join(process.cwd(), "src/services/onboarding/competitorResearch.js"), "utf8",
+  );
+
+  it("does not filter brands on a keyword match", () => {
+    // The NAME may still appear in the comment explaining why it went; a CALL
+    // may not. `advertisesTheThing(` is the thing that must never come back.
+    expect(src).not.toMatch(/advertisesTheThing\s*\(/);
+    expect(src).not.toMatch(/\.filter\([^)]*onTopicCount/);
+  });
+
+  it("hands the whole picked set to both gates", () => {
+    expect(src).toMatch(/let shown = brands;/);
+  });
+
+  it("puts the count on the read gate's input instead", () => {
+    expect(src).toMatch(/onTopicCount\(b\.ads, terms\)/);
+    expect(src).toMatch(/mention a phrase that was searched/);
+  });
+
+  it("tells the read gate that a low count is not a verdict", () => {
+    expect(src).toMatch(/EVIDENCE, NOT A VERDICT/);
+  });
+});
+
 describe("every judgment step is told the same thing", () => {
   const src = readFileSync(
     join(process.cwd(), "src/services/onboarding/competitorResearch.js"), "utf8",

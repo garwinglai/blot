@@ -87,11 +87,16 @@ describe("the research engine defaults to what onboarding needed", () => {
      * exists because one call really did run free.
      */
     expect(engine).toMatch(/const subject = \{[\s\S]*?unmetered,[\s\S]*?\};/);
-    for (const call of [
-      "visionCheck({ brands: shown, ...subject })",
-      "readCompetitors({ brands: shown, ...subject })",
-    ]) {
-      expect(engine, "concurrent gate must inherit the meter flag").toContain(call);
+    /**
+     * ⚠️ THE SPREAD IS THE INVARIANT, NOT THE EXACT ARGUMENT LIST. This read the
+     * whole call as a literal and broke when `terms: searched` was threaded in
+     * for the on-topic count, while every gate still inherited the flag. Assert
+     * that each gate takes `shown` and spreads `subject`; what else rides along
+     * is free to change.
+     */
+    for (const fn of ["visionCheck", "readCompetitors"]) {
+      expect(engine, "concurrent gate must inherit the meter flag")
+        .toMatch(new RegExp(`${fn}\\(\\{ brands: shown,[^}]*\\.\\.\\.subject \\}\\)`));
     }
     for (const fn of ["pickSearchTerms", "pickCompetitors"]) {
       const call = engine.slice(engine.indexOf(`await ${fn}(`));

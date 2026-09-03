@@ -34,7 +34,7 @@ import { z } from "zod";
 import { fetchAdvertiserAds, searchAdLibrary } from "@/services/scrapeCreators/adLibrary";
 import { rankCompetitorAds } from "@/lib/ads/research/rankCompetitorAds";
 import {
-  advertisesTheThing, brandDomain, dedupeAdvertisers, groupByAdvertiser, longestRunning,
+  brandDomain, dedupeAdvertisers, groupByAdvertiser, longestRunning, onTopicCount,
   looksLikeFunnel, mediaMix, relevantFirst, runningDays, termReach,
 } from "@/lib/ads/research/groupByAdvertiser";
 import { DISCARD_REASONS, discardLedger } from "@/lib/ads/research/discardLedger";
@@ -434,14 +434,23 @@ const READ_SCHEMA = z.object({
  * arithmetic the chart draws. Skipped entirely for a brand with no stats, which
  * is every brand stored before this shipped.
  */
-function statLine(b) {
+/**
+ * ⚠️ THE ON-TOPIC COUNT IS A FACT ON THIS LINE, NOT A GATE UPSTREAM. It used to
+ * be a boolean veto that ran before this model saw anything and deleted the best
+ * rival in the set for writing conversational copy. Stated here it is what it
+ * always was — evidence that an advertiser may have entered on one stray ad —
+ * and the model holding their actual copy is the thing qualified to weigh it.
+ */
+function statLine(b, terms = []) {
   const st = b.stats;
   if (!st) return "";
   const d = st.durability || {};
+  const topic = onTopicCount(b.ads, terms);
   return `\n     ${st.live} live ads · ${d.proven || 0} past ${PROVEN_DAYS} days, ${d.building || 0} past ${BUILDING_DAYS}, ${d.testing || 0} newer`
     + ` · longest ${st.longest_days ?? "unknown"} days`
     + ` · ${st.formats.video} video / ${st.formats.image} image / ${st.formats.carousel} carousel`
-    + (st.variations ? ` · ${st.variations} creative variations` : "");
+    + (st.variations ? ` · ${st.variations} creative variations` : "")
+    + (terms.length ? `\n     ${topic.hits} of ${topic.total} shown ads mention a phrase that was searched` : "");
 }
 
 /**
@@ -547,7 +556,7 @@ Copy page_name values exactly as written above.`,
 }
 
 /** What those brands are doing, read off the ads that will actually be shown. */
-async function readCompetitors({ brands, self, business, unmetered = true }) {
+async function readCompetitors({ brands, self, business, terms = [], unmetered = true }) {
   const { object } = await generateObjectWithFallback("fast", {
     schema: READ_SCHEMA,
     ...(unmetered ? { unmetered: true } : {}),
@@ -557,9 +566,11 @@ ${self}
 
 These are its competitors and the ads each one is running right now, taken from their own Meta Ad Library pages:
 
-${brands.map((b, i) => `${i + 1}. ${describeCandidate(b)}${statLine(b)}`).join("\n")}
+${brands.map((b, i) => `${i + 1}. ${describeCandidate(b)}${statLine(b, terms)}`).join("\n")}
 
 FIRST, check each one belongs. You are seeing what they actually advertise for the first time — the shortlist was built from a keyword search, so a brand can qualify on one stray ad and sell something else entirely. Reject any whose ads are for a different product, a different buyer, or a different market than "${business}". Reject marketplaces, retailers carrying many brands, affiliates and content pages. Return their page_name in the reject list, and leave it empty when all of them belong.
+
+⚠️ THE "MENTION A PHRASE THAT WAS SEARCHED" COUNT IS EVIDENCE, NOT A VERDICT, AND READING IT AS ONE IS A MISTAKE THIS SYSTEM HAS ALREADY MADE. A low count has two completely different causes and only their copy tells you which. A real competitor writes like a marketer — "your workflow is a stack of tabs held together by stress" is exactly what a rival sounds like, and it matches no search phrase at all. An advertiser who wandered in on one stray ad sells something visibly different from everything else they run. Reject the second, keep the first. A HIGH count is not proof of anything either: it is what a keyword-stuffed page looks like. Judge what they sell, and use the count only to decide how hard to look.
 
 SECOND, write ONE read of this competitive set. One or two sentences, no more.
 
@@ -834,6 +845,7 @@ export async function researchCompetitors({
           brands: withAds,
           self: selfDesc,
           business: businessName || brand?.analysis?.business_name || "this business",
+          terms: searched,
           unmetered,
         });
         read = out.read;
@@ -1199,9 +1211,24 @@ export async function researchCompetitors({
       return list;
     };
 
-    const onTopic = brands.filter((b) => advertisesTheThing(b.ads, searched));
-    let shown = onTopic.length ? onTopic : brands;
-    ledger.dropAllExcept(brands, shown.map((b) => b.page_name), DISCARD_REASONS.OFF_TOPIC);
+    /**
+     * ⚠️ THERE IS NO KEYWORD VETO HERE ANY MORE, AND REMOVING IT IS THE FIX. This
+     * was `brands.filter(advertisesTheThing)` — a literal word-match, applied
+     * AFTER the pick, holding a veto over a model that had just been given every
+     * candidate's domain and a full description of the business. It deleted
+     * Madgicx, the one genuine rival in a live set, 27 ads, because their copy
+     * reads like marketing rather than like a search query; the keyword-stuffed
+     * personal brands it kept instead say "AI powered ad optimization" outright.
+     * A filter that selects for keyword stuffing and against good creative is
+     * doing the opposite of its job.
+     *
+     * The signal is not lost. onTopicCount rides into the read gate on each
+     * brand's stat line, where a model holding the actual copy decides whether
+     * "does not use our words" means "sells something else" — which is the
+     * distinction the word-match could never make. Facts to the model, judgment
+     * from the model, per the two gates below.
+     */
+    let shown = brands;
 
     /**
      * ⚠️ THE LAST GATE, AND THE ONLY ONE THAT LOOKS. Everything above reads
@@ -1241,7 +1268,7 @@ export async function researchCompetitors({
         console.warn("[competitors] vision check failed:", err.message);
         return [];
       }),
-      readCompetitors({ brands: shown, ...subject }).catch((err) => {
+      readCompetitors({ brands: shown, terms: searched, ...subject }).catch((err) => {
         // The ads still stand on their own. What is lost is the reading, and the
         // wall is not drawn when there is nothing behind it.
         console.warn("[competitors] read failed:", err.message);

@@ -47,7 +47,17 @@ export const DISCARD_REASONS = Object.freeze({
   NOT_OFFERED: "not_offered",
   /** Real advertiser, shown to the pick, not chosen. Silence is a rejection. */
   NOT_PICKED: "not_picked",
-  /** Their ads do not mention what we searched for — advertisesTheThing. */
+  /**
+   * Their ads do not mention what we searched for.
+   *
+   * ⚠️ NOTHING WRITES THIS ANY MORE, DELIBERATELY. It was written by a keyword
+   * veto that ran after the pick and deleted the one genuine rival in a live set
+   * for writing conversational copy — see onTopicCount. The count now reaches
+   * the read gate as a fact and a rejection there is recorded as `read_reject`,
+   * which is the honest label: a model decided, not a word-match. The value
+   * stays in the vocabulary because the database constraint allows it and a
+   * future gate that can actually judge topic may want it.
+   */
   OFF_TOPIC: "off_topic",
   /** The creative-vision gate said these ads are not selling the thing. */
   VISION: "vision_reject",

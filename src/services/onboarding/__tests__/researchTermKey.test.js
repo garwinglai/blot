@@ -135,8 +135,10 @@ describe("two gates that agree may empty the set", () => {
    * could not independently reject the same brand.
    */
   it("judges both gates against the identical set, concurrently", () => {
-    expect(engine).toContain("visionCheck({ brands: shown, ...subject })");
-    expect(engine).toContain("readCompetitors({ brands: shown, ...subject })");
+    // The shared `shown` and the shared `subject` are what "identical set" means;
+    // the rest of each gate's argument list is its own business.
+    expect(engine).toMatch(/visionCheck\(\{ brands: shown,[^}]*\.\.\.subject \}\)/);
+    expect(engine).toMatch(/readCompetitors\(\{ brands: shown,[^}]*\.\.\.subject \}\)/);
     expect(engine).toMatch(/const \[visionOut, readOut\] = await Promise\.all\(\[/);
   });
 

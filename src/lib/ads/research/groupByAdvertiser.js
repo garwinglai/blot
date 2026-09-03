@@ -485,36 +485,45 @@ export function relevantFirst(ads = [], terms = [], limit = 5) {
  * ⚠️ EVERY WORD OF ONE TERM, NOT ANY WORD OF ANY TERM, AND THAT WAS THE BUG THAT
  * PUT A CHINESE WHOLESALE MARKETPLACE IN FRONT OF AN ATLANTA FLORIST. The old
  * version flattened all the searched phrases into one bag of tokens over three
- * characters and passed a brand if ONE ad contained ONE of them. Searching
+ * characters and counted a brand if ONE ad contained ONE of them. Searching
  * "flower shop" and "flower delivery" put "shop" and "delivery" in that bag, and
  * every Alibaba ad says "Shop smarter" or "Fast 7-day delivery". Two unrelated
- * tokens carried it through a gate whose whole job was to catch it.
+ * tokens carried it through a check whose whole job was to catch it.
  *
  * A term is a phrase, so matching it means matching all of it. "flower shop"
  * needs "flower" AND "shop" in the same ad, which Alibaba never has.
  *
- * ⚠️ AND AS A SHARE OF THE LIBRARY, NOT A FIXED COUNT. A single match in thirty
- * ads is the outlier this gate exists to catch — Rhykin entered on one cooling
- * mat and turned out to be running a deshedding comb campaign. One match in two
- * ads is half the evidence there is. A flat floor of two cannot tell those
- * apart and drops the second, so the bar scales: a fifth of the library, and
- * never less than one.
+ * ⚠️ IT COUNTS NOW, IT DOES NOT JUDGE, AND THAT CHANGE COST US THE ONE RIGHT
+ * ANSWER TO LEARN. This was `advertisesTheThing`, a boolean gate with a
+ * one-fifth threshold, applied AFTER the pick — so a literal word-match held a
+ * veto over a model that had just been given the domain and a full description
+ * of the business. Measured live: it deleted Madgicx, the single genuine rival
+ * in the set, 27 ads, because their copy reads "Your workflow right now is just
+ * a stack of tabs held together by stress" and contains none of the searched
+ * jargon. The keyword-stuffed info-marketers it kept instead say "AI powered ad
+ * optimization" outright.
+ *
+ * The share is real evidence — Rhykin entered on one cooling mat and was running
+ * a deshedding comb campaign — but it cannot tell "sells something else" from
+ * "writes like a human". A model reading the actual copy can, so the count is
+ * handed to the read gate as a fact and the decision stays there.
+ *
+ * @returns {{hits: number, total: number}} ads mentioning a searched phrase, of all
  */
-const ON_TOPIC_SHARE = 0.2;
-
-export function advertisesTheThing(ads = [], terms = [], share = ON_TOPIC_SHARE) {
-  const phrases = terms
+export function onTopicCount(ads = [], terms = []) {
+  const phrases = (Array.isArray(terms) ? terms : [])
     .map((t) => String(t).toLowerCase().split(/\s+/).filter((w) => w.length > 3))
     .filter((ws) => ws.length);
-  if (!phrases.length) return true;
 
   const list = Array.isArray(ads) ? ads : [];
+  if (!phrases.length) return { hits: list.length, total: list.length };
+
   const hits = list.filter((ad) => {
     const text = `${ad?.ad_creative_bodies?.[0] || ""} ${ad?.ad_creative_link_titles?.[0] || ""}`.toLowerCase();
     return phrases.some((ws) => ws.every((w) => text.includes(w)));
   });
 
-  return hits.length >= Math.max(1, Math.ceil(list.length * share));
+  return { hits: hits.length, total: list.length };
 }
 
 /**
