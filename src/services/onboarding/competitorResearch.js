@@ -444,17 +444,65 @@ function statLine(b) {
     + (st.variations ? ` · ${st.variations} creative variations` : "");
 }
 
-function describe(b) {
+/**
+ * ⚠️ THE DOMAIN IS IN HERE BECAUSE ITS ABSENCE COST US TWO OF THREE RIVALS. A
+ * live run for Blot kept Zapier and Helium 10 — general workflow automation and
+ * Amazon seller software — alongside one genuine competitor. The pick was never
+ * shown `zapier.com` or `pages.helium10.com`, and a media buyer given either
+ * rejects it in a second. Every gate downstream inherited the mistake: the
+ * report's headline advice was written about Zapier, and Zapier was the only
+ * source of proven ads in the whole set.
+ *
+ * ⚠️ AND IT IS OMITTED, NEVER NEGATED, WHEN THERE ISN'T ONE. brandDomain returns
+ * null for facebook.com and link-in-bios, which is how a local business without
+ * a website advertises — nine of ten Atlanta florists. Printing "no website"
+ * would invite the model to reject exactly the businesses Phase 1 fought to let
+ * back in. Silence says nothing; a negative says something false.
+ */
+export function describeCandidate(b) {
   const mix = mediaMix(b.ads);
   const runs = b.ads.map((a) => runningDays(a)).filter((d) => d != null).sort((x, y) => y - x);
+  const domain = b.link_domain || b.ads.map(brandDomain).find(Boolean) || null;
   const sample = b.ads
     .slice(0, 4)
     .map((a) => (a.ad_creative_bodies?.[0] || a.ad_creative_link_titles?.[0] || "").slice(0, 140))
     .filter(Boolean)
     .join(" | ");
-  return `${b.page_name} — ${b.ad_count} active ads (${mix.video} video, ${mix.image} image, ${mix.carousel} carousel)`
+  return `${b.page_name}${domain ? ` (${domain})` : ""} — ${b.ad_count} active ads `
+    + `(${mix.video} video, ${mix.image} image, ${mix.carousel} carousel)`
     + `${runs.length ? `, longest running ${runs[0]} days` : ""}`
     + ` — ${sample || "no ad copy"}`;
+}
+
+/**
+ * Who is asking, in enough detail to judge a rival by.
+ *
+ * ⚠️ THE PICK USED TO GET A NAME AND ONE CATEGORY WORD. "A business called
+ * 'Blot' sells in the marketing category" — and then it was asked whether a
+ * candidate serves the SAME BUYER making the SAME PURCHASE. Those tests are
+ * unanswerable from a name, so the model fell back to matching the search
+ * words, which is the very thing the tests exist to overrule. pickSearchTerms
+ * has described the business properly since it was written; the judgment steps
+ * simply never got the same paragraph.
+ */
+export function selfBlock({ brand, businessName, product }) {
+  const a = brand?.analysis || {};
+  const clean = (v, max = 400) => String(v || "").replace(/\s+/g, " ").trim().slice(0, max);
+
+  const lines = [`Name: ${businessName || a.business_name || "this business"}`];
+  if (a.industry) lines.push(`Category: ${clean(a.industry, 120)}`);
+
+  const about = clean(a.business_description || a.tagline);
+  if (about) lines.push(`What they sell: ${about}`);
+
+  const who = clean(a.target_audience, 200);
+  if (who) lines.push(`Who buys it: ${who}`);
+
+  // The one product this run was scoped to, when it was scoped to one.
+  const scope = productBlock(product);
+  if (scope) lines.push(`The product being advertised:\n${scope}`);
+
+  return lines.join("\n");
 }
 
 /** Which of these advertisers are actually competitors. */
@@ -465,15 +513,17 @@ function describe(b) {
  * got onto the page anyway. Asking for as many as the surface shows is what
  * makes the pick binding.
  */
-async function pickCompetitors({ candidates, business, industry, want = BRANDS, unmetered = true }) {
+async function pickCompetitors({ candidates, self, business, want = BRANDS, unmetered = true }) {
   const { object } = await generateObjectWithFallback("fast", {
     schema: PICK_SCHEMA,
     ...(unmetered ? { unmetered: true } : {}),
-    prompt: `A business called "${business}" sells in the ${industry || "unknown"} category.
+    prompt: `The business looking for its competitors:
+
+${self}
 
 These advertisers all run Meta ads on the same search terms:
 
-${candidates.map((b, i) => `${i + 1}. ${describe(b)}`).join("\n")}
+${candidates.map((b, i) => `${i + 1}. ${describeCandidate(b)}`).join("\n")}
 
 Pick up to ${want} that a competent media buyer would call this business's real competitors.
 
@@ -487,6 +537,8 @@ A competitor passes THREE tests, and failing any one of them is a rejection:
 
 Skip marketplaces, retailers carrying many brands, affiliates, drop-shippers and content pages, even when they run the most ads.
 
+⚠️ MATCHING THE SEARCH WORDS IS NOT PASSING A TEST, AND THE DOMAIN IS USUALLY THE TELL. Every advertiser here matched the same keywords, so the keywords cannot separate them — that is what the three tests are for. Measured: a search for Meta ads automation software returned Zapier (zapier.com) and Helium 10 (pages.helium10.com) alongside one real rival. Both run "automation" ads, neither sells what this business sells, and both are obvious the moment you read the domain rather than the copy. Ask what the company at that domain actually sells, not what this one ad says.
+
 ⚠️ Returning FEWER than ${want} is correct, and returning ONE is correct when one genuinely competes. Nothing fills the slots you leave empty, so a name you are unsure about is a name on the page. A short list of real rivals is the answer; a padded one is a mistake the owner spots in seconds.
 
 Copy page_name values exactly as written above.`,
@@ -495,15 +547,17 @@ Copy page_name values exactly as written above.`,
 }
 
 /** What those brands are doing, read off the ads that will actually be shown. */
-async function readCompetitors({ brands, business, industry, unmetered = true }) {
+async function readCompetitors({ brands, self, business, unmetered = true }) {
   const { object } = await generateObjectWithFallback("fast", {
     schema: READ_SCHEMA,
     ...(unmetered ? { unmetered: true } : {}),
-    prompt: `A business called "${business}" sells in the ${industry || "unknown"} category.
+    prompt: `The business this read is for:
+
+${self}
 
 These are its competitors and the ads each one is running right now, taken from their own Meta Ad Library pages:
 
-${brands.map((b, i) => `${i + 1}. ${describe(b)}${statLine(b)}`).join("\n")}
+${brands.map((b, i) => `${i + 1}. ${describeCandidate(b)}${statLine(b)}`).join("\n")}
 
 FIRST, check each one belongs. You are seeing what they actually advertise for the first time — the shortlist was built from a keyword search, so a brand can qualify on one stray ad and sell something else entirely. Reject any whose ads are for a different product, a different buyer, or a different market than "${business}". Reject marketplaces, retailers carrying many brands, affiliates and content pages. Return their page_name in the reject list, and leave it empty when all of them belong.
 
@@ -545,7 +599,7 @@ THIRD, say what "${business}" should take from it. An ad still running after man
  * happily invent a preference; given a yes/no about product category it is
  * answering something it can actually see.
  */
-async function visionCheck({ brands, business, industry, unmetered = true }) {
+async function visionCheck({ brands, business, self, unmetered = true }) {
   // ⚠️ TOGETHER, NOT ONE AT A TIME. Five posters fetched in series is five round
   // trips to Meta's CDN before the model sees anything, on a call that is itself
   // the last thing between the owner and their report.
@@ -565,7 +619,11 @@ async function visionCheck({ brands, business, industry, unmetered = true }) {
 
   const content = [{
     type: "text",
-    text: `"${business}" sells in the ${industry || "unknown"} category. Below is one real ad creative from each brand a search returned as a competitor.
+    text: `The business this search is for:
+
+${self}
+
+Below is one real ad creative from each brand a search returned as a competitor.
 
 Looking at the PICTURES, name any brand that is selling something a shopper for "${business}" would never be considering. Judge what you can see, not what the ad claims — the copy is often empty of meaning and the image is not.
 
@@ -709,6 +767,13 @@ export async function researchCompetitors({
    */
   try {
     const self = { brandName: businessName || brand?.analysis?.business_name, host };
+    /**
+     * ⚠️ BUILT ONCE AND GIVEN TO EVERY JUDGMENT STEP. The pick and the read both
+     * decide whether a candidate is a peer, and both used to be told only a name
+     * and a category word. Two different descriptions of the same business is
+     * two gates that can disagree about who is asking.
+     */
+    const selfDesc = selfBlock({ brand, businessName, product });
     const searched = [];
     let pool = [];
     let candidates = [];
@@ -767,8 +832,8 @@ export async function researchCompetitors({
       try {
         const out = await readCompetitors({
           brands: withAds,
+          self: selfDesc,
           business: businessName || brand?.analysis?.business_name || "this business",
-          industry: brand?.analysis?.industry,
           unmetered,
         });
         read = out.read;
@@ -957,8 +1022,8 @@ export async function researchCompetitors({
         // Enough to choose from for the number actually being shown.
         candidates: offered,
         want: maxBrands,
+        self: selfDesc,
         business: businessName || brand?.analysis?.business_name || "this business",
-        industry: brand?.analysis?.industry,
         unmetered,
       });
     } catch (err) {
@@ -1166,7 +1231,7 @@ export async function researchCompetitors({
      */
     const subject = {
       business: businessName || brand?.analysis?.business_name || "this business",
-      industry: brand?.analysis?.industry,
+      self: selfDesc,
       unmetered,
     };
     step("reading", { brands: shown.length });
