@@ -13,6 +13,7 @@ import {
   GiftIcon,
   SignalIcon,
   QueueListIcon,
+  MegaphoneIcon,
   ScaleIcon,
   StarIcon,
   UsersIcon,
@@ -50,6 +51,20 @@ export default function AdminSidebar() {
         )}
         <UsersIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Users</span>}
+      </Link>
+
+      {/* Advertisers found in the Meta Ad Library, for outreach */}
+      <Link
+        href="/admin/prospects"
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          pathname.startsWith("/admin/prospects") ? "text-plum font-semibold" : "text-slate hover:text-ink"
+        }`}
+      >
+        {pathname.startsWith("/admin/prospects") && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
+        )}
+        <MegaphoneIcon className="w-5 h-5 shrink-0" />
+        {expanded && <span className="flex-1 text-left truncate">Prospects</span>}
       </Link>
 
       {/* Revenue */}

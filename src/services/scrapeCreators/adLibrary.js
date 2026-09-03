@@ -55,7 +55,7 @@ function creativeFormat(s = {}) {
  *
  * Null when the ad only carried a bare domain, which is common on catalogue ads.
  */
-function linkUrl(s = {}) {
+export function linkUrl(s = {}) {
   const raw = String(s.link_url || s.cards?.[0]?.link_url || "").trim();
   if (!raw) return null;
 
