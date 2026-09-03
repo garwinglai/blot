@@ -9,6 +9,14 @@ import { SessionWatcher } from "@/components/features/auth";
 // where the cookie is on this request and not on the one that created the
 // session. The claim is idempotent in Postgres, so both running is free.
 import ClaimLead from "@/components/features/onboarding/ClaimLead";
+// ⚠️ THE SAME GAP AS ClaimLead, FOR CREDITS. /auth/callback grants the signup
+// credits and starts the trial clock, but only when the PKCE code exchange
+// succeeds — and it fails whenever the confirmation link is opened in a
+// different browser than the one that signed up. Supabase confirms the email
+// regardless, so the person signs in with their password (which never reaches
+// the callback) onto an account with no credits and a trial pill still reading
+// seven days. This provisions them on the first page instead. Idempotent.
+import EnsureProvisioned from "@/components/features/billing/EnsureProvisioned";
 import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
@@ -107,6 +115,7 @@ export default function PlatformLayout({ children }) {
     <script dangerouslySetInnerHTML={{ __html: themeScript }} />
     <SessionWatcher />
     <ClaimLead />
+    <EnsureProvisioned />
     <Suspense>
     <WorkspaceProvider>
       <CanvasProvider>
