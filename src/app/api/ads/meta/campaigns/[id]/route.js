@@ -4,7 +4,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { getMetaIntegration, getAdCurrency, handleMetaError } from "@/lib/utils/getMetaIntegration";
 import { readDateOptions } from "@/lib/utils/metaDateRange";
 import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta";
 import { isSyntheticCampaignId, syntheticEnabled, syntheticMetaCampaign } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
@@ -48,6 +48,9 @@ export async function GET(request, { params }) {
         spendCap: accountStatus.spendCap,
         amountSpent: accountStatus.amountSpent,
         accountStatus: accountStatus.accountStatus,
+        // The unit every number on this page is in. Meta reports it per account;
+        // without it the detail page rendered a EUR account's spend with a "$".
+        currency: accountStatus.currency || getAdCurrency(integration),
       },
     });
   } catch (err) {

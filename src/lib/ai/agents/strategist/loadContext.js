@@ -300,6 +300,8 @@ export async function loadStrategistContext({
         ...meta,
         ad_account_id: metaAccount.data.ad_account_id,
         ad_account_name: metaAccount.data.ad_account_name || null,
+        ad_account_currency: metaAccount.data.ad_account_currency || "USD",
+        ad_account_timezone: metaAccount.data.ad_account_timezone || null,
         // Selected Facebook page — feeds the Instant Form lead path (page_id)
         // and every creative. Null until the user picks one at Meta connect.
         page_id: metaAccount.data.page_id || null,

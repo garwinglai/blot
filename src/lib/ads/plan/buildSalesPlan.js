@@ -26,6 +26,7 @@ import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/bu
 import { resolveBidStrategy } from "@/playbooks/bidStrategy";
 import { deriveGeoNameToken } from "./helpers/geoSummary";
 import { buildAdSetLabel } from "./naming";
+import { formatMoney } from "@/lib/utils/money";
 
 const OPTIMIZATION_EVENT_TO_META = {
   PURCHASE: "PURCHASE",
@@ -84,6 +85,8 @@ const EVENT_DEPTH = {
  */
 export function buildSalesPlan(input) {
   const {
+    // The account currency, so persisted explanation strings are not in dollars.
+    currency = "USD",
     brand_name,
     product_focus,
     geo,
@@ -144,7 +147,7 @@ export function buildSalesPlan(input) {
     },
     output: target_cpa_cents,
     reason_code: "aov_margin_buffer",
-    explanation: `We aim for $${(target_cpa_cents / 100).toFixed(2)} CPA — ${Math.round((1 - contribution_buffer_pct) * 100)}% of your gross margin per sale. Reserves ${Math.round(contribution_buffer_pct * 100)}% contribution.`,
+    explanation: `We aim for ${formatMoney(target_cpa_cents, currency, { precision: "exact" })} CPA — ${Math.round((1 - contribution_buffer_pct) * 100)}% of your gross margin per sale. Reserves ${Math.round(contribution_buffer_pct * 100)}% contribution.`,
   });
 
   if (aov_source === "past_campaign_aov" && aov_cents_override) {
@@ -159,7 +162,7 @@ export function buildSalesPlan(input) {
       },
       output: aov_cents_override.cents,
       reason_code: "past_meta_campaign_aov",
-      explanation: `AOV per order: $${(aov_cents_override.cents / 100).toFixed(2)} from past campaign "${aov_cents_override.campaign_name}" (averaged over ${aov_cents_override.sample} purchase${aov_cents_override.sample === 1 ? "" : "s"} in the last ${aov_cents_override.window_days} days). Reflects actual per-order revenue from a comparable campaign rather than the product's unit price ($${(product_focus.price_cents / 100).toFixed(2)} per unit).`,
+      explanation: `AOV per order: ${formatMoney(aov_cents_override.cents, currency, { precision: "exact" })} from past campaign "${aov_cents_override.campaign_name}" (averaged over ${aov_cents_override.sample} purchase${aov_cents_override.sample === 1 ? "" : "s"} in the last ${aov_cents_override.window_days} days). Reflects actual per-order revenue from a comparable campaign rather than the product's unit price (${formatMoney(product_focus.price_cents, currency, { precision: "exact" })} per unit).`,
     });
   } else if (aov_source === "product_basket_aov") {
     auditEntries.push({
@@ -167,7 +170,7 @@ export function buildSalesPlan(input) {
       inputs: { product_unit_price_cents: product_focus.price_cents },
       output: aov_cents,
       reason_code: "product_basket_aov",
-      explanation: `AOV per order: $${(aov_cents / 100).toFixed(2)} from basket history (orders containing this product, captures cross-sell + bundle uplift). Product unit price is $${(product_focus.price_cents / 100).toFixed(2)}.`,
+      explanation: `AOV per order: ${formatMoney(aov_cents, currency, { precision: "exact" })} from basket history (orders containing this product, captures cross-sell + bundle uplift). Product unit price is ${formatMoney(product_focus.price_cents, currency, { precision: "exact" })}.`,
     });
   } else if (aov_source === "product_price") {
     auditEntries.push({
@@ -175,7 +178,7 @@ export function buildSalesPlan(input) {
       inputs: { product_unit_price_cents: product_focus.price_cents },
       output: aov_cents,
       reason_code: "product_price_fallback",
-      explanation: `AOV per order: $${(aov_cents / 100).toFixed(2)} from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.`,
+      explanation: `AOV per order: ${formatMoney(aov_cents, currency, { precision: "exact" })} from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.`,
     });
   }
 
@@ -210,7 +213,7 @@ export function buildSalesPlan(input) {
     if (!hasPixel) {
       optEventExplanation = `Optimizing for ${humanEvent(chosen_event)}. A Meta pixel is needed before launch so Meta can track and learn on this event — that's a Review step, not a reason to change the plan.`;
     } else if (chosenDepth > EVENT_DEPTH[feasibleCeiling]) {
-      optEventExplanation = `Optimizing for ${humanEvent(chosen_event)} — the strategist's call. At $${(daily_budget_cents / 100).toFixed(0)}/day this is below the ~50 events/week Meta wants to exit learning, so expect a learning-limited start. More budget, or a cheaper event like ${humanEvent(feasibleCeiling)}, would speed learning.`;
+      optEventExplanation = `Optimizing for ${humanEvent(chosen_event)} — the strategist's call. At ${formatMoney(daily_budget_cents, currency, { precision: "whole" })}/day this is below the ~50 events/week Meta wants to exit learning, so expect a learning-limited start. More budget, or a cheaper event like ${humanEvent(feasibleCeiling)}, would speed learning.`;
     } else {
       optEventExplanation = `Optimizing for ${humanEvent(chosen_event)} — your budget supports ~50+/week, enough for Meta to learn directly on it.`;
     }
@@ -261,7 +264,7 @@ export function buildSalesPlan(input) {
     },
     output: { count: effectiveCount, retention_eligible: adSetCount.retentionEligible },
     reason_code: adSetCount.reason,
-    explanation: adSetCountExplanation(adSetCount, cohort, daily_budget_cents),
+    explanation: adSetCountExplanation(adSetCount, cohort, daily_budget_cents, currency),
   });
 
   // ─ Budget split ─────────────────────────────────────────────────────────
@@ -340,10 +343,10 @@ export function buildSalesPlan(input) {
           ? "strategist_ad_count"
           : "budget_signal_tier",
     explanation: adCountClamped
-      ? `You picked ${Math.round(chosen_ad_count)} ads, but at $${(split.prospecting / 100).toFixed(0)}/day only ${prospectingAds} can each get enough daily spend to deliver — so the test runs ${prospectingAds}.`
+      ? `You picked ${Math.round(chosen_ad_count)} ads, but at ${formatMoney(split.prospecting, currency, { precision: "whole" })}/day only ${prospectingAds} can each get enough daily spend to deliver — so the test runs ${prospectingAds}.`
       : directionalRead
         ? `Running ${prospectingAds} ads for a directional read — at this budget about ${readableCeil} would read as a statistically clean winner, so Meta leans toward the stronger creative rather than declaring a clean winner.`
-        : `Prospecting gets ${prospectingAds} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
+        : `Prospecting gets ${prospectingAds} ads at ${formatMoney(split.prospecting, currency, { precision: "whole" })}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at ${formatMoney(split.retention, currency, { precision: "whole" })}/day.` : ""}`,
   });
 
   // ─ Bid strategy ───────────────────────────────────────────────────────────
@@ -444,7 +447,7 @@ function eventExplanation(event, projectedWeekly) {
   return `Budget can't support conversion optimization. Falling back to Link Click — you'll get traffic, but not optimized for sales.`;
 }
 
-function adSetCountExplanation(decision, cohort, dailyBudget) {
+function adSetCountExplanation(decision, cohort, dailyBudget, currency = "USD") {
   if (decision.count === 2) {
     return `Your product has ${cohort?.size?.toLocaleString() || "?"} customers with a ${Math.round((cohort?.repeat_rate || 0) * 100)}% repeat rate. Retention is economically justified, and your budget supports both ad sets through Meta's learning phase.`;
   }
@@ -462,7 +465,7 @@ function adSetCountExplanation(decision, cohort, dailyBudget) {
     case "low_match_quality":
       return "Match rate on Meta is below 40% — list quality is too low for a viable retention ad set. Running prospecting only.";
     case "budget_insufficient":
-      return `Budget of $${(dailyBudget / 100).toFixed(0)}/day can't sustain both ad sets through Meta's learning phase. Running prospecting only — increase budget to split.`;
+      return `Budget of ${formatMoney(dailyBudget, currency, { precision: "whole" })}/day can't sustain both ad sets through Meta's learning phase. Running prospecting only — increase budget to split.`;
     case "retention_no_audience":
       return "Your cohort could support a retention ad set, but no past-customers audience is connected yet, so we're running prospecting only. Upload or connect your customer list to unlock a dedicated retention ad set.";
     case "strategist_prospecting_only":

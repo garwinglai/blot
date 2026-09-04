@@ -22,6 +22,8 @@
  */
 
 import { tool } from "ai";
+import { netOfTax } from "@/lib/ads/business/marketProfile";
+import { formatMoney } from "@/lib/utils/money";
 import { z } from "zod";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
@@ -171,7 +173,7 @@ async function buildFunnelProjection({
 }
 
 export function createConsultBudgetAssessmentTool(context) {
-  const { brandKit, supabase, userId, conversationId, conversation } = context;
+  const { brandKit, supabase, userId, conversationId, conversation, adCurrency = "USD" } = context;
 
   return tool({
     description:
@@ -234,6 +236,22 @@ export function createConsultBudgetAssessmentTool(context) {
         // the same funnel cache bucket and quote the same cost. Read-only, one
         // query; falls back to "unknown" (the prior behavior) on any miss.
         let brandRecognition = "unknown";
+        // ⚠️ THE TAX SETTING HAS TO REACH THIS TOOL OR IT CONTRADICTS BLOT. The
+        // [MARKET] block gets Blot to ask whether prices include VAT, and the
+        // strategist's effectiveAov nets it — but this chat tool computed
+        // break-even off the raw price, so the same €49 product produced €39.20
+        // here and €32.94 in the plan. Two different ceilings for one product is
+        // worse than never having asked.
+        let confirmedTax = null;
+        if (supabase && userId) {
+          const { data: bpRow } = await supabase
+            .from("business_profiles")
+            .select("campaign_defaults")
+            .eq("user_id", userId)
+            .maybeSingle();
+          const cd = bpRow?.campaign_defaults;
+          confirmedTax = (cd && typeof cd === "object" && cd.market?.tax) || null;
+        }
         if (supabase && userId) {
           const { data: econRow } = await supabase
             .from("business_economics")
@@ -274,9 +292,22 @@ export function createConsultBudgetAssessmentTool(context) {
         // only when there's no price at all.
         let breakEvenROAS = null;
         let breakEvenCPA = null;
-        const breakEvenRevenueCents = price_cents ?? aov_cents ?? null;
+        // Net of tax when the owner CONFIRMED their prices carry it. A no-op
+        // otherwise, so a US advertiser's numbers are byte-identical to before.
+        const grossRevenueCents = price_cents ?? aov_cents ?? null;
+        const breakEvenRevenueCents = netOfTax(grossRevenueCents, confirmedTax);
+        const taxNetted = Boolean(confirmedTax?.asked && confirmedTax?.inclusive)
+          && breakEvenRevenueCents !== grossRevenueCents;
         if (margin_percent && margin_percent > 0) {
-          breakEvenROAS = Math.round((1 / (margin_percent / 100)) * 100) / 100;
+          // ROAS is a RATIO of revenue to spend, and the revenue the advertiser
+          // reports to Meta is the gross (tax-inclusive) figure. So the ROAS
+          // target has to rise by the tax fraction to represent the same real
+          // margin — it is not simply left alone.
+          const roasOnNet = 1 / (margin_percent / 100);
+          const grossUp = taxNetted && breakEvenRevenueCents > 0
+            ? grossRevenueCents / breakEvenRevenueCents
+            : 1;
+          breakEvenROAS = Math.round(roasOnNet * grossUp * 100) / 100;
           if (breakEvenRevenueCents) {
             breakEvenCPA = Math.round(breakEvenRevenueCents * (margin_percent / 100));
           }
@@ -532,13 +563,9 @@ export function createConsultBudgetAssessmentTool(context) {
         // cents on this exact tool — adding *_display strings here closes
         // the same gap we already closed in consult_product_catalog.
         const formatDollars = (cents) =>
-          typeof cents === "number"
-            ? `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
-            : null;
+          typeof cents === "number" ? formatMoney(cents, adCurrency, { precision: "whole" }) : null;
         const formatDollarsPrecise = (cents) =>
-          typeof cents === "number"
-            ? `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-            : null;
+          typeof cents === "number" ? formatMoney(cents, adCurrency, { precision: "exact" }) : null;
         const daily_recommendation_display = formatDollars(dailyRecommendationCents);
         // Projected cost-per-sale = the committed midpoint; the range shows the
         // honest low–high spread around it so the user sees the uncertainty
@@ -550,6 +577,14 @@ export function createConsultBudgetAssessmentTool(context) {
           ? `${formatDollars(effectiveRange.low)}–${formatDollars(effectiveRange.high)}`
           : null;
         const break_even_cpa_display = breakEvenCPA ? formatDollarsPrecise(breakEvenCPA) : null;
+        // Say WHY the ceiling is lower than price x margin, or the owner does the
+        // naive arithmetic themselves, gets a bigger number, and thinks Blot is wrong.
+        const tax_note = taxNetted
+          ? `Prices include ${confirmedTax.rate_pct}% tax, so break-even is computed on `
+            + `${formatDollarsPrecise(breakEvenRevenueCents)} net, not the `
+            + `${formatDollarsPrecise(grossRevenueCents)} shelf price. Say this when you quote the ceiling `
+            + `— the owner will otherwise expect the higher figure from price x margin.`
+          : null;
 
         // The recommended daily is a SINGLE number now — the midpoint-sized
         // learning floor — not a low-to-high budget band. The uncertainty the
@@ -648,6 +683,7 @@ export function createConsultBudgetAssessmentTool(context) {
           breakEvenROAS,
           breakEvenCPA,
           ...(break_even_cpa_display && { break_even_cpa_display }),
+          ...(tax_note && { tax_note }),
           industryBenchmarks: benchmarks
             ? {
                 cpc_cents: benchmarks.cpc_cents, cpm_low_cents: benchmarks.cpm_low_cents,

@@ -13,6 +13,8 @@
  */
 
 import { runOperationalChecks } from "./operationalChecks";
+import { formatMoney } from "@/lib/utils/money";
+import { netOfTax } from "@/lib/ads/business/marketProfile";
 import { OBJECTIVE_PROFILES, resolveObjectiveProfile, applyResultEvent } from "./objectiveProfiles";
 import { actionForEventCode } from "@/services/analysis/metaResultEvents";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
@@ -427,7 +429,12 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     : resolveRevenuePerOrder({
         product: { aov_cents: businessContext.aov_cents ?? null, price_cents: businessContext.price_cents ?? null },
       });
-  const revenuePerOrderCents = revenue?.cents ?? null;
+  // ⚠️ NET OF TAX, when the owner confirmed their prices carry it. Note marginPct
+  // here is a 0..1 FRACTION, not 0..100 like everywhere else in the codebase —
+  // the netting is on the revenue side, so that difference does not matter here,
+  // but it does if you ever move this arithmetic.
+  const confirmedTax = businessContext.tax ?? null;
+  const revenuePerOrderCents = netOfTax(revenue?.cents ?? null, confirmedTax);
 
   let roas = null;
   let breakevenRoas = null;
@@ -463,7 +470,7 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     //     gross profit at a 30% close rate. This is what the owner's answered close-rate fact unlocks.
     //  2. Otherwise, a target cost per result if one is set.
     const closeRate = businessContext.lead_close_rate ?? null; // 0..1
-    const perSaleRevenueCents = businessContext.aov_cents ?? businessContext.price_cents ?? null;
+    const perSaleRevenueCents = netOfTax(businessContext.aov_cents ?? businessContext.price_cents ?? null, confirmedTax);
     if (closeRate > 0 && marginKnown && perSaleRevenueCents != null) {
       const grossProfitPerSaleCents = perSaleRevenueCents * marginPct;
       breakevenCpaCents = Math.round(grossProfitPerSaleCents * closeRate); // break-even cost per result
@@ -982,12 +989,16 @@ export function isLearningLimited(status) {
   return !!status && (status === "FAIL" || /LIMIT/i.test(status));
 }
 
-// Ad-account health for the prompt — money as dollar strings so the model can't read
-// raw cents (spendCap 20000) as dollars ($20,000). is_spend_limit_reached / can_deliver
+// Ad-account health for the prompt — money as formatted strings so the model can't read
+// raw cents (spendCap 20000) as whole units (20,000). is_spend_limit_reached / can_deliver
 // stay booleans so the model never infers the cap was "raised" from a number alone.
+//
+// ⚠️ FORMATTED IN THE ACCOUNT'S OWN CURRENCY. This block already reported
+// `currency: "EUR"` one line below a `spend_cap: "$3,400.00"` — a direct
+// contradiction inside a single object, and the model followed the symbol.
 function formatAccountForPrompt(acct) {
   if (!acct) return null;
-  const d = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
+  const d = (c) => (c == null ? null : formatMoney(c, acct.currency || "USD", { precision: "exact" }));
   // Room left under the cap, computed here so the model never has to subtract (and never
   // mistakes a cap that still has headroom for one that's been hit). null when no cap is set.
   const capRemaining =

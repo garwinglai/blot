@@ -1,6 +1,7 @@
 "use client";
 
 import { formatBudgetDisplay, toDailyCents } from "@/lib/utils/budget";
+import { useMoney } from "@/contexts/CurrencyContext";
 
 // Pre-launch summary block: paused-draft note up top so the user knows
 // nothing spends yet, then three plain text rows for the facts they're
@@ -12,6 +13,10 @@ export default function BudgetDurationHeadline({
   adSetsCount,
   adsCount,
 }) {
+  // ⚠️ ABOVE THE EARLY RETURN. Hooks cannot be called conditionally, and the
+  // `!planData` bail below would otherwise skip this on some renders and not
+  // others — the classic "rendered more hooks than during the previous render".
+  const { currency } = useMoney();
   if (!planData) return null;
 
   const durationDays = planData.schedule?.duration_days || 14;
@@ -19,7 +24,7 @@ export default function BudgetDurationHeadline({
   const budgetCents = planData.budget_cents || planData.daily_budget_cents || 0;
   const dailyCents = toDailyCents(budgetCents, period, durationDays);
 
-  const budgetLabel = formatBudgetDisplay(dailyCents, "daily");
+  const budgetLabel = formatBudgetDisplay(dailyCents, "daily", currency);
   const durationLabel = `${durationDays} day${durationDays === 1 ? "" : "s"}`;
   const structureLabel =
     `${campaignsCount} campaign${campaignsCount === 1 ? "" : "s"}, ` +

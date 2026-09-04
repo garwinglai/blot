@@ -1,11 +1,13 @@
 "use client";
 
-import { formatCurrency, formatNumber, formatCtr, FrequencyBadge, objectiveHeadline, StatusSwitch, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
+import { formatNumber, formatCtr, FrequencyBadge, objectiveHeadline, StatusSwitch, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
+import { useMoney } from "@/contexts/CurrencyContext";
 import CreativePreview from "./CreativePreview";
 
 export default function AdRow({ ad, objective, onToggle, pendingOn, busy = false }) {
   const { insights, creative } = ad;
-  const efficiency = objectiveHeadline(insights, objective);
+  const { money, currency } = useMoney();
+  const efficiency = objectiveHeadline(insights, objective, currency);
 
   // Every cell centers vertically so single-line values sit in the middle of the
   // tall creative thumbnail. Text columns left, numbers right.
@@ -29,7 +31,7 @@ export default function AdRow({ ad, objective, onToggle, pendingOn, busy = false
             restated the switch sitting two cells to the left. */}
         {ad.hasIssues && <p className="mt-0.5 text-[10px] text-apricot-deep">Issue</p>}
       </td>
-      <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatCurrency(insights?.spend)}</td>
+      <td className={`${cellClass} text-right text-ink tabular-nums`}>{money(insights?.spend, { precision: "exact" })}</td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{efficiency.value}</td>
       <td className={`${cellClass} text-right`}>
         <FrequencyBadge frequency={insights?.frequency} />

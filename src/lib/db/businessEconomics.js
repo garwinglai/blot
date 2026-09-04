@@ -47,6 +47,23 @@ const ECONOMICS_COLUMNS_LEGACY = ECONOMICS_COLUMNS.split(", ")
   .filter((c) => c !== "aov_breakdown")
   .join(", ");
 
+/**
+ * The currency the STORE prices in — product price, AOV, revenue. Distinct from
+ * the Meta ad account's billing currency (see getAdCurrency in
+ * @/lib/utils/getMetaIntegration); the two can legitimately differ.
+ *
+ * Order: what Shopify told us the shop bills in, then the product's own code,
+ * then the ad account as a last inference, then USD.
+ *
+ * @param {object|null} economics - A business_economics row.
+ * @param {object|null} product - A products row.
+ * @param {string|null} adCurrency - Fallback from the connected ad account.
+ * @returns {string} ISO 4217 code.
+ */
+export function getStoreCurrency(economics, product = null, adCurrency = null) {
+  return economics?.revenue_currency || product?.currency || adCurrency || "USD";
+}
+
 /** PostgREST signals an unknown column with code 42703 or PGRST204 / message. */
 function isUnknownColumnError(err) {
   if (!err) return false;

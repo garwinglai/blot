@@ -17,6 +17,7 @@
  */
 
 import { angleStrategyGuidance, AWARENESS_GUIDANCE, AWARENESS_CHROME } from "./frameworks.js";
+import { languageDirective } from "./languageDirective";
 
 function renderAd(ad) {
   const a = ad.angle || {};
@@ -55,6 +56,10 @@ export function buildCohortBriefsPrompt({
     `You are writing the copy brief for a SET of ${n} Meta ad${n === 1 ? "" : "s"} for the SAME product — one creative test. Produce a single JSON object matching the schema: one brief per ad, each with the HOOK it leads with and whether any words go on its image.`,
     "",
     "You are NOT art-directing. Do not describe scenes, settings, props, lighting, or camera work — each ad's image is briefed from its own angle and the image model designs the shot.",
+    "",
+    // overlay_text from this pass is rendered INTO the picture, so the language
+    // rule has to reach here and not just the body-copy prompt.
+    languageDirective(creativeCtx?.market) || null,
     hasProductImage
       ? "A photo of the actual product is attached below. Look at it, so a hook can name something visibly true of this exact object rather than something generic."
       : null,

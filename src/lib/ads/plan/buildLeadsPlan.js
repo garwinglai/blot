@@ -32,6 +32,7 @@ import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/bu
 import { deriveGeoNameToken } from "./helpers/geoSummary";
 import { buildAdSetLabel } from "./naming";
 import { legalOptimizationEvent } from "./resolveOptimization";
+import { formatMoney } from "@/lib/utils/money";
 
 /**
  * @typedef {"INSTANT_FORM" | "WEBSITE"} LeadsConversionLocation
@@ -62,6 +63,8 @@ import { legalOptimizationEvent } from "./resolveOptimization";
  */
 export function buildLeadsPlan(input) {
   const {
+    // The account currency, so persisted explanation strings are not in dollars.
+    currency = "USD",
     brand_name,
     product_focus,
     geo,
@@ -131,7 +134,7 @@ export function buildLeadsPlan(input) {
     },
     output: target_cpa_cents,
     reason_code: "cpl_from_lead_value",
-    explanation: `Target cost per lead is $${(target_cpa_cents / 100).toFixed(2)} — ${Math.round((1 - contribution_buffer_pct) * 100)}% of the expected lead value.`,
+    explanation: `Target cost per lead is ${formatMoney(target_cpa_cents, currency, { precision: "exact" })} — ${Math.round((1 - contribution_buffer_pct) * 100)}% of the expected lead value.`,
   });
 
   const min_daily_budget_cents = calculateMinBudgetForLearning(target_cpa_cents, 50);
@@ -167,7 +170,7 @@ export function buildLeadsPlan(input) {
     },
     output: { count: effectiveCount, retention_eligible: adSetCount.retentionEligible },
     reason_code: adSetCount.reason,
-    explanation: leadsAdSetCountExplanation(adSetCount, cohort, daily_budget_cents),
+    explanation: leadsAdSetCountExplanation(adSetCount, cohort, daily_budget_cents, currency),
   });
 
   // ─ Optimization goal + event ────────────────────────────────────────────
@@ -224,7 +227,7 @@ export function buildLeadsPlan(input) {
       retention: ad_sets[1]?.ads_per_ad_set || null,
     },
     reason_code: "budget_signal_tier",
-    explanation: `Prospecting gets ${ad_sets[0].ads_per_ad_set} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
+    explanation: `Prospecting gets ${ad_sets[0].ads_per_ad_set} ads at ${formatMoney(split.prospecting, currency, { precision: "whole" })}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at ${formatMoney(split.retention, currency, { precision: "whole" })}/day.` : ""}`,
   });
 
   // ─ Campaign ─────────────────────────────────────────────────────────────
@@ -319,7 +322,7 @@ function buildLeadsPromotedObject(conversionLocation, pixel_id, page_id, optimiz
 
 // Covers the full resolveAdSetCount result (2-set, downgrade, strategist, and
 // the deterministic 1-set reasons). Existing strings preserved for stability.
-function leadsAdSetCountExplanation(decision, cohort, dailyBudget) {
+function leadsAdSetCountExplanation(decision, cohort, dailyBudget, currency = "USD") {
   if (decision.count === 2) {
     return `Your cohort supports re-engaging ${cohort?.size?.toLocaleString() || "?"} past leads. Dedicated retention ad set targets them directly.`;
   }
@@ -329,10 +332,10 @@ function leadsAdSetCountExplanation(decision, cohort, dailyBudget) {
   if (decision.reason === "strategist_prospecting_only") {
     return "Running a single broad prospecting ad set — Advantage+ Audience finds the right people inside one ad set, and the budget stays focused on learning.";
   }
-  return adSetCountExplanationSingle(decision, cohort, dailyBudget);
+  return adSetCountExplanationSingle(decision, cohort, dailyBudget, currency);
 }
 
-function adSetCountExplanationSingle(decision, cohort, dailyBudget) {
+function adSetCountExplanationSingle(decision, cohort, dailyBudget, currency = "USD") {
   switch (decision.reason) {
     case "no_cohort":
       return "No past-lead list connected. Running prospecting only.";
@@ -343,7 +346,7 @@ function adSetCountExplanationSingle(decision, cohort, dailyBudget) {
     case "low_match_quality":
       return "Match rate below 40% — list quality too low for a dedicated retention ad set.";
     case "budget_insufficient":
-      return `Budget of $${(dailyBudget / 100).toFixed(0)}/day can't sustain both ad sets through learning. Running prospecting only.`;
+      return `Budget of ${formatMoney(dailyBudget, currency, { precision: "whole" })}/day can't sustain both ad sets through learning. Running prospecting only.`;
     default:
       return "Running a single prospecting ad set.";
   }

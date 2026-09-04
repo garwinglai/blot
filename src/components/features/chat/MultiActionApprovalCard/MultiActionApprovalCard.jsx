@@ -5,6 +5,7 @@ import { ChevronDownIcon, ChevronUpIcon, CheckIcon, ExclamationCircleIcon, Arrow
 import { Button } from "@/components/ui/Button";
 import { revalidateAfterAction } from "../CampaignActionApprovalCard/revalidateAfterAction";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useMoney } from "@/contexts/CurrencyContext";
 
 /**
  * MultiActionApprovalCard — Phase 4E.2, redesigned in 4I.1.
@@ -37,6 +38,7 @@ export default function MultiActionApprovalCard({
   onRefetchMessages,
 }) {
   const actions = pendingAction?.payload?.actions || [];
+  const { money } = useMoney();
 
   const initialPhase = appliedStatus === "applied"
     ? "done"
@@ -108,7 +110,7 @@ export default function MultiActionApprovalCard({
           resultsCampaignId[action.row_id] = data?.campaign_id || null;
           results[action.row_id] = {
             status: "success",
-            summary: buildResultSummary(action, data),
+            summary: buildResultSummary(action, data, money),
             ...(data?.result || {}),
             ...(data?.new_plan_id && { new_plan_id: data.new_plan_id }),
           };
@@ -242,12 +244,13 @@ export default function MultiActionApprovalCard({
 
 function RowPending({ action, decision, onToggle, disabled, isFirst }) {
   const [open, setOpen] = useState(false);
+  const { money } = useMoney();
   const isDenied = decision === "deny";
   const verb = VERB_COPY[action.action_type] || action.action_type;
-  const terse = buildTersePrimary(action);
+  const terse = buildTersePrimary(action, money);
   // Reasoning detail only surfaces on proactive rows (Blot-initiated).
   // Reactive rows (user-initiated) skip it — user already knows why.
-  const detail = action.is_proactive ? buildDetail(action) : null;
+  const detail = action.is_proactive ? buildDetail(action, money) : null;
   const warnings = Array.isArray(action.warnings) ? action.warnings : [];
   const hasDisclosure = !isDenied && (warnings.length > 0 || detail);
 
@@ -449,7 +452,7 @@ function Shell({ title, meta, children }) {
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
-function buildTersePrimary(p) {
+function buildTersePrimary(p, money) {
   const t = p.action_type;
   if (t === "scale" || t === "revert") {
     const from = Math.round((p.current_budget_cents || 0) / 100);
@@ -458,7 +461,7 @@ function buildTersePrimary(p) {
       const pct = p.increase_pct != null
         ? ` (${p.increase_pct > 0 ? "+" : ""}${p.increase_pct}%)`
         : "";
-      return `$${from}/day → $${to}/day${pct}.`;
+      return `${money(p.current_budget_cents, { precision: "whole" })}/day → ${money(p.new_budget_cents, { precision: "whole" })}/day${pct}.`;
     }
     return null;
   }
@@ -470,25 +473,24 @@ function buildTersePrimary(p) {
   if (t === "resume") return "Ads start delivering again.";
   if (t === "set_account_spend_cap") {
     if (p.remove_cap) return "Removes the spending limit on your whole account.";
-    return `Sets the limit on your whole account to $${Math.round((p.new_cap_cents || 0) / 100)}.`;
+    return `Sets the limit on your whole account to ${money(p.new_cap_cents, { precision: "whole" })}.`;
   }
   return null;
 }
 
-function buildDetail(p) {
+function buildDetail(p, money) {
   const t = p.action_type;
   if (t === "scale" || t === "revert") {
     const bits = [];
     if (p.reason) bits.push(p.reason);
     if (p.baseline_cpa_cents != null) {
-      const baseline = (p.baseline_cpa_cents / 100).toFixed(2);
       const rise = p.rise_pct;
       if (rise != null) {
         bits.push(
-          `Your cost per result before the last increase was $${baseline}. It's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
+          `Your cost per result before the last increase was ${money(p.baseline_cpa_cents, { precision: "exact" })}. It's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
         );
       } else {
-        bits.push(`Your cost per result before scaling was $${baseline}.`);
+        bits.push(`Your cost per result before scaling was ${money(p.baseline_cpa_cents, { precision: "exact" })}.`);
       }
     }
     return bits.join(" ");
@@ -513,20 +515,20 @@ function sourceLabel(source) {
   }
 }
 
-function buildResultSummary(action, data) {
+function buildResultSummary(action, data, money) {
   const result = data?.result || {};
   if (action.action_type === "pause") return "Paused on Meta.";
   if (action.action_type === "resume") return "Resumed on Meta.";
   if (action.action_type === "scale") {
-    return `Scaled to $${Math.round((action.new_budget_cents || 0) / 100)}.`;
+    return `Scaled to ${money(action.new_budget_cents, { precision: "whole" })}.`;
   }
   if (action.action_type === "revert") {
-    return `Reverted to $${Math.round((action.new_budget_cents || 0) / 100)}.`;
+    return `Reverted to ${money(action.new_budget_cents, { precision: "whole" })}.`;
   }
   if (action.action_type === "set_account_spend_cap") {
     return action.remove_cap
       ? "Account spending limit removed on Meta."
-      : `Account spending limit set to $${Math.round((action.new_cap_cents || 0) / 100)} on Meta.`;
+      : `Account spending limit set to ${money(action.new_cap_cents, { precision: "whole" })} on Meta.`;
   }
   if (action.action_type === "archive") return "Archived on Meta.";
   if (action.action_type === "duplicate") {

@@ -8,10 +8,11 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { formatMoney } from "@/lib/utils/money";
 import { getAdAccountSpendingStatus } from "@/services/meta/campaigns/read";
 
 export function createGetAccountSpendStatusTool(context) {
-  const { metaAccessToken, adAccountId, hasCampaignContext } = context || {};
+  const { metaAccessToken, adAccountId, hasCampaignContext, adCurrency = "USD" } = context || {};
 
   return tool({
     description:
@@ -25,7 +26,9 @@ export function createGetAccountSpendStatusTool(context) {
       }
       try {
         const a = await getAdAccountSpendingStatus(metaAccessToken, adAccountId);
-        const dollars = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
+        // Meta reports the account's own currency on this call — use it, or the
+        // owner reads a EUR spend cap as dollars and sets the wrong number.
+        const dollars = (c) => (c == null ? null : formatMoney(c, a.currency || adCurrency, { precision: "exact" }));
         const result = {
           spend_cap: a.spendCap == null ? "No limit set" : dollars(a.spendCap),
           amount_spent: dollars(a.amountSpent),

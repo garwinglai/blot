@@ -15,6 +15,7 @@
 import { effectiveLeadValueCents } from "../campaignMode";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { recommendLeadConversionLocation } from "@/lib/ads/business/recommendLeadConversionLocation";
+import { fallbackGeo } from "@/lib/ads/business/marketProfile";
 
 const DEFAULT_CONTRIBUTION_BUFFER_PCT = 0.30;
 const DEFAULT_DURATION_DAYS = 14;
@@ -124,7 +125,14 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
       // LEADS "offer" with no product row.
       product_type: product?.product_type ?? null,
     },
-    geo: ui.geo_intent || { country: "US", states: [] },
+    // ⚠️ NOT "US". An unset geo used to hand the strategist a fabricated
+    // American market, so its whole reasoning chain — competitors, CPM
+    // expectations, seasonality — ran against a country nobody had chosen.
+    // Fall back to what the business actually told us (its saved market, then
+    // its address), and to NOTHING when we genuinely do not know. The
+    // deterministic geo pass-through still decides what gets bought; this only
+    // governs what the model is told.
+    geo: ui.geo_intent || fallbackGeo(cs),
     budget,
     schedule: {
       start_date: budgetIntent.start_date || null,

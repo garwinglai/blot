@@ -27,6 +27,7 @@
  */
 
 import { formatBrandContext } from "@/lib/brand/formatBrandContext";
+import { languageDirective } from "./languageDirective";
 import {
   frameworkForAngle,
   headlineStrategyGuidance,
@@ -177,6 +178,10 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
   return [
     correctionsBlock,
     `Generate copy for ONE Meta ad. Produce a single JSON object matching the schema.`,
+    "",
+    // Near the top on purpose: which language to write in governs every field
+    // below it, and a rule buried under the framework slots gets skimmed.
+    languageDirective(ctx.market) || null,
     "",
     "## How to think (do this in strategy_reasoning, BEFORE writing the fields)",
     `1. Confirm the audience awareness level: ${angle.awareness_level || "(unknown — assume problem-aware)"}`,

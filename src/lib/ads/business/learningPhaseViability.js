@@ -9,6 +9,7 @@
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { projectCpaFromFunnel } from "./mathHelpers";
+import { formatMoney } from "@/lib/utils/money";
 
 /**
  * Meta's learning-phase bar: ~50 optimization events per ad set per 7 days.
@@ -35,7 +36,7 @@ const MICRO_BUDGET_DAILY_CENTS = 1000; // $10/day
  * Business-model-aware: product/mixed never get Traffic recommended.
  * Returns the single best option with a tailored explanation, or null.
  */
-function recommendObjectiveAlternative({ metaObjective, businessModel, industryCategory, effectiveCpaCents, dailyBudgetCents }) {
+function recommendObjectiveAlternative({ metaObjective, businessModel, industryCategory, effectiveCpaCents, dailyBudgetCents, currency = "USD" }) {
   if (metaObjective === "OUTCOME_TRAFFIC" || metaObjective === "OUTCOME_AWARENESS" || metaObjective === "OUTCOME_ENGAGEMENT") {
     return null; // already a cheap objective
   }
@@ -109,7 +110,7 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
     return {
       objective: "OUTCOME_TRAFFIC",
       label: "Switch to Traffic",
-      reason: `A click costs around $${(industryCpc / 100).toFixed(2)} vs $${(effectiveCpaCents / 100).toFixed(0)} per ${eventName}. More data per dollar to learn from.`,
+      reason: `A click costs around ${formatMoney(industryCpc, currency, { precision: "exact" })} vs ${formatMoney(effectiveCpaCents, currency, { precision: "whole" })} per ${eventName}. More data per dollar to learn from.`,
     };
   }
 
@@ -144,6 +145,8 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
  */
 export function learningPhaseViabilityCheck({
   dailyBudgetCents,
+  // Account currency for the prose below; defaults to the historical dollars.
+  currency = "USD",
   targetCpaCents,
   adSetCount,
   metaObjective,
@@ -287,7 +290,7 @@ export function learningPhaseViabilityCheck({
   // stabilizes — NOT a hard cutoff. Below it, delivery is learning-limited
   // (pricier, less steady), not broken. Keep it short and plain.
   const summary =
-    `At $${dailyDollars}/day you'd get about ${projectedWeeklyConversions} ${eventNamePlural} a week. `
+    `At ${formatMoney(dailyBudgetCents, currency, { precision: "whole" })}/day you'd get about ${projectedWeeklyConversions} ${eventNamePlural} a week. `
     + `Meta finishes learning around 50 a week, so below that your ads cost more and results are less steady until budget goes up.`;
 
   const isProductBusiness = businessModel === "product" || businessModel === "mixed";
@@ -308,7 +311,7 @@ export function learningPhaseViabilityCheck({
     // Best practice leads: fund to the floor so the campaign exits learning.
     {
       type: "increase_budget",
-      label: `Raise daily to $${recommendedDaily}`,
+      label: `Raise daily to ${formatMoney(recommendedDaily * 100, currency, { precision: "whole" })}`,
       detail: `hits 50 ${eventNamePlural}/week so Meta exits learning.`,
     },
     recommendedObjective ? {
@@ -319,7 +322,7 @@ export function learningPhaseViabilityCheck({
     safeAdSetCount > 1 ? {
       type: "adsets",
       label: "Combine ad sets into one",
-      detail: `Your $${dailyDollars}/day is split across ${safeAdSetCount}. One ad set doubles the data Meta gets.`,
+      detail: `Your ${formatMoney(dailyBudgetCents, currency, { precision: "whole" })}/day is split across ${safeAdSetCount}. One ad set doubles the data Meta gets.`,
     } : null,
     // Last: the user-choosable fallback when budget is genuinely capped. Framed
     // as a tradeoff to accept, never as Blot's recommended path.
@@ -340,10 +343,10 @@ export function learningPhaseViabilityCheck({
     warning: summary,
     remedies,
     advancedDetail:
-      `The ${cpaLabel} is $${cpaDollars}. `
-      + `At $${dailyDollars}/day ($${dailyDollars * 7}/week), that's about ${projectedWeeklyConversions} ${eventNamePlural} per week. `
+      `The ${cpaLabel} is ${formatMoney(effectiveCpaCents, currency, { precision: "whole" })}. `
+      + `At ${formatMoney(dailyBudgetCents, currency, { precision: "whole" })}/day (${formatMoney(dailyBudgetCents * 7, currency, { precision: "whole" })}/week), that's about ${projectedWeeklyConversions} ${eventNamePlural} per week. `
       + `Meta needs 50 within 7 days to exit its learning phase. `
-      + `To hit that, you'd need about $${recommendedDaily}/day.`,
+      + `To hit that, you'd need about ${formatMoney(recommendedDaily * 100, currency, { precision: "whole" })}/day.`,
     recommendedBudgetCents: recommendedDailyCents,
     recommendedObjective,
   };

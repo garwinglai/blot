@@ -15,6 +15,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
+import { getValidToken } from "@/services/integrations";
 import { fetchAllCustomers, ShopifyScopeMissingError } from "@/services/shopify/customers";
 import { createAudienceFromList } from "@/services/meta/customAudiences";
 
@@ -89,7 +90,17 @@ export async function POST() {
     // call (token revoked, app uninstalled, etc.).
     let customers;
     try {
-      customers = await fetchAllCustomers(shop, shopifyIntegration.access_token);
+      // ⚠️ THE TOKEN COMES FROM THE GATEWAY, NOT THE ROW. Client-credentials
+      // stores hold a 24-hour token, so the row's copy is stale most of the
+      // time; getValidToken mints a fresh one when it is close to expiring.
+      const { token, error: tokenError } = await getValidToken(supabase, user.id, "shopify");
+      if (tokenError) {
+        return NextResponse.json(
+          { error: "Reconnect Shopify in Settings", code: "shopify_not_connected", needsReauth: true },
+          { status: 400 },
+        );
+      }
+      customers = await fetchAllCustomers(shop, token);
     } catch (err) {
       if (err instanceof ShopifyScopeMissingError) {
         return NextResponse.json(

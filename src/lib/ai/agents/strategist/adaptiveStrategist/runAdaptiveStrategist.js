@@ -171,6 +171,9 @@ export async function runAdaptiveStrategist({
     // → decision_context (the builder's economics is dropped by
     // structureToProposedPlan, so there's no builder channel to route it through).
     ...(resultCost ? { expected_cost_per_result_cents: resultCost.cents } : {}),
+    // The account currency, so the plan's persisted explanation strings read in
+    // the money the advertiser actually spends.
+    currency: contextSnapshot?.meta?.ad_account_currency || "USD",
   };
   let structure;
   try {

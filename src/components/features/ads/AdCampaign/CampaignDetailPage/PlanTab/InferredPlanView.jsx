@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowPathIcon, SparklesIcon } from "@heroicons/react/24/outline";
+import { useMoney } from "@/contexts/CurrencyContext";
 
 /**
  * InferredPlanView — full-page rendering for a plan whose `source` is
@@ -11,6 +12,7 @@ import { ArrowPathIcon, SparklesIcon } from "@heroicons/react/24/outline";
  * For blot_authored plans we use PlanBrief.
  */
 export default function InferredPlanView({ plan, onReanalyze, isAnalyzing }) {
+  const { money } = useMoney();
   const data = plan?.plan_data || {};
   const a = data.assessment || {};
   const observed = data.observed || {};
@@ -37,11 +39,11 @@ export default function InferredPlanView({ plan, onReanalyze, isAnalyzing }) {
       </Section>
 
       <Section title="Observed">
-        <KeyValueCard rows={buildObservedRows(observed)} />
+        <KeyValueCard rows={buildObservedRows(observed, money)} />
       </Section>
 
       <Section title="Targets">
-        <KeyValueCard rows={buildTargetRows(targets)} />
+        <KeyValueCard rows={buildTargetRows(targets, money)} />
       </Section>
 
       {alerts.length > 0 && (
@@ -133,28 +135,28 @@ function KeyValueRow({ label, value, muted }) {
   );
 }
 
-function buildObservedRows(o) {
+function buildObservedRows(o, money) {
   const rows = [];
   if (o.days_running != null) rows.push({ label: "Days running", value: o.days_running });
   if (o.days_dormant) rows.push({ label: "Days dormant", value: o.days_dormant });
-  if (o.spend_cents != null) rows.push({ label: "Spend", value: `$${(o.spend_cents / 100).toFixed(0)}` });
+  if (o.spend_cents != null) rows.push({ label: "Spend", value: money(o.spend_cents, { precision: "whole" }) });
   if (o.conversions != null) rows.push({ label: "Conversions", value: o.conversions });
-  if (o.cpa_cents != null) rows.push({ label: "CPA", value: `$${(o.cpa_cents / 100).toFixed(2)}` });
+  if (o.cpa_cents != null) rows.push({ label: "CPA", value: money(o.cpa_cents, { precision: "exact" }) });
   if (o.roas != null) rows.push({ label: "ROAS", value: `${o.roas.toFixed(2)}×` });
   if (o.ctr_pct != null) rows.push({ label: "CTR", value: `${(o.ctr_pct).toFixed(2)}%` });
-  if (o.cpc_cents) rows.push({ label: "CPC", value: `$${(o.cpc_cents / 100).toFixed(2)}` });
-  if (o.cpm_cents) rows.push({ label: "CPM", value: `$${(o.cpm_cents / 100).toFixed(2)}` });
+  if (o.cpc_cents) rows.push({ label: "CPC", value: money(o.cpc_cents, { precision: "exact" }) });
+  if (o.cpm_cents) rows.push({ label: "CPM", value: money(o.cpm_cents, { precision: "exact" }) });
   if (o.frequency != null) rows.push({ label: "Frequency", value: `${o.frequency.toFixed(1)}×` });
-  if (o.daily_budget_cents) rows.push({ label: "Daily budget", value: `$${(o.daily_budget_cents / 100).toFixed(0)}` });
+  if (o.daily_budget_cents) rows.push({ label: "Daily budget", value: money(o.daily_budget_cents, { precision: "whole" }) });
   return rows;
 }
 
-function buildTargetRows(t) {
+function buildTargetRows(t, money) {
   const rows = [];
-  if (t.cpa_cents != null) rows.push({ label: "CPA target", value: `$${(t.cpa_cents / 100).toFixed(0)}` });
+  if (t.cpa_cents != null) rows.push({ label: "CPA target", value: money(t.cpa_cents, { precision: "whole" }) });
   if (t.roas != null) rows.push({ label: "ROAS target", value: `${t.roas.toFixed(2)}×` });
   if (t.frequency_max != null) rows.push({ label: "Frequency cap", value: `${t.frequency_max.toFixed(1)}×` });
   if (t.learning_phase_conversions != null) rows.push({ label: "Learning threshold", value: `${t.learning_phase_conversions} conversions` });
-  if (t.daily_budget_floor_cents) rows.push({ label: "Daily budget floor", value: `$${(t.daily_budget_floor_cents / 100).toFixed(0)}` });
+  if (t.daily_budget_floor_cents) rows.push({ label: "Daily budget floor", value: money(t.daily_budget_floor_cents, { precision: "whole" }) });
   return rows;
 }

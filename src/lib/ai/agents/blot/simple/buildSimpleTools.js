@@ -42,6 +42,7 @@ import { createConfirmAdScenesTool } from "./confirmAdScenes";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
+import { createSaveMarketPreferencesTool } from "./saveMarketPreferences";
 import { createSavePeoplePreferenceTool } from "./savePeoplePreference";
 import { createSaveProofPointTool } from "./saveProofPoint";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
@@ -66,6 +67,10 @@ export function buildSimpleTools(ctx = {}) {
     // to the product record so the deterministic math tools stop reading 0%
     // placeholders and dead-ending at plan-build.
     save_product_details: createSaveProductDetailsTool(ctx),
+    // Write-back for the two market facts Blot has to ask for rather than
+    // read: whether prices include VAT (break-even is wrong without it) and
+    // which language the ads should be written in.
+    save_market_preferences: createSaveMarketPreferencesTool(ctx),
     save_people_preference: createSavePeoplePreferenceTool(ctx),
     // Write-back for a credential the owner states (customer count, certification,
     // badge, review score). Gates the proof shot, which is otherwise unavailable —

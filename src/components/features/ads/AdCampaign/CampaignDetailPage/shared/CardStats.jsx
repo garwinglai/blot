@@ -1,6 +1,7 @@
 "use client";
 
-import { formatCurrency, formatNumber, formatCtr } from "./utils";
+import { formatNumber, formatCtr } from "./utils";
+import { useMoney } from "@/contexts/CurrencyContext";
 import FlowBar from "./FlowBar";
 import MetricStat from "./MetricStat";
 import { objectiveHeadline, objectiveResultLabel } from "./objectiveMetric";
@@ -25,7 +26,8 @@ import { objectiveHeadline, objectiveResultLabel } from "./objectiveMetric";
  * one product.
  */
 export default function CardStats({ insights, objective }) {
-  const headline = objectiveHeadline(insights, objective);
+  const { money, currency } = useMoney();
+  const headline = objectiveHeadline(insights, objective, currency);
 
   return (
     <div className="grid gap-4 @min-[600px]:grid-cols-2 @min-[600px]:gap-6">
@@ -34,7 +36,7 @@ export default function CardStats({ insights, objective }) {
           number about sixty pixels and truncate the ones worth reading (a cost
           per result carries cents). */}
       <div className="grid grid-cols-2 @min-[440px]:grid-cols-4 @min-[600px]:grid-cols-2 gap-3 content-start">
-        <MetricStat label="Spend" value={formatCurrency(insights?.spend)} />
+        <MetricStat label="Spend" value={money(insights?.spend, { precision: "exact" })} />
         <MetricStat label={headline.label} value={headline.value} />
         <MetricStat label={objectiveResultLabel(objective)} value={formatNumber(insights?.conversions)} />
         <MetricStat label="Link CTR" value={formatCtr(insights)} />

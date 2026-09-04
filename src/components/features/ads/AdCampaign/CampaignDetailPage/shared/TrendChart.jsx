@@ -13,6 +13,7 @@ import {
 import { useMetaInsights } from "@/hooks";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { SelectDropdown } from "@/components/ui";
+import { useMoney } from "@/contexts/CurrencyContext";
 import { TREND_METRICS, MAX_TREND_LINES, buildMultiTrend, padTrendToEnd, recentDomain, formatMetric, formatAxisValue } from "./trendSeries";
 import CheckboxDropdown from "./CheckboxDropdown";
 
@@ -62,13 +63,16 @@ function TrendTooltip({ active, payload, label, series, grain }) {
 }
 
 function MetricLine({ color, name, metric, raw }) {
+  // Read the account currency here rather than threading it down through
+  // FlatRows / SectionedRows, which exist only to group these lines.
+  const { currency } = useMoney();
   return (
     <div className="flex items-center justify-between gap-4">
       <span className="flex items-center gap-1.5 text-slate">
         <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
         {name}
       </span>
-      <span className="text-ink tabular-nums font-medium">{formatMetric(metric || "results", raw)}</span>
+      <span className="text-ink tabular-nums font-medium">{formatMetric(metric || "results", raw, currency)}</span>
     </div>
   );
 }
@@ -178,6 +182,7 @@ export default function TrendChart({
   const [metrics, setMetrics] = useState([defaultMetric]);
   const [entity, setEntity] = useState("all");
   const [granularity, setGranularity] = useState(defaultGranularity);
+  const { currency } = useMoney();
   // ⚠️ CLOSED BY DEFAULT, AND THAT IS A FETCH DECISION AS WELL AS A LAYOUT ONE.
   // On Ad Sets and Ads this chart sits on top of the table people came for, and
   // costs a Meta insights call with a time_increment breakdown to do it.
@@ -235,7 +240,7 @@ export default function TrendChart({
   // At the line cap, lock the unchecked metrics and flag it in the legend.
   const atCap = series.length >= MAX_TREND_LINES;
   const yMetric = metrics[0];
-  const formatYAxis = normalize ? (v) => `${Math.round(v)}%` : (v) => formatAxisValue(yMetric, v);
+  const formatYAxis = normalize ? (v) => `${Math.round(v)}%` : (v) => formatAxisValue(yMetric, v, currency);
   // The axis spans the page's timeframe (padded forward to the current period);
   // the auto-scroll below brings the latest data to the right edge of the view.
   const chartData = hasData

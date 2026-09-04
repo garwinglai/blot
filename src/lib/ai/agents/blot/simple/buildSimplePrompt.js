@@ -41,6 +41,49 @@ import {
 
 
 /**
+ * The market block — where this business advertises, in what currency, and the
+ * two things Blot must ASK rather than assume.
+ *
+ * ⚠️ EVERYTHING HERE WAS ONCE IMPLICIT AND AMERICAN. Money was dollars, copy was
+ * English, prices carried no tax, and the target country defaulted to US. For an
+ * advertiser outside the States every one of those is wrong in a way that looks
+ * right, so the facts are stated and the unknowns are named as questions rather
+ * than filled with a guess.
+ *
+ * Renders nothing for a plain USD/US advertiser, so the prompt is unchanged for
+ * everyone it was already correct for.
+ */
+function renderMarketBlock(market) {
+  if (!market) return "";
+  const lines = [];
+
+  if (market.country && market.country !== "US") {
+    lines.push(`- Target market: ${market.country}. Your benchmark tables are US-sourced (WordStream, Triple Whale, Lebesgue), so treat any CPM/CPC/CPA figure from them as DIRECTIONAL here and say so out loud when you quote one. Do not restate a US number as if it were measured in this market, and do not invent a local one.`);
+  }
+  if (market.currency && market.currency !== "USD") {
+    lines.push(`- This ad account bills in ${market.currency}. Every money figure you are given and every one you state is in ${market.currency}. Never write it as dollars.`);
+  }
+  if (market.needsTaxAsk) {
+    lines.push(
+      "- UNKNOWN — do their prices include tax? Break-even CPA is price × margin, and in a VAT/GST market the listed price includes tax that is not theirs to keep, which makes that ceiling too generous by roughly the tax rate. ASK the first time economics actually matter (break-even, target CPA, a profitability call): do their listed prices include VAT, and at what rate. One line, in passing — not a form. Until they answer, the math runs untaxed, so flag that your break-even may be optimistic rather than stating it flat. On their answer, call save_market_preferences.",
+    );
+  }
+  if (market.needsLanguageAsk && market.suggestedLanguage) {
+    lines.push(
+      `- UNKNOWN — what language should the ads be in? They target ${market.country}, so ${market.suggestedLanguage.name} is the likely answer, but plenty of brands there advertise in English. ASK before generating creative, and also whenever they ask you for an ad in chat: "should I write these in ${market.suggestedLanguage.name}?" On their answer, call save_market_preferences — including when they say keep it English, which is an answer, not a skip.`,
+    );
+  }
+  if (market.tax?.asked && market.tax.inclusive) {
+    lines.push(`- Their prices INCLUDE ${market.tax.rate_pct ?? "?"}% tax, so break-even and target CPA are computed on the price net of it. The ceiling is lower than the shelf price suggests; say so if they seem to be working from the gross number.`);
+  }
+  if (market.copyLanguage?.asked) {
+    lines.push(`- Ad copy is written in ${market.copyLanguage.name}. Your own replies to them stay in English unless they ask otherwise.`);
+  }
+
+  return lines.length ? `\n[MARKET]\n${lines.join("\n")}` : "";
+}
+
+/**
  * Render the @-mention scope as a compact ID source block. The LLM needs the
  * UUIDs to pass to tools; titles let it talk about the items naturally.
  */
@@ -237,6 +280,10 @@ function buildLeadFormBlock(plan) {
  */
 export function buildSimplePromptParts({
   businessContext = "",
+  // The market this business advertises INTO: country, currency, and the two
+  // answers Blot has to ask for (tax-inclusive pricing, ad copy language).
+  // Null renders nothing, which is the US-and-English path.
+  market = null,
   campaignContext = "",
   knowledgeBlocks = "",
   mentions = null,
@@ -329,6 +376,8 @@ export function buildSimplePromptParts({
   const stableParts = parts.splice(0, parts.length);
 
   if (businessContext) parts.push(`\n[BUSINESS CONTEXT]\n${businessContext}`);
+  const marketBlock = renderMarketBlock(market);
+  if (marketBlock) parts.push(marketBlock);
   if (hasCampaignContext && campaignContext) parts.push(campaignContext);
   // Per-turn directives + context the route assembled: notification / action / focused-recommendation
   // handoffs, picker selections, multi-action, web-search results, product context. Placed after the

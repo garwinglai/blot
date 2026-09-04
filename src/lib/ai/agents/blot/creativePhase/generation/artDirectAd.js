@@ -368,6 +368,8 @@ export async function artDirectAd({
   allowPersonIdentity = true,
   allowTestimonial = true,
   reviewProof = null,
+  // The advertiser's currency, for any price rendered into the frame.
+  currency = "USD",
 }) {
   try {
     const hasReference = (productImageUrls || []).filter(Boolean).length > 0;
@@ -384,6 +386,7 @@ export async function artDirectAd({
       peerRegisters,
       hasProductPhoto: hasReference,
       brandMark,
+      currency,
       frameShape,
       allowPersonIdentity,
       allowTestimonial,

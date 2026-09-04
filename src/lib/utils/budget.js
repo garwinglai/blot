@@ -1,3 +1,5 @@
+import { formatMoney } from "@/lib/utils/money";
+
 /**
  * Budget formatting and normalization utilities.
  * Single source of truth for budget_display and daily conversion.
@@ -6,12 +8,17 @@
 const PERIOD_LABELS = { daily: "day", weekly: "week", monthly: "month" };
 
 /**
- * Format budget cents + period into display string: "$150/day", "$300/week", "$500 total"
+ * Format budget cents + period into a display string: "$150/day", "€300/week",
+ * "$500 total".
+ *
+ * ⚠️ THE OUTPUT OF THIS IS PERSISTED into plan_data.budget_display, so format at
+ * READ time and never bake a symbol into a stored row — otherwise an account
+ * whose currency is corrected later is stranded with the old one.
  */
-export function formatBudgetDisplay(cents, period) {
-  const dollars = (cents / 100).toFixed(0);
-  if (period === "total" || period === "lifetime") return `$${dollars} total`;
-  return `$${dollars}/${PERIOD_LABELS[period] || "day"}`;
+export function formatBudgetDisplay(cents, period, currency = "USD") {
+  const amount = formatMoney(cents, currency, { precision: "whole" });
+  if (period === "total" || period === "lifetime") return `${amount} total`;
+  return `${amount}/${PERIOD_LABELS[period] || "day"}`;
 }
 
 /**

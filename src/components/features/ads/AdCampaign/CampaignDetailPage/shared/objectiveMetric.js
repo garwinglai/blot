@@ -56,9 +56,10 @@ export function objectiveMetricValue(insights, objective) {
 }
 
 // Formatted { label, value } for cards and the table efficiency cell.
-export function objectiveHeadline(insights, objective) {
+// `currency` is the ad account's — every non-ROAS headline here is money.
+export function objectiveHeadline(insights, objective, currency = "USD") {
   const kind = classifyObjective(objective);
   const raw = objectiveMetricValue(insights, objective);
-  const value = raw == null ? "—" : kind === "sales" ? `${raw.toFixed(2)}x` : formatCurrency(raw);
+  const value = raw == null ? "—" : kind === "sales" ? `${raw.toFixed(2)}x` : formatCurrency(raw, currency);
   return { label: HEADLINE_LABEL[kind], value };
 }

@@ -4,6 +4,7 @@ import { useState, useRef, useMemo, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import DiffRow from "./DiffRow";
 import CascadeWarning from "./CascadeWarning";
+import { useMoney } from "@/contexts/CurrencyContext";
 
 // Cross-tree signal: the plan's "Launch to Meta" button lives in the campaign
 // detail page — a SIBLING React tree to the chat, with no shared state. So the
@@ -51,13 +52,14 @@ export default function PlanEditApprovalCard({
       : "plum";
 
   const [phase, setPhase] = useState("idle");
+  const { money } = useMoney();
   const [rowStatuses, setRowStatuses] = useState([]);
   const [activeChanges, setActiveChanges] = useState(proposedChanges);
   const [errorMessage, setErrorMessage] = useState(null);
   const requestSettledRef = useRef(false);
 
   // Display rows: add_ad_set → an ad-set row + one row per ad; everything else → one row.
-  const pendingRows = useMemo(() => buildDisplayRows(proposedChanges, payload), [proposedChanges, payload]);
+  const pendingRows = useMemo(() => buildDisplayRows(proposedChanges, payload, money), [proposedChanges, payload, money]);
   // Per-row checkbox keyed by stable row key (default checked) + per-field Blot-value swap.
   const [checked, setChecked] = useState(() => Object.fromEntries(pendingRows.map((r) => [r.key, true])));
   const [useBlot, setUseBlot] = useState(() => proposedChanges.map(() => false));
@@ -92,7 +94,7 @@ export default function PlanEditApprovalCard({
 
   // ── Render: applied (persisted, permanent) ─────────────────────────────────
   if (appliedStatus === "applied") {
-    const rows = buildDisplayRows(appliedChanges?.length ? appliedChanges : proposedChanges, payload);
+    const rows = buildDisplayRows(appliedChanges?.length ? appliedChanges : proposedChanges, payload, money);
     return (
       <Shell summary={summary} tone={tone}>
         {rows.map((r) => (
@@ -105,7 +107,7 @@ export default function PlanEditApprovalCard({
   // ── Render: kept-as-is or stale (final no-op) ──────────────────────────────
   if (isFinalNoOp || isPersistedDone) {
     const labelText = appliedStatus === "kept_as_is" ? "kept as is" : "no action taken";
-    const rows = buildDisplayRows(proposedChanges, payload);
+    const rows = buildDisplayRows(proposedChanges, payload, money);
     return (
       <Shell summary={summary} tone={tone}>
         {rows.map((r) => (
@@ -203,7 +205,7 @@ export default function PlanEditApprovalCard({
       setErrorMessage(null);
       requestSettledRef.current = false;
 
-      const applyRows = buildDisplayRows(userChanges, payload);
+      const applyRows = buildDisplayRows(userChanges, payload, money);
       setRowStatuses(applyRows.map((_, i) => (i === 0 ? "spinning" : "pending")));
 
       const applyPromise = (async () => {
@@ -278,7 +280,7 @@ export default function PlanEditApprovalCard({
 
   // Transient "done" view between local apply and the persisted status flowing back
   if (phase === "done" && !isPersistedDone) {
-    const rows = buildDisplayRows(activeChanges, payload);
+    const rows = buildDisplayRows(activeChanges, payload, money);
     return (
       <Shell summary={summary} tone={tone}>
         {rows.map((r) => (
@@ -289,7 +291,7 @@ export default function PlanEditApprovalCard({
   }
 
   // ── Active state: pending or applying ──────────────────────────────────────
-  const rows = isApplying ? buildDisplayRows(activeChanges, payload) : pendingRows;
+  const rows = isApplying ? buildDisplayRows(activeChanges, payload, money) : pendingRows;
   return (
     <Shell summary={summary} tone={tone}>
       {rows.map((r, i) => {
@@ -385,10 +387,10 @@ export default function PlanEditApprovalCard({
  * stable (`c<changeIndex>` for the change/set, `c<i>-a<j>` for its ads) so the
  * per-row checkbox state survives re-renders.
  */
-function buildDisplayRows(changes, payload) {
+function buildDisplayRows(changes, payload, money) {
   const rows = [];
   (changes || []).forEach((c, ci) => {
-    const d = renderChangeDisplay(c, payload);
+    const d = renderChangeDisplay(c, payload, money);
     if (c.field === "add_ad_set") {
       rows.push({ key: `c${ci}`, changeIndex: ci, kind: "adset", label: d.label, from: d.from, to: d.to });
       const ads = Array.isArray(c.new_value?.ads) ? c.new_value.ads : [];
@@ -444,7 +446,7 @@ function Shell({ children, summary, tone = "plum" }) {
   );
 }
 
-function renderChangeDisplay(change, payload) {
+function renderChangeDisplay(change, payload, money) {
   const isAdSet = change.ad_set_index != null;
   const baseLabel = humanLabel(change.field);
   const label = isAdSet ? `Ad set ${change.ad_set_index + 1} · ${baseLabel}` : baseLabel;
@@ -454,13 +456,13 @@ function renderChangeDisplay(change, payload) {
 
   // Per-ad-set edits have no plan_snapshot "from" (the snapshot only carries
   // plan-level fields), so show just the new value.
-  const from = isAdSet ? "" : planSnapshot ? formatValue(change.field, getNested(planSnapshot, change.field)) : "";
-  const to = formatValue(change.field, change.new_value);
+  const from = isAdSet ? "" : planSnapshot ? formatValue(change.field, getNested(planSnapshot, change.field), money) : "";
+  const to = formatValue(change.field, change.new_value, money);
 
   let blotSuggestion = null;
   if (recommendation?.changes) {
     const subst = recommendation.changes.find((rc) => rc.field === change.field && rc.isBlotSubstitution);
-    if (subst) blotSuggestion = formatValue(change.field, subst.value);
+    if (subst) blotSuggestion = formatValue(change.field, subst.value, money);
   }
 
   return { label, from, to, blotSuggestion };
@@ -511,7 +513,7 @@ function humanLabel(field) {
   return FIELD_LABELS[field] || field.replace(/_/g, " ");
 }
 
-function formatValue(field, value) {
+function formatValue(field, value, money) {
   // Structural add — new_value is an object; render it as a phrase, and show
   // "—" on the from side (there was no such set before).
   if (field === "add_ad_set") {
@@ -520,7 +522,7 @@ function formatValue(field, value) {
     return `New ${role} ad set`;
   }
   // Per-ad-set values (varied shapes) — a short readable summary.
-  if (field === "adset_budget") return value != null ? `$${Math.round(value / 100)}/day` : "(unset)";
+  if (field === "adset_budget") return value != null ? `${money(value, { precision: "whole" })}/day` : "(unset)";
   if (field === "adset_optimization_event") return String(value).replace(/_/g, " ").toLowerCase();
   if (field === "adset_interests")
     return Array.isArray(value) ? `${value.length} interest${value.length === 1 ? "" : "s"}` : "updated";
@@ -528,11 +530,11 @@ function formatValue(field, value) {
     return value === "WEBSITE" ? "website form" : value === "INSTANT_FORM" ? "in-ad form" : String(value);
   if (field === "adset_geo") return value?.country || "updated";
   if (field === "adset_name") return String(value);
-  if (field === "spend_cap_cents") return value ? `$${Math.round(value / 100)}` : "no cap";
+  if (field === "spend_cap_cents") return value ? money(value, { precision: "whole" }) : "no cap";
   if (typeof field === "string" && field.startsWith("adset_")) return "updated";
   if (value == null || value === "") return "(unset)";
   if (field === "budget_cents" || field === "success_metrics.target_cpa_cents" || field === "aov_cents") {
-    return `$${Math.round(value / 100)}`;
+    return money(value, { precision: "whole" });
   }
   if (field === "schedule.duration_days") return `${value} days`;
   if (field === "success_metrics.target_roas") return `${Number(value).toFixed(1)}x`;

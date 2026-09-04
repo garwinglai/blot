@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { formatMoney } from "@/lib/utils/money";
+import { useMoney } from "@/contexts/CurrencyContext";
 
 export default function AdvancedDetails({ vm, v5, auditLog }) {
   const [tab, setTab] = useState("reasoning");
@@ -53,12 +55,12 @@ function TabButton({ active, onClick, children }) {
 
 // ── Reasoning tab — agency-strategist language ────────────────────────
 
-function fmtDollarsFromCents(cents) {
+function fmtDollarsFromCents(cents, currency = "USD") {
   if (cents == null) return "—";
-  return `$${Math.round(cents / 100).toLocaleString()}`;
+  return formatMoney(cents, currency, { precision: "whole" });
 }
 
-function decisionTitle(entry) {
+function decisionTitle(entry, currency = "USD") {
   const out = entry.output;
   switch (entry.key) {
     case "objective": {
@@ -68,7 +70,7 @@ function decisionTitle(entry) {
       return `${out} objective`;
     }
     case "target_cpa_cents":
-      return `Target cost per sale: ${fmtDollarsFromCents(out)}`;
+      return `Target cost per sale: ${fmtDollarsFromCents(out, currency)}`;
     case "ad_set_count": {
       const count = out?.count ?? out;
       if (count === 2) return "2 ad sets — prospecting + retention";
@@ -143,7 +145,7 @@ function labelBidStrategy(s) {
   return s;
 }
 
-function decisionWhy(entry, vm) {
+function decisionWhy(entry, vm, currency = "USD") {
   const cohort = vm.cohort || {};
   const econ = vm.economics || {};
 
@@ -157,7 +159,7 @@ function decisionWhy(entry, vm) {
       const inputs = entry.inputs || {};
       // inputs.aov_cents here is the per-order revenue (unit price by default) —
       // the break-even base, not the basket AOV. Label it honestly.
-      const revenue = inputs.aov_cents != null ? `$${Math.round(inputs.aov_cents / 100)}` : null;
+      const revenue = inputs.aov_cents != null ? formatMoney(inputs.aov_cents, currency, { precision: "whole" }) : null;
       const margin = inputs.margin_percent != null ? `${inputs.margin_percent}% margin` : null;
       const buffer = inputs.buffer_pct != null ? `${Math.round((1 - inputs.buffer_pct) * 100)}% of gross profit per sale` : null;
       const parts = [revenue && `${revenue} revenue/order`, margin, buffer].filter(Boolean);
@@ -230,13 +232,14 @@ function readableReason(code) {
   return code.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) + ".";
 }
 
-function buildReasoningSummary(entries, vm) {
+function buildReasoningSummary(entries, vm, currency = "USD") {
   return entries
-    .map((e) => `${decisionTitle(e)}\n  ${decisionWhy(e, vm)}`)
+    .map((e) => `${decisionTitle(e, currency)}\n  ${decisionWhy(e, vm, currency)}`)
     .join("\n\n");
 }
 
 function ReasoningTab({ vm }) {
+  const { currency } = useMoney();
   const entries = vm.audit;
   if (!entries?.length) return <p className="text-[12px] text-slate">No audit entries.</p>;
 
@@ -244,13 +247,13 @@ function ReasoningTab({ vm }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-[11px] uppercase tracking-wide text-slate">{entries.length} decisions</p>
-        <CopyButton text={buildReasoningSummary(entries, vm)} label="Copy summary" />
+        <CopyButton text={buildReasoningSummary(entries, vm, currency)} label="Copy summary" />
       </div>
       <div className="rounded-lg border border-slate/15 bg-paper divide-y divide-slate/10">
         {entries.map((e, i) => (
           <div key={i} className="px-4 py-3">
             <p className="text-[13px] font-medium text-ink leading-snug">{decisionTitle(e)}</p>
-            <p className="text-[12px] text-ink/65 leading-relaxed mt-1">{decisionWhy(e, vm)}</p>
+            <p className="text-[12px] text-ink/65 leading-relaxed mt-1">{decisionWhy(e, vm, currency)}</p>
           </div>
         ))}
       </div>
@@ -317,6 +320,7 @@ function HistoryTab({ auditLog }) {
 }
 
 function HistoryRow({ entry, isLast }) {
+  const { currency } = useMoney();
   const isUser = entry.tag === "user";
   return (
     <li className="grid grid-cols-[10px_1fr] gap-3">
@@ -347,17 +351,17 @@ function HistoryRow({ entry, isLast }) {
 
 // ── Meta hierarchy tab — Ads Manager-style structure ───────────────
 
-function buildMetaSpec(vm) {
+function buildMetaSpec(vm, currency = "USD") {
   const lines = [];
   lines.push(`CAMPAIGN: ${vm.campaign.name}`);
   lines.push(`Objective: ${objectiveLabel(vm.campaign.objective)}`);
   lines.push(`Buying type: ${buyingTypeLabel(vm.campaign.buyingType)}`);
   lines.push(`Bid strategy: ${labelBidStrategy(vm.campaign.bidStrategy)}`);
   if (vm.campaign.dailyBudgetCents != null) {
-    lines.push(`Daily budget: $${(vm.campaign.dailyBudgetCents / 100).toLocaleString()}`);
+    lines.push(`Daily budget: ${formatMoney(vm.campaign.dailyBudgetCents, currency, { precision: "whole" })}`);
   }
   if (vm.campaign.lifetimeBudgetCents != null) {
-    lines.push(`Lifetime budget: $${(vm.campaign.lifetimeBudgetCents / 100).toLocaleString()}`);
+    lines.push(`Lifetime budget: ${formatMoney(vm.campaign.lifetimeBudgetCents, currency, { precision: "whole" })}`);
   }
   if (vm.campaign.schedule?.start_date) {
     lines.push(
@@ -394,11 +398,12 @@ function buildMetaSpec(vm) {
 }
 
 function MetaTab({ vm }) {
+  const { money, currency } = useMoney();
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <p className="text-[11px] uppercase tracking-wide text-slate">Campaign structure</p>
-        <CopyButton text={buildMetaSpec(vm)} label="Copy spec" />
+        <CopyButton text={buildMetaSpec(vm, currency)} label="Copy spec" />
       </div>
 
       <Section heading="Campaign" name={vm.campaign.name}>
@@ -406,10 +411,10 @@ function MetaTab({ vm }) {
         <KV label="Buying type" value={buyingTypeLabel(vm.campaign.buyingType)} />
         <KV label="Bid strategy" value={labelBidStrategy(vm.campaign.bidStrategy)} />
         {vm.campaign.dailyBudgetCents != null && (
-          <KV label="Daily budget" value={`$${(vm.campaign.dailyBudgetCents / 100).toLocaleString()}`} />
+          <KV label="Daily budget" value={money(vm.campaign.dailyBudgetCents, { precision: "whole" })} />
         )}
         {vm.campaign.lifetimeBudgetCents != null && (
-          <KV label="Lifetime budget" value={`$${(vm.campaign.lifetimeBudgetCents / 100).toLocaleString()}`} />
+          <KV label="Lifetime budget" value={money(vm.campaign.lifetimeBudgetCents, { precision: "whole" })} />
         )}
         <KV
           label="Special Ad Category"
@@ -585,9 +590,9 @@ function countryLabel(code) {
 // We surface the same "what did Blot decide and why" content the v4 reasoning
 // tab provided, sourced from these fields.
 
-function buildReasoningSummaryV5(v5) {
+function buildReasoningSummaryV5(v5, currency = "USD") {
   const lines = [];
-  const cpaLine = formatCpaMathLine(v5);
+  const cpaLine = formatCpaMathLine(v5, currency);
   if (cpaLine) lines.push(cpaLine);
   (v5.decisionNotes || []).forEach((note) => {
     lines.push(`${note.title}\n  ${note.detail}`);
@@ -598,13 +603,13 @@ function buildReasoningSummaryV5(v5) {
   return lines.join("\n\n");
 }
 
-function formatCpaMathLine(v5) {
+function formatCpaMathLine(v5, currency = "USD") {
   const parts = [];
-  if (v5.targetCpaCents != null) parts.push(`target ${fmtDollarsFromCents(v5.targetCpaCents)}`);
-  if (v5.breakEvenCpaCents != null) parts.push(`break-even ${fmtDollarsFromCents(v5.breakEvenCpaCents)}`);
+  if (v5.targetCpaCents != null) parts.push(`target ${fmtDollarsFromCents(v5.targetCpaCents, currency)}`);
+  if (v5.breakEvenCpaCents != null) parts.push(`break-even ${fmtDollarsFromCents(v5.breakEvenCpaCents, currency)}`);
   if (v5.expectedCpaCents != null) {
     const conf = v5.expectedCpaConfidence ? ` · ${v5.expectedCpaConfidence} confidence` : "";
-    parts.push(`expected ${fmtDollarsFromCents(v5.expectedCpaCents)}${conf}`);
+    parts.push(`expected ${fmtDollarsFromCents(v5.expectedCpaCents, currency)}${conf}`);
   }
   if (!parts.length) return null;
   return `Cost-per-customer math\n  ${parts.join(" · ")}`;
@@ -623,6 +628,7 @@ function severityLabel(sev) {
 }
 
 function ReasoningTabV5({ v5 }) {
+  const { currency } = useMoney();
   const hasAny = v5.targetCpaCents != null
     || v5.breakEvenCpaCents != null
     || v5.expectedCpaCents != null
@@ -636,25 +642,25 @@ function ReasoningTabV5({ v5 }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-[11px] uppercase tracking-wide text-slate">Strategy &amp; trade-offs</p>
-        <CopyButton text={buildReasoningSummaryV5(v5)} label="Copy summary" />
+        <CopyButton text={buildReasoningSummaryV5(v5, currency)} label="Copy summary" />
       </div>
 
       {(v5.targetCpaCents != null || v5.breakEvenCpaCents != null || v5.expectedCpaCents != null) && (
         <div className="rounded-lg border border-slate/15 bg-paper px-4 py-3 space-y-1.5">
           <p className="text-[11px] uppercase tracking-wide text-slate">Cost-per-customer math</p>
           {v5.targetCpaCents != null && (
-            <KV label="Target" value={fmtDollarsFromCents(v5.targetCpaCents)} />
+            <KV label="Target" value={fmtDollarsFromCents(v5.targetCpaCents, currency)} />
           )}
           {v5.breakEvenCpaCents != null && (
-            <KV label="Break-even" value={fmtDollarsFromCents(v5.breakEvenCpaCents)} />
+            <KV label="Break-even" value={fmtDollarsFromCents(v5.breakEvenCpaCents, currency)} />
           )}
           {v5.expectedCpaCents != null && (
             <KV
               label="Expected"
               value={
                 v5.expectedCpaConfidence
-                  ? `${fmtDollarsFromCents(v5.expectedCpaCents)} · ${v5.expectedCpaConfidence} confidence`
-                  : fmtDollarsFromCents(v5.expectedCpaCents)
+                  ? `${fmtDollarsFromCents(v5.expectedCpaCents, currency)} · ${v5.expectedCpaConfidence} confidence`
+                  : fmtDollarsFromCents(v5.expectedCpaCents, currency)
               }
             />
           )}
@@ -731,7 +737,7 @@ function expectedCpaSourceLabel(source) {
 // optimization_event remains; targeting is a flat block with countries /
 // regions / age_min / age_max instead of geo_locations + age_range.
 
-function buildMetaSpecV5(v5) {
+function buildMetaSpecV5(v5, currency = "USD") {
   const lines = [];
   (v5.campaigns || []).forEach((c, ci) => {
     if (ci > 0) lines.push("");
@@ -741,7 +747,7 @@ function buildMetaSpecV5(v5) {
     if (c.budget_level) lines.push(`Budget level: ${budgetLevelLabel(c.budget_level)}`);
     if (c.budget_cents != null) {
       const period = c.budget_period === "lifetime" ? "lifetime" : "daily";
-      lines.push(`Budget: $${(c.budget_cents / 100).toLocaleString()} ${period}`);
+      lines.push(`Budget: ${formatMoney(c.budget_cents, currency, { precision: "whole" })} ${period}`);
     }
     if (c.budget_pct != null) lines.push(`Share of plan: ${c.budget_pct}%`);
     if (c.catalog_id) lines.push(`Catalog: ${c.catalog_id}`);
@@ -757,7 +763,7 @@ function buildMetaSpecV5(v5) {
       if (a.optimization_event) lines.push(`- Conversion event: ${labelEvent(a.optimization_event)}`);
       if (a.billing_event) lines.push(`- Billing event: ${billingLabel(a.billing_event)}`);
       lines.push(`- Bid strategy: ${labelBidStrategy(a.bid_strategy)}`);
-      if (a.budget_cents != null) lines.push(`- Budget: $${(a.budget_cents / 100).toLocaleString()}`);
+      if (a.budget_cents != null) lines.push(`- Budget: ${formatMoney(a.budget_cents, currency, { precision: "whole" })}`);
       if (a.targeting) {
         lines.push(`- Advantage+ audience: ${a.targeting.advantage_audience ? "On" : "Off"}`);
         lines.push(`- Geography: ${geoLabelV5(a.targeting)}`);
@@ -782,6 +788,7 @@ function buildMetaSpecV5(v5) {
 }
 
 function MetaTabV5({ v5 }) {
+  const { money, currency } = useMoney();
   const campaigns = v5.campaigns || [];
   if (campaigns.length === 0) {
     return <p className="text-[12px] text-slate">No campaigns recorded in this plan.</p>;
@@ -791,7 +798,7 @@ function MetaTabV5({ v5 }) {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <p className="text-[11px] uppercase tracking-wide text-slate">Campaign structure</p>
-        <CopyButton text={buildMetaSpecV5(v5)} label="Copy spec" />
+        <CopyButton text={buildMetaSpecV5(v5, currency)} label="Copy spec" />
       </div>
 
       {campaigns.map((c, ci) => (
@@ -803,7 +810,7 @@ function MetaTabV5({ v5 }) {
             {c.budget_cents != null && (
               <KV
                 label={c.budget_period === "lifetime" ? "Lifetime budget" : "Daily budget"}
-                value={`$${(c.budget_cents / 100).toLocaleString()}`}
+                value={money(c.budget_cents, { precision: "whole" })}
               />
             )}
             {c.budget_pct != null && <KV label="Share of plan" value={`${c.budget_pct}%`} />}
@@ -832,7 +839,7 @@ function MetaTabV5({ v5 }) {
               {a.billing_event && <KV label="Billing event" value={billingLabel(a.billing_event)} />}
               <KV label="Bid strategy" value={labelBidStrategy(a.bid_strategy)} />
               {a.budget_cents != null && (
-                <KV label="Budget" value={`$${(a.budget_cents / 100).toLocaleString()}`} />
+                <KV label="Budget" value={money(a.budget_cents, { precision: "whole" })} />
               )}
               {a.targeting && (
                 <>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMetaCampaign } from "@/hooks";
-import { formatCurrency, formatDate, MetricStat } from "../shared";
+import { useMoney } from "@/contexts/CurrencyContext";
+import { formatDate, MetricStat } from "../shared";
 
 const LEADS_EXPLAINER = "Meta is showing your ads to people most likely to submit a lead form.";
 const SALES_EXPLAINER =
@@ -25,6 +26,7 @@ const OBJECTIVE_EXPLAINERS = {
 };
 
 export default function ObjectiveCard({ campaign }) {
+  const { money } = useMoney();
   const explainer =
     OBJECTIVE_EXPLAINERS[campaign.objective] ||
     "Meta is optimizing delivery based on your campaign settings.";
@@ -51,9 +53,9 @@ export default function ObjectiveCard({ campaign }) {
             card's size. Dates is metadata that happens to sit in a stat slot —
             at metric size a range would wrap to three lines. */}
         <div className="grid grid-cols-4 gap-4 pt-3 border-t border-slate/10">
-          <MetricStat label="Daily Budget" value={campaign.dailyBudget ? formatCurrency(campaign.dailyBudget) : "—"} />
-          <MetricStat label="Daily Spent" value={todaySpend != null ? formatCurrency(todaySpend) : "—"} />
-          <MetricStat label="Total Spent" value={campaign.insights?.spend ? formatCurrency(campaign.insights.spend) : "—"} />
+          <MetricStat label="Daily Budget" value={campaign.dailyBudget ? money(campaign.dailyBudget, { precision: "exact" }) : "—"} />
+          <MetricStat label="Daily Spent" value={todaySpend != null ? money(todaySpend, { precision: "exact" }) : "—"} />
+          <MetricStat label="Total Spent" value={campaign.insights?.spend ? money(campaign.insights.spend, { precision: "exact" }) : "—"} />
           <MetricStat label="Dates" value={dateLabel} size="sm" wrap />
         </div>
       </div>

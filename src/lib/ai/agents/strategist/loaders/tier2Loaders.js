@@ -247,6 +247,11 @@ export async function loadMetaAccount({ supabase, userId }) {
     return {
       ad_account_id: data.ad_account_id,
       ad_account_name: md.ad_account_name || null,  // stored at select-accounts time; used in setup card
+      // The unit every Meta figure in this plan is in, and the timezone Meta
+      // reports it against. Both were fetched into `md` and then dropped at the
+      // compose step, so the strategist priced German plans in dollars.
+      ad_account_currency: md.ad_account_currency || "USD",
+      ad_account_timezone: md.ad_account_timezone || null,
       // Selected Facebook page (page-picker step of Meta connect). Required by
       // the Instant Form lead path (promoted_object.page_id) and every creative;
       // surfaced so the strategist builds a leads plan instead of declining when

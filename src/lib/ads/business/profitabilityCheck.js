@@ -44,6 +44,8 @@
  */
 
 import { getAverageSeasonalityForRange } from "./seasonality";
+import { grossOfTax } from "./marketProfile";
+import { formatMoney } from "@/lib/utils/money";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "./mathHelpers";
 
 /** Buffer above break-even ROAS to count as "comfortably profitable" (green). */
@@ -91,6 +93,8 @@ export function computeProfitabilityCheck(inputs) {
   const {
     valuePerResultCents, aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
     dailyBudgetCents, durationDays, launchDate,
+    // Both default to the historical behavior: dollars, no tax.
+    currency = "USD", tax = null,
   } = inputs || {};
   // The explicit value wins. `aovCents` stays accepted so the many callers that
   // only ever run SALES keep working unchanged — for them the two ARE the same
@@ -156,7 +160,7 @@ export function computeProfitabilityCheck(inputs) {
     ? []
     : computeAlternatives({
         aovCents: resultValueCents, marginPercent, cpmCents: adjustedCpmCents, ctrPct, cvrPct,
-        projectedRoas, greenThreshold,
+        projectedRoas, greenThreshold, currency, tax,
       });
 
   return {
@@ -257,9 +261,15 @@ export function computeProfitabilityFromCpa({ cpaCents, aovCents, marginPercent,
  */
 function computeAlternatives({
   aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
-  projectedRoas, greenThreshold,
+  projectedRoas, greenThreshold, currency = "USD", tax = null,
 }) {
   const alternatives = [];
+  // ⚠️ THIS SUGGESTION IS A SHELF PRICE, SO IT MUST BE RE-GROSSED. Everything
+  // upstream works in NET revenue once VAT is confirmed, but the owner sets a
+  // tax-INCLUSIVE price in their store. Telling a German seller to "raise price
+  // to €35" when their current shelf price is €49 reads as a 29% price CUT.
+  const toShelf = (netCents) => grossOfTax(netCents, tax);
+  const money = (cents) => formatMoney(cents, currency, { precision: "whole" });
 
   // Alt 1: raise price (AOV) to reach green
   // Solve: (CTR/100 × CVR/100 × newAov × 1000) / cpm ≥ greenThreshold
@@ -270,8 +280,8 @@ function computeAlternatives({
   if (requiredAovCents > aovCents && requiredAovCents <= aovCents * 3) {
     alternatives.push({
       type: "raise_price",
-      label: `Raise price to $${(requiredAovCents / 100).toFixed(0)}`,
-      description: `up from $${(aovCents / 100).toFixed(0)} — covers cost at industry CTR + CVR.`,
+      label: `Raise price to ${money(toShelf(requiredAovCents))}`,
+      description: `up from ${money(toShelf(aovCents))} — covers cost at industry CTR + CVR.`,
       newAovCents: requiredAovCents,
     });
   }

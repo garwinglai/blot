@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { revalidateAfterAction } from "./revalidateAfterAction";
 import AdSpecPreview from "./AdSpecPreview";
+import { useMoney } from "@/contexts/CurrencyContext";
 
 /**
  * CampaignActionApprovalCard — unified HITL approval surface for the five
@@ -72,6 +73,7 @@ export default function CampaignActionApprovalCard({
   onRefetchMessages,
 }) {
   const payload = pendingAction?.payload || {};
+  const { money } = useMoney();
   const {
     action_type,
     entity_type,
@@ -93,7 +95,7 @@ export default function CampaignActionApprovalCard({
   const [executeResult, setExecuteResult] = useState(appliedResult || null);
   const [resultSummary, setResultSummary] = useState(
     appliedStatus === "applied"
-      ? buildResultSummary(action_type, payload, appliedResult || {})
+      ? buildResultSummary(action_type, payload, appliedResult || {}, money)
       : appliedStatus === "dismissed"
         ? "Dismissed."
         : null
@@ -150,7 +152,7 @@ export default function CampaignActionApprovalCard({
         ...(data?.new_plan_id && { new_plan_id: data.new_plan_id }),
       };
       setExecuteResult(persistedResult);
-      setResultSummary(buildResultSummary(action_type, payload, data));
+      setResultSummary(buildResultSummary(action_type, payload, data, money));
       setPhase("done");
       await persistStatus("applied", { execute_result: persistedResult });
       // The parent campaign comes back from the route, which resolved it for its ownership
@@ -245,8 +247,8 @@ export default function CampaignActionApprovalCard({
   }
 
   // ── Active (idle or applying) ─────────────────────────────────────────────
-  const terse = buildTersePrimary(payload);
-  const detail = buildDetail(payload);
+  const terse = buildTersePrimary(payload, money);
+  const detail = buildDetail(payload, money);
   // Only show the "Reasoning" disclosure on proactive cards — when Blot
   // initiated the suggestion. On reactive cards (user asked for the action)
   // the user already knows why; showing Blot's reasoning reads as
@@ -467,7 +469,7 @@ function SnoozeSelector({ onPick, onCancel, disabled }) {
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
-function buildTersePrimary(p) {
+function buildTersePrimary(p, money) {
   const t = p.action_type;
   if (t === "scale" || t === "revert") {
     const from = Math.round((p.current_budget_cents || 0) / 100);
@@ -475,7 +477,7 @@ function buildTersePrimary(p) {
     const pct = p.increase_pct != null
       ? ` (${p.increase_pct > 0 ? "+" : ""}${p.increase_pct}%)`
       : "";
-    return `$${from}/day → $${to}/day${pct}.`;
+    return `${money(p.current_budget_cents, { precision: "whole" })}/day → ${money(p.new_budget_cents, { precision: "whole" })}/day${pct}.`;
   }
   if (t === "duplicate") {
     return `New plan: "${p.new_name || "Copy"}". Launches paused so you can review.`;
@@ -487,25 +489,24 @@ function buildTersePrimary(p) {
   if (t === "resume") return "Ads start delivering again.";
   if (t === "set_account_spend_cap") {
     if (p.remove_cap) return "Removes the spending limit on your whole account.";
-    return `Sets the limit on your whole account to $${Math.round((p.new_cap_cents || 0) / 100)}.`;
+    return `Sets the limit on your whole account to ${money(p.new_cap_cents, { precision: "whole" })}.`;
   }
   return "";
 }
 
-function buildDetail(p) {
+function buildDetail(p, money) {
   const t = p.action_type;
   if (t === "scale" || t === "revert") {
     const bits = [];
     if (p.reason) bits.push(p.reason);
     if (p.baseline_cpa_cents != null) {
-      const baseline = (p.baseline_cpa_cents / 100).toFixed(2);
       const rise = p.rise_pct;
       if (rise != null) {
         bits.push(
-          `Your cost per result before the last increase was $${baseline}. It's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
+          `Your cost per result before the last increase was ${money(p.baseline_cpa_cents, { precision: "exact" })}. It's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
         );
       } else {
-        bits.push(`Your cost per result before scaling was $${baseline}.`);
+        bits.push(`Your cost per result before scaling was ${money(p.baseline_cpa_cents, { precision: "exact" })}.`);
       }
     }
     return bits.join(" ");
@@ -531,7 +532,7 @@ function sourceLabel(source) {
   }
 }
 
-function buildResultSummary(action_type, payload, data) {
+function buildResultSummary(action_type, payload, data, money) {
   const ent = payload.entity_type === "adset" ? "ad set" : payload.entity_type;
   if (action_type === "pause") return `Paused ${ent} on Meta.`;
   if (action_type === "resume") return `Resumed ${ent} on Meta.`;
@@ -539,15 +540,15 @@ function buildResultSummary(action_type, payload, data) {
   if (action_type === "edit_adset") return `Now running on ${humanizePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
   if (action_type === "add_creative") return `Added to ${payload.entity_name || "the ad set"}. Meta is reviewing it now and it starts delivering once that clears.`;
   if (action_type === "scale") {
-    return `Scaled to $${Math.round((payload.new_budget_cents || 0) / 100)}. I'll keep an eye on your cost per result for the next couple of days.`;
+    return `Scaled to ${money(payload.new_budget_cents, { precision: "whole" })}. I'll keep an eye on your cost per result for the next couple of days.`;
   }
   if (action_type === "revert") {
-    return `Reverted to $${Math.round((payload.new_budget_cents || 0) / 100)}.`;
+    return `Reverted to ${money(payload.new_budget_cents, { precision: "whole" })}.`;
   }
   if (action_type === "set_account_spend_cap") {
     const base = payload.remove_cap
       ? "Account spending limit removed on Meta."
-      : `Account spending limit set to $${Math.round((payload.new_cap_cents || 0) / 100)} on Meta.`;
+      : `Account spending limit set to ${money(payload.new_cap_cents, { precision: "whole" })} on Meta.`;
     return data?.result?.can_deliver === false
       ? `${base} The account still can't deliver — likely a billing issue to resolve in Meta.`
       : base;

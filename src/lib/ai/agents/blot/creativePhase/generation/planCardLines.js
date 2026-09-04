@@ -38,6 +38,7 @@
  */
 
 import { z } from "zod";
+import { languageLine } from "./languageDirective";
 import { generateObjectWithFallback } from "@/lib/ai";
 
 const TIMEOUT_MS = 30000;
@@ -155,7 +156,9 @@ export async function planCardLines({ angle, beats, creativeCtx = null, product 
     "- The last card asks for the action.",
     "- Plain language. No hype, no invented numbers, no statistic this business has not given you.",
     "- No em dashes and no semicolons.",
-  ].join("\n");
+    // These lines are rendered onto the cards, so language belongs in the rules.
+    languageLine(creativeCtx?.market) || null,
+  ].filter(Boolean).join("\n");
 
   // ⚠️ ONE RETRY, because failing here is INVISIBLE. A failed pass returns
   // nothing and every card quietly writes its own line — which is precisely the

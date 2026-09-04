@@ -44,6 +44,7 @@ import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
+import { fallbackGeo } from "@/lib/ads/business/marketProfile";
 
 export function createProposePlanDocumentTool(context) {
   const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary, prefilled, workingDraft, contextSnapshot, onDestinationCheckStart } = context;
@@ -468,6 +469,7 @@ export function createProposePlanDocumentTool(context) {
         ? null
         : learningPhaseViabilityCheck({
             dailyBudgetCents,
+            currency: contextSnapshot?.meta?.ad_account_currency || "USD",
             targetCpaCents,
             adSetCount: finalAdSetCount,
             metaObjective,
@@ -605,7 +607,13 @@ export function createProposePlanDocumentTool(context) {
         ...(viability?.warning ? [viability.warning] : []),
       ];
 
-      const budgetDisplay = formatBudgetDisplay(dailyBudgetCents, args.budget_period);
+      // The account's own currency, so a German plan's headline does not read
+      // "$150/day". Stored on plan_data.budget_display at write time.
+      const budgetDisplay = formatBudgetDisplay(
+        dailyBudgetCents,
+        args.budget_period,
+        contextSnapshot?.meta?.ad_account_currency || "USD",
+      );
 
       // ── Assemble plan_data ──
       const planData = {
@@ -634,7 +642,7 @@ export function createProposePlanDocumentTool(context) {
         audience: {
           type: args.audience_type,
           description: args.audience_description,
-          geo: audienceConfig?.geo || { country: "US", states: [] },
+          geo: audienceConfig?.geo || fallbackGeo(contextSnapshot),
           exclude_existing_customers: audienceConfig?.excludeExistingCustomers || false,
           lookalike: audienceConfig?.lookalike || null,
           retargeting: audienceConfig?.retargeting || null,

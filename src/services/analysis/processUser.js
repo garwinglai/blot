@@ -15,7 +15,7 @@
  */
 
 import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshToken";
-import { markIntegrationNeedsReconnect } from "@/services/integrations";
+import { markIntegrationNeedsReconnect, getValidToken } from "@/services/integrations";
 import { syncMetaMetrics, resolveSyncWindow } from "@/services/analysis/syncMetrics";
 import { syncShopifyOrders } from "@/services/analysis/syncShopify";
 import {
@@ -139,9 +139,26 @@ export async function processUserPipeline(adminClient, integration) {
     .from("user_integrations").select("id, access_token, metadata")
     .eq("user_id", userId).eq("platform", "shopify").eq("is_active", true).maybeSingle();
 
-  if (shopifyInt?.metadata?.shop) {
+  /**
+   * ⚠️ `shop_domain`, NOT `shop`. Every writer of this row — the OAuth callback
+   * and the client-credentials connect route — stores the domain under
+   * `metadata.shop_domain`. This branch read `metadata.shop`, which nothing has
+   * ever written, so the nightly Shopify order sync silently never ran for
+   * anybody. `shop` is kept as a fallback in case an ancient row used it.
+   */
+  const shopifyShop = shopifyInt?.metadata?.shop_domain || shopifyInt?.metadata?.shop;
+
+  if (shopifyShop) {
     try {
-      const shopifyRow = await syncShopifyOrders(shopifyInt.metadata.shop, shopifyInt.access_token);
+      // ⚠️ THE GATEWAY, NOT THE ROW: client-credentials tokens last 24 hours,
+      // and this is a cron that runs long after anybody last connected.
+      const { token: shopifyToken, error: shopifyTokenError } = await getValidToken(
+        adminClient,
+        userId,
+        "shopify",
+      );
+      if (shopifyTokenError) throw Object.assign(new Error("shopify token unavailable"), { code: 401 });
+      const shopifyRow = await syncShopifyOrders(shopifyShop, shopifyToken);
       await upsertShopifyOrders(adminClient, userId, shopifyRow);
     } catch (err) {
       // A revoked/uninstalled Shopify token only shows up as a 401 here. Flag it

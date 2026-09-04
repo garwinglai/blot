@@ -108,7 +108,10 @@ export async function PATCH(request, { params }) {
         const adSetCount = getAdSetsFromPlan(pd).length || 1;
 
         // ── Fix #4: Recompute budget_display ──
-        pd.budget_display = formatBudgetDisplay(pd.budget_cents, pd.budget_period, durationDays);
+        // ⚠️ NO THIRD ARGUMENT. formatBudgetDisplay has only ever taken (cents,
+        // period); `durationDays` was passed here and silently ignored. The third
+        // slot is now `currency`, so leaving it would have fed "14" to Intl.
+        pd.budget_display = formatBudgetDisplay(pd.budget_cents, pd.budget_period);
 
         // ── Fix #5: Recompute refresh_cadence from new tier ──
         const tierDef = BUDGET_TIERS[pd.budget_tier] || BUDGET_TIERS.tier_0;

@@ -9,7 +9,8 @@
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
-import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { getMetaIntegration, getAdCurrency, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { formatMoney } from "@/lib/utils/money";
 import { getAdAccountSpendingStatus } from "./campaigns/read";
 import { buildAccountSpendBlock } from "@/services/analysis/campaignContextFormatters";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
@@ -95,6 +96,9 @@ export async function fetchCampaignContext(campaignId, options = {}) {
       placement: placementRes?.data || [],
       device: deviceRes?.data || [],
       accountSpend,
+      // Fallback unit when the live spend-status call failed — every figure in
+      // the summary is in the ad account's currency either way.
+      currency: getAdCurrency(integration),
     });
     // `ads` rides back alongside the rendered summary so callers can join the live ad
     // ids to Blot's own records (the creative genome) without a second Meta fetch.
@@ -210,13 +214,25 @@ function primaryCost(row, primaryKey) {
   return typeof row.spend === "number" ? Math.round(row.spend / count) : null;
 }
 
+/**
+ * Money for this context block, bound to the ad account's currency.
+ *
+ * ⚠️ EVERY FIGURE BELOW IS IN THE ACCOUNT'S CURRENCY, NOT DOLLARS. Meta bills
+ * each ad account in its own, so this whole summary — which goes straight into
+ * the chat prompt — was telling the model a German account's euros were dollars.
+ * `money` is threaded rather than read from a module global so two accounts in
+ * one process can never bleed into each other.
+ */
+function makeMoney(currency) {
+  return (cents) => (cents != null ? formatMoney(cents, currency, { precision: "exact" }) : "—");
+}
+
 /** "Link clicks: 8 | Landing views: 3 | Leads: 0 | Cost/lead: —" */
-function renderMetrics(row, columns) {
+function renderMetrics(row, columns, money) {
   const parts = columns.map((c) => `${c.label}: ${tierValue(rowActions(row), c.key)}`);
   const primary = columns.find((c) => c.primary);
   if (primary) {
-    const cents = primaryCost(row, primary.key);
-    parts.push(`Cost/${tierUnit(primary.key)}: ${cents != null ? `$${(cents / 100).toFixed(2)}` : "—"}`);
+    parts.push(`Cost/${tierUnit(primary.key)}: ${money(primaryCost(row, primary.key))}`);
   }
   return parts.join(" | ");
 }
@@ -231,49 +247,53 @@ function buildFullContextSummary(campaign, adSets, ads, breakdowns = {}) {
     placement = [],
     device = [],
     accountSpend = null,
+    currency = null,
   } = breakdowns;
   const { country: countryRows = [], region: regionRows = [] } = geographic;
   // Raw Meta objective (OUTCOME_LEADS…) — it names which metric the campaign is
   // FOR, so that column is always carried even when it is zero.
   const objective = campaign?.objectiveRaw || campaign?.objective || null;
+  // Meta's own answer first (it reports the account's currency on the spend
+  // status), then what we stored at connect time, then the historical default.
+  const money = makeMoney(accountSpend?.currency || currency || "USD");
   const parts = [];
 
   if (campaign) {
-    parts.push(buildCampaignSection(campaign, adSets || []));
+    parts.push(buildCampaignSection(campaign, adSets || [], money));
   }
   if (accountSpend) {
-    parts.push(buildAccountSpendBlock(accountSpend, "### Account spending limit (account-wide — caps EVERY campaign, not just this one)"));
+    parts.push(buildAccountSpendBlock(accountSpend, "### Account spending limit (account-wide — caps EVERY campaign, not just this one)", money));
   }
 
   if (demographics.length) {
-    parts.push(buildDemographicsSection(demographics, objective));
+    parts.push(buildDemographicsSection(demographics, objective, money));
   }
 
   if (countryRows.length || regionRows.length) {
-    parts.push(buildGeographicReport(countryRows, regionRows, objective));
+    parts.push(buildGeographicReport(countryRows, regionRows, objective, money));
   }
 
   if (placement.length) {
-    parts.push(buildPlacementSection(placement, objective));
+    parts.push(buildPlacementSection(placement, objective, money));
   }
 
   if (device.length) {
-    parts.push(buildDeviceSection(device, objective));
+    parts.push(buildDeviceSection(device, objective, money));
   }
 
   if (adSets?.length) {
-    parts.push(buildAdSetsSection(adSets));
+    parts.push(buildAdSetsSection(adSets, money));
   }
 
   if (ads?.length) {
-    parts.push(buildAdsSection(ads));
+    parts.push(buildAdsSection(ads, money));
   }
 
   return parts.join("\n\n");
 }
 
 /** Single geographic performance report: country + region (state/province) for AI geo analysis. */
-function buildGeographicReport(countryRows, regionRows, objective) {
+function buildGeographicReport(countryRows, regionRows, objective, money) {
   const columns = resolveMetricColumns([...(countryRows || []), ...(regionRows || [])], objective);
   const lines = [
     "## Geographic performance report (user location)",
@@ -285,10 +305,10 @@ function buildGeographicReport(countryRows, regionRows, objective) {
     lines.push("### By country", "");
     countryRows.forEach((row) => {
       const country = row.country ?? row.raw?.country ?? "—";
-      const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
+      const spend = money(row.spend);
       const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
       lines.push(
-        `- ${country}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns)}`
+        `- ${country}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns, money)}`
       );
     });
     lines.push("");
@@ -297,17 +317,17 @@ function buildGeographicReport(countryRows, regionRows, objective) {
     lines.push("### By region (state / province)", "");
     regionRows.forEach((row) => {
       const region = row.region ?? row.raw?.region ?? "—";
-      const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
+      const spend = money(row.spend);
       const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
       lines.push(
-        `- ${region}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns)}`
+        `- ${region}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns, money)}`
       );
     });
   }
   return lines.join("\n");
 }
 
-function buildPlacementSection(rows, objective) {
+function buildPlacementSection(rows, objective, money) {
   const columns = resolveMetricColumns(rows, objective);
   const lines = [
     "## Campaign performance by placement (platform + position)",
@@ -318,28 +338,28 @@ function buildPlacementSection(rows, objective) {
   rows.forEach((row) => {
     const platform = row.publisherPlatform ?? row.raw?.publisher_platform ?? "—";
     const position = row.platformPosition ?? row.raw?.platform_position ?? "—";
-    const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
+    const spend = money(row.spend);
     lines.push(
-      `- ${platform} | ${position}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Clicks: ${fmt(row.clicks)} | CTR: ${row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—"} | ${renderMetrics(row, columns)}`
+      `- ${platform} | ${position}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Clicks: ${fmt(row.clicks)} | CTR: ${row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—"} | ${renderMetrics(row, columns, money)}`
     );
   });
   return lines.join("\n");
 }
 
-function buildDeviceSection(rows, objective) {
+function buildDeviceSection(rows, objective, money) {
   const columns = resolveMetricColumns(rows, objective);
   const lines = ["## Campaign performance by device", metricsNote(columns, objective), ""];
   rows.forEach((row) => {
     const deviceName = row.devicePlatform ?? row.raw?.device_platform ?? "—";
-    const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
+    const spend = money(row.spend);
     lines.push(
-      `- ${deviceName}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Clicks: ${fmt(row.clicks)} | ${renderMetrics(row, columns)}`
+      `- ${deviceName}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Clicks: ${fmt(row.clicks)} | ${renderMetrics(row, columns, money)}`
     );
   });
   return lines.join("\n");
 }
 
-function buildDemographicsSection(rows, objective) {
+function buildDemographicsSection(rows, objective, money) {
   const columns = resolveMetricColumns(rows, objective);
   const lines = [
     "## Campaign performance by demographics (age, gender)",
@@ -350,18 +370,17 @@ function buildDemographicsSection(rows, objective) {
   rows.forEach((row) => {
     const age = row.age ?? row.raw?.age ?? "—";
     const gender = row.gender ?? row.raw?.gender ?? "—";
-    const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
+    const spend = money(row.spend);
     const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
     lines.push(
-      `- ${age}, ${gender}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns)}`
+      `- ${age}, ${gender}: Spend ${spend} | Impressions: ${fmt(row.impressions)} | Reach: ${fmt(row.reach)} | Clicks: ${fmt(row.clicks)} | CTR: ${ctrStr} | ${renderMetrics(row, columns, money)}`
     );
   });
   return lines.join("\n");
 }
 
-function buildCampaignSection(campaign, adSets = []) {
+function buildCampaignSection(campaign, adSets = [], money = makeMoney('USD')) {
   const { name, id, objective, status, effectiveStatus, insights, hasIssues, issuesInfo, dailyBudget, lifetimeBudget } = campaign;
-  const money = (c) => (c != null ? `$${(c / 100).toFixed(2)}` : "—");
 
   // Budget model decides where a scale acts. CBO (Advantage+ Campaign Budget) holds budget
   // at the campaign and no ad set carries its own; ABO holds budget per ad set. On CBO you
@@ -396,8 +415,8 @@ function buildCampaignSection(campaign, adSets = []) {
   ].filter(Boolean);
 
   if (insights) {
-    const spend = insights.spend != null ? `$${(insights.spend / 100).toFixed(2)}` : "—";
-    const cpr = insights.costPerResult != null ? `$${(insights.costPerResult / 100).toFixed(2)}` : "—";
+    const spend = money(insights.spend);
+    const cpr = money(insights.costPerResult);
     lines.push(
       `Spend: ${spend}`,
       `Impressions: ${fmt(insights.impressions)}`,
@@ -479,9 +498,8 @@ export function renderAdSetSettings(as) {
   return out;
 }
 
-function buildAdSetsSection(adSets) {
+function buildAdSetsSection(adSets, money = makeMoney('USD')) {
   const lines = ["## Ad sets", ""];
-  const money = (c) => (c != null ? `$${(c / 100).toFixed(2)}` : "—");
 
   adSets.forEach((as, i) => {
     const asBudgetCents = as.dailyBudget || as.lifetimeBudget || null;
@@ -498,8 +516,8 @@ function buildAdSetsSection(adSets) {
       targetingLine = `Targeting: Age ${t.ageMin}-${t.ageMax}, Gender: ${genders}${locStr ? `, Locations: ${locStr}` : ""}`;
     }
     const ins = as.insights;
-    const spend = ins?.spend != null ? `$${(ins.spend / 100).toFixed(2)}` : "—";
-    const cpr = ins?.costPerResult != null ? `$${(ins.costPerResult / 100).toFixed(2)}` : "—";
+    const spend = money(ins?.spend);
+    const cpr = money(ins?.costPerResult);
     lines.push(
       `### Ad set ${i + 1}: ${as.name}`,
       `ID: ${as.id}`,
@@ -515,7 +533,7 @@ function buildAdSetsSection(adSets) {
   return lines.join("\n").trim();
 }
 
-function buildAdsSection(ads) {
+function buildAdsSection(ads, money = makeMoney('USD')) {
   const lines = [
     "## Ads (creative format, full copy, full-size media, performance, quality)",
     "Use creative format, complete ad copy, and image/video URLs for creative analysis.",
@@ -526,8 +544,8 @@ function buildAdsSection(ads) {
     const c = ad.creative;
     const ins = ad.insights;
     const q = ad.qualityRankings;
-    const spend = ins?.spend != null ? `$${(ins.spend / 100).toFixed(2)}` : "—";
-    const cpr = ins?.costPerResult != null ? `$${(ins.costPerResult / 100).toFixed(2)}` : "—";
+    const spend = money(ins?.spend);
+    const cpr = money(ins?.costPerResult);
 
     lines.push(`### Ad ${i + 1}: ${ad.name}`, `ID: ${ad.id}`, `Ad set: ${ad.adsetName || ad.adsetId || "—"}`, `Status: ${ad.status}`);
 

@@ -955,12 +955,27 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   const planMarginPct = pd.margin_pct ?? sm.margin_pct ?? pfMarginPct ?? null; // 0..1 fraction
   const planAovCents = pd.aov_cents ?? sm.aov_cents ?? pf.price_cents ?? null;
 
+  // The owner's confirmed tax answer, so the analyzer's break-even matches what
+  // Blot said in chat. Without it the analyzer grades a EUR campaign against a
+  // ceiling ~19% too generous and calls a losing campaign profitable.
+  let confirmedTax = null;
+  try {
+    const { data: bpRow } = await adminClient
+      .from("business_profiles")
+      .select("campaign_defaults")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const cd = bpRow?.campaign_defaults;
+    confirmedTax = (cd && typeof cd === "object" && cd.market?.tax) || null;
+  } catch {}
+
   const context = {
     margin_pct: null, // set by precedence below
     target_cpa_cents: sm.target_cpa_cents ?? pd.target_cpa_cents ?? null,
     target_roas: sm.target_roas ?? null,
     aov_cents: null,
     price_cents: pd.price_cents ?? pf.price_cents ?? null,
+    tax: confirmedTax,
     industry,
   };
 

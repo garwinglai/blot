@@ -3,6 +3,8 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ChatContextChip from "@/app/(platform)/ChatContextChip";
+import { CurrencyProvider } from "@/contexts/CurrencyContext";
+import { useMetaAccounts } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { WelcomeOverlay } from "@/components/features/home/WelcomeOverlay";
 import ContextPanel from "./ContextPanel";
@@ -54,6 +56,7 @@ function minPanelPct(containerWidth, panel) {
 
 export default function WorkspaceShell() {
   const { activePanel, closePanel, welcomeActive } = useWorkspace();
+  const { accounts } = useMetaAccounts();
   const containerRef = useRef(null);
   const [panelPct, setPanelPct] = useState(DEFAULT_PANEL_PCT);
   const [isDragging, setIsDragging] = useState(false);
@@ -113,7 +116,25 @@ export default function WorkspaceShell() {
   // that side (its pr-3), and the chat card on this side is cut into the
   // viewport's right edge the same way the rail is cut into the left, so the
   // workspace spans the whole width between them.
+  // ⚠️ THE CURRENCY FLOOR FOR THE WHOLE WORKSPACE, AND THE ONLY ONE THE CHAT
+  // COLUMN GETS. Approval cards render inside PersistentChatPanel, which is not
+  // under CampaignsPanel or CampaignDetailContent — the two providers that used
+  // to be the only ones. Without this the cards would call useMoney() outside
+  // any provider, get the "USD" default, and print a euro budget as dollars
+  // with no error anywhere to say so.
+  //
+  // The first account matches what the server side reads: getMetaIntegration
+  // takes integrations[0] and getAdCurrency reads its metadata, so the numbers
+  // the card renders and the words Blot wrote about them agree.
+  //
+  // Panels still declare their own inside this one. That is the point of
+  // CurrencyProvider inheriting rather than resetting: CampaignDetailContent
+  // names the currency of the campaign actually on screen (which may be a
+  // second ad account), and falls back to this when it has none yet.
+  const workspaceCurrency = accounts?.[0]?.currency;
+
   return (
+    <CurrencyProvider currency={workspaceCurrency}>
     <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden pt-3 pb-3">
       <motion.div
         animate={{ width: activePanel ? `calc(${panelPct}% - 0.5rem)` : 0, opacity: activePanel ? 1 : 0 }}
@@ -204,5 +225,6 @@ export default function WorkspaceShell() {
         {welcomeActive ? <WelcomeOverlay key="welcome" /> : null}
       </AnimatePresence>
     </div>
+    </CurrencyProvider>
   );
 }

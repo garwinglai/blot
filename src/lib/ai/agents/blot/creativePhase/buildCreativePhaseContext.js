@@ -35,6 +35,7 @@ import { extractScrapedExcerpts } from "./curation/extractScrapedExcerpts";
 import { summarizeWinningAngles } from "./curation/summarizeWinningAngles";
 import { computeLearningTimeline } from "./budgetMath";
 import { getPlanProduct, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
+import { resolveMarket } from "@/lib/ads/business/marketProfile";
 
 export async function buildCreativePhaseContext({
   supabase,
@@ -54,10 +55,11 @@ export async function buildCreativePhaseContext({
   // root means one place has to be right instead of seven.
   const resolvedProduct = product || getPlanProductForCreative(plan?.plan_data);
   const productId = resolvedProduct?.id || getPlanProduct(plan?.plan_data)?.product_id || null;
-  const [reviews, learnings, liveDescription] = await Promise.all([
+  const [reviews, learnings, liveDescription, market] = await Promise.all([
     loadProductReviews(supabase, userId, productId),
     loadProductLearnings(supabase, userId, productId),
     loadProductDescription(supabase, userId, productId),
+    loadMarket(supabase, userId, plan?.plan_data),
   ]);
 
   // The plan snapshot (plan_data.product_focus) can predate description
@@ -99,6 +101,12 @@ export async function buildCreativePhaseContext({
       target_audience: brandKit?.target_audience || null,
       source_url: brandKit?.website_url || null,
     },
+    // Which country this campaign buys, what currency its money is in, whether
+    // the price carries tax, and which language the ad should be WRITTEN in.
+    // Every one of those was implicitly US-and-English before. See
+    // lib/ads/business/marketProfile.js — the two the owner must confirm stay
+    // inert until they do.
+    market,
     brand: {
       voice: brandKit?.brand_voice || [],
       tone_descriptors: brandKit?.tone_descriptors || [],
@@ -242,6 +250,44 @@ function detectGaps({ brandKit, topReviews, scrapedExcerpts, pastWinners, produc
   if (!product?.description) gaps.push("no_product_description");
   if (!(brandKit?.assets || []).length) gaps.push("no_assets");
   return gaps;
+}
+
+/**
+ * The market this creative is FOR. Reads the two rows that carry it: the saved
+ * answers on business_profiles.campaign_defaults, and the Meta integration whose
+ * currency Meta itself reported at connect time.
+ *
+ * Never throws — a creative build must not fail because a market could not be
+ * read. Degrades to the historical default (US, USD, no tax, English).
+ */
+async function loadMarket(supabase, userId, planData) {
+  try {
+    const [profileRes, integrationRes] = await Promise.all([
+      supabase
+        .from("business_profiles")
+        .select("campaign_defaults, country")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      // ⚠️ NOT .maybeSingle() — there is one row PER connected ad account, so a
+      // user with two would error out of a query that expects at most one.
+      supabase
+        .from("user_integrations")
+        .select("metadata")
+        .eq("user_id", userId)
+        .eq("platform", "meta")
+        .eq("is_active", true)
+        .limit(1),
+    ]);
+    return resolveMarket({
+      campaignDefaults: profileRes?.data?.campaign_defaults || null,
+      integration: integrationRes?.data?.[0] || null,
+      planData: planData || null,
+      profileCountry: profileRes?.data?.country || null,
+    });
+  } catch (err) {
+    console.warn("[creativePhase/loadMarket]", err.message);
+    return resolveMarket({});
+  }
 }
 
 async function loadProductDescription(supabase, userId, productId) {

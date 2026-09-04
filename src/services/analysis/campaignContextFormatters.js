@@ -8,14 +8,20 @@
  * copy-pasted into both. Each caller passes its own heading to match its surrounding format.
  */
 
-const dollars = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
+import { formatMoney } from "@/lib/utils/money";
 
 /**
  * The account-wide spending-limit block. `acct` is the shape returned by
  * getAdAccountSpendingStatus (spendCap, amountSpent, isSpendLimitReached, accountStatus, canDeliver).
  * `heading` is the section header in the caller's own style (plain caps vs markdown ###).
+ *
+ * `money` is the caller's formatter, already bound to the ad account's currency.
+ * When omitted it falls back to the account's own `currency` field, and finally
+ * to USD — a spend cap read as dollars on a EUR account is a number the owner
+ * would act on, so it is worth two fallbacks rather than one.
  */
-export function buildAccountSpendBlock(acct, heading) {
+export function buildAccountSpendBlock(acct, heading, money = null) {
+  const dollars = money || ((c) => (c == null ? null : formatMoney(c, acct?.currency || "USD", { precision: "exact" })));
   const lines = [heading];
   if (acct.spendCap == null) {
     lines.push("- No account spending limit set. Spend is bounded only by each campaign's budget.");

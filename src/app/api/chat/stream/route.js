@@ -5,7 +5,7 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
+import { getMetaIntegration, getAdCurrency } from "@/lib/utils/getMetaIntegration";
 import { getCredits, meterForLLM } from "@/lib/billing/credits";
 import { trialExpiredResponse } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
@@ -1288,6 +1288,15 @@ export async function POST(request) {
               pixelId: metaIntegration?.metadata?.pixel_id || null,
               adAccountId: metaIntegration?.ad_account_id || null,
               selectedAdAccountId: effectiveAdAccountId,
+              // The unit every Meta figure a tool reports back is in. Meta bills
+              // each ad account in its own currency, so without this the tools
+              // narrated a EUR account's spend in dollars. One line here reaches
+              // every analyst tool, runBlot, and buildSimpleTools.
+              adCurrency: getAdCurrency(metaIntegration),
+              // Meta reports the ad account's timezone; for a brand-new signup with
+              // no address and no plan it is the only clue to which country this
+              // business advertises in. See marketProfile.countryFromTimezone.
+              adTimezone: metaIntegration?.metadata?.ad_account_timezone || null,
               activePlan,
               activePlanId,
               // "pushed" = launched to Meta → live; anything else is a draft still

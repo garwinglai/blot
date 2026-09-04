@@ -18,6 +18,7 @@
  */
 
 import { formatBrandContext } from "@/lib/brand/formatBrandContext";
+import { languageDirective } from "./languageDirective";
 
 const GLOBAL_SLOP_BLOCKLIST = [
   "unlock", "transform", "elevate", "discover", "journey",
@@ -87,6 +88,8 @@ export function buildRegenFieldPrompt({
     `Regenerate ONE OR MORE fields for an existing Meta ad. Emit ONE strong value per requested field — no alternates.`,
     "Output only the requested fields, plus reasoning. Keep your output tonally and angularly consistent with the rest of the ad shown below.",
     "",
+    // A redraft must land in the same language as the ad it is editing.
+    languageDirective(ctx?.market) || null,
     "## Fields to regenerate (regenerate these — and ONLY these)",
     targetFieldList,
     "",

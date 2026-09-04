@@ -20,6 +20,7 @@ import { effectiveLeadValueCents } from "./campaignMode";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { META_TO_BLOT } from "@/lib/ads/business/objectiveMapping";
 import { refreshProductBands } from "@/services/benchmarks/refreshProductBands";
+import { fallbackGeo } from "@/lib/ads/business/marketProfile";
 import {
   bold,
   compose,
@@ -523,7 +524,14 @@ export async function fusedEmitPlanDocument({
     // audienceConfig: minimal shape — the tool reads geo + excludeExistingCustomers
     // off it. Geo comes from user_inputs.geo_intent (set on the geo card submit).
     audienceConfig: {
-      geo: ui.geo_intent || { country: "US", states: [] },
+      // ⚠️ NOT "US". An unset geo used to hand the strategist a fabricated
+      // American market, so its whole reasoning chain — competitors, CPM
+      // expectations, seasonality — ran against a country nobody had chosen.
+      // Fall back to what the business actually told us (its saved market, then
+      // its address), and to NOTHING when we genuinely do not know. The
+      // deterministic geo pass-through still decides what gets bought; this only
+      // governs what the model is told.
+      geo: ui.geo_intent || fallbackGeo(contextSnapshot),
       excludeExistingCustomers: audienceType === "warm",
       customerListAudienceId: audienceType === "warm" ? ui.customer_list_choice : null,
       audiencePriorities: [],

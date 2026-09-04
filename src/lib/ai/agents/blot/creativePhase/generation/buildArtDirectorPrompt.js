@@ -21,6 +21,7 @@
  * Pure — no IO, fully unit-testable.
  */
 
+import { formatMoney } from "@/lib/utils/money";
 import {
   resolveBusinessType,
   registersForBusinessType,
@@ -49,15 +50,20 @@ function line(label, value) {
 }
 
 /**
- * Cents → the way an ad writes a price. Whole dollars stay whole ("$59", never
- * "$59.00") because that is how a price renders in a frame. Null for anything
- * that isn't a real positive amount, so `line()` drops it rather than putting
- * "Price: $0" in front of a model told to show the advertiser's own numbers.
+ * Cents → the way an ad writes a price. Whole units stay whole ("$59"/"€49",
+ * never "$59.00") because that is how a price renders in a frame. Null for
+ * anything that isn't a real positive amount, so `line()` drops it rather than
+ * putting "Price: $0" in front of a model told to show the advertiser's own
+ * numbers.
+ *
+ * ⚠️ THIS PRINTED A DOLLAR SIGN ONTO THE PICTURE. The price here goes into the
+ * image brief and is rendered into the frame, so a German advertiser's €49
+ * product shipped an ad reading "$59"-style dollars — a deliverable they could
+ * not use. `currency` comes from ctx.market.
  */
-function formatPrice(cents) {
+function formatPrice(cents, currency = "USD") {
   if (!Number.isFinite(cents) || cents <= 0) return null;
-  const dollars = cents / 100;
-  return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
+  return formatMoney(cents, currency, { precision: "auto" });
 }
 
 // Brand colors come out of the scraper shaped { primary: [{hex}], secondary: [{hex}] }
@@ -190,6 +196,8 @@ export const REGISTER_NAMES = registerNamesForBusinessType("ecommerce");
  */
 export function buildArtDirectorPrompt({
   product = null,
+  // Which currency the price on this ad is in. From ctx.market.
+  currency = "USD",
   business = null,
   angle = null,
   offer = null,
@@ -257,7 +265,7 @@ export function buildArtDirectorPrompt({
     // numbers and nothing else, which is empty advice if none ever arrives — and until
     // today none did: ctx.product carried price_cents and this brief never asked for it.
     // A pricing card that reads the real $59 is the whole point of preferring real ones.
-    line("Price", formatPrice(product?.price_cents)),
+    line("Price", formatPrice(product?.price_cents, currency)),
     line("Category", business?.industry),
     line("Who buys it", business?.audience),
     line("This ad's angle", angle?.label),

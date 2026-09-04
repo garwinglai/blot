@@ -13,17 +13,41 @@
  */
 
 import { refreshCanvaToken } from "./canva/refreshToken";
+import { refreshShopifyToken } from "./shopify/tokenGrant";
 
 // Refresh this far before the real expiry so a token can't lapse mid-request.
 const REFRESH_BUFFER_MS = 5 * 60 * 1000;
 
 // Per-platform strategy. `refresh` must persist rotated tokens and return the
-// new access token. `permanent: true` means the token never expires (Shopify
-// offline tokens), so refresh is skipped entirely.
+// new access token. `permanent: true` means the token never expires, so refresh
+// is skipped entirely.
+//
+// ⚠️ SHOPIFY IS NO LONGER `permanent`, AND BOTH KINDS OF SHOPIFY ROW STILL WORK.
+// It used to be, because the OAuth authorization-code grant returns an offline
+// token that never expires. The client-credentials grant (tokenGrant.js) returns
+// a 24-hour one instead, so the flag had to go — but nothing needed to be
+// special-cased, because the two row shapes already distinguish themselves:
+//
+//   OAuth row               token_expires_at IS NULL  -> isExpiring() is false
+//                                                     -> used as-is, never refreshed
+//   client-credentials row  token_expires_at set      -> refreshed near expiry
+//
+// So `permanent: false` is the honest setting and `isExpiring(null) === false`
+// is what keeps the old rows working. Do not "fix" that null check.
 const STRATEGIES = {
   canva: { columns: "refresh_token", permanent: false, refresh: refreshCanvaToken },
-  shopify: { columns: "", permanent: true, refresh: null },
+  shopify: { columns: "refresh_token", permanent: false, refresh: refreshShopifyToken },
 };
+
+/**
+ * Platforms this gateway knows how to keep alive.
+ *
+ * ⚠️ EXPORTED SO THE GENERIC `getIntegration` HELPER CAN ASK BEFORE DELEGATING.
+ * That helper serves every platform including Meta, and calling getValidToken
+ * for Meta throws by design. Checking membership is how it routes only the
+ * platforms with a refresh strategy through here.
+ */
+export const REFRESHABLE_PLATFORMS = Object.keys(STRATEGIES);
 
 /**
  * @param {object} supabase - authed Supabase client

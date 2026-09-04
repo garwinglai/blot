@@ -19,6 +19,8 @@
  */
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
+import { formatMoney } from "@/lib/utils/money";
+import { netOfTax } from "./marketProfile";
 import { OBJECTIVE_BUDGET_KNOWLEDGE, EVENT_NAMES } from "@/playbooks/objectivePlacementPlaybook";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
@@ -67,6 +69,13 @@ export function computeBudgetImpact({
   priceCents = null,
   industryCategory = null,
   resolvedBenchmarks = null,
+  // Confirmed tax settings from the market profile: { asked, inclusive, rate_pct }.
+  // Null (the default) leaves every number exactly as it was.
+  tax = null,
+  // The ad account's billing currency — every cents figure in and out of here is
+  // Meta money. Defaults to USD so a caller that has not been threaded yet emits
+  // exactly the string it emitted before.
+  currency = "USD",
 }) {
   if (!dailyCents || dailyCents <= 0) {
     return {
@@ -134,9 +143,15 @@ export function computeBudgetImpact({
 
   // Break-even CPA: max you can spend per sale and still profit (Sales only).
   // This is a profitability threshold, NOT a cost estimate.
+  //
+  // ⚠️ NET OF TAX, WHEN THE OWNER HAS CONFIRMED THEIR PRICES CARRY IT. The tax in
+  // a VAT-market shelf price is not the business's money, so including it here
+  // raised the ceiling by roughly the tax rate — and profitabilityStatus below
+  // reads straight off this number, which is how an unprofitable campaign got
+  // graded "profitable".
   let breakEvenCpaCents = null;
   if (objectiveKey === "OUTCOME_SALES" && marginPercent && priceCents) {
-    breakEvenCpaCents = Math.round(priceCents * (marginPercent / 100));
+    breakEvenCpaCents = Math.round(netOfTax(priceCents, tax) * (marginPercent / 100));
   }
 
   // Profitability signal: is the industry CPA within your margins?
@@ -177,7 +192,7 @@ export function computeBudgetImpact({
   // Blot's recommended budget = enough for 50 events/week at industry CPA
   const blotRecommendedDailyCents = Math.ceil((LEARNING_PHASE_EVENTS * costPerEventCents) / 7);
   const eventName = EVENT_NAMES[objectiveKey] || "events";
-  const blotRecommendedReason = `$${Math.round(blotRecommendedDailyCents / 100)}/day targets 50 ${eventName}/week, enough for Meta to optimize`;
+  const blotRecommendedReason = `${formatMoney(blotRecommendedDailyCents, currency, { precision: "whole" })}/day targets 50 ${eventName}/week, enough for Meta to optimize`;
 
   return {
     estimatedWeeklyEvents,
@@ -212,18 +227,20 @@ export function computeTestPlan({
   marginPercent = null,
   priceCents = null,
   industryCategory = null,
+  currency = "USD",
 }) {
+  const fmt = (c) => formatMoney(c, currency, { precision: "whole" });
+
   if (!totalBudgetCents || totalBudgetCents <= 0) {
-    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory });
-    return { totalBudgetCents: 0, dailyCents: 0, durationDays: 7, budgetType: "lifetime", label: "$0 over 7 days", impact };
+    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory, currency });
+    return { totalBudgetCents: 0, dailyCents: 0, durationDays: 7, budgetType: "lifetime", label: `${fmt(0)} over 7 days`, impact };
   }
 
   const phasedPlan = computePhasedPlan({ totalBudgetCents, objectiveKey, marginPercent, priceCents, industryCategory });
   const dailyCents = phasedPlan.phase1.dailyCents;
   const durationDays = phasedPlan.phase1.durationDays + (phasedPlan.remaining?.durationDays || 0);
-  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory });
+  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory, currency });
 
-  const fmt = (c) => `$${Math.round(c / 100).toLocaleString()}`;
   const label = `${fmt(totalBudgetCents)} over ${durationDays} days (${fmt(dailyCents)}/day)`;
 
   return { totalBudgetCents, dailyCents, durationDays, budgetType: "lifetime", label, impact, phasedPlan };
@@ -243,6 +260,7 @@ export function computeRecommendedTotalBudget({
   industryCategory = null,
   resolvedBenchmarks = null,
   expectedAdSetCount = 1,
+  currency = "USD",
 }) {
   const legacy = lookupIndustryBenchmarks(industryCategory);
   const benchmarks = overlayBench(resolvedBenchmarks, legacy);
@@ -301,9 +319,10 @@ export function computeRecommendedTotalBudget({
   const targetEvents = TARGET_EVENTS_PER_AD_SET * adSetCount;
   const totalBudgetCents = targetEvents * costPerEventCents;
   const eventName = EVENT_NAMES[objectiveKey] || "events";
+  const perEvent = formatMoney(costPerEventCents, currency, { precision: "whole" });
   const reason = adSetCount > 1
-    ? `${targetEvents} ${eventName} (${TARGET_EVENTS_PER_AD_SET} per ad set × ${adSetCount} ad sets) at $${Math.round(costPerEventCents / 100)} each, enough for Meta to exit learning phase across the structure.`
-    : `${TARGET_EVENTS_PER_AD_SET} ${eventName} at $${Math.round(costPerEventCents / 100)} each, enough for Meta to exit learning phase.`;
+    ? `${targetEvents} ${eventName} (${TARGET_EVENTS_PER_AD_SET} per ad set × ${adSetCount} ad sets) at ${perEvent} each, enough for Meta to exit learning phase across the structure.`
+    : `${TARGET_EVENTS_PER_AD_SET} ${eventName} at ${perEvent} each, enough for Meta to exit learning phase.`;
 
   // Variance band — projects the CPA range from CPM low/high so the simulator
   // can surface "$240-320/day" instead of a single-point estimate that implies

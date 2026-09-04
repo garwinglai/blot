@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { getValidToken } from "@/services/integrations";
 import { fetchOrdersWithLineItems } from "@/services/shopify/revenue";
 import { syncProductBasketAovs } from "@/services/shopify/syncProductBasketAovs";
 
@@ -134,7 +135,10 @@ export async function POST(request) {
         .eq("is_active", true)
         .maybeSingle();
       const shop = integration?.metadata?.shop_domain;
-      const token = integration?.access_token;
+      // Gateway, not the row — a client-credentials token expires in 24h.
+      const { token } = shop
+        ? await getValidToken(supabase, user.id, "shopify")
+        : { token: null };
       if (shop && token) {
         const { paidOrders } = await fetchOrdersWithLineItems(shop, token);
         const result = await syncProductBasketAovs({

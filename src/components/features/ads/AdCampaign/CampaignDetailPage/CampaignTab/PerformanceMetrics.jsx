@@ -2,11 +2,13 @@
 
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { useBrandKit, useCampaignBenchmarks } from "@/hooks";
+import { useMoney } from "@/contexts/CurrencyContext";
 import { FlowBar } from "../shared";
 import { buildBenchmarks } from "./performanceLogic";
 
 export default function PerformanceMetrics({ campaign }) {
   const { business } = useBrandKit();
+  const { currency } = useMoney();
   const insights = campaign.insights || {};
   const industry = business?.industry || null;
 
@@ -18,7 +20,7 @@ export default function PerformanceMetrics({ campaign }) {
     dailyBudgetCents: campaign.dailyBudget || null,
   });
 
-  const benchmarks = buildBenchmarks(campaign, insights, bench);
+  const benchmarks = buildBenchmarks(campaign, insights, bench, currency);
 
   return (
     <section>

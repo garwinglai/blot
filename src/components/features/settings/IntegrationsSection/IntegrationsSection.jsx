@@ -109,6 +109,22 @@ export default function IntegrationsSection() {
       <PreConnectModal
         integration={preConnectModal}
         onContinue={(options) => startOAuth(preConnectModal, options)}
+        /**
+         * ⚠️ IT POSTS THE MESSAGE THE OAUTH POPUP WOULD HAVE POSTED, ON PURPOSE.
+         * Everything that has to happen after a Shopify connection — refetch the
+         * integrations, start the product hydration, open its modal, fire the
+         * `shopify-connected` event the intake step listens for — already hangs
+         * off `handleOAuthMessage`. Re-implementing that chain for the keys path
+         * would give us two versions of it to keep in step, and the second one
+         * would be the one that quietly missed a step.
+         */
+        onConnected={() => {
+          setPreConnectModal(null);
+          window.postMessage(
+            { type: "oauth_callback", integration: "shopify", status: "connected" },
+            window.location.origin,
+          );
+        }}
         onClose={() => setPreConnectModal(null)}
         defaultShopUrl={brandKit?.business?.source_url || ""}
       />

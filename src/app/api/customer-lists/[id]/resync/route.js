@@ -15,6 +15,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { getValidToken } from "@/services/integrations";
 import crypto from "crypto";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import {
@@ -122,11 +123,25 @@ export async function POST(_request, { params }) {
         );
       }
 
+      // ⚠️ GATEWAY, NOT THE ROW. A client-credentials store's token lives 24
+      // hours, so the stored copy is usually stale.
+      const { token: shopifyToken, error: shopifyTokenError } = await getValidToken(
+        supabase,
+        user.id,
+        "shopify",
+      );
+      if (shopifyTokenError) {
+        return NextResponse.json(
+          { error: "Reconnect Shopify in Settings", code: "shopify_not_connected", needsReauth: true },
+          { status: 400 },
+        );
+      }
+
       let rawCustomers;
       try {
         const shopifyResult = await fetchAllCustomers(
           shopifyIntegration.metadata?.shop_domain,
-          shopifyIntegration.access_token,
+          shopifyToken,
           user.id
         );
         rawCustomers = shopifyResult.customers;

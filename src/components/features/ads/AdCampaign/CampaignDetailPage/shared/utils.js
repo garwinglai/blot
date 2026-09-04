@@ -1,20 +1,30 @@
 import { resultForRow } from "@/lib/ads/metrics/adResults";
+import { formatMoney } from "@/lib/utils/money";
 
 /**
  * Utility functions for campaign detail formatting
  */
 
-export function formatCurrency(cents) {
-  if (!cents) return "$0.00";
-  return `$${(cents / 100).toFixed(2)}`;
+/**
+ * Meta money for the campaign tables.
+ *
+ * ⚠️ CURRENCY IS NOT OPTIONAL IN MEANING, only in argument. Meta bills each ad
+ * account in its own currency and reports every figure in it, so a German
+ * account's spend is euros. This used to hardcode "$" and rendered €3,400 as
+ * "$3,400.00". Callers inside the campaign tree should use `useMoney()` from
+ * CurrencyContext, which binds the active account; the bare default here keeps
+ * the handful of currency-less callers reading exactly as they did.
+ */
+export function formatCurrency(cents, currency = "USD") {
+  return formatMoney(cents, currency, { precision: "exact" });
 }
 
 // Ad set budget for a glance: per-day, lifetime total, or "Campaign" when the
 // budget lives at the campaign level (CBO). Shared by the table and card so both
 // read the same way.
-export function formatAdSetBudget(adset) {
-  if (adset.dailyBudget) return `${formatCurrency(adset.dailyBudget)}/day`;
-  if (adset.lifetimeBudget) return `${formatCurrency(adset.lifetimeBudget)} total`;
+export function formatAdSetBudget(adset, currency = "USD") {
+  if (adset.dailyBudget) return `${formatCurrency(adset.dailyBudget, currency)}/day`;
+  if (adset.lifetimeBudget) return `${formatCurrency(adset.lifetimeBudget, currency)} total`;
   return "Campaign";
 }
 

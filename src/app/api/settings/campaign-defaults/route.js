@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { bustStrategistCacheForUser } from "@/lib/utils/strategistCache";
 
-const VALID_SECTIONS = ["geo", "pixel", "audience"];
+// "market" holds what Blot had to ASK rather than read: whether the business's
+// prices include VAT and at what rate, and which language its ads should be
+// written in. See lib/ads/business/marketProfile.js.
+const VALID_SECTIONS = ["geo", "pixel", "audience", "market"];
 
 export async function GET() {
   const { user, error: authError, supabase } = await getAuthUser();

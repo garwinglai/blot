@@ -72,7 +72,10 @@ export const INTEGRATIONS = {
     requiresAdAccount: false,
     preConnectInfo: {
       title: "Connect your Shopify store",
-      description: "Enter your Shopify store URL to connect:",
+      // Not rendered on the Shopify path — ShopifyKeysFlow writes its own intro,
+      // because the walkthrough has to be the first thing on screen. Kept honest
+      // anyway so it does not mislead whoever renders it next.
+      description: "Make a key in Shopify, then paste it here.",
       requirements: [
         {
           title: "A Shopify store",

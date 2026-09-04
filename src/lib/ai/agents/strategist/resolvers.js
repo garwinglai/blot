@@ -17,6 +17,8 @@
  * on stale persisted snapshot data.
  */
 
+import { netOfTax } from "@/lib/ads/business/marketProfile";
+
 const NULL_RESULT = Object.freeze({ value: null, source: null });
 
 /**
@@ -175,14 +177,27 @@ export function effectiveAov(draft, contextSnapshot) {
   const u = draft?.user_inputs?.aov_override_cents;
   if (u != null) return { value: u, source: "user_override" };
   const product = chosenProduct(draft, contextSnapshot);
+
+  // ⚠️ THE ADVERTISED PRICE IS GROSS OF TAX IN MOST OF THE WORLD, and this is
+  // the one place every downstream break-even reads its revenue from. A €49
+  // German shelf price carries €7.82 of VAT that belongs to the state, so
+  // `price × margin` overstates what the business can pay per sale by roughly
+  // the tax rate — enough for Blot to call a losing campaign profitable.
+  //
+  // A no-op until the owner CONFIRMS both that prices are inclusive and the
+  // rate (see marketProfile.netOfTax). No guessing from country.
+  const tax = contextSnapshot?.business?.campaign_defaults?.market?.tax || null;
+  const net = (cents) => netOfTax(cents, tax);
+  const taxed = Boolean(tax?.asked && tax?.inclusive);
+
   // Default: advertised unit price — the honest ad-attributable cold-conversion
   // value. The product AOV (even user_manual) is NOT used for break-even.
   if (product?.price_cents > 0) {
-    return { value: product.price_cents, source: "product_price", asOf: undefined };
+    return { value: net(product.price_cents), source: taxed ? "product_price_net_of_tax" : "product_price", asOf: undefined };
   }
   // No price at all — fall back to whatever AOV exists rather than null out.
   if (product?.aov_cents > 0) {
-    return { value: product.aov_cents, source: "product_aov_basket", asOf: undefined };
+    return { value: net(product.aov_cents), source: taxed ? "product_aov_basket_net_of_tax" : "product_aov_basket", asOf: undefined };
   }
   return NULL_RESULT;
 }

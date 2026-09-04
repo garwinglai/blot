@@ -24,6 +24,7 @@
 // removeBackground stays a direct Fal call on purpose: a cutout is mechanical, not
 // a creative decision, so it is deliberately outside the approval gate (issue #8).
 import { removeBackground as runRemoveBackground } from "@/services/fal";
+import { formatMoney } from "@/lib/utils/money";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
@@ -389,11 +390,12 @@ async function generateOneCreativeImpl({
         || (typeof angle?.hook === "string" ? angle.hook.trim() : "")
         || null;
       replicationSupport = copyForImage?.description?.trim() || null;
-      // Whole dollars: an ad shows "$59/month", never "$59.00/month".
+      // Whole units: an ad shows "$59/month" or "€49/month", never "$59.00".
+      // The currency is the advertiser's, not ours — this string is rendered
+      // into the picture, so a dollar sign here ships a dollar sign on the ad.
       const cents = resolvedCtx?.product?.price_cents;
       if (Number.isFinite(cents) && cents > 0) {
-        const dollars = cents / 100;
-        replicationPrice = `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
+        replicationPrice = formatMoney(cents, resolvedCtx?.market?.currency || "USD", { precision: "auto" });
       }
     }
 
@@ -677,6 +679,8 @@ async function generateOneCreativeImpl({
       audience: resolvedCtx?.business?.target_audience || null,
     },
     angle,
+    // The currency any price in the frame is written in.
+    currency: resolvedCtx?.market?.currency || "USD",
     offer: resolvedCtx?.offer?.description || null,
     headline: headlineInImage || overlayText || null,
     callouts: suppressOverlayText ? [] : directedCallouts,

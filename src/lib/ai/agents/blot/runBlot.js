@@ -20,6 +20,7 @@ import { logEvent } from "@/lib/utils/eventLog";
 import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
+import { resolveMarket } from "@/lib/ads/business/marketProfile";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
@@ -324,6 +325,10 @@ async function runBlotImpl(args) {
     metaAccessToken = null,
     pixelId = null,
     adAccountId = null,
+    // The ad account's billing currency, from the chat route. Every Meta figure
+    // in this turn is in it.
+    adCurrency = "USD",
+    adTimezone = null,
     // Ad account the user picked in the in-chat account picker this turn.
     // Scopes list_campaigns to that account; null falls back to the resolved
     // default (first connected account).
@@ -578,6 +583,15 @@ async function runBlotImpl(args) {
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePromptParts({
         businessContext,
+        // Where this business advertises and in what currency, plus the two
+        // market answers Blot has to ask for rather than assume. Renders
+        // nothing for a plain US/USD advertiser.
+        market: resolveMarket({
+          campaignDefaults: businessProfile?.campaign_defaults || null,
+          integration: { metadata: { ad_account_currency: adCurrency, ad_account_timezone: adTimezone } },
+          planData: activePlan?.plan_data || null,
+          profileCountry: businessProfile?.country || null,
+        }),
         campaignContext,
         timeZone,
         sharedImages,

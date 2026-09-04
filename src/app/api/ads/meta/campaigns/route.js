@@ -4,7 +4,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { getMetaIntegration, getAdCurrency, handleMetaError } from "@/lib/utils/getMetaIntegration";
 import { getCampaigns, getAdAccountSpendingStatus } from "@/services/meta";
 import { syntheticEnabled, syntheticMetaCampaign } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
 
@@ -62,6 +62,8 @@ export async function GET(request) {
         spendCap: accountStatus.spendCap,
         amountSpent: accountStatus.amountSpent,
         accountStatus: accountStatus.accountStatus,
+        // The unit every number in this list is in. See the detail route.
+        currency: accountStatus.currency || getAdCurrency(integration),
       },
     });
   } catch (err) {

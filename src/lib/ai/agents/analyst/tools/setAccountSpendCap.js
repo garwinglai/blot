@@ -12,12 +12,17 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { formatMoney } from "@/lib/utils/money";
 import { getAdAccountSpendingStatus, getCampaigns } from "@/services/meta/campaigns/read";
 
-const dollars = (cents) => Math.round((cents || 0) / 100);
+// Whole units — a spend cap is discussed in round numbers, not cents.
+// ⚠️ RETURNS A FORMATTED STRING, not a number: it used to hand back bare digits
+// that four call sites prefixed with "$", which spelled a EUR account's cap in
+// dollars. Every "$${dollars(...)}" below lost its prefix when this changed.
 
 export function createSetAccountSpendCapTool(context) {
-  const { hasCampaignContext, metaAccessToken, adAccountId } = context || {};
+  const { hasCampaignContext, metaAccessToken, adAccountId, adCurrency = "USD" } = context || {};
+  const dollars = (cents) => formatMoney(cents || 0, adCurrency, { precision: "whole" });
 
   return tool({
     description:
@@ -67,8 +72,8 @@ export function createSetAccountSpendCapTool(context) {
       if (!remove_cap && new_cap_cents < Math.ceil(account.amountSpent * 1.1)) {
         const floor = dollars(Math.ceil(account.amountSpent * 1.1));
         warnings.push({
-          headline: `Meta needs the limit at about $${floor} or higher.`,
-          text: `The account has already spent $${dollars(account.amountSpent)}. Meta rejects a new limit below roughly 10% over that, so set it to at least about $${floor}.`,
+          headline: `Meta needs the limit at about ${floor} or higher.`,
+          text: `The account has already spent ${dollars(account.amountSpent)}. Meta rejects a new limit below roughly 10% over that, so set it to at least about ${floor}.`,
           source: "meta_documented",
           sources_cited: ["Meta Help Center"],
         });
@@ -91,8 +96,8 @@ export function createSetAccountSpendCapTool(context) {
               headline: `Account-level: ${others.length} other active campaign${others.length > 1 ? "s" : ""} will resume too.`,
               text:
                 "Raising the limit resumes delivery on every active campaign, not just this one. Besides this campaign, these will start spending again: " +
-                others.map((c) => `${c.name}${c.daily_budget_cents ? ` ($${dollars(c.daily_budget_cents)}/day)` : ""}`).join(", ") +
-                (totalDaily ? ` — about $${dollars(totalDaily)}/day beyond this one.` : ".") +
+                others.map((c) => `${c.name}${c.daily_budget_cents ? ` (${dollars(c.daily_budget_cents)}/day)` : ""}`).join(", ") +
+                (totalDaily ? ` — about ${dollars(totalDaily)}/day beyond this one.` : ".") +
                 " Pause any you don't want running before you approve.",
               source: "blot_design",
             }

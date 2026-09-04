@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon, ArrowPathIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { CurrencyProvider } from "@/contexts/CurrencyContext";
 import { useMetaAccounts } from "@/hooks";
 import { useCampaigns, useMetaCampaignSync } from "@/hooks/campaign";
 import AdAccountSwitcher from "@/components/features/ads/AdCampaign/AdAccountSwitcher";
@@ -75,6 +76,16 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
     if (typeof window !== "undefined" && id) window.localStorage.setItem(STORAGE_KEY, id);
   };
 
+  // The unit every number in this panel is in. Meta bills each ad account in its
+  // own currency, so a German account's spend is euros — reading it as dollars
+  // was silently wrong on every table below. Falls back to the first connected
+  // account (which is what the panel shows before a selection is restored) and
+  // finally to USD.
+  const activeCurrency = useMemo(() => {
+    const selected = accounts.find((a) => a.id === selectedAccountId);
+    return selected?.currency || accounts[0]?.currency || "USD";
+  }, [accounts, selectedAccountId]);
+
   // Only the count is computed here — DraftsList owns the sorting and selection.
   // Both read one SWR key, so this is arithmetic, not a second request.
   const draftCount = useMemo(() => selectDrafts(campaigns).length, [campaigns]);
@@ -135,6 +146,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   // sidesteps known stale state in CampaignDetailContent (busy / pushBlocked
   // flags, refreshedForRef cache).
   return (
+    <CurrencyProvider currency={activeCurrency}>
     <div className="relative h-full">
       <div
         className="absolute inset-0 flex flex-col overflow-hidden p-3"
@@ -270,5 +282,6 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
         }}
       />
     </div>
+    </CurrencyProvider>
   );
 }

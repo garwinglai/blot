@@ -10,6 +10,7 @@
  */
 
 import { extractResultsFromInsightRow } from "./utils";
+import { formatMoney, moneySymbol, minorUnitDivisor } from "@/lib/utils/money";
 
 export const TREND_METRICS = [
   { key: "results", label: "Results" },
@@ -60,12 +61,15 @@ export function metricValue(row, metric, objective) {
   }
 }
 
-export function formatMetric(metric, v) {
+// ⚠️ `v` HERE IS IN MAJOR UNITS (dollars/euros), not cents — the trend rows are
+// built from Meta's already-divided figures. formatMoney takes minor units, so
+// scale back up by the currency's divisor rather than assuming 100 (yen has none).
+export function formatMetric(metric, v, currency = "USD") {
   if (v == null) return "—";
   switch (metric) {
     case "spend":
     case "cpa":
-      return `$${v.toFixed(2)}`;
+      return formatMoney(v * minorUnitDivisor(currency), currency, { precision: "exact" });
     case "roas":
       return `${v.toFixed(2)}x`;
     case "ctr":
@@ -77,10 +81,12 @@ export function formatMetric(metric, v) {
   }
 }
 
-// Compact axis ticks — no decimals, k for thousands.
-export function formatAxisValue(metric, v) {
+// Compact axis ticks — no decimals, k for thousands. The abbreviation is the
+// point here, so this keeps a bare symbol prefix rather than going through
+// formatMoney, which would spell out the grouped number an axis has no room for.
+export function formatAxisValue(metric, v, currency = "USD") {
   if (v == null) return "";
-  const prefix = metric === "spend" || metric === "cpa" ? "$" : "";
+  const prefix = metric === "spend" || metric === "cpa" ? moneySymbol(currency) : "";
   const suffix = metric === "roas" ? "x" : metric === "ctr" ? "%" : "";
   const n = Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : `${Math.round(v * 100) / 100}`;
   return `${prefix}${n}${suffix}`;

@@ -19,6 +19,9 @@ test-webhook*.sh
 # next.js
 /.next/
 /.next-preview/
+# Throwaway tree for `NEXT_DIST_DIR=.next-verify npx next build`, which is how a
+# build gets verified without clobbering a running dev server's .next.
+/.next-verify/
 /out/
 
 # production

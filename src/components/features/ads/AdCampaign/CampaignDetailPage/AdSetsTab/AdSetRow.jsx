@@ -1,6 +1,7 @@
 "use client";
 
-import { formatCurrency, formatNumber, formatCtr, formatAdSetBudget, FrequencyBadge, objectiveHeadline, adSetHealth, StatusSwitch, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
+import { formatNumber, formatCtr, formatAdSetBudget, FrequencyBadge, objectiveHeadline, adSetHealth, StatusSwitch, STICKY_SWITCH_COL, STICKY_NAME_COL } from "../shared";
+import { useMoney } from "@/contexts/CurrencyContext";
 
 function targetingOneLiner(targeting) {
   if (!targeting) return "—";
@@ -15,7 +16,8 @@ function targetingOneLiner(targeting) {
 
 export default function AdSetRow({ adset, objective, recentSpend, onToggle, pendingOn, busy = false }) {
   const { insights } = adset;
-  const efficiency = objectiveHeadline(insights, objective);
+  const { money, currency } = useMoney();
+  const efficiency = objectiveHeadline(insights, objective, currency);
   const health = adSetHealth(adset, recentSpend);
 
   // Every cell centers vertically so single-line values sit in the middle of the
@@ -49,8 +51,8 @@ export default function AdSetRow({ adset, objective, recentSpend, onToggle, pend
       <td className={`${cellClass} text-left text-slate text-xs`} title="Targeting">
         {targetingOneLiner(adset.targeting)}
       </td>
-      <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatAdSetBudget(adset)}</td>
-      <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatCurrency(insights?.spend)}</td>
+      <td className={`${cellClass} text-right text-ink tabular-nums`}>{formatAdSetBudget(adset, currency)}</td>
+      <td className={`${cellClass} text-right text-ink tabular-nums`}>{money(insights?.spend, { precision: "exact" })}</td>
       <td className={`${cellClass} text-right text-ink tabular-nums`}>{efficiency.value}</td>
       <td className={`${cellClass} text-right`}>
         <FrequencyBadge frequency={insights?.frequency} />

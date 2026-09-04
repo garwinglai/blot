@@ -3,12 +3,8 @@
 import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { ArrowsUpDownIcon, ChevronDownIcon, ChevronUpIcon } from "@heroicons/react/24/outline";
+import { useMoney } from "@/contexts/CurrencyContext";
 import StatusDot from "./StatusDot";
-
-function formatCurrency(cents) {
-  if (cents == null) return "—";
-  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-}
 
 function formatDateRange(startTime, endTime) {
   if (!startTime) return "—";
@@ -35,6 +31,12 @@ function statusKey(c) {
 export default function MetaCampaignsTable({ campaigns, onSelect }) {
   const [sortKey, setSortKey] = useState("status");
   const [sortReversed, setSortReversed] = useState(false);
+  const { money } = useMoney();
+  // Whole units in this table (no cents) — it is a scan-down list, and the
+  // decimals cost more width than they carry. "—" for a figure Meta has not
+  // reported, which is not the same as zero spend.
+  const formatCurrency = (cents) =>
+    cents == null ? "—" : money(cents, { precision: "whole" });
 
   const SORTERS = {
     recent: (a, b) => new Date(b.startTime || b.createdTime || 0) - new Date(a.startTime || a.createdTime || 0),

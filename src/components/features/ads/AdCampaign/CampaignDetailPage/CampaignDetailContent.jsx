@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { CurrencyProvider } from "@/contexts/CurrencyContext";
 import { useMetaCampaign, useMetaAds, useCampaignHealth, useProducts } from "@/hooks";
 import { useCampaign, useCampaignPlan, useCampaignAnalysis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
@@ -1106,6 +1107,12 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     // Panels live in a drag-resizable column whose width is independent of the
     // viewport, so descendants use @min-[...] container queries (not md:/lg:
     // viewport breakpoints) to reshape as the panel is dragged narrower/wider.
+    //
+    // CurrencyProvider re-declares the unit for this campaign specifically: the
+    // panel above supplies the SELECTED account's currency, but a deep link can
+    // open a campaign belonging to a different account. Nullish while the fetch
+    // is in flight, which inherits rather than resetting to USD.
+    <CurrencyProvider currency={accountStatus?.currency}>
     <HeaderActionSlotProvider value={headerActionEl}>
     <div className="@container flex flex-col h-full min-h-0">
       <div
@@ -1322,5 +1329,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       </Modal>
     </div>
     </HeaderActionSlotProvider>
+    </CurrencyProvider>
   );
 }
