@@ -79,6 +79,11 @@ function renderMarketBlock(market) {
   if (market.copyLanguage?.asked) {
     lines.push(`- Ad copy is written in ${market.copyLanguage.name}. Your own replies to them stay in English unless they ask otherwise.`);
   }
+  if (market.localLawRisk) {
+    lines.push(
+      `- RAISE ONCE, THEN DROP IT: they advertise in ${market.country}, where their category is governed by ${market.localLawRisk}. Everything you know about what an ad may claim is American, and you cannot see their ads once they run. Say that plainly the first time you write or propose copy for them — one or two sentences, in your own words, at the moment it is concrete rather than as a greeting. Cover: the rules there are not the US rules you know, you are not able to check them, and the ads are published under their name so the call is theirs. Recommend they get a local marketing lawyer or their trade association to review the claims before launch. Do NOT refuse to write the copy, do not water it into nothing, and do not repeat this every turn — they are an adult running a business and they need the draft. If they tell you they have taken advice or know the rules, take that at face value and stop mentioning it.`,
+    );
+  }
 
   return lines.length ? `\n[MARKET]\n${lines.join("\n")}` : "";
 }

@@ -81,6 +81,57 @@ describe("resolveMarket — what to ask", () => {
   });
 });
 
+describe("localLawRisk — only where the rules are not the ones Blot knows", () => {
+  const de = (industry) => resolveMarket({ planData: DE_PLAN, industry }).localLawRisk;
+
+  it("flags a supplement brand advertising into Germany", () => {
+    // The real Memio Care shape. EU Reg 1924/2006 is the concrete bite here:
+    // "improves memory" is not an authorised claim, and Blot writes it by default.
+    expect(de("Health & Wellness")).toMatch(/1924\/2006/);
+  });
+
+  it("covers the categories a regulator actually polices, not Meta's list", () => {
+    // Meta restricts none of these three; most of Europe restricts all of them.
+    expect(de("Finance & Insurance")).toBeTruthy();
+    expect(de("Legal Services")).toBeTruthy();
+    expect(de("Health Services (clinics, dental, chiropractic)")).toBeTruthy();
+  });
+
+  it("stays quiet for an unregulated category in the same market", () => {
+    // A German clothing brand gets nothing. Warning everyone teaches people to
+    // ignore the warning.
+    expect(de("Fashion & Apparel")).toBeNull();
+    expect(de("Technology & SaaS")).toBeNull();
+    expect(de(null)).toBeNull();
+  });
+
+  it("stays quiet for a US advertiser in a regulated category", () => {
+    // "The rules here are not the ones I know" is nonsense advice in America.
+    const us = { campaigns: [{ ad_sets: [{ targeting: { geo_locations: { countries: ["US"] } } }] }] };
+    expect(resolveMarket({ planData: us, industry: "Health & Wellness" }).localLawRisk).toBeNull();
+  });
+
+  it("stays quiet when the country is unknown", () => {
+    // ⚠️ Without this an unresolved country would fire the warning at every US
+    // supplement brand whose country we simply failed to read.
+    expect(resolveMarket({ industry: "Health & Wellness" }).localLawRisk).toBeNull();
+  });
+
+  it("still fires on a non-canonical label variant", () => {
+    // `industry` is a plain text column older than the canonical list, so it
+    // holds variants. Dropping a legal warning on a string mismatch is the
+    // expensive way to be wrong; a spurious one only costs a sentence.
+    expect(de("health & wellness")).toBeTruthy();
+    expect(de("Health and Wellness")).toBeTruthy();
+    expect(de("  Health & Wellness  ")).toBeTruthy();
+  });
+
+  it("does not match a merely adjacent category", () => {
+    expect(de("Fitness Studios & Gyms")).toBeNull();
+    expect(de("Health")).toBeNull();
+  });
+});
+
 describe("copyLanguageFor — English is the silent default", () => {
   it("returns null until the owner has actually answered", () => {
     expect(copyLanguageFor({ copyLanguage: null })).toBeNull();

@@ -77,6 +77,62 @@ const TAX_INCLUSIVE_BY_CUSTOM = new Set([
 ]);
 
 /**
+ * Industries whose ADVERTISING is governed by local law, and the shape of the
+ * rule, for the markets outside the US.
+ *
+ * ⚠️ THIS IS NOT `restrictedFlags` IN playbooks/industriesMeta.js. That field is
+ * Meta's PLATFORM POLICY — what the ad account is permitted to run, enforced by
+ * Meta, the same in every country. This is national LAW, enforced by regulators,
+ * and it differs per country. An ad can sail through Meta review and still be
+ * unlawful in Germany. Keyed off the same canonical labels so the two lists
+ * cannot drift apart, but deliberately a different set: Meta does not restrict
+ * financial or legal advertising, and most of Europe does.
+ *
+ * The phrasing is the CONCERN, not the rule. We do not know German law and must
+ * not pretend to — the value here tells Blot what to point at so the owner can
+ * check it with someone who does.
+ */
+const REGULATED_INDUSTRY = {
+  "Health & Wellness":
+    "health and nutrition claims on foods and supplements (in the EU, Regulation 1924/2006 permits only claims on an authorised register, so most intuitive wording — 'improves memory', 'boosts immunity' — is not allowed however true it is)",
+  "Health Services (clinics, dental, chiropractic)":
+    "advertising of medical treatments and practitioners, which most countries restrict far more tightly than the US (Germany's HWG is the strict end)",
+  "Beauty & Wellness Services":
+    "advertising of cosmetic and aesthetic procedures, including before/after imagery, which several countries restrict or ban outright",
+  "Food & Beverage":
+    "nutrition and health claims, plus alcohol advertising rules that vary sharply by country",
+  "Finance & Insurance":
+    "financial promotions, which in most markets may only be made by an authorised firm and must carry prescribed risk warnings",
+  "Cryptocurrency & Web3":
+    "financial promotions for crypto, which several countries restrict to authorised firms or ban from consumer advertising entirely",
+  "Legal Services":
+    "advertising by lawyers, which many bars restrict in ways US legal advertising rules do not",
+  "Gambling, Lottery & Sweepstakes":
+    "gambling advertising, which is licensed per country and criminal to run unlicensed in some",
+  "Political, Advocacy & Issues":
+    "election and political advertising law, including disclosure and blackout periods that differ per country",
+};
+
+/**
+ * ⚠️ MATCHED LOOSELY ON PURPOSE. `business_profiles.industry` should hold a
+ * canonical label (classifyIndustry pins it to INDUSTRIES), but it is a plain
+ * text column that predates that guarantee and older rows carry variants like
+ * "Health and Wellness". An exact match would drop the warning silently on
+ * those, which is the expensive direction to fail: a spurious warning wastes a
+ * sentence, a missing one is the whole point of the feature.
+ */
+function regulatedConcernFor(industry) {
+  if (!industry || typeof industry !== "string") return null;
+  const norm = (s) => s.toLowerCase().replace(/\band\b/g, "&").replace(/[^a-z&]/g, "");
+  const key = norm(industry);
+  if (!key) return null;
+  for (const [label, concern] of Object.entries(REGULATED_INDUSTRY)) {
+    if (norm(label) === key) return concern;
+  }
+  return null;
+}
+
+/**
  * Resolve the market for a business.
  *
  * @param {object} args
@@ -84,15 +140,20 @@ const TAX_INCLUSIVE_BY_CUSTOM = new Set([
  * @param {object|null} args.integration - a user_integrations row (Meta)
  * @param {object|null} args.planData - the plan in scope, if any
  * @param {string|null} args.profileCountry - business_profiles.country
+ * @param {string|null} args.industry - business_profiles.industry, a canonical
+ *   label from playbooks/industriesMeta.js. Only used to decide whether local
+ *   advertising law is worth raising.
  * @returns {{ country: string|null, currency: string, tax: object|null,
  *             copyLanguage: object|null, suggestedLanguage: object|null,
- *             needsTaxAsk: boolean, needsLanguageAsk: boolean }}
+ *             needsTaxAsk: boolean, needsLanguageAsk: boolean,
+ *             localLawRisk: string|null }}
  */
 export function resolveMarket({
   campaignDefaults = null,
   integration = null,
   planData = null,
   profileCountry = null,
+  industry = null,
 } = {}) {
   const defaults = campaignDefaults && typeof campaignDefaults === "object" ? campaignDefaults : {};
   const saved = defaults.market && typeof defaults.market === "object" ? defaults.market : {};
@@ -128,6 +189,13 @@ export function resolveMarket({
       && (currency !== "USD" || (country ? TAX_INCLUSIVE_BY_CUSTOM.has(country) : false)),
     // Ask about language only when we have a concrete alternative to propose.
     needsLanguageAsk: copyLanguage?.asked !== true && Boolean(suggestedLanguage),
+    // ⚠️ NON-US ONLY, AND NULL WHEN WE DO NOT KNOW THE COUNTRY. Blot's whole
+    // sense of what an ad may say is American, so this exists to say "the rules
+    // here are not the ones I know" — which is meaningless advice for a US
+    // advertiser and worse than useless for an unknown market, where it would
+    // fire on every US business whose country we simply failed to resolve.
+    localLawRisk:
+      country && country !== "US" ? regulatedConcernFor(industry) : null,
   };
 }
 

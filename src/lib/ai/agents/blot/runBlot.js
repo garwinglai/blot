@@ -591,6 +591,9 @@ async function runBlotImpl(args) {
           integration: { metadata: { ad_account_currency: adCurrency, ad_account_timezone: adTimezone } },
           planData: activePlan?.plan_data || null,
           profileCountry: businessProfile?.country || null,
+          // Decides only whether local advertising law is worth raising — see
+          // REGULATED_INDUSTRY. Null industry simply means Blot stays quiet.
+          industry: businessProfile?.industry || null,
         }),
         campaignContext,
         timeZone,
