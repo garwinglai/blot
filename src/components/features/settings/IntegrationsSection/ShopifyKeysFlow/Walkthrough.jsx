@@ -100,12 +100,19 @@ export default function Walkthrough() {
         dashboard, not the docs.
       */}
       <Step n={3} title="Add two permissions">
-        <Line>Open Versions. Find API access.</Line>
+        <Line>Scroll down to API access.</Line>
         <Line>Paste this into the Scopes box:</Line>
         <div className="py-1">
           <ScopeChip value={SCOPES_VALUE} />
         </div>
-        <Line>Click Release.</Line>
+        {/*
+          ⚠️ RELEASING TAKES TWO CLICKS AND THE SECOND ONE IS A DIALOG. The button
+          opens a confirm step with its own Release button plus optional name and
+          message fields. Somebody who clicks once, sees a form, and does not
+          realise the form is the same action will sit there deciding what to call
+          a version — or back out believing they did it wrong.
+        */}
+        <Line>Click Release, then Release again. Naming and message are optional.</Line>
       </Step>
 
       {/*
@@ -128,7 +135,7 @@ export default function Walkthrough() {
         after walking the flow. Put it back if support questions start arriving.
       */}
       <Step n={4} title="Install it on your store">
-        <Line>Click your app name in the left panel.</Line>
+        <Line>In the left panel, click the app name.</Line>
         <Line>Click Install app. Select your store.</Line>
       </Step>
 
@@ -145,8 +152,10 @@ export default function Walkthrough() {
         same dead end that "Home" was.
       */}
       <Step n={5} title="Copy both keys">
-        <LinkButton href={DEV_DASHBOARD}>Back to Dev Dashboard</LinkButton>
-        <Line>Open App settings. Copy the Client ID and Client secret.</Line>
+        <LinkButton href={DEV_DASHBOARD}>Open Dev Dashboard</LinkButton>
+        <Line>Click your app name.</Line>
+        <Line>In the left panel, click App settings.</Line>
+        <Line>Copy the Client ID and Client secret.</Line>
       </Step>
     </ol>
   );
@@ -211,9 +220,32 @@ function LinkButton({ href, children }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-block mt-1 mb-0.5 px-3 py-1.5 rounded-md bg-plum text-on-plum text-xs font-medium hover:bg-plum/90"
+      className="inline-flex items-center gap-1.5 mt-1 mb-0.5 px-3 py-1.5 rounded-md bg-plum text-on-plum text-xs font-medium hover:bg-plum/90"
     >
       {children}
+      {/*
+        ⚠️ THE ICON IS THE PROMISE THAT THIS TAB SURVIVES. Both of these leave for
+        Shopify, and somebody halfway through pasting keys needs to know before
+        clicking that they are not about to lose what they have typed. Saying it in
+        words would cost a line per button; the convention says it for free.
+
+        aria-hidden because the icon repeats what the link already means and would
+        otherwise be announced as a second, nameless thing.
+      */}
+      <svg
+        className="w-3 h-3 shrink-0"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={2}
+        aria-hidden="true"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
+        />
+      </svg>
     </a>
   );
 }
