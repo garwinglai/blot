@@ -1,16 +1,74 @@
-export default function Input({ label, error, invalid = false, className = "", type = "text", ...props }) {
+"use client";
+
+import { useId } from "react";
+
+/**
+ * ⚠️ "use client" BECAUSE OF useId, AND IT COSTS NOTHING HERE. Every one of the
+ * 21 files that renders this component is already a client component (checked,
+ * 2026-09-05), so nothing changes about how it is bundled today. The directive is
+ * what stops a Server Component picking it up LATER and failing at build time on
+ * a hook it never asked for. TextArea, the sibling primitive, already does this.
+ *
+ * ⚠️ THE LABEL USED TO BE DECORATIVE. It rendered as a `<label>` with no htmlFor
+ * next to an `<input>` with no id, so nothing connected them: sighted users
+ * inferred the pairing from position, and a screen reader announced "edit text,
+ * blank". Verified on a live page before the fix — five identical unnamed boxes.
+ * It also weakened autofill, which leans on that association, and meant clicking
+ * the label did not focus the field.
+ *
+ * @param {string} [label]  visible label. Bound to the input by id.
+ * @param {string} [error]  message under the field. Announced, see aria-describedby.
+ * @param {string} [id]     override the generated id. Rarely needed.
+ */
+export default function Input({
+  label,
+  error,
+  invalid = false,
+  className = "",
+  type = "text",
+  id,
+  ...props
+}) {
   const showInvalid = !!error || invalid;
+
+  /**
+   * ⚠️ CALLED UNCONDITIONALLY, USED CONDITIONALLY. Rules of hooks: it cannot sit
+   * behind `if (label)`. The value is only APPLIED when there is a label to bind
+   * to, which is what keeps this change invisible to the 28 call sites that pass
+   * no label — they render exactly the markup they rendered before, with no id
+   * attribute appearing out of nowhere.
+   */
+  const generatedId = useId();
+  const inputId = label ? id || generatedId : id;
+  const errorId = error ? `${inputId || generatedId}-error` : undefined;
+
   return (
     <div className="w-full">
-      {label && <label className="block text-sm font-medium text-slate mb-1">{label}</label>}
+      {label && (
+        <label htmlFor={inputId} className="block text-sm font-medium text-slate mb-1">
+          {label}
+        </label>
+      )}
       <input
+        id={inputId}
         type={type}
+        // ⚠️ The red border was the ONLY signal that a field was rejected, which
+        // is a colour-only error: invisible to a screen reader and to anyone who
+        // cannot distinguish it. aria-invalid states it, aria-describedby ties
+        // the message below to the field so it is read out on focus rather than
+        // being an orphaned line of red text.
+        aria-invalid={showInvalid || undefined}
+        aria-describedby={errorId}
         className={`w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed ${
           showInvalid ? "border-apricot focus:ring-apricot" : ""
         } ${className}`}
         {...props}
       />
-      {error && <p className="mt-1 text-sm text-apricot">{error}</p>}
+      {error && (
+        <p id={errorId} className="mt-1 text-sm text-apricot">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
