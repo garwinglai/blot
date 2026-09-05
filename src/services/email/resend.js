@@ -512,3 +512,128 @@ export async function sendFeedbackNotificationEmail({
     return { success: false, error: error.message };
   }
 }
+
+/**
+ * Tell the team a business applied for the ad spend giveaway.
+ *
+ * ⚠️ THIS EMAIL IS ALSO THE BACKUP COPY OF THE APPLICATION, which is why it
+ * carries every field rather than a link to go and look. The route sends it even
+ * when the database write failed, and `saved: false` is what says so — so a
+ * dropped table, a revoked key or a migration that never got applied costs us a
+ * row in Postgres and not the applicant. Anything added to the form has to be
+ * added here too or it exists in exactly one place again.
+ *
+ * ⚠️ replyTo IS THE APPLICANT, NOT US. Someone who applies and then gets a reply
+ * from a real person within the hour is the single warmest conversation this
+ * campaign produces, and a no-reply address throws it away. Same reasoning as
+ * the free-tool report emails.
+ *
+ * @param {{ firstName: string, lastName: string, email: string, phone: string,
+ *   websiteUrl: string, arr: string, saved: boolean, source?: Object|null }} args
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendGiveawayApplicationEmail({
+  firstName,
+  lastName,
+  email,
+  phone,
+  websiteUrl,
+  arr,
+  saved = true,
+  source = null,
+}) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping giveaway application email");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.GIVEAWAY_NOTIFY_EMAIL || process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
+    const name = `${firstName} ${lastName}`.trim();
+    const sourceJson =
+      source && Object.keys(source).length
+        ? escapeHtml(JSON.stringify(source, null, 2))
+        : null;
+
+    // A row that did not save needs to be obvious in the subject line, because
+    // the subject is all anyone reads on a phone.
+    const flag = saved ? "" : "[NOT SAVED] ";
+
+    const row = (label, value) => `
+      <tr>
+        <td style="padding:8px 12px 8px 0;font-size:13px;color:#6a6a6a;white-space:nowrap;vertical-align:top;">${label}</td>
+        <td style="padding:8px 0;font-size:15px;color:#1a1a1a;font-weight:500;">${value}</td>
+      </tr>`;
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      replyTo: email,
+      subject: `${flag}Giveaway application: ${name} (${escapeHtml(arr)})`.slice(0, 120),
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#fff;">
+            <table role="presentation" style="width:100%;border-collapse:collapse;"><tr><td style="padding:40px 20px;">
+              <table role="presentation" style="max-width:600px;margin:0 auto;width:100%;"><tr><td>
+                <p style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:#7c5cff;margin:0 0 8px;">Giveaway application</p>
+                <h1 style="font-size:22px;font-weight:600;color:#1a1a1a;margin:0 0 4px;line-height:1.3;">${escapeHtml(name)}</h1>
+                <p style="font-size:15px;color:#6a6a6a;margin:0 0 24px;">Confirmed US based, product business, and agreed to the case study.</p>
+
+                ${
+                  saved
+                    ? ""
+                    : `<div style="background:#fdf2f2;border:1px solid #f5c6c6;border-radius:8px;padding:16px;margin:0 0 20px;">
+                         <p style="font-size:15px;line-height:1.6;color:#8a2b2b;margin:0;">
+                           <strong>This did not save to the database.</strong> This email is the only copy.
+                           Check that the giveaway_applications migration has been applied.
+                         </p>
+                       </div>`
+                }
+
+                <table role="presentation" style="width:100%;border-collapse:collapse;background:#f8f8f8;border-radius:8px;padding:8px;">
+                  <tr><td style="padding:12px 16px;">
+                    <table role="presentation" style="width:100%;border-collapse:collapse;">
+                      ${row("Email", `<a href="mailto:${escapeHtml(email)}" style="color:#7c5cff;text-decoration:none;">${escapeHtml(email)}</a>`)}
+                      ${row("Phone", `<a href="tel:${escapeHtml(phone.replace(/[^\d+]/g, ""))}" style="color:#7c5cff;text-decoration:none;">${escapeHtml(phone)}</a>`)}
+                      ${row("Website", `<a href="${escapeHtml(websiteUrl)}" style="color:#7c5cff;text-decoration:none;">${escapeHtml(websiteUrl)}</a>`)}
+                      ${row("Revenue", escapeHtml(arr))}
+                    </table>
+                  </td></tr>
+                </table>
+
+                ${sourceJson ? `<p style="font-size:13px;color:#6a6a6a;margin:20px 0 6px;">Came from</p><pre style="background:#f8f8f8;border-radius:8px;padding:16px;font-size:12px;line-height:1.5;color:#1a1a1a;overflow-x:auto;white-space:pre-wrap;">${sourceJson}</pre>` : ""}
+
+                <p style="font-size:14px;line-height:1.6;color:#6a6a6a;margin:24px 0 0;">
+                  Reply to this email and it goes straight to them.
+                </p>
+              </td></tr></table>
+            </td></tr></table>
+          </body>
+        </html>
+      `,
+      text: `Giveaway application${saved ? "" : " [NOT SAVED TO DATABASE - this email is the only copy]"}
+
+${name}
+Email:   ${email}
+Phone:   ${phone}
+Website: ${websiteUrl}
+Revenue: ${arr}
+
+Confirmed US based, product business, and agreed to the case study.
+${sourceJson ? `\nCame from:\n${JSON.stringify(source, null, 2)}\n` : ""}
+Reply to this email and it goes straight to them.`,
+    });
+
+    if (error) {
+      console.error("Resend giveaway application email error:", error);
+      return { success: false, error: error.message };
+    }
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending giveaway application email:", error);
+    return { success: false, error: error.message };
+  }
+}

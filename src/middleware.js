@@ -152,7 +152,14 @@ export async function middleware(request) {
   // so there is nothing here to protect. Behind auth, a popup whose session
   // cookie went missing would land on a login screen and the connection that
   // already succeeded server-side would never reach the page that asked for it.
-  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing", "/signup", "/start", "/tools", "/oauth-callback"];
+  // ⚠️ /apply IS PUBLIC AND MUST STAY IN THIS LIST. Unknown routes fall through
+  // to the catch-all redirect at the bottom of this function, so leaving it out
+  // does not 404 the giveaway page — it silently 302s every visitor to the
+  // landing page, including the paid ones, and the page looks like it was never
+  // deployed. It is deliberately NOT in the signed-in bounce above with "/" and
+  // "/signup" either: an existing customer forwarding the link to a friend has to
+  // be able to open it and see what they are sending.
+  const publicRoutes = ["/privacy", "/terms", "/blog", "/landing", "/signup", "/start", "/tools", "/apply", "/oauth-callback"];
   if (publicRoutes.some((route) => pathname.startsWith(route))) {
     return response;
   }

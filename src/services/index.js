@@ -1,5 +1,5 @@
 // Services barrel exports
 export { createBrowserClient, createServerClient } from "./database";
-export { sendContactQuestionEmail } from "./email";
+export { sendContactQuestionEmail, sendGiveawayApplicationEmail } from "./email";
 export { fetchUserData } from "./data-context";
 export { getFirecrawlClient } from "./firecrawl";

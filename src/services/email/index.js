@@ -7,6 +7,7 @@ export {
   sendRefundClearedEmail,
   sendOpsAlertEmail,
   sendFeedbackNotificationEmail,
+  sendGiveawayApplicationEmail,
 } from "./resend";
 export { sendCriticalAlert, maybeSendAlert } from "./campaignAlerts";
 // The free tools' two emails: prove the address, then deliver the report.

@@ -40,5 +40,13 @@ initBotId({
     // Not spend, but it sends mail to team@blot.dev from an unauthenticated
     // page, which is a spam relay if nothing stands in front of it.
     { path: "/api/contact", method: "POST" },
+    /**
+     * The giveaway application form. Same reasoning as /api/contact — it writes a
+     * row and mails team@blot.dev on demand from a public page — but a much
+     * bigger target, because /apply is the one page on this site we will pay to
+     * send strangers to, and "free $3,000" is the most scraped shape on the
+     * internet. Unprotected it is a way to fill both our database and our inbox.
+     */
+    { path: "/api/giveaway/apply", method: "POST" },
   ],
 });

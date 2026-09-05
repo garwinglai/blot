@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { APPLY_IS_LIVE, APPLY_PATH } from "@/content/apply";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -14,6 +15,28 @@ export default function Footer() {
         <Image src="/logo/primary_white.png" alt="Blot" width={40} height={40} className="logo-dark opacity-80" />
 
         <p className="text-sm text-slate">Developed by Blot Studios.</p>
+
+        {/* The giveaway. ⚠️ HIDDEN UNTIL APPLY_IS_LIVE IS FLIPPED — see
+            content/apply.js, which is the one switch for the footer link, the
+            sitemap entry and the page's noindex together.
+
+            ⚠️ ABOVE THE LEGAL LINKS AND IN THE BODY TEXT SIZE, NOT DOWN IN THE
+            xs ROW WITH PRIVACY AND TERMS. Those are links people go looking for;
+            this is an offer, and dropped in beside "Your Privacy Choices" it
+            reads as boilerplate nobody clicks.
+
+            It is also the only internal link on the site pointing at /apply,
+            which is what gets the page crawled at all: it sits in the footer of
+            every marketing page (landing, blog, tools), so a crawler that reaches
+            any of them finds it. */}
+        {APPLY_IS_LIVE && (
+          <Link
+            href={APPLY_PATH}
+            className="mt-1 text-sm text-plum underline-offset-4 transition-colors hover:underline"
+          >
+            We&apos;ll spend $3,000 a month on ads for one business
+          </Link>
+        )}
 
         {/* "Your Privacy Choices" is not a design decision. California, Colorado
             and Connecticut require a standing link to the opt-out for sharing

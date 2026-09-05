@@ -14,7 +14,17 @@ const PAPER = "#faf8f5";
 const INK = "#2a2a2e";
 const SLATE = "#7d8791";
 
-export function renderOgImage() {
+/**
+ * @param {Object} [opts]
+ * @param {string} [opts.headline]  replaces the tagline under the wordmark, at a
+ *   larger size. ⚠️ USE IT ONLY FOR A PAGE MAKING A SPECIFIC CLAIM, not to
+ *   restate the brand: the default card is the right one almost everywhere, and a
+ *   site whose every share looks different has no share identity at all. /apply
+ *   uses it because "$3,000 a month of ad spend" is the entire reason anyone
+ *   forwards that link, and the generic tagline buries it.
+ * @param {string} [opts.sub]  a second, quieter line under the headline.
+ */
+export function renderOgImage({ headline = null, sub = null } = {}) {
   return new ImageResponse(
     (
       <div
@@ -29,17 +39,39 @@ export function renderOgImage() {
           position: "relative",
         }}
       >
+        {/* The wordmark shrinks when a headline is present. At 620px wide it is
+            the subject of the card, which is right when the tagline is the only
+            other thing on it and wrong when the card is carrying a real claim. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WORDMARK_DATA_URI} width={620} height={191} alt="Blot" />
+        <img src={WORDMARK_DATA_URI} width={headline ? 340 : 620} height={headline ? 105 : 191} alt="Blot" />
+        {headline ? (
+          <div
+            style={{
+              marginTop: 40,
+              fontSize: 62,
+              lineHeight: 1.15,
+              color: INK,
+              letterSpacing: "-0.02em",
+              textAlign: "center",
+              maxWidth: 940,
+              display: "flex",
+            }}
+          >
+            {headline}
+          </div>
+        ) : null}
         <div
           style={{
-            marginTop: 36,
-            fontSize: 34,
+            marginTop: headline ? 24 : 36,
+            fontSize: headline ? 30 : 34,
             color: SLATE,
             letterSpacing: "-0.01em",
+            textAlign: "center",
+            maxWidth: 900,
+            display: "flex",
           }}
         >
-          AI creative strategist and media buyer
+          {sub || "AI creative strategist and media buyer"}
         </div>
         {/* Brand-gradient signature bar */}
         <div
