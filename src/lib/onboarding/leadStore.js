@@ -13,6 +13,13 @@
  * read the warning on it before widening it, because a lookup on either one
  * alone is a way to read a stranger's row.
  *
+ * ⚠️ THE ADMIN FUNNEL READS THIS TABLE DIRECTLY, AND THAT IS DELIBERATELY NOT
+ * HERE. lib/admin/gatherLeads.js enumerates every row behind the admin session
+ * guard, the same way gatherUsers.js already reads user_profiles. Keeping it out
+ * of this module is what lets the rule above stay absolute: nothing a VISITOR
+ * can reach enumerates leads, so there is no list function here for a public
+ * route to reach for by mistake.
+ *
  * ⚠️ THE ANALYSIS IS WITHHELD UNTIL THE ROW IS CLAIMED. `publicLead` strips the
  * findings out of the audit for an unclaimed lead. That is the signup wall, and
  * it lives HERE rather than in the panel — a blur in CSS is a picture of a wall,
@@ -22,6 +29,7 @@
 
 import { createAdminClient } from "@/services/database/admin";
 import { mintLeadToken } from "./leadToken";
+import { ARRIVED } from "./leadStages";
 import { hostOf } from "@/lib/utils/webUrl";
 
 /** Columns a request is allowed to change. Everything else is server-owned. */
@@ -66,11 +74,16 @@ function db() {
  * around a little longer — costs nothing. Same shape the landing-page audit list
  * route uses.
  */
-export async function createLead({ email = null, websiteUrl = null, ipHash = null } = {}) {
+export async function createLead({
+  email = null,
+  websiteUrl = null,
+  ipHash = null,
+  stage = "identify",
+} = {}) {
   const token = mintLeadToken();
   const { data, error } = await db()
     .from("onboarding_leads")
-    .insert({ token, email, website_url: websiteUrl, ip_hash: ipHash, stage: "identify" })
+    .insert({ token, email, website_url: websiteUrl, ip_hash: ipHash, stage })
     .select("*")
     .single();
 
@@ -133,6 +146,18 @@ export async function updateLead(token, patch = {}) {
 /**
  * How many analyses this origin has started recently.
  *
+ * ⚠️ ANALYSES, NOT ROWS, AND SINCE `arrived` EXISTS THOSE ARE NO LONGER THE SAME
+ * THING. A row is now written when somebody merely LOADS /start, so counting
+ * rows would bill a visitor's quota for page views: three refreshes of a form
+ * they had not filled in yet and the limit below refuses to let them start at
+ * all, with a message about having started several already. `website_url IS NOT
+ * NULL` is exactly the set of rows that asked for a crawl — which is the set
+ * this has always counted, since every row used to be created with one.
+ *
+ * ⚠️ THE OTHER HALF OF THIS GUARANTEE IS IN lead/route.js. Not counting arrived
+ * rows is only safe because that route re-checks the limit when it converts one
+ * into a real start. Loosening either without the other opens the endpoint.
+ *
  * ⚠️ BOUNDED SELECT, BECAUSE AN UNBOUNDED ONE TRUNCATES AT 1000 WITH NO ERROR.
  * Here that would silently under-count a flood back down under the limit — the
  * one input where being wrong helps an attacker. `head: true` with an exact
@@ -146,6 +171,7 @@ export async function countRecentLeads(ipHash, windowMs) {
     .from("onboarding_leads")
     .select("id", { count: "exact", head: true })
     .eq("ip_hash", ipHash)
+    .not("website_url", "is", null)
     .gte("created_at", since);
 
   if (error) {

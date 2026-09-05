@@ -58,6 +58,45 @@ function validSite(value) {
   return normalized;
 }
 
+/**
+ * The per-IP ceiling on starting an analysis, or null when they are under it.
+ *
+ * ⚠️ A FUNCTION BECAUSE THERE ARE NOW TWO WAYS TO START ONE. A visitor without a
+ * cookie falls through to createLead at the bottom; a visitor holding an
+ * `arrived` row converts that row instead, higher up. Both are the first crawl
+ * this person has asked us to pay for, so both pass through here — and inlining
+ * it in only one of them is how the endpoint quietly becomes unmetered.
+ *
+ * ⚠️ THE TWO LIMITS GET TWO DIFFERENT SENTENCES, because one message for both
+ * was a lie half the time. It said "give it an hour" to someone who had hit the
+ * DAILY cap, so they came back in an hour and read the same sentence again. Say
+ * which wall was hit and when it actually lifts.
+ *
+ * Deliberately not "rate limited". The person reading this is far more likely to
+ * be someone with three businesses than an attacker, and the attacker learns
+ * nothing from the wording either way.
+ */
+async function overLimit(ipHash) {
+  const [lastHour, lastDay] = await Promise.all([
+    countRecentLeads(ipHash, HOUR_MS),
+    countRecentLeads(ipHash, DAY_MS),
+  ]);
+
+  if (lastHour >= PER_IP_HOURLY) {
+    return NextResponse.json(
+      { error: "You've started a few of these in the last hour. Give it an hour and try again." },
+      { status: 429 },
+    );
+  }
+  if (lastDay >= PER_IP_DAILY) {
+    return NextResponse.json(
+      { error: "You've started several of these today. Try again tomorrow." },
+      { status: 429 },
+    );
+  }
+  return null;
+}
+
 export async function GET(request) {
   const token = readLeadToken(request);
   if (!token) return NextResponse.json({ lead: null });
@@ -137,6 +176,8 @@ export async function POST(request) {
     return NextResponse.json({ websiteHasAccount: true, websiteUrl });
   }
 
+  const ipHash = hashIp(clientIp(request));
+
   // An existing cookie re-answers step 1 instead of starting over. Someone who
   // hits back and fixes a typo in their URL is the same visitor, and minting a
   // second row would orphan the analysis they already paid us for.
@@ -144,6 +185,23 @@ export async function POST(request) {
   if (existingToken) {
     const existing = await getLead(existingToken);
     if (existing && !existing.claimed_by) {
+      /**
+       * ⚠️ AN `arrived` ROW HAS NOT SPENT ANYTHING YET, SO THIS IS A FIRST START
+       * AND HAS TO BE METERED LIKE ONE. Every visitor now holds a cookie from
+       * the moment /start renders, so without this check the branch below — which
+       * exists to let someone fix a typo for free — would be the path EVERY
+       * first-time submission takes, and the per-IP limit would never be
+       * consulted again by anybody. That is the whole gate in front of the crawl.
+       *
+       * A row that already has a website_url is the case this branch was written
+       * for: they are re-answering, they were counted when they first started,
+       * and charging them a second time for correcting a typo is the bug.
+       */
+      if (!existing.website_url) {
+        const limited = await overLimit(ipHash);
+        if (limited) return limited;
+      }
+
       // A different site means the previous read is about someone else's
       // business, so it goes — leaving it would show them a brand kit for a
       // domain they just corrected away from.
@@ -151,6 +209,10 @@ export async function POST(request) {
       const updated = await updateLead(existingToken, {
         email,
         website_url: websiteUrl,
+        // Leaving an arrived row on `arrived` would report someone who typed
+        // their email, watched the whole analysis and left as never having
+        // filled the form in — see furthestStage in leadStages.js.
+        ...(existing.website_url ? {} : { stage: "identify" }),
         ...(siteChanged ? { identity: null, brand: null, audit: null, stage: "identify" } : {}),
       });
       return NextResponse.json({ lead: publicLead(updated) });
@@ -175,34 +237,8 @@ export async function POST(request) {
     );
   }
 
-  const ipHash = hashIp(clientIp(request));
-  const [lastHour, lastDay] = await Promise.all([
-    countRecentLeads(ipHash, HOUR_MS),
-    countRecentLeads(ipHash, DAY_MS),
-  ]);
-
-  /**
-   * ⚠️ THE TWO LIMITS GET TWO DIFFERENT SENTENCES, because one message for both
-   * was a lie half the time. It said "give it an hour" to someone who had hit
-   * the DAILY cap, so they came back in an hour and read the same sentence
-   * again. Say which wall was hit and when it actually lifts.
-   *
-   * Deliberately not "rate limited". The person reading this is far more likely
-   * to be someone with three businesses than an attacker, and the attacker
-   * learns nothing from the wording either way.
-   */
-  if (lastHour >= PER_IP_HOURLY) {
-    return NextResponse.json(
-      { error: "You've started a few of these in the last hour. Give it an hour and try again." },
-      { status: 429 },
-    );
-  }
-  if (lastDay >= PER_IP_DAILY) {
-    return NextResponse.json(
-      { error: "You've started several of these today. Try again tomorrow." },
-      { status: 429 },
-    );
-  }
+  const limited = await overLimit(ipHash);
+  if (limited) return limited;
 
   const lead = await createLead({ email, websiteUrl, ipHash });
   if (!lead) {

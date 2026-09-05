@@ -143,6 +143,34 @@ export default function LeadFlow({ initialLead = null }) {
    */
   const phase = correcting ? "confirm" : derivedPhase;
 
+  /**
+   * ⚠️ THIS IS THE ONLY RECORD THAT SOMEBODY WHO NEVER TYPED ANYTHING WAS EVER
+   * HERE. It mints their row and their cookie at the top of the funnel, so the
+   * email they enter a minute later lands on the SAME row and the whole journey
+   * reads as one person. Without it the people who look at the form and leave —
+   * the largest group in onboarding — leave no trace at all.
+   *
+   * ⚠️ FIRE-AND-FORGET, AND IT MUST STAY THAT WAY. Nothing on screen waits for
+   * it, nothing branches on the answer, and a failure is swallowed: measuring
+   * the funnel must never be able to stop somebody walking down it.
+   *
+   * ⚠️ GUARDED BY A REF, NOT BY `lead`. React Strict Mode runs effects twice in
+   * development, and the route is only idempotent for a visitor who already has
+   * the cookie — which the second run, firing before the first response has set
+   * it, would not. The ref is what stops one page load minting two rows.
+   *
+   * The `initialLead` check is the server's answer from the httpOnly cookie, so
+   * a returning visitor mid-flow never re-arrives. A CLAIMED lead also arrives
+   * here as null (app/start/page.jsx withholds it on purpose), which is why the
+   * route re-checks the cookie rather than trusting this.
+   */
+  const arrivedRef = useRef(false);
+  useEffect(() => {
+    if (initialLead || arrivedRef.current) return;
+    arrivedRef.current = true;
+    fetch("/api/onboarding/arrive", { method: "POST" }).catch(() => {});
+  }, [initialLead]);
+
   // Browser-back out of the signup step comes back to the report rather than
   // leaving /start, which is what the pushState above bought.
   useEffect(() => {

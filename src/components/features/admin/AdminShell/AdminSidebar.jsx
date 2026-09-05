@@ -10,6 +10,7 @@ import {
   ChevronRightIcon,
   ChevronLeftIcon,
   ChevronDownIcon,
+  FunnelIcon,
   GiftIcon,
   SignalIcon,
   QueueListIcon,
@@ -51,6 +52,20 @@ export default function AdminSidebar() {
         )}
         <UsersIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Users</span>}
+      </Link>
+
+      {/* Everyone who opened /start, including the ones who never signed up */}
+      <Link
+        href="/admin/onboarding"
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          pathname.startsWith("/admin/onboarding") ? "text-plum font-semibold" : "text-slate hover:text-ink"
+        }`}
+      >
+        {pathname.startsWith("/admin/onboarding") && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
+        )}
+        <FunnelIcon className="w-5 h-5 shrink-0" />
+        {expanded && <span className="flex-1 text-left truncate">Onboarding</span>}
       </Link>
 
       {/* Advertisers found in the Meta Ad Library, for outreach */}
