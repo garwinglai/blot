@@ -86,21 +86,29 @@
      the even-dark version read as dim, not warm, and the frame took two passes
      to settle because it is most of what you see with a panel closed.
 
-     ⚠️ `sand` IS AS LIGHT AS IT CAN GO, AND THE LIMIT IS THE PANEL, NOT TASTE.
-     sand → paper is the flush panel's ONLY edge, and it is down to 3.9 ΔL* —
-     the bottom of the 3.7–5.9 band this ramp was built on, from 6.0. Lighten
-     sand any further without lifting `paper` with it and the panel stops
-     reading as a separate surface; lifting `paper` is the move that already got
-     rejected as "too white". Two things flank the step and are why 3.9 holds:
-     the rail's own `border-r border-slate/20` on the left, and the 16px splitter
-     with its gradient grip on the right. Remove either and this step has to grow
-     back. Part of the lift was chroma, not lightness — C 10.3 → 8.0, because a
-     heavily saturated tan reads heavy at the same L*.
+     ⚠️ sand → paper IS ONLY 2.2 ΔL* AND THAT IS DELIBERATE, BUT IT ONLY WORKS
+     BECAUSE BOTH PANEL EDGES ARE DRAWN BY A LINE. The panel carries
+     `border-r border-slate/20` and the rail carries the same on its side (see
+     WorkspaceShell), so the panel is bounded by hairlines and this value step is
+     the backup rather than the whole separation. It was 6.0, then 3.9 while the
+     step WAS the whole separation. If either border is removed, this becomes
+     load-bearing again and `sand` has to go back down to ~88 — do not treat 2.2
+     as a free number.
+
+     ⚠️ THIS IS ALSO THE PRACTICAL FLOOR FOR THE STEP. At sand L* 92.6 it falls
+     to 1.6 and at 93.4 to 0.6, where the frame and the panel are simply the same
+     tone and the borders are doing 100% of the work. That is a legitimate design
+     (it is what Linear does) but it is a DIFFERENT one — it gives up "the panel
+     is a lifted plane", which is what the whole four-step ramp is built on. Make
+     that change on purpose or not at all.
+
+     Part of every lift here was chroma, not lightness — C 10.3 → 8.0 → 7.4 —
+     because a heavily saturated tan reads heavy at the same L*.
 
      card → raised, which was 0.00 when both were #ffffff and 2.3 after the first
      warm pass, is 2.0 — the ramp's weakest step, propped up by the shadow every
      floating surface carries. */
-  --color-sand: #EDE1D4;   /* L* 90.1, C  8.0 — the warm ground: page, rail, chat */
+  --color-sand: #F1E6DA;   /* L* 91.8, C  7.4 — the warm ground: page, rail, chat */
   --color-paper: #F4EDE4;  /* L* 94.1, C  5.3 — the panel; creative tiles sit here */
   --color-card: #FBF7F3;   /* L* 97.4, C  2.5 — cards, inputs, charts and tables */
   --color-raised: #FFFDFC; /* L* 99.4, C  0.9 — popovers, dropdowns, modals */
@@ -114,15 +122,15 @@
      ⚠️ EVERY ONE OF THESE IS MEASURED AGAINST `sand`, NOT `paper`. Chat is the
      sunken tier, so the app's most-read text sits on the DARKEST light surface,
      and a token that clears 4.5 on paper can still fail behind the chat.
-     slate #685F54 measures 4.87 on sand, 5.39 on paper. (History: slate was
+     slate #685F54 measures 5.09 on sand, 5.39 on paper. (History: slate was
      #7d8791 at 3.45 on paper — below AA on the app's most-used text colour,
      1,500+ usages — then #66626e at 5.42.)
 
      silver is a border, not text, so it is exempt from the AA floor; it is
      pitched to stay visible on the warm ground (1.38 on sand) rather than to
      be read. */
-  --color-ink: #26221D;    /* 12.28 on sand, 13.60 on paper */
-  --color-slate: #685F54;  /*  4.87 on sand,  5.39 on paper */
+  --color-ink: #26221D;    /* 12.85 on sand, 13.60 on paper */
+  --color-slate: #685F54;  /*  5.09 on sand,  5.39 on paper */
   --color-silver: #CDC2B5; /* borders, dividers, control tracks */
 
   /* Brand accents. Only plum + on-plum flip; see the note above.
@@ -131,7 +139,7 @@
      were under the line and both are fixed by the same move: plum-on-sand
      measured 4.43, and it is now the chat ground carrying plum links; and
      cream-on-plum, the label on every primary button, measured 5.05 against a
-     4.5 floor with nothing spare. They are 4.86 and 5.90. Deeper also reads
+     4.5 floor with nothing spare. They are 5.09 and 5.90. Deeper also reads
      better on tan than the old lavender-leaning plum did on grey. */
   --color-plum: #6F529B;
   --color-on-plum: #faf8f5;
@@ -155,7 +163,7 @@
      ⚠️ ALL THREE ARE PITCHED TO CLEAR 4.5 ON `sand`, NOT ON `paper`. They were
      4.84–4.98 on paper and only ~4.4 on the ground the chat paints, which is
      exactly where an error or a "live" label is most likely to appear. Held at
-     L* 40.9 they measure 4.85–4.86 on sand and 5.37–5.38 on paper. They were
+     L* 40.9 they measure 5.07–5.08 on sand and 5.37–5.38 on paper. They were
      fitted when sand was darker and were deliberately LEFT there when it
      lightened — the extra headroom is free. ⚠️ They still track the ground in
      the other direction: darken `sand` again and all three must come down with

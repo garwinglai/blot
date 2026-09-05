@@ -151,18 +151,35 @@ export default function WorkspaceShell() {
         {/* ⚠️ THE PANEL IS NOT A CARD ANY MORE. It was `rounded-xl border
             border-slate/20 bg-paper shadow-sm` inset from every edge, and the
             "Prev panel"/"Next panel" gutter row sat above it in a strip of page
-            ground. It is one flush plane now: full height, no radius, no border,
-            no shadow, running from the rail's edge (RAIL_GUTTER_REM is 0) to the
-            splitter. The back bar moved INSIDE it — see ContextPanel.
+            ground. It is one flush plane now: full height, no radius, no shadow,
+            running from the rail's edge (RAIL_GUTTER_REM is 0) to the splitter.
+            The back bar moved INSIDE it — see ContextPanel.
 
-            ⚠️ WHAT SEPARATES IT FROM ITS NEIGHBOURS IS THE VALUE STEP, NOT A
-            LINE. The rail and the chat both paint `sand`; the panel paints
-            `paper`, 3.9 ΔL* above it. That step was 3.79 WITH a border over it,
-            so there is no slack left: if anyone lightens `sand` or darkens
-            `paper` in globals.css, this is the surface that stops reading first.
-            The rail's own border-r and the splitter's grip are what let it sit
-            this low — remove either and the step has to grow back. */}
-        <div className="flex-1 min-h-0 overflow-hidden bg-paper">
+            The one line it does carry is `border-r`, closing the right edge
+            against the splitter, and it MATCHES THE RAIL'S `border-r
+            border-slate/20` on purpose: rail │ panel │ chat then reads as three
+            planes with the same hairline between them rather than one edge
+            drawn two different ways.
+
+            ⚠️ IT IS A BORDER AND NOT A SHADOW, AND THAT IS A DARK-MODE
+            DECISION, NOT A TASTE ONE. Measured at this edge: a shadow is
+            black over `sand`, and in dark `sand` is #0b0a0e — there is no room
+            left underneath it. Even 16% black moves it 0.56 ΔL* in dark against
+            13.01 in light, so a shadow would draw a crisp edge in light and
+            NOTHING in the theme that ships by default. `slate` is a themed
+            token, so the same border class is a darker line in light (9.9 ΔL*
+            below paper) and a LIGHTER one in dark (12.8 above it). Two lesser
+            reasons: this motion.div is `overflow-hidden`, so a shadow on this
+            child would be clipped and would have to move up to the animated
+            container; and it would bleed into the 16px splitter and muddy the
+            grip sitting in it.
+
+            The value step (paper over sand) is the BACKUP for this edge now
+            rather than the whole of it, which is what let `sand` lighten
+            afterwards — the step is down to 2.2 ΔL*. ⚠️ REMOVE THIS BORDER AND
+            THAT STEP IS LOAD-BEARING AGAIN AT 2.2, WHICH IS NOT ENOUGH; `sand`
+            would have to go back down to ~88 with it. */}
+        <div className="flex-1 min-h-0 overflow-hidden bg-paper border-r border-slate/20">
           <ContextPanel onClose={closePanel} />
         </div>
       </motion.div>
