@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getCredits } from "@/lib/billing/credits";
 import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
-import { getTrialStart } from "@/lib/billing/trialStore";
+import { getTrialRecord } from "@/lib/billing/trialStore";
 import { trialState } from "@/lib/billing/trial";
 
 export const runtime = "nodejs";
@@ -30,10 +30,14 @@ export async function GET() {
   // Trial state rides along so the client can open the right modal BEFORE firing
   // an action. Two verdicts in one round-trip: a second endpoint would mean two
   // requests on every gated click, and a window where they disagree.
-  const startedAt = await getTrialStart({ email: user.email, accountCreatedAt: user.created_at });
+  const { startedAt, extraDays } = await getTrialRecord({
+    email: user.email,
+    accountCreatedAt: user.created_at,
+  });
   const credits = await getCredits(user.id, supabase);
   const trial = trialState({
     startedAt,
+    extraDays,
     plan: credits.plan,
     subscriptionStatus: credits.subscription_status,
   });

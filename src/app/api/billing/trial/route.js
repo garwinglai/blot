@@ -11,7 +11,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { getTrialStart } from "@/lib/billing/trialStore";
+import { getTrialRecord } from "@/lib/billing/trialStore";
 import { trialState } from "@/lib/billing/trial";
 
 export const runtime = "nodejs";
@@ -28,7 +28,7 @@ export async function GET() {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  const startedAt = await getTrialStart({
+  const { startedAt, extraDays } = await getTrialRecord({
     email: user.email,
     accountCreatedAt: user.created_at,
   });
@@ -36,6 +36,7 @@ export async function GET() {
   return NextResponse.json(
     trialState({
       startedAt,
+      extraDays,
       plan: uc?.plan,
       subscriptionStatus: uc?.subscription_status,
     }),

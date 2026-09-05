@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  TRIAL_DAYS, TRIAL_GRANT, trialEndsAt, trialDaysLeft,
+  TRIAL_DAYS, TRIAL_GRANT, trialEndsAt, trialDaysLeft, totalTrialDays,
   neverSubscribed, isTrialExpired, trialState,
 } from "../trial";
 import { PLANS } from "../creditConfig";
@@ -110,6 +110,7 @@ describe("trialState", () => {
       endsAt: new Date(at(7)).toISOString(),
       daysLeft: 4,
       trialDays: 7,
+      extraDays: 0,
     });
   });
 
@@ -122,7 +123,56 @@ describe("trialState", () => {
   it("reports nothing trial-shaped for a subscriber", () => {
     const sub = { startedAt: new Date(START).toISOString(), plan: "pro", subscriptionStatus: "active" };
     expect(trialState(sub, at(3))).toEqual({
-      onTrial: false, expired: false, endsAt: null, daysLeft: null, trialDays: 7,
+      onTrial: false, expired: false, endsAt: null, daysLeft: null, trialDays: 7, extraDays: 0,
     });
+  });
+
+  it("reports the EFFECTIVE length for a comped account, not the constant", () => {
+    const s = new Date(START).toISOString();
+    const state = trialState({ ...free(s), extraDays: 5 }, at(3));
+    // A pill printing trialDays:7 next to daysLeft:9 would contradict itself.
+    expect(state.trialDays).toBe(12);
+    expect(state.extraDays).toBe(5);
+    expect(state.daysLeft).toBe(9);
+    expect(state.endsAt).toBe(new Date(at(12)).toISOString());
+  });
+});
+
+describe("comped trial days", () => {
+  const s = new Date(START).toISOString();
+
+  it("pushes the end date out without moving the start", () => {
+    expect(trialEndsAt(s, 5)).toBe(new Date(at(12)).toISOString());
+    expect(trialEndsAt(s, 0)).toBe(new Date(at(7)).toISOString());
+  });
+
+  it("keeps a comped account out of the gate past day 7", () => {
+    expect(isTrialExpired(free(s), at(8))).toBe(true);
+    expect(isTrialExpired({ ...free(s), extraDays: 5 }, at(8))).toBe(false);
+    expect(isTrialExpired({ ...free(s), extraDays: 5 }, at(12))).toBe(true);
+  });
+
+  it("takes days back with a negative value", () => {
+    expect(trialDaysLeft(s, at(3), -4)).toBe(0);
+    expect(isTrialExpired({ ...free(s), extraDays: -4 }, at(3))).toBe(true);
+  });
+
+  it("floors the TOTAL window at zero rather than going negative", () => {
+    // A fat-fingered -99 must read as "trial is over", never as an end date
+    // BEFORE the start date — which would hand trialDaysLeft a negative window.
+    expect(totalTrialDays(-99)).toBe(0);
+    expect(trialEndsAt(s, -99)).toBe(new Date(START).toISOString());
+    expect(trialDaysLeft(s, at(3), -99)).toBe(0);
+  });
+
+  it("reads unusable values as the standard trial, never as an error", () => {
+    // This sits under a gate that must not fail closed on bad data.
+    for (const bad of [null, undefined, "", "abc", NaN, {}]) {
+      expect(totalTrialDays(bad), String(bad)).toBe(TRIAL_DAYS);
+    }
+  });
+
+  it("is cumulative, matching how extendTrial accrues grants", () => {
+    expect(totalTrialDays(3 + 3)).toBe(13);
   });
 });

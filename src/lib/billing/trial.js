@@ -50,8 +50,28 @@ export const NEVER_SUBSCRIBED = "inactive";
 
 const DAY_MS = 86400000;
 
-/** How long a new account gets. */
+/** How long a new account gets, before any comped days. */
 export const TRIAL_DAYS = 7;
+
+/**
+ * How long THIS person's trial runs: the standard window plus whatever an admin
+ * comped them (`trial_grants.trial_extra_days`).
+ *
+ * ⚠️ THE FLOOR LIVES HERE, NOT IN A CHECK CONSTRAINT. The column is deliberately
+ * free to go negative so a mistaken "+10 days" can be undone with "-10", which
+ * means a fat-fingered "-99" is reachable. Clamping the TOTAL at 0 turns that
+ * into "trial is over" — the honest reading — instead of a negative-length
+ * window that would make trialEndsAt earlier than trialStartedAt and hand
+ * trialDaysLeft a number it was never meant to floor.
+ *
+ * Garbage in (null, undefined, "abc") reads as the standard trial rather than
+ * throwing: this sits under a gate that must never fail closed on bad data.
+ */
+export function totalTrialDays(extraDays = 0) {
+  const extra = Number(extraDays);
+  if (!Number.isFinite(extra)) return TRIAL_DAYS;
+  return Math.max(0, TRIAL_DAYS + Math.trunc(extra));
+}
 
 /**
  * Re-exported, never redeclared. TRIAL_GRANT is defined in creditConfig beside
@@ -70,11 +90,11 @@ export { TRIAL_GRANT } from "./creditConfig";
  * and we give away a few credits, fail closed and we paywall a paying customer
  * because a row was slow to write.
  */
-export function trialEndsAt(startedAt) {
+export function trialEndsAt(startedAt, extraDays = 0) {
   if (!startedAt) return null;
   const started = new Date(startedAt).getTime();
   if (!Number.isFinite(started)) return null;
-  return new Date(started + TRIAL_DAYS * DAY_MS).toISOString();
+  return new Date(started + totalTrialDays(extraDays) * DAY_MS).toISOString();
 }
 
 /**
@@ -84,8 +104,8 @@ export function trialEndsAt(startedAt) {
  * "0 days left" to someone who still has hours. A countdown that says zero while
  * the product still works reads as broken.
  */
-export function trialDaysLeft(startedAt, now = Date.now()) {
-  const endsAt = trialEndsAt(startedAt);
+export function trialDaysLeft(startedAt, now = Date.now(), extraDays = 0) {
+  const endsAt = trialEndsAt(startedAt, extraDays);
   if (!endsAt) return null;
   return Math.max(0, Math.ceil((new Date(endsAt).getTime() - now) / DAY_MS));
 }
@@ -109,11 +129,15 @@ export function neverSubscribed({ plan, subscriptionStatus } = {}) {
  * @param {string} account.startedAt — from trialStore (trial_grants row, else auth created_at)
  * @param {string} account.plan
  * @param {string} account.subscriptionStatus
+ * @param {number} account.extraDays — comped days, from trial_grants.trial_extra_days
  * @param {number} now
  */
-export function isTrialExpired({ startedAt, plan, subscriptionStatus } = {}, now = Date.now()) {
+export function isTrialExpired(
+  { startedAt, plan, subscriptionStatus, extraDays } = {},
+  now = Date.now(),
+) {
   if (!neverSubscribed({ plan, subscriptionStatus })) return false;
-  const endsAt = trialEndsAt(startedAt);
+  const endsAt = trialEndsAt(startedAt, extraDays);
   if (!endsAt) return false; // unknown start — fail OPEN, see trialEndsAt
   return now >= new Date(endsAt).getTime();
 }
@@ -124,13 +148,19 @@ export function isTrialExpired({ startedAt, plan, subscriptionStatus } = {}, now
  * stream, and the UI can never disagree about how many days are left.
  */
 export function trialState(account = {}, now = Date.now()) {
-  const { startedAt, plan, subscriptionStatus } = account;
+  const { startedAt, plan, subscriptionStatus, extraDays } = account;
   const subscriber = !neverSubscribed({ plan, subscriptionStatus });
   return {
-    onTrial: !subscriber && !!trialEndsAt(startedAt),
+    onTrial: !subscriber && !!trialEndsAt(startedAt, extraDays),
     expired: isTrialExpired(account, now),
-    endsAt: subscriber ? null : trialEndsAt(startedAt),
-    daysLeft: subscriber ? null : trialDaysLeft(startedAt, now),
-    trialDays: TRIAL_DAYS,
+    endsAt: subscriber ? null : trialEndsAt(startedAt, extraDays),
+    daysLeft: subscriber ? null : trialDaysLeft(startedAt, now, extraDays),
+    // ⚠️ THE EFFECTIVE LENGTH, NOT THE CONSTANT. A comped account is on a
+    // 12-day trial and every countdown that prints this should say so; returning
+    // the bare TRIAL_DAYS here would make the pill contradict its own days-left.
+    trialDays: totalTrialDays(extraDays),
+    // Split out so an admin surface can show "7 days + 5 comped" without
+    // re-deriving it. Always a number, so `extraDays > 0` is a safe test.
+    extraDays: totalTrialDays(extraDays) - TRIAL_DAYS,
   };
 }

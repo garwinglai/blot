@@ -110,7 +110,7 @@ export default function AdminSidebar() {
         {expanded && <span className="flex-1 text-left truncate">AI cost</span>}
       </Link>
 
-      {/* Manual credit grants */}
+      {/* Manual credit grants and comped trial days */}
       <Link
         href="/admin/credits"
         className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
@@ -121,7 +121,7 @@ export default function AdminSidebar() {
           <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
         )}
         <GiftIcon className="w-5 h-5 shrink-0" />
-        {expanded && <span className="flex-1 text-left truncate">Credits</span>}
+        {expanded && <span className="flex-1 text-left truncate">Usage</span>}
       </Link>
 
       {/* System health */}

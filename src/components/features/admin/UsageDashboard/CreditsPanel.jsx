@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Modal, Button, TextArea } from "@/components/ui";
+import { Button, TextArea } from "@/components/ui";
 import { CREDITS_PER_USD } from "@/lib/billing/creditConfig";
 import { previewAdjustment, readSignedInput } from "@/lib/billing/creditAdjustment";
 import AmountField from "./AmountField";
@@ -16,7 +16,7 @@ const usd = (credits) => `$${(Math.abs(credits) / CREDITS_PER_USD).toFixed(2)}`;
  * too-large removal is visible before it is confirmed rather than silently
  * turning into "all of it".
  */
-export default function GrantCreditsModal({ user, onClose, onGranted }) {
+export default function CreditsPanel({ user, onClose, onDone }) {
   const [mode, setMode] = useState("add");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -54,7 +54,7 @@ export default function GrantCreditsModal({ user, onClose, onGranted }) {
         setError(data.error || "That didn't go through.");
         return;
       }
-      onGranted();
+      onDone();
     } catch {
       setError("That didn't go through.");
     } finally {
@@ -63,9 +63,9 @@ export default function GrantCreditsModal({ user, onClose, onGranted }) {
   }
 
   return (
-    <Modal isOpen onClose={onClose} title={removing ? "Remove credits" : "Add credits"} showCloseButton>
+    <>
       <p className="text-sm text-slate mb-4">
-        {user.email} has {user.purchased.toLocaleString()} purchased credits.
+        Has {user.purchased.toLocaleString()} purchased credits.
       </p>
 
       <AmountField
@@ -126,6 +126,6 @@ export default function GrantCreditsModal({ user, onClose, onGranted }) {
           {removing ? "Remove credits" : "Add credits"}
         </Button>
       </div>
-    </Modal>
+    </>
   );
 }

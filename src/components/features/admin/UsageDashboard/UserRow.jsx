@@ -1,10 +1,11 @@
 "use client";
 
 import { Button } from "@/components/ui";
+import TrialCell from "./TrialCell";
 
 const PLAN_LABELS = { free: "Free", light: "Light", pro: "Pro" };
 
-export default function UserRow({ user, onGrant }) {
+export default function UserRow({ user, onAdjust }) {
   return (
     <tr className="border-b border-slate/10">
       <td className="px-3 py-3">
@@ -16,6 +17,9 @@ export default function UserRow({ user, onGrant }) {
         {user.plan !== "free" && user.subscriptionStatus !== "active" && (
           <span className="text-xs text-slate"> ({user.subscriptionStatus})</span>
         )}
+      </td>
+      <td className="px-3 py-3">
+        <TrialCell trial={user.trial} />
       </td>
       <td className="px-3 py-3 text-right text-ink tabular-nums">
         {user.purchased.toLocaleString()}
@@ -29,9 +33,10 @@ export default function UserRow({ user, onGrant }) {
         {user.planCredits.toLocaleString()}
       </td>
       <td className="px-3 py-3 text-right">
-        {/* "Adjust", not "Add": this opens both directions. A button that says
-            Add is why removing credits was invisible for as long as it was. */}
-        <Button variant="outline-plum" size="sm" onClick={onGrant}>
+        {/* "Adjust", not "Add": this opens both directions, and now both kinds of
+            adjustment. A button that says Add is why removing credits was
+            invisible for as long as it was. */}
+        <Button variant="outline-plum" size="sm" onClick={onAdjust}>
           Adjust
         </Button>
       </td>

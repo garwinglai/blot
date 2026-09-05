@@ -11,7 +11,7 @@
 import { NextResponse } from "next/server";
 import { getCredits } from "./credits";
 import { TOPUP_PER_CREDIT_USD } from "./creditConfig";
-import { getTrialStart } from "./trialStore";
+import { getTrialRecord } from "./trialStore";
 import { trialState, neverSubscribed } from "./trial";
 
 /**
@@ -88,7 +88,7 @@ export async function spendGate(user, supabase) {
  * The response carries `daysLeft` and `endsAt` as well as the verdict so the
  * modal can say something true without a second request.
  *
- * ⚠️ FAILS OPEN ON ITS OWN ERRORS, LIKE EVERY OTHER GATE HERE. getTrialStart
+ * ⚠️ FAILS OPEN ON ITS OWN ERRORS, LIKE EVERY OTHER GATE HERE. getTrialRecord
  * swallows read failures and hands back the account's created_at; trialEndsAt
  * returns null for anything unparseable and isTrialExpired reads null as NOT
  * expired. A database blip must never paywall someone.
@@ -109,8 +109,11 @@ export async function trialExpiredResponse(user, supabase) {
   const account = { plan: uc?.plan, subscriptionStatus: uc?.subscription_status };
   if (!neverSubscribed(account)) return null;
 
-  const startedAt = await getTrialStart({ email: user.email, accountCreatedAt: user.created_at });
-  const state = trialState({ ...account, startedAt });
+  const { startedAt, extraDays } = await getTrialRecord({
+    email: user.email,
+    accountCreatedAt: user.created_at,
+  });
+  const state = trialState({ ...account, startedAt, extraDays });
   if (!state.expired) return null;
 
   return NextResponse.json(

@@ -3,21 +3,23 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SearchInput } from "@/components/ui";
-import GrantCreditsModal from "./GrantCreditsModal";
+import AdjustModal from "./AdjustModal";
 import RecentGrants from "./RecentGrants";
 import UserRow from "./UserRow";
 
 /**
- * Adjust a user's credits by hand — comping a prospect enough to actually try
- * Blot, and taking a comp back when it went to the wrong account.
+ * Adjust what an account gets: credits, and free trial days. Comping a prospect
+ * enough to actually try Blot, taking a comp back when it went to the wrong
+ * account, and giving someone who ran out of week a few more days.
  *
- * Both directions act on the purchased pool, so a grant never expires and
- * survives them subscribing later. That's the whole point of a comp: it should
- * still be there whenever they get around to using it. Plan credits are never
- * touched from here — the renewal cron SETS that pool, so any hand adjustment to
- * it would be wiped at the next cycle.
+ * Credits act on the purchased pool, so a grant never expires and survives them
+ * subscribing later. Plan credits are never touched from here — the renewal cron
+ * SETS that pool, so any hand adjustment to it would be wiped at the next cycle.
+ *
+ * Free days are stored as `trial_grants.trial_extra_days`, NOT by moving the
+ * trial start date. See the migration for why that distinction is load-bearing.
  */
-export default function CreditsDashboard({ users, recent }) {
+export default function UsageDashboard({ users, recent }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState(null);
@@ -34,11 +36,11 @@ export default function CreditsDashboard({ users, recent }) {
 
   return (
     <div className="max-w-5xl">
-      <h1 className="text-2xl text-ink mb-1">Credits</h1>
+      <h1 className="text-2xl text-ink mb-1">Usage</h1>
       <p className="text-sm text-slate mb-6">
-        Add or remove credits on an account by hand. Both act on purchased credits,
-        which never expire and stay put if the user subscribes or cancels. Removing
-        only reaches credits they still hold, never ones already spent.
+        Adjust an account by hand. Credits act on purchased credits, which never
+        expire and stay put if the user subscribes or cancels. Free days extend the
+        trial without changing when it started.
       </p>
 
       <SearchInput
@@ -58,6 +60,7 @@ export default function CreditsDashboard({ users, recent }) {
             <tr>
               <th className="text-left px-3 py-2 font-normal">Who</th>
               <th className="text-left px-3 py-2 font-normal">Plan</th>
+              <th className="text-left px-3 py-2 font-normal">Trial</th>
               <th className="text-right px-3 py-2 font-normal">Purchased</th>
               <th className="text-right px-3 py-2 font-normal">Plan credits</th>
               <th className="px-3 py-2" />
@@ -65,7 +68,7 @@ export default function CreditsDashboard({ users, recent }) {
           </thead>
           <tbody>
             {visible.map((u) => (
-              <UserRow key={u.userId} user={u} onGrant={() => setTarget(u)} />
+              <UserRow key={u.userId} user={u} onAdjust={() => setTarget(u)} />
             ))}
           </tbody>
         </table>
@@ -74,10 +77,10 @@ export default function CreditsDashboard({ users, recent }) {
       <RecentGrants grants={recent} />
 
       {target && (
-        <GrantCreditsModal
+        <AdjustModal
           user={target}
           onClose={() => setTarget(null)}
-          onGranted={() => {
+          onDone={() => {
             setTarget(null);
             router.refresh();
           }}
