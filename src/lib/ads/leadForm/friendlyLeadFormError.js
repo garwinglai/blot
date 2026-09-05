@@ -11,7 +11,7 @@
  * @returns {string}
  */
 
-// The bottom-left "Report a bug" affordance (FeedbackWidget).
+// The "Report a bug" affordance at the foot of the left rail (FeedbackButton).
 const REPORT_BUG = 'the "!" (Report a bug) button in the bottom-left';
 
 export function friendlyLeadFormError(raw = "") {

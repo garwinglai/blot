@@ -71,7 +71,7 @@ export function chatScopeLabel(scope, campaigns = []) {
     case "brandkit":
       return "Brand kit";
     case "assets":
-      return "Assets";
+      return "Creatives";
     case "landing":
       return "Landing page";
     default:

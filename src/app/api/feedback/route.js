@@ -13,7 +13,10 @@ export async function POST(request) {
     const body = await request.json();
     const { type, message, stepsToReproduce, pageUrl, userAgent, viewport, consoleLogs } = body;
 
-    if (!type || !["bug", "note"].includes(type)) {
+    // ⚠️ THE DB HAS THE SAME LIST AS A CHECK CONSTRAINT. Adding a type here
+    // without the migration (20260905_feedback_feature_requests.sql) fails at
+    // the insert, not here, and the user sees a 500 on a form that looked fine.
+    if (!type || !["bug", "note", "feature"].includes(type)) {
       return NextResponse.json({ error: "Invalid feedback type" }, { status: 400 });
     }
 

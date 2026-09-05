@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import PlanTabs from "../PlanTabs";
+import CreativesTabs from "../CreativesTabs";
 import { AD_LIBRARY_DEFAULTS } from "@/lib/ads/research/adLibraryFilters";
 import AdLibraryFilters from "./AdLibraryFilters";
 import BlotResearchTab from "./BlotResearchTab";
@@ -10,7 +11,13 @@ import AdLibraryTab from "./AdLibraryTab";
 import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
 
 /**
- * The Research panel: two tabs over one question, "who else is advertising this".
+ * Competitor ads: two tabs over one question, "who else is advertising this".
+ *
+ * ⚠️ IT IS A TAB OF CREATIVES NOW, AND STILL ITS OWN PANEL. The rail no longer has
+ * a Research row; this opens as the third tab of the Creatives panel, which is why
+ * the header below is CreativesTabs rather than a "Research" heading. Everything
+ * else about the panel — the id, the persistent mount, the open key, the deep
+ * links — is untouched. See panels/CreativesTabs.jsx.
  *
  * Blot's Research is the deep read — a competitive set, how each rival buys, and
  * what a media buyer should take from it. The Ad Library is the keyword search:
@@ -119,7 +126,7 @@ export default function ResearchPanel() {
           at the end of this row and the padding holds the gap. */}
       <div className="mb-3 flex items-center gap-2 pl-1 pr-9">
         <div className="min-w-0 flex-1">
-          <PlanTabs tabs={TABS} activeTab={activeTab} onTabChange={selectTab} />
+          <CreativesTabs active="competitors" />
         </div>
         {/* Only on the tab they belong to. On Blot's Research they would be
             filters over nothing. */}
@@ -127,6 +134,16 @@ export default function ResearchPanel() {
           <AdLibraryFilters value={libraryFilters} onChange={setLibraryFilters} />
         )}
       </div>
+
+      {/* ⚠️ ONLY WHEN THERE ARE TWO OF THEM. With Blot's Research behind its kill
+          switch there is exactly one tab here, and a tab bar of one under a tab bar
+          of three is a control that answers nothing. It comes back, as a second
+          row, the moment the flag turns the other tab on. */}
+      {TABS.length > 1 && (
+        <div className="mb-3 pl-1">
+          <PlanTabs tabs={TABS} activeTab={activeTab} onTabChange={selectTab} />
+        </div>
+      )}
 
       <div className="flex-1 min-h-0">
         {/* ⚠️ NOT MOUNTED AT ALL WHEN OFF. Rendering it hidden would still let

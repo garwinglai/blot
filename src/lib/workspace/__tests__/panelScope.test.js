@@ -55,7 +55,8 @@ describe("chatScopeLabel", () => {
   it("labels the static panels", () => {
     expect(chatScopeLabel({ panel: "products" })).toBe("Products");
     expect(chatScopeLabel({ panel: "brandkit" })).toBe("Brand kit");
-    expect(chatScopeLabel({ panel: "assets" })).toBe("Assets");
+    // Renamed with the panel: the rail says "Creatives", so the chip has to.
+    expect(chatScopeLabel({ panel: "assets" })).toBe("Creatives");
   });
 
   it("labels a draft by its own name — a draft IS a campaign row", () => {

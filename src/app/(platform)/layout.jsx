@@ -2,7 +2,6 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { FeedbackWidget } from "@/components/features/feedback";
 import { SessionWatcher } from "@/components/features/auth";
 // ⚠️ STILL HERE THOUGH /auth/callback ALSO CLAIMS. This covers the path the
 // callback never sees: an email confirmation link opened in a different browser,
@@ -23,14 +22,11 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useGettingStarted } from "@/hooks/getting-started";
 import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import TrialCountdownPill from "@/components/features/billing/TrialCountdownPill";
-import AppSidebar from "@/components/features/platform/AppSidebar";
-import { RAIL_WIDTH_PX } from "@/components/features/platform/railCard";
-import ChatRailPanel from "@/components/features/platform/ChatRailPanel";
+import AppRail from "@/components/features/platform/AppRail";
+import { RAIL_COLLAPSED_PX, RAIL_GUTTER_REM } from "@/components/features/platform/railMetrics";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import CanvasModal from "@/components/features/platform/CanvasModal";
 import AdminViewBar from "@/components/features/platform/AdminViewBar";
-import SidebarLogo from "./SidebarLogo";
-import BetaBadge from "./BetaBadge";
 import ResetWelcomeButton from "./ResetWelcomeButton";
 
 // Runs from the SSR'd HTML before the platform paints, so the theme never
@@ -121,35 +117,19 @@ export default function PlatformLayout({ children }) {
       <CanvasProvider>
         <ShopifySync />
         <div className="bg-sand h-screen relative flex">
-            {/* Col 1 — full-height left rail. Logo pinned at the top, then the
-                nav groups stacked top-down (New/History/Alerts + panel nav +
-                Settings/Docs). shrink-0 so it reserves horizontal space and the
-                workspace columns render to its right, running clean to the top.
-                No left padding: the cards are cut into the viewport's left edge
-                (see railCard.js), so the column is the rail plus the gutter
-                that separates it from the workspace, and nothing else. The width
-                comes from RAIL_WIDTH_PX rather than a literal so the nav card and
-                this column can't drift apart. The dock below sets its own,
-                narrower width — its rows carry no labels. */}
-            {/* The bottom padding reserves exactly the fixed bottom-left dock
-                (FeedbackWidget) so the expanded sidebar grows to the largest
-                height that still clears it, then scrolls internally. Measured
-                bottom-up: bottom-6 (24) + the dock card's border-y (2) + its
-                py-1.5 (12) + three 36px rows (108) + two gap-0.5 (4) = 150, plus
-                the same gap-2 (8) the rail cards use between themselves = 158.
-                Update this if a button is added to the dock or a row's height
-                changes. */}
+            {/* Col 1 — the rail's gutter, and nothing else.
+                ⚠️ THE RAIL ITSELF IS ABSOLUTE, NOT IN THIS FLOW. It grows from
+                RAIL_COLLAPSED_PX to RAIL_EXPANDED_PX on hover, and a flow child
+                doing that would shove the panel and the chat 164px sideways every
+                time the pointer crossed it. This div reserves the collapsed width
+                plus the gutter that separates the rail from the workspace —
+                WorkspaceShell deliberately carries no padding on this side. */}
             <div
-              className="flex flex-col items-stretch justify-start gap-2 pr-3 pt-3 pb-[158px] shrink-0 min-h-0"
-              style={{ width: `calc(${RAIL_WIDTH_PX}px + 0.75rem)` }}
-            >
-              <div className="shrink-0 flex flex-col items-stretch gap-1">
-                <SidebarLogo />
-                <BetaBadge />
-              </div>
-              <ChatRailPanel />
-              <AppSidebar />
-            </div>
+              className="shrink-0"
+              style={{ width: `calc(${RAIL_COLLAPSED_PX}px + ${RAIL_GUTTER_REM}rem)` }}
+              aria-hidden="true"
+            />
+            <AppRail />
             {/* Cols 2 + 3 — panel + chat, filling the full viewport height. */}
             <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
               <WorkspaceShell />
@@ -163,9 +143,8 @@ export default function PlatformLayout({ children }) {
             )}
           </div>
           <CanvasModal />
-          <FeedbackWidget />
           {/* Bottom right. Dev + preview only, so it never shares the
-              corner with the dock on a real account. */}
+              corner with anything on a real account. */}
           <ResetWelcomeButton />
           {/* Top centre, clear of the logo and the checklist that floats top
               right. Renders only for an admin viewing this account. */}

@@ -12,6 +12,7 @@ import {
   ChevronDownIcon,
   FunnelIcon,
   GiftIcon,
+  LightBulbIcon,
   SignalIcon,
   QueueListIcon,
   MegaphoneIcon,
@@ -150,6 +151,20 @@ export default function AdminSidebar() {
         )}
         <QueueListIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">Logs</span>}
+      </Link>
+
+      {/* What people asked for, told us, and reported */}
+      <Link
+        href="/admin/feedback"
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          pathname.startsWith("/admin/feedback") ? "text-plum font-semibold" : "text-slate hover:text-ink"
+        }`}
+      >
+        {pathname.startsWith("/admin/feedback") && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r bg-plum" />
+        )}
+        <LightBulbIcon className="w-5 h-5 shrink-0" />
+        {expanded && <span className="flex-1 text-left truncate">Feedback</span>}
       </Link>
 
       {/* In-app testimonials */}

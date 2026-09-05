@@ -15,7 +15,7 @@ export function getPanelLink(error) {
   return null;
 }
 
-// The bottom-left "Report a bug" affordance (FeedbackWidget). Our-fault errors
+// The "Report a bug" affordance at the foot of the left rail (FeedbackButton). Our-fault errors
 // point here so the user has a real way to escalate instead of a dead end.
 const REPORT_BUG = 'the "!" (Report a bug) button in the bottom-left';
 

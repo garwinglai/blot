@@ -19,7 +19,7 @@ export const WELCOME_STEPS = [
     items: [
       { id: "brand", label: "Brand kit" },
       { id: "products", label: "Products" },
-      { id: "assets", label: "Assets" },
+      { id: "assets", label: "Creatives" },
     ],
   },
   {
@@ -39,9 +39,9 @@ export const WELCOME_STEPS = [
   },
   {
     n: 4,
-    title: "Research",
+    title: "Competitor ads",
     body: "Name a keyword and Blot pulls your competitors' best ads.",
-    items: [{ id: "research", label: "Research" }],
+    items: [{ id: "research", label: "Competitor ads" }],
   },
 ];
 

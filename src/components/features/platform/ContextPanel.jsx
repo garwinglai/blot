@@ -4,6 +4,7 @@ import { Component, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import PanelBackBar from "./PanelBackBar";
 import { SkeletonBar, SkeletonRows } from "@/components/ui";
 
 // What shows for the beat between clicking a panel and its chunk arriving.
@@ -40,9 +41,9 @@ function importWithRetry(loader) {
 }
 
 const CampaignsPanel = dynamic(importWithRetry(() => import("./panels/CampaignsPanel")), { loading: () => <PanelSkeleton title="Campaigns" /> });
-const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPanel/ResearchPanel")), { loading: () => <PanelSkeleton title="Research" /> });
+const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPanel/ResearchPanel")), { loading: () => <PanelSkeleton title="Competitor ads" /> });
 const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton title="Products" /> });
-const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton title="Assets" /> });
+const CreativesPanel = dynamic(importWithRetry(() => import("./panels/CreativesPanel")), { loading: () => <PanelSkeleton title="Creatives" /> });
 const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton title="Brand Kit" /> });
 const LandingPanel = dynamic(importWithRetry(() => import("./panels/LandingPanel")), { loading: () => <PanelSkeleton title="Landing Page" /> });
 const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton title="Settings" /> });
@@ -124,7 +125,8 @@ function renderPersistentPanel(id, data) {
     case "products":
       return <ProductsPanel />;
     case "assets":
-      return <AssetsPanel panelData={data} />;
+      // The panel id stays "assets"; only the name is "Creatives". See CreativesPanel.
+      return <CreativesPanel panelData={data} />;
     case "brandkit":
       return <BrandKitPanel panelData={data} />;
     case "landing":
@@ -157,7 +159,27 @@ export default function ContextPanel({ onClose }) {
   }, [activePanel]);
 
   return (
-    <div className="h-full relative bg-paper overflow-hidden">
+    <div className="h-full flex flex-col bg-paper overflow-hidden">
+      {/* "Prev panel" / "Next panel", INSIDE the panel now.
+          ⚠️ IT USED TO BE A ROW IN WorkspaceShell, ABOVE THE PANEL. That worked
+          while the panel was a card floating in the page ground — the bar sat in
+          the gutter over it. The panel is flush and full height now, so there is
+          no gutter left to sit in, and leaving the row outside would have meant
+          the panel could not reach the top edge on the one screen in ten where
+          the bar has something to show.
+
+          empty:hidden is doing the same job it did before: PanelBackBar returns
+          null unless the stack has somewhere to go, and an empty div collapses,
+          so the panel content starts at the top edge the rest of the time. The
+          pl-4 lines the bar up with the panels' own h2 (their p-3 plus px-1). */}
+      <div className="shrink-0 h-7 pt-1 flex items-center pl-4 empty:hidden">
+        <PanelBackBar />
+      </div>
+
+      {/* Everything below the bar. `relative` lives HERE rather than on the root
+          so the close button stays level with the panel's title when the back
+          bar pushes the content down, instead of overlapping it. */}
+      <div className="flex-1 min-h-0 relative overflow-hidden">
       <button
         type="button"
         onClick={onClose}
@@ -203,6 +225,7 @@ export default function ContextPanel({ onClose }) {
           </PanelErrorBoundary>
         </div>
       )}
+      </div>
     </div>
   );
 }

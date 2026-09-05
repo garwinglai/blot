@@ -5,8 +5,8 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const PANEL_LABELS = {
   campaigns: "Campaigns",
-  assets: "Assets",
-  research: "Research",
+  assets: "Creatives",
+  research: "Competitor ads",
   products: "Products",
   brandkit: "Brand",
   settings: "Settings",
@@ -16,7 +16,7 @@ const PANEL_LABELS = {
 const labelFor = (entry) => PANEL_LABELS[entry?.panel] || "the previous panel";
 
 /**
- * The "Prev panel" / "Next panel" controls in the gutter above the panel border.
+ * The "Prev panel" / "Next panel" controls, in a strip at the top of the panel.
  *
  * Every panel open goes through openPanel, so a chat card sending the user to
  * Products, Research, or Settings stacks a step the same way a sidebar click
@@ -26,8 +26,10 @@ const labelFor = (entry) => PANEL_LABELS[entry?.panel] || "the previous panel";
  * appears once the user has actually stepped back, and a fresh navigation clears
  * it, so it never offers a branch that's no longer reachable.
  *
- * The gutter row in WorkspaceShell collapses with this (empty:hidden) so the
- * panel border runs to the top when there's nothing to show.
+ * Its row lives INSIDE the panel now (ContextPanel), not in a gutter above it —
+ * the panel is flush and full height, so there is no gutter left. The row still
+ * collapses with this (empty:hidden), so panel content starts at the top edge
+ * whenever there is nothing to show.
  */
 export default function PanelBackBar() {
   const { activePanel, previousPanel, nextPanel, goBack, goForward } = useWorkspace();

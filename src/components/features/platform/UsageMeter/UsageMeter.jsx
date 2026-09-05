@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useClickOutside } from "@/hooks";
-import DockButton from "../Dock/DockButton";
+import RailRow from "../AppRail/RailRow";
+import { useRailMenu } from "../AppRail/RailContext";
 import GaugeIcon from "./GaugeIcon";
 import UsagePopover from "./UsagePopover";
 
 
 /**
- * Bottom-left dock button: credit usage.
+ * Credit usage, at the foot of the left rail.
  *
  * It used to carry a second tab, a pulsing ring and a "Your challenge" label for
  * the money-back challenge. That offer was retired on 2026-09-01 and all of it
@@ -22,6 +23,9 @@ export default function UsageMeter() {
   const ref = useRef(null);
 
   useClickOutside(ref, () => setOpen(false));
+  // The popover hangs off the rail's right edge, so reaching it takes the pointer
+  // out of the rail. Pin the rail open until it closes.
+  useRailMenu("usage", open);
 
   /**
    * Fetched on open, and re-fetched on EVERY open so the bars are current after a
@@ -58,13 +62,13 @@ export default function UsageMeter() {
   return (
     <div ref={ref} className={`relative ${open ? "z-50" : ""}`}>
 
-      <DockButton
+      <RailRow
         label="Usage"
         onClick={toggle}
         aria-expanded={open}
       >
-        <GaugeIcon />
-      </DockButton>
+        <GaugeIcon className="h-[18px] w-[18px]" />
+      </RailRow>
 
       {open && (
         <UsagePopover

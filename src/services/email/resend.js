@@ -424,12 +424,12 @@ export async function sendOpsAlertEmail({ message, context = null, source = "mon
 }
 
 /**
- * Notify the Blot team when a user submits feedback (a bug report or a note)
- * from the in-app widget. Goes to team@blot.dev (override via FEEDBACK_NOTIFY_EMAIL).
+ * Notify the Blot team when a user submits feedback (a bug report, a note, or a
+ * feature request) from the in-app widget. Goes to team@blot.dev (override via FEEDBACK_NOTIFY_EMAIL).
  * Reply-to is the submitting user so a reply reaches them directly. Best-effort:
  * no RESEND key just no-ops so the feedback DB write is never blocked.
  *
- * @param {{ type: 'bug'|'note', message: string, stepsToReproduce?: string|null,
+ * @param {{ type: 'bug'|'note'|'feature', message: string, stepsToReproduce?: string|null,
  *   userEmail?: string|null, pageUrl?: string|null, userAgent?: string|null,
  *   viewport?: string|null, consoleLogs?: Array<any>|null }} args
  * @returns {Promise<{success: boolean, error?: string}>}
@@ -453,7 +453,7 @@ export async function sendFeedbackNotificationEmail({
 
     const to = process.env.FEEDBACK_NOTIFY_EMAIL || process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
     const isBug = type === "bug";
-    const label = isBug ? "Bug report" : "Note";
+    const label = isBug ? "Bug report" : type === "feature" ? "Feature request" : "Note";
     const esc = (s) =>
       String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const safeMessage = esc(message).replace(/\n/g, "<br />");

@@ -19,10 +19,33 @@ const CONFIG = {
     stepsPlaceholder: "",
     submitLabel: "Send note",
   },
+  // ⚠️ THE PROMPT ASKS FOR THE PROBLEM, NOT THE FEATURE. "What would you build?"
+  // gets a solution someone already designed in their head, and a request like
+  // "add a bulk-edit modal" hides the thing worth knowing — that they are editing
+  // twelve ads by hand every Monday. The second half of the placeholder is what
+  // makes a request rankable against the next one.
+  feature: {
+    title: "Request a feature",
+    placeholder:
+      "What are you trying to do, and what makes it hard today? The more specific, the better.",
+    showSteps: false,
+    stepsPlaceholder: "",
+    submitLabel: "Send request",
+  },
+};
+
+const DONE_COPY = {
+  bug: { title: "Bug report submitted", body: "Thank you for your feedback." },
+  note: { title: "Note sent", body: "Thank you for your feedback." },
+  feature: {
+    title: "Request sent",
+    body: "We read every one of these, and what the most people ask for is what gets built next.",
+  },
 };
 
 export default function FeedbackModal({ isOpen, onClose, type = "bug" }) {
   const config = CONFIG[type];
+  const done = DONE_COPY[type] || DONE_COPY.note;
   const { submitFeedback, loading } = useFeedback();
   const [message, setMessage] = useState("");
   const [steps, setSteps] = useState("");
@@ -61,10 +84,8 @@ export default function FeedbackModal({ isOpen, onClose, type = "bug" }) {
           <div className="w-12 h-12 rounded-full bg-plum/10 flex items-center justify-center mx-auto mb-3">
             <span className="text-plum text-xl">&#10003;</span>
           </div>
-          <p className="text-sm text-ink font-medium mb-1">
-            {type === "bug" ? "Bug report submitted" : "Note sent"}
-          </p>
-          <p className="text-xs text-slate mb-4">Thank you for your feedback.</p>
+          <p className="text-sm text-ink font-medium mb-1">{done.title}</p>
+          <p className="text-xs text-slate mb-4 max-w-xs mx-auto">{done.body}</p>
           <Button variant="ghost" size="sm" onClick={handleClose}>
             Close
           </Button>
@@ -72,7 +93,13 @@ export default function FeedbackModal({ isOpen, onClose, type = "bug" }) {
       ) : (
         <div className="space-y-4">
           <TextArea
-            label={type === "bug" ? "What happened?" : "Your note"}
+            label={
+              type === "bug"
+                ? "What happened?"
+                : type === "feature"
+                  ? "What do you wish Blot could do?"
+                  : "Your note"
+            }
             placeholder={config.placeholder}
             rows={4}
             value={message}

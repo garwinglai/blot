@@ -72,10 +72,6 @@ export function WorkspaceProvider({ children }) {
   // screen space while keeping the chat focused on the same campaign/product.
   // Shape: { panel: "campaigns", campaignId } | { panel: "products" } | null
   const [chatScope, setChatScope] = useState(null);
-  // Open by default: the rail's job is to show where you can go, and a
-  // collapsed menu hid half the destinations behind a chevron that named
-  // nothing. The toggle stays for anyone who wants the shorter rail.
-  const [isMenuExpanded, setIsMenuExpanded] = useState(true);
   // The chat's active conversation id, mirrored from useConversations.currentId
   // (the chat panel pushes it here). This is the RELIABLE identity for panels
   // that need to know which conversation is open — unlike useParams(), it
@@ -405,7 +401,6 @@ export function WorkspaceProvider({ children }) {
     setOpenConvRequest((prev) => ({ seq: (prev?.seq || 0) + 1, id }));
   }, []);
 
-  const toggleMenu = useCallback(() => setIsMenuExpanded((v) => !v), []);
 
   const navigateToCampaign = useCallback((id, name = null) => {
     // Carry the name so the chat-scope chip shows it even for campaigns with no Blot DB row (external
@@ -431,7 +426,7 @@ export function WorkspaceProvider({ children }) {
     <WorkspaceContext.Provider value={{
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
       canvasModal, openCanvasModal, closeCanvasModal,
-      chatScope, isMenuExpanded, newChatSignal, librarySignal,
+      chatScope, newChatSignal, librarySignal,
       activeConversationId, setActiveConversationId,
       openConvRequest, openConversation,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
@@ -439,7 +434,7 @@ export function WorkspaceProvider({ children }) {
       welcomeActive, welcomeFromClaim, dismissWelcome, restartWelcome,
       previousPanel: peekBack(trail), goBack,
       nextPanel: peekForward(trail), goForward,
-      openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,
+      openPanel, closePanel, clearChatScope, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,
     }}>
       {children}
     </WorkspaceContext.Provider>
