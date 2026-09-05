@@ -225,7 +225,7 @@ export default function AddAssetButton({ adId, onLayerAdded }) {
       </button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 mt-2 w-64 bg-white border border-charcoal/10 rounded-lg shadow-lg p-3 z-50">
+        <div className="absolute top-full left-0 mt-2 w-64 bg-raised border border-silver/30 rounded-lg shadow-lg p-3 z-50">
           <div className="relative">
             <input
               ref={inputRef}

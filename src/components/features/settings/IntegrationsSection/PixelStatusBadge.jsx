@@ -38,7 +38,7 @@ export default function PixelStatusBadge({ status }) {
         </a>
       )}
       <div className="absolute bottom-full left-0 mb-1.5 hidden group-hover:block z-10">
-        <div className="bg-white rounded-md shadow-lg border border-slate/20 px-3 py-2 text-xs text-ink max-w-xs">
+        <div className="bg-raised rounded-md shadow-lg border border-slate/20 px-3 py-2 text-xs text-ink max-w-xs">
           {config.tooltip}
         </div>
       </div>

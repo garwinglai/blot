@@ -142,7 +142,7 @@ export default function AdEditor({ ad, onBack }) {
         {/* Side Panel */}
         <div className="space-y-4">
           {/* Layer Panel */}
-          <div className="bg-white rounded-xl border border-silver/30 p-3">
+          <div className="bg-card rounded-xl border border-silver/30 p-3">
             {isLoading ? (
               <LoadingPlaceholder text="Loading layers..." />
             ) : (
@@ -158,7 +158,7 @@ export default function AdEditor({ ad, onBack }) {
 
           {/* Text Style Panel - shown when a text layer is selected */}
           {selectedLayer?.type === "text" && (
-            <div className="bg-white rounded-xl border border-silver/30 p-3">
+            <div className="bg-card rounded-xl border border-silver/30 p-3">
               <TextStylePanel
                 layer={selectedLayer}
                 onStyleChange={(style) => updateTextStyle(selectedLayerId, style)}

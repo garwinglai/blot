@@ -8,7 +8,6 @@ import { useMetaAccounts } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { WelcomeOverlay } from "@/components/features/home/WelcomeOverlay";
 import ContextPanel from "./ContextPanel";
-import PanelBackBar from "./PanelBackBar";
 import PersistentChatPanel from "./PersistentChatPanel";
 
 const MIN_PANEL_PCT = 20;
@@ -135,7 +134,12 @@ export default function WorkspaceShell() {
 
   return (
     <CurrencyProvider currency={workspaceCurrency}>
-    <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden pt-3 pb-3">
+    {/* ⚠️ NO PADDING ON THE CONTAINER — IT IS ON THE CHAT COLUMN INSTEAD. The
+        pt-3/pb-3 used to live here, where it applied to both columns at once.
+        The panel is full-bleed now and must reach the top and bottom edges, and
+        the chat still wants the same breathing room it always had, so the two
+        columns no longer agree about it and the padding cannot be shared. */}
+    <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden">
       <motion.div
         animate={{ width: activePanel ? `calc(${panelPct}% - 0.5rem)` : 0, opacity: activePanel ? 1 : 0 }}
         transition={{ duration: isDragging ? 0 : 0.25, ease: "easeInOut" }}
@@ -144,17 +148,21 @@ export default function WorkspaceShell() {
         className="relative z-30 min-h-0 overflow-hidden shrink-0 flex flex-col"
         aria-hidden={!activePanel}
       >
-        {/* Gutter row ABOVE the panel border, holding "Prev panel"/"Next panel".
-            empty:hidden collapses the row entirely when the buttons self-hide, so
-            the border reaches the top instead of leaving a dead strip. Independent
-            of the chat's row — each column claims those pixels only when it has
-            something to put in them. Sized to just clear its content (h-6/mb-1,
-            matched to the chat's row) so the gutter costs the panel as little
-            height as it can. */}
-        <div className="shrink-0 h-6 mb-1 flex items-center pl-1 empty:hidden">
-          <PanelBackBar />
-        </div>
-        <div className="flex-1 min-h-0 overflow-hidden rounded-xl border border-slate/20 bg-paper shadow-sm">
+        {/* ⚠️ THE PANEL IS NOT A CARD ANY MORE. It was `rounded-xl border
+            border-slate/20 bg-paper shadow-sm` inset from every edge, and the
+            "Prev panel"/"Next panel" gutter row sat above it in a strip of page
+            ground. It is one flush plane now: full height, no radius, no border,
+            no shadow, running from the rail's edge (RAIL_GUTTER_REM is 0) to the
+            splitter. The back bar moved INSIDE it — see ContextPanel.
+
+            ⚠️ WHAT SEPARATES IT FROM ITS NEIGHBOURS IS THE VALUE STEP, NOT A
+            LINE. The rail and the chat both paint `sand`; the panel paints
+            `paper`, 3.9 ΔL* above it. That step was 3.79 WITH a border over it,
+            so there is no slack left: if anyone lightens `sand` or darkens
+            `paper` in globals.css, this is the surface that stops reading first.
+            The rail's own border-r and the splitter's grip are what let it sit
+            this low — remove either and the step has to grow back. */}
+        <div className="flex-1 min-h-0 overflow-hidden bg-paper">
           <ContextPanel onClose={closePanel} />
         </div>
       </motion.div>
@@ -193,7 +201,7 @@ export default function WorkspaceShell() {
           />
         </div>
       ) : null}
-      <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden pt-3 pb-3">
         {/* Same gutter row for the chat: "Chatting with: X" above the border rather
             than floating over the first message, centered on the column to match the
             composer below it. Collapses on its own when there's no scope chip. The

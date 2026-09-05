@@ -14,14 +14,14 @@ export default function TransformTools({
 }) {
   if (!selectedLayer || disabled) {
     return (
-      <div className="flex items-center gap-1 bg-white rounded-lg border border-silver/30 p-1 opacity-50">
+      <div className="flex items-center gap-1 bg-card rounded-lg border border-silver/30 p-1 opacity-50">
         <span className="px-2 py-1 text-xs text-slate">Select a layer</span>
       </div>
     );
   }
 
   return (
-    <div className="flex items-center gap-1 bg-white rounded-lg border border-silver/30 p-1">
+    <div className="flex items-center gap-1 bg-card rounded-lg border border-silver/30 p-1">
       <button
         onClick={onFlipHorizontal}
         className="p-1.5 rounded hover:bg-silver/20"

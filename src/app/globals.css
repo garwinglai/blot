@@ -25,9 +25,17 @@
      raised  floating popovers, dropdowns, modals, tooltips
 
    The `@theme` block holds LIGHT. `:root.dark` below holds DARK, which is
-   the default the ThemeProvider applies — see ThemeContext.jsx. Both grounds
-   are near-neutral with a faint violet cast so plum, grape and apricot read
-   as native to the surface rather than dropped onto sepia.
+   the default the ThemeProvider applies — see ThemeContext.jsx.
+
+   ⚠️ THE TWO GROUNDS ARE NOT THE SAME HUE, AND THAT IS DELIBERATE. Dark stays
+   near-neutral with a faint violet cast. LIGHT IS WARM — a light-brown ground
+   at hue ~78 with real chroma (sand C 8.5), not the near-grey it used to be
+   (sand measured C 2.6, paper C 1.6, card C 0.0: three greys and a white).
+   That is what made light mode read as dead. It was also fighting the palette
+   it had to carry — apricot sits at hue 36, amber at 80, cream at 85 — so
+   every warm accent landed on a cool grey and looked dropped on. On tan they
+   are the same family as the surface, and plum (hue 308) reads as the one
+   cool note in a warm room instead of one violet-grey on another.
 
    ACCENTS are constant across themes with one exception: plum. A single
    plum cannot both carry cream button text and read as an accent on a dark
@@ -41,23 +49,91 @@
    stay light-on-dark or dark-on-light regardless of theme.
    ========================================================================== */
 @theme {
-  /* Surface ramp — sunken to floating. Overridden in .dark. */
-  --color-sand: #eae9ee;
-  --color-paper: #f5f4f7;
-  --color-card: #ffffff;
-  --color-raised: #ffffff;
+  /* Surface ramp — sunken to floating. Overridden in .dark.
+
+     ⚠️ sand → paper CARRIES THE PANEL'S EDGE NOW, so it is the one step that
+     may not be trimmed. The workspace panel used to be a card: rounded, with
+     `border border-slate/20` and a shadow, floating on the ground with a gutter
+     around it. It is flush now — full height, no border, running from the rail
+     to the chat splitter (see WorkspaceShell) — so the ONLY thing separating
+     the panel from the rail and the chat on either side of it is the value step
+     between sand and paper. It was 3.79 ΔL*, which is fine under a border and
+     too soft without one. It is 3.9 — see the ceiling note on `sand` below for
+     why that number is the floor and not a target to keep trimming.
+
+     ⚠️ THE RAMP TAPERS ITS CHROMA ON PURPOSE: 10.3 → 5.3 → 2.5 → 0.9. THE WARMTH
+     LIVES IN THE FRAME, NOT UNDER THE CONTENT. This is the rule that matters
+     here, and it was learned the expensive way — the ramp was first warmed
+     evenly, then darkened evenly, and the even version broke the two screens
+     that carry real content:
+
+       - the creatives grid renders ad images, most of them white-background, as
+         tiles directly on `paper`. A saturated tan behind them tints how the ad
+         itself is read, and the white tiles punch out of the muddy field like
+         holes rather than sitting on a surface.
+       - the campaign report renders bar charts and metric tables on `card`. A
+         tan card flattens the bars against their own track and makes the whole
+         block read dim.
+
+     Neither surface is decorative — they are a viewport onto the user's work, so
+     they have to be near-neutral or they lie about it. `sand` is the opposite
+     case: it is page, rail and chat, it never sits under an image or a chart, so
+     it carries the light-brown identity at full strength. Chroma follows that
+     split. ⚠️ DO NOT "FIX" THE RAMP BY GIVING card OR raised MORE TINT TO MATCH
+     sand — that is exactly the change that was reverted.
+
+     Lightness came back up with it (sand 86.4 → 88.1 → 90.1, paper 91.5 → 94.1):
+     the even-dark version read as dim, not warm, and the frame took two passes
+     to settle because it is most of what you see with a panel closed.
+
+     ⚠️ `sand` IS AS LIGHT AS IT CAN GO, AND THE LIMIT IS THE PANEL, NOT TASTE.
+     sand → paper is the flush panel's ONLY edge, and it is down to 3.9 ΔL* —
+     the bottom of the 3.7–5.9 band this ramp was built on, from 6.0. Lighten
+     sand any further without lifting `paper` with it and the panel stops
+     reading as a separate surface; lifting `paper` is the move that already got
+     rejected as "too white". Two things flank the step and are why 3.9 holds:
+     the rail's own `border-r border-slate/20` on the left, and the 16px splitter
+     with its gradient grip on the right. Remove either and this step has to grow
+     back. Part of the lift was chroma, not lightness — C 10.3 → 8.0, because a
+     heavily saturated tan reads heavy at the same L*.
+
+     card → raised, which was 0.00 when both were #ffffff and 2.3 after the first
+     warm pass, is 2.0 — the ramp's weakest step, propped up by the shadow every
+     floating surface carries. */
+  --color-sand: #EDE1D4;   /* L* 90.1, C  8.0 — the warm ground: page, rail, chat */
+  --color-paper: #F4EDE4;  /* L* 94.1, C  5.3 — the panel; creative tiles sit here */
+  --color-card: #FBF7F3;   /* L* 97.4, C  2.5 — cards, inputs, charts and tables */
+  --color-raised: #FFFDFC; /* L* 99.4, C  0.9 — popovers, dropdowns, modals */
 
   /* Text + borders — overridden in .dark.
-     slate was #7d8791, which measured 3.45 against paper and failed the 4.5
-     AA floor for body text. It is the app's most-used text colour (1,500+
-     usages), so more than half the interface was rendering below contrast.
-     #66626e measures 5.42. */
-  --color-ink: #1e1d22;
-  --color-slate: #66626e;
-  --color-silver: #c9c6d0;
 
-  /* Brand accents. Only plum + on-plum flip; see the note above. */
-  --color-plum: #795da5;
+     These are warm-neutral (hue ~78) to match the ground. A blue-grey slate on
+     a tan surface is the single most obvious way to make a warm palette look
+     accidental — the text reads as a different material from the paper.
+
+     ⚠️ EVERY ONE OF THESE IS MEASURED AGAINST `sand`, NOT `paper`. Chat is the
+     sunken tier, so the app's most-read text sits on the DARKEST light surface,
+     and a token that clears 4.5 on paper can still fail behind the chat.
+     slate #685F54 measures 4.87 on sand, 5.39 on paper. (History: slate was
+     #7d8791 at 3.45 on paper — below AA on the app's most-used text colour,
+     1,500+ usages — then #66626e at 5.42.)
+
+     silver is a border, not text, so it is exempt from the AA floor; it is
+     pitched to stay visible on the warm ground (1.38 on sand) rather than to
+     be read. */
+  --color-ink: #26221D;    /* 12.28 on sand, 13.60 on paper */
+  --color-slate: #685F54;  /*  4.87 on sand,  5.39 on paper */
+  --color-silver: #CDC2B5; /* borders, dividers, control tracks */
+
+  /* Brand accents. Only plum + on-plum flip; see the note above.
+
+     plum is deepened from #795da5 (L* 45.1 → 40.9, same hue and chroma). Two things
+     were under the line and both are fixed by the same move: plum-on-sand
+     measured 4.43, and it is now the chat ground carrying plum links; and
+     cream-on-plum, the label on every primary button, measured 5.05 against a
+     4.5 floor with nothing spare. They are 4.86 and 5.90. Deeper also reads
+     better on tan than the old lavender-leaning plum did on grey. */
+  --color-plum: #6F529B;
   --color-on-plum: #faf8f5;
   --color-grape: #bba8cf;
   --color-apricot: #F4A798;
@@ -74,11 +150,20 @@
      that must be read; reach for the plain fill for a background or a dot.
 
      Semantically: apricot = error/destructive, sage = success/live,
-     amber = warning/attention. */
-  --color-apricot-deep: #A9523E;
-  --color-sage-deep: #457358;
+     amber = warning/attention.
+
+     ⚠️ ALL THREE ARE PITCHED TO CLEAR 4.5 ON `sand`, NOT ON `paper`. They were
+     4.84–4.98 on paper and only ~4.4 on the ground the chat paints, which is
+     exactly where an error or a "live" label is most likely to appear. Held at
+     L* 40.9 they measure 4.85–4.86 on sand and 5.37–5.38 on paper. They were
+     fitted when sand was darker and were deliberately LEFT there when it
+     lightened — the extra headroom is free. ⚠️ They still track the ground in
+     the other direction: darken `sand` again and all three must come down with
+     it, along with slate and plum, which are fitted against the same surface. */
+  --color-apricot-deep: #9C4735;
+  --color-sage-deep: #3B6A4F;
   --color-amber: #D9A441;
-  --color-amber-deep: #8A6220;
+  --color-amber-deep: #805917;
 
   /* Fixed-contrast anchors — never flip between light and dark. */
   --color-cream: #faf8f5;

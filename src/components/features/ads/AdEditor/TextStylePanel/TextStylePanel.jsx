@@ -74,7 +74,7 @@ export default function TextStylePanel({ layer, onStyleChange, onContentChange }
         <select
           value={style.fontSize || 32}
           onChange={(e) => updateStyle("fontSize", parseInt(e.target.value))}
-          className="w-full px-3 py-2 text-sm rounded-lg border border-silver/30 focus:border-plum focus:ring-1 focus:ring-plum/20 bg-white"
+          className="w-full px-3 py-2 text-sm rounded-lg border border-silver/30 focus:border-plum focus:ring-1 focus:ring-plum/20 bg-card"
         >
           {FONT_SIZES.map((size) => (
             <option key={size} value={size}>

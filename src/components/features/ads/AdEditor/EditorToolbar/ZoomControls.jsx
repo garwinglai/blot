@@ -12,7 +12,7 @@ export default function ZoomControls({ zoom, onZoomIn, onZoomOut, onReset }) {
   const zoomPercent = Math.round(zoom * 100);
 
   return (
-    <div className="flex items-center gap-1 bg-white rounded-lg border border-silver/30 p-1">
+    <div className="flex items-center gap-1 bg-card rounded-lg border border-silver/30 p-1">
       <button
         onClick={onZoomOut}
         disabled={zoom <= 0.25}

@@ -26,7 +26,7 @@ export default function AdCard({ ad, onEdit, onDelete, onDownload }) {
   };
 
   return (
-    <div className="group relative bg-white rounded-xl border border-silver/30 overflow-hidden hover:shadow-lg transition-shadow">
+    <div className="group relative bg-card rounded-xl border border-silver/30 overflow-hidden hover:shadow-lg transition-shadow">
       {/* Image */}
       <div className="relative aspect-[4/3] bg-silver/10">
         <img
@@ -52,14 +52,14 @@ export default function AdCard({ ad, onEdit, onDelete, onDownload }) {
         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
           <button
             onClick={() => onEdit(ad)}
-            className="p-2 bg-white rounded-lg hover:bg-silver/20 transition-colors"
+            className="p-2 bg-raised rounded-lg hover:bg-silver/20 transition-colors"
             title="Edit"
           >
             <PencilIcon className="w-5 h-5 text-ink" />
           </button>
           <button
             onClick={() => onDownload(ad)}
-            className="p-2 bg-white rounded-lg hover:bg-silver/20 transition-colors"
+            className="p-2 bg-raised rounded-lg hover:bg-silver/20 transition-colors"
             title="Download"
           >
             <ArrowDownTrayIcon className="w-5 h-5 text-ink" />
@@ -94,7 +94,7 @@ export default function AdCard({ ad, onEdit, onDelete, onDownload }) {
                   className="fixed inset-0 z-10"
                   onClick={() => setShowMenu(false)}
                 />
-                <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-lg shadow-lg border border-silver/30 py-1 min-w-[120px]">
+                <div className="absolute right-0 top-full mt-1 z-20 bg-raised rounded-lg shadow-lg border border-silver/30 py-1 min-w-[120px]">
                   <button
                     onClick={handleDelete}
                     className="w-full px-3 py-2 text-left text-sm text-apricot-deep hover:bg-apricot/10 flex items-center gap-2"

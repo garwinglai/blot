@@ -24,7 +24,7 @@ export default function UsagePopover({
   };
 
   return (
-    <div className={`${POSITION} bg-paper border border-slate/20 rounded-xl shadow-lg overflow-hidden`}>
+    <div className={`${POSITION} bg-raised border border-slate/20 rounded-xl shadow-lg overflow-hidden`}>
 
       <div className="px-4 py-4 space-y-4">
         {loading ? (
