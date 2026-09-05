@@ -27,8 +27,8 @@ const MENU_ITEMS = [
   // rather than a place of its own — two lenses in adjacent rows, at 20px, telling the eye these are
   // the same kind of thing. The label already says what it is; the icon only has to be distinct.
   { id: "landing", icon: DocumentIcon, label: "Site", alwaysVisible: true },
-  { id: "brandkit", icon: PaintBrushIcon, label: "Brand" },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
+  { id: "brandkit", icon: PaintBrushIcon, label: "Brand" },
 ];
 
 const EASE = [0.4, 0, 0.2, 1];
