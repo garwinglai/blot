@@ -3,45 +3,22 @@
 import { SORT_OPTIONS } from "@/lib/ads/research/sortResearchAds";
 
 /**
- * View controls for the loaded result set. Everything here is free — it narrows
- * and reorders ads already fetched, and never hits the network. The only paid
- * action in the panel is Load more.
+ * How the loaded result set is ORDERED. Free — it reorders ads already fetched
+ * and never hits the network. The only paid action in the panel is Load more.
  *
- * Counts sit on the chips so you can see whether a filter is worth clicking
- * before you click it (and whether the search skewed video or static).
+ * ⚠️ THE ALL / VIDEO / STATIC CHIPS THAT USED TO SIT HERE ARE GONE, NOT LOST.
+ * They became the Format control in AdLibraryToolbar, which does the same job
+ * with one more bucket (carousel) and stands beside the industry and running-time
+ * filters instead of a row below them. Two rows of filters, one above the grid
+ * and one below the heading, was the same decision asked twice.
  *
- * There is no meme chip on purpose: Meta filters on memes but never labels them
- * on the ads it returns, so we can't tell one locally. Memes are a new search.
+ * There is still no meme option on purpose: Meta filters on memes in search but
+ * never labels them on the ads it returns, so we can't tell one locally. Memes
+ * are a new search, not a view.
  */
-export default function ResearchFilters({ counts, mediaFilter, onMediaFilterChange, sortBy, onSortChange }) {
-  const chips = [
-    { value: "all", label: "All", count: counts.all },
-    { value: "video", label: "Video", count: counts.video },
-    { value: "static", label: "Static", count: counts.static },
-  ];
-
+export default function ResearchFilters({ sortBy, onSortChange }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      <div className="flex items-center gap-1">
-        {chips.map((c) => {
-          const active = mediaFilter === c.value;
-          return (
-            <button
-              key={c.value}
-              type="button"
-              onClick={() => onMediaFilterChange(c.value)}
-              aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                active ? "bg-ink text-paper" : "text-slate hover:text-ink hover:bg-slate/10"
-              }`}
-            >
-              {c.label}
-              <span className={active ? "text-paper/60" : "text-slate"}>{c.count}</span>
-            </button>
-          );
-        })}
-      </div>
-
       <label className="ml-auto flex items-center gap-1.5 text-xs text-slate">
         <span className="sr-only">Sort ads by</span>
         <select

@@ -82,7 +82,7 @@ export async function PUT(request) {
     }
 
     const body = await request.json();
-    const { conversationId, ads, cursors, media_type: mediaType } = body || {};
+    const { conversationId, ads, cursors, media_type: mediaType, page_id: pageId } = body || {};
     if (!conversationId) {
       return NextResponse.json({ error: "conversationId required" }, { status: 400 });
     }
@@ -120,6 +120,11 @@ export async function PUT(request) {
         ads,
         cursors: cursors && typeof cursors === "object" ? cursors : {},
         ...(mediaType && { media_type: mediaType }),
+        // ⚠️ WRITTEN EVEN WHEN NULL, unlike media_type above. Null is the answer
+        // for a keyword search, and spreading it away would leave a stale page id
+        // from an earlier advertiser wall on the row — so the next restore would
+        // page a keyword set through some brand's library.
+        page_id: pageId ?? null,
       },
     };
     const { error: updateErr } = await supabase

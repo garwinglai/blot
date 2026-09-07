@@ -13,23 +13,16 @@
  */
 
 import { NextResponse } from "next/server";
-
-// Only Meta's content CDNs. Matches the apex and any subdomain.
-const ALLOWED_HOST = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
+// Shared with /api/chat/reference-upload, which fetches the same class of url.
+// Two copies of an allowlist is two allowlists that will disagree.
+import { isMetaCdnUrl } from "@/lib/utils/metaCdnHost";
 
 export async function GET(request) {
   const target = request.nextUrl.searchParams.get("url");
   if (!target) {
     return new NextResponse("Missing url", { status: 400 });
   }
-
-  let host;
-  try {
-    host = new URL(target).hostname;
-  } catch {
-    return new NextResponse("Bad url", { status: 400 });
-  }
-  if (!ALLOWED_HOST.test(host)) {
+  if (!isMetaCdnUrl(target)) {
     return new NextResponse("Host not allowed", { status: 403 });
   }
 

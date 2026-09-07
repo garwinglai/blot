@@ -40,32 +40,25 @@ const COUNTRIES = [
   ["DE", "Germany"], ["FR", "France"], ["NL", "Netherlands"], ["SE", "Sweden"],
 ];
 
+/**
+ * ⚠️ COUNTRY IS THE ONLY GROUP LEFT, AND THE OTHER TWO WERE MOVED, NOT DROPPED.
+ * Active status is now a control in AdLibraryToolbar, beside the filters it
+ * belongs with — it was the one thing in this popover an owner reached for often,
+ * and it was two clicks behind a button labelled "Filters". Media type went to
+ * the toolbar's Format control as a FREE view filter: one unfiltered search
+ * covers every format, so narrowing to video client-side costs nothing where
+ * narrowing the search costs a call and throws away the images it already
+ * fetched. Country stays here because it is genuinely rare — most owners set it
+ * once, if ever.
+ *
+ * `mediaType` remains in AD_LIBRARY_DEFAULTS at "ALL" on purpose: searches still
+ * send it, cursors are still filed under it, and nothing in the UI can move it.
+ */
 export const AD_LIBRARY_GROUPS = [
   {
     key: "country",
     label: "Country",
     options: COUNTRIES.map(([key, label]) => ({ key, label })),
-  },
-  {
-    // Meta's own labels and values. "Image and meme" is one bucket on their side,
-    // not two, and splitting it here would imply a distinction the API cannot make.
-    key: "mediaType",
-    label: "Media type",
-    options: [
-      { key: "ALL", label: "All" },
-      { key: "IMAGE_AND_MEME", label: "Image" },
-      { key: "MEME", label: "Meme" },
-      { key: "VIDEO", label: "Video" },
-    ],
-  },
-  {
-    key: "status",
-    label: "Active status",
-    options: [
-      { key: "ACTIVE", label: "Active" },
-      { key: "INACTIVE", label: "Inactive" },
-      { key: "ALL", label: "Both" },
-    ],
   },
 ];
 

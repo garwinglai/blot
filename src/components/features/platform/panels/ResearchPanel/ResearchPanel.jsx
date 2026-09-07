@@ -58,7 +58,7 @@ const TAB_IDS = new Set(TABS.map((t) => t.id));
 const DEFAULT_TAB = COMPETITOR_RESEARCH_ENABLED ? "research" : "library";
 
 export default function ResearchPanel() {
-  const { panelData, openPanel, activePanel } = useWorkspace();
+  const { panelData, openPanel, activePanel, viewReplay } = useWorkspace();
 
   /**
    * A counter that steps every time the panel is opened.
@@ -85,13 +85,40 @@ export default function ResearchPanel() {
    */
   const [libraryFilters, setLibraryFilters] = useState(AD_LIBRARY_DEFAULTS);
 
+  /**
+   * Whether the open that just happened was a back/forward step rather than a
+   * fresh arrival.
+   *
+   * ⚠️ THE RESET AND THE REPLAY FIGHT, AND THE RESET WINS BY A COMMIT. Stepping
+   * back into this panel restores the grid in AdLibraryTab's own effect, which
+   * runs BEFORE this one — children before parents. Then this bumps openKey, and
+   * one commit later the reset effect below wipes exactly what the step had just
+   * put back. The visible symptom was the mildest possible: the search came back
+   * (the auto-search re-ran it) but the format, running-time and sort controls
+   * the owner had set were silently at their defaults.
+   *
+   * ⚠️ AND IT IS DECIDED HERE, NOT IN THE TAB, because only this component knows
+   * what an ARRIVAL is. A one-shot "a replay happened" flag set in the tab would
+   * linger whenever a step moved within this panel — no arrival, so nothing ever
+   * consumes it — and would then suppress the reset on the next genuine open.
+   * Comparing the replay's seq against the one banked at the last arrival has no
+   * such tail: a step taken while this panel was already open is banked on the
+   * spot and can never be mistaken for the cause of a later open.
+   */
   const [openKey, setOpenKey] = useState(0);
+  const [openWasReplay, setOpenWasReplay] = useState(false);
   const wasActive = useRef(false);
+  const replaySeqRef = useRef(viewReplay?.seq ?? 0);
   useEffect(() => {
     const active = activePanel === "research";
-    if (active && !wasActive.current) setOpenKey((k) => k + 1);
+    const seq = viewReplay?.seq ?? 0;
+    if (active && !wasActive.current) {
+      setOpenWasReplay(seq !== replaySeqRef.current);
+      setOpenKey((k) => k + 1);
+    }
+    replaySeqRef.current = seq;
     wasActive.current = active;
-  }, [activePanel]);
+  }, [activePanel, viewReplay]);
 
   /**
    * ⚠️ THE TAB LIVES IN `panelData.tab`, AND THAT KEY IS SHARED. `tab` is a real
@@ -155,7 +182,15 @@ export default function ResearchPanel() {
           </div>
         )}
         <div className={activeTab === "library" ? "h-full min-h-0" : "hidden"}>
-          <AdLibraryTab openKey={openKey} filters={libraryFilters} />
+          {/* The tab writes back too, because Active status moved into its
+              toolbar — the filters still live up here so the Country popover in
+              the header can read them. */}
+          <AdLibraryTab
+            openKey={openKey}
+            openWasReplay={openWasReplay}
+            filters={libraryFilters}
+            onFiltersChange={setLibraryFilters}
+          />
         </div>
       </div>
     </div>

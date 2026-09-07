@@ -46,7 +46,11 @@ export default function AdLibraryFilters({ value, onChange, disabled }) {
         }`}
       >
         <AdjustmentsHorizontalIcon className="h-4 w-4" />
-        Filters
+        {/* ⚠️ IT SAYS WHAT IT HOLDS. "Filters" was fair when this was three
+            groups; with status and media type moved into the toolbar it is one
+            list of countries, and a generic label over a specific list is the
+            label being wrong rather than the list needing a tooltip. */}
+        Country
         {/* The count is the only thing on screen that says a search was narrowed,
             so a grid that came back short has a reason attached to it. */}
         {changed > 0 && <span className="text-paper/70">{changed}</span>}

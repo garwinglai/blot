@@ -26,8 +26,37 @@ export function mediaProxy(url) {
 // neither CORS nor ad blockers can block the read — then stores the bytes via
 // /api/chat/reference-upload, which mints a durable url with no library row
 // (Meta CDN urls are signed + expiring, the raw url can't survive persistence).
+/**
+ * @param {string} previewUrl — what the composer's thumbnail draws WHILE the real
+ *   file is being stored. The card is already showing this exact image, so it
+ *   paints from cache and the row is never empty. Optional; falls back to the
+ *   full-resolution url, which simply decodes a beat later.
+ */
+export function researchRefPayload(id, url, name, previewUrl = null) {
+  const proxied = mediaProxy(url);
+  return {
+    source: "research",
+    id,
+    // ⚠️ THE RAW CDN URL, NOT THE PROXY PATH. The server fetches this itself now
+    // (see /api/chat/reference-upload), and "/api/research/image?url=…" is a
+    // relative path that means nothing outside the browser.
+    sourceUrl: url,
+    fetchUrl: proxied,
+    previewUrl: mediaProxy(previewUrl) || proxied,
+    name: name || "reference",
+  };
+}
+
+/**
+ * The same payload as a drag string.
+ *
+ * ⚠️ ONE BUILDER FOR BOTH ROUTES ON PURPOSE. Clicking a card and dragging one do
+ * the same thing, and the composer reads the same fields from either — so the
+ * shape has to be defined once. Two builders drift, and the symptom is a click
+ * that silently attaches nothing while the drag still works.
+ */
 export function researchDragData(id, url, name) {
-  return JSON.stringify({ source: "research", id, fetchUrl: mediaProxy(url), name: name || "reference" });
+  return JSON.stringify(researchRefPayload(id, url, name));
 }
 
 /**

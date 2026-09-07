@@ -91,7 +91,7 @@ describe("the research tab's chrome", () => {
  */
 describe("the ad library's search box", () => {
   const tab = read("AdLibraryTab.jsx");
-  const box = read("AdLibrarySearch.jsx");
+  const picker = read("AdLibraryToolbar.jsx");
 
   /**
    * ⚠️ IT IS THE DEFAULT STATE OF THE TAB, NOT A THING THAT APPEARS ONCE THERE
@@ -99,9 +99,89 @@ describe("the ad library's search box", () => {
    * which is exactly backwards for a control whose job is to start one.
    */
   it("renders the box whether or not a search has run", () => {
-    const mount = tab.slice(tab.indexOf("<AdLibrarySearch") - 400, tab.indexOf("<AdLibrarySearch"));
+    const mount = tab.slice(tab.indexOf("<AdLibraryToolbar") - 400, tab.indexOf("<AdLibraryToolbar"));
     expect(mount, "the box must not be gated on searchTerm").not.toMatch(/\{searchTerm && \($/m);
-    expect(tab).toContain("<AdLibrarySearch");
+    expect(tab).toContain("<AdLibraryToolbar");
+  });
+
+  /**
+   * ⚠️ THE BOX IS THE HONEST VERSION OF THE INDUSTRY DROPDOWN IT REPLACED. A
+   * dropdown implied Meta classified these ads — it has no industry facet — and
+   * searched the industry's multi-word NAME, which Meta then has to match every
+   * word of. A box holding "saas" shows the phrase by being it.
+   */
+  it("is a text box, pre-filled from what the owner sells", () => {
+    expect(picker).toContain("<input");
+    expect(picker).not.toContain("INDUSTRY_SEARCH_OPTIONS");
+    expect(tab).toContain("const defaultTerm = defaultSearchTerm(business?.industry);");
+    // `|| cur`, not a plain set: the brand kit arrives from SWR and can land
+    // after the owner has typed, and a straight assignment overwrites them.
+    expect(tab).toContain("setQuery((cur) => cur || defaultTerm)");
+  });
+
+  /**
+   * ⚠️ ON SUBMIT, NOT AS YOU TYPE. A full Ad Library page is one provider call of
+   * about seven seconds; firing on a pause would spend one on "mer", "meri" and
+   * "merin" on the way to "merino". The arrival search reads the box through a
+   * REF for the same reason — depending on `query` makes every keystroke a state
+   * the effect wants to fire on.
+   */
+  it("never searches a half-typed phrase", () => {
+    expect(picker).toContain("<form");
+    expect(picker).not.toContain("setTimeout");
+    expect(picker).not.toMatch(/onChange=\{[^}]*onSubmit/);
+    const effect = tab.slice(tab.indexOf("const queryRef"), tab.indexOf("// Optimistic save"));
+    expect(effect).toContain("queryRef.current");
+    expect(effect).not.toMatch(/^\s*query,$/m);
+  });
+
+  /**
+   * ⚠️ THE TYPED PHRASE SURVIVES A REOPEN EVEN THOUGH THE GRID DOES NOT. Opening
+   * the panel is a fresh start for results; the phrase is a standing choice, and
+   * clearing it would bounce an owner studying an adjacent market back to their
+   * own every time, under a box that no longer describes the ads.
+   */
+  it("keeps the typed phrase out of the open reset", () => {
+    const clear = tab.slice(tab.indexOf("const clearDisplay"), tab.indexOf("const clearDisplay") + 400);
+    expect(clear).not.toContain("setQuery");
+  });
+
+  /**
+   * ⚠️ THE AUTO-SEARCH MARKS THE ATTEMPT, NOT THE SUCCESS. A failed search leaves
+   * the grid empty and searchTerm null — the exact state the effect fires on — so
+   * marking on success retries forever, once per render, at one paid provider
+   * call each time.
+   */
+  it("cannot loop when the arrival search fails", () => {
+    const effect = tab.slice(tab.indexOf("const autoRanRef"), tab.indexOf("// Optimistic save"));
+    expect(effect).toContain("autoRanRef.current = runKey;");
+    // Marked BEFORE the search, not after it and not conditionally on the
+    // result. Asserted as an ordering rather than as adjacent lines, because the
+    // arrival also lands its place on the workspace trail in between.
+    expect(effect.indexOf("autoRanRef.current = runKey;"))
+      .toBeLessThan(effect.indexOf("handleSearch(term);"));
+  });
+
+  /**
+   * ⚠️ THE ARRIVAL SEARCH LANDS ITS PLACE, IT DOES NOT RECORD ONE. The tab
+   * searches itself the moment it opens, so recording that would stack a step
+   * for merely opening the panel and Back would offer to return the owner to the
+   * search already in front of them. See lib/workspace/panelTrail.
+   */
+  it("does not put a back step on the trail for opening the panel", () => {
+    const effect = tab.slice(tab.indexOf("const autoRanRef"), tab.indexOf("// Optimistic save"));
+    expect(effect).toContain("landSearchView(");
+    expect(effect).not.toContain("recordSearchView(");
+  });
+
+  /**
+   * ⚠️ A CHAT CARD'S PAYLOAD ARRIVES IN THE SAME COMMIT AS THE OPEN, so searchAds
+   * is still stale-empty when the arrival effect runs. Without the panelData
+   * check, "View competitor ads" races its own card and can overwrite it.
+   */
+  it("does not race a chat card that is seeding the same open", () => {
+    const effect = tab.slice(tab.indexOf("const autoRanRef"), tab.indexOf("// Optimistic save"));
+    expect(effect).toContain("if (panelData?.ads?.length) return;");
   });
 
   /**
@@ -125,14 +205,27 @@ describe("the ad library's search box", () => {
    * from the last keyword silently hides most of the new one, and the sort is an
    * order over ads that are gone.
    */
-  it("resets the filter and sort when a new keyword runs", () => {
-    const fn = tab.slice(tab.indexOf("const handleSearch"), tab.indexOf("// Optimistic save"));
-    expect(fn).toContain('setMediaFilter("all")');
-    expect(fn).toContain('setSortBy("relevance")');
+  it("resets the filter and sort when a new phrase runs", () => {
+    const pick = tab.slice(tab.indexOf("const handleSubmitQuery"), tab.indexOf("const handleStatusChange"));
+    expect(pick).toContain('setFormat("all")');
+    expect(pick).toContain('setMaxDays("any")');
+    expect(pick).toContain('setSortBy("relevance")');
+
+    /**
+     * ⚠️ AND EXPLICITLY NOT ON EVERY SEARCH. Status and country re-run the SAME
+     * search with one parameter changed — resetting there throws away a format
+     * filter the owner set seconds ago, silently, on a grid that then looks
+     * simply wrong to them.
+     */
+    // handleSearch alone — the slice stops before the filter effect, or it would
+    // swallow handleIndustryChange and pass no matter what.
+    const fn = tab.slice(tab.indexOf("const handleSearch"), tab.indexOf("const searchAbortRef"));
+    expect(fn).not.toContain('setFormat("all")');
+    expect(fn).not.toContain('setMaxDays("any")');
     // The cursor belongs to the WHOLE param set, so it is filed under the media
     // type the search actually ran under — paging it from the wrong key returns
     // a different corpus mid-scroll.
-    expect(fn).toContain("{ [f.mediaType]: data.cursor || null }");
+    expect(fn).toContain("{ [media]: data.cursor || null }");
   });
 
   /**
@@ -144,14 +237,448 @@ describe("the ad library's search box", () => {
   });
 
   /**
-   * ⚠️ ON SUBMIT, NOT AS YOU TYPE. A full Ad Library page is one provider call
-   * and the whole screen; firing on a pause would spend a search on "mer",
-   * "meri" and "merin" on the way to "merino".
+   * ⚠️ ONE PICK IS ONE SEARCH. The keyword box searched on submit because a pause
+   * in typing would have spent a provider call on "mer", "meri" and "merin" on
+   * the way to "merino". A picker has no keystrokes to debounce and no second
+   * step to add — but it must not grow one either.
    */
-  it("only searches on submit", () => {
-    expect(box).toContain("<form");
-    expect(box).not.toContain("setTimeout");
-    expect(box).not.toMatch(/onChange=\{[^}]*onSubmit/);
+  /**
+   * ⚠️ THE CARDS ARE NO LONGER ONE SHAPE, SO THE WALL CANNOT BE A GRID. A grid row
+   * is as tall as its tallest cell, so one 9:16 story ad padded the other three
+   * cells in its row with dead space. Columns let each card pack against whatever
+   * is above it — and break-inside-avoid is the whole reason a card is not sliced
+   * across a column boundary.
+   */
+  it("lays the wall out in columns that respect each ad's shape", () => {
+    const card = read("CompetitorAdCard.jsx");
+    expect(tab).toContain("break-inside-avoid");
+    expect(tab).toMatch(/columns-1 @min-\[360px\]:columns-2/);
+    // A forced square is the thing being removed; measuring is what replaces it.
+    expect(card).not.toContain("aspect-square");
+    expect(card).toContain("naturalWidth");
+  });
+
+  /**
+   * ⚠️ MEASURED THROUGH A REF AS WELL AS onLoad. A cached image can be complete
+   * before React attaches the handler, and onLoad never fires for it — so
+   * scrolling back up a column would leave already-seen cards stuck at the
+   * placeholder square.
+   */
+  it("measures a cached image too, not just a freshly loaded one", () => {
+    const card = read("CompetitorAdCard.jsx");
+    expect(card).toContain("ref={measure}");
+    expect(card).toContain("onLoad={(e) => measure(e.currentTarget)}");
+  });
+
+  /**
+   * ⚠️ SCROLLING IS THE ONLY WAY TO PAGE NOW, SO IT IS THE ONLY THING SPENDING.
+   * Paging is the one request the search cache never serves, so each auto-page is
+   * a live provider call. With the Load more button gone there is no cap to hand
+   * off to — the scroll nudge is what is left: the reader must have MOVED since
+   * the last page, so a sentinel that never leaves the viewport (a filter leaving
+   * three cards on screen, an observer re-armed by a re-render) buys one page and
+   * then waits for a human instead of paging the whole library.
+   */
+  it("will not buy a second page without the reader moving", () => {
+    expect(tab).toContain("const SCROLL_NUDGE_PX = 24;");
+    const effect = tab.slice(tab.indexOf("const scrollRef"), tab.indexOf("// Unified favorite toggle"));
+    expect(effect).toContain("Math.abs(top - since) < SCROLL_NUDGE_PX) return;");
+    expect(effect).toContain("if (s.loadingMore || s.searching || s.exhausted) return;");
+    // Rebuilt when the wall remounts, or a re-search leaves it watching a
+    // detached sentinel and preloading silently stops after the first filter change.
+    expect(effect).toContain("}, [hasResults, searching]);");
+    // And the distance owed resets with the result set, or the first page of a
+    // new search is measured against a scroll position on the old wall.
+    expect(tab).toContain("lastAutoTopRef.current = null;");
+  });
+
+  /**
+   * ⚠️ THE FOOTER HOLDS NO CONTROL, AND NOTHING MOVES THE READER. Load more went
+   * when the wall started loading itself, and the jump-to-first-new-ad went with
+   * it — a page now arrives mid-gesture, so scrolling the reader would be the
+   * panel wrestling them for the scrollbar.
+   */
+  it("has no load button and never steals the scroll", () => {
+    expect(tab).not.toContain("setScrollToId");
+    expect(tab).not.toContain("scrollIntoView");
+    expect(tab).not.toContain("handleLoadMore(false)");
+    expect(tab).not.toMatch(/>\s*Load more/);
+  });
+
+  /**
+   * ⚠️ AN EMPTY PAGE IS NOT THE END OF THE LIBRARY. A page can come back entirely
+   * duplicate while more pages exist behind it, so only a missing cursor proves
+   * exhaustion — the old copy said "No more ads for that search" on any empty
+   * page and stopped a search that had plenty left.
+   */
+  it("retires the button only when the provider says there is no next page", () => {
+    expect(tab).toContain("if (!data.cursor) setExhausted(true);");
+    expect(tab).toContain("That's everything Meta has for");
+    expect(tab).not.toContain("No more ads for that search");
+  });
+
+  /**
+   * ⚠️ TWO NUMBERS WHENEVER A FILTER IS ON. One count over a narrowed grid reads
+   * as everything the search found, and the next thing the owner does is buy
+   * another page looking for ads they already have.
+   */
+  it("says how many are loaded, and how many of them are showing", () => {
+    expect(tab).toContain("visibleAds.length === searchAds.length");
+    expect(tab).toContain("`Showing ${visibleAds.length} of ${searchAds.length} loaded`");
+  });
+
+  /**
+   * ⚠️ THE THREE PARAGRAPHS ABOVE THE WALL ARE GONE AND MUST STAY GONE. They were
+   * permanent furniture on every open — the industry-to-keyword explainer, the
+   * drag-into-chat tip, and the note about Meta publishing no spend — pushing the
+   * thing the tab exists for below a screen of preamble.
+   */
+  it("puts the ads above the fold, not three paragraphs", () => {
+    expect(tab).not.toContain("ResearchTip");
+    expect(tab).not.toContain("Meta doesn't share competitors");
+    expect(tab).not.toContain("Meta has no industry filter");
+  });
+
+  /**
+   * ⚠️ TWO MODES BECAUSE THEY ARE TWO DIFFERENT PROVIDER ENDPOINTS, not two ways
+   * of phrasing one search. A keyword answers "who advertises on this phrase"; an
+   * advertiser answers "what is this brand running". Guessing which an owner
+   * meant from what they typed would be wrong often, and wrong in a way that
+   * looks like a thin result rather than a misread.
+   */
+  it("offers keyword and business as separate modes", () => {
+    expect(picker).toContain('{ key: "keyword", label: "Search keyword" }');
+    expect(picker).toContain('{ key: "business", label: "Search business" }');
+    expect(picker).toContain("<BusinessSearch");
+    expect(tab).toContain('const [searchMode, setSearchMode] = useState("keyword");');
+  });
+
+  /**
+   * ⚠️ ENTER IS NOT AN AFFORDANCE, WHICH IS WHY BOTH BOXES CARRY A BUTTON. They
+   * have always run on submit, and submit was a keypress nobody was told about —
+   * worst on a surface that opens ALREADY filled in, where an owner edits the
+   * phrase and then waits for a grid that is never coming.
+   *
+   * ⚠️ AND THE BUSINESS ONE MUST BE type="button". Both boxes live inside one
+   * form, so a bare button defaults to submit and would run the KEYWORD box's
+   * stale phrase instead of looking up a brand. SearchButton derives the type
+   * from whether it was given a handler.
+   */
+  it("gives both boxes a Search button that cannot submit the wrong one", () => {
+    const btn = read("SearchButton.jsx");
+    const biz = read("BusinessSearch.jsx");
+    expect(btn).toContain('type={onClick ? "button" : "submit"}');
+    // Keyword box: no handler, so it submits the form it sits in.
+    expect(picker).toContain("<SearchButton disabled={!term || searching} busy={searching} />");
+    // Business box: a handler, so it looks the list up instead.
+    expect(biz).toContain("onClick={() => look(value)}");
+    // Room for it, or the phrase types underneath the button and disappears.
+    expect(picker).toContain("pr-[76px]");
+    expect(biz).toContain("pr-[76px]");
+  });
+
+  /**
+   * ⚠️ THE FORM'S SUBMIT IS GUARDED ON THE MODE. An Enter that escapes
+   * BusinessSearch's own handler would otherwise run the keyword box's phrase —
+   * a search for something the owner is not even looking at.
+   */
+  it("never submits the keyword box from business mode", () => {
+    expect(picker).toContain('if (mode === "keyword" && term && !searching) onSubmit(term);');
+  });
+
+  /**
+   * ⚠️ SWITCHING MODE MUST NOT SEARCH. The business box holds a NAME that has not
+   * been resolved to a page yet — running on the switch would either search a
+   * brand's name as a keyword (the wrong question) or search nothing at all.
+   */
+  it("does not spend a search just by switching mode", () => {
+    const fn = tab.slice(tab.indexOf("const handleModeChange"), tab.indexOf("const handleModeChange") + 200);
+    expect(fn).not.toContain("handleSearch");
+  });
+
+  /**
+   * ⚠️ A TYPED NAME IS NOT AN ADVERTISER. The Ad Library matches names fuzzily and
+   * its first result is regularly the wrong company — "Bloom" returns Bloomberg
+   * before anything called Bloom — so a name becomes a search only after a human
+   * has pointed at a specific page. The follower count is what makes that
+   * possible, and the lookup is debounced because it costs a credit and ~6s.
+   */
+  it("makes the owner point at a page before reading it", () => {
+    const biz = read("BusinessSearch.jsx");
+    expect(biz).toContain("lookupCompanies");
+    expect(biz).toContain("DEBOUNCE_MS");
+    expect(biz).toContain("onPick({ page_id: company.page_id, page_name: company.page_name })");
+    expect(biz).toContain("followers(c)");
+  });
+
+  /**
+   * ⚠️ THE SAVED-TO PILL HAS TO NAME THE TAB THE AD LANDS ON. Saving mirrors the
+   * creative into the asset library, which the UI calls "My creatives" — a toast
+   * saying "assets" sends the owner looking for a surface with that name.
+   */
+  it("names the tab an ad is saved to", () => {
+    expect(tab).toContain('setToast("Saved to My creatives")');
+    expect(tab).toContain('setToast("Removed from My creatives")');
+    expect(tab).not.toContain("Saved to assets");
+  });
+});
+
+/**
+ * ⚠️ CLICKING A CARD IS THE PANEL'S WHOLE POINT, AND EVERY WAY IT BREAKS IS
+ * SILENT. The composer still opens and the thumbnail still appears — the ad just
+ * never reaches the model, or the product picker never opens and the owner sends
+ * a prompt with a bare "@" in it.
+ */
+describe("copying a competitor ad into chat", () => {
+  const tab = read("AdLibraryTab.jsx");
+  const card = read("CompetitorAdCard.jsx");
+  const media = read("media.js");
+  const input = read("../../../chat/ChatInput/hooks/useChatInput.js");
+  const drop = read("../../../chat/ChatInput/hooks/useChatInputDrop.js");
+
+  /**
+   * ⚠️ A WALL OF IMAGES GIVES NO CLUE THE IMAGES ARE BUTTONS. Every other
+   * paragraph above the grid was removed; this one earns its line because the
+   * panel's primary action is otherwise undiscoverable.
+   */
+  it("tells the owner the ads are clickable", () => {
+    expect(tab).toContain("Click an ad to copy for your product");
+  });
+
+  /**
+   * ⚠️ THE "@" MUST BE THE LAST CHARACTER. parseInput finds a trigger only when
+   * nothing but the query follows it, so anything after it — even a space —
+   * closes the product picker before the owner sees it.
+   *
+   * ⚠️ AND THE "#token" MUST BE IN THE TEXT. The row's token IS the selection
+   * (activeImageIds is derived from the text), so an attached image with no token
+   * in the composer reaches the model as nothing at all.
+   */
+  it("writes an ask that opens the product picker and carries the ad", () => {
+    expect(input).toContain("`Copy this competitor ad #${name} for my product @`");
+    expect(input).toContain("handleInputChange(text, text.length)");
+    const effect = input.slice(
+      input.indexOf("if (!adToCopy?.sourceUrl"),
+      input.indexOf("// Auto-focus textarea on mount"),
+    );
+    // insertMention:false, or the attach drops its own token before this text
+    // replaces it and the composer ends up holding it twice.
+    expect(effect).toContain("insertMention: false");
+  });
+
+  /**
+   * ⚠️ THE PROMPT MUST NOT WAIT ON THE NETWORK, WHICH IS WHY THE ATTACH IS SYNC.
+   * It used to await two sequential round trips — proxy the image down to the
+   * browser, upload the same bytes back — before writing a single character, so
+   * the click bought a dead screen. The name is decided locally, the row paints
+   * from the url the card is already showing, and the store runs behind it.
+   */
+  it("writes the prompt without awaiting the network", () => {
+    const effect = input.slice(
+      input.indexOf("if (!adToCopy?.sourceUrl"),
+      input.indexOf("// Auto-focus textarea on mount"),
+    );
+    expect(effect).not.toContain("await ");
+    expect(effect).not.toContain("async");
+    expect(drop).toContain("const attachResearchReference = useCallback((ad,");
+    // One round trip, server-side: handing over the url beats downloading the
+    // image and posting it straight back.
+    expect(drop).toContain('body: JSON.stringify({ url: ad.sourceUrl || ad.fetchUrl, name })');
+  });
+
+  /**
+   * ⚠️ AND SUBMIT WAITS SO THE PERSON DOES NOT. The optimistic row holds a Meta
+   * CDN url that is signed and expires in days; a reference is re-fetched
+   * whenever the conversation is replayed, so sending one mid-store would break
+   * later with nothing on screen to say why.
+   */
+  it("makes the send wait for the store, not the click", () => {
+    expect(input).toContain("pendingReferences.current.size > 0");
+    expect(input).toContain("storedUrls.has(img.id)");
+    // A store that failed resolves null, and that reference is dropped rather
+    // than sent broken.
+    expect(input).toContain("filter((img) => !!img.url)");
+  });
+
+  /**
+   * ⚠️ THE CLICK AND THE DRAG BUILD THE SAME PAYLOAD FROM ONE FUNCTION. Two
+   * builders drift, and the symptom is a click that silently attaches nothing
+   * while dragging the same card still works.
+   */
+  it("sends the same payload the drag path already sends", () => {
+    expect(media).toContain("export function researchRefPayload");
+    expect(media).toContain("return JSON.stringify(researchRefPayload(id, url, name));");
+    expect(tab).toContain("setAdToCopy(researchRefPayload(");
+    expect(drop).toContain("attachResearchReference(parsed);");
+  });
+
+  /**
+   * ⚠️ AN AD WITH NO STILL HAS NOTHING TO COPY. Some carry only a video whose
+   * poster frame never resolved, and sending one prefills an ask about an image
+   * that is not there.
+   */
+  it("refuses an ad with no still image", () => {
+    const fn = tab.slice(tab.indexOf("const handleCopyAd"), tab.indexOf("/** One good ad"));
+    expect(fn).toContain("if (!ad?.creative_image_url)");
+  });
+
+  /**
+   * ⚠️ A BORDER GOING ONE SHADE DARKER IS INVISIBLE NEXT TO A FULL-COLOUR AD, and
+   * the click is this panel's whole point. The hover has to read as "this does
+   * something" and name what it does — every other control on the card goes
+   * somewhere else, so the creative itself needs a label or the primary action is
+   * the one thing with no name.
+   *
+   * ⚠️ AND NOTHING IN IT MAY MOVE THE CARD'S FOOTPRINT. The wall is a masonry of
+   * mixed shapes; a hover that changed layout would reflow the columns under the
+   * pointer. A transform and an inset ring cannot.
+   */
+  it("says what a hover is offering, without reflowing the wall", () => {
+    expect(card).toContain("Copy this ad");
+    expect(card).toContain("group-hover:opacity-100");
+    expect(card).toContain("hover:-translate-y-0.5");
+    // pointer-events-none, or the label swallows the click it advertises.
+    expect(card).toContain("pointer-events-none");
+    // The article already carries the accessible name; the overlay must not
+    // repeat it to a screen reader.
+    expect(card).toContain("aria-hidden");
+  });
+
+  /**
+   * ⚠️ A SECOND CLICK MEANS INSTEAD, NOT AS WELL. The click rewrites the whole
+   * prompt, so the ad it replaced would sit in the row as a thumbnail no token
+   * points at — unselectable, since the ad is in no library to re-tag from.
+   *
+   * ⚠️ AND IT DROPS ONLY OTHER COMPETITOR ADS. A library asset in the row belongs
+   * to the owner and is not this feature's to bin. The drag path keeps appending,
+   * because two dragged ads are two references someone deliberately gathered.
+   */
+  it("swaps the previous ad out, and leaves the owner's own images alone", () => {
+    expect(input).toContain("{ insertMention: false, replace: true }");
+    expect(drop).toContain("const base = replace ? prev.filter((i) => !i.isReference) : prev;");
+    // The drag path must NOT ask for replacement.
+    expect(drop).toContain("attachResearchReference(parsed);");
+  });
+
+  /**
+   * ⚠️ DELETING THE TOKEN REMOVES THE AD, AND ONLY THE AD. A library asset's
+   * thumbnail is a working SET that outlives each message so it can be re-tagged
+   * by clicking; a research reference has no such life — it is in no library, so
+   * a thumbnail left behind after its token is gone cannot be re-tagged or
+   * explained.
+   *
+   * ⚠️ IN handleChange, NOT AN EFFECT ON `value`. Submit, a conversation switch
+   * and the credit-restore baton all clear the text programmatically, and an
+   * effect could not tell those from a deletion — it would bin the reference
+   * every time a message was sent.
+   */
+  it("removes the ad when its token is deleted, but not when a send clears the text", () => {
+    const fn = input.slice(input.indexOf("const handleChange"), input.indexOf("const handleChange") + 1800);
+    expect(fn).toContain("tokenInText(newValue, `#${i.name}`)");
+    expect(fn).toContain("!i.isReference");
+    // The sweep must not live in an effect keyed on the text.
+    expect(input).not.toMatch(/useEffect\(\(\) => \{[^}]*isReference[^}]*\}, \[value\]\)/);
+  });
+
+  /**
+   * ⚠️ THE FLIGHT IS COSMETIC AND MUST STAY THAT WAY. It exists because the panel
+   * is on the right and the composer bottom-left, so the thumbnail appearing down
+   * there was a state change with no event attached — motion as evidence, which
+   * is the only kind this codebase allows. But it cannot report failure, so
+   * nothing about the outcome may depend on it: the attach and the prompt already
+   * happened by the time it plays.
+   */
+  it("flies the ad to the composer without gating anything on it", () => {
+    const overlay = read("../../AdFlightOverlay.jsx");
+    const fn = tab.slice(tab.indexOf("const handleCopyAd"), tab.indexOf("/**\n   * Read everything one advertiser"));
+    // A reader who asked for less motion gets the result without the picture.
+    expect(fn).toContain('matchMedia?.("(prefers-reduced-motion: reduce)")');
+    // No rect (keyboard activation on a card that never laid out) still copies.
+    expect(fn).toContain("if (rect && stillMoves)");
+    expect(fn.indexOf("setFlight")).toBeLessThan(fn.indexOf("setAdToCopy"));
+    // Portalled and inert: the panel clips twice over, and the flyer must never
+    // eat the click the owner is already making somewhere else.
+    expect(overlay).toContain("createPortal");
+    expect(overlay).toContain('pointerEvents: "none"');
+    // transform + opacity only — animating top/left would lay out every frame
+    // over a wall of decoding images.
+    expect(overlay).toContain("scale: LANDING_PX / Math.max(from.width, 1)");
+    expect(overlay).not.toMatch(/animate=\{\{[^}]*top:/);
+    // A broken image must not hang the flight until its animation ends.
+    expect(overlay).toContain("onError={onDone}");
+  });
+
+  /**
+   * ⚠️ THE TARGET IS A DOM ATTRIBUTE READ FROM ANOTHER TREE. The panel and the
+   * composer share no ancestor short of the workspace; renaming this degrades to
+   * "no flight", which is why the lookup is allowed to fail quietly.
+   */
+  it("aims at the composer's own anchor", () => {
+    const overlay = read("../../AdFlightOverlay.jsx");
+    const chatInput = read("../../../chat/ChatInput/ChatInput.jsx");
+    expect(overlay).toContain('document.querySelector("[data-composer-anchor]")');
+    expect(chatInput).toContain("data-composer-anchor");
+    expect(overlay).toContain("if (!el) { onDone(); return; }");
+  });
+
+  /**
+   * ⚠️ THE INSTRUCTION WAS RIGHT AND SIMPLY INVISIBLE. At 11px slate above a wall
+   * of colour it sat below the threshold anyone reads, which made the panel's
+   * only affordance hint decorative.
+   */
+  it("draws the instruction as an instruction", () => {
+    const row = tab.slice(tab.indexOf("Click an ad to copy") - 500, tab.indexOf("Click an ad to copy"));
+    expect(row).toContain("text-ink");
+    expect(row).toContain("font-medium");
+    expect(row).toContain("CursorArrowRaysIcon");
+  });
+
+  /**
+   * ⚠️ THE CARD IS THE CREATIVE. Headline, primary text, platform glyphs and a
+   * variations count under every thumbnail was four lines of copy on a wall whose
+   * job is letting someone SCAN creative. What survived is what a reader acts on.
+   */
+  it("shows the creative and four controls, not the ad's copy", () => {
+    // Field reads, not bare words — the docblock above them names what was cut.
+    for (const gone of ["ad_creative_bodies", "ad_creative_link_titles", "PlatformLinks", "ad.variations"]) {
+      expect(card, gone + " belongs on Meta, not on the card").not.toContain(gone);
+    }
+    expect(card).toContain("StatusLine");         // running time
+    expect(card).toContain("BookmarkIcon");       // save
+    expect(card).toContain("ad.ad_snapshot_url"); // View
+    expect(card).toContain("onSearchBrand");      // business name
+  });
+
+  /**
+   * ⚠️ AN ADVERTISER IS READ BY PAGE ID, NEVER BY NAME. Searching "Rhykin Pet Co"
+   * as a keyword returns ads whose TEXT contains those words — their own plus
+   * whoever else mentions them — and only the few that matched. Measured: the
+   * keyword search found 3 of their ads, their library holds 833. The card hands
+   * up the whole ad because the page id is already on it.
+   */
+  it("reads the advertiser's library by page id, not their name", () => {
+    expect(card).toContain("onSearchBrand(ad)");
+    const fn = tab.slice(tab.indexOf("const handleSearchBrand"), tab.indexOf("const handleModeChange"));
+    expect(fn).toContain("if (!ad?.page_id) return;");
+    expect(fn).toContain("page_id: ad.page_id");
+    const pick = tab.slice(tab.indexOf("const handlePickBusiness"), tab.indexOf("/** One good ad"));
+    expect(pick).toContain("const term = name || \"This advertiser\"");
+    expect(pick).toContain("handleSearch(term, filtersRef.current, pageId)");
+    // The set has to remember WHICH advertiser it came from, or load more
+    // continues it by name and appends a different corpus mid-scroll.
+    expect(tab).toContain("searchPageId ? { pageId: searchPageId, country } : { query: searchTerm, country }");
+    expect(tab).toContain("const loadMoreApiMedia = searchPageId");
+  });
+
+  /**
+   * ⚠️ NESTED CONTROLS MUST NOT BUBBLE INTO THE COPY FLOW. Saving, searching the
+   * brand, or opening the ad on Meta would otherwise ALSO fire the click that
+   * sends it to chat, on top of whatever that control just did.
+   */
+  it("keeps its own controls from firing the copy", () => {
+    expect(card).toContain("e.stopPropagation(); onSearchBrand(ad);");
+    expect(card).toContain("onClick={(e) => e.stopPropagation()}");
+    expect(card).toContain("if (e.target !== e.currentTarget) return;");
   });
 });
 
@@ -172,9 +699,10 @@ describe("the panel's open key", () => {
    */
   it("steps on the panel becoming active", () => {
     expect(shell).toContain('const active = activePanel === "research";');
-    expect(shell).toContain("if (active && !wasActive.current) setOpenKey");
+    expect(shell).toContain("if (active && !wasActive.current) {");
+    expect(shell).toContain("setOpenKey((k) => k + 1);");
     expect(shell).toContain("<BlotResearchTab openKey={openKey} />");
-    expect(shell).toContain("<AdLibraryTab openKey={openKey}");
+    expect(shell).toContain("openKey={openKey}");
   });
 
   /**
@@ -200,8 +728,12 @@ describe("the panel's open key", () => {
     const reset = lib.slice(lib.indexOf("if (!openKey) return;"), lib.indexOf("// A chat \"View competitor ads\""));
     expect(reset).toContain("clearDisplay()");
     expect(reset).not.toContain("clearSearch");
-    // openTick as a dependency would clear on every tab switch, which bumps it.
-    expect(reset).toContain("}, [openKey, clearDisplay]);");
+    // ⚠️ openTick MUST NOT BE A DEPENDENCY — a tab switch passes `{ tab }`, so it
+    // bumps, and the grid would clear every time the owner changed tab. It is
+    // read through a ref instead. openWasReplay is here because a back/forward
+    // step restores the grid one commit before this fires.
+    expect(reset).toContain("}, [openKey, openWasReplay, clearDisplay]);");
+    expect(reset).not.toContain("openTick,");
   });
 });
 
@@ -219,13 +751,41 @@ describe("the ad library's Meta filters", () => {
   /**
    * ⚠️ ONLY WHAT THE PROVIDER HONOURS. Probed live 2026-09-01: `languages=es` and
    * `platform=INSTAGRAM` return a byte-identical result set to no filter at all,
-   * while media_type, status and country each move it.
+   * while media_type, status and country each move it. Language and platform must
+   * never appear here — the docblock names them as things that DON'T work, so
+   * this checks for a group key rather than the word.
    */
   it("offers only the filters that change the results", () => {
     const keys = [...defs.matchAll(/^\s{4}key: "(\w+)"/gm)].map((m) => m[1]);
-    // Both are named in the docblock as things that DON'T work, so this checks
-    // for a group key rather than the word.
-    expect(keys.sort()).toEqual(["country", "mediaType", "status"]);
+    expect(keys.sort()).toEqual(["country"]);
+    expect(keys).not.toContain("languages");
+    expect(keys).not.toContain("platform");
+  });
+
+  /**
+   * ⚠️ STATUS AND MEDIA TYPE LEFT THIS POPOVER, THEY DID NOT LEAVE THE PANEL —
+   * and losing either silently is exactly the failure this suite exists for.
+   * Status became a toolbar control that still writes the provider parameter;
+   * media type became the free Format filter, which is why AD_LIBRARY_DEFAULTS
+   * still pins mediaType at "ALL" for the search and the cursor keys.
+   */
+  it("kept status and media type when it moved them out", () => {
+    const toolbar = read("AdLibraryToolbar.jsx");
+    expect(toolbar).toContain('key: "ACTIVE"');
+    expect(toolbar).toContain('key: "INACTIVE"');
+    expect(toolbar).toContain("onStatusChange");
+    expect(tab).toContain("const handleStatusChange");
+    // The tab writes back through the shell, so the settle-and-re-run effect
+    // handles it — calling handleSearch here too would buy two searches per click.
+    // Sliced to the handler's OWN dependency array rather than to the next
+    // landmark down the file: the trail's replay effect sits between the two and
+    // legitimately calls handleSearch, so a loose slice would fail on code that
+    // is not this handler.
+    const start = tab.indexOf("const handleStatusChange");
+    const handler = tab.slice(start, tab.indexOf("}, [onFiltersChange]);", start));
+    expect(handler).not.toContain("handleSearch");
+    expect(shell).toContain("onFiltersChange={setLibraryFilters}");
+    expect(defs).toContain('mediaType: "ALL"');
   });
 
   /** The provider's own defaults, so an untouched control asks for nothing extra. */
