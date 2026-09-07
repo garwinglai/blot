@@ -1,5 +1,5 @@
 import { createServerClient } from "@/services";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { safeRedirect } from "@/lib/utils/safeRedirect";
 import { grantSignupCredits, attributeReferral } from "@/lib/billing/credits";
 import { ATTRIBUTION_COOKIE, parseAttribution } from "@/lib/utils/attribution";
@@ -7,7 +7,7 @@ import { sendAdminPush } from "@/services/push/sendAdminPush";
 import { LEAD_COOKIE, clearLeadCookie } from "@/lib/onboarding/leadToken";
 import { claimLeadForUser } from "@/services/onboarding/claimLead";
 import { rejectNewOAuthLogin } from "@/lib/auth/rejectNewOAuthLogin";
-import { markSignup } from "@/lib/auth/markSignup";
+import { sendConversion } from "@/services/meta/conversionsApi";
 
 /**
  * ⚠️ RAISED BECAUSE THIS ROUTE NOW CLAIMS A LEAD, which downloads a logo and two
@@ -180,36 +180,50 @@ export async function GET(request) {
       let clearAttribution = false;
       if (isNewUser) {
         /**
-         * ⚠️ THE ONE MOMENT AN ACCOUNT ACTUALLY EXISTS, MARKED SO A PIXEL CAN SEE IT.
+         * ⚠️ THE ONE MOMENT AN ACCOUNT ACTUALLY EXISTS, REPORTED FROM HERE.
          *
-         * Meta's Event Setup Tool can fire an event on a URL but cannot read our
-         * database, and every button upstream of here is a CLICK: "Try Free"
-         * opens a form, "Continue with Google" opens Google's consent screen, and
-         * either can be abandoned. Tracking those teaches Meta to find people who
-         * tap buttons and leave. A bare landing path is not enough either — a
-         * returning user who quit onboarding lands on /onboarding again and would
-         * re-register as a new signup.
+         * This used to append `?signup=1` to the destination and let a Meta
+         * Events Manager URL rule turn that into a Lead. It counted one signup as
+         * FIVE: Meta's rule engine re-reads the address bar on every history
+         * change, and WorkspaceContext performs one on every panel open, so a new
+         * account clicking around /home re-fired it repeatedly. Measured
+         * 2026-09-05 — 5 leads against 2 landing page views and 1 real account,
+         * pricing the campaign at $4.94 per signup against a true $24.71.
          *
-         * `isNewUser` comes from grantSignupCredits, which is idempotent per
-         * user, so this parameter appears exactly ONCE in an account's lifetime,
-         * on whichever page that account happens to land on.
+         * ⚠️ THE PARAMETER IS GONE, NOT FIXED. A signup is a fact only this
+         * server holds; carrying it to the browser through a query string means
+         * anything that bookmarks, shares or re-visits that URL reports an
+         * account that was never created. That channel WAS the bug.
          *
-         * ⚠️ THIS IS THE TARGET FOR A META EVENTS MANAGER URL RULE, AND IT EXISTS
-         * ONLY FOR THAT. The rule to write is `URL contains signup=1` — never a
-         * rule naming a path, because the landing page differs per account:
-         * /home?welcome=1&signup=1 for a claimed /start lead, /onboarding?signup=1
-         * for a direct /signup, and an arbitrary `next` for anyone deep-linked.
-         * One query parameter is the only thing all three share.
+         * ⚠️ `after()` IS WHAT MAKES IT FREE. The callback returns its redirect
+         * first and the POST runs once the response is sent, so this costs the
+         * person signing up nothing. It is best-effort rather than a durable
+         * queue — the right trade while a lost marketing event is worth far less
+         * than a slower signup. Revisit at hundreds of signups a day.
          *
-         * Do not drop the parameter, and do not strip it client side — the rule
-         * fires on the page load that carries it. WorkspaceContext deliberately
-         * leaves `signup` in place while removing `welcome`.
-         *
-         * Deliberately set up in Events Manager rather than with fbq() here: Blot
-         * has no access to a customer's code and tells them to do it the no-code
-         * way, so we run the same path our users run.
+         * ⚠️ `event_id` IS THE USER ID, NEVER A RANDOM VALUE. It is how Meta
+         * collapses a duplicate, so it has to be stable for this conversion — a
+         * retry, or a browser event added later for match quality, must dedupe
+         * against it rather than count twice.
          */
-        destination = markSignup(destination);
+        const capiEmail = user.email;
+        const capiAttribution = parseAttribution(request.cookies.get(ATTRIBUTION_COOKIE)?.value);
+        after(async () => {
+          await sendConversion({
+            eventName: "Lead",
+            eventId: user.id,
+            email: capiEmail,
+            eventSourceUrl: absoluteUrl(request, origin, destination),
+            cookies: {
+              fbp: request.cookies.get("_fbp")?.value || null,
+              fbc: request.cookies.get("_fbc")?.value || null,
+            },
+            attribution: capiAttribution,
+            clientIp: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
+            userAgent: request.headers.get("user-agent"),
+            userId: user.id,
+          });
+        });
 
         /**
          * Stamp the account with where this person actually came from.

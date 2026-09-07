@@ -6,6 +6,14 @@ const root = join(process.cwd(), "src");
 const read = (p) => readFileSync(join(root, p), "utf8");
 
 /**
+ * Source with comments stripped, for assertions about what the code DOES.
+ * ⚠️ Needed because the comments here name the very things they exist to forbid
+ * — "this used to append ?signup=1" is the warning, and a bare source match
+ * reads it as the violation.
+ */
+const code = (p) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+/**
  * Where a finished onboarding lands, guarded structurally.
  *
  * ⚠️ THESE ARE SOURCE-TEXT ASSERTIONS, WHICH IS UNUSUAL AND DELIBERATE. Both
@@ -41,7 +49,6 @@ describe("a claimed lead does not get asked to onboard again", () => {
     // ⚠️ /onboarding is retired. A destination pointing there would be a
     // redirect into a route whose only job now is to redirect back out.
     expect(callback).not.toContain('destination = "/onboarding"');
-    expect(callback).not.toContain('"/onboarding?signup=1"');
   });
 
   /**
@@ -56,21 +63,50 @@ describe("a claimed lead does not get asked to onboard again", () => {
   });
 
   /**
-   * ⚠️ THE MARKER IS APPLIED TO EVERY DESTINATION, NOT TO A LIST OF THEM. It
-   * used to be two special cases inside the `else`, which meant a signup that
-   * arrived carrying a `next` was counted by nobody — the account was real and
-   * only our record of it was missing. Marking once, outside the routing
-   * decision, is what makes "URL contains signup=1" a complete rule.
+   * ⚠️ THE CONVERSION IS REPORTED FROM THE SERVER, AND THE URL MARKER IS GONE.
+   *
+   * It used to append `?signup=1` and let a Meta Events Manager URL rule derive
+   * a Lead from it. That counted one signup as FIVE, because Meta's rule engine
+   * re-reads the address bar on every history change and WorkspaceContext
+   * performs one on every panel open. Measured 2026-09-05: 5 leads against 2
+   * landing page views and 1 real account.
+   *
+   * ⚠️ THE PARAMETER MUST NOT COME BACK. A query string that means "an account
+   * was just created" fires a conversion for anyone who bookmarks, shares or
+   * re-visits that URL. Reading it more carefully does not fix it; only the
+   * server knowing the fact and reporting it itself does.
    */
-  it("marks the one-time signup conversion whatever page that account lands on", () => {
-    const markAt = callback.indexOf("destination = markSignup(destination)");
-    expect(markAt).toBeGreaterThan(-1);
-    // Outside the branch: the `next` early-return assigns above it, and the
-    // onboarding/welcome branch closes before it.
-    expect(callback.indexOf('destination = safeRedirect(next, "/home")')).toBeLessThan(markAt);
-    expect(callback.indexOf('if (claimedLead) destination = "/home?welcome=1"')).toBeLessThan(markAt);
-    // Gated on the idempotent credit grant, so it fires once per account.
+  it("reports the signup from the server, never through the URL", () => {
+    const callbackCode = code("app/auth/callback/route.js");
+    expect(callbackCode).not.toContain("markSignup");
+    expect(callbackCode).not.toContain("signup=1");
+    expect(callbackCode).toContain("sendConversion(");
+  });
+
+  it("fires once per account, whatever page that account lands on", () => {
+    const sendAt = callback.indexOf("sendConversion(");
+    // Outside the routing decision: both destination assignments precede it, so
+    // a signup arriving with a `next` is counted like any other. That case used
+    // to be counted by nobody — the account was real, only our record was gone.
+    expect(callback.indexOf('destination = safeRedirect(next, "/home")')).toBeLessThan(sendAt);
+    expect(callback.indexOf('destination = claimedLead ? "/home?welcome=1" : "/home"')).toBeLessThan(sendAt);
+    // Gated on the idempotent credit grant, so the block runs once per account.
     expect(callback).toContain("if (isNewUser) {");
+    expect(callback.indexOf("if (isNewUser) {")).toBeLessThan(sendAt);
+  });
+
+  it("does not make the person signing up wait for it", () => {
+    // after() runs the POST once the redirect has already been sent. Awaiting it
+    // inline would put a third-party round trip on the way into the product.
+    expect(callback).toContain("after(async () => {");
+    expect(callback).toContain('from "next/server"');
+  });
+
+  it("uses a stable dedup key, so a retry cannot double-count", () => {
+    // ⚠️ NEVER a random id. It is what Meta collapses duplicates on, so a retry
+    // — or a browser event added later for match quality — has to land on the
+    // same value rather than register as a second signup.
+    expect(callback).toContain("eventId: user.id");
   });
 
   it("finishes onboarding when it claims", () => {

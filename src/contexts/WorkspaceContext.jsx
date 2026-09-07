@@ -538,9 +538,10 @@ export function WorkspaceProvider({ children }) {
       if (url.searchParams.get("welcome") === "1") {
         fromUrl = true;
         url.searchParams.delete("welcome");
-        // ⚠️ `signup` IS LEFT ALONE. It is the Meta conversion rule's target and
-        // the rule fires on the page load carrying it — stripping it client side
-        // is exactly the thing the comment in auth/callback warns against.
+        // ⚠️ THERE IS NO `signup` PARAMETER TO PRESERVE ANY MORE. This used to
+        // leave one in place for a Meta URL rule, and THIS replaceState was one
+        // of the history changes that made that rule re-fire and count a single
+        // signup five times. The conversion is reported from /auth/callback now.
         window.history.replaceState({}, "", url.pathname + url.search + url.hash);
       }
     } catch {}
