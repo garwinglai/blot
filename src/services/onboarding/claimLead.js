@@ -209,6 +209,37 @@ async function claimSurvey({ supabase, user, survey, websiteUrl, industry }) {
 }
 
 /**
+ * Does this account already have a business on it?
+ *
+ * ⚠️ `source_url` IS THE TEST, NOT THE ROW'S EXISTENCE. persistBrandKit creates
+ * an empty business_profiles row on first write and Shopify hydration creates
+ * one of its own, so "has a row" is true for accounts that have never had a
+ * website read. The URL is the thing this claim is about to overwrite, and it is
+ * the same column websiteHasAccount keys on — one definition of "this account
+ * has a business", checked from both directions.
+ *
+ * ⚠️ A FAILED LOOKUP READS AS EMPTY, WHICH IS THE OPPOSITE OF THE OAUTH GUARD'S
+ * DEFAULT AND IS CORRECT FOR BOTH. There the uncertain answer costs a stranger
+ * their signup; here it costs a new account the onboarding it just finished, and
+ * the account it would be protecting is one the door guard has already turned
+ * away. Same rule underneath: fail toward the person who is mid-flow.
+ */
+async function accountHasBusiness(userId) {
+  const { data, error } = await createAdminClient()
+    .from("business_profiles")
+    .select("id")
+    .eq("user_id", userId)
+    .not("source_url", "is", null)
+    .limit(1);
+
+  if (error) {
+    console.error("[claim] business lookup failed:", error.message);
+    return false;
+  }
+  return Boolean(data?.length);
+}
+
+/**
  * @returns {Promise<{claimed: boolean, reason?: string, brand?: boolean, audit?: boolean, auditId?: string|null}>}
  */
 export async function claimLeadForUser({ supabase, user, token }) {
@@ -221,6 +252,40 @@ export async function claimLeadForUser({ supabase, user, token }) {
   // there is nothing to do and nothing to report as an error.
   if (lead.claimed_by) {
     return { claimed: lead.claimed_by === user.id, reason: "already_claimed" };
+  }
+
+  /**
+   * ⚠️ A CLAIM FILLS AN EMPTY ACCOUNT. IT NEVER OVERWRITES A FULL ONE.
+   *
+   * Everything below assumes the destination is blank — persistBrandKit updates
+   * the branding row, claimSurvey replaces `onboarding_state` and the survey
+   * columns, and the industry gets stamped on business_profiles. That assumption
+   * was real and never checked, so an established account that reached this
+   * function had a stranger's onboarding written over its brand kit. Silently,
+   * and with no way back: the row it replaced is not kept anywhere.
+   *
+   * ⚠️ THIS IS THE SAFE, NOT THE DOOR. rejectExistingOAuthSignup stops the known
+   * way in — a customer picking their existing Google account at the end of
+   * /start. This assumes that guard will eventually be bypassed by a path nobody
+   * anticipated, and makes the worst case "nothing happened" rather than "a
+   * customer's brand kit is now somebody else's". Any future caller inherits it
+   * without having to know the history.
+   *
+   * ⚠️ IT ASKS WHETHER THE DESTINATION IS EMPTY, NOT WHOSE LEAD THIS IS. Matching
+   * the lead's email against the account would refuse the legitimate case (the
+   * address is editable in the drawer, and Google's chooser offers others), and
+   * comparing timestamps infers intent from clock order — a proxy that fails
+   * silently, which is worse than not guarding at all. Emptiness is a fact about
+   * the rows being written, checkable at the moment of writing.
+   *
+   * ⚠️ ABOVE markClaimed, WHICH IS THE ONLY PLACE IT WORKS. Stamping first would
+   * burn the lead on the account that was refused, and `markClaimed` only fires
+   * WHERE claimed_by IS NULL — so the account they go on to create correctly
+   * would find the row already taken and inherit nothing.
+   */
+  if (await accountHasBusiness(user.id)) {
+    console.warn("[claim] refused: account already has a business", user.id);
+    return { claimed: false, reason: "account_not_empty" };
   }
 
   // ⚠️ THE STAMP GOES FIRST, BEFORE ANY OF THE COPYING. It is the lock: whoever

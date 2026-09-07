@@ -1,8 +1,18 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
-import { join } from "path";
+import { readdirSync, readFileSync } from "fs";
+import { join, relative } from "path";
 
-const read = (p) => readFileSync(join(process.cwd(), "src", p), "utf8");
+const root = join(process.cwd(), "src");
+const read = (p) => readFileSync(join(root, p), "utf8");
+
+/** Every .js/.jsx under src, for the sweep below. */
+function* sourceFiles(dir = root) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) yield* sourceFiles(full);
+    else if (/\.jsx?$/.test(entry.name)) yield full;
+  }
+}
 
 /**
  * Source with comments stripped, for assertions about what the code DOES.
@@ -26,6 +36,42 @@ const code = (p) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm
 describe("a Google sign-up cannot silently be a log-in", () => {
   const callback = read("app/auth/callback/route.js");
   const callbackCode = code("app/auth/callback/route.js");
+
+  /**
+   * ⚠️ A SWEEP, NOT A LIST, BECAUSE THE NEXT BUTTON IS THE ONE THAT WILL BE
+   * WRONG. Every hole in this class was written by somebody copying a working
+   * Google button that happened to be the unguarded one, and no assertion about
+   * the three call sites that exist today would have caught any of them.
+   *
+   * An unguarded call is not a syntax error and not a visible bug: OAuth returns
+   * a perfectly good session either way. It just quietly means "whatever Google
+   * decides, with nobody checking".
+   */
+  it("has no Google button anywhere that forgets to name its mode", () => {
+    /**
+     * ⚠️ THE ONE KNOWN EXCEPTION, AND IT IS NOT A DECISION TO LEAVE IT. /signup
+     * has nowhere to SHOW a refusal — it reads `next` but no `error` — so adding
+     * the flag today would bounce people back to a silent page, which is worse
+     * than the hole. It needs a notice surface first. Reachable only through
+     * LeadFlow's `?fallback=1` outage path.
+     */
+    const KNOWN_UNGUARDED = ["components/features/signup/SignupPage/SignupForm.jsx"];
+
+    const unguarded = [];
+    for (const file of sourceFiles()) {
+      const rel = relative(root, file);
+      if (rel.startsWith("hooks/auth/useGoogleAuth")) continue; // the hook itself
+      if (rel.includes("__tests__")) continue; // including this file, which names it
+      for (const line of read(rel).split("\n")) {
+        if (!line.includes("signInWithGoogle(")) continue;
+        // The declaration and the destructure out of the hook, not a call.
+        if (/const .*signInWithGoogle|signInWithGoogle = /.test(line)) continue;
+        if (!line.includes("mode:")) unguarded.push(rel);
+      }
+    }
+
+    expect([...new Set(unguarded)].sort()).toEqual(KNOWN_UNGUARDED);
+  });
 
   it("sends the button's promise to the server, since Google has no such switch", () => {
     const hook = code("hooks/auth/useGoogleAuth.js");
@@ -99,6 +145,65 @@ describe("a Google sign-up cannot silently be a log-in", () => {
     // Both gates, and both must agree before anyone is turned away.
     expect(guard).toContain("Date.now() - createdAt <= FRESH_WINDOW_MS");
     expect(guard).toContain('.from("user_credits")');
+  });
+});
+
+/**
+ * The safe behind the door.
+ *
+ * ⚠️ IT LIVES WITH THE OAUTH GUARD BECAUSE IT IS THE SECOND HALF OF ONE FIX, and
+ * separating them is how the reasoning gets lost. The guard above stops the known
+ * way in; this assumes that guard will one day be bypassed by a path nobody
+ * anticipated and makes the worst case "nothing happened".
+ */
+describe("a claim fills an empty account and never overwrites a full one", () => {
+  const claim = code("services/onboarding/claimLead.js");
+
+  it("refuses an account that already has a business", () => {
+    expect(claim).toContain("accountHasBusiness(user.id)");
+    expect(claim).toContain('reason: "account_not_empty"');
+    // `source_url`, not the row's existence: persistBrandKit and Shopify
+    // hydration both create empty business_profiles rows for accounts that have
+    // never had a website read.
+    expect(claim).toContain('.not("source_url", "is", null)');
+  });
+
+  /**
+   * ⚠️ ABOVE markClaimed IS THE ONLY PLACE THIS WORKS. Stamping first burns the
+   * lead on the account that was refused, and markClaimed fires WHERE claimed_by
+   * IS NULL — so the account they go on to create correctly would find the row
+   * taken and inherit nothing.
+   */
+  it("refuses before it stamps, so the lead survives for the right account", () => {
+    const guard = claim.indexOf("accountHasBusiness(user.id)");
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(claim.indexOf("markClaimed(token, user.id)"));
+  });
+
+  /**
+   * ⚠️ THE COOKIE IS THE ONLY WAY BACK TO AN UNCLAIMED LEAD. Both callers clear
+   * it once the row has an owner, and the claim route fires from the platform
+   * layout for every signed-in user — so an established customer who walks
+   * through /start in a browser they are already signed into trips it on their
+   * next page load. Clearing there would lose that onboarding for good.
+   */
+  it("keeps the lead cookie when the claim was refused, in both callers", () => {
+    const route = code("app/api/onboarding/claim/route.js");
+    expect(route).toContain('if (result?.reason === "account_not_empty") return response;');
+
+    const callback = code("app/auth/callback/route.js");
+    expect(callback).toContain('refusedLead = result?.reason === "account_not_empty"');
+    expect(callback).toContain("if (leadToken && !refusedLead) clearLeadCookie(response);");
+  });
+
+  /**
+   * ⚠️ A FAILED LOOKUP MUST NOT REFUSE. It would cost a brand new account the
+   * onboarding it just finished, and the account it would be protecting is one
+   * the OAuth guard has already turned away at the door.
+   */
+  it("treats a failed lookup as an empty account", () => {
+    expect(claim).toContain('console.error("[claim] business lookup failed:');
+    expect(claim).toMatch(/business lookup failed[\s\S]{0,80}return false;/);
   });
 });
 

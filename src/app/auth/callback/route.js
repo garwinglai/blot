@@ -159,10 +159,16 @@ export async function GET(request) {
        */
       const leadToken = request.cookies.get(LEAD_COOKIE)?.value;
       let claimedLead = false;
+      // ⚠️ REFUSED IS NOT THE SAME AS CLAIMED-AND-DONE. The claim turns away an
+      // account that already has a business rather than overwriting it, and a
+      // lead nobody has taken is still worth the cookie it is reached by — see
+      // the deletion at the foot of this handler.
+      let refusedLead = false;
       if (leadToken) {
         try {
           const result = await claimLeadForUser({ supabase, user, token: leadToken });
           claimedLead = Boolean(result?.claimed);
+          refusedLead = result?.reason === "account_not_empty";
         } catch (err) {
           console.error("[auth/callback] lead claim failed:", err?.message);
         }
@@ -300,7 +306,11 @@ export async function GET(request) {
       response.cookies.delete("blot_ref");
       // The lead has an owner now. Leaving the cookie would hand the next person
       // on a shared browser a claimed row to try to claim again.
-      if (leadToken) clearLeadCookie(response);
+      //
+      // ⚠️ A REFUSED CLAIM IS THE EXCEPTION: the row is still unclaimed and still
+      // belongs to whoever creates the account it was meant for, so the cookie is
+      // the only way back to it.
+      if (leadToken && !refusedLead) clearLeadCookie(response);
       // Spent: it belongs to the account row now. Leaving it would re-stamp a
       // second account created later in the same browser with the first one's ad.
       if (clearAttribution) response.cookies.delete(ATTRIBUTION_COOKIE);
