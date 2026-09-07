@@ -10,7 +10,7 @@ import { EVENT } from "@/lib/onboarding/leadScript";
 import { hostOf } from "@/lib/utils/webUrl";
 import StartCard from "./StartCard";
 import LookingForSite from "./LookingForSite";
-import LeadSignupModal from "./LeadSignupModal";
+import SignupDrawer from "./SignupDrawer";
 import ConfirmSiteCard from "./cards/ConfirmSiteCard";
 import ConfirmIndustryModal from "../ConfirmIndustryModal";
 import Conversation from "./Conversation";
@@ -137,9 +137,10 @@ export default function LeadFlow({ initialLead = null }) {
    * ⚠️ SIGNING UP IS NO LONGER A PHASE OF THIS SCREEN. It used to swap both
    * columns for a signup page — an in-place swap rather than a navigation, but
    * visually indistinguishable from leaving, which hid the analysis behind the
-   * form asking them to pay for it. It is a modal over the report now. The
-   * `signingUp` flag survives because it still drives `?step=signup` and the
-   * back button, which is what makes browser-back close the dialog.
+   * form asking them to pay for it. It is a drawer inside the chat column now
+   * (see SignupDrawer), so the report neither moves nor dims. The `signingUp`
+   * flag survives because it still drives `?step=signup` and the back button,
+   * which is what makes browser-back close the drawer.
    */
   const phase = correcting ? "confirm" : derivedPhase;
 
@@ -402,7 +403,13 @@ export default function LeadFlow({ initialLead = null }) {
           />
         </motion.div>
 
-        <div className="flex min-h-0 flex-col">
+        {/* ⚠️ `relative` AND `lg:overflow-hidden` ARE WHAT MAKE THE DRAWER A
+            CHAT-COLUMN THING. The drawer is `lg:absolute inset-0`, so this is
+            the box it measures itself against, and the clip is what keeps its
+            travel inside the column instead of painting over the report on the
+            way up. Below `lg` it goes `fixed` and owns the viewport, which is
+            why the clip is breakpoint-scoped. */}
+        <div className="relative flex min-h-0 flex-col lg:overflow-hidden">
           <AnimatePresence mode="wait">
               <motion.div
                 key="conversation"
@@ -440,25 +447,31 @@ export default function LeadFlow({ initialLead = null }) {
                 </div>
               </motion.div>
           </AnimatePresence>
+
+          {/* ⚠️ INSIDE THE COLUMN, NOT BESIDE IT. Being a child of the chat
+              column is the whole design: the account form arrives where the
+              visitor has been answering all along, and the report it is asked in
+              exchange for never dims or moves. */}
+          <SignupDrawer
+            open={signingUp}
+            onClose={leaveSignup}
+            email={lead?.email}
+            hasAnalysis={Boolean(lead?.audit || lead?.brand)}
+            next={next}
+          />
         </div>
 
-        {/* ⚠️ BOTH DIALOGS SIT OUTSIDE THE COLUMNS, over the whole workspace.
-            The industry gate is the one question that must be right before
-            anything runs, and the signup form is what it gates — so they open in
-            sequence, over a report that never leaves the screen. */}
+        {/* ⚠️ THE INDUSTRY GATE IS STILL A DIALOG OVER THE WHOLE WORKSPACE, and
+            it should stay one. It is the single question that must be right
+            before anything runs (it declares Meta's special ad categories), so
+            unlike signing up it genuinely does want the rest of the screen to
+            stop. It opens first; the drawer is what it gates. */}
         <ConfirmIndustryModal
           open={gateOpen}
           initialIndustry={lead?.brand?.analysis?.industry || ""}
           onConfirm={handleIndustryConfirmed}
           onClose={() => setGateOpen(false)}
           busy={busy}
-        />
-
-        <LeadSignupModal
-          open={signingUp}
-          onClose={leaveSignup}
-          email={lead?.email}
-          hasAnalysis={Boolean(lead?.audit || lead?.brand)}
         />
       </div>
     );

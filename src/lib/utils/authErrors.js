@@ -17,6 +17,9 @@ const ERROR_MESSAGES = {
   user_not_found: "No account found with this email",
   email_exists: "An account with this email already exists",
   over_request_rate_limit: "Too many attempts. Please wait a moment",
+  // ⚠️ THE FALLBACK ONLY. weakPasswordMessage() below answers this code in
+  // practice, because "too weak" names no requirement and leaves the reader
+  // retyping variations of a password that will never be accepted.
   weak_password: "Password is too weak",
   signup_disabled: "Sign up is currently disabled",
   otp_expired: "Your verification link has expired. Please request a new one below.",
@@ -36,8 +39,83 @@ export function getRedirectErrorMessage(code) {
   return ERROR_MESSAGES[code] || null;
 }
 
+/**
+ * Blot's live password policy, verified against the running Supabase project on
+ * 2026-09-06 by submitting deliberately-failing passwords and reading back what
+ * GoTrue objected to. THREE rules, and the third is the surprising one:
+ *
+ *   1. at least 8 characters
+ *   2. at least one letter and at least one digit
+ *      (⚠️ ONE COMBINED LETTER SET — "a" satisfies it as well as "A" does. It is
+ *      NOT "one uppercase AND one lowercase", which is what the wording of
+ *      GoTrue's message looks like at a glance.)
+ *   3. not a password known from a public breach (leaked-password protection is
+ *      ON for this project)
+ *
+ * ⚠️ RULE 3 IS WHY A GENERIC MESSAGE WAS EXPENSIVE. A reader whose password is
+ * long, mixed and perfectly "strong" still gets refused, and "Password is too
+ * weak" tells them to do the one thing that cannot help: add more characters.
+ * It is also the only rule that cannot be printed as a requirement in advance,
+ * so it HAS to be said at the moment it fires.
+ *
+ * ⚠️ THE RULES LIVE IN THE SUPABASE DASHBOARD, NOT IN THIS REPO, so they can be
+ * changed without a deploy. That is why this reads what the server actually
+ * said instead of asserting the policy from here — a stricter setting starts
+ * being explained correctly on its own.
+ */
+export const PASSWORD_RULE_HINT = "At least 8 characters, with a letter and a number.";
+
+/**
+ * ⚠️ WRITTEN AS THREE WHOLE SENTENCES, NOT ASSEMBLED FROM A LIST. The obvious
+ * version joins the failed rules with "and" and produces "Use at least 8
+ * characters and a letter and a number", because the character rule is itself
+ * already a conjunction. There are only three combinations; spelling them out
+ * costs less than a joiner that has to know that.
+ */
+function fixableSentence(needLength, needChars) {
+  if (needLength && needChars) return "Use at least 8 characters, including a letter and a number.";
+  if (needLength) return "Use at least 8 characters.";
+  if (needChars) return "Add a letter and a number.";
+  return "";
+}
+
+/**
+ * Turn a weak-password refusal into the specific thing to change.
+ *
+ * Reads `reasons` when supabase-js supplies it and falls back to matching
+ * GoTrue's own sentences, because the two do not always both arrive: the REST
+ * body carries the prose, the JS client carries the array, and which one is
+ * populated depends on the client version.
+ */
+export function weakPasswordMessage(error) {
+  const reasons = Array.isArray(error?.reasons) ? error.reasons : [];
+  const raw = (error?.message || "").toLowerCase();
+  const hit = (reason, sentence) => reasons.includes(reason) || raw.includes(sentence);
+
+  const fixable = fixableSentence(
+    hit("length", "at least 8 characters"),
+    hit("characters", "at least one character of each")
+  );
+
+  // Breach reuse is a different act from "make it stronger", so it stays its own
+  // sentence. Adding a digit to a leaked password leaves it leaked.
+  if (hit("pwned", "known to be weak")) {
+    const lead = fixable ? `${fixable} ` : "";
+    return `${lead}This password has appeared in a public data breach, so pick one you have not used on another site.`;
+  }
+
+  return fixable || ERROR_MESSAGES.weak_password;
+}
+
 export function getAuthErrorMessage(error, mode = "signin") {
   let code = error.code;
+
+  // ⚠️ BEFORE THE MAP LOOKUP. `weak_password` has an entry in ERROR_MESSAGES as
+  // a fallback, and the map is consulted first, so answering here is the only
+  // way the specific message ever gets out.
+  if (code === "weak_password" || (error.message || "").includes("Password should be")) {
+    return { message: weakPasswordMessage(error), code: "weak_password" };
+  }
 
   // Check error code first
   if (code && ERROR_MESSAGES[code]) {

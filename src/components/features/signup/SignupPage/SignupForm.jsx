@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { GoogleIcon, AnimatedBorder, ErrorMessage, Input } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
+import { PASSWORD_RULE_HINT } from "@/lib/utils/authErrors";
 import { SIGNUP } from "@/content/signup";
 
 /**
@@ -59,6 +60,7 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
   const [email, setEmail] = useState(initialEmail || "");
   const [password, setPassword] = useState("");
   const [sent, setSent] = useState(false);
+  const hintId = useId();
 
   const isLoading = googleLoading || emailLoading;
 
@@ -118,7 +120,13 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
           <>
             <form onSubmit={handleSubmit} className="mt-5 space-y-2.5 sm:mt-8 sm:space-y-3">
               <Input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isLoading} autoComplete="email" />
-              <Input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} autoComplete="new-password" />
+              <div>
+                <Input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} autoComplete="new-password" aria-describedby={hintId} />
+                {/* The same rules as the /start drawer, from the same constant.
+                    Two signup surfaces stating different requirements for one
+                    policy is the drift content/signup.js exists to prevent. */}
+                <p id={hintId} className="mt-1.5 text-xs text-slate">{PASSWORD_RULE_HINT}</p>
+              </div>
               <button
                 type="submit"
                 disabled={isLoading || !email || !password}

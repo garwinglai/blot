@@ -6,6 +6,14 @@ import { SIGNUP } from "@/content/signup";
 const read = (p) => readFileSync(join(process.cwd(), "src", p), "utf8");
 
 /**
+ * Source with comments stripped, for the assertions that are about what the code
+ * DOES. ⚠️ Needed because the comments in these files name the very things they
+ * exist to forbid — "a local `supabase.auth.signUp` would look identical" is the
+ * warning, and a bare source match reads it as the violation.
+ */
+const code = (p) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+/**
  * The signup step on /start and the /signup page are ONE design.
  *
  * ⚠️ THEY DRIFTED ONCE AND NOBODY NOTICED UNTIL SOMEONE LOOKED AT BOTH. The
@@ -24,26 +32,72 @@ describe("the signup step reuses the signup page, it does not imitate it", () =>
   const leadFlow = read("components/features/onboarding/LeadFlow/LeadFlow.jsx");
 
   /**
-   * ⚠️ THE SIGNUP STEP IS A MODAL NOW, NOT A COLUMN SWAP. It used to replace
-   * both halves of /start with the signup page's own layout — an in-place swap
-   * rather than a navigation, but visually identical to leaving, which put the
-   * analysis they were signing up FOR behind the form asking for it. So
-   * ProofColumn is gone from this screen: the report is the proof here, and it
-   * is already on screen.
+   * ⚠️ THE SIGNUP STEP IS A DRAWER IN THE CHAT COLUMN NOW. Three shapes, in
+   * order: a column swap (visually indistinguishable from leaving, so the
+   * analysis they were signing up FOR left the screen), then a centered modal
+   * over the whole workspace (kept the report on screen but dimmed it and
+   * stopped both columns to ask one question), and now a drawer that rises
+   * inside the chat column. The report never dims, and the form arrives in the
+   * same place the visitor's last three answers did.
    *
-   * What still must not drift is the FORM. One signup form, two frames.
+   * ⚠️ THE "ONE FORM, TWO FRAMES" RULE MOVED DOWN A LAYER, IT WAS NOT DROPPED.
+   * The drawer asks the choice BEFORE it asks for anything typed, which is a
+   * different interaction from SignupForm's four-controls-at-once, so a third
+   * `variant` would have been a second form wearing the first one's name. What
+   * must not fork is the WIRING and the PROMISE: auth goes through the shared
+   * hooks, copy comes out of content/signup.js. Those are what "two places to
+   * fix a bug and two promises above the same button" actually meant.
    */
-  it("renders the real SignupForm rather than a second one", () => {
-    const modal = read("components/features/onboarding/LeadFlow/LeadSignupModal.jsx");
-    expect(modal).toContain('from "@/components/features/signup/SignupPage/SignupForm"');
-    expect(modal).toContain('variant="modal"');
-    // The form owns the auth wiring. A copy here would be two places to fix a
-    // bug and two promises above the same button.
-    expect(modal).not.toMatch(/useEmailAuth|useGoogleAuth|signInWithGoogle/);
+  it("wires auth through the shared hooks rather than reaching for supabase", () => {
+    for (const file of ["SignupChoice", "EmailSignupForm"]) {
+      const src = code(`components/features/onboarding/LeadFlow/SignupDrawer/${file}.jsx`);
+      // useEmailAuth carries the emailRedirectTo callback URL, the empty
+      // `identities` check that turns a silent no-op into "email_exists", and
+      // the shared error vocabulary. A local call would lose all three and look
+      // identical doing it.
+      expect(src).not.toMatch(/createClient|supabase\.auth/);
+      expect(src).toMatch(/useEmailAuth|useGoogleAuth/);
+    }
+  });
+
+  it("makes the same promise as /signup, from the same file", () => {
+    const choice = read("components/features/onboarding/LeadFlow/SignupDrawer/SignupChoice.jsx");
+    expect(choice).toContain('from "@/content/signup"');
+    expect(choice).toContain("SIGNUP.form.title");
+    expect(choice).toContain("SIGNUP.form.sub");
+  });
+
+  it("asks which door before it asks for anything typed", () => {
+    const choice = read("components/features/onboarding/LeadFlow/SignupDrawer/SignupChoice.jsx");
+    // The fields live behind the reveal. Rendering EmailSignupForm
+    // unconditionally would put us back on the four-control form.
+    expect(choice).toContain("emailOpen");
+    expect(choice).toContain("setEmailOpen(true)");
+    // ...and Google survives the reveal. Swapping the screen for the email form
+    // would hide the fast path behind a back button on the last step.
+    expect(choice).toContain("signInWithGoogle");
+  });
+
+  it("rises inside the chat column and takes the viewport on mobile", () => {
+    const drawer = read("components/features/onboarding/LeadFlow/SignupDrawer/SignupDrawer.jsx");
+    // `lg:absolute` binds it to the chat column's box; `fixed` owns the screen
+    // below lg, where the columns are stacked and there is no chat side to
+    // rise inside. Both halves are load-bearing.
+    expect(drawer).toContain("fixed inset-0");
+    expect(drawer).toContain("lg:absolute");
+    // The column has to be the positioning context, and has to clip the travel.
+    expect(leadFlow).toContain("relative flex min-h-0 flex-col lg:overflow-hidden");
+    // A scrim would argue against the form by dimming the reason for it.
+    expect(drawer).not.toMatch(/bg-black\/|bg-coal\/\d+ backdrop-blur/);
   });
 
   it("opens over the report instead of replacing it", () => {
-    expect(leadFlow).toContain("<LeadSignupModal");
+    expect(leadFlow).toContain("<SignupDrawer");
+    // Inside the chat column, which in this file means before the industry gate
+    // — that one is still a dialog over the whole workspace, deliberately.
+    expect(leadFlow.indexOf("<SignupDrawer")).toBeLessThan(
+      leadFlow.indexOf("<ConfirmIndustryModal")
+    );
     // The left column is the report, unconditionally — no phase branch left.
     expect(leadFlow).not.toContain('phase === "signup"');
   });
