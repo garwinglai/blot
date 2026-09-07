@@ -49,13 +49,14 @@ describe("a Google sign-up cannot silently be a log-in", () => {
    */
   it("has no Google button anywhere that forgets to name its mode", () => {
     /**
-     * ⚠️ THE ONE KNOWN EXCEPTION, AND IT IS NOT A DECISION TO LEAVE IT. /signup
-     * has nowhere to SHOW a refusal — it reads `next` but no `error` — so adding
-     * the flag today would bounce people back to a silent page, which is worse
-     * than the hole. It needs a notice surface first. Reachable only through
-     * LeadFlow's `?fallback=1` outage path.
+     * ⚠️ EMPTY, AND IT SHOULD STAY EMPTY. /signup was the last exception: it had
+     * nowhere to SHOW a refusal, so the flag would have bounced people back to a
+     * silent page. It has the notice and the log-in modal now, and its server
+     * component lets `error=account_exists` past the lead gate that would
+     * otherwise redirect the bounce away. Adding a name here is a decision to
+     * ship a button that does not mean what it says.
      */
-    const KNOWN_UNGUARDED = ["components/features/signup/SignupPage/SignupForm.jsx"];
+    const KNOWN_UNGUARDED = [];
 
     const unguarded = [];
     for (const file of sourceFiles()) {
@@ -235,15 +236,43 @@ describe("the two dead ends answer where they were asked", () => {
     expect(form).not.toContain("login=1");
     expect(form).toContain("onLogin(email)");
 
-    const notice = code(
-      "components/features/onboarding/LeadFlow/SignupDrawer/ExistingAccountNotice.jsx",
-    );
+    // ⚠️ IN features/auth, NOT IN EITHER FORM'S FOLDER. Both signup surfaces hit
+    // the same refusal, and a copy per surface is how the identical dead end
+    // ends up with two different sentences.
+    const notice = code("components/features/auth/ExistingAccountNotice.jsx");
     expect(notice).toContain("onLogin(email)");
 
     // The modal has to be reachable from the working screen at all, which is
     // where both of those dead ends happen.
     expect(leadFlow).toContain("initialEmail={loginEmail}");
     expect(leadFlow.indexOf("<LoginModal")).toBeLessThan(leadFlow.indexOf("<ConfirmIndustryModal"));
+  });
+
+  /**
+   * ⚠️ /signup IS THE SECOND SIGNUP SURFACE AND IT GETS THE SAME TWO DOORS. It
+   * is reachable only through LeadFlow's `?fallback=1` outage path, which is
+   * exactly why it was the one left unguarded — and exactly why a reader who
+   * hits it is already having the worst version of this flow.
+   */
+  it("gives /signup the same doors, and a front door the refusal can get back through", () => {
+    const form = code("components/features/signup/SignupPage/SignupForm.jsx");
+    expect(form).toContain('mode: "signup"');
+    expect(form).toContain("from: pathname");
+    expect(form).toContain("<ExistingAccountNotice");
+    // Log-in opens here rather than sending the reader to the landing page
+    // carrying an instruction to open it there.
+    expect(form).toContain("<LoginModal");
+    expect(form).not.toContain("login=1");
+
+    /**
+     * ⚠️ THE PAGE'S OWN GATE WOULD OTHERWISE EAT THE BOUNCE. app/signup redirects
+     * anyone without an unclaimed lead cookie to /start, and someone who reached
+     * /signup through `fallback=1` has no lead — so the refusal would land on
+     * the redirect and the message would never reach anybody.
+     */
+    const page = code("app/signup/page.jsx");
+    expect(page).toContain('typeof params?.error === "string"');
+    expect(page).toContain("&& !bouncedBack");
   });
 
   /**

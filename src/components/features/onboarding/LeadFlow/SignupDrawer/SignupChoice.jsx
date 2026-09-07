@@ -7,8 +7,8 @@ import { motion } from "motion/react";
 import { GoogleIcon, AnimatedBorder, ErrorMessage } from "@/components/ui";
 import { useGoogleAuth } from "@/hooks";
 import { SIGNUP } from "@/content/signup";
+import { ExistingAccountNotice } from "@/components/features/auth";
 import EmailSignupForm from "./EmailSignupForm";
-import ExistingAccountNotice from "./ExistingAccountNotice";
 
 /**
  * Two doors, and nothing else until one is chosen.

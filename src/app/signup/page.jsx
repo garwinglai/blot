@@ -47,8 +47,25 @@ export default async function Signup({ searchParams }) {
   // hand a shared browser the previous person's address.
   const usable = lead && !lead.claimed_by ? lead : null;
 
+  /**
+   * ⚠️ A REFUSAL FROM /auth/callback IS THE SECOND WAY PAST, AND IT HAS TO BE.
+   * The callback returns a refused sign-in to the page it came from, which can
+   * be this one — and by then the reader has no lead cookie if they arrived
+   * through `fallback=1` in the first place. Without this the bounce lands on
+   * the redirect above and the message never reaches anybody: they are silently
+   * returned to /start with no idea why.
+   *
+   * ⚠️ ANY error, NOT JUST `account_exists`. This page carries the log-in modal
+   * now, so both directions can land here: a sign-up refused because the address
+   * already has an account, and a log-in refused because it does not. SignupForm
+   * draws the notice for the first and opens the modal for the rest.
+   *
+   * It is not a hole for the same reason `fallback=1` is not: the worst a
+   * stranger does by typing it is reach the plain account form.
+   */
   const params = await searchParams;
-  if (!usable && params?.fallback !== "1") {
+  const bouncedBack = typeof params?.error === "string" && params.error.length > 0;
+  if (!usable && params?.fallback !== "1" && !bouncedBack) {
     const next = typeof params?.next === "string" ? params.next : null;
     redirect(next ? `/start?next=${encodeURIComponent(next)}` : "/start");
   }

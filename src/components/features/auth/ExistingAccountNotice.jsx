@@ -16,7 +16,13 @@
  * is unanswerable when the reader has three Google accounts, and the address is
  * the only part of this they can act on. It comes back from /auth/callback,
  * because Google's account chooser is the only place that knew which one they
- * picked and this page never saw it.
+ * picked and neither signup surface ever saw it.
+ *
+ * ⚠️ IT LIVES IN features/auth, NOT NEXT TO EITHER FORM THAT USES IT. Both
+ * signup surfaces hit the same refusal — the /start drawer and /signup — and the
+ * first version of this sat inside the drawer's own folder, which is how the
+ * second surface would have got a near-copy with slightly different wording for
+ * the identical dead end.
  *
  * ⚠️ APRICOT, NOT RED, AND NOT A DIALOG. Nothing has gone wrong and nothing has
  * been lost. They are one click from either destination.

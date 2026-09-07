@@ -1,10 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { GoogleIcon, AnimatedBorder, ErrorMessage, Input } from "@/components/ui";
+import { ExistingAccountNotice, LoginModal } from "@/components/features/auth";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
 import { PASSWORD_RULE_HINT } from "@/lib/utils/authErrors";
 import { SIGNUP } from "@/content/signup";
@@ -46,9 +47,66 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
   const isModal = variant === "modal";
   const searchParams = useSearchParams();
   const next = searchParams.get("next");
+  const pathname = usePathname();
 
   const { signInWithGoogle, loading: googleLoading, error: googleError } = useGoogleAuth();
   const { signUp, loading: emailLoading, error: emailError } = useEmailAuth();
+
+  /**
+   * ⚠️ /auth/callback CAN BOUNCE BACK TO THIS PAGE IN BOTH DIRECTIONS, so it has
+   * to be able to answer both. `account_exists` is a sign-up refused because the
+   * address already has an account; `email_not_found` is the log-in modal below
+   * refused because it does not. The page's own front door lets either through —
+   * see app/signup/page.jsx, which would otherwise redirect the bounce to /start
+   * and eat the message.
+   */
+  const authError = searchParams.get("error");
+
+  /**
+   * The Google sign-up /auth/callback turned away, held in state because the
+   * address is stripped from the URL a tick later and this has to outlive it.
+   *
+   * ⚠️ NO SETTER, DELIBERATELY. Unlike the /start drawer there is nothing here
+   * to close, so the notice stands until the reader acts on it. `useState` is
+   * still the right tool rather than a value derived from `searchParams`: this
+   * has to survive the URL being rewritten below, and depending on whether Next
+   * re-reads its params after a manual `replaceState` is the kind of subtlety
+   * that breaks on an upgrade with no test to catch it.
+   */
+  const [signupRefusal] = useState(() =>
+    authError === "account_exists" ? { email: searchParams.get("email") || "" } : null,
+  );
+  /**
+   * ⚠️ EVERY BOUNCE OPENS THE MODAL EXCEPT THE SIGN-UP REFUSAL, which is the
+   * same rule /start follows. The others belong to someone who was trying to log
+   * in, so opening the log-in form finishes their sentence. `account_exists`
+   * belongs to someone who was trying to sign up and may have meant it, so it
+   * gets the notice and both doors stay open.
+   */
+  const [loginOpen, setLoginOpen] = useState(Boolean(authError) && !signupRefusal);
+  // Which address the log-in form opens on, set by whichever dead end sent them
+  // there. Nobody retypes an address we already know is the right one.
+  const [loginEmail, setLoginEmail] = useState("");
+
+  const openLogin = (address) => {
+    setLoginEmail(address || "");
+    setLoginOpen(true);
+  };
+
+  /**
+   * ⚠️ THE ADDRESS COMES OFF THE URL THE MOMENT IT HAS BEEN READ. /auth/callback
+   * has to send it through the address bar — Google's account chooser is the only
+   * thing that knew which account was picked — but there is no reason for
+   * someone's email to survive in their history or in a link they paste to a
+   * colleague. Not a router.push: that would remount and lose the state above.
+   */
+  useEffect(() => {
+    if (!authError) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("error");
+    url.searchParams.delete("email");
+    window.history.replaceState(null, "", url);
+  }, [authError]);
 
   /**
    * ⚠️ PREFILLED FROM THE LEAD, BECAUSE THEY ALREADY TYPED IT. Asking for the
@@ -70,13 +128,6 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
     const result = await signUp(email, password, next);
     if (result?.needsConfirmation) setSent(true);
   };
-
-  // Log-in is still a modal on the landing page, so this hands the landing page
-  // the instruction to open it rather than pointing at a route that does not
-  // exist. `next` rides along so a bounced deep link survives the detour.
-  const loginHref = next
-    ? `/?login=1&next=${encodeURIComponent(next)}`
-    : "/?login=1";
 
   // ⚠️ The seam needs a line. sand (#0b0a0e) beside paper (#151419) is one step
   // on the surface ramp, which is the right relationship — the form is the
@@ -112,6 +163,17 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
           {hasAnalysis ? SIGNUP.form.sub : SIGNUP.form.subFallback}
         </p>
 
+        {/* ⚠️ ABOVE THE FORM, BECAUSE IT CHANGES WHICH CONTROL IS THE RIGHT ONE.
+            It is also the one thing on this page allowed to break the 390x844
+            fit noted in SignupPage: it appears only for someone we have just
+            turned away, and a refusal they have to scroll to is worse than a
+            page that scrolls. */}
+        {signupRefusal && (
+          <div className="mt-5">
+            <ExistingAccountNotice email={signupRefusal.email} onLogin={openLogin} />
+          </div>
+        )}
+
         {sent ? (
           <div className="mt-8 rounded-md border border-sage/30 bg-sage/10 px-4 py-3 text-sm text-sage-deep">
             Check your email for a confirmation link to finish signing up.
@@ -139,7 +201,26 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
             {/* Each error sits directly under the control that produced it, so
                 the rule never separates a failure from the button it belongs to. */}
             {emailError && (
-              <p className="mt-4 text-center text-sm text-apricot">{emailError.message}</p>
+              <div className="mt-4 text-center">
+                <p className="text-sm text-apricot">{emailError.message}</p>
+                {/* ⚠️ THE WAY OUT APPEARS ONLY WHEN IT IS THE ANSWER, and it is
+                    bound to BOTH of GoTrue's names for a taken address:
+                    `email_exists` while email confirmation is on and
+                    `user_already_exists` when it is off. That setting lives in
+                    the Supabase dashboard rather than in this repo, so binding
+                    it to one code means a toggle nobody deployed can silently
+                    turn "log in instead" into a dead end. */}
+                {(emailError.code === "email_exists" ||
+                  emailError.code === "user_already_exists") && (
+                  <button
+                    type="button"
+                    onClick={() => openLogin(email)}
+                    className="mt-1 text-sm font-medium text-ink hover:underline"
+                  >
+                    Log in instead
+                  </button>
+                )}
+              </div>
             )}
 
             <div className="my-4 flex items-center gap-3 sm:my-5">
@@ -152,7 +233,16 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
               <AnimatedBorder />
               <button
                 type="button"
-                onClick={() => signInWithGoogle(next)}
+                /**
+                 * ⚠️ `mode: "signup"` IS WHAT MAKES THIS BUTTON MEAN WHAT IT
+                 * SAYS. Google's OAuth is sign-in-or-sign-up with no switch, so
+                 * without it an address that already has an account is signed
+                 * straight in and nothing on screen ever says so — on a page
+                 * whose entire content is the word "Sign up". `from` is where
+                 * the refusal comes back to. See
+                 * lib/auth/rejectExistingOAuthSignup.js.
+                 */
+                onClick={() => signInWithGoogle(next, { mode: "signup", from: pathname })}
                 disabled={isLoading}
                 className="relative flex w-full items-center justify-center gap-3 rounded-md px-4 py-3 transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -167,11 +257,23 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
           </>
         )}
 
+        {/* ⚠️ IT OPENS THE MODAL HERE, IT DOES NOT NAVIGATE TO "/?login=1".
+            Log-in still lives in a modal rather than on this page, which was
+            always the reasoning — but it used to be delivered by sending the
+            reader to the LANDING PAGE carrying an instruction to open it there,
+            which is a marketing page, a repaint and a lost `next` away from
+            what they asked for. It also left one screen with two log-in
+            controls behaving differently, since the refusal notice above opens
+            the modal in place. */}
         <p className="mt-4 text-center text-sm text-slate sm:mt-6">
           Already have an account?{" "}
-          <Link href={loginHref} className="font-medium text-ink hover:underline">
+          <button
+            type="button"
+            onClick={() => openLogin(email)}
+            className="font-medium text-ink hover:underline"
+          >
             Log in
-          </Link>
+          </button>
         </p>
 
         <p className="mt-4 text-[12px] leading-relaxed text-slate sm:mt-8">
@@ -180,6 +282,20 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
           <Link href="/privacy" className="text-ink hover:underline">Privacy Policy</Link>.
         </p>
       </div>
+
+      {/* ⚠️ THE SAME MODAL THE REST OF THE SITE USES, NOT A SECOND FORM. It
+          carries the things this page would otherwise have to grow its own
+          versions of: Google sent with mode=login so /auth/callback rolls back
+          an account it would silently have created, "No account found with that
+          email" on the way back, and the resend flow for an unconfirmed
+          address. */}
+      <LoginModal
+        isOpen={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        authError={authError}
+        next={next}
+        initialEmail={loginEmail}
+      />
     </div>
   );
 }
