@@ -171,7 +171,37 @@ export async function sendConversion({
         context: { events_received: body?.events_received ?? null, event_name: eventName },
         userId,
       });
+      return { ok: true };
     }
+
+    /**
+     * ⚠️ SUCCESS IS LOGGED TOO, AND THAT IS NOT DEBUG NOISE. Logging only
+     * failures makes silence ambiguous: no row means either "it worked" or "the
+     * code never ran", and those need opposite responses. This is the row that
+     * answers "did we tell Meta about this signup", which is the same question
+     * lib/utils/attribution.js exists to answer from the other side — that file
+     * was written after a campaign reported 14 leads against zero accounts and
+     * we had no way to check Meta's homework.
+     *
+     * ⚠️ `identifiers` IS KEY NAMES, NEVER VALUES. `em` is a hashed address and
+     * `fbp`/`fbc` identify a browser, so the list says WHICH signals went with a
+     * conversion without putting any of them in a log table. Read it when
+     * attribution degrades: a run of signups that went out with only `em` is a
+     * different problem from one that went out with everything.
+     */
+    await logEvent({
+      level: "info",
+      source: "meta-capi",
+      eventType: "capi.sent",
+      message: `Reported ${eventName} to Meta`,
+      context: {
+        event_name: eventName,
+        event_id: eventId,
+        identifiers: Object.keys(userData),
+        reconstructed_fbc: Boolean(fbc && !cookies.fbc),
+      },
+      userId,
+    });
     return { ok: true };
   } catch (err) {
     await logEvent({
