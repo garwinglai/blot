@@ -14,6 +14,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { FeatureRequestButton, FeedbackButton } from "@/components/features/feedback";
+import TrialRailRow from "@/components/features/billing/TrialRailRow";
 import { NotificationBell } from "../NotificationBell";
 import { UsageMeter } from "../UsageMeter";
 import { RAIL_COLLAPSED_PX, RAIL_EXPANDED_PX } from "../railMetrics";
@@ -168,6 +169,12 @@ export default function AppRail() {
             ))}
           </div>
         </div>
+
+        {/* Where the trial countdown lands when its floating pill is closed —
+            last thing above the divider, so it reads as a note about the account
+            rather than as a seventh destination. Renders nothing until the pill
+            is closed, and nothing at all once the trial ends. */}
+        <TrialRailRow />
 
         {/* ⚠️ THE REQUEST BUTTON IS ABOVE THIS GROUP, NOT IN IT. Notifications,
             Usage and Feedback are quiet rows you reach for when something is
