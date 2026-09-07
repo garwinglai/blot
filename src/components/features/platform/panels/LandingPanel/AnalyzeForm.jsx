@@ -8,7 +8,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { OBJECTIVE_OPTIONS } from "@/lib/ads/plan/objectiveOptions";
 import { productChoices } from "@/components/features/ads/ProductChoiceModal/productChoices";
 import { isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
-import AddProductModal from "@/components/features/home/HomeAssetsPanel/AddProductModal/AddProductModal";
+import ProductModal from "@/components/features/home/HomeAssetsPanel/ProductModal/ProductModal";
 import StepRow from "./StepRow";
 import { nextPrefill } from "./prefillUrl";
 
@@ -87,7 +87,7 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
    */
   const pickProduct = (id, known = null) => {
     setProductId(id);
-    // ⚠️ `known` IS FOR THE JUST-CREATED PRODUCT, AND IT IS NOT OPTIONAL THERE. After AddProductModal
+    // ⚠️ `known` IS FOR THE JUST-CREATED PRODUCT, AND IT IS NOT OPTIONAL THERE. After ProductModal
     // saves, `products` in this closure is still the list from before the refetch, so looking the new
     // id up here finds nothing and the URL is silently not prefilled — the one case where prefilling
     // helps most. The caller passes the record it already has instead of racing SWR for it.
@@ -193,10 +193,10 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
 
       {/* Adding a product without leaving the form: the catalog refreshes and the new one is
           selected, so they land back where they were with the answer filled in. */}
-      <AddProductModal
+      <ProductModal
         isOpen={addingProduct}
         onClose={() => setAddingProduct(false)}
-        onCreated={async (product) => {
+        onSaved={async (product) => {
           setAddingProduct(false);
           await refetch();
           // The record from the create response, not a lookup in the pre-refetch list.

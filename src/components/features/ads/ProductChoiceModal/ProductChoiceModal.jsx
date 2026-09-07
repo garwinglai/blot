@@ -6,8 +6,8 @@ import { ChoiceModal, Button } from "@/components/ui";
 import { useProducts } from "@/hooks/products/useProducts";
 import { productChoices } from "./productChoices";
 
-const AddProductModal = lazy(() =>
-  import("@/components/features/home/HomeAssetsPanel/AddProductModal/AddProductModal")
+const ProductModal = lazy(() =>
+  import("@/components/features/home/HomeAssetsPanel/ProductModal/ProductModal")
 );
 
 // Sentinel for the optional "No product" row. A product id can never collide
@@ -18,7 +18,7 @@ const NONE_KEY = "__none__";
  * "Which product is this campaign for?" — the one product picker.
  *
  * Every campaign path goes through here, so an owner with an empty catalog can
- * never dead-end: "+ Product" opens the same AddProductModal the Products panel
+ * never dead-end: "+ Product" opens the same ProductModal the Products panel
  * uses, and on save the new product is refetched and pre-selected so they land
  * back exactly where they left off with their answer already picked.
  *
@@ -124,10 +124,10 @@ export default function ProductChoiceModal({
       />
       {addOpen && (
         <Suspense fallback={null}>
-          <AddProductModal
+          <ProductModal
             isOpen={addOpen}
             onClose={() => setAddOpen(false)}
-            onCreated={handleCreated}
+            onSaved={handleCreated}
           />
         </Suspense>
       )}

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { PhotoIcon, XMarkIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 import { mutate } from "swr";
 import { PRODUCT_TYPE_OPTIONS, normalizeProductType } from "@/constants/productTypes";
+import ProductNumberField from "./ProductNumberField";
+import { CELL, CELL_WRAPPER, FIELD_LABEL } from "./productRowStyles";
 
 const fmt = (cents) => (cents != null && cents > 0 ? (cents / 100).toFixed(2) : "0.00");
 const AUTOSAVE_DELAY = 800;
@@ -16,21 +18,10 @@ const formatMoney = (val) => {
   return num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-// Borderless cell — reveals as editable on hover/focus. Same look across cells.
-const CELL = "w-full px-1.5 py-1 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus:border-plum focus:bg-paper focus:ring-1 focus:ring-plum/15 outline-none transition-colors";
-
-// Numeric cells use a flex wrapper so $/% sit adjacent to the value. The
-// flex-direction/justify/align differ between the narrow card (stacked label +
-// left value) and the wide table row (right value), so those live in the
-// .product-row-grid @container rules in globals.css, not here.
-const CELL_WRAPPER = "flex gap-1 py-1 px-1.5 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus-within:border-plum focus-within:bg-paper focus-within:ring-1 focus-within:ring-plum/15 transition-colors";
-
-const NUM_INPUT = "bg-transparent text-[12px] text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
-
 // Wide-layout column template — the header (ProductManagementPanel) and each row
 // share it so their columns stay aligned. Numeric widths fit the uppercase label
 // + sort arrow and the largest realistic value ($9999.99 / 100%).
-export const PRODUCT_COLS = "grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px]";
+export const PRODUCT_COLS = "grid-cols-[44px_minmax(0,1fr)_76px_76px_72px_92px]";
 
 // Row layout is `.product-row-grid` (globals.css): a compact card on narrow
 // panels (image + name, then a 2x2 of the economics fields) and the aligned
@@ -39,12 +30,11 @@ export const PRODUCT_COLS = "grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px]"
 // through a Tailwind CQ variant. Children are placed by their data-cell attribute
 // (img/name/price/aov/margin/type).
 
-// Inline field label — only shown in the narrow stacked card, where it sits as a
-// tiny uppercase caption above its value (flex-basis:100% in globals.css drops
-// the value to the next line). Hidden on the wide row, which has a column header.
-const FIELD_LABEL = "product-field-label text-[10px] uppercase tracking-wide text-slate/45 leading-none select-none";
+// A click lands on the row's own background or on the product name; anything
+// that is its own control keeps its own behaviour.
+const CONTROLS = "input, select, textarea, button, a, label";
 
-export default function ProductRow({ product, images = [], onAddImages, selected = false, onToggleSelect, onSetDefaultImage, onRemoveImage, trackSave }) {
+export default function ProductRow({ product, images = [], onChangeImage, selected = false, onToggleSelect, onRemoveImage, onOpenDetails, trackSave }) {
   const [name, setName] = useState(product.title || product.product_name || "");
   const [url, setUrl] = useState(product.product_url || "");
   const [price, setPrice] = useState(fmt(product.price_cents));
@@ -57,10 +47,7 @@ export default function ProductRow({ product, images = [], onAddImages, selected
   const [productType, setProductType] = useState(normalizeProductType(product.product_type) || "");
   const [description, setDescription] = useState(product.description || "");
   const [showDescription, setShowDescription] = useState(false);
-  const [isEditingName, setIsEditingName] = useState(false);
   const [isEditingUrl, setIsEditingUrl] = useState(false);
-  const [priceFocused, setPriceFocused] = useState(false);
-  const [aovFocused, setAovFocused] = useState(false);
   const [showImagePopover, setShowImagePopover] = useState(false);
   const timerRef = useRef(null);
   const mountedRef = useRef(false);
@@ -90,6 +77,10 @@ export default function ProductRow({ product, images = [], onAddImages, selected
   const aovCents = aov.trim() === "" ? null : Math.round(parseFloat(aov || 0) * 100);
   const marginPct = Math.round(parseFloat(margin || 0));
   const productId = product.shopify_product_id || product.id;
+  // ⚠️ ONE IMAGE. A product's picture is the one Blot builds every ad from, and
+  // the generators already take the first asset by sort_order — so the row shows
+  // that one and "Change image" replaces it. Legacy products that carry extras
+  // converge to one the first time their image is changed.
   const primary = images[0];
   const profitDollars = marginPct > 0 && priceCents > 0 ? ((priceCents * marginPct) / 10000).toFixed(2) : null;
 
@@ -148,12 +139,24 @@ export default function ProductRow({ product, images = [], onAddImages, selected
     e.dataTransfer.effectAllowed = "copy";
   };
 
+  // The row opens the full product. Cells that edit in place — the URL, the four
+  // economics fields — are controls and keep their own click.
+  const handleRowClick = (e) => {
+    if (e.target.closest(CONTROLS)) return;
+    onOpenDetails?.();
+  };
+
   return (
     <div className="border-b border-slate/10 group relative">
+      {/* Draggable, but wearing the ordinary cursor. A grab hand on every row
+          read as "this is a handle" when the row is mostly a set of fields —
+          and the browser shows its own drag cursor once a drag actually starts,
+          so nothing is lost by keeping the pointer plain at rest. */}
       <div
         draggable
         onDragStart={handleDragStart}
-        className={`product-row-grid px-3 py-3 relative cursor-grab active:cursor-grabbing ${selected ? "bg-plum/5" : "hover:bg-slate/4"}`}
+        onClick={handleRowClick}
+        className={`product-row-grid px-3 py-3 relative ${selected ? "bg-plum/5" : "hover:bg-slate/4"}`}
       >
       {/* Image + selection */}
       <div data-cell="img" className="relative" ref={imageRef}>
@@ -168,8 +171,8 @@ export default function ProductRow({ product, images = [], onAddImages, selected
         <button
           type="button"
           onClick={() => setShowImagePopover((v) => !v)}
-          className="w-7 h-7 rounded overflow-hidden bg-slate/8 border border-slate/12 hover:border-plum/40 transition-colors flex items-center justify-center relative"
-          aria-label="Manage images"
+          className="w-11 h-11 rounded-lg overflow-hidden bg-slate/8 border border-slate/12 hover:border-plum/40 transition-colors flex items-center justify-center"
+          aria-label={primary ? "Change image" : "Add image"}
         >
           {primary ? (
             <img
@@ -177,178 +180,155 @@ export default function ProductRow({ product, images = [], onAddImages, selected
               alt={primary.name}
               loading="lazy"
               decoding="async"
-              className="w-full h-full object-cover opacity-0 transition-opacity"
+              className="w-full h-full object-contain opacity-0 transition-opacity"
               onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
               onError={(e) => {
                 if (primary.url && e.currentTarget.src !== primary.url) e.currentTarget.src = primary.url;
               }}
             />
           ) : (
-            <PlusIcon className="w-3 h-3 text-slate/40" />
-          )}
-          {images.length > 1 && (
-            <span className="absolute -bottom-0.5 -right-0.5 bg-coal/80 text-cream text-[8px] font-medium leading-none px-1 py-0.5 rounded-full">
-              +{images.length - 1}
-            </span>
+            <PhotoIcon className="w-4 h-4 text-slate/40" />
           )}
         </button>
         {showImagePopover && (
-          <div className="absolute left-0 top-full mt-1 z-50 bg-paper border border-slate/15 rounded-lg shadow-lg p-2 min-w-[240px]">
-            {images.length > 0 && (
-              <div className="grid grid-cols-4 gap-1.5 mb-2">
-                {images.map((img, idx) => {
-                  const isDefault = idx === 0;
-                  return (
-                    <div key={img.id} className="relative group/thumb">
-                      <button
-                        type="button"
-                        onClick={() => { if (!isDefault) onSetDefaultImage?.(img.id); }}
-                        className={`w-full aspect-square rounded overflow-hidden ${isDefault ? "ring-1 ring-plum" : "border border-slate/15 hover:border-plum/40"}`}
-                        title={isDefault ? "Default image" : "Set as default"}
-                      >
-                        <img
-                          src={img.thumb_url || img.url}
-                          alt={img.name}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-cover"
-                          onError={(e) => {
-                            if (img.url && e.currentTarget.src !== img.url) e.currentTarget.src = img.url;
-                          }}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); onRemoveImage?.(img); }}
-                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-coal/80 text-cream opacity-0 group-hover/thumb:opacity-100 hover:bg-apricot transition-opacity flex items-center justify-center"
-                        aria-label="Remove image"
-                      >
-                        <XMarkIcon className="w-2.5 h-2.5" />
-                      </button>
-                      {isDefault && (
-                        <span className="absolute top-0 left-0 text-[8px] bg-plum text-on-plum px-1 leading-tight rounded-tl rounded-br">default</span>
-                      )}
-                    </div>
-                  );
-                })}
+          <div className="absolute left-0 top-full mt-1 z-50 bg-paper border border-slate/15 rounded-lg shadow-lg p-2 w-[188px]">
+            {primary && (
+              <div className="relative mb-2">
+                <div className="w-full aspect-square rounded overflow-hidden border border-slate/15 bg-slate/5">
+                  <img
+                    src={primary.thumb_url || primary.url}
+                    alt={primary.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-contain"
+                    onError={(e) => {
+                      if (primary.url && e.currentTarget.src !== primary.url) e.currentTarget.src = primary.url;
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); onRemoveImage?.(primary); setShowImagePopover(false); }}
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-coal/80 text-cream hover:bg-apricot transition-colors flex items-center justify-center"
+                  aria-label="Remove image"
+                >
+                  <XMarkIcon className="w-3 h-3" />
+                </button>
               </div>
             )}
             <button
               type="button"
-              onClick={() => { onAddImages?.(); setShowImagePopover(false); }}
+              onClick={() => { onChangeImage?.(); setShowImagePopover(false); }}
               className="w-full px-2 py-1.5 text-[11px] text-plum hover:bg-plum/5 rounded border border-dashed border-slate/20 hover:border-plum/40 flex items-center justify-center gap-1 transition-colors"
             >
-              <PlusIcon className="w-3 h-3" /> Add images
+              <PhotoIcon className="w-3 h-3" /> {primary ? "Change image" : "Add image"}
             </button>
+            <p className="mt-1.5 text-[10px] text-slate/60 leading-snug">
+              One clean photo of the product, no background. Blot builds ads from it.
+            </p>
           </div>
         )}
       </div>
 
       {/* Product (name + URL) */}
       <div data-cell="name" className="min-w-0">
-        {isEditingName ? (
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => { markEdited(); setName(e.target.value); }}
-            onBlur={() => setIsEditingName(false)}
-            onKeyDown={(e) => e.key === "Enter" && setIsEditingName(false)}
-            autoFocus
-            className={`${CELL} text-[13px] font-medium text-ink`}
-          />
-        ) : (
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[13px] font-medium text-ink truncate px-1.5 py-1 leading-tight min-w-0 group-hover:text-plum transition-colors">
+            {name || "Untitled product"}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setShowDescription((v) => !v); }}
+            className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
+              description.trim()
+                ? "border-plum/30 text-plum/80 hover:bg-plum/5"
+                : "border-slate/15 text-slate/45 hover:text-plum hover:border-plum/30 opacity-0 group-hover:opacity-100"
+            }`}
+            title={description.trim() ? "Blot writes ad copy from this" : "Add a description — Blot writes ad copy from this"}
+          >
+            {description.trim() ? "View description" : "+ Description"}
+          </button>
+        </div>
+        {/* ⚠️ THE RESTING LINK WEARS THE INPUT'S BOX. It used to be a bare <p>
+            with no vertical padding and no border, so clicking it grew the row
+            by 4px and clicking away shrank it again — the line moved under the
+            cursor every time. Both halves use CELL now, so the swap is invisible. */}
+        <div className="flex items-center gap-0.5 min-w-0">
+          {/* Ahead of the address, not after it: the URL truncates, so a control
+              parked on its right edge sits at a distance that changes per row. */}
+          {url && !isEditingUrl && (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="shrink-0 p-1 rounded text-slate/35 hover:text-plum hover:bg-plum/5 transition-colors"
+              title="Open the page in a new tab"
+              aria-label="Open the product page in a new tab"
+            >
+              <ArrowTopRightOnSquareIcon className="w-3 h-3" />
+            </a>
+          )}
+          {isEditingUrl ? (
+            <input
+              type="url"
+              value={url}
+              onChange={(e) => { markEdited(); setUrl(e.target.value); }}
+              onBlur={() => setIsEditingUrl(false)}
+              onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
+              autoFocus
+              placeholder="https://yourstore.com/products/..."
+              className={`${CELL} text-[10px] text-slate min-w-0`}
+            />
+          ) : (
             <span
-              onClick={() => setIsEditingName(true)}
-              className="text-[13px] font-medium text-ink truncate cursor-text hover:text-plum transition-colors px-1.5 py-1 leading-tight min-w-0"
-            >
-              {name || "Untitled product"}
-            </span>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); setShowDescription((v) => !v); }}
-              className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
-                description.trim()
-                  ? "border-plum/30 text-plum/80 hover:bg-plum/5"
-                  : "border-slate/15 text-slate/45 hover:text-plum hover:border-plum/30 opacity-0 group-hover:opacity-100"
+              onClick={(e) => { e.stopPropagation(); setIsEditingUrl(true); }}
+              className={`${CELL} block truncate text-[10px] leading-tight cursor-text min-w-0 ${
+                url ? "text-slate/45 hover:text-plum/60" : "text-slate/30 hover:text-plum/60 opacity-0 group-hover:opacity-100"
               }`}
-              title={description.trim() ? "Edit description (Blot writes ad copy from this)" : "Add a description — Blot writes ad copy from this"}
             >
-              {description.trim() ? "Description ✓" : "+ Description"}
-            </button>
-          </div>
-        )}
-        {isEditingUrl ? (
-          <input
-            type="url"
-            value={url}
-            onChange={(e) => { markEdited(); setUrl(e.target.value); }}
-            onBlur={() => setIsEditingUrl(false)}
-            onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
-            autoFocus
-            placeholder="https://yourstore.com/products/..."
-            className={`${CELL} text-[10px] text-slate`}
-          />
-        ) : url ? (
-          <p onClick={() => setIsEditingUrl(true)} className="text-[10px] text-slate/45 truncate cursor-text hover:text-plum/60 transition-colors px-1.5 leading-tight">
-            {url.replace(/^https?:\/\//, "")}
-          </p>
-        ) : (
-          <p onClick={() => setIsEditingUrl(true)} className="text-[10px] text-slate/30 truncate cursor-text hover:text-plum/60 transition-colors px-1.5 leading-tight opacity-0 group-hover:opacity-100">
-            Add URL
-          </p>
-        )}
+              {url ? url.replace(/^https?:\/\//, "") : "Add URL"}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Price */}
-      <label data-cell="price" className={CELL_WRAPPER} title="List price per unit">
-        <span className={FIELD_LABEL}>Price</span>
-        <span className="text-[11px] text-slate/40 select-none">$</span>
-        <input
-          type="text"
-          inputMode="decimal"
-          value={priceFocused ? price : formatMoney(price)}
-          onFocus={() => setPriceFocused(true)}
-          onBlur={() => {
-            setPriceFocused(false);
-            setPrice(parseFloat(price || 0).toFixed(2));
-          }}
-          onChange={(e) => { markEdited(); setPrice(e.target.value.replace(/[^0-9.]/g, "")); }}
-          className={`${NUM_INPUT} w-14`}
-        />
-      </label>
+      <ProductNumberField
+        cell="price"
+        label="Price"
+        title="List price per unit"
+        prefix="$"
+        value={price}
+        format={formatMoney}
+        onChange={(v) => { markEdited(); setPrice(v); }}
+        onCommit={() => setPrice(parseFloat(price || 0).toFixed(2))}
+      />
 
       {/* AOV */}
-      <label data-cell="aov" className={CELL_WRAPPER} title="Average order value when this product converts. Leave blank to use Price.">
-        <span className={FIELD_LABEL}>AOV</span>
-        <span className="text-[11px] text-slate/40 select-none">$</span>
-        <input
-          type="text"
-          inputMode="decimal"
-          value={aovFocused ? aov : formatMoney(aov)}
-          onFocus={() => setAovFocused(true)}
-          onBlur={() => {
-            setAovFocused(false);
-            setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2));
-          }}
-          onChange={(e) => { markEdited(); setAov(e.target.value.replace(/[^0-9.]/g, "")); }}
-          className={`${NUM_INPUT} w-14`}
-        />
-      </label>
+      <ProductNumberField
+        cell="aov"
+        label="AOV"
+        title="Average order value when this product converts. Leave blank to use Price."
+        prefix="$"
+        value={aov}
+        format={formatMoney}
+        onChange={(v) => { markEdited(); setAov(v); }}
+        onCommit={() => setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2))}
+      />
 
       {/* Margin */}
-      <label data-cell="margin" className={CELL_WRAPPER} title={profitDollars ? `$${profitDollars} profit per sale` : "Profit margin"}>
-        <span className={FIELD_LABEL}>Margin</span>
-        <input
-          type="number"
-          min="0"
-          max="100"
-          value={margin}
-          onChange={(e) => { markEdited(); setMargin(e.target.value); }}
-          className={`${NUM_INPUT} w-8`}
-        />
-        <span className="text-[11px] text-slate/40 select-none">%</span>
-      </label>
+      <ProductNumberField
+        cell="margin"
+        label="Margin"
+        title={profitDollars ? `$${profitDollars} profit per sale` : "Profit margin"}
+        suffix="%"
+        width="w-8"
+        decimal={false}
+        max={100}
+        value={margin}
+        onChange={(v) => { markEdited(); setMargin(v); }}
+      />
 
       {/* Type — same cell wrapper as the numeric fields (label + hover-editable
           control) so the four economics fields read as one consistent set. The

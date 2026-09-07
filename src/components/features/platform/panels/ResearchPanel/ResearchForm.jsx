@@ -5,7 +5,7 @@ import { PlusIcon } from "@heroicons/react/24/outline";
 import { SelectPopover, SkeletonBar } from "@/components/ui";
 import { useProducts } from "@/hooks/products/useProducts";
 import { productChoices } from "@/components/features/ads/ProductChoiceModal/productChoices";
-import AddProductModal from "@/components/features/home/HomeAssetsPanel/AddProductModal/AddProductModal";
+import ProductModal from "@/components/features/home/HomeAssetsPanel/ProductModal/ProductModal";
 import CompetitorInput from "./CompetitorInput";
 import KeywordInput from "./KeywordInput";
 
@@ -205,10 +205,10 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
       {/* Adding a product without leaving the form: the catalogue refreshes and
           the new one is selected, so they land back here with the answer filled
           in. Same flow as the landing-page form. */}
-      <AddProductModal
+      <ProductModal
         isOpen={addingProduct}
         onClose={() => setAddingProduct(false)}
-        onCreated={async (created) => {
+        onSaved={async (created) => {
           setAddingProduct(false);
           await refetch();
           // The id from the create response, not a lookup in the pre-refetch list.

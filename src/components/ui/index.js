@@ -42,3 +42,4 @@ export { AnimatedDots } from "./AnimatedDots";
 export { CountdownTimer } from "./CountdownTimer";
 export { FILTER_TRIGGER, FILTER_SIZES, FILTER_ICON } from "./controlStyles";
 export { SelectPopover } from "./SelectPopover";
+export { Numpad, NumpadInput } from "./Numpad";

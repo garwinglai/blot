@@ -12,7 +12,7 @@ const SKIP_CONFIRM_KEY = "blot-products-delete-skip-confirm";
 
 const ProductImagePicker = lazy(() => import("./ProductImagePicker"));
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
-const AddProductModal = lazy(() => import("./AddProductModal/AddProductModal"));
+const ProductModal = lazy(() => import("./ProductModal/ProductModal"));
 
 // Columns must align with PRODUCT_COLS in ProductRow.
 const SORT_COLUMNS = [
@@ -52,6 +52,8 @@ export default function ProductManagementPanel() {
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [shopifyImportOpen, setShopifyImportOpen] = useState(false);
   const [addProductOpen, setAddProductOpen] = useState(false);
+  // The row that was clicked open. Same modal as Add, seeded with a product.
+  const [detailProduct, setDetailProduct] = useState(null);
   // Multi-select for bulk delete. Holds product ids (id || shopify_product_id).
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [showBulkDelete, setShowBulkDelete] = useState(false);
@@ -190,27 +192,6 @@ export default function ProductManagementPanel() {
     setShowBulkDelete(true);
   }, [selectedIds, doBulkDelete]);
 
-  const handleSetDefaultImage = useCallback(async (productId, assetId) => {
-    mutate("shopify-products", (prev) =>
-      (prev || []).map((p) => {
-        const pid = p.id || p.shopify_product_id;
-        if (pid !== productId) return p;
-        const imgs = [...(p.images || [])];
-        const idx = imgs.findIndex((a) => a.id === assetId);
-        if (idx > 0) { const [moved] = imgs.splice(idx, 1); imgs.unshift(moved); }
-        return { ...p, images: imgs };
-      }), false
-    );
-    await trackSave(async () => {
-      await fetch("/api/shopify/products", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId, set_default_asset_id: assetId }),
-      });
-      mutate("shopify-products");
-    });
-  }, [trackSave]);
-
   const handleRemoveImage = useCallback(async (productId, img) => {
     mutate("shopify-products", (prev) =>
       (prev || []).map((p) => {
@@ -231,21 +212,28 @@ export default function ProductManagementPanel() {
     });
   }, [trackSave]);
 
-  const handleImagesSelected = useCallback(async (assets) => {
-    if (!pickerProductId) return;
+  // ⚠️ A PICK REPLACES, IT DOES NOT ADD. A product carries one image — the one
+  // every generator reads — so choosing a new one unlinks whatever was there.
+  // Legacy rows holding several converge to one the first time this runs.
+  const handleImageSelected = useCallback(async (assets) => {
+    const asset = assets[0];
+    if (!pickerProductId || !asset) { setPickerProductId(null); return; }
+    const row = allProducts.find((p) => (p.id || p.shopify_product_id) === pickerProductId);
+    const stale = (row?.images || []).map((a) => a.id).filter((id) => id !== asset.id);
+    setPickerProductId(null);
     await trackSave(async () => {
       await fetch("/api/shopify/products", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productId: pickerProductId,
-          link_asset_ids: assets.map((a) => a.id),
+          link_asset_ids: [asset.id],
+          ...(stale.length ? { unlink_asset_ids: stale } : {}),
         }),
       });
       mutate("shopify-products");
     });
-    setPickerProductId(null);
-  }, [pickerProductId, trackSave]);
+  }, [pickerProductId, allProducts, trackSave]);
 
   const visibleIds = sorted.map((p) => p.id || p.shopify_product_id);
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
@@ -329,7 +317,7 @@ export default function ProductManagementPanel() {
       <div className="@container/prow flex-1 overflow-y-auto overflow-x-auto">
         {/* Sticky header — column labels double as sort controls. Hidden on a
             narrow panel where rows render as stacked cards with inline labels. */}
-        <div className={`hidden @min-[600px]:grid ${PRODUCT_COLS} gap-x-1.5 items-center min-w-[460px] sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate`}>
+        <div className={`hidden @min-[600px]:grid ${PRODUCT_COLS} gap-x-1.5 items-center min-w-[476px] sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate`}>
           <div className="flex items-center justify-center">
             <input
               type="checkbox"
@@ -380,11 +368,11 @@ export default function ProductManagementPanel() {
                 key={pid}
                 product={p}
                 images={p.images || []}
-                onAddImages={() => setPickerProductId(pid)}
+                onChangeImage={() => setPickerProductId(pid)}
                 selected={selectedIds.has(pid)}
                 onToggleSelect={() => toggleSelect(pid)}
-                onSetDefaultImage={(assetId) => handleSetDefaultImage(pid, assetId)}
                 onRemoveImage={(img) => handleRemoveImage(pid, img)}
+                onOpenDetails={() => setDetailProduct(p)}
                 trackSave={trackSave}
               />
             );
@@ -392,11 +380,12 @@ export default function ProductManagementPanel() {
         )}
       </div>
 
-      {/* Image Picker Modal */}
+      {/* Image Picker Modal — single-pick: a product holds one image. */}
       {pickerProductId && (
         <Suspense fallback={null}>
           <ProductImagePicker
-            onSelect={handleImagesSelected}
+            single
+            onSelect={handleImageSelected}
             onClose={() => setPickerProductId(null)}
           />
         </Suspense>
@@ -409,13 +398,29 @@ export default function ProductManagementPanel() {
         </Suspense>
       )}
 
-      {/* Add Product Modal — manual entry, replaces the old "create empty row" flow. */}
+      {/* Product Modal — one component for both. No `product` means "add". */}
       {addProductOpen && (
         <Suspense fallback={null}>
-          <AddProductModal
-            isOpen={addProductOpen}
+          <ProductModal
+            isOpen
             onClose={() => setAddProductOpen(false)}
-            onCreated={handleProductCreated}
+            onSaved={handleProductCreated}
+            trackSave={trackSave}
+          />
+        </Suspense>
+      )}
+
+      {/* ...and with one, the detail view a row click opens. Keyed so opening a
+          second row re-seeds the form instead of reusing the first row's state. */}
+      {detailProduct && (
+        <Suspense fallback={null}>
+          <ProductModal
+            key={detailProduct.dbId || detailProduct.id}
+            isOpen
+            product={detailProduct}
+            onClose={() => setDetailProduct(null)}
+            onSaved={() => mutate("shopify-products")}
+            trackSave={trackSave}
           />
         </Suspense>
       )}

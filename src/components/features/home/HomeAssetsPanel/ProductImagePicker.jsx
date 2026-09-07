@@ -10,9 +10,13 @@ const CanvaImportModal = lazy(() => import("./CanvaImportModal/CanvaImportModal"
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
 
 /**
- * Multi-select image picker modal — pick brand assets, upload new ones, or import from Canva/Shopify.
+ * Image picker modal — pick brand assets, upload new ones, or import from Canva/Shopify.
+ *
+ * `single` is how products use it: a product holds one image, so picking is a
+ * choice rather than a collection and the previous pick is replaced. `onSelect`
+ * is handed an array either way, so both callers read `assets[0]` the same.
  */
-export default function ProductImagePicker({ onSelect, onClose }) {
+export default function ProductImagePicker({ onSelect, onClose, single = false }) {
   const { rawAssets, handleFileChange, isUploading, fileInputRef } = useAssets();
   const { integrations } = useIntegrations();
   const canvaConnected = integrations.some((i) => i.platform === "canva");
@@ -35,6 +39,7 @@ export default function ProductImagePicker({ onSelect, onClose }) {
 
   const toggleSelect = (asset) => {
     setSelected((prev) => {
+      if (single) return prev.has(asset.id) ? new Set() : new Set([asset.id]);
       const next = new Set(prev);
       if (next.has(asset.id)) next.delete(asset.id);
       else next.add(asset.id);
@@ -77,9 +82,11 @@ export default function ProductImagePicker({ onSelect, onClose }) {
       <div className="absolute inset-0 bg-coal/20 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-lg mx-4 overflow-hidden">
         <div className="px-6 pt-6 pb-3">
-          <h3 className="text-lg font-medium text-ink text-center">Select Images</h3>
+          <h3 className="text-lg font-medium text-ink text-center">{single ? "Choose the product image" : "Select Images"}</h3>
           <p className="mt-1.5 text-[12px] text-slate text-center max-w-sm mx-auto">
-            A plain product photo works best. Use the product on a clean, simple background. You can add lifestyle shots too, but plain shots give Blot the most to work with when building ads.
+            {single
+              ? "One clean photo of the product, on no background. That is what Blot builds ads from, so a plain shot gives it the most to work with."
+              : "A plain product photo works best. Use the product on a clean, simple background. You can add lifestyle shots too, but plain shots give Blot the most to work with when building ads."}
           </p>
         </div>
 
@@ -199,9 +206,11 @@ export default function ProductImagePicker({ onSelect, onClose }) {
         <div className="px-6 pb-5 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-[12px] text-slate">
-              {selected.size > 0 ? `${selected.size} selected` : "Select images to add"}
+              {single
+                ? selected.size > 0 ? "1 selected" : "Pick one image"
+                : selected.size > 0 ? `${selected.size} selected` : "Select images to add"}
             </span>
-            {images.length > 0 && (
+            {!single && images.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
@@ -228,7 +237,7 @@ export default function ProductImagePicker({ onSelect, onClose }) {
               disabled={selected.size === 0}
               className="px-4 py-1.5 text-[12px] font-medium text-on-plum bg-plum hover:bg-plum/90 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              Add {selected.size > 0 ? `(${selected.size})` : ""}
+              {single ? "Use image" : `Add ${selected.size > 0 ? `(${selected.size})` : ""}`}
             </button>
           </div>
         </div>

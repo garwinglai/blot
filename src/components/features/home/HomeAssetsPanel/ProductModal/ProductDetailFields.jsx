@@ -1,0 +1,56 @@
+"use client";
+
+import { PRODUCT_TYPE_OPTIONS } from "@/constants/productTypes";
+import { Field, TextField, MoneyInput, PercentInput, SelectField, TextAreaField } from "./fields";
+
+/** The right-hand column of the product modal: everything that isn't the photo. */
+export default function ProductDetailFields({ fields, set, autoFocus }) {
+  return (
+    <div className="space-y-3">
+      <Field label="Product name" required>
+        <TextField
+          value={fields.title}
+          onChange={set.setTitle}
+          placeholder="e.g. Stainless water bottle"
+          autoFocus={autoFocus}
+        />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Price" required>
+          <MoneyInput value={fields.price} onChange={set.setPrice} placeholder="0.00" />
+        </Field>
+        <Field label="AOV" hint="Avg basket — leave blank to use price">
+          <MoneyInput value={fields.aov} onChange={set.setAov} placeholder="0.00" />
+        </Field>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Margin" hint="% profit per sale">
+          <PercentInput value={fields.margin} onChange={set.setMargin} placeholder="0" />
+        </Field>
+        <Field label="Type">
+          <SelectField value={fields.productType} onChange={set.setProductType} options={PRODUCT_TYPE_OPTIONS} />
+        </Field>
+      </div>
+
+      <Field label="Product URL" hint="Where Meta sends traffic">
+        <TextField
+          value={fields.url}
+          onChange={set.setUrl}
+          type="url"
+          placeholder="https://yourstore.com/products/..."
+        />
+      </Field>
+
+      <Field label="Description" hint="What it is, in plain words. Blot writes ad copy from this — be specific.">
+        <TextAreaField
+          value={fields.description}
+          onChange={set.setDescription}
+          rows={3}
+          placeholder="e.g. A 3D-printed ceramic jar that holds your pet's whiskers as a keepsake."
+        />
+      </Field>
+    </div>
+  );
+}

@@ -243,7 +243,7 @@ export async function PATCH(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { productId, title, price_cents, aov_cents, margin_percent, product_url, product_type, description, set_default_asset_id, link_asset_ids, unlink_asset_ids } = await request.json();
+  const { productId, title, price_cents, aov_cents, margin_percent, product_url, product_type, description, link_asset_ids, unlink_asset_ids } = await request.json();
   if (!productId) return Response.json({ error: "productId required" }, { status: 400 });
 
   const { data: prod } = await supabase
@@ -254,24 +254,6 @@ export async function PATCH(request) {
     .single();
 
   if (!prod) return Response.json({ error: "Product not found" }, { status: 404 });
-
-  // Set default image: target asset gets sort_order=0, others bump to 1+
-  if (set_default_asset_id) {
-    const { data: siblings } = await supabase
-      .from("assets")
-      .select("id")
-      .eq("product_id", prod.id)
-      .eq("user_id", user.id)
-      .neq("id", set_default_asset_id)
-      .order("sort_order", { ascending: true });
-
-    await supabase.from("assets").update({ sort_order: 0 }).eq("id", set_default_asset_id).eq("user_id", user.id);
-    if (siblings?.length) {
-      await Promise.all(siblings.map((s, i) =>
-        supabase.from("assets").update({ sort_order: i + 1 }).eq("id", s.id)
-      ));
-    }
-  }
 
   const updates = {};
   if (title !== undefined) updates.title = title;
@@ -305,18 +287,10 @@ export async function PATCH(request) {
     }
   }
 
-  // Link assets to this product
-  if (link_asset_ids?.length) {
-    const { error: linkError } = await supabase
-      .from("assets")
-      .update({ product_id: prod.id })
-      .eq("user_id", user.id)
-      .in("id", link_asset_ids);
-
-    if (linkError) console.error("[Products] Link assets error:", linkError);
-  }
-
-  // Unlink assets from this product
+  // ⚠️ UNLINK RUNS FIRST, AND THE ORDER IS THE WHOLE POINT. A product holds one
+  // image, so changing it sends the old ids to unlink and the new one to link in
+  // the same call. Linked-then-unlinked, a caller that passed the same id in
+  // both lists would null out the image it had just chosen.
   if (unlink_asset_ids?.length) {
     const { error: unlinkError } = await supabase
       .from("assets")
@@ -326,6 +300,17 @@ export async function PATCH(request) {
       .in("id", unlink_asset_ids);
 
     if (unlinkError) console.error("[Products] Unlink assets error:", unlinkError);
+  }
+
+  // Link assets to this product
+  if (link_asset_ids?.length) {
+    const { error: linkError } = await supabase
+      .from("assets")
+      .update({ product_id: prod.id })
+      .eq("user_id", user.id)
+      .in("id", link_asset_ids);
+
+    if (linkError) console.error("[Products] Link assets error:", linkError);
   }
 
   return Response.json({ success: true });

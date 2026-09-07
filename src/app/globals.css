@@ -938,7 +938,7 @@ gmp-place-autocomplete input::-webkit-search-cancel-button:hover {
 
 @container prow (min-width: 600px) {
   .product-row-grid {
-    grid-template-columns: 28px minmax(0, 1fr) 76px 76px 72px 92px;
+    grid-template-columns: 44px minmax(0, 1fr) 76px 76px 72px 92px;
     grid-template-areas: "img name price aov margin type";
     column-gap: 0.375rem;
     row-gap: 0;

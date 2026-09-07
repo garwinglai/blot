@@ -858,7 +858,7 @@ describe("the research form's required product", () => {
    * uses, and the new product is selected when they land back.
    */
   it("lets an owner with no products add one without leaving the form", () => {
-    expect(form).toContain("<AddProductModal");
+    expect(form).toContain("<ProductModal");
     expect(form).toContain("Add a product");
     expect(form).toContain("await refetch();");
     expect(form).toContain("if (created?.dbId) setProductId(created.dbId);");
