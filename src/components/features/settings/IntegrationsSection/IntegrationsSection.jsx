@@ -24,12 +24,12 @@ export default function IntegrationsSection() {
   // A needs_reconnection flag set elsewhere (e.g. the import modal on /home)
   // won't show on the card until the integrations list revalidates. The SWR
   // hook is configured revalidateOnFocus:false + 60s dedup, so force a refresh
-  // when this tab mounts so an expired/revoked connection surfaces here.
+  // when this panel mounts so an expired/revoked connection surfaces here.
   useEffect(() => { mutate("user-integrations"); }, []);
   const { openPanel } = useWorkspace();
   // Navigate with the panel param in the URL directly. openPanel() only mutates
   // the CURRENT URL via replaceState, so calling it before router.push leaves
-  // you on /settings?tab=integrations&panel=campaigns (the current page) if
+  // you on /home?panel=campaigns with this panel's params still attached if
   // the push race-loses. WorkspaceContext reads `panel` from searchParams on
   // mount, so a clean push to /home?panel=<x> just works.
   const goToAssets = () => { router.push("/home?panel=assets"); };
@@ -97,9 +97,10 @@ export default function IntegrationsSection() {
 
   return (
     <div>
-      <h2 className="text-lg font-medium text-ink">Blot's friends.</h2>
-      <p className="text-sm text-slate mb-6">Connect with the tools you use</p>
-
+      {/* ⚠️ NO HEADING HERE. This is the body of the Integrations PANEL now, and
+          that panel already prints the name and the line under it — see
+          IntegrationsPanel. It used to open with its own "Blot's friends."
+          title, which under a panel header is two titles stacked. */}
       <NotificationBanner notification={notification} />
 
       <IntegrationGroup title="Connected" items={connected} handlers={handlers} states={states} cols={3} />

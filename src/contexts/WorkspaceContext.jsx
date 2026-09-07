@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useRef } f
 import { useSearchParams } from "next/navigation";
 import { deriveChatScope } from "@/lib/workspace/panelScope";
 import {
-  EMPTY_TRAIL, visit, land, stepBack, stepForward, clearTrail, peekBack, peekForward,
+  EMPTY_TRAIL, EMPTY_PLACE, visit, land, stepBack, stepForward, clearTrail, peekBack, peekForward,
 } from "@/lib/workspace/panelTrail";
 
 const WorkspaceContext = createContext(null);
@@ -14,7 +14,7 @@ const WorkspaceContext = createContext(null);
 // blocks every way in (deep link ?panel=docs, GuideLink, DocsPanel's own nav),
 // because applyPanel and the URL-restore effect both check this list. Put "docs"
 // back to turn Guides on again.
-const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "landing", "settings", "plan"];
+const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "landing", "integrations", "settings", "plan"];
 
 // The sidebar panels stay mounted once opened — hiding them via display:none
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
@@ -82,10 +82,28 @@ export function WorkspaceProvider({ children }) {
   // a specific conversation. useChatOrchestration consumes this {seq, id}
   // signal — seq bumps so re-requesting the same conversation still fires.
   const [openConvRequest, setOpenConvRequest] = useState(null);
-  // Back/forward trail — { back, forward, current }, browser semantics. All the
-  // transition rules live in lib/workspace/panelTrail so they're testable on
-  // their own; this holds the state and pairs each step with the panel it opens.
+  /**
+   * Back/forward trail — { back, forward, current }, browser semantics. All the
+   * transition rules live in lib/workspace/panelTrail so they're testable on
+   * their own; this holds the state and replays what they hand back.
+   *
+   * ⚠️ IT IS THE WHOLE WORKSPACE'S TRAIL NOW, NOT THE PANEL STACK. An entry is a
+   * PLACE — { panel, data, convId, view } — so a chat switch, a panel open, a
+   * sub-view and a panel's own search are all steps on one line the owner walks,
+   * exactly as a browser's history is one line across every kind of link. It
+   * used to record { panel, data } alone, which made every action a panel took
+   * on itself invisible: two different Ad Library searches were the same place.
+   */
   const [trail, setTrail] = useState(EMPTY_TRAIL);
+  /**
+   * The instruction a panel is being handed to replay one of its own steps —
+   * { seq, panel, view }. Bumped ONLY by back/forward, never by a live action.
+   *
+   * ⚠️ A COUNTER, NOT THE VIEW ALONE. Stepping back to a place whose view is
+   * null is a real instruction ("clear your search") and is indistinguishable
+   * from "nothing to replay" by value, so the panel keys its effect off `seq`.
+   */
+  const [viewReplay, setViewReplay] = useState({ seq: 0, panel: null, view: null });
   const searchParams = useSearchParams();
 
   // Ref mirror so callbacks can read latest panelDataByPanel without being
@@ -143,7 +161,12 @@ export function WorkspaceProvider({ children }) {
       // A URL restore is where the session STARTS, not a step within it — record it
       // as the current place so the first real navigation has something to go back
       // to, but never push it onto the back stack.
-      setTrail((t) => land(t, { panel, data: next }));
+      //
+      // ⚠️ MERGED INTO THE PLACE, NOT SUBSTITUTED FOR IT. A place carries the chat
+      // and the panel's own view as well as the panel; replacing the whole entry
+      // here would drop the conversation the owner is in, and Back would then
+      // offer to return them to a chat it thinks they were never in.
+      setTrail((t) => land(t, { ...(t.current || EMPTY_PLACE), panel, data: next, view: null }));
       // Reconcile the chat scope to the panel being restored (name backfills from the detail page).
       setChatScope(deriveChatScope(panel, next));
       if (PERSISTENT_PANELS.has(panel)) {
@@ -214,8 +237,18 @@ export function WorkspaceProvider({ children }) {
       : (data ?? {});
     // `record: false` is the back/forward escape hatch — a replay must not push
     // the view it just left, or a step would bounce between two places forever.
-    const entry = { panel, data: nextData };
-    setTrail((t) => (record ? visit(t, entry) : land(t, entry)));
+    //
+    // ⚠️ THE PANEL'S OWN VIEW IS DROPPED WHEN THE PANEL CHANGES, AND KEPT WHEN IT
+    // DOES NOT. A view belongs to one panel — the Ad Library's search term means
+    // nothing on Campaigns — so carrying it across would make two visits to
+    // Campaigns look like different places for a reason nobody can see. Keeping
+    // it within a panel is what lets a sub-view change (a tab) stack a step
+    // without also claiming the search was cleared.
+    setTrail((t) => {
+      const base = t.current || EMPTY_PLACE;
+      const entry = { ...base, panel, data: nextData, view: base.panel === panel ? base.view : null };
+      return record ? visit(t, entry) : land(t, entry);
+    });
     setActivePanel(panel);
     setPanelDataByPanel((prev) => ({ ...prev, [panel]: nextData }));
     if (data !== undefined) setOpenTick((t) => t + 1);
@@ -233,36 +266,156 @@ export function WorkspaceProvider({ children }) {
     applyPanel(panel, data);
   }, [applyPanel]);
 
-  // Step one place along the trail. Replays that entry's data explicitly so the
-  // user lands on the exact sub-view they were on, not that panel's latest state.
-  // The trail transition and the panel open are separate: stepBack/stepForward
-  // own the stacks, applyPanel({record:false}) just opens what they hand back.
+  /**
+   * The conversation a back/forward step is steering the chat to.
+   *
+   * ⚠️ IT IS HOW A REPLAY IS TOLD APART FROM A CHOICE. The chat mirrors its
+   * current conversation back through setActiveConversationId whatever moved it,
+   * so without this the switch that Back just asked for would arrive looking
+   * exactly like the owner picking a chat from the library — and stack a step
+   * back to the place they had only just left. Consumed on arrival.
+   */
+  const replayConvRef = useRef(null);
+  const activeConversationIdRef = useRef(null);
+
+  /**
+   * Put the owner in a place: the chat, the panel, and the panel's own view.
+   *
+   * The three are applied in that order deliberately. A panel's view can belong
+   * to a conversation (the Ad Library keeps a result set per chat), so the chat
+   * has to be moving before the panel is told what to show, or the panel would
+   * replay its search against the conversation it is about to leave.
+   */
+  const applyPlace = useCallback((entry) => {
+    if ((entry.convId || null) !== activeConversationIdRef.current) {
+      if (entry.convId) {
+        replayConvRef.current = entry.convId;
+        setOpenConvRequest((prev) => ({ seq: (prev?.seq || 0) + 1, id: entry.convId }));
+      }
+      // A null conversation is an unsaved chat that no longer exists to return
+      // to — see syncActiveConversation. Nothing records one, so nothing has to
+      // replay one either.
+    }
+
+    if (entry.panel) {
+      applyPanel(entry.panel, entry.data, { record: false });
+    } else {
+      // The place is "panel closed". Same teardown as closePanel, minus the
+      // recording — this step is already accounted for on the stacks.
+      setActivePanel(null);
+      setChatScope(null);
+      syncUrl(null, {});
+    }
+
+    // Hand the panel its view to replay. Bumped even when there is nothing to
+    // replay, because "you had not searched anything here" is an instruction too.
+    setViewReplay((v) => ({ seq: v.seq + 1, panel: entry.panel || null, view: entry.view || null }));
+  }, [applyPanel, syncUrl]);
+
+  // Step one place along the trail. Replays that entry explicitly so the owner
+  // lands on exactly what they were looking at, not on that panel's latest state.
+  // The trail transition and the replay are separate: stepBack/stepForward own
+  // the stacks, applyPlace just puts the owner in what they hand back.
   const step = useCallback((take) => {
     const moved = take(trail);
     if (!moved) return;
     setTrail(moved.trail);
-    applyPanel(moved.entry.panel, moved.entry.data, { record: false });
-  }, [trail, applyPanel]);
+    applyPlace(moved.entry);
+  }, [trail, applyPlace]);
 
   const goBack = useCallback(() => step(stepBack), [step]);
   const goForward = useCallback(() => step(stepForward), [step]);
 
-  // Closing ends the trail — stacks AND current place. Clearing `current` is what
-  // keeps the next open clean: leave it set and that first open would stack the
-  // pre-close place, so Prev would be back immediately.
+  /**
+   * A panel telling the trail what it is now showing.
+   *
+   *   recordView — the owner committed an action (submitted a search, chose a
+   *                filter, changed the sort). Stacks a step.
+   *   landView   — the panel arrived here on its own (its opening search, a
+   *                conversation's results restoring, a replay landing). Updates
+   *                where the owner is without claiming they moved.
+   *
+   * ⚠️ BOTH REFUSE A VIEW FROM A PANEL THE OWNER HAS LEFT. A search can take 45
+   * seconds; it can land long after the owner opened Campaigns, and writing its
+   * view onto the current place would file the Ad Library's search term against
+   * a campaign and corrupt every step taken after it.
+   *
+   * ⚠️ NEITHER RE-RENDERS THE PANEL. The panel already has this state — it is
+   * telling the trail, not being told. Only back/forward push a view the other
+   * way, through viewReplay.
+   */
+  const recordView = useCallback((panel, view) => {
+    setTrail((t) => {
+      const base = t.current;
+      if (!base || base.panel !== panel) return t;
+      return visit(t, { ...base, view: view || null });
+    });
+  }, []);
+
+  const landView = useCallback((panel, view) => {
+    setTrail((t) => {
+      const base = t.current;
+      if (!base || base.panel !== panel) return t;
+      return land(t, { ...base, view: view || null });
+    });
+  }, []);
+
+  /**
+   * The chat's conversation, mirrored in and recorded as a step.
+   *
+   * ⚠️ A NULL CONVERSATION IS NOT AN ADDRESS, IN EITHER DIRECTION. A fresh chat
+   * has no id until its first message saves, so `null → id` is one conversation
+   * gaining an identity rather than a move between two; and `id → null` (New
+   * chat) leads somewhere that will not exist by the time anyone walks back to
+   * it. Both LAND instead of stacking. Recording them would put a step on the
+   * stack that openConversation refuses to open, and Back would go dead.
+   */
+  const syncActiveConversation = useCallback((id) => {
+    const next = id ?? null;
+    activeConversationIdRef.current = next;
+    setActiveConversationId(next);
+    const replaying = replayConvRef.current === next;
+    if (replaying) replayConvRef.current = null;
+    setTrail((t) => {
+      const base = t.current || EMPTY_PLACE;
+      if ((base.convId || null) === next) return t;
+      if (!next || !base.convId || replaying) return land(t, { ...base, convId: next });
+      // A deliberate switch. The panel's view described the chat being left —
+      // the Ad Library shows a different result set per conversation — so it
+      // does not travel to the new one.
+      return visit(t, { ...base, convId: next, view: null });
+    });
+  }, []);
+
+  // Wipe the whole trail. Nothing in normal use calls this any more: closing a
+  // panel is a place, not the end of the walk. Kept for the one case that really
+  // does end a session's history — clearChatScope's explicit "drop this context".
   const resetPanelTrail = useCallback(() => {
     setTrail((t) => (t === EMPTY_TRAIL ? t : clearTrail()));
   }, []);
 
+  /**
+   * ⚠️ CLOSING IS A PLACE NOW, NOT THE END OF THE TRAIL. It used to clear both
+   * stacks, on the reasoning that the trail was the panel stack and a closed
+   * panel meant there was no stack. The trail covers the chat as well now, so
+   * clearing here would throw away every conversation step behind it — and the
+   * owner would lose their way back for having tidied the screen. Recording the
+   * close instead means Back reopens the panel they just shut, which is what a
+   * browser would do.
+   */
   const closePanel = useCallback(() => {
     setActivePanel(null);
     // Keep panelDataByPanel + openedPanels — persistent panels stay warm. (The
     // Plans panel still reopens to its list; that reset lives in openPanel so it
     // covers every open path, not just close→reopen.)
     setChatScope(null);
-    resetPanelTrail();
+    setTrail((t) => {
+      const base = t.current;
+      if (!base) return t;
+      return visit(t, { ...base, panel: null, data: {}, view: null });
+    });
     syncUrl(null, {});
-  }, [syncUrl, resetPanelTrail]);
+  }, [syncUrl]);
 
   // Open the Canvas image editor as a modal. Source shape:
   //   { imageUrl, assetId }                       — edit a library asset
@@ -312,6 +465,25 @@ export function WorkspaceProvider({ children }) {
    */
   const [landingPrefill, setLandingPrefill] = useState(null);
   const clearLandingPrefill = useCallback(() => setLandingPrefill(null), []);
+
+  /**
+   * A competitor ad the owner clicked, on its way into the composer — set by
+   * CompetitorAdCard, consumed once by useChatInput.
+   *
+   * ⚠️ IT CARRIES A URL TO FETCH, NOT AN IMAGE. Meta's creative urls are signed
+   * and expire in days, and the image models fetch reference urls themselves, so
+   * the composer has to pull the bytes through our proxy and re-host them before
+   * they are worth anything. Same payload the DRAG path already builds
+   * (researchDragData), so both routes end up in one place.
+   *
+   * ⚠️ STATE, NOT panelData, AND NOT A WINDOW EVENT — the same two reasons as
+   * landingPrefill above. A panelData key the URL never holds is deleted a tick
+   * after it is set, and an event dispatched at a lazily-imported consumer
+   * arrives before it is mounted. A value that WAITS to be read cannot arrive
+   * early.
+   */
+  const [adToCopy, setAdToCopy] = useState(null);
+  const clearAdToCopy = useCallback(() => setAdToCopy(null), []);
 
   // The first-run welcome tour. Owned here rather than by the chat panel
   // because it covers the WHOLE workspace: panels open over it (dimming it)
@@ -427,13 +599,22 @@ export function WorkspaceProvider({ children }) {
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
       canvasModal, openCanvasModal, closeCanvasModal,
       chatScope, newChatSignal, librarySignal,
-      activeConversationId, setActiveConversationId,
+      // ⚠️ THE CHAT STILL CALLS THIS setActiveConversationId AND STILL JUST
+      // MIRRORS ITS id IN. It is the trail's recorder underneath, which is why
+      // no chat code had to learn about back/forward: the one funnel every
+      // conversation change already went through is the one that stacks the step.
+      activeConversationId, setActiveConversationId: syncActiveConversation,
       openConvRequest, openConversation,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
       landingPrefill, setLandingPrefill, clearLandingPrefill,
+      adToCopy, setAdToCopy, clearAdToCopy,
       welcomeActive, welcomeFromClaim, dismissWelcome, restartWelcome,
-      previousPanel: peekBack(trail), goBack,
-      nextPanel: peekForward(trail), goForward,
+      // The dock needs all three: what the two buttons would do, and where the
+      // owner is standing, because a step is described by what CHANGES.
+      previousPlace: peekBack(trail), goBack,
+      nextPlace: peekForward(trail), goForward,
+      currentPlace: trail.current,
+      recordView, landView, viewReplay,
       openPanel, closePanel, clearChatScope, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,
     }}>
       {children}
@@ -448,8 +629,12 @@ export function useWorkspace() {
       closePanel: () => {},
       goBack: () => {},
       goForward: () => {},
-      previousPanel: null,
-      nextPanel: null,
+      previousPlace: null,
+      nextPlace: null,
+      currentPlace: null,
+      recordView: () => {},
+      landView: () => {},
+      viewReplay: { seq: 0, panel: null, view: null },
       openCanvasModal: () => {},
       closeCanvasModal: () => {},
       clearChatScope: () => {},
@@ -475,6 +660,9 @@ export function useWorkspace() {
       landingPrefill: null,
       setLandingPrefill: () => {},
       clearLandingPrefill: () => {},
+      adToCopy: null,
+      setAdToCopy: () => {},
+      clearAdToCopy: () => {},
     }
   );
 }

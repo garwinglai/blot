@@ -7,7 +7,6 @@ import {
   ChevronUpDownIcon,
   CreditCardIcon,
   MoonIcon,
-  PuzzlePieceIcon,
   SunIcon,
   UserIcon,
 } from "@heroicons/react/24/outline";
@@ -24,13 +23,16 @@ import { useRail, useRailMenu } from "./RailContext";
  * ones, and it is not the same kind of thing — nobody opens Settings the way they
  * open Campaigns. It lives here, behind the face of the account it configures,
  * which is where every app this reads like puts it, and the rail is a row shorter
- * for it. The panel itself is unchanged: these four rows open the same
+ * for it. The panel itself is unchanged: these rows open the same
  * `?panel=settings&tab=…` deep links the row did.
+ *
+ * ⚠️ INTEGRATIONS LEFT THIS MENU. It is a rail row now (`?panel=integrations`),
+ * because connecting Meta is the step every campaign waits on and it was sitting
+ * two clicks deep behind an avatar. Nothing else here changed.
  */
 const SETTINGS_ITEMS = [
   { tab: "account", label: "Account", icon: UserIcon },
   { tab: "billing", label: "Billing", icon: CreditCardIcon },
-  { tab: "integrations", label: "Integrations", icon: PuzzlePieceIcon },
   { tab: "notifications", label: "Notifications", icon: BellIcon },
 ];
 

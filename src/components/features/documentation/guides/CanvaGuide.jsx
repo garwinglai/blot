@@ -8,7 +8,7 @@ export default function CanvaGuide() {
     >
       <GuideSection id="connect" title="Connecting">
         <p>
-          Open <PanelLink panel="settings" tab="integrations">Integrations</PanelLink>{" "}
+          Open <PanelLink panel="integrations">Integrations</PanelLink>{" "}
           and connect Canva, then pick what to bring across.
         </p>
       </GuideSection>

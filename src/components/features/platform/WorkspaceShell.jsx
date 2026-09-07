@@ -8,6 +8,7 @@ import { useMetaAccounts } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { WelcomeOverlay } from "@/components/features/home/WelcomeOverlay";
 import ContextPanel from "./ContextPanel";
+import PanelNavDock from "./PanelNavDock";
 import PersistentChatPanel from "./PersistentChatPanel";
 
 const MIN_PANEL_PCT = 20;
@@ -153,7 +154,8 @@ export default function WorkspaceShell() {
             "Prev panel"/"Next panel" gutter row sat above it in a strip of page
             ground. It is one flush plane now: full height, no radius, no shadow,
             running from the rail's edge (RAIL_GUTTER_REM is 0) to the splitter.
-            The back bar moved INSIDE it — see ContextPanel.
+            Back/forward moved INSIDE it and is two floating circles at its
+            bottom-left corner now — see PanelNavDock.
 
             The one line it does carry is `border-r`, closing the right edge
             against the splitter, and it MATCHES THE RAIL'S `border-r
@@ -242,6 +244,19 @@ export default function WorkspaceShell() {
           <PersistentChatPanel />
         </div>
       </div>
+
+      {/* Back / forward for the whole workspace, floating at the container's
+          bottom-left. It renders nothing at all unless the trail has somewhere to
+          go, which is most screens.
+
+          ⚠️ IT IS ANCHORED HERE RATHER THAN INSIDE THE PANEL, and the corner is
+          the same either way: the panel column starts at this container's left
+          edge, so while a panel is open the dock lands exactly where it always
+          did. What changed is that it no longer vanishes when the panel closes —
+          the trail covers chat switches now, so there is history to walk with
+          every panel shut. With no panel open this corner is the chat column's,
+          and the composer is `max-w-2xl mx-auto`, so it stays clear of it. */}
+      <PanelNavDock />
 
       {/* The first-run tour, covering both columns. Last in the DOM and z-20, so
           it sits over the chat column and under the panel column. Its padding

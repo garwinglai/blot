@@ -16,7 +16,10 @@
  * }
  */
 
-const META_INTEGRATION_HREF = "/settings?tab=integrations";
+// A real href, not an openPanel call — this gate is computed server-side and
+// rendered as a link. Integrations is its own panel, so point straight at it
+// rather than bouncing through the /settings redirect shim.
+const META_INTEGRATION_HREF = "/home?panel=integrations";
 
 export function checkMetaAccountConnected(integration, { error = null } = {}) {
   // No integration row at all — user never connected

@@ -35,11 +35,22 @@ export function useMetaCampaigns(options = {}) {
   // Throttled to 30s (SWR defaults to 5s) because a campaign page holds several
   // of these keys at once and alt-tabbing is no reason to spend a burst of
   // Meta's rate limit.
+  // ⚠️ dedupingInterval WAS 0, WHICH MEANT EVERY OPEN WENT TO META. The comment
+  // said "always fetch fresh data when URL changes" — but SWR already refetches
+  // on a key change; zero only removed the dedupe WITHIN a key, so re-opening the
+  // Campaigns panel put a live Meta Graph call in front of the list every single
+  // time, and several hooks on a campaign page share one key.
+  //
+  // 15s of dedupe plus keepPreviousData is what makes re-opening instant: the
+  // list you were looking at paints on the first frame and Meta is re-asked
+  // behind it. Focus revalidation (the reason this hook exists — someone pausing
+  // a campaign in Ads Manager) is untouched and still throttled to 30s.
   const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
     revalidateOnFocus: true,
     focusThrottleInterval: 30_000,
     revalidateOnReconnect: true,
-    dedupingInterval: 0, // Always fetch fresh data when URL changes
+    dedupingInterval: 15_000,
+    keepPreviousData: true,
     revalidateIfStale: true,
   });
 

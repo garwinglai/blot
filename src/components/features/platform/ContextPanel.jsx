@@ -4,7 +4,7 @@ import { Component, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import PanelBackBar from "./PanelBackBar";
+import { PANEL_LOADERS } from "./panelWarmup";
 import { SkeletonBar, SkeletonRows } from "@/components/ui";
 
 // What shows for the beat between clicking a panel and its chunk arriving.
@@ -40,14 +40,20 @@ function importWithRetry(loader) {
     });
 }
 
-const CampaignsPanel = dynamic(importWithRetry(() => import("./panels/CampaignsPanel")), { loading: () => <PanelSkeleton title="Campaigns" /> });
-const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPanel/ResearchPanel")), { loading: () => <PanelSkeleton title="Competitor ads" /> });
-const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton title="Products" /> });
-const CreativesPanel = dynamic(importWithRetry(() => import("./panels/CreativesPanel")), { loading: () => <PanelSkeleton title="Creatives" /> });
-const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton title="Brand Kit" /> });
-const LandingPanel = dynamic(importWithRetry(() => import("./panels/LandingPanel")), { loading: () => <PanelSkeleton title="Landing Page" /> });
-const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton title="Settings" /> });
-const DocsPanel = dynamic(importWithRetry(() => import("./panels/DocsPanel")), { loading: () => <PanelSkeleton title="Guides" /> });
+// ⚠️ THE LOADERS COME FROM panelWarmup, NOT FROM AN import() WRITTEN HERE. The
+// rail warms a panel on hover by calling the same function object, so keeping one
+// registry is what guarantees the hover and the click resolve to the same chunk.
+// A second `() => import(…)` of the same path would still work today and would
+// silently stop matching the day a panel file moves.
+const CampaignsPanel = dynamic(importWithRetry(PANEL_LOADERS.campaigns), { loading: () => <PanelSkeleton title="Campaigns" /> });
+const ResearchPanel = dynamic(importWithRetry(PANEL_LOADERS.research), { loading: () => <PanelSkeleton title="Competitor ads" /> });
+const ProductsPanel = dynamic(importWithRetry(PANEL_LOADERS.products), { loading: () => <PanelSkeleton title="Products" /> });
+const CreativesPanel = dynamic(importWithRetry(PANEL_LOADERS.assets), { loading: () => <PanelSkeleton title="Creatives" /> });
+const BrandKitPanel = dynamic(importWithRetry(PANEL_LOADERS.brandkit), { loading: () => <PanelSkeleton title="Brand Kit" /> });
+const LandingPanel = dynamic(importWithRetry(PANEL_LOADERS.landing), { loading: () => <PanelSkeleton title="Landing Page" /> });
+const IntegrationsPanel = dynamic(importWithRetry(PANEL_LOADERS.integrations), { loading: () => <PanelSkeleton title="Integrations" /> });
+const SettingsPanel = dynamic(importWithRetry(PANEL_LOADERS.settings), { loading: () => <PanelSkeleton title="Settings" /> });
+const DocsPanel = dynamic(importWithRetry(PANEL_LOADERS.docs), { loading: () => <PanelSkeleton title="Guides" /> });
 
 // Error boundary scoped to a single panel layer. If a panel's chunk + retry
 // both fail, that layer shows a recoverable fallback instead of crashing the
@@ -160,25 +166,12 @@ export default function ContextPanel({ onClose }) {
 
   return (
     <div className="h-full flex flex-col bg-paper overflow-hidden">
-      {/* "Prev panel" / "Next panel", INSIDE the panel now.
-          ⚠️ IT USED TO BE A ROW IN WorkspaceShell, ABOVE THE PANEL. That worked
-          while the panel was a card floating in the page ground — the bar sat in
-          the gutter over it. The panel is flush and full height now, so there is
-          no gutter left to sit in, and leaving the row outside would have meant
-          the panel could not reach the top edge on the one screen in ten where
-          the bar has something to show.
-
-          empty:hidden is doing the same job it did before: PanelBackBar returns
-          null unless the stack has somewhere to go, and an empty div collapses,
-          so the panel content starts at the top edge the rest of the time. The
-          pl-4 lines the bar up with the panels' own h2 (their p-3 plus px-1). */}
-      <div className="shrink-0 h-7 pt-1 flex items-center pl-4 empty:hidden">
-        <PanelBackBar />
-      </div>
-
-      {/* Everything below the bar. `relative` lives HERE rather than on the root
-          so the close button stays level with the panel's title when the back
-          bar pushes the content down, instead of overlapping it. */}
+      {/* ⚠️ NO ROW AT THE TOP FOR BACK/FORWARD ANY MORE. It was a 28px strip here
+          (and a gutter row in WorkspaceShell before that), which every panel paid
+          for in height whether or not the stack had anywhere to go. The two
+          controls float over the content at the bottom-left corner now — see
+          PanelNavDock, which WorkspaceShell renders over this column. Which is
+          also why panel content starts at the very top edge again. */}
       <div className="flex-1 min-h-0 relative overflow-hidden">
       <button
         type="button"
@@ -208,8 +201,16 @@ export default function ContextPanel({ onClose }) {
         );
       })}
 
-      {/* Non-persistent panels — chat-card / deep-link openers. Mount only
-          while active, unmount on close. Matches prior behavior. */}
+      {/* Non-persistent panels — chat-card / deep-link openers, plus the
+          Integrations rail row. Mount only while active, unmount on close. */}
+      {activePanel === "integrations" && (
+        <div className="absolute inset-0">
+          <PanelErrorBoundary panel="integrations">
+            <IntegrationsPanel />
+          </PanelErrorBoundary>
+        </div>
+      )}
+
       {activePanel === "settings" && (
         <div className="absolute inset-0">
           <PanelErrorBoundary panel="settings">
@@ -225,6 +226,14 @@ export default function ContextPanel({ onClose }) {
           </PanelErrorBoundary>
         </div>
       )}
+
+      {/* ⚠️ THE BACK/FORWARD DOCK MOVED OUT OF HERE, to WorkspaceShell. It was
+          `absolute` inside this box, which was right while the trail was the
+          panel stack — no panel, nothing to walk. The trail covers the chat and
+          each panel's own actions now, so a closed panel is a place you can step
+          back from and the dock has to outlive this component. It still lands in
+          the same corner: the workspace container's bottom-left IS this box's
+          bottom-left while a panel is open. See PanelNavDock. */}
       </div>
     </div>
   );

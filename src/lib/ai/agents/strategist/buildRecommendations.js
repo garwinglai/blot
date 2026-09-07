@@ -17,7 +17,7 @@ const SOFT_ROW_BUILDERS = {
   meta_connection: () => ({
     title: "Meta ad account not connected",
     detail: "Required to launch. The plan builds without it, but you can't push the campaign to Meta until your ad account is connected.",
-    panel: "settings",
+    panel: "integrations",
     icon_key: "meta_connection",
   }),
   pixel_id: (gap) => {
@@ -31,8 +31,7 @@ const SOFT_ROW_BUILDERS = {
       detail: isMultiplePixels
         ? "Your Meta account has multiple pixels. Required to launch any campaign optimizing for purchases or other conversions, so Meta knows which pixel's data to learn from."
         : "Required if you're optimizing for purchases, add-to-carts, or any conversion event. Meta needs the pixel to track what happens after the click and learn who buys. Traffic and awareness campaigns can skip it.",
-      panel: "settings",
-      panelData: { tab: "integrations" },
+      panel: "integrations",
       icon_key: "pixel",
     };
   },

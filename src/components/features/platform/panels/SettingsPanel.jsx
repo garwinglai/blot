@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AccountSection } from "@/components/features/settings/AccountSection";
 import { BillingSection } from "@/components/features/settings/BillingSection";
-import { IntegrationsSection } from "@/components/features/settings/IntegrationsSection";
 import { NotificationsSection } from "@/components/features/settings/NotificationsSection";
 import { createClient } from "@/services/database/client";
 import { signOutUser } from "@/lib/auth/signOut";
@@ -16,10 +15,14 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 // deep links, OAuth callbacks, and the Stripe billing return all land on the
 // right tab. Switching tabs re-opens the panel with new data, which keeps the
 // URL in sync via WorkspaceContext.syncUrl.
+//
+// ⚠️ INTEGRATIONS IS NOT A TAB HERE ANY MORE — it is its own panel and its own
+// rail row (`?panel=integrations`, see IntegrationsPanel). The `/settings` shim
+// rewrites `tab=integrations` and every OAuth return to that panel, so old links
+// and the callbacks still land in the right place.
 const TABS = [
   { id: "account", label: "Account" },
   { id: "billing", label: "Billing" },
-  { id: "integrations", label: "Integrations" },
   { id: "notifications", label: "Notifications" },
 ];
 
@@ -124,7 +127,6 @@ export default function SettingsPanel() {
           />
         )}
         {activeTab === "billing" && <BillingSection />}
-        {activeTab === "integrations" && <IntegrationsSection />}
         {activeTab === "notifications" && <NotificationsSection />}
       </div>
     </div>

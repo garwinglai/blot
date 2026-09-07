@@ -42,7 +42,7 @@ export function deriveChatScope(panel, data = {}) {
       // what makes "why is my page slow?" work the moment an analysis finishes.
       return data.auditId ? { panel, auditId: data.auditId } : { panel };
     default:
-      // canvas, settings, and the bare campaigns/plans lists have no builder yet → no chip.
+      // canvas, settings, integrations, and the bare campaigns/plans lists have no builder yet → no chip.
       return null;
   }
 }

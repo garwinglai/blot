@@ -18,13 +18,13 @@ export default function MetaGuide() {
 
       <GuideSection id="connect" title="Connecting">
         <p>
-          Open <PanelLink panel="settings" tab="integrations">Integrations</PanelLink>{" "}
+          Open <PanelLink panel="integrations">Integrations</PanelLink>{" "}
           and connect Meta Ads. Approve the ad account, the Page, and the
           Instagram account you advertise from, then pick your pixel.
         </p>
         <Shot
           src="/docs/integrations.jpg"
-          alt="The Integrations tab in Settings"
+          alt="The Integrations panel"
           caption="Each card shows its status and when it last synced."
         />
       </GuideSection>

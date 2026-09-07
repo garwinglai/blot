@@ -6,7 +6,7 @@ describe("checkMetaAccountConnected", () => {
     const r = checkMetaAccountConnected(null);
     expect(r.ok).toBe(false);
     expect(r.severity).toBe("hard");
-    expect(r.cta.href).toBe("/settings?tab=integrations");
+    expect(r.cta.href).toBe("/home?panel=integrations");
     expect(r.id).toBe("meta_account");
   });
 

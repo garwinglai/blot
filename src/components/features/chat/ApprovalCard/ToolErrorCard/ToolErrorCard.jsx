@@ -1,7 +1,7 @@
 "use client";
 
 export const ERROR_PANEL_LINKS = [
-  { pattern: /meta.*not (found|connected)|no meta account|connect.*meta/i, panel: "settings", label: "Connect Meta" },
+  { pattern: /meta.*not (found|connected)|no meta account|connect.*meta/i, panel: "integrations", label: "Connect Meta" },
   { pattern: /no campaigns found|create a campaign first/i, panel: "campaigns", label: "View campaigns" },
   { pattern: /no assets|no images uploaded/i, panel: "assets", label: "Add assets" },
   { pattern: /brand kit.*not set|no brand (kit|colors|identity)/i, panel: "brandkit", label: "Set up brand kit" },

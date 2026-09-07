@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
-  EMPTY_TRAIL, MAX_TRAIL, visit, land, stepBack, stepForward, clearTrail, peekBack, peekForward,
+  EMPTY_TRAIL, EMPTY_PLACE, MAX_TRAIL, placeKey,
+  visit, land, stepBack, stepForward, clearTrail, peekBack, peekForward,
 } from "../panelTrail";
 
-const place = (panel, data = {}) => ({ panel, data });
+const place = (panel, data = {}, rest = {}) => ({ ...EMPTY_PLACE, panel, data, ...rest });
 
 // Walk a list of places the way openPanel does.
 const walk = (...panels) =>
@@ -70,6 +71,99 @@ describe("panelTrail", () => {
     });
   });
 
+  /**
+   * The reason the trail was generalised: a panel acting on itself used to be
+   * invisible, so two Ad Library searches were one place and Back walked past
+   * both of them.
+   */
+  describe("a panel's own view is part of the place", () => {
+    it("counts a second search as a second place", () => {
+      const t = walk(
+        place("research", {}, { view: { term: "merino wool" } }),
+        place("research", {}, { view: { term: "running socks" } }),
+      );
+      expect(t.back).toHaveLength(1);
+      expect(peekBack(t).view.term).toBe("merino wool");
+    });
+
+    it("counts a filter over the same search as its own place", () => {
+      const t = walk(
+        place("research", {}, { view: { term: "socks", format: "all" } }),
+        place("research", {}, { view: { term: "socks", format: "video" } }),
+      );
+      expect(t.back).toHaveLength(1);
+    });
+
+    it("does not stack the same view written in a different key order", () => {
+      const t = walk(
+        place("research", {}, { view: { term: "socks", format: "video" } }),
+        place("research", {}, { view: { format: "video", term: "socks" } }),
+      );
+      expect(t.back).toHaveLength(0);
+    });
+
+    it("ignores the label, which is copy rather than identity", () => {
+      const t = walk(
+        place("research", {}, { view: { term: "socks", label: "“socks”" } }),
+        place("research", {}, { view: { term: "socks", label: "Socks" } }),
+      );
+      expect(t.back).toHaveLength(0);
+    });
+
+    it("treats an empty value as no value, so a new view key is not a new past", () => {
+      expect(placeKey(place("research", {}, { view: { term: "socks" } })))
+        .toBe(placeKey(place("research", {}, { view: { term: "socks", pageId: "" } })));
+    });
+  });
+
+  describe("the chat is part of the place too", () => {
+    it("counts a conversation switch as a move", () => {
+      const t = walk(
+        place("campaigns", {}, { convId: "c1" }),
+        place("campaigns", {}, { convId: "c2" }),
+      );
+      expect(t.back).toHaveLength(1);
+      expect(peekBack(t).convId).toBe("c1");
+    });
+
+    it("counts closing the panel as a move, so Back reopens it", () => {
+      const t = walk(place("research"), place(null, {}));
+      expect(t.back).toHaveLength(1);
+      expect(peekBack(t).panel).toBe("research");
+    });
+  });
+
+  /**
+   * ⚠️ listTab AND auditId WERE BOTH MISSING FROM THE KEY. Switching Campaigns
+   * between On Meta and Drafts, and opening a second landing-page read, recorded
+   * nothing at all — the moves happened and Back walked straight past them.
+   */
+  describe("every replayable panelData key is identity", () => {
+    it("separates the Campaigns list tabs", () => {
+      const t = walk(
+        place("campaigns", { listTab: "live" }),
+        place("campaigns", { listTab: "drafts" }),
+      );
+      expect(t.back).toHaveLength(1);
+    });
+
+    it("separates two landing page reads", () => {
+      const t = walk(
+        place("landing", { auditId: "a1" }),
+        place("landing", { auditId: "a2" }),
+      );
+      expect(t.back).toHaveLength(1);
+    });
+
+    it("separates a draft from the live campaign of the same id", () => {
+      const t = walk(
+        place("campaigns", { campaignId: "x" }),
+        place("campaigns", { campaignId: "x", draftView: true }),
+      );
+      expect(t.back).toHaveLength(1);
+    });
+  });
+
   describe("forward mirrors back", () => {
     it("hands back exactly what was stepped over", () => {
       let t = walk("products", "research", "assets");
@@ -105,6 +199,20 @@ describe("panelTrail", () => {
       // The place stepped back to is still behind the user.
       expect(backPanels(t)).toEqual(["products", "research"]);
     });
+
+    /**
+     * ⚠️ A NO-OP IS NOT A MOVE, SO IT MUST NOT KILL FORWARD. Every panel re-open
+     * runs through visit, and clicking the rail row for the panel already on
+     * screen used to wipe the forward branch — a control disappearing for a
+     * click that changed nothing on screen.
+     */
+    it("keeps forward when the visit lands where the user already is", () => {
+      let t = walk("products", "research");
+      t = stepBack(t).trail;
+      t = visit(t, place("products"));
+      expect(peekForward(t)).not.toBeNull();
+      expect(peekForward(t).panel).toBe("research");
+    });
   });
 
   describe("edges", () => {
@@ -129,12 +237,21 @@ describe("panelTrail", () => {
       expect(peekBack(visit(t, place("products")))).toEqual(place("plan", { campaignId: "x" }));
     });
 
-    it("closing clears both stacks AND the current place", () => {
+    it("a land inside a panel updates where you are without stacking", () => {
+      let t = walk("research");
+      t = land(t, { ...t.current, view: { term: "socks" } });
+      expect(t.back).toHaveLength(0);
+      expect(t.current.view.term).toBe("socks");
+      // The first real search after it has somewhere to come back to.
+      t = visit(t, { ...t.current, view: { term: "wool" } });
+      expect(peekBack(t).view.term).toBe("socks");
+    });
+
+    it("clearing wipes both stacks AND the current place", () => {
       let t = walk("products", "research", "assets");
       t = stepBack(t).trail;
       t = clearTrail();
       expect(t).toEqual(EMPTY_TRAIL);
-      // The first open after a close must offer neither control.
       const reopened = visit(t, place("campaigns"));
       expect(peekBack(reopened)).toBeNull();
       expect(peekForward(reopened)).toBeNull();

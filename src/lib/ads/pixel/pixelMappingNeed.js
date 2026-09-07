@@ -19,8 +19,8 @@ import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
 import { rowsForUser, pickPixelId, owningRow } from "./pixelIntegrationRows";
 import { eventsFromVolumes, findStoredMap, mappingState, unmappedEvents } from "./pixelEventMap";
 
-/** Opens the Integrations tab of the settings panel. Rendered as a button in chat. */
-export const CONNECT_META_LINK = "/panel/settings?tab=integrations";
+/** Opens the Integrations panel. Rendered as a button in chat. */
+export const CONNECT_META_LINK = "/panel/integrations";
 
 /**
  * @returns {Promise<{ state, pixel_id?, pending? }>} state is one of:

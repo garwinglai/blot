@@ -107,7 +107,7 @@ export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = t
               </button>
             ) : needsConnect === "connect" ? (
               <button
-                onClick={() => { handleClose(); openPanel("settings", { tab: "integrations" }); }}
+                onClick={() => { handleClose(); openPanel("integrations"); }}
                 className="px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors"
               >
                 Go to Settings

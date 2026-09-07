@@ -24,7 +24,7 @@ export default function UploadSourcesPopover({
   const { openPanel } = useWorkspace();
 
   const handleConnect = useCallback(() => {
-    openPanel("settings", { tab: "integrations" });
+    openPanel("integrations");
     onClose();
   }, [openPanel, onClose]);
 

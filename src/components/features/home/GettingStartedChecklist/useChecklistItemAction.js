@@ -23,8 +23,8 @@ export function useChecklistItemAction(onMarkComplete) {
     if (item.action === "panel") {
       openPanel(item.panel, item.panelData);
       if (item.key) onMarkComplete?.(item.key);
-      // The tab has to ride the URL too, or Connect Meta lands on the Account
-      // tab the settings panel falls back to.
+      // The tab has to ride the URL too, or an item pointing at a tabbed panel
+      // lands on whatever tab that panel falls back to.
       if (!isOnHome) {
         const tab = item.panelData?.tab ? `&tab=${item.panelData.tab}` : "";
         router.push(`/home?panel=${item.panel}${tab}`);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { ArrowLeftIcon, ArrowPathIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { CurrencyProvider } from "@/contexts/CurrencyContext";
@@ -8,13 +9,28 @@ import { useMetaAccounts } from "@/hooks";
 import { useCampaigns, useMetaCampaignSync } from "@/hooks/campaign";
 import AdAccountSwitcher from "@/components/features/ads/AdCampaign/AdAccountSwitcher";
 import CampaignsContent from "@/components/features/ads/AdCampaign/CampaignsPage/CampaignsContent";
-import CampaignDetailContent from "@/components/features/ads/AdCampaign/CampaignDetailPage/CampaignDetailContent";
-import CampaignCreateFlow from "@/components/features/ads/CampaignCreate";
 import { useCreateManualDraft } from "@/components/features/ads/CampaignCreate/useCreateManualDraft";
+import { SkeletonRows } from "@/components/ui";
 import PlanTabs from "../PlanTabs";
 import DraftsList from "./DraftsList";
 import BlotBuildingRow from "./BlotBuildingRow";
 import { selectDrafts } from "./draftSelectors";
+
+/**
+ * ⚠️ THE DETAIL PAGE AND THE CREATE FLOW ARE LAZY, AND THE LIST IS WHY. These
+ * were plain imports, so opening the campaigns LIST downloaded the whole detail
+ * page — which statically reaches ReportTab → ReportChart → recharts, 101 KB
+ * gzipped of charting library for a screen that draws no charts — plus the
+ * entire create flow. Neither is on screen when the panel opens.
+ *
+ * Nobody waits for them either: the rail warms this panel on hover, so by the
+ * time a row is clicked these are already fetching in the background.
+ */
+const CampaignDetailContent = dynamic(
+  () => import("@/components/features/ads/AdCampaign/CampaignDetailPage/CampaignDetailContent"),
+  { loading: () => <SkeletonRows rows={7} label="Loading campaign" className="px-3 pt-2" /> },
+);
+const CampaignCreateFlow = dynamic(() => import("@/components/features/ads/CampaignCreate"));
 
 const STORAGE_KEY = "blot.campaigns.selectedAccountId";
 

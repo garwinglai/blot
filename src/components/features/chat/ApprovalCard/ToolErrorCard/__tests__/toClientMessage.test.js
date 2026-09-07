@@ -78,8 +78,8 @@ describe("toClientMessage — client-facing, actionable, never dev-talk", () => 
   });
 
   describe("getPanelLink still routes integration errors to a panel (unchanged)", () => {
-    it("meta not connected → settings", () => {
-      expect(getPanelLink("Meta not connected")).toMatchObject({ panel: "settings" });
+    it("meta not connected → integrations", () => {
+      expect(getPanelLink("Meta not connected")).toMatchObject({ panel: "integrations" });
     });
     it("no products → products panel", () => {
       expect(getPanelLink("no products found")).toMatchObject({ panel: "products" });

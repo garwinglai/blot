@@ -5,9 +5,10 @@ import { motion } from "motion/react";
 import {
   ChatBubbleOvalLeftIcon,
   ClockIcon,
-  DocumentIcon,
+  GlobeAltIcon,
   PaintBrushIcon,
   PhotoIcon,
+  PuzzlePieceIcon,
   RectangleStackIcon,
   ShoppingBagIcon,
 } from "@heroicons/react/24/outline";
@@ -16,6 +17,7 @@ import { FeatureRequestButton, FeedbackButton } from "@/components/features/feed
 import { NotificationBell } from "../NotificationBell";
 import { UsageMeter } from "../UsageMeter";
 import { RAIL_COLLAPSED_PX, RAIL_EXPANDED_PX } from "../railMetrics";
+import { warmPanel } from "../panelWarmup";
 import { RailProvider } from "./RailContext";
 import RailRow from "./RailRow";
 import RailLogo from "./RailLogo";
@@ -31,7 +33,9 @@ import RailUserMenu from "./RailUserMenu";
  * here.
  *
  * ⚠️ SETTINGS IS NOT MISSING EITHER. It lives behind the account row at the foot of
- * the rail — see RailUserMenu.
+ * the rail — see RailUserMenu. Integrations used to live there too, as a settings
+ * tab; it is a row of its own now because connecting Meta is not account admin,
+ * it is the step the whole product waits on.
  */
 const PANEL_ITEMS = [
   { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns" },
@@ -40,12 +44,18 @@ const PANEL_ITEMS = [
   // opened that tab — the rail saying you are nowhere while the panel says you are
   // in Creatives.
   { id: "assets", icon: PhotoIcon, label: "Creatives", also: ["research"] },
-  // ⚠️ A PLAIN PAGE, NOT A PAGE WITH A MAGNIFIER ON IT. At 18px a
-  // document-with-magnifying-glass reads as a variant of something else rather
-  // than a place of its own. The label already says what it is.
-  { id: "landing", icon: DocumentIcon, label: "Landing page" },
+  // ⚠️ A GLOBE, NOT A DOCUMENT AND NOT A BROWSER WINDOW. It was DocumentIcon,
+  // which made a third rectangle in a six-row column — Campaigns is a stack of
+  // them and Creatives is a photo frame — and at 18px this column is sorted by
+  // silhouette before anything else is read. WindowIcon is the more literal
+  // "web page" but it is a rectangle too, so it fixes nothing. The globe is the
+  // only round shape here, which is what makes the row findable without reading
+  // it, and it says "a page on the web" rather than "a file". The usual globe
+  // risk (locale, region) does not apply: nothing in this rail switches either.
+  { id: "landing", icon: GlobeAltIcon, label: "Landing page" },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "brandkit", icon: PaintBrushIcon, label: "Brand" },
+  { id: "integrations", icon: PuzzlePieceIcon, label: "Integrations" },
 ];
 
 const EASE = [0.4, 0, 0.2, 1];
@@ -146,6 +156,14 @@ export default function AppRail() {
                 label={item.label}
                 active={activePanel === item.id || !!item.also?.includes(activePanel)}
                 onClick={() => handlePanelClick(item.id)}
+                // ⚠️ THE HOVER IS THE HEAD START, AND IT WAS BEING THROWN AWAY.
+                // Reaching a row means crossing the rail to read the names, which
+                // is a few hundred milliseconds of advance notice that used to buy
+                // nothing: the chunk fetch and the first request both waited for
+                // the click and then ran in series behind a skeleton. Focus counts
+                // too, or keyboard users get none of it. See panelWarmup.js.
+                onMouseEnter={() => warmPanel(item.id)}
+                onFocus={() => warmPanel(item.id)}
               />
             ))}
           </div>

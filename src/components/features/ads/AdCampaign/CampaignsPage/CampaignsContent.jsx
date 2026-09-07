@@ -70,7 +70,7 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
       error={metaError}
       campaigns={enrichedCampaigns}
       onSelect={onSelectCampaign}
-      onConnect={() => openPanel("settings", { tab: "integrations" })}
+      onConnect={() => openPanel("integrations")}
     />
   );
 }

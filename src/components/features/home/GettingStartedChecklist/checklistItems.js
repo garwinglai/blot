@@ -25,7 +25,7 @@ export function buildItems(checklist) {
     { id: "plans", label: "See your drafts", completed: !!items.plans_viewed, action: "panel", panel: "campaigns", panelData: { listTab: "drafts" }, key: "plans_viewed" },
     // No key: this one ticks only when the integrations table says Meta is
     // really connected, never because the user opened the tab and left.
-    { id: "meta", label: "Connect Meta", completed: !!integrations.meta, action: "panel", panel: "settings", panelData: { tab: "integrations" } },
+    { id: "meta", label: "Connect Meta", completed: !!integrations.meta, action: "panel", panel: "integrations" },
     { id: "ads", label: "See your ads", completed: !!items.ads_viewed, action: "panel", panel: "campaigns", key: "ads_viewed" },
     { id: "research", label: "Try research", completed: !!items.research_viewed, action: "panel", panel: "research", key: "research_viewed" },
     { id: "campaign", label: "Create your first campaign + ↵", completed: !!items.first_campaign_created, action: "prefill", prompt: "I'd like to create a campaign for my product @", key: "first_campaign_created" },

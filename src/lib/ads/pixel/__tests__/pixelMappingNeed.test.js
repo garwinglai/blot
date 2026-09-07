@@ -50,8 +50,8 @@ describe("no Meta connection", () => {
     expect(volumes).not.toHaveBeenCalled();
   });
 
-  it("offers a link that opens the integrations tab", () => {
-    expect(CONNECT_META_LINK).toBe("/panel/settings?tab=integrations");
+  it("offers a link that opens the integrations panel", () => {
+    expect(CONNECT_META_LINK).toBe("/panel/integrations");
   });
 });
 

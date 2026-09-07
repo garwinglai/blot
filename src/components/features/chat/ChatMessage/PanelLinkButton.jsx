@@ -6,16 +6,18 @@ import {
   CubeIcon,
   ShoppingBagIcon,
   Cog6ToothIcon,
+  PuzzlePieceIcon,
   ChartBarIcon,
   ChevronRightIcon,
 } from "@heroicons/react/24/outline";
 
 const PANEL_MAP = {
-  brandkit:  { panel: "brandkit",  Icon: SwatchIcon },
-  assets:    { panel: "assets",    Icon: CubeIcon },
-  products:  { panel: "products",  Icon: ShoppingBagIcon },
-  settings:  { panel: "settings",  Icon: Cog6ToothIcon },
-  campaigns: { panel: "campaigns", Icon: ChartBarIcon },
+  brandkit:     { panel: "brandkit",     Icon: SwatchIcon },
+  assets:       { panel: "assets",       Icon: CubeIcon },
+  products:     { panel: "products",     Icon: ShoppingBagIcon },
+  settings:     { panel: "settings",     Icon: Cog6ToothIcon },
+  integrations: { panel: "integrations", Icon: PuzzlePieceIcon },
+  campaigns:    { panel: "campaigns",    Icon: ChartBarIcon },
 };
 
 export default function PanelLinkButton({ panel, panelData, children }) {

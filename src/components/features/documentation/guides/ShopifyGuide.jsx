@@ -8,7 +8,7 @@ export default function ShopifyGuide() {
     >
       <GuideSection id="connect" title="Connecting">
         <p>
-          Open <PanelLink panel="settings" tab="integrations">Integrations</PanelLink>,
+          Open <PanelLink panel="integrations">Integrations</PanelLink>,
           connect Shopify, and enter your store URL. Approve the install and your
           catalog comes across.
         </p>
