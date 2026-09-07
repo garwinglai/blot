@@ -86,18 +86,19 @@ export const HERO_V2 = {
   // The trial is REAL as of 2026-08-31: trial.js owns the 7-day clock,
   // trial_grants records who has had one (keyed on email, so deleting the
   // account does not reset it), and spendGate turns it into a paywall on day
-  // eight. "No card required" is true today and is checkable in the FAQ answer
-  // further down this file.
+  // eight.
   //
-  // ⚠️ FOUR PLACES NOW SAY SEVEN DAYS: this, PRICING_V2.subhead, CTA.jsx's
-  // heading and its own small line, and the refund FAQ. Change the number in
-  // one and the page contradicts itself three times over.
+  // ⚠️ FOUR PLACES SAY SEVEN DAYS: this, PRICING_V2.subhead, CTA.jsx's heading
+  // and its own small line, and the refund FAQ. Change the number in one and
+  // the page contradicts itself three times over.
   //
-  // ⚠️ THE SECOND SENTENCE IS THE REMOVABLE HALF. Card-required is the likely
-  // next move (it converts ~3x), so this is written as two sentences rather
-  // than one clause so "No card required." can be deleted without leaving a
-  // broken promise behind. Same reasoning as the ⚠️ in CTA.jsx.
-  trialNote: "7 day free trial. No card required.",
+  // ⚠️ IT SAID "No card required." AND THAT CAME OUT EVERYWHERE 2026-09-06 —
+  // here, CTA.jsx and the refund FAQ, which were the only three places the page
+  // made the claim. Signup still takes no card, so the line was true; it was
+  // removed because card-required is the likely next move and a promise the
+  // page has to walk back costs more than the conversion the sentence buys.
+  // Do not put it back in one place: the three were written to agree.
+  trialNote: "7 day free trial",
   marquee: [
     { kind: "ad", src: "/landing/hero/ad-shoes.webp", alt: "Ad Blot generated for a running shoe" },
     {
@@ -856,8 +857,13 @@ export const FAQS_V2 = [
     // manual (refundPolicy's own header says so) and out-of-policy requests are
     // never hard-blocked, so an absolute "you cannot" would be stricter than
     // what actually happens.
+    // ⚠️ "and no card is needed to start" CAME OUT 2026-09-06, along with the
+    // same claim in the hero and the closing CTA. It is still true of signup —
+    // this is not a policy change — but card-required is the likely next move,
+    // and this answer is the page's most quoted-back paragraph. The half that
+    // matters here is the refund, not how the trial starts.
     answer:
-      "Blot is free for 7 days, and no card is needed to start. If you do subscribe and want your money back, ask within {refundDays} days of the charge with less than {refundPct} of that month's usage spent, and we refund it. Past either line, get in touch anyway and we will look at it.",
+      "Blot is free for 7 days. If you do subscribe and want your money back, ask within {refundDays} days of the charge with less than {refundPct} of that month's usage spent, and we refund it. Past either line, get in touch anyway and we will look at it.",
     shimmer: { delay: 0, duration: 8 },
   },
 ];

@@ -156,9 +156,13 @@ export default function HeroV2({ onOpenSignup }) {
             ⚠️ SMALL AND QUIET ON PURPOSE. 13px slate is a footnote to the card,
             and it has to stay one: sized up it starts competing with the pill
             it is explaining, and a fold with two things asking to be read last
-            has neither. It also may not become a headline for a second reason
-            written down in the content file — the "No card required." half is
-            the one that would go first if card-required ever ships.
+            has neither.
+
+            ⚠️ IT IS FOUR WORDS AND STAYS FOUR WORDS. It shipped as "7 day free
+            trial. No card required." and the second sentence came out the same
+            day, here and in the closing CTA and the refund FAQ — see the ⚠️ on
+            HERO_V2.trialNote for why. A footnote that grows a second promise is
+            how this line gets to be something the page has to walk back.
 
             Costs the fold ~30px, taken from nothing: the gap below is the ad
             strip's own mt-6/mt-10 and is unchanged. If the fold ever gets tight

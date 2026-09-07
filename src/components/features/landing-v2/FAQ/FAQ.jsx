@@ -129,17 +129,28 @@ export default function FAQV2({ onOpenPricing, onOpenSignup, onOpenContact }) {
         <h2 className="mb-10 text-center text-3xl font-semibold tracking-[-0.02em] text-ink md:mb-12 md:text-4xl">
           Common questions
         </h2>
-        {/* ⚠️ ORDER FLIPS ON A PHONE. Side by side the FAQ reads first because
-            the eye starts left and the CTA sits in the column beside it, still
-            in view. Stacked, that same order buries the ask under every question
-            on the page — a reader who is already convinced has to scroll past
-            the whole list to find the button. So the ask leads on a phone and
-            the questions follow for whoever still has them. */}
+        {/* ⚠️ ONE ORDER AT EVERY WIDTH NOW: heading, questions, then the ask.
+            The phone used to flip it — `order-1`/`order-2` put the CTA above the
+            list — on the reasoning that stacking buries the button under every
+            question, so a reader who is already convinced has to scroll the
+            whole list to find it.
+
+            That reasoning had the reader backwards. Nobody arrives at a section
+            titled "Common questions" already convinced; they arrive with the
+            question. Leading with the ask interrupts them to sell before they
+            have read the thing they scrolled here for, and the button is not
+            lost by being last — it is the answer to the list, which is exactly
+            the position an ask should hold. A reader who needs it sooner has
+            passed three other signup controls to get here.
+
+            Desktop is unchanged: FAQ left, CTA right, which is what the DOM
+            order already gives. So the flip is simply gone rather than
+            re-expressed as a different pair of order classes. */}
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
-          <div className="order-2 md:order-1">
+          <div>
             <FAQList onOpenPricing={onOpenPricing} />
           </div>
-          <div className="order-1 md:order-2">
+          <div>
             <CTAV2 onOpenSignup={onOpenSignup} onOpenContact={onOpenContact} />
           </div>
         </div>

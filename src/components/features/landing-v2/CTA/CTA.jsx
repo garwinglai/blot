@@ -51,19 +51,26 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
             Ask us anything
           </button>
         </div>
-        {/* ⚠️ THE CREDIT NUMBER CAME OUT ON PURPOSE. It read "1,300 free
-            credits", which is true and useless: it asks the reader to price a
-            unit they have never seen in order to judge an offer whose actual
-            shape is a week. The trial is the offer; the credits are the fuse
-            behind it, and a fuse is not a headline.
+        {/* ⚠️ THE WHOLE LINE CAME OUT 2026-09-06, and both halves went for
+            their own reason.
 
-            ⚠️ "No card required" IS DELIBERATELY SMALL AND DELIBERATELY NOT THE
-            HEADLINE. Card-required is the likely next move (it converts ~3x), so
-            this line has to be removable without it reading as a broken promise.
-            The half that must survive that change is "free for 7 days". */}
-        <p className="mt-5 text-xs text-slate">
-          7 days free. No card required.
-        </p>
+            The credit number went first: it read "1,300 free credits", which is
+            true and useless — it asks the reader to price a unit they have never
+            seen in order to judge an offer whose actual shape is a week. The
+            trial is the offer; the credits are the fuse behind it, and a fuse is
+            not a headline.
+
+            "No card required" replaced it and has now gone the same way, here
+            and in the hero and the refund FAQ, which were the only three places
+            the page made the claim. Signup still takes no card, so it was true;
+            it was removed because card-required is the likely next move and this
+            block already says "Try free for 7 days" two lines up. A footnote
+            restating the heading with an extra promise attached was buying a
+            small conversion lift against a sentence the page would later have to
+            walk back.
+
+            ⚠️ NOTHING REPLACES IT. The offer is the heading and the button; a
+            third line under them is a footnote looking for something to say. */}
       </div>
     </div>
   );
