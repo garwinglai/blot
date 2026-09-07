@@ -3,6 +3,33 @@
 import { SkeletonCards } from "@/components/ui";
 import AssetCardCompact from "./AssetCardCompact";
 
+/**
+ * ⚠️ COLUMNS, NOT A GRID, BECAUSE THE THUMBNAILS ARE NO LONGER ONE SHAPE. Assets
+ * run 1:1 product shots, 4:5 and 9:16 verticals, wide logos and 16:9 video
+ * frames, and a grid row is as tall as its tallest cell — so one story-format
+ * asset padded the rest of its row with dead space, and every card cropped to a
+ * square lied about the file underneath it. Cards flow down each column and pack
+ * against whatever is above them instead. Same masonry the Ad Library wall uses.
+ *
+ * ⚠️ FOUR COLUMNS AT THE PANEL'S DEFAULT WIDTH, AND FOUR IS THE CEILING. The
+ * panel opens at two thirds of the workspace, which is ~650px of content on a
+ * 1024px window and more on anything bigger, so 600px is the width at which the
+ * fourth column is guaranteed at rest. Dragging the splitter in drops it to 3
+ * then 2. Nothing goes to 5: the default width is meant to read the same on
+ * every monitor, and a 1920px screen would otherwise open on a different layout
+ * than a laptop does.
+ *
+ * The breakpoints are container queries, not viewport ones — the panel is
+ * resizable, so the viewport says nothing about how wide this list is. Needs the
+ * `@container` on the scroller below.
+ */
+const MASONRY_COLUMNS =
+  "columns-1 @min-[300px]:columns-2 @min-[440px]:columns-3 @min-[600px]:columns-4";
+
+/** The skeleton is a grid of squares, so it needs the same counts spelled its way. */
+const SKELETON_COLUMNS =
+  "grid-cols-1 @min-[300px]:grid-cols-2 @min-[440px]:grid-cols-3 @min-[600px]:grid-cols-4";
+
 export default function HomeAssetsPanelContent({
   isLoading,
   assets,
@@ -24,7 +51,7 @@ export default function HomeAssetsPanelContent({
   if (isLoading) {
     return (
       <div
-        className="flex-1 overflow-y-auto min-h-0 py-3 px-2"
+        className="@container flex-1 overflow-y-auto min-h-0 py-3 px-2"
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
@@ -32,11 +59,7 @@ export default function HomeAssetsPanelContent({
         <SkeletonCards
           count={isCollapsed ? 4 : 8}
           label="Loading assets"
-          gridClassName={
-            isCollapsed
-              ? "grid-cols-1"
-              : "[grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]"
-          }
+          gridClassName={isCollapsed ? "grid-cols-1" : SKELETON_COLUMNS}
         />
       </div>
     );
@@ -45,7 +68,7 @@ export default function HomeAssetsPanelContent({
   if (assets.length === 0) {
     return (
       <div
-        className={`flex-1 overflow-y-auto min-h-0 py-3 px-2 flex items-center justify-center ${isDragging ? "ring-2 ring-inset ring-plum/50 bg-plum/5" : ""
+        className={`@container flex-1 overflow-y-auto min-h-0 py-3 px-2 flex items-center justify-center ${isDragging ? "ring-2 ring-inset ring-plum/50 bg-plum/5" : ""
           }`}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
@@ -66,28 +89,26 @@ export default function HomeAssetsPanelContent({
 
   return (
     <div
-      className={`flex-1 overflow-y-auto min-h-0 py-3 px-2 transition-colors ${isDragging ? "ring-2 ring-inset ring-plum/50 bg-plum/5" : ""
+      className={`@container flex-1 overflow-y-auto min-h-0 py-3 px-2 transition-colors ${isDragging ? "ring-2 ring-inset ring-plum/50 bg-plum/5" : ""
         }`}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <div
-        className={`grid gap-3 ${
-          isCollapsed
-            ? "grid-cols-1"
-            : "[grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]"
-        }`}
-      >
+      <div className={`gap-3 ${isCollapsed ? "columns-1" : MASONRY_COLUMNS}`}>
         {assets.map((asset) => (
-          <AssetCardCompact
-            key={asset.id}
-            asset={asset}
-            onRename={onRename}
-            onCategoryChange={onCategoryChange}
-            selected={selectedIds?.has(asset.id)}
-            onToggleSelect={onToggleSelect}
-          />
+          // gap-3 above is the COLUMN gap only — columns have no row gap, so the
+          // space between stacked cards is this mb-3. break-inside-avoid is what
+          // stops a card being sliced in half across a column boundary.
+          <div key={asset.id} className="mb-3 break-inside-avoid">
+            <AssetCardCompact
+              asset={asset}
+              onRename={onRename}
+              onCategoryChange={onCategoryChange}
+              selected={selectedIds?.has(asset.id)}
+              onToggleSelect={onToggleSelect}
+            />
+          </div>
         ))}
       </div>
     </div>

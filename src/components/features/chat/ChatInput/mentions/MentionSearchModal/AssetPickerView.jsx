@@ -38,7 +38,7 @@ export default function AssetPickerView({
       <div className="absolute inset-0 bg-coal/20 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-5xl mx-4 overflow-hidden">
         <div className="px-6 pt-6 pb-4">
-          <h3 className="text-lg font-medium text-ink text-center">Select an Asset</h3>
+          <h3 className="text-lg font-medium text-ink text-center">Select a Creative</h3>
         </div>
         <div className="mx-4 mb-4 bg-silver/20 rounded-xl border border-silver/30 overflow-hidden">
           <div className="border-b border-silver/30 p-3">
@@ -96,7 +96,7 @@ export default function AssetPickerView({
           <div className="p-4 max-h-[60vh] overflow-y-auto">
             {filteredAssets.length === 0 ? (
               <p className="text-sm text-slate text-center py-8">
-                {search ? "No matches found" : "No assets available"}
+                {search ? "No matches found" : "No creatives available"}
               </p>
             ) : (
               <div className="grid grid-cols-5 gap-4">

@@ -6,7 +6,9 @@ import AssetPickerView from "./AssetPickerView";
 import ProductPickerView from "./ProductPickerView";
 
 /**
- * Modal for searching and selecting mentions (@products, #assets)
+ * Modal for searching and selecting mentions (@products, #creatives).
+ * The trigger key stays "asset" — that is the mention kind the parser and the
+ * server speak; only the user-facing name is "Creative".
  */
 export default function MentionSearchModal({
   isOpen,

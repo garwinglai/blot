@@ -17,6 +17,13 @@ const CARD_CATEGORIES = [
   { value: "general", label: "General" },
 ];
 
+// Shapes past these are a broken file, not a format. Uploads run from 9:16
+// stories (0.5625) to wide 1.91:1 banners and letterboxed logos, so anything
+// outside is clamped rather than trusted — one 1×4000px tracking pixel would
+// otherwise draw a card three screens tall and push the whole column off screen.
+const MIN_RATIO = 0.5;
+const MAX_RATIO = 2;
+
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
 // Reduce W×H to a clean ratio label. Snaps to a simple integer ratio when the
@@ -57,6 +64,7 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [dims, setDims] = useState(null);
+  const [ratio, setRatio] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const menuRef = useRef(null);
@@ -77,6 +85,31 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
       inputRef.current.select();
     }
   }, [isEditing]);
+
+  /**
+   * ⚠️ THE SHAPE IS MEASURED FROM THE FILE, BECAUSE NOTHING SENDS IT. The assets
+   * API returns urls, names and sizes and no dimensions (see
+   * transformAssetForDisplay), so the only honest source for "is this 1:1, 4:5 or
+   * 16:9" is the decoded image itself.
+   *
+   * ⚠️ MEASURED THROUGH A REF CALLBACK AS WELL AS onLoad. A cached image can be
+   * complete before React attaches the handler, and onLoad never fires for it —
+   * so scrolling back up a column would leave already-seen cards stuck at the
+   * placeholder square.
+   */
+  const measureImage = useCallback((el) => {
+    if (!el?.naturalWidth || !el.naturalHeight) return;
+    // Already decoded, so the fade-in's onLoad may be the one that never fires.
+    el.classList.replace("opacity-0", "opacity-100");
+    const raw = el.naturalWidth / el.naturalHeight;
+    setRatio(Math.min(MAX_RATIO, Math.max(MIN_RATIO, raw)));
+  }, []);
+
+  const measureVideo = useCallback((el) => {
+    if (!el?.videoWidth || !el.videoHeight) return;
+    const raw = el.videoWidth / el.videoHeight;
+    setRatio(Math.min(MAX_RATIO, Math.max(MIN_RATIO, raw)));
+  }, []);
 
   const handleNameClick = useCallback((e) => {
     e.stopPropagation();
@@ -168,8 +201,13 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
     <div
       className={`flex flex-col rounded-lg group overflow-visible ${showCategoryMenu ? "relative z-[100]" : ""}`}
     >
+      {/* Square until the bytes land. A placeholder is unavoidable — the shape is
+          not knowable before the decode — and 1:1 is the shape most uploads
+          actually are, so it is the guess that moves the fewest cards on arrival.
+          Documents have no shape to measure and stay square for good. */}
       <div
-        className={`relative aspect-square bg-silver/30 rounded-lg overflow-visible ${
+        style={{ aspectRatio: ratio ?? 1 }}
+        className={`relative bg-silver/30 rounded-lg overflow-visible ${
           (isImage || isVideo) && asset.url ? "cursor-pointer" : ""
         } ${(isImage || isVideo) && asset.url ? "active:cursor-grabbing" : ""} ${
           selected ? "ring-2 ring-plum" : ""
@@ -181,12 +219,16 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
         <div className="absolute inset-0 rounded-lg overflow-hidden">
           {isImage && asset.url ? (
             <img
+              ref={measureImage}
               src={asset.thumbUrl || asset.url}
               alt={asset.name}
               loading="lazy"
               decoding="async"
               className="w-full h-full object-cover opacity-0 transition-opacity duration-200"
-              onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
+              onLoad={(e) => {
+                e.target.classList.replace("opacity-0", "opacity-100");
+                measureImage(e.currentTarget);
+              }}
               onError={(e) => {
                 if (asset.url && e.currentTarget.src !== asset.url) e.currentTarget.src = asset.url;
               }}
@@ -196,10 +238,12 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
           ) : isVideo && asset.url ? (
             <>
               <video
+                ref={measureVideo}
                 src={`${asset.url}#t=0.1`}
                 muted
                 playsInline
                 preload="metadata"
+                onLoadedMetadata={(e) => measureVideo(e.currentTarget)}
                 className="w-full h-full object-cover"
               />
               <span className="absolute inset-0 m-auto flex items-center justify-center w-7 h-7 rounded-full bg-coal/60">
