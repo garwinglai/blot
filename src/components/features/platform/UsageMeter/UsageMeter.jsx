@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useClickOutside } from "@/hooks";
+import { useBillingStatus, preloadBillingStatus } from "@/hooks/billing/useBillingStatus";
 import RailRow from "../AppRail/RailRow";
 import { useRailMenu } from "../AppRail/RailContext";
 import GaugeIcon from "./GaugeIcon";
@@ -18,8 +19,9 @@ import UsagePopover from "./UsagePopover";
  */
 export default function UsageMeter() {
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState(null);
-  const [loading, setLoading] = useState(false);
+  // Sticky: once the pointer has reached this row we keep the numbers cached for
+  // the rest of the session, so the second open is free too.
+  const [wanted, setWanted] = useState(false);
   const ref = useRef(null);
 
   useClickOutside(ref, () => setOpen(false));
@@ -28,36 +30,35 @@ export default function UsageMeter() {
   useRailMenu("usage", open);
 
   /**
-   * Fetched on open, and re-fetched on EVERY open so the bars are current after a
-   * generation has spent credits. Costs nothing on page load, when nobody is
-   * looking at it.
+   * ⚠️ IT USED TO FETCH ON EVERY OPEN, THROUGH A RAW useEffect WITH NO CACHE, and
+   * that was the slowest click in the rail. `/api/billing/status` authenticates,
+   * reads the DB, then makes up to two sequential Stripe calls — so every single
+   * open of this popover sat on a Stripe round trip, and the billing panel made
+   * the identical request again without either being able to see the other's
+   * answer.
    *
-   * ⚠️ THIS IS WHAT THE POPOVER MEANS BY "COULDN'T LOAD USAGE" — there is no
-   * separate error state. `status` null after loading finishes IS the error
-   * branch, so deleting this effect doesn't blank the popover, it makes it lie
-   * about a failed request. That is exactly what happened: the money-back
-   * challenge cleanup (c1f88c72) removed both effects in this component, and only
-   * one of them belonged to the challenge.
+   * One shared SWR key now. Re-opening paints the last numbers immediately and
+   * revalidates behind them, which is what the old comment wanted ("current after
+   * a generation has spent credits") without the wait.
+   *
+   * ⚠️ `status` NULL AFTER LOADING IS STILL THE ERROR BRANCH — the popover has no
+   * separate one, and it says "couldn't load usage". Keep it that way.
    */
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    setLoading(true);
-    fetch("/api/billing/status")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setStatus(data);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
+  const { status, isLoading: loading } = useBillingStatus({ enabled: wanted || open });
 
-  const toggle = () => setOpen((wasOpen) => !wasOpen);
+  // Hovering the row is the head start. By the time the click lands the request
+  // is usually already back, so the popover opens on numbers instead of on a
+  // spinner. preload fills the same SWR key the hook above reads.
+  const warm = () => {
+    if (wanted) return;
+    setWanted(true);
+    preloadBillingStatus();
+  };
+
+  const toggle = () => {
+    warm();
+    setOpen((wasOpen) => !wasOpen);
+  };
 
   return (
     <div ref={ref} className={`relative ${open ? "z-50" : ""}`}>
@@ -65,6 +66,8 @@ export default function UsageMeter() {
       <RailRow
         label="Usage"
         onClick={toggle}
+        onMouseEnter={warm}
+        onFocus={warm}
         aria-expanded={open}
       >
         <GaugeIcon className="h-[18px] w-[18px]" />

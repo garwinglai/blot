@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useBillingStatus } from "@/hooks/billing/useBillingStatus";
 import { Button } from "@/components/ui/Button";
 import { SkeletonBar, SkeletonBlock } from "@/components/ui";
 import { Toggle } from "@/components/ui/Toggle";
@@ -18,9 +19,19 @@ import TrialBanner from "@/components/features/billing/TrialBanner";
  * grants the credits, so the balance refreshes after a successful payment.
  */
 export default function BillingSection() {
-  const [status, setStatus] = useState(null);
-  const [loading, setLoading] = useState(true); // full-page, first mount only
-  const [refreshing, setRefreshing] = useState(false); // in-place value refresh after an action
+  /**
+   * ⚠️ THIS USED TO BE useState + useEffect + fetch, WITH NO CACHE AT ALL. Every
+   * open of this panel refetched `/api/billing/status` from cold behind a
+   * full-page loader, and the usage popover in the rail fetched the identical
+   * route separately — so the two surfaces reading the same numbers could never
+   * see each other's answer, and the route makes up to two sequential Stripe
+   * calls before it returns.
+   *
+   * One shared SWR key now (see useBillingStatus). Re-opening this panel paints
+   * the last known numbers on the first frame and revalidates behind them, and
+   * `refreshing` is that revalidation rather than a state this file owns.
+   */
+  const { status, isLoading: loading, isRefreshing: refreshing, refresh } = useBillingStatus();
   const [loadingAction, setLoadingAction] = useState(null); // "subscription" | "topup" | null
   const [customAmount, setCustomAmount] = useState("");
   const [clientSecret, setClientSecret] = useState(null);
@@ -33,23 +44,11 @@ export default function BillingSection() {
   const [checkoutType, setCheckoutType] = useState(null); // "subscription" | "topup" — which checkout is open/finalizing
   const [cancelMode, setCancelMode] = useState("cancel"); // which view the cancel/refund modal opens to
 
-  // initial=true shows the full-page loader (nothing to show yet). Refreshes after
-  // an action keep the page mounted and only flag the credit rows as updating, so
-  // the page never blinks.
-  const load = async ({ initial = false, silent = false } = {}) => {
-    if (initial) setLoading(true);
-    else if (!silent) setRefreshing(true);
-    try {
-      const res = await fetch("/api/billing/status");
-      if (res.ok) setStatus(await res.json());
-    } finally {
-      if (initial) setLoading(false);
-      else if (!silent) setRefreshing(false);
-    }
-  };
-  useEffect(() => {
-    load({ initial: true });
-  }, []);
+  // Re-read the numbers after an action changed them. The old `initial` /
+  // `silent` flags are gone and nothing is lost with them: SWR keeps the previous
+  // data on screen while a revalidation runs, so a refresh never blanks the page
+  // and never blinks, which is all those flags were arranging by hand.
+  const load = () => refresh();
 
   // Keep the toggle in sync with the server's saved preference (default on).
   useEffect(() => {
@@ -119,12 +118,12 @@ export default function BillingSection() {
           // The webhook will still grant; just fall through to refresh.
         }
       }
-      await load({ silent: true }); // the finalizing banner is the feedback, so don't also dim
+      await load(); // the finalizing banner is the feedback, so don't also dim
     } finally {
       setFinalizing(false);
     }
     // Safety net for a late webhook grant — refresh values without dimming again.
-    setTimeout(() => load({ silent: true }), 2000);
+    setTimeout(() => load(), 2000);
   };
 
   // Cancel on-platform. Throws on failure so the modal keeps open and shows why.

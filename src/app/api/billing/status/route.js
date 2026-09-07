@@ -60,6 +60,18 @@ export async function GET() {
   const activeSub =
     uc?.stripe_subscription_id &&
     ["active", "canceling", "past_due"].includes(uc?.subscription_status);
+
+  // ⚠️ STARTED HERE, AWAITED AFTER STRIPE, AND THAT ORDER IS THE POINT. This rpc
+  // needs nothing but `period_start` from the query above — it was simply written
+  // below the Stripe block and so ran after it, making a subscriber's request
+  // auth → db → stripe → stripe → rpc, five round trips nose to tail, on a
+  // response two surfaces block their first paint on. Nothing here reads the rpc
+  // until after the Stripe work, so it may as well be in flight during it.
+  const purchasedSpentPromise = supabase.rpc("purchased_rollover_spent", {
+    p_user_id: user.id,
+    p_since: uc?.period_start || null,
+  });
+
   if (activeSub) {
     try {
       const stripe = getStripe();
@@ -112,10 +124,7 @@ export async function GET() {
   // raise the balance (more headroom, lower %); usage raises the spend (higher %);
   // renewal advances period_start so it resets. Free users have no period → all-time.
   const periodStart = uc?.period_start || null;
-  const { data: spent } = await supabase.rpc("purchased_rollover_spent", {
-    p_user_id: user.id,
-    p_since: periodStart,
-  });
+  const { data: spent } = await purchasedSpentPromise;
   const purchasedSpent = Math.max(0, spent || 0);
   const purchasedTotal = purchasedSpent + purchasedBalance;
 
