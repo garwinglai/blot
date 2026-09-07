@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import { GoogleIcon, AnimatedBorder, ErrorMessage } from "@/components/ui";
 import { useGoogleAuth } from "@/hooks";
 import { SIGNUP } from "@/content/signup";
 import EmailSignupForm from "./EmailSignupForm";
+import ExistingAccountNotice from "./ExistingAccountNotice";
 
 /**
  * Two doors, and nothing else until one is chosen.
@@ -26,8 +28,31 @@ import EmailSignupForm from "./EmailSignupForm";
  * ⚠️ THE COPY COMES FROM content/signup.js, NOT FROM HERE. This surface and
  * /signup make the same promise above the same act, and the whole reason that
  * file exists is so the two cannot drift into two different offers.
+ *
+ * ⚠️ BOTH DOORS ANSWER "YOU ALREADY HAVE AN ACCOUNT" THE SAME WAY, AND THEY HAVE
+ * TO. Email finds out locally (GoTrue reports the address is taken, see
+ * EmailSignupForm) and Google can only find out on the server after the round
+ * trip (/auth/callback bounces back with `account_exists`, see
+ * ExistingAccountNotice). Two different discoveries, one sentence and one link
+ * that opens the log-in modal in place — because to the reader it is the same
+ * dead end, and a version that navigates away from one and not the other is how
+ * somebody loses a twenty-minute onboarding on the last step.
+ *
+ * @param {object} props
+ * @param {{ email: string }|null} [props.existingAccount] set only when a Google
+ *   sign-up was refused because that address already has an account. Null in
+ *   every other case, which is nearly all of them.
+ * @param {(email?: string) => void} props.onLogin opens the log-in modal on this
+ *   page, prefilled. Never a link out: /start is where their analysis is.
  */
-export default function SignupChoice({ email, hasAnalysis, next, onSent }) {
+export default function SignupChoice({
+  email,
+  hasAnalysis,
+  next,
+  onSent,
+  existingAccount,
+  onLogin,
+}) {
   const [emailOpen, setEmailOpen] = useState(false);
   /**
    * ⚠️ THE CLIP IS FOR THE ANIMATION ONLY, AND IT HAS TO LET GO AFTERWARDS.
@@ -41,6 +66,14 @@ export default function SignupChoice({ email, hasAnalysis, next, onSent }) {
    */
   const [revealed, setRevealed] = useState(false);
   const { signInWithGoogle, loading: googleLoading, error: googleError } = useGoogleAuth();
+  /**
+   * ⚠️ WHERE TO COME BACK TO, WHICH IS NOT WHERE `next` GOES. `next` is where a
+   * SUCCESSFUL signup lands; a REFUSED one has to return to the page holding the
+   * analysis this reader has been watching for twenty minutes. Read from the
+   * router rather than hardcoded to "/start" so the drawer keeps working if it
+   * is ever mounted anywhere else.
+   */
+  const pathname = usePathname();
 
   return (
     <>
@@ -50,6 +83,13 @@ export default function SignupChoice({ email, hasAnalysis, next, onSent }) {
       <p className="mt-2 text-[15px] leading-relaxed text-slate">
         {hasAnalysis ? SIGNUP.form.sub : SIGNUP.form.subFallback}
       </p>
+
+      {/* Above the buttons, because it changes which of them is the right one. */}
+      {existingAccount && (
+        <div className="mt-6">
+          <ExistingAccountNotice email={existingAccount.email} onLogin={onLogin} />
+        </div>
+      )}
 
       <div className="mt-6">
         {emailOpen ? (
@@ -65,6 +105,7 @@ export default function SignupChoice({ email, hasAnalysis, next, onSent }) {
               next={next}
               disabled={googleLoading}
               onSent={onSent}
+              onLogin={onLogin}
             />
           </motion.div>
         ) : (
@@ -89,7 +130,15 @@ export default function SignupChoice({ email, hasAnalysis, next, onSent }) {
         <AnimatedBorder />
         <button
           type="button"
-          onClick={() => signInWithGoogle(next)}
+          /**
+           * ⚠️ `mode: "signup"` IS WHAT MAKES THIS BUTTON MEAN WHAT IT SAYS.
+           * Without it Google signs an existing account straight in and the
+           * reader is dropped into someone's — their own — established workspace
+           * with no explanation, while the lead claim overwrites its brand kit
+           * with the analysis they just watched. `from` is where the refusal
+           * comes back to. See lib/auth/rejectExistingOAuthSignup.js.
+           */
+          onClick={() => signInWithGoogle(next, { mode: "signup", from: pathname })}
           disabled={googleLoading}
           className="relative flex w-full items-center justify-center gap-3 rounded-md px-4 py-3 transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50"
         >

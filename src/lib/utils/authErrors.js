@@ -16,6 +16,26 @@ const ERROR_MESSAGES = {
   email_not_confirmed: "Please check your email to confirm your account",
   user_not_found: "No account found with this email",
   email_exists: "An account with this email already exists",
+  /**
+   * ⚠️ THE SAME FACT, FROM A DIFFERENT MESSENGER, AND THE ALIAS IS NOT COSMETIC.
+   * GoTrue reports an existing address one of two ways depending on a setting in
+   * the Supabase DASHBOARD: with email confirmation ON it returns a success with
+   * an empty `identities` array (useEmailAuth turns that into `email_exists`),
+   * and with it OFF it returns this code instead. Without this line, switching
+   * that toggle would silently downgrade a clear "you already have an account,
+   * log in" into the generic "Unable to create account. Please try again." AND
+   * take the log-in link with it, because the link is bound to the code.
+   */
+  user_already_exists: "An account with this email already exists",
+  /**
+   * The Google half of the same dead end. /auth/callback sends it back when
+   * "Continue with Google" on a SIGN-UP surface turns out to be an address that
+   * already has an account — see lib/auth/rejectExistingOAuthSignup.js.
+   *
+   * ⚠️ IT SAYS "THAT EMAIL", NOT "THIS EMAIL". Nothing was typed on the Google
+   * path, so there is no field on screen for "this" to point at.
+   */
+  account_exists: "An account already exists with that email.",
   over_request_rate_limit: "Too many attempts. Please wait a moment",
   // ⚠️ THE FALLBACK ONLY. weakPasswordMessage() below answers this code in
   // practice, because "too weak" names no requirement and leaves the reader

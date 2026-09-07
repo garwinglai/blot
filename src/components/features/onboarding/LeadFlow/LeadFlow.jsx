@@ -61,7 +61,29 @@ export default function LeadFlow({ initialLead = null }) {
    * account found with that email" and the Sign up link back on screen.
    */
   const authError = params.get("error");
-  const [loginOpen, setLoginOpen] = useState(Boolean(authError));
+  /**
+   * ⚠️ `account_exists` IS THE ONE REFUSAL THAT MUST NOT OPEN THE MODAL BY
+   * ITSELF, and the exception is the point of the whole guard. Every other error
+   * here belongs to someone who was definitely trying to log in, so opening the
+   * log-in form is finishing their sentence. This one belongs to someone who was
+   * definitely trying to SIGN UP and may have meant it — a second business, a
+   * work address beside a personal one — and simply picked the wrong Google
+   * account out of the chooser. Opening a log-in form over that decides for
+   * them. They get the alert, and both doors stay open.
+   */
+  const refusedSignup = authError === "account_exists";
+  const [loginOpen, setLoginOpen] = useState(Boolean(authError) && !refusedSignup);
+  // Which address the log-in form should open on. Set by whichever dead end sent
+  // the reader there, so nobody retypes an address we already know is the one.
+  const [loginEmail, setLoginEmail] = useState("");
+  /**
+   * The Google sign-up /auth/callback turned away, held in state rather than
+   * read from the URL on every render — the address is stripped from the address
+   * bar a tick later and this has to outlive it.
+   */
+  const [signupRefusal, setSignupRefusal] = useState(() =>
+    refusedSignup ? { email: params.get("email") || "" } : null,
+  );
   const { lead, loading, startLead, identify, patchLead, refresh } = useLead({ initialLead });
   const analysis = useNDJSONStream("/api/onboarding/analyze");
   const [busy, setBusy] = useState(false);
@@ -171,6 +193,24 @@ export default function LeadFlow({ initialLead = null }) {
     arrivedRef.current = true;
     fetch("/api/onboarding/arrive", { method: "POST" }).catch(() => {});
   }, [initialLead]);
+
+  /**
+   * ⚠️ THE ADDRESS COMES OFF THE URL THE MOMENT IT HAS BEEN READ. /auth/callback
+   * has to send it through the address bar — Google's account chooser is the
+   * only place that knew which account was picked, and this page never saw it —
+   * but there is no reason for someone's email to survive in their history, in
+   * a bookmark, or in whatever they paste to a colleague. `step` stays, because
+   * the popstate handler below reads it to reopen the drawer.
+   *
+   * Not a router.push: that would remount the whole flow and restart the read.
+   */
+  useEffect(() => {
+    if (!signupRefusal) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("error");
+    url.searchParams.delete("email");
+    window.history.replaceState(null, "", url);
+  }, [signupRefusal]);
 
   // Browser-back out of the signup step comes back to the report rather than
   // leaving /start, which is what the pushState above bought.
@@ -334,8 +374,23 @@ export default function LeadFlow({ initialLead = null }) {
     window.history.pushState({}, "", url);
   };
 
+  /**
+   * ⚠️ THE LOG-IN FORM OPENS OVER THE REPORT, IT IS NEVER NAVIGATED TO. Both
+   * dead ends in the drawer used to hand the reader a link to the landing page,
+   * which threw away the analysis they had spent twenty minutes on to show them
+   * a password field. The one reader who has PROVED they are already a customer
+   * is the last one who should be made to find their way back.
+   */
+  const openLogin = (email) => {
+    setLoginEmail(email || "");
+    setLoginOpen(true);
+  };
+
   const leaveSignup = () => {
     setSigningUp(false);
+    // Closing the drawer is the dismissal. Re-raising the refusal on the next
+    // open would be arguing with someone who has already read it once.
+    setSignupRefusal(null);
     // Back to where the report left off. `done` is the resting stage once the
     // analysis has landed; anything earlier is still mid-flight and keeps its own.
     if (lead?.stage === "signup") patchLead({ stage: lead?.audit || lead?.brand ? "done" : "analyzing" });
@@ -458,8 +513,34 @@ export default function LeadFlow({ initialLead = null }) {
             email={lead?.email}
             hasAnalysis={Boolean(lead?.audit || lead?.brand)}
             next={next}
+            existingAccount={signupRefusal}
+            onLogin={openLogin}
           />
         </div>
+
+        {/**
+          * ⚠️ THE SECOND MOUNT, AND IT IS NOT A DUPLICATE. This modal used to
+          * live only in the centered return below, on the reasoning that the
+          * link which opens it is on StartCard and the working screen has no way
+          * to reach it. That stopped being true the moment the drawer grew two
+          * dead ends of its own: an address that is already taken, and a Google
+          * sign-up /auth/callback turned away. Both happen HERE, on the working
+          * screen, and both have to answer where they were asked. Only one of
+          * the two returns ever renders, so only one is ever mounted.
+          *
+          * ⚠️ BESIDE THE COLUMNS, NOT INSIDE THE CHAT ONE, WHICH IS THE OPPOSITE
+          * OF THE DRAWER ABOVE. The drawer belongs to the chat column on
+          * purpose; a modal is a dialog over the whole workspace and the chat
+          * column is `lg:overflow-hidden`, so it goes where ConfirmIndustryModal
+          * already goes rather than inside a box built to clip its contents.
+          */}
+        <LoginModal
+          isOpen={loginOpen}
+          onClose={() => setLoginOpen(false)}
+          authError={authError}
+          next={next}
+          initialEmail={loginEmail}
+        />
 
         {/* ⚠️ THE INDUSTRY GATE IS STILL A DIALOG OVER THE WHOLE WORKSPACE, and
             it should stay one. It is the single question that must be right
@@ -503,6 +584,7 @@ export default function LeadFlow({ initialLead = null }) {
         }}
         authError={authError}
         next={next}
+        initialEmail={loginEmail}
       />
       <AnimatePresence mode="wait">
         <motion.div

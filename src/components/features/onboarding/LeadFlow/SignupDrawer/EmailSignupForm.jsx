@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import Link from "next/link";
 import { Input } from "@/components/ui";
 import { useEmailAuth } from "@/hooks";
 import { PASSWORD_RULE_HINT } from "@/lib/utils/authErrors";
@@ -24,8 +23,12 @@ import { PASSWORD_RULE_HINT } from "@/lib/utils/authErrors";
  * ⚠️ FOCUS LANDS ON THE FIELD THEY STILL HAVE TO FILL. With the address already
  * in place that is the password, and starting on a filled box would make the
  * reveal feel like it had done nothing.
+ *
+ * @param {object} props
+ * @param {(email?: string) => void} props.onLogin raises the log-in modal in
+ *   place, prefilled, for the reader whose address turns out to be taken.
  */
-export default function EmailSignupForm({ initialEmail, next, disabled, onSent }) {
+export default function EmailSignupForm({ initialEmail, next, disabled, onSent, onLogin }) {
   const [email, setEmail] = useState(initialEmail || "");
   const [password, setPassword] = useState("");
   const { signUp, loading, error } = useEmailAuth();
@@ -94,16 +97,29 @@ export default function EmailSignupForm({ initialEmail, next, disabled, onSent }
           {/* ⚠️ THE WAY OUT APPEARS ONLY WHEN IT IS THE ANSWER. "Already have an
               account?" used to sit under this form permanently, which is one
               more thing to read on a screen whose whole point is two buttons.
-              "An account with this email already exists" with no link beneath it
-              is a dead end, though, so the link is bound to the one error it
-              actually resolves rather than shown to everyone in advance. */}
-          {error.code === "email_exists" && (
-            <Link
-              href={next ? `/?login=1&next=${encodeURIComponent(next)}` : "/?login=1"}
+              "An account with this email already exists" with no way out beneath
+              it is a dead end, though, so this is bound to the errors it
+              actually resolves rather than shown to everyone in advance.
+
+              ⚠️ TWO CODES, ONE DEAD END. GoTrue reports a taken address as
+              `email_exists` while email confirmation is on and
+              `user_already_exists` when it is off, and that setting lives in the
+              Supabase dashboard rather than in this repo — so binding the way
+              out to one of them means a toggle nobody deployed can remove it.
+
+              ⚠️ A BUTTON, NOT A LINK, AND THAT IS THE FIX. It pointed at
+              `/?login=1` — the LANDING PAGE — so the one reader who has proven
+              they are a customer was navigated out of the analysis they had
+              spent twenty minutes on to log in somewhere else. The modal opens
+              here, over the report, carrying the address they just typed. */}
+          {(error.code === "email_exists" || error.code === "user_already_exists") && (
+            <button
+              type="button"
+              onClick={() => onLogin(email)}
               className="mt-1 inline-block text-sm font-medium text-ink hover:underline"
             >
               Log in instead
-            </Link>
+            </button>
           )}
         </div>
       )}

@@ -7,6 +7,7 @@ import { sendAdminPush } from "@/services/push/sendAdminPush";
 import { LEAD_COOKIE, clearLeadCookie } from "@/lib/onboarding/leadToken";
 import { claimLeadForUser } from "@/services/onboarding/claimLead";
 import { rejectNewOAuthLogin } from "@/lib/auth/rejectNewOAuthLogin";
+import { rejectExistingOAuthSignup } from "@/lib/auth/rejectExistingOAuthSignup";
 import { sendConversion } from "@/services/meta/conversionsApi";
 
 /**
@@ -41,10 +42,57 @@ export async function GET(request) {
        * grant, the referral, the admin push and the lead claim. Below any of
        * those, refusing the login would mean unpicking work already done.
        */
-      if (searchParams.get("mode") === "login") {
+      const mode = searchParams.get("mode");
+      if (mode === "login") {
         const refused = await rejectNewOAuthLogin({ supabase, user });
         if (refused) {
-          return signedOutRedirect(request, origin, searchParams.get("next"), searchParams.get("from"));
+          return signedOutRedirect(request, origin, {
+            next: searchParams.get("next"),
+            from: searchParams.get("from"),
+            error: "email_not_found",
+          });
+        }
+      }
+
+      /**
+       * ⚠️ THE SAME PROMISE, FROM THE OTHER DIRECTION, AND IT BELONGS AT THE SAME
+       * HEIGHT. `?mode=signup` means the person came from the sign-up drawer,
+       * where "Continue with Google" says an account is being CREATED. OAuth
+       * keeps that promise for a stranger and quietly breaks it for a customer:
+       * an address that already has an account is signed straight into it, and
+       * nothing on screen ever says so. Someone who meant to open a second
+       * account was returned to their first one instead.
+       *
+       * ⚠️ ABOVE THE CLAIM, WHICH IS THE PART THAT DESTROYED DATA. The lead
+       * cookie is still in the browser here, so an established account allowed
+       * past this line has a brand new /start analysis copied over its existing
+       * brand kit, industry and survey answers by claimLeadForUser below.
+       *
+       * ⚠️ IT REFUSES, IT DOES NOT DELETE — see the file for why that asymmetry
+       * against the log-in guard above is deliberate.
+       */
+      if (mode === "signup") {
+        const refused = await rejectExistingOAuthSignup({ supabase, user });
+        if (refused) {
+          return signedOutRedirect(request, origin, {
+            next: searchParams.get("next"),
+            from: searchParams.get("from"),
+            error: "account_exists",
+            /**
+             * ⚠️ THE ADDRESS RIDES BACK, AND ONLY THE SERVER KNOWS IT. Which
+             * Google account they picked is decided inside Google's own account
+             * chooser, so the page they came from cannot name it — and "an
+             * account already exists" without saying WHICH one is the version of
+             * this message that helps nobody. It is the reader's own address, in
+             * their own browser, and /start strips it from the URL the moment it
+             * has been read.
+             *
+             * `step=signup` puts them back in the drawer they left rather than
+             * at the top of a finished analysis, since the flow's own popstate
+             * handler reads that parameter on mount.
+             */
+            params: { step: "signup", email: user.email || "" },
+          });
         }
       }
 
@@ -285,22 +333,35 @@ function absoluteUrl(request, origin, destination) {
 }
 
 /**
- * Send a refused log-in back to the landing page with no session left behind.
+ * Send a refused sign-in back where it came from with no session left behind.
  *
  * ⚠️ THE COOKIE DELETIONS ARE NOT BELT-AND-BRACES. `signOut()` wrote its
  * clearances through `next/headers`, and this handler returns a redirect it
  * built itself — exactly the ambiguity `services/database/route.js` was written
  * to avoid. Naming the cookies on the response we actually return is the only
  * version of this that cannot leave a browser holding a session for an account
- * that no longer exists.
+ * it is not supposed to be in.
  *
- * `error=email_not_found` is what raises the log-in modal on arrival and puts
- * the "Sign up" link under the message — see hooks/auth/useAuthGate.js.
+ * ⚠️ THE ERROR CODE IS A PARAMETER BECAUSE THERE ARE TWO REFUSALS NOW, and they
+ * are opposites: `email_not_found` is a log-in for an account that does not
+ * exist, `account_exists` is a sign-up for one that already does. Both land back
+ * on the page the reader was on and both leave nothing behind, which is why they
+ * share this function rather than a copy of it. What each code then puts on
+ * screen is the caller's business — see hooks/auth/useAuthGate.js for the modal
+ * and LeadFlow for /start's own handling.
+ *
+ * @param {{ next?: string|null, from?: string|null, error: string,
+ *          params?: Record<string, string> }} options
  */
-function signedOutRedirect(request, origin, next, from) {
-  const params = new URLSearchParams({ error: "email_not_found" });
+function signedOutRedirect(request, origin, { next, from, error, params: extra } = {}) {
+  const params = new URLSearchParams({ error });
   const safeNext = safeRedirect(next, "");
   if (safeNext) params.set("next", safeNext);
+  // Anything the specific refusal needs to say on the other side. Values are
+  // ours (an address the server just read off the session), never echoed input.
+  for (const [key, value] of Object.entries(extra || {})) {
+    if (value) params.set(key, value);
+  }
 
   /**
    * ⚠️ BACK TO THE PAGE THE LOG-IN WAS OPENED ON, NOT ALWAYS THE LANDING PAGE.

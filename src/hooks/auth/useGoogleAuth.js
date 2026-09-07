@@ -7,15 +7,23 @@ export function useGoogleAuth() {
 
   /**
    * @param {string} [next] validated destination to land on after the callback
-   * @param {{ mode?: "login", from?: string }} [options]
+   * @param {{ mode?: "login"|"signup", from?: string }} [options]
    *
-   * ⚠️ `mode: "login"` IS THE ONLY THING SEPARATING SIGN-IN FROM SIGN-UP HERE.
-   * Google's OAuth has no "existing accounts only" switch — `signInWithOAuth`
-   * creates the account when there isn't one, so without this flag the Log in
-   * button silently signs a stranger up and drops them into the product with no
-   * onboarding. The flag rides through Google on the callback URL and
-   * /auth/callback rolls the account back when it turns out to be brand new.
-   * See lib/auth/rejectNewOAuthLogin.js.
+   * ⚠️ `mode` IS THE ONLY THING SEPARATING SIGN-IN FROM SIGN-UP HERE. Google's
+   * OAuth is sign-in-or-sign-up with no switch either way — `signInWithOAuth`
+   * creates the account when there isn't one and silently signs into it when
+   * there is — so the button's promise has to be carried to the server and kept
+   * there. The flag rides through Google on the callback URL:
+   *
+   *   "login"  — refuse and roll back an account this just created, so the Log
+   *              in button cannot sign a stranger up (rejectNewOAuthLogin).
+   *   "signup" — refuse an account that already existed, so the Sign up button
+   *              cannot silently return a customer to their existing account
+   *              and let the lead claim overwrite it (rejectExistingOAuthSignup).
+   *
+   * ⚠️ NO MODE MEANS NO GUARD, which is why passing one is not optional on any
+   * surface that calls itself sign-up or log-in. An unflagged call is the old
+   * behaviour: whatever Google decides, with nobody checking.
    *
    * ⚠️ `from` IS WHERE THE MODAL WAS OPENED, WHICH IS NOT `next`. `next` is
    * where a SUCCESSFUL login lands. A REFUSED one has to go back to the page the
@@ -32,7 +40,9 @@ export function useGoogleAuth() {
       const supabase = createClient();
       const callbackUrl = new URL("/auth/callback", window.location.origin);
       if (typeof next === "string" && next) callbackUrl.searchParams.set("next", next);
-      if (options.mode === "login") callbackUrl.searchParams.set("mode", "login");
+      if (options.mode === "login" || options.mode === "signup") {
+        callbackUrl.searchParams.set("mode", options.mode);
+      }
       if (options.from) callbackUrl.searchParams.set("from", options.from);
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: "google",

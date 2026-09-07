@@ -31,7 +31,21 @@ import SignupSent from "./SignupSent";
  * through reading their own analysis, so closing returns them to it rather than
  * abandoning anything. Escape does the same.
  */
-export default function SignupDrawer({ open, onClose, email, hasAnalysis, next }) {
+/**
+ * @param {object} props
+ * @param {{ email: string }|null} [props.existingAccount] a refused Google
+ *   sign-up, passed straight through to the choice screen.
+ * @param {(email?: string) => void} props.onLogin raises the log-in modal.
+ */
+export default function SignupDrawer({
+  open,
+  onClose,
+  email,
+  hasAnalysis,
+  next,
+  existingAccount,
+  onLogin,
+}) {
   // Which address the confirmation went to. Null until the email path succeeds,
   // and reset on every open so a re-opened drawer never shows a stale receipt.
   const [sentTo, setSentTo] = useState(null);
@@ -92,6 +106,8 @@ export default function SignupDrawer({ open, onClose, email, hasAnalysis, next }
                   hasAnalysis={hasAnalysis}
                   next={next}
                   onSent={setSentTo}
+                  existingAccount={existingAccount}
+                  onLogin={onLogin}
                 />
               )}
             </div>

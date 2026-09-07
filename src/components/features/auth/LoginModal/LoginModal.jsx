@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { GoogleIcon, AnimatedBorder, Modal, ErrorMessage, Input } from "@/components/ui";
@@ -27,7 +27,14 @@ import AuthErrorHint from "./AuthErrorHint";
  * It still carries the resend and expired-link flows, because both of those
  * arrive by the same bounce and belong to someone who already has an account.
  */
-export default function LoginModal({ isOpen, onClose, authError, next }) {
+/**
+ * @param {object} props
+ * @param {string} [props.initialEmail] an address the caller already knows is
+ *   the right one — the reader typed it into a signup form that came back
+ *   "already exists", or Google handed it back on a refused sign-up. Optional,
+ *   and empty on every surface that opens this modal cold.
+ */
+export default function LoginModal({ isOpen, onClose, authError, next, initialEmail }) {
   /**
    * ⚠️ READ HERE RATHER THAN PASSED IN, SO EVERY MOUNT SITE GETS IT. This modal
    * now opens on the landing page, /blog, the free tools and /start, and a
@@ -48,6 +55,22 @@ export default function LoginModal({ isOpen, onClose, authError, next }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [resendSuccess, setResendSuccess] = useState(false);
+
+  /**
+   * ⚠️ ON OPEN, NOT ON MOUNT, WHICH IS THE WHOLE REASON THIS IS AN EFFECT AND
+   * NOT A `useState` INITIALIZER. This modal is mounted permanently and opened
+   * by a flag, so an initializer runs once — while the reader is still typing
+   * their password into a signup form, long before we know their address is
+   * taken — and the prefill would silently never happen. Same failure the
+   * industry gate had.
+   *
+   * It only ever runs on the transition into open, so it cannot fight someone
+   * typing a different address afterwards. `handleClose` clears the field, so
+   * the next open starts from this again rather than from a stale value.
+   */
+  useEffect(() => {
+    if (isOpen && initialEmail) setEmail(initialEmail);
+  }, [isOpen, initialEmail]);
 
   const signupHref = signupPath(next);
 
