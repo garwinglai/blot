@@ -146,8 +146,27 @@ describe("the wait", () => {
     const [first] = SCRIPT.questions.items;
     const t = [...base, { t: EVENT.WAITING }, { t: EVENT.QUESTION, id: first.id }];
     const result = buildConversation(t);
-    expect(text(result)).toContain(first.a);
+    /**
+     * ⚠️ EVERY BLOCK, NOT THE ANSWER AS ONE VALUE. An answer is a LIST of
+     * messages now — each entry becomes its own bubble so a long answer arrives a
+     * beat at a time instead of as one paragraph. `concat` keeps this agnostic
+     * about the shape, the same way the test takes the question from the script
+     * rather than naming one: the behaviour under test is "the written answer is
+     * printed", and that is true whether it is one string or four.
+     */
+    for (const line of [].concat(first.a)) expect(text(result)).toContain(line);
     expect(cardOf(result, "questions").items.map((i) => i.id)).not.toContain(first.id);
+  });
+
+  it("gives every block of an answer its own message", () => {
+    // The point of splitting them. One bubble holding six sentences of prose is
+    // the shape people skim past, and it was what these used to be.
+    const multi = SCRIPT.questions.items.find((q) => Array.isArray(q.a) && q.a.length > 1);
+    const t = [...base, { t: EVENT.WAITING }, { t: EVENT.QUESTION, id: multi.id }];
+    const answers = buildConversation(t).messages.filter((m) => m.id.startsWith(`a-${multi.id}-`));
+    expect(answers).toHaveLength(multi.a.length);
+    // Distinct ids, or React reuses one bubble for two lines.
+    expect(new Set(answers.map((m) => m.id)).size).toBe(multi.a.length);
   });
 
   it("has no card left once every question has been asked", () => {

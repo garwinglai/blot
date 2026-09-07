@@ -27,19 +27,99 @@ const MAX_VOICE_EXAMPLES = 5;
 
 // ── Output schema ────────────────────────────────────────────────────────
 
+/**
+ * ⚠️ NO `.max()`, NO `.min()`, NO `.optional()`, NO `.default()` ON ANYTHING HERE,
+ * AND EVERY ONE OF THOSE COST THE BRAND KIT ITS VOICE SECTION.
+ *
+ * Measured live on nike.com, 2026-09-06:
+ *
+ *     [Router] claude-sonnet returned a shape the schema rejected:
+ *              No object generated: response did not match schema.. Trying next...
+ *     [deriveBrandFeedstock] failed: Provider returned error
+ *     [analyzeBrandFromUrl] timing feedstock: 18936ms
+ *
+ * Nineteen seconds, two providers, nothing to show for it — and downstream that
+ * surfaces as "We couldn't pull these from your site: brand voice examples,
+ * positioning" plus an empty Your Buyer section. It reads to the owner as Blot
+ * being unable to understand their website. Their website was fine.
+ *
+ * The same three rules are written out at the top of auditLandingPage's schema,
+ * which learned them the hard way first. This file never got the memo:
+ *
+ *   - LENGTH CAPS REJECT, THEY DO NOT TRIM. One voice example quoted at 300
+ *     characters and Zod throws away the whole object — all five quotes, both
+ *     lists, the story and the positioning. A cap belongs in the description
+ *     (where overshooting is free) and in the clamp below.
+ *   - `.min()` IS THE SAME TRAP POINTING THE OTHER WAY. `min(10)` on a voice
+ *     example rejects everything over one short verbatim quote, and quoting
+ *     short lines is exactly what a brand like this gives you.
+ *   - `.optional()` AND `.default()` BOTH MAKE A FIELD OPTIONAL IN THE EMITTED
+ *     JSON SCHEMA. The structured-output modes these tiers route through require
+ *     `required` to list every property, so seven optional fields is seven ways
+ *     for the call to fail before it starts. `.nullable()` is the tool.
+ *
+ * Ask for every field every time, take whatever comes back, and shape it in code
+ * where a long sentence costs a truncation instead of a report.
+ */
 export const FeedstockResultSchema = z.object({
-  declined: z.boolean(),
-  decline_reason: z.string().max(500).optional(),
-  pain_points: z.array(z.string().min(2).max(200)).max(MAX_PAIN_POINTS).default([]),
-  use_cases: z.array(z.string().min(2).max(200)).max(MAX_USE_CASES).default([]),
-  brand_story: z.string().max(2000).default(""),
-  positioning_notes: z.string().max(1000).default(""),
+  declined: z
+    .boolean()
+    .describe("true only when the content is too thin to derive anything useful, for example a page that is nothing but a contact form or navigation."),
+  decline_reason: z
+    .string()
+    .nullable()
+    .describe("Null unless declined is true. One short sentence saying what was missing."),
+  pain_points: z
+    .array(z.string())
+    .describe(`3 to ${MAX_PAIN_POINTS} specific problems the product solves, each one short sentence under 200 characters. Concrete beats abstract: "dry skin that flares with fragrance", not "skin issues". Empty array if the content does not say.`),
+  use_cases: z
+    .array(z.string())
+    .describe(`3 to ${MAX_USE_CASES} situations the product is used in, each under 200 characters. Concrete moments, settings or behaviours. Empty array if the content does not say.`),
+  brand_story: z
+    .string()
+    .describe("One paragraph of 50 to 200 words of origin or founder narrative, if the content carries one. Empty string if it does not, and never invent one."),
+  positioning_notes: z
+    .string()
+    .describe("One to three sentences under 1000 characters. Premium versus mass, science versus story, the key differentiator. Empty string if the content does not say."),
   brand_voice_examples: z
-    .array(z.string().min(10).max(280))
-    .max(MAX_VOICE_EXAMPLES)
-    .default([]),
-  reasoning: z.string().max(2000).optional(),
+    .array(z.string())
+    .describe(`3 to ${MAX_VOICE_EXAMPLES} sentences quoted VERBATIM from the source content that show how the brand sounds, each under 280 characters. Quote, never paraphrase. Empty array if nothing in the content is quotable.`),
+  reasoning: z
+    .string()
+    .nullable()
+    .describe("Null on almost every run. Use it only to note something a reader of these fields would otherwise misread."),
 });
+
+/**
+ * The caps the schema used to enforce, applied where overshooting is survivable.
+ *
+ * ⚠️ IT CLAMPS RATHER THAN REJECTS, WHICH IS THE WHOLE POINT OF MOVING THEM HERE.
+ * A voice example that runs long arrives trimmed instead of taking the other four
+ * with it. Nothing here can throw.
+ */
+function _shape(object) {
+  const line = (value, cap) => {
+    const text = typeof value === "string" ? value.trim() : "";
+    return text.length > cap ? `${text.slice(0, cap - 1).trimEnd()}…` : text;
+  };
+  const list = (value, max, cap) =>
+    (Array.isArray(value) ? value : [])
+      .map((v) => line(v, cap))
+      // A blank entry is not a finding, and `.min()` used to reject the object
+      // over one. Dropping it costs the entry and keeps the rest.
+      .filter((v) => v.length > 1)
+      .slice(0, max);
+
+  return {
+    declined: Boolean(object?.declined),
+    decline_reason: line(object?.decline_reason, 500) || undefined,
+    pain_points: list(object?.pain_points, MAX_PAIN_POINTS, 200),
+    use_cases: list(object?.use_cases, MAX_USE_CASES, 200),
+    brand_story: line(object?.brand_story, 2000),
+    positioning_notes: line(object?.positioning_notes, 1000),
+    brand_voice_examples: list(object?.brand_voice_examples, MAX_VOICE_EXAMPLES, 280),
+  };
+}
 
 // ── System prompt ────────────────────────────────────────────────────────
 
@@ -132,10 +212,21 @@ export async function deriveBrandFeedstock({
         scraped_pages,
         review_excerpts,
       }),
-      maxTokens: 2000,
+      /**
+       * ⚠️ `maxTokens` WAS HERE AND IT HAS BEEN DEAD SINCE THE AI SDK v6 UPGRADE,
+       * which renamed it `maxOutputTokens`. The router never read it, so this
+       * call has always been unbounded — removed rather than renamed, because
+       * reviving a 2000 token ceiling over eight pain points, eight use cases, a
+       * paragraph of story and five quotes is how a structured call starts
+       * failing with `finishReason: "length"` and no object at all. That failure
+       * looks exactly like the schema rejection this file just came back from.
+       */
       temperature: 0.2,
     });
-    return object;
+    // ⚠️ SHAPED, NOT RETURNED RAW. The length caps that used to live in the
+    // schema live in _shape now, because there they truncate one field instead
+    // of rejecting the whole object. See the note above the schema.
+    return _shape(object);
   } catch (err) {
     console.warn("[deriveBrandFeedstock] failed:", err.message);
     return _emptyResult({ decline_reason: `LLM call failed: ${err.message}` });
@@ -201,4 +292,4 @@ export function mergeFeedstock(existing, derived) {
 }
 
 // Exported for tests
-export const __test__ = { SYSTEM_PROMPT, buildFeedstockUserPrompt, _emptyResult };
+export const __test__ = { SYSTEM_PROMPT, buildFeedstockUserPrompt, _emptyResult, _shape };

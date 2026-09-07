@@ -30,12 +30,20 @@ import { SCRIPT } from "@/content/onboardingScript";
 
 /**
  * ⚠️ THE CADENCE IS DELIBERATELY SHORTER THAN THE WORK, AND THE LAST STATE
- * ABSORBS THE DIFFERENCE. Identify is a Firecrawl render plus a screenshot plus
- * a model call — measured around ten seconds and genuinely variable, because it
- * depends on how fast somebody else's site renders. No fixed pacing can land on
- * that, so this does not try: it narrates the real steps, then says plainly that
- * it is still going. Stretching the steps to fit an average would make a fast
- * site crawl for no reason.
+ * ABSORBS THE DIFFERENCE. Identify is a Firecrawl page plus a model call, and it
+ * is genuinely variable because it depends on how fast somebody else's site
+ * renders. No fixed pacing can land on that, so this does not try: it narrates
+ * the real steps, then says plainly that it is still going. Stretching the steps
+ * to fit an average would make a fast site crawl for no reason.
+ *
+ * ⚠️ THIS SCREEN IS OFTEN A FLASH NOW, AND IT IS STILL WORTH KEEPING. Two changes
+ * took the common case from around ten seconds to about one: the scrape stopped
+ * asking Firecrawl for a screenshot and an image sweep that nothing read (see
+ * readBusinessIdentity), and /api/onboarding/prefetch runs the whole read while
+ * the visitor is typing their email, so the click usually lands on an answer that
+ * already exists. What is left is the slow tail — a visitor who submitted without
+ * pausing, or a site that takes twenty seconds to render — and that tail is
+ * exactly who this was written for.
  */
 const STEP_MS = 2100;
 

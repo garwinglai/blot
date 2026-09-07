@@ -2,22 +2,29 @@
  * POST /api/onboarding/analyze — the pre-signup read, streamed.
  *
  * Two halves that do not wait for each other: the brand (crawl, analyse,
- * classify) and the landing page (scrape both viewports, measure speed, look at
- * it). NDJSON so the left-hand checklist ticks as each lands, and every
- * milestone is also written to the lead row so a refresh recovers instead of
- * paying again.
+ * classify) and the landing page (measure how fast it loads). NDJSON so the
+ * left-hand checklist ticks as each lands, and every milestone is also written to
+ * the lead row so a refresh recovers instead of paying again.
  *
- * ⚠️ THIS IS THE MOST EXPENSIVE PUBLIC ENDPOINT IN THE APP. Up to nine Firecrawl
- * pages, a PageSpeed run and four model calls, reachable by anyone who can type
- * a URL. Three things stand between it and a bill: the per-IP limit on lead
- * creation, the global daily counter below, and the domain reuse check. Do not
- * remove one without replacing it.
+ * ⚠️ THE PAGE HALF USED TO BE A FULL AUDIT AND IT WAS THE ENTIRE WAIT. Measured
+ * on nike.com, 2026-09-06: `timing page: 85112ms` against `timing total:
+ * 85113ms` — the brand track had finished and was idle behind it. Two full-page
+ * viewport scrapes and a premium vision call over fourteen tiles, producing
+ * findings that toPublicAudit then stripped before the row reached the browser.
+ * The full read happens after signup now. See readLeadPageSpeed for the rest.
+ *
+ * ⚠️ IT IS STILL THE MOST EXPENSIVE PUBLIC ENDPOINT IN THE APP, just less so:
+ * four Firecrawl pages and three model calls for the brand read, plus a free
+ * PageSpeed lookup that /identify and /prefetch have usually already made. Three
+ * things stand between it and a bill: the per-IP limit on lead creation, the
+ * global daily counter below, and the domain reuse check. Do not remove one
+ * without replacing it.
  *
  * ⚠️ NO USAGE METER AND NO STORAGE, BOTH DELIBERATE. There is no account to
- * debit and no user folder to write screenshots into. auditLandingPage with
- * `storage: null` keeps Firecrawl's own screenshot links, which live for days —
- * far longer than this session — and the claim persists them properly once
- * there is a user id to own the folder.
+ * debit and no user folder to write screenshots into, so the panel renders from
+ * Firecrawl's own screenshot links, which live for days — far longer than this
+ * session — and the claim persists them properly once there is a user id to own
+ * the folder.
  *
  * ⚠️ NO TEXT THE VISITOR TYPED REACHES A MODEL. The only untrusted input in this
  * whole flow is a URL, and it goes to Firecrawl behind isBlockedUrl, never into
@@ -31,18 +38,38 @@ import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { PUBLIC_SPEND_SOURCES } from "@/lib/billing/publicSpend";
 import { hostOf } from "@/lib/utils/webUrl";
 import { researchCompetitors } from "@/services/onboarding/competitorResearch";
-import { auditLandingPage } from "@/services/analysis/onDemand/auditLandingPage";
+import { readLeadPageSpeed } from "@/services/onboarding/readLeadPageSpeed";
 import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 import { readLeadToken } from "@/lib/onboarding/leadToken";
 import { findReusableAnalysis, getLead, updateLead } from "@/lib/onboarding/leadStore";
 import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
-import { competitorStep } from "@/lib/onboarding/progressFromLead";
+import { competitorStep, pageStep } from "@/lib/onboarding/progressFromLead";
 
-// A cold PageSpeed pass alone runs to 35s, on top of a multi-page crawl, two
-// more scrapes and a vision call over both viewports.
+// The brand crawl is four page fetches against somebody else's website followed
+// by three model calls. Well clear of what it needs, and deliberately not
+// trimmed to the new shape: a slow origin is the case this ceiling is for.
 export const maxDuration = 300;
 
 const json = (obj) => new TextEncoder().encode(JSON.stringify(obj) + "\n");
+
+/**
+ * The load time as a line the owner can read, or null.
+ *
+ * ⚠️ DEFENSIVE ON THE SHAPE, AND null IS A FINE ANSWER. `speed` is
+ * pageSpeedCache's stored metrics spread flat, so the field path is a real
+ * contract but not one this file owns. A shape it does not recognise drops the
+ * fact and keeps the row, which is the correct failure for narration.
+ *
+ * Field data first, lab second — the same order lcpOf uses, and the right one:
+ * a number from real Chrome visitors beats a number from a synthetic run.
+ */
+const speedFact = (audit) => {
+  const lcp = audit?.speed?.field?.largest_contentful_paint_ms
+    ?? audit?.speed?.lab?.largest_contentful_paint_ms
+    ?? null;
+  if (typeof lcp !== "number" || lcp <= 0) return null;
+  return { key: "lcp", text: `Loads in ${(lcp / 1000).toFixed(1)}s on a phone` };
+};
 
 /**
  * Search for competitors, store them, and report what happened.
@@ -135,13 +162,48 @@ export async function POST(request) {
         try { controller.close(); } catch { /* already gone */ }
       };
 
+      /**
+       * The sub-list under each checklist row, accumulated HERE rather than on
+       * the client.
+       *
+       * ⚠️ THE SERVER OWNS THE LIST BECAUSE useNDJSONStream REPLACES, IT DOES NOT
+       * MERGE. Its progress reducer swaps the whole event for a step whenever a
+       * new one arrives, so a client-side `facts` array would be wiped by the
+       * next event on that row. Sending the full list every time makes replace
+       * semantics correct — and the alternative, teaching a hook that four other
+       * surfaces share to merge one field, is a much bigger blast radius for a
+       * checklist.
+       *
+       * ⚠️ FACTS ARE ADDITIVE AND NEVER REPLACE `status`. The row's status line
+       * is what Blot is DOING; a fact is something it FOUND. Collapsing them cost
+       * the distinction the whole feature is for.
+       */
+      const facts = {};
+      const sendStep = (step, detail = {}) => {
+        const { fact, ...rest } = detail;
+        if (fact?.key) {
+          // ⚠️ UPSERT BY KEY, NEVER APPEND. A counting fact sends the same key
+          // once per page that lands, and appending would stack "1 of 3 read",
+          // "2 of 3 read", "3 of 3 read" as three lines the reader has to work
+          // out are the same thing. Replacing in place is what makes the number
+          // climb. Order is first-seen, so a row never jumps around under a
+          // reader's eye as it updates.
+          const list = facts[step] || [];
+          const at = list.findIndex((f) => f.key === fact.key);
+          facts[step] = at >= 0
+            ? list.map((f, i) => (i === at ? fact : f))
+            : [...list, fact];
+        }
+        send({ type: "progress", step, ...rest, facts: facts[step] || [] });
+      };
+
       try {
         // ── Already done? A reload must not pay twice. ──
         if (lead.brand && lead.audit) {
           send({ type: "progress", step: "crawl", status: "Read your website", done: true });
           send({ type: "progress", step: "analysis", status: "Brand profile ready", done: true });
           send({ type: "progress", step: "industry", status: lead.brand?.analysis?.industry || "Industry ready", done: true });
-          send({ type: "progress", step: "page", status: "Landing page read", done: true });
+          send({ type: "progress", ...pageStep(lead.audit) });
           /**
            * ⚠️ EVERY STEP IN ANALYSIS_STEPS HAS TO APPEAR HERE. This replay was
            * written before the competitor step existed and never learned to send
@@ -174,7 +236,7 @@ export async function POST(request) {
           send({ type: "progress", step: "crawl", status: "Read your website", done: true });
           send({ type: "progress", step: "analysis", status: "Brand profile ready", done: true });
           send({ type: "progress", step: "industry", status: reusable.brand?.analysis?.industry || "Industry ready", done: true });
-          if (reusable.audit) send({ type: "progress", step: "page", status: "Landing page read", done: true });
+          if (reusable.audit) send({ type: "progress", ...pageStep(reusable.audit) });
 
           /**
            * ⚠️ THE COMPETITOR HALF IS NOT REUSED BY DEFAULT AND FOR A WHILE IT WAS
@@ -240,28 +302,17 @@ export async function POST(request) {
         await updateLead(token, { stage: "analyzing" });
 
         /**
-         * What the audit is told about the business.
-         *
-         * ⚠️ IT MUST BE TOLD SOMETHING. The one surface whose whole job is
-         * judging a page was, for a while, the only one that did not know whose
-         * business it was — and on blot.dev that produced "put $59/month on the
-         * first screen" for a free-trial signup page. Right for a checkout,
-         * wrong here, and unknowable without the business.
-         *
-         * ⚠️ AND IT COMES FROM THE IDENTIFY STEP, NOT FROM THE BRAND READ, SO THE
-         * TWO HALVES CAN RUN AT ONCE. Waiting for the crawl would serialise the
-         * whole thing and roughly double the wait. What we hand over is the
-         * sentence the visitor just confirmed as accurate, which is better
-         * grounding than a machine-derived industry anyway.
+         * ⚠️ THE `business` BLOCK THAT USED TO BE HERE WENT WITH THE VISION CALL,
+         * 2026-09-06, AND THE REASONING IS WORTH KEEPING. It handed the audit the
+         * identity sentence the visitor had just confirmed, because a page read
+         * that does not know whose business it is grades badly — live on blot.dev
+         * it took a free-trial signup page for a checkout and said to put
+         * $59/month on the first screen. Nothing pre-signup judges a page any
+         * more, so there is nothing to tell. When the full audit is wired up
+         * post-signup it needs that block again: `name` and `what_they_do` off
+         * `lead.identity`, not off the brand read, so the two halves stay
+         * concurrent.
          */
-        const business = lead.identity
-          ? {
-              name: lead.identity.name || null,
-              what_they_do: lead.identity.one_liner || null,
-              industry: null,
-              who_they_sell_to: null,
-            }
-          : null;
 
         // ⚠️ WRAPPED, NOT THREADED. runWithUsageMeter opens an AsyncLocalStorage
         // scope for the whole async subtree this call starts, so every Firecrawl
@@ -272,7 +323,7 @@ export async function POST(request) {
         const brandWork = runWithUsageMeter(
           { publicSource: PUBLIC_SPEND_SOURCES.ONBOARDING, action: "brand" },
           () => analyzeBrandFromUrl(url, {
-            onProgress: (step, detail) => send({ type: "progress", step, ...detail }),
+            onProgress: (step, detail) => sendStep(step, detail),
           }),
         )
           .then(async (brand) => {
@@ -289,36 +340,65 @@ export async function POST(request) {
             return null;
           });
 
-        send({ type: "progress", step: "page", status: "Opening your landing page" });
-        const pageWork = runWithUsageMeter(
-          { publicSource: PUBLIC_SPEND_SOURCES.ONBOARDING, action: "page_audit" },
-          () => auditLandingPage({
-            url,
-            product: null,
-            business,
-            objective: null,
-            // ⚠️ Cancelling has to stop the spending, not just the waiting. Next
-            // aborts this when the browser drops, which is what closing the tab
-            // does — passed down to the vision call, the expensive half.
-            abortSignal: request.signal,
-            storage: null,
-          }),
-        )
+        /**
+         * ⚠️ THIS USED TO BE A FULL auditLandingPage CALL AND IT WAS THE ENTIRE
+         * WAIT. Measured on nike.com: `timing page: 85112ms` against a
+         * `timing total: 85113ms` — the brand track had finished and was sitting
+         * idle behind it. Two full-page viewport scrapes, each pausing four
+         * seconds for a cookie banner to show up so it could be dismissed, then a
+         * premium vision call over fourteen tiles.
+         *
+         * ⚠️ AND toPublicAudit STRIPPED THE RESULT ON THE WAY OUT. `findings` is
+         * the signup wall and never reaches the browser, so the most expensive
+         * call in the flow ran in front of a stranger, at the moment they are
+         * deciding whether this is real, to make something they were not allowed
+         * to read. It still runs — in the app, once they have an account, where
+         * nobody is watching a checklist.
+         *
+         * What is left is Google's own number, which this audience can check, and
+         * which /identify and /prefetch have usually already measured. See
+         * readLeadPageSpeed for the rest of the reasoning.
+         *
+         * ⚠️ NO METER SCOPE AND NO abortSignal ANY MORE, BOTH CORRECTLY. There is
+         * no Firecrawl page and no model call left to count, and nothing here
+         * spends anything a cancelled request would need to stop.
+         */
+        /**
+         * ⚠️ IT LOOKS TWICE AND WAITS NEITHER TIME, WHICH IS THE ONLY SHAPE THAT
+         * FITS. Measured on aloyoga.com: `readLeadPageSpeed in 20045ms
+         * (measured: false)` — the full ROUTINE_WAIT_MS spent on nothing, and the
+         * measurement then landed seconds AFTER the wait gave up, so the visitor
+         * was told Google would not measure their page while the number sat in
+         * the row. Twenty seconds bought a worse answer than zero would have.
+         *
+         * A longer wait is the obvious fix and it is the wrong one: it only works
+         * while the brand crawl stays slower, so the number would silently become
+         * the critical path the moment that crawl got faster. Waiting zero and
+         * asking again at the end is correct at every speed. The first look
+         * catches a URL somebody already measured today; the second collects
+         * whatever the prime started at /prefetch has produced in the meantime,
+         * which by then is the length of the whole brand crawl.
+         *
+         * ⚠️ THE STEP DOES NOT TICK ON AN EMPTY FIRST LOOK. Marking it done and
+         * then quietly filling the number in later would put "Google couldn't
+         * measure this one" on the checklist above a tab showing the measurement.
+         * No `done` means the row keeps spinning, which is exactly what is
+         * happening.
+         */
+        sendStep("page", { status: "Measuring how fast your page loads" });
+        const pageWork = readLeadPageSpeed(url, { wait: 0 })
           .then(async (audit) => {
-            if (!audit) return null;
+            if (!audit) {
+              send({ type: "progress", step: "page", status: "Couldn't open that page", done: true, failed: true });
+              return null;
+            }
             await updateLead(token, { audit });
-            send({
-              type: "progress",
-              step: "page",
-              status: audit.status === "ok" ? "Landing page read" : "Couldn't read that page",
-              done: true,
-              failed: audit.status !== "ok",
-            });
+            if (audit.speed) sendStep("page", { ...pageStep(audit), fact: speedFact(audit) });
             return audit;
           })
           .catch((err) => {
             console.error("[onboarding/analyze] page failed:", err.message);
-            send({ type: "progress", step: "page", status: "Couldn't read that page", done: true, failed: true });
+            send({ type: "progress", step: "page", status: "Couldn't open that page", done: true, failed: true });
             return null;
           });
 
@@ -347,12 +427,73 @@ export async function POST(request) {
           ))
           : Promise.resolve(null);
 
-        const [brand, audit] = await Promise.all([brandWork, pageWork, competitorWork]);
+        /**
+         * ⚠️ TIMED PER TRACK, BECAUSE THE CHECKLIST NOW QUOTES A WAIT AND A
+         * QUOTED WAIT HAS TO COME FROM SOMEWHERE. ANALYSIS_TIMING carries the
+         * range the panel shows a visitor; these lines are what it is checked
+         * against. Grep `[onboarding/analyze] timing` in the Vercel logs after a
+         * batch of real signups and move the numbers if the tracks have drifted —
+         * a stale estimate is worse than none, because it is a promise.
+         *
+         * Each track is timed from the same start, so they read as wall clock
+         * from the visitor's first frame rather than as durations to add up.
+         */
+        const startedAt = Date.now();
+        const timed = (work, label) => work.then((value) => {
+          console.log(`[onboarding/analyze] timing ${label}: ${Date.now() - startedAt}ms`);
+          return value;
+        });
+
+        const [brand, audit] = await Promise.all([
+          timed(brandWork, "brand"),
+          timed(pageWork, "page"),
+          timed(competitorWork, "competitors"),
+        ]);
+        console.log(`[onboarding/analyze] timing total: ${Date.now() - startedAt}ms for ${url}`);
+
+        /**
+         * ⚠️ THE PAGE TAB BORROWS THE BRAND CRAWL'S SCREENSHOT, AND IT IS THE
+         * ONLY REASON THAT TAB STILL SHOWS THE VISITOR THEIR OWN PAGE. Cutting
+         * the pre-signup read back to a measurement also cut the two full-page
+         * captures it was written from — and a stranger being handed a load time
+         * and a locked list, by something that has never shown them it opened
+         * their site, is a claim rather than a verdict (the reasoning is written
+         * out in LeadPageShots).
+         *
+         * The brand crawl photographs the same homepage regardless, so this costs
+         * nothing. It is a desktop viewport capture, which is why it goes into
+         * `shot_sources.desktop` — LeadPageShots labels what it renders, and
+         * putting a desktop render under "Your page on a phone" would be a small
+         * lie on the one section whose whole job is being checkable.
+         *
+         * ⚠️ MERGED INTO THE `done` WRITE RATHER THAN ITS OWN. The two tracks
+         * finish independently, so the screenshot only exists once both have
+         * landed. A separate update here would be a second round trip for one
+         * string on a row we are already writing.
+         */
+        /**
+         * The second look at the speed, and it costs nothing. The measurement has
+         * had the entire brand crawl to land in — sixty seconds on the run this
+         * was written for — and `wait: 0` means we take whatever is stored and
+         * never block on it. See the note where the first look is started.
+         */
+        let page = audit;
+        if (audit && !audit.speed) {
+          const again = await readLeadPageSpeed(url, { wait: 0 }).catch(() => null);
+          if (again?.speed) page = { ...audit, speed: again.speed };
+          sendStep("page", { ...pageStep(page), fact: speedFact(page) });
+        }
+
+        const shot = brand?.homepage_screenshot_url || null;
+        const measured = page !== audit ? { audit: page } : {};
+        const withShot = shot && page && !page.shot_sources?.desktop
+          ? { audit: { ...page, shot_sources: { ...(page.shot_sources || {}), desktop: shot } } }
+          : measured;
 
         // `done` even when one half failed. The visitor is waiting on a screen
         // that has to stop spinning, and a partial read is still a read — the
         // panel says which half is missing rather than the whole thing hanging.
-        await updateLead(token, { stage: "done" });
+        await updateLead(token, { stage: "done", ...withShot });
         send({ type: "result", ok: Boolean(brand || audit), brand: Boolean(brand), audit: Boolean(audit) });
       } catch (err) {
         console.error("[onboarding/analyze] failed:", err.message);

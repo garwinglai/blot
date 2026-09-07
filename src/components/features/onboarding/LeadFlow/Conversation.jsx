@@ -12,6 +12,7 @@ import Transcript from "./Transcript/Transcript";
 import SurveyWizardCard from "./cards/SurveyWizardCard";
 import QuestionsCard from "./cards/QuestionsCard";
 import FinishSignupCard from "./cards/FinishSignupCard";
+import { isSpeedOnly } from "@/lib/onboarding/leadAuditShape";
 
 /**
  * The right-hand column: renders what leadScript decided, and writes what the
@@ -142,6 +143,10 @@ export default function Conversation({ lead, patchLead, onFinishSignup }) {
       <FinishSignupCard
         key="finish"
         lockedCount={lead?.audit?.locked_findings || 0}
+        // Whether the page was read or only measured. Same question the panel's
+        // wall asks, same answer, so the two cards cannot tell different stories
+        // about what is behind the button.
+        read={!isSpeedOnly(lead?.audit)}
         onFinish={onFinishSignup}
         busy={busy}
       />

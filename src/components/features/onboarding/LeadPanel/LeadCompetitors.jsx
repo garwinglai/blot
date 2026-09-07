@@ -2,6 +2,7 @@
 
 import { LockClosedIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import CompetitorReport from "@/components/features/research/CompetitorReport";
+import { SCRIPT } from "@/content/onboardingScript";
 
 /**
  * Three competitors, how they buy, their longest-running ads, and Blot's read.
@@ -117,7 +118,7 @@ function WinnersWall({ count, businessName, onUnlock }) {
         onClick={onUnlock}
         className="mt-5 w-full rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90"
       >
-        Finish signing up to see them
+        {SCRIPT.ready.cta}
       </button>
     </section>
   );
@@ -190,7 +191,7 @@ function NoneFound({ terms, onUnlock }) {
           onClick={onUnlock}
           className="mt-4 w-full rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90"
         >
-          Finish signing up
+          {SCRIPT.ready.cta}
         </button>
       </section>
     </div>

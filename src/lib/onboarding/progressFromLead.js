@@ -1,4 +1,5 @@
 import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
+import { isSpeedOnly } from "./leadAuditShape";
 
 /**
  * The checklist, rebuilt from the row instead of replayed from a stream.
@@ -61,6 +62,75 @@ export function competitorStep(competitors) {
   return { step: "competitors", status: "Couldn't search for competitors", done: true, failed: true };
 }
 
+/**
+ * The landing-page row, from whatever the read left behind.
+ *
+ * ⚠️ ONE FUNCTION FOR THE SAME REASON competitorStep IS ONE. Three places send
+ * this event — the live run, the finished-lead replay in the analyze route, and
+ * this file's own rebuild — and the replay had already drifted: it said "Landing
+ * page read" for weeks after the pre-signup read stopped reading the page and
+ * started only measuring it.
+ *
+ * ⚠️ A MISSING NUMBER IS NOT A FAILED STEP. Google declines to measure some
+ * pages from some regions, and the tab still carries the page and the signup
+ * wall. `failed` here paints a red triangle that says the step broke, and what
+ * actually happened is that one number is absent. Only "we could not open the
+ * address at all" is a failure.
+ */
+export function pageStep(audit) {
+  if (!audit) return { step: "page", status: "Couldn't open that page", done: true, failed: true };
+  // A lead captured before the pre-signup read was cut back to a measurement
+  // still carries a full audit, and its row should say what it actually got.
+  if (!isSpeedOnly(audit)) {
+    return { step: "page", status: "Landing page read", done: true, failed: audit.status !== "ok" };
+  }
+  return {
+    step: "page",
+    status: audit.speed ? "Load time measured" : "Google couldn't measure this one",
+    done: true,
+  };
+}
+
+/**
+ * The sub-lists, rebuilt from the row.
+ *
+ * ⚠️ THE LIVE RUN AND THIS ONE ARE DELIBERATELY NOT IDENTICAL, and the
+ * difference is narration versus record. Streaming, the crawl row says
+ * "Homepage read", then "3 more pages worth reading", then "Read 3 more pages" —
+ * a sequence that only means anything while it is happening. On a reload none of
+ * that is recoverable, and none of it is worth recovering: what survives is what
+ * was FOUND, which is what the row stores. Both converge on the same last line.
+ *
+ * ⚠️ DERIVED, NEVER STORED. Writing facts to the lead row would make them a
+ * second copy of the brand read that could disagree with it, which is the bug
+ * this whole file exists to prevent (see the note at the top).
+ */
+function crawlFacts(brand) {
+  const out = [];
+  const pages = brand?.pages_read;
+  if (pages) out.push({ key: "more", count: pages, text: pages === 1 ? "page read" : "pages read" });
+  if (brand?.analysis?.colors?.length) out.push({ key: "colors", text: "Brand colours picked up" });
+  if (brand?.analysis?.detected_fonts?.length) {
+    const n = brand.analysis.detected_fonts.length;
+    out.push({ key: "fonts", count: n, text: n === 1 ? "font" : "fonts" });
+  }
+  return out;
+}
+
+function analysisFacts(brand) {
+  const a = brand?.analysis;
+  const out = [];
+  if (a?.business_name) out.push({ key: "name", text: a.business_name });
+  if (a?.value_props?.length) {
+    const n = a.value_props.length;
+    out.push({ key: "props", count: n, text: n === 1 ? "value prop" : "value props" });
+  }
+  if (a?.target_audience) out.push({ key: "audience", text: "Audience described" });
+  const voice = brand?.feedstock?.brand_voice_examples?.length;
+  if (voice) out.push({ key: "voice", count: voice, text: voice === 1 ? "voice example" : "voice examples" });
+  return out;
+}
+
 export function progressFromLead(lead) {
   if (!lead || lead.stage !== "done") return [];
 
@@ -75,12 +145,14 @@ export function progressFromLead(lead) {
       status: pages ? `Read ${pages} ${pages === 1 ? "page" : "pages"}` : "Read your website",
       done: true,
       failed: !brand,
+      facts: crawlFacts(brand),
     },
     {
       step: "analysis",
       status: brand ? "Brand profile ready" : "Couldn't read your site",
       done: true,
       failed: !brand,
+      facts: analysisFacts(brand),
     },
     {
       step: "industry",
@@ -88,12 +160,7 @@ export function progressFromLead(lead) {
       done: true,
       failed: !brand,
     },
-    {
-      step: "page",
-      status: audit ? "Landing page read" : "Couldn't read that page",
-      done: true,
-      failed: !audit,
-    },
+    pageStep(audit),
     // ⚠️ OMITTED WHEN THE FEATURE IS OFF, or a reloaded lead rebuilds a row the
     // checklist no longer draws and the two disagree about how many steps ran.
     ...(COMPETITOR_RESEARCH_ENABLED ? [competitorStep(lead.competitors)] : []),

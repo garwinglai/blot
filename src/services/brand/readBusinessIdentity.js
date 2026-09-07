@@ -25,7 +25,7 @@
  * store's error template.
  */
 
-import { scrapeWithScreenshot } from "@/services/scraping/firecrawl";
+import { scrapePage } from "@/services/scraping/firecrawl";
 import { generateTextWithFallback } from "@/lib/ai/core/router";
 import { hostOf } from "@/lib/utils/webUrl";
 
@@ -84,7 +84,22 @@ export async function readBusinessIdentity(url) {
 
   let scraped;
   try {
-    scraped = await scrapeWithScreenshot(url);
+    /**
+     * ⚠️ TEXT AND BRANDING ONLY, AND THE THREE FORMATS THAT ARE MISSING WERE THE
+     * COST OF THIS STEP. This used to call scrapeWithScreenshot, which asks for
+     * `screenshot`, `images` and `html` as well — a full render, a photograph and
+     * an image-detection sweep — and then this function read NONE of them. The
+     * visitor was watching a rendered screenshot being taken of a page so that a
+     * model could read the first 3000 characters of its markdown.
+     *
+     * ⚠️ THE SCREENSHOT HAD ONE DOWNSTREAM READER AND IT NOW GETS A BETTER ONE.
+     * claimLead copied `identity.screenshot_url` into the brand kit's
+     * `homepage_screenshot_url`. analyzeBrandFromUrl already captures the same
+     * homepage — that is the shot the visual profile is derived from — so it
+     * returns it now and the claim prefers it. Nothing lost, one render saved on
+     * the only screen in this flow where somebody is sitting and waiting.
+     */
+    scraped = await scrapePage(url, { screenshot: false, images: false, html: false });
   } catch (err) {
     console.error("[readBusinessIdentity] scrape failed:", err.message);
     return { ok: false, reason: "I couldn't open that address. Check it and try again." };
@@ -115,9 +130,15 @@ export async function readBusinessIdentity(url) {
       one_liner: oneLiner,
       logo_url: branding.logo || branding.images?.logo || null,
       favicon: branding.images?.favicon || metadata.favicon || null,
-      // The homepage shot, kept so a fuller analysis does not re-fetch it.
-      // Firecrawl expires these in days, which outlives a session by a wide margin.
-      screenshot_url: scraped?.screenshot || null,
+      /**
+       * ⚠️ ALWAYS NULL NOW, AND THE KEY STAYS SO OLD ROWS STILL READ. Leads
+       * captured before the scrape was trimmed carry a real URL here and
+       * claimLead still falls back to it. Nothing writes one any more: taking a
+       * photograph of the homepage cost this step most of its wall clock and the
+       * only reader is a step that happens minutes later, by which time
+       * analyzeBrandFromUrl has captured the same page anyway.
+       */
+      screenshot_url: null,
       source_url: url,
     },
   };

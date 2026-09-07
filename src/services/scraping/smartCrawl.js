@@ -132,8 +132,41 @@ function resolveUrl(urlOrPath, baseUrl) {
  * @returns {Promise<object>} Combined crawl results
  */
 export async function smartCrawlBrand(url, options = {}) {
-  const maxAdditionalPages = options.maxAdditionalPages || 3;
-  const maxProductPages = options.maxProductPages || 3;
+  /**
+   * ⚠️ `??` AND NOT `||`, BECAUSE ZERO IS A REAL ANSWER AND `||` THREW IT AWAY.
+   * The pre-signup brand read passes `maxProductPages: 0` to skip the product
+   * page round — `0 || 3` is 3, so the option was silently ignored and the
+   * caller went on paying for a round trip it had explicitly opted out of.
+   * Caught in a live log: "Crawled 3 product pages for prices" on a run whose
+   * caller had asked for none, with the crawl at 45.5 seconds.
+   */
+  const maxAdditionalPages = options.maxAdditionalPages ?? 3;
+  const maxProductPages = options.maxProductPages ?? 3;
+  /**
+   * ⚠️ THE CRAWL IS THE LONGEST SILENT STRETCH IN ONBOARDING AND THIS IS WHAT
+   * BREAKS THE SILENCE. Measured at 32 to 45 seconds, during which the only
+   * thing on screen was one spinning row reading "Reading your site to learn the
+   * business" — the visitor cannot tell that from a hang. Each call here becomes
+   * a line under that row, so the wait fills with facts about their own site
+   * instead of nothing.
+   *
+   * ⚠️ IT MUST NEVER THROW INTO THE CRAWL. A narration bug taking down the read
+   * it is narrating would be a spectacularly bad trade, hence the try/catch at
+   * every call site.
+   */
+  const onFact = typeof options.onFact === "function" ? options.onFact : null;
+  /**
+   * ⚠️ KEYED, SO A COUNT CAN UPDATE IN PLACE INSTEAD OF STACKING. "Read 1 page",
+   * "Read 2 pages", "Read 3 pages" as three separate lines is a log, not a
+   * counter — the reader has to notice the old ones are stale. One line whose
+   * number climbs is the thing that actually looks alive, and it is what the
+   * accumulator in the analyze route upserts on.
+   */
+  const fact = (key, text, count) => {
+    if (!onFact) return;
+    try { onFact({ key, text, ...(typeof count === "number" ? { count } : {}) }); }
+    catch { /* narration is never fatal */ }
+  };
   const startTime = Date.now();
 
   // Step 1: Crawl homepage with full extraction (including screenshot)
@@ -161,6 +194,13 @@ export async function smartCrawlBrand(url, options = {}) {
 
   crawlResult.timing.homepage = Date.now() - startTime;
 
+  // The first thing anybody learns about their own site, roughly eighteen seconds
+  // in. Named rather than counted: "Homepage read" beats "1 page read", because
+  // one is a milestone and the other is a progress bar with one notch.
+  fact("home", "Homepage read");
+  if (homepageResult.branding?.colors?.primary) fact("colors", "Brand colours picked up");
+  if (homepageResult.images?.length) fact("images", "images found", homepageResult.images.length);
+
   // Fire callback so caller can start work (e.g. visual profile) in parallel with Steps 2-3
   if (typeof options.onHomepageReady === "function") {
     try { options.onHomepageReady(crawlResult.homepage); } catch {}
@@ -176,6 +216,10 @@ export async function smartCrawlBrand(url, options = {}) {
 
   crawlResult.pageAnalysis = pageAnalysis;
   crawlResult.timing.analysis = Date.now() - analysisStart;
+  if (pageAnalysis.additional_pages?.length) {
+    const n = Math.min(pageAnalysis.additional_pages.length, maxAdditionalPages);
+    fact("more", `more ${n === 1 ? "page" : "pages"} worth reading`, n);
+  }
 
   // Step 3: Crawl additional pages if suggested
   if (pageAnalysis.additional_pages && pageAnalysis.additional_pages.length > 0) {
@@ -190,6 +234,10 @@ export async function smartCrawlBrand(url, options = {}) {
     if (pagesToCrawl.length > 0) {
       const additionalResults = await scrapeMultiplePages(pagesToCrawl, {
         includeImages: pageAnalysis.is_product_centric,
+        // The count climbs as each page lands, replacing the "more pages worth
+        // reading" line rather than sitting under it. Twenty seconds of silence
+        // becomes twenty seconds of a number going up.
+        onPage: (landed, total) => fact("more", `of ${total} read`, landed),
       });
 
       crawlResult.additionalPages = additionalResults.map((result, i) => ({
@@ -201,6 +249,8 @@ export async function smartCrawlBrand(url, options = {}) {
       }));
 
       crawlResult.scrapedUrls.push(...pagesToCrawl);
+      const landed = additionalResults.filter((r) => r.success).length;
+      if (landed) fact("more", `more ${landed === 1 ? "page" : "pages"} read`, landed);
     }
 
     crawlResult.timing.additionalPages = Date.now() - additionalStart;

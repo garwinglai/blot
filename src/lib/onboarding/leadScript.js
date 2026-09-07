@@ -137,7 +137,12 @@ export function buildConversation(transcript = []) {
         const item = SCRIPT.questions.items.find((q) => q.id === event.id);
         if (!item) break;
         you(`q-${item.id}`, item.q);
-        blot(`a-${item.id}`, item.a);
+        // ⚠️ FLATTENED, BECAUSE AN ANSWER IS A LIST OF MESSAGES NOW. Each entry
+        // becomes its own bubble so a long answer arrives a beat at a time
+        // instead of as one paragraph. `concat` rather than a map so a plain
+        // string still works — old shapes and new both replay from SCRIPT at
+        // render time, and nothing about an answer is stored on the row.
+        [].concat(item.a).forEach((text, i) => blot(`a-${item.id}-${i}`, text));
         break;
       }
 

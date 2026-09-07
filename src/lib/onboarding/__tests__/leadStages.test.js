@@ -65,9 +65,31 @@ describe("arrived rows and the rate limit", () => {
 
   it("still lets a typo correction through free", () => {
     // A row that already has a website_url was counted when it was created.
-    // Charging it again is the bug the existing-cookie branch exists to avoid.
+    // Charging it again is the bug the existing-cookie branch exists to avoid, so
+    // the ONLY overLimit call inside this branch is the one behind the
+    // no-website-yet guard checked above.
     const branch = route.slice(route.indexOf("const existingToken = readLeadToken(request)"));
-    expect(branch).toContain("const siteChanged = existing.website_url");
+    const inBranch = branch.slice(0, branch.indexOf("RESUME BEFORE CREATE"));
+    expect(inBranch.match(/overLimit\(/g) || []).toHaveLength(1);
+    // And the correction is still detected off the row's stored address.
+    expect(inBranch).toContain("existing.website_url !== websiteUrl");
+  });
+
+  /**
+   * ⚠️ /prefetch CAN PUT AN IDENTITY ON A ROW THAT HAS NO website_url YET, which
+   * is a shape this branch never used to see. It reads the visitor's site while
+   * they are still typing their email, so somebody who then edits the domain
+   * before submitting arrives here with a read about the address they just
+   * corrected away from — and `existing.website_url` is null, so the old test
+   * saw no change and kept it. The confirmation card would have shown the wrong
+   * business with the right one still loading behind it.
+   */
+  it("clears a warmed identity that is about a different address", () => {
+    const branch = route.slice(route.indexOf("const existingToken = readLeadToken(request)"));
+    const inBranch = branch.slice(0, branch.indexOf("RESUME BEFORE CREATE"));
+    expect(inBranch).toContain("existing.identity.source_url !== websiteUrl");
+    // And clearing it is what siteChanged does.
+    expect(inBranch).toContain("siteChanged ? { identity: null");
   });
 });
 

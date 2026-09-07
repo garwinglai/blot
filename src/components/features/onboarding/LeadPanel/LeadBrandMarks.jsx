@@ -35,7 +35,31 @@ function Swatch({ hex }) {
 }
 
 export default function LeadBrandMarks({ logoUrl, colors = [] }) {
-  const palette = (Array.isArray(colors) ? colors : []).filter(Boolean).slice(0, 3);
+  /**
+   * ⚠️ DEDUPED HERE AS WELL AS AT THE SOURCE, AND THIS HALF IS THE ONE THAT
+   * MATTERS TODAY. The swatches are keyed by hex, so a palette holding the same
+   * colour twice is two React children with the same key — which is not a
+   * cosmetic complaint, it throws. Live on lululemon.com, whose primary and
+   * secondary are both #C8102E.
+   *
+   * mergeColors no longer produces that pair, but `brand.analysis.colors` is
+   * STORED on the lead row: every lead captured before that fix still carries it
+   * and would still crash this panel. A fix that only lives upstream leaves the
+   * rows that already exist broken.
+   *
+   * Case and hash insensitive, matching the rule mergeColors uses, so the two
+   * halves cannot disagree about what a duplicate is.
+   */
+  const seen = new Set();
+  const palette = (Array.isArray(colors) ? colors : [])
+    .filter((hex) => {
+      if (!hex) return false;
+      const key = String(hex).toLowerCase().replace("#", "");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 3);
   if (!logoUrl && !palette.length) return null;
 
   /**

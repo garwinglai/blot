@@ -29,6 +29,7 @@ import { createAdminClient } from "@/services/database/admin";
 import { persistBrandKit, fetchAndSaveLogo } from "@/services/brand/persistBrandKit";
 import { storeAudit } from "@/services/analysis/onDemand/pageAuditStore";
 import { persistPageShots } from "@/services/analysis/onDemand/pageShots";
+import { isSpeedOnly } from "@/lib/onboarding/leadAuditShape";
 import { surveyColumns } from "@/lib/onboarding/surveyColumns";
 import { recordSurveyResponse } from "@/lib/onboarding/surveyResponse";
 import { getLead, markClaimed } from "@/lib/onboarding/leadStore";
@@ -88,6 +89,20 @@ async function claimCompetitors({ supabase, userId, lead }) {
 
 async function claimAudit({ supabase, userId, audit }) {
   if (!audit) return null;
+
+  /**
+   * ⚠️ A SPEED-ONLY READ IS NOT AN AUDIT AND MUST NOT BECOME A ROW. Before
+   * signup the flow measures the page rather than reading it (see
+   * readLeadPageSpeed), so this shape has no verdict, no findings and no
+   * screenshots of its own. Writing it into landing_page_audits would hand the
+   * new account a report that looks complete and says nothing, and every surface
+   * that asks "has this page been audited?" would answer yes — which is exactly
+   * how the full read they were promised never gets run.
+   *
+   * The measurement itself is not lost: pageSpeedCache stores it against the URL
+   * with a 24 hour TTL, so the real audit reads a row instead of measuring again.
+   */
+  if (isSpeedOnly(audit)) return null;
 
   let shotPaths = audit.shot_paths || null;
   const sources = audit.shot_sources;
@@ -236,7 +251,13 @@ export async function claimLeadForUser({ supabase, user, token }) {
         adGuidance: brand.ad_guidance,
         feedstock: brand.feedstock,
         scrapedPages: brand.scraped_pages,
-        homepageScreenshotUrl: claimed.identity?.screenshot_url || null,
+        // ⚠️ THE BRAND CRAWL'S SHOT FIRST, THE IDENTITY'S SECOND. The confirmation
+        // step stopped taking a screenshot — it was the slowest part of the one
+        // screen a visitor waits on, and this was its only reader. The crawl
+        // photographs the same homepage anyway, and that is the shot the visual
+        // profile was actually derived from. The fallback is for leads captured
+        // before the change, which still carry a URL on `identity`.
+        homepageScreenshotUrl: brand.homepage_screenshot_url || claimed.identity?.screenshot_url || null,
       });
       results.brand = true;
 

@@ -202,10 +202,24 @@ export async function POST(request) {
         if (limited) return limited;
       }
 
-      // A different site means the previous read is about someone else's
-      // business, so it goes — leaving it would show them a brand kit for a
-      // domain they just corrected away from.
-      const siteChanged = existing.website_url && existing.website_url !== websiteUrl;
+      /**
+       * A different site means the previous read is about someone else's
+       * business, so it goes — leaving it would show them a brand kit for a
+       * domain they just corrected away from.
+       *
+       * ⚠️ THE IDENTITY'S OWN ADDRESS COUNTS TOO, NOT JUST THE ROW'S. /prefetch
+       * reads the site while the visitor is still typing their email, so a row
+       * can now hold an identity while `website_url` is still null — and if they
+       * then edit the domain before submitting, the old test saw no change and
+       * kept a read about the address they just corrected away from. The
+       * confirmation card would have shown the wrong business, with the right one
+       * still loading behind it. Asking whether the READ is about the address in
+       * front of us is the question that was always meant.
+       */
+      const siteChanged = Boolean(
+        (existing.website_url && existing.website_url !== websiteUrl)
+        || (existing.identity?.source_url && existing.identity.source_url !== websiteUrl),
+      );
       const updated = await updateLead(existingToken, {
         email,
         website_url: websiteUrl,

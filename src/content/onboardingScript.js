@@ -135,34 +135,72 @@ export const SCRIPT = {
    */
   questions: {
     prompt: "Anything you want to know?",
+
+    /**
+     * ⚠️ EACH ANSWER IS AN ARRAY AND EACH ENTRY IS ITS OWN MESSAGE. These were
+     * single strings, and a single string renders as one unbroken paragraph — six
+     * sentences of prose landing in a chat bubble, which is the shape people skim
+     * past. Splitting them means the transcript reveals them one beat at a time,
+     * the way the rest of this conversation already arrives, and the reader gets
+     * a scannable answer instead of a wall. buildConversation flattens whatever
+     * it finds here, so a string still works if one ever gets added.
+     *
+     * ⚠️ NO NAMES THE READER MIGHT NOT KNOW. An earlier version cited Ogilvy and
+     * Schwartz by name. Half this audience has never read either, and a
+     * credential you have to already recognise is not a credential, it is a
+     * shibboleth — it tells the people who do not know it that the answer was not
+     * written for them. "Established advertising and direct response theory" says
+     * the same thing to everybody.
+     *
+     * ⚠️ CONCRETE OVER COMPLETE. "It does strategy and creative" is true and
+     * says nothing. Naming the actual things — the pixel, the funnel, five
+     * headlines, a second opinion on a campaign that is slipping — is what turns
+     * an answer into evidence. A stranger deciding whether this thing can think
+     * cannot check a claim that has no edges.
+     */
     items: [
       {
         id: "what_blot_does",
-        q: "What can Blot actually do?",
-        a: "It does the job an agency does. It picks who to target and what to spend, writes the ads and makes the pictures, then watches what happens and tells you what to kill, scale, or leave alone. You approve everything before it runs. Nothing goes live on its own.",
+        q: "What can Blot do?",
+        a: [
+          "Everything an agency does, end to end. It researches your market, works out who to target and what to spend, writes the copy and the hooks, makes the images, builds the campaign, and pushes it live to Meta once you approve it.",
+          "It handles the technical side too: your Meta account settings, your pixel, your landing pages, and the funnel underneath them.",
+          "Then it watches. It reads your numbers daily and tells you what to kill, what to scale, and what to leave alone, with the reasoning attached.",
+          "You can also ask for one piece on its own. A single image, five headlines, a read on your landing page, a second opinion on a campaign that is slipping. Nothing goes live until you approve it.",
+        ],
       },
       {
-        id: "need_meta",
-        q: "Do I need to connect Meta to try it?",
-        a: "Not to look around. You need it before anything can actually run, because that is where the campaign gets created and where the results come from. You can connect it later from your settings.",
+        id: "how_to_use",
+        q: "How do I use it?",
+        /**
+         * ⚠️ THE EXAMPLES ARE THE ANSWER. "You talk to it" is the vague version
+         * and it leaves the reader still wondering what they would actually type.
+         * Three real sentences they might say this week is the difference between
+         * understanding the interface and picturing themselves using it.
+         */
+        a: [
+          "You type. Tell it what you want the way you would tell a person: \u201cbuild a campaign for the new collection\u201d, \u201cwhy did my cost per purchase jump last week\u201d, \u201cmake three more versions of that ad\u201d.",
+          "It does the work, then shows you the result to approve or change before anything happens.",
+          "There are panels for campaigns, creatives, brand and research if you would rather click through things yourself. Nothing lives only in a panel, so anything you can see there you can also just ask for.",
+        ],
       },
-      /**
-       * ⚠️ THE COST QUESTION WAS REMOVED (user's call, 2026-08-30) AND ITS
-       * ANSWER IS WHY IT COULD NOT SIMPLY BE LEFT. It said "you start free and
-       * you do not need a card" and pointed at "a money back offer" on the
-       * bi-annual plan. Both were wrong: the signup page promises a 7 day trial
-       * (real since 2026-08-31), and the money-back challenge was retired and
-       * deleted on 2026-09-01. A pricing answer that contradicts the page it
-       * leads to is worse than no pricing answer.
-       *
-       * ⚠️ OLD TRANSCRIPTS ARE SAFE. buildConversation looks the id up in this
-       * list and skips what it cannot find, so a visitor who already tapped it
-       * mid-flow loses the exchange rather than crashing on it. No migration.
-       */
       {
-        id: "how_decides",
-        q: "How do you decide what to recommend?",
-        a: "From your numbers, not from a template. What you sell, what it costs you, what your ads have already done. Every recommendation comes with the reasoning attached, so you can check the thinking rather than take my word for it.",
+        id: "how_to_best_use",
+        q: "How do I get the most out of it?",
+        /**
+         * ⚠️ "TREAT IT LIKE THE AGENCY YOU DID NOT HIRE" IS THE WHOLE ANSWER AND
+         * IT GOES FIRST. This reader's mental model for an ads tool is a
+         * dashboard with buttons, and that model is what makes them ask it for
+         * small mechanical things and conclude it is thin. Telling them to brief
+         * it the way they would brief an agency is the single instruction that
+         * changes what they get out of it.
+         */
+        a: [
+          "Treat it like the agency you did not hire. Brief it the way you would brief a strategist rather than filling in a form, and it will go as deep as you let it.",
+          "It works from established advertising and direct response theory, applied to your business and your own numbers rather than repeated at you as generic best practice.",
+          "It gets sharper the more it knows. Tell it your margins, what you have already tried, and who your best customers actually are.",
+          "Every recommendation comes with the reasoning attached, so you can argue with it.",
+        ],
       },
     ],
   },
@@ -202,6 +240,27 @@ export const SCRIPT = {
      * accept is worse than not asking.
      */
     cta: "Finish signing up",
+
+    /**
+     * The chat's own version of the wall, on the finish card.
+     *
+     * ⚠️ IT SELLS THE CONVERSATION, NOT THE REPORT, AND THAT IS WHY IT IS NOT
+     * `wall.pending`. The panel's wall is about the page and sits under a speed
+     * reading. This lands at the end of a chat, so what it is offering is more of
+     * the chat — the thing the visitor has just spent a minute using and is
+     * already the primary surface of the product.
+     *
+     * ⚠️ THE MARK IS RENDERED, NOT NAMED, WHICH IS WHY THIS STRING STOPS SHORT.
+     * FinishSignupCard appends BlotMark after it, so the sentence resolves as
+     * "...the advertising mastermind, [mark]". Keep the trailing comma off: the
+     * component owns the punctuation around the logo.
+     *
+     * ⚠️ THE CARD USED TO SHOW `wall.none` HERE — "Nothing on your page needs
+     * fixing right now" — to every single visitor, because the finding count is
+     * always zero now. Blot was telling people their page was clean without
+     * having looked at it.
+     */
+    nextStep: "Unlock access to chat with the advertising mastermind",
   },
 
   /**
@@ -225,6 +284,31 @@ export const SCRIPT = {
         ? "I found 1 recommendation to improve your site. Finish signing up to see it."
         : `I found ${n} recommendations to improve your site. Finish signing up to see them, ranked by what they are costing you.`,
     none: "Nothing on your page needs fixing right now. Finish signing up and the full read is yours.",
+    /**
+     * ⚠️ THE COMMON CASE NOW, AND IT CANNOT BORROW EITHER LINE ABOVE. Both of
+     * those report on a read that already happened — one found things, one found
+     * nothing. Before signup the page has been MEASURED and not read, so
+     * "nothing needs fixing" would be a claim about work Blot has not done, on
+     * the one card whose whole job is being straight about what is behind it.
+     * That exact line shipped for a day and said it to every visitor.
+     *
+     * ⚠️ IT TIES THE READ TO A CAMPAIGN RATHER THAN SELLING A PAGE CHECKER, and
+     * that is the owner's framing and the better one. Anyone can run a page
+     * audit. Doing it per campaign, as part of strategy, against the traffic that
+     * campaign will actually send, is the failure this audience has paid for
+     * before and cannot see from inside Ads Manager.
+     *
+     * ⚠️ IT DOES NOT SAY "FINISH SIGNING UP". The button underneath says that,
+     * and a line repeating its own button reads as a page shouting.
+     *
+     * ⚠️ "CONVERSION", NOT "CONVERSION RATE", AND THE GUARD IN leadScript.test.js
+     * IS WHY. Blot measures load speed with Google's number and JUDGES conversion
+     * design — it cannot see anyone's conversion rate, because that needs their
+     * analytics and we never have them. Naming the rate is a promise to measure
+     * something we cannot, in front of the one reader most likely to check.
+     * Optimising FOR conversion is the true version and the same claim.
+     */
+    pending: "Analyze the rest inside the app. Blot does a deep read of your landing pages for each campaign you run, to optimize for conversion.",
   },
 
   /** Both halves failed. Rare, and it must not pretend otherwise. */

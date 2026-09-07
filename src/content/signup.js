@@ -28,7 +28,17 @@ export const SIGNUP = {
   headlineFallback: "Built to run your ads end to end",
 
   form: {
-    title: "Start for free",
+    /**
+     * ⚠️ IT NAMES THE DESTINATION, NOT THE PRICE. "Start for free" is what every
+     * CTA on the site says, and by the time somebody reaches this drawer they
+     * have already started — they gave an email, confirmed their site, and
+     * watched a minute of work. Repeating the opening offer at the closing step
+     * makes the whole flow feel like it looped back to the beginning.
+     *
+     * What is actually one click away is the thing they came for, so it says
+     * that. The price is still on the line underneath.
+     */
+    title: "One click away from automating your Meta ads",
     /**
      * ⚠️ THIS IS NO LONGER AN OFFER, IT IS A COLLECTION. Signup moved to the END
      * of onboarding: by the time someone reads this, Blot has already read their
@@ -55,8 +65,15 @@ export const SIGNUP = {
      * `subFallback` is for the visitor who reached /signup directly, with no
      * analysis waiting. Promising them their recommendations would be a promise
      * about something that does not exist.
+     *
+     * ⚠️ "YOUR PAGE RECOMMENDATIONS ARE INSIDE" WAS CUT, AND IT HAD TO BE — IT
+     * STOPPED BEING TRUE. The pre-signup flow measures the page now and does not
+     * read it (see readLeadPageSpeed), so there is no set of recommendations
+     * sitting behind this form waiting to be handed over. The title above carries
+     * the reason to continue; this line is the price and nothing else, which is
+     * the one job it can still do honestly.
      */
-    sub: "7 day free trial. Your page recommendations are inside.",
+    sub: "7 day free trial.",
     subFallback: "7 day free trial to see everything Blot can do.",
   },
 

@@ -37,8 +37,15 @@ import { join, relative } from "node:path";
 // All three of its call sites ran free until we metered them. `getTavilyClient`
 // is the choke point, and unlike Firecrawl there is no second wrapper holding
 // its own client — every search goes through the singleton.
+//
+// ⚠️ `scrapePage` IS THE REAL WRAPPER NOW AND `scrapeWithScreenshot` IS A THIN
+// ALIAS OVER IT. The alias stays listed because smartCrawl still calls it by that
+// name, but a caller that asks for fewer formats calls scrapePage directly — and
+// while that name was missing here, readBusinessIdentity's Firecrawl page was
+// invisible to this guard. Same failure the Firecrawl entries above were added
+// for, one rename later.
 const SPEND_CALL =
-  /\b(generateTextWithFallback|generateObjectWithFallback|runFalOp|getFirecrawlClient|scrapeWithScreenshot|scrapeMultiplePages|getTavilyClient)\s*\(/;
+  /\b(generateTextWithFallback|generateObjectWithFallback|runFalOp|getFirecrawlClient|scrapePage|scrapeWithScreenshot|scrapeMultiplePages|getTavilyClient)\s*\(/;
 
 // What counts as "this file meters itself". recordScrapeUsage / recordWebSearchUsage
 // are the per-call-billed equivalents of passing a meter — they debit against the

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Input, LoadingSpinner } from "@/components/ui";
@@ -45,6 +45,37 @@ export default function StartCard({
     onSubmit({ email: email.trim().toLowerCase(), websiteUrl: normalized });
   };
 
+  /**
+   * ⚠️ THE WHOLE POINT OF ASKING FOR THE WEBSITE FIRST. Reading their site is the
+   * ten seconds this form ends in, and everything that read needs is on screen
+   * the moment they leave this field — so it starts here, while they type their
+   * email, instead of after the click. By the time they submit, /identify has an
+   * answer waiting on the row and returns in a round trip. See the route.
+   *
+   * ⚠️ FIRE AND FORGET, AND THE FAILURE PATH IS "NOTHING HAPPENS". No state, no
+   * error, no spinner: a warm that does not land just means the click pays for
+   * the page the way it always did. The button must never wait on this.
+   *
+   * ⚠️ ON BLUR, NOT ON EVERY KEYSTROKE. A debounce would fire at "acme.co" on the
+   * way to "acme.com" — a real address, a real Firecrawl page, and the wrong
+   * business. Leaving the field is the first moment the visitor has told us they
+   * are done typing it.
+   *
+   * The ref is what stops clicking back into the field and out again from asking
+   * twice for the same address; the route holds the same guard for the case where
+   * the two requests race.
+   */
+  const warmedRef = useRef(null);
+  const warmSite = () => {
+    if (!siteOk || busy || warmedRef.current === normalized) return;
+    warmedRef.current = normalized;
+    fetch("/api/onboarding/prefetch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ websiteUrl: normalized }),
+    }).catch(() => {});
+  };
+
   return (
     <div className="w-full max-w-md">
       <Image
@@ -78,6 +109,7 @@ export default function StartCard({
           placeholder="yourstore.com"
           value={site}
           onChange={(e) => setSite(e.target.value)}
+          onBlur={warmSite}
           disabled={busy}
           autoFocus
           autoComplete="url"

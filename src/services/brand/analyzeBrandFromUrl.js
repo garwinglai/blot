@@ -40,8 +40,26 @@ import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock"
  * (Same rule as mergeExtractedColors in the import route. One of the pieces
  * Phase 4 collapses into a single definition.)
  */
+/** Case and hash insensitive, so "#C8102E" and "c8102e" are one colour. */
+const normHex = (c) => String(c).toLowerCase().replace("#", "");
+
 function mergeColors(firecrawlColors, aiColors) {
-  const measured = [firecrawlColors?.primary, firecrawlColors?.secondary, firecrawlColors?.accent].filter(Boolean);
+  /**
+   * ⚠️ THE MEASURED COLOURS ARE DEDUPED NOW, AND THEY WERE THE ONE LIST THAT WAS
+   * NOT. The loop below has always skipped a repeat of a colour it already
+   * holds; this line took Firecrawl's primary, secondary and accent on trust —
+   * and a brand whose primary IS its secondary (lululemon, #C8102E for both)
+   * produced a two-colour palette of the same colour twice.
+   *
+   * It crashed rather than looking silly: LeadBrandMarks keys its swatches by
+   * hex, so React got two children with the key `#C8102E` and threw. The panel
+   * dedupes defensively too, because rows written before this fix still carry
+   * the pair.
+   */
+  const measured = [];
+  for (const c of [firecrawlColors?.primary, firecrawlColors?.secondary, firecrawlColors?.accent]) {
+    if (c && !measured.some((m) => normHex(m) === normHex(c))) measured.push(c);
+  }
   if (measured.length >= 2) return measured.slice(0, 2);
 
   const guessed = Array.isArray(aiColors) ? aiColors : [];
@@ -49,8 +67,7 @@ function mergeColors(firecrawlColors, aiColors) {
   for (const color of guessed) {
     if (merged.length >= 2) break;
     if (!color) continue;
-    const norm = color.toLowerCase().replace("#", "");
-    if (!merged.some((c) => c.toLowerCase().replace("#", "") === norm)) merged.push(color);
+    if (!merged.some((c) => normHex(c) === normHex(color))) merged.push(color);
   }
   return merged.length ? merged : guessed.slice(0, 2);
 }
@@ -71,8 +88,30 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
   let resolveVisual;
   const visualPromise = new Promise((resolve) => { resolveVisual = resolve; });
 
+  const crawlStartedAt = Date.now();
   const crawl = await smartCrawlBrand(url, {
     maxAdditionalPages: 3,
+    /**
+     * ⚠️ NO PRODUCT PAGES, AND IT IS A WHOLE ROUND TRIP SAVED. smartCrawl's
+     * fourth step fetches up to three individual product pages, and it does so
+     * SERIALLY after the additional pages — a second fetch round against
+     * somebody else's website, ten to fifteen seconds, on a screen a stranger is
+     * watching before they have an account.
+     *
+     * It buys nothing here. That step exists for JSON-LD prices (see
+     * extractProductLinks) and this function never extracts a price: it folds the
+     * markdown into the same pile as everything else, so the only thing three
+     * product pages add to a brand read is three more product pages of text the
+     * homepage and the shop page already covered.
+     *
+     * ⚠️ THE DEFAULT IS UNCHANGED FOR EVERYONE ELSE. This is set here rather than
+     * in smartCrawl because the brand-kit import calls that directly, for an
+     * owner who is signed in and whose prices DO get read later.
+     */
+    maxProductPages: 0,
+    // Each one becomes a line under "Reading your site to learn the business"
+    // while that row is still spinning. See the note in smartCrawl.
+    onFact: (fact) => onProgress("crawl", { fact }),
     onHomepageReady: (homepage) => {
       if (!homepage?.screenshot) return resolveVisual({ visual_profile: {}, ad_guidance: {} });
       analyzeVisualProfile(homepage.screenshot)
@@ -91,6 +130,8 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
     resolveVisual({ visual_profile: {}, ad_guidance: {} });
     return null;
   }
+
+  console.log(`[analyzeBrandFromUrl] timing crawl: ${Date.now() - crawlStartedAt}ms`);
 
   const pagesCount = crawl.scrapedUrls?.length || 1;
   onProgress("crawl", { status: `Read ${pagesCount} ${pagesCount === 1 ? "page" : "pages"}`, done: true });
@@ -121,16 +162,35 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
   // call. Feedstock gets null for name and industry because the analysis it
   // would name them from is running beside it — it extracts from the content
   // directly, so those are context rather than inputs.
+  /**
+   * ⚠️ TIMED INDIVIDUALLY BECAUSE THE TRACK TOTAL CANNOT SAY WHICH OF THESE IS
+   * THE LONG POLE. Three calls on three different tiers run here at once —
+   * analyzeBrandFromContent on `fast`, the visual profile on `vision`, feedstock
+   * on `chat` — and Promise.all reports only the slowest. `deriveBrandFeedstock`
+   * is the one under suspicion: it is a Sonnet-class structured call over every
+   * page crawled, and leadStore.toPublicBrand strips its two headline outputs
+   * (`pain_points`, `use_cases`) before the row reaches a browser, exactly like
+   * the page audit's findings were. If these lines say it dominates, it belongs
+   * at claim time rather than in front of a waiting stranger.
+   *
+   * Grep `[analyzeBrandFromUrl] timing`.
+   */
+  const startedAt = Date.now();
+  const timed = (work, label) => work.then((value) => {
+    console.log(`[analyzeBrandFromUrl] timing ${label}: ${Date.now() - startedAt}ms`);
+    return value;
+  });
+
   const [textAnalysis, visualResult, feedstock] = await Promise.all([
-    analyzeBrandFromContent({
+    timed(analyzeBrandFromContent({
       data: [{
         markdown: allMarkdown,
         html: crawl.homepage.html || "",
         metadata: crawl.homepage.metadata || { sourceURL: url },
       }],
-    }),
-    visualPromise,
-    deriveBrandFeedstock({
+    }), "content"),
+    timed(visualPromise, "visual"),
+    timed(deriveBrandFeedstock({
       brand_name: null,
       industry: null,
       scraped_pages: scrapedPages,
@@ -138,9 +198,31 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
     }).catch((err) => {
       console.error("[analyzeBrandFromUrl] feedstock failed:", err.message);
       return { declined: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
-    }),
+    }), "feedstock"),
   ]);
 
+  /**
+   * ⚠️ NAMED AFTER THE THING, NOT AFTER THE STEP. "Brand profile ready" is what
+   * Blot did; these are what Blot FOUND, and only the second kind is worth
+   * reading. Seeing their own business name come back is also the cheapest proof
+   * available that the crawl landed on the right site.
+   *
+   * Every line is guarded on the value existing, because a fact nobody found is
+   * not a fact — a row reading "0 value props" is worse than no row.
+   */
+  const found = (key, text, count) =>
+    onProgress("analysis", { fact: { key, text, ...(typeof count === "number" ? { count } : {}) } });
+
+  if (textAnalysis.business_name) found("name", textAnalysis.business_name);
+  if (textAnalysis.value_props?.length) {
+    const n = textAnalysis.value_props.length;
+    found("props", n === 1 ? "value prop" : "value props", n);
+  }
+  if (textAnalysis.target_audience) found("audience", "Audience described");
+  if (feedstock?.brand_voice_examples?.length) {
+    const n = feedstock.brand_voice_examples.length;
+    found("voice", n === 1 ? "voice example" : "voice examples", n);
+  }
   onProgress("analysis", { status: "Brand profile ready", done: true });
   onProgress("industry", { status: "Matching you to an industry" });
 
@@ -151,6 +233,7 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
   // hand at the gate rather than inheriting it silently. A null here means the
   // classifier was not confident, and the gate then has nothing prefilled, which
   // is the correct outcome: better an empty picker than a confident wrong answer.
+  const industryStartedAt = Date.now();
   const industry = await classifyIndustry({
     businessName: textAnalysis.business_name,
     businessDescription: textAnalysis.business_description,
@@ -162,11 +245,21 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
     return { label: null, confidence: "low", reasoning: "Classification failed." };
   });
 
+  console.log(`[analyzeBrandFromUrl] timing industry: ${Date.now() - industryStartedAt}ms`);
   onProgress("industry", { status: industry.label || "Industry needs your confirmation", done: true });
 
   return {
     website_url: url,
     logo_url: logoUrl,
+    /**
+     * ⚠️ THE SHOT THE VISUAL PROFILE WAS READ FROM, AND IT IS HERE SO THE
+     * CONFIRMATION STEP DOES NOT HAVE TO TAKE ONE. readBusinessIdentity used to
+     * capture a screenshot purely so claimLead could copy it into the brand kit,
+     * which put a full page render on the one screen a stranger sits and watches.
+     * This crawl photographs the same homepage regardless. Adding a field here is
+     * free — see the contract note at the top of this file.
+     */
+    homepage_screenshot_url: crawl.homepage.screenshot || null,
     pages_read: pagesCount,
     analysis: {
       ...textAnalysis,

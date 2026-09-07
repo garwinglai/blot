@@ -5,6 +5,7 @@ import WorkingList from "@/components/features/platform/panels/LandingPanel/Work
 import { presentVerdict } from "@/components/features/platform/panels/LandingPanel/auditPresentation";
 import SignupWall from "./SignupWall";
 import LeadPageShots from "./LeadPageShots";
+import { isSpeedOnly } from "@/lib/onboarding/leadAuditShape";
 
 /**
  * The landing-page read, as a stranger sees it.
@@ -27,8 +28,6 @@ import LeadPageShots from "./LeadPageShots";
  * happily "improve" the two things carrying their page.
  */
 export default function LeadAuditReport({ audit, onUnlock }) {
-  const verdict = presentVerdict(audit);
-
   if (!audit) {
     return (
       <p className="text-sm text-slate">
@@ -37,6 +36,63 @@ export default function LeadAuditReport({ audit, onUnlock }) {
       </p>
     );
   }
+
+  /**
+   * ⚠️ THE PRE-SIGNUP SHAPE HAS ITS OWN LAYOUT AND MUST NOT REACH presentVerdict.
+   * That function reads any status other than "ok" as a FAILURE, so a perfectly
+   * good measurement would come back wearing the red "we could not open your
+   * page" header. It is shared with the signed-in panel, where the rule is right,
+   * so the branch belongs here rather than in it.
+   *
+   * ⚠️ WHAT IS MISSING FROM THIS BRANCH IS MISSING ON PURPOSE. No page_type, no
+   * summary, no working list: all three come out of the vision call, and that
+   * call moved to after signup because it cost 85 seconds in front of a stranger
+   * to produce findings the wall then withheld from them. See readLeadPageSpeed.
+   */
+  if (isSpeedOnly(audit)) {
+    return (
+      <div className="h-full min-h-0 space-y-6 overflow-y-auto pr-2 pb-16">
+        {/* Their own page, borrowed from the brand crawl's capture — the only
+            thing here that proves Blot opened the site rather than looked it up.
+            The analyze route attaches it; see the note there. */}
+        <LeadPageShots audit={audit} />
+
+        {audit.speed ? (
+          <SpeedBlock speed={audit.speed} />
+        ) : (
+          <section>
+            <h3 className="mb-1.5 text-[13px] font-semibold uppercase tracking-wide text-ink">
+              How fast it loads
+            </h3>
+            {/* ⚠️ NAMES WHOSE MEASUREMENT IT IS. "We could not measure it" reads
+                as Blot failing; Google declining to measure a page from a given
+                region is a different fact, and this reader knows the difference. */}
+            <p className="text-[13px] leading-relaxed text-slate">
+              Google would not return a speed reading for this page. It happens with pages behind a
+              login or a country block. You can ask for it again from inside.
+            </p>
+          </section>
+        )}
+
+        {/* ⚠️ NO SECTION HEADING, DELIBERATELY, AND IT IS THE COPY THAT REMOVED
+            IT. "The rest of the read" sat here until the wall's own sentence
+            began "Analyze the rest inside the app" — two headings saying the
+            same thing, an inch apart. The card is a whole statement now and
+            introducing it would only slow it down. */}
+        <SignupWall read={false} onUnlock={onUnlock} />
+      </div>
+    );
+  }
+
+  return <FullAudit audit={audit} onUnlock={onUnlock} />;
+}
+
+/**
+ * A lead captured before the pre-signup read was cut back, or one handed a
+ * cached audit by findReusableAnalysis. Unchanged from what it always was.
+ */
+function FullAudit({ audit, onUnlock }) {
+  const verdict = presentVerdict(audit);
 
   return (
     <div className="h-full min-h-0 space-y-6 overflow-y-auto pr-2 pb-16">
@@ -79,7 +135,6 @@ export default function LeadAuditReport({ audit, onUnlock }) {
         <>
           <WorkingList items={audit.working || []} />
           <SignupWall
-            counts={audit.locked_finding_counts || {}}
             total={audit.locked_findings || 0}
             onUnlock={onUnlock}
           />

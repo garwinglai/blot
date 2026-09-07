@@ -26,6 +26,14 @@ initBotId({
   protect: [
     // The gate in front of the pre-signup analysis. One lead is one crawl.
     { path: "/api/onboarding/lead", method: "POST" },
+    /**
+     * The step-one read, run early so it is finished before the visitor clicks.
+     * One Firecrawl page, spent for someone who has typed a domain and nothing
+     * else — the only endpoint here a visitor reaches without submitting a form.
+     * Bounded to one read per lead row, but a bot with a fresh cookie each time
+     * would still be spending our money, which is what this is for.
+     */
+    { path: "/api/onboarding/prefetch", method: "POST" },
     // The crawl itself: up to nine Firecrawl pages, PageSpeed and four model
     // calls. The most expensive public endpoint in the app.
     { path: "/api/onboarding/analyze", method: "POST" },

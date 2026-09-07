@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useLeadBrandKit } from "@/hooks/onboarding/useLeadBrandKit";
 import { progressFromLead } from "@/lib/onboarding/progressFromLead";
 import AnalysisChecklist from "./AnalysisChecklist";
+import BlottieTrail from "./BlottieTrail";
 import LeadBrandKit from "./LeadBrandKit";
 import LeadAuditReport from "./LeadAuditReport";
 import LeadCompetitors from "./LeadCompetitors";
@@ -88,21 +89,17 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
     <div className="@container flex h-full min-h-0 flex-col px-6 py-8">
       <header className="shrink-0">
         <h2 className="text-lg font-semibold text-ink">What Blot found</h2>
-        {/* ⚠️ THE DURATION IS SAID OUT LOUD BECAUSE IT IS LONG. Both halves plus
-            the competitor search run for roughly a minute, and a checklist with
-            no stated length reads as open-ended — the visitor cannot tell a slow
-            job from a stuck one. Naming it up front turns the wait into
-            something they agreed to rather than something happening to them.
-
-            ⚠️ "a minute or two" IS DELIBERATELY GENEROUS. Measured around 45 to
-            70 seconds, and it varies with how fast someone else's site renders.
-            Quoting the floor would make the common case feel late. */}
+        {/* ⚠️ THE DURATION MOVED TO AnalysisWait AND MUST NOT COME BACK HERE.
+            It was right to state a length — a checklist with no stated length
+            reads as open-ended, and the visitor cannot tell a slow job from a
+            stuck one. But the wait line four rows down now carries a live clock,
+            and a clock needs the estimate beside it or the reader is comparing
+            0:42 against a number in a different paragraph. Having both said it
+            was worse still: this quoted "about a minute" while that quoted "1 to
+            2 minutes", six lines apart, on the screen where a stranger decides
+            whether this thing is careful. One estimate, next to the counter. */}
         <p className="mt-1 text-sm text-slate">
-          {streaming
-            ? `Working through your site now. This might take ${
-              COMPETITOR_RESEARCH_ENABLED ? "a minute or two" : "about a minute"
-            }.`
-            : "Here is what came back."}
+          {streaming ? "Working through your site now." : "Here is what came back."}
         </p>
       </header>
 
@@ -111,6 +108,13 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
       <div className={`shrink-0 ${ready ? "mt-4" : "mt-6"}`}>
         <AnalysisChecklist progress={shown} streaming={streaming} compact={ready} />
       </div>
+
+      {/* ⚠️ ONLY WHILE THE READ IS RUNNING, AND ONLY BELOW THE LIST. The report
+          fills this space the moment it lands, so the character has the panel to
+          itself for exactly as long as there is nothing else to look at and not
+          one frame longer. See BlottieTrail for why decoration is allowed here
+          when the house rule says motion is evidence. */}
+      {streaming && <BlottieTrail />}
 
       {ready && (
         <>
