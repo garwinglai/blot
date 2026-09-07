@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { migrateColors } from "@/utils/colorName";
+import { migrateColors } from "@/utils/colorMath";
 
 /**
  * The editor writes the whole brand_colors object and the API replaces it

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import ColorTile from "./ColorTile";
-import { migrateColors } from "@/utils/colorName";
+import { migrateColors } from "@/utils/colorMath";
 
 /**
  * The three colours Blot works from, each captioned with the job it does in an ad.

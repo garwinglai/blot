@@ -1,7 +1,7 @@
 "use client";
 
 import { BLOB_SHAPES } from "./BlobShapes";
-import { hexToRgb, isLightColor } from "@/utils/colorName";
+import { hexToRgb, isLightColor } from "@/utils/colorMath";
 
 /**
  * Displays color info: blob shape + name/hex/rgb values
