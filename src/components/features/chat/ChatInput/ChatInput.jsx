@@ -42,7 +42,7 @@ export default function ChatInput({
   // the composer.
   composerPills = null,
 }) {
-  const { openPanel } = useWorkspace();
+  const { openPanel, adToCopy, clearAdToCopy } = useWorkspace();
   // Theme-aware via CSS custom properties — no isDark branch, so nothing here
   // can differ between the server render and hydration. See constants/glowColors.
   const glowColors = GLOW_COLORS;
@@ -61,6 +61,8 @@ export default function ChatInput({
     onPrefillConsumed,
     onUploadFile,
     onAddNew: handleAddNew,
+    adToCopy,
+    clearAdToCopy,
     // Enter can't submit mid-reply; Esc stops the stream instead.
     isLoading,
     onStop: onAbort,
@@ -170,7 +172,13 @@ export default function ChatInput({
 
   return (
     <>
+      {/* ⚠️ data-composer-anchor IS READ FROM ANOTHER TREE. The Research panel's
+          fly-to-chat animation measures this row to know where the clicked ad is
+          going — the two components share no ancestor short of the workspace, and
+          a DOM attribute is a cheaper contract than threading a ref through it.
+          Nothing depends on the animation, so a rename degrades to no flight. */}
       <div
+        data-composer-anchor
         className={`flex items-center justify-between gap-3 ${
           hasRowContent ? "mb-3" : ""
         }`}
@@ -278,7 +286,7 @@ export default function ChatInput({
         <p className="text-[11px] text-apricot/80 mt-1.5 px-1 select-none">
           Couldn't match {unresolvedMentions.map((m) => `${m.char}${m.label}`).join(", ")} in your catalog. Type{" "}
           <code className="text-apricot/90 bg-apricot/10 px-1 rounded">@</code> to pick a product or{" "}
-          <code className="text-apricot/90 bg-apricot/10 px-1 rounded">#</code> for an asset — or remove the token.
+          <code className="text-apricot/90 bg-apricot/10 px-1 rounded">#</code> for a creative — or remove the token.
         </p>
       )}
       <MentionSearchModal

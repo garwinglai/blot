@@ -86,6 +86,11 @@ export default function useChatInput({
   onPrefillConsumed,
   onUploadFile,
   onAddNew,
+  // A competitor ad the owner clicked, handed down from ChatInput's workspace
+  // context. Taken as a prop rather than read here so this hook stays usable
+  // outside the workspace provider (the landing page composer).
+  adToCopy = null,
+  clearAdToCopy = null,
   // True while Blot is mid-reply. Enter does NOT submit during a stream (the
   // user must stop first), and Esc stops the in-flight reply.
   isLoading = false,
@@ -216,13 +221,35 @@ export default function useChatInput({
     handleInputChange(next, next.length);
   }, [value, handleInputChange]);
 
-  const { isDragOver, isUploadingDrop, uploadKind, handleDragOver, handleDragLeave, handleDrop } = useChatInputDrop({
+  /**
+   * Competitor-ad stores still in flight, rowId → Promise<url|null>.
+   *
+   * ⚠️ SUBMIT WAITS ON THESE, THE PERSON DOES NOT. Attaching an ad now paints
+   * instantly and stores in the background, so a fast sender could otherwise
+   * transmit a Meta CDN url — signed, expiring, and about to be fetched by an
+   * image model hours later. In practice nothing ever waits: picking a product
+   * takes longer than the store.
+   */
+  const pendingReferences = useRef(new Map());
+  const onReferencePending = useCallback((rowId, promise) => {
+    pendingReferences.current.set(rowId, promise);
+  }, []);
+  const onReferenceSettled = useCallback((rowId) => {
+    pendingReferences.current.delete(rowId);
+  }, []);
+
+  const {
+    isDragOver, isUploadingDrop, uploadKind,
+    handleDragOver, handleDragLeave, handleDrop, attachResearchReference,
+  } = useChatInputDrop({
     inputRef,
     draftImages,
     setDraftImages,
     onUploadFile,
     onInsertAssetMention: insertAssetMention,
     onInsertProductMention: insertProductMention,
+    onReferencePending,
+    onReferenceSettled,
   });
 
   // Derive the image row's highlight from the message text. An asset thumbnail
@@ -261,6 +288,34 @@ export default function useChatInput({
         ? prev
         : orderedIds,
     );
+
+    /**
+     * ⚠️ REVERSE SYNC: A THUMBNAIL TIED TO A TOKEN LEAVES WITH IT. This is the
+     * other half of the flag the submit path has always cleared — `fromMention`
+     * marks an image that the TEXT owns, and until now nothing ever set it or
+     * read it, so the composer kept ads whose token the owner had deleted. The
+     * failure was silent and one-directional: the ad stopped being highlighted,
+     * looked inert, and was still in the row for the next send to pick up.
+     *
+     * ⚠️ IT IS SCOPED BY THE FLAG, NOT BY isReference, DELIBERATELY. An image the
+     * owner uploaded or pulled from their library is a working set — the row's X
+     * removes it and nothing else does, which is a documented rule above and not
+     * one to break for this. Only what the copy flow put here carries the flag.
+     *
+     * ⚠️ AND SUBMIT IS SAFE BECAUSE IT CLEARS THE FLAG IN THE SAME BATCH AS
+     * setValue(""). Sending empties the text, so without that clear this would
+     * read "every token is gone" and bin the reference the message was about.
+     * The two must stay batched; see the send path.
+     */
+    setDraftImages((prev) => {
+      const next = prev.filter((i) => !i.fromMention || orderedIds.includes(i.id));
+      if (next.length === prev.length) return prev;
+      // Nothing is waiting on an upload for an ad that is no longer in the row.
+      for (const img of prev) {
+        if (!next.includes(img)) pendingReferences.current.delete(img.id);
+      }
+      return next;
+    });
   }, [value, draftImages, products]);
 
   // Prune selectedMentions on every text change. Without this, deleting an
@@ -398,6 +453,67 @@ export default function useChatInput({
     }
   }, [prefillText, onPrefillConsumed, handleInputChange]);
 
+  /**
+   * A competitor ad clicked in the Research panel: attach it and write the ask.
+   *
+   * ⚠️ THE `@` IS THE LAST CHARACTER, AND THAT IS THE ENTIRE TRICK. handleInputChange
+   * runs parseInput at the caret, which finds a trigger only when nothing but the
+   * query follows it — so a prompt ending in a bare `@` opens the product picker
+   * with no query, and the owner's next click names the product. Anything after
+   * it, even a space, closes the dropdown before they see it.
+   *
+   * ⚠️ THE `#token` HAS TO BE IN THE TEXT OR THE AD IS NOT SENT. The row's token
+   * IS the selection — activeImageIds is derived from the text — so an attached
+   * image with no token in the composer is a thumbnail that rides along and
+   * reaches the model as nothing. That is why the attach is told NOT to insert
+   * its own mention: it would land before this text replaced it.
+   *
+   * ⚠️ AND THE TEXT IS WRITTEN AFTER THE UPLOAD, NOT BEFORE. The token's name is
+   * only known once the file is stored (it is derived from the brand and
+   * de-duplicated against the row), so writing the prompt first would hard-code a
+   * token nothing resolves.
+   */
+  const clearAdToCopyRef = useRef(clearAdToCopy);
+  clearAdToCopyRef.current = clearAdToCopy;
+  useEffect(() => {
+    if (!adToCopy?.sourceUrl && !adToCopy?.fetchUrl) return;
+    // Consumed immediately: the value is one-shot, and leaving it set would
+    // re-run this on the next render of either composer.
+    clearAdToCopyRef.current?.();
+    /**
+     * ⚠️ `replace` IS TRUE FOR THE CLICK AND FALSE FOR THE DRAG, and the two
+     * really are different intents. A click REWRITES the whole prompt — "copy
+     * this one" — so a second click means instead, not as well, and the ad it
+     * replaced would otherwise sit in the row as a thumbnail no token points at.
+     * A drag APPENDS to whatever is already written, so two dragged ads are two
+     * references the owner deliberately gathered.
+     */
+    const name = attachResearchReference(adToCopy, { insertMention: false, replace: true });
+    if (!name) return;
+    /**
+     * ⚠️ THE TEMPLATE ASK NAMES THE STRUCTURE, NOT THE PICTURE, and that wording
+     * is the whole point of the library. A template's image is an invented
+     * business — a competitor ad's is a real one — so "copy this ad for my
+     * product" would be asking Blot to reproduce a made-up brand's bedding. What
+     * carries over is the layout: where the headline sits, how the overlays
+     * stack. Say that, or the owner gets someone else's product back.
+     *
+     * Both branches keep the two invariants above: the `#token` is in the text,
+     * and the `@` is the last character.
+     */
+    const text = adToCopy.source === "template"
+      ? `Use the layout of this template #${name} for my own product @`
+      : `Copy this competitor ad #${name} for my product @`;
+    setValue(text);
+    handleInputChange(text, text.length);
+    inputRef.current?.focus();
+    // The caret has to actually BE at the end, or the dropdown opens and the
+    // first keystroke lands somewhere else in the prompt.
+    requestAnimationFrame(() => {
+      inputRef.current?.setSelectionRange?.(text.length, text.length);
+    });
+  }, [adToCopy, attachResearchReference, handleInputChange]);
+
   // Auto-focus textarea on mount
   useEffect(() => {
     const id = requestAnimationFrame(() => inputRef.current?.focus());
@@ -486,10 +602,25 @@ export default function useChatInput({
     }
   }, [trigger, value, options.length]);
 
-  const handleSubmit = useCallback(() => {
+  const handleSubmit = useCallback(async () => {
     // Never submit while Blot is still replying. The user stops the stream first
     // (Stop button or Esc), then sends — no queuing, no concurrent turns.
     if ((!value.trim() && draftImages.length === 0) || disabled || isLoading) return;
+
+    /**
+     * ⚠️ A COMPETITOR AD MID-STORE HOLDS A URL THE MODEL CANNOT USE LATER. The
+     * attach paints from Meta's CDN so the click feels instant; that url is
+     * signed and expires in days, and a reference is re-fetched whenever the
+     * conversation is replayed. Waiting here moves the cost to the one moment it
+     * cannot be seen — after the message is written — and in practice resolves
+     * long before, because picking a product takes longer than the store.
+     */
+    let storedUrls = null;
+    if (pendingReferences.current.size > 0) {
+      const entries = [...pendingReferences.current.entries()];
+      const settled = await Promise.all(entries.map(([, p]) => p));
+      storedUrls = new Map(entries.map(([id], i) => [id, settled[i]]));
+    }
 
     const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
     // Stash the text so the out-of-credits handler can restore it. We send
@@ -503,9 +634,18 @@ export default function useChatInput({
     // working set, in pick order. The working set itself stays put so the user
     // keeps seeing what they're iterating on; it's cleared per-image via the
     // row's X button.
-    const selected = multiSelectOrder.length > 0
+    const picked = multiSelectOrder.length > 0
       ? multiSelectOrder.map((id) => draftImages.find((i) => i.id === id)).filter(Boolean)
       : draftImages.filter((i) => activeImageIds.has(i.id));
+
+    // Swap in the durable url for anything that finished storing during the wait
+    // above — `draftImages` in this closure predates it. A store that FAILED
+    // resolves null, and that reference is dropped rather than sent broken.
+    const selected = storedUrls
+      ? picked
+        .map((img) => (storedUrls.has(img.id) ? { ...img, url: storedUrls.get(img.id) } : img))
+        .filter((img) => !!img.url)
+      : picked;
 
     // Resolve mentions from the *final* text, not from accumulated state.
     // State can hold ids the user already deleted from the text (@A → delete →
@@ -717,6 +857,29 @@ export default function useChatInput({
       // The user is typing again — drop any pending restore so a later
       // out-of-credits (e.g. from a button action) can't resurrect old text.
       pendingCreditRestore = null;
+
+      /**
+       * ⚠️ DELETING A COMPETITOR AD'S TOKEN REMOVES THE AD, AND ONLY A COMPETITOR
+       * AD'S. A library asset's thumbnail is a working SET — it outlives each
+       * message so the owner can keep re-tagging the same image by clicking it,
+       * and its token going away only deselects it. A research reference has no
+       * such life: it arrived because a prompt referenced it, it is in no
+       * library, and the row's only handle on it is that token. Left behind, it
+       * is a thumbnail the owner cannot re-tag by clicking (the ad is gone from
+       * `assets`) and cannot explain.
+       *
+       * ⚠️ IT LIVES IN handleChange, NOT AN EFFECT ON `value`. The text is also
+       * cleared programmatically — by submit, by a conversation switch, by the
+       * credit-restore baton — and an effect could not tell those from a
+       * deletion, so it would silently bin the reference every time a message was
+       * sent. This fires only when a person edited the box.
+       */
+      setDraftImages((prev) => {
+        const next = prev.filter(
+          (i) => !i.isReference || !i.name || tokenInText(newValue, `#${i.name}`),
+        );
+        return next.length === prev.length ? prev : next;
+      });
     },
     [handleInputChange, resizeTextarea]
   );
