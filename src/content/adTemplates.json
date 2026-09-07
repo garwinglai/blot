@@ -1,0 +1,1442 @@
+[
+  {
+    "id": "fashion-apparel-01",
+    "industry": "fashion_apparel",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Knitwear ad showing someone wearing a merino crewneck walking in morning light"
+  },
+  {
+    "id": "fashion-apparel-02",
+    "industry": "fashion_apparel",
+    "aspect": "1:1",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Denim ad showing the straight leg of a rigid jean holding its shape mid-stride"
+  },
+  {
+    "id": "fashion-apparel-03",
+    "industry": "fashion_apparel",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Coat ad showing a charcoal wool overcoat hung by a doorway in low winter light"
+  },
+  {
+    "id": "fashion-apparel-04",
+    "industry": "fashion_apparel",
+    "aspect": "4:5",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Bag ad showing a laptop sliding flat into a structured leather tote"
+  },
+  {
+    "id": "fashion-apparel-05",
+    "industry": "fashion_apparel",
+    "aspect": "1:1",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Knitwear ad with a folded merino crewneck above short outcome lines"
+  },
+  {
+    "id": "fashion-apparel-06",
+    "industry": "fashion_apparel",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Denim ad showing a worn indigo jean folded over a wooden chair"
+  },
+  {
+    "id": "fashion-apparel-07",
+    "industry": "fashion_apparel",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Bag ad showing a tan leather tote alone on a seamless coloured sweep"
+  },
+  {
+    "id": "fashion-apparel-08",
+    "industry": "fashion_apparel",
+    "aspect": "1:1",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Coat ad showing someone in a wool overcoat waiting on a cold street"
+  },
+  {
+    "id": "fashion-apparel-09",
+    "industry": "fashion_apparel",
+    "aspect": "4:5",
+    "shot": "Shot like a customer sent it",
+    "register": "UGC",
+    "alt": "Knitwear ad with a handheld phone-camera feel showing a close sleeve on a merino jumper"
+  },
+  {
+    "id": "fashion-apparel-10",
+    "industry": "fashion_apparel",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Denim ad with the jean across the top and short spec lines beneath"
+  },
+  {
+    "id": "fashion-apparel-11",
+    "industry": "fashion_apparel",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Bag ad showing a leather tote carried on a shoulder, full and holding its shape"
+  },
+  {
+    "id": "fashion-apparel-12",
+    "industry": "fashion_apparel",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Coat ad showing a charcoal wool overcoat alone on a seamless sweep"
+  },
+  {
+    "id": "fashion-apparel-13",
+    "industry": "fashion_apparel",
+    "aspect": "1:1",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Knitwear ad showing merino jumpers folded on an open wooden shelf"
+  },
+  {
+    "id": "fashion-apparel-14",
+    "industry": "fashion_apparel",
+    "aspect": "4:5",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Denim ad showing a new indigo jean beside the same jean faded from a year of wear"
+  },
+  {
+    "id": "fashion-apparel-15",
+    "industry": "fashion_apparel",
+    "aspect": "1:1",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Bag ad showing a pale new leather tote beside the same tote darkened with age"
+  },
+  {
+    "id": "beauty-personal-care-01",
+    "industry": "beauty_personal_care",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Skincare ad showing balm being pressed into cheek skin in morning light"
+  },
+  {
+    "id": "beauty-personal-care-02",
+    "industry": "beauty_personal_care",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Skincare ad showing an unwrapped cleansing bar alone on a seamless coloured sweep"
+  },
+  {
+    "id": "beauty-personal-care-03",
+    "industry": "beauty_personal_care",
+    "aspect": "4:5",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Skincare ad showing a clay mask drying and lightening across a cheek"
+  },
+  {
+    "id": "beauty-personal-care-04",
+    "industry": "beauty_personal_care",
+    "aspect": "1:1",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Hair care ad showing the same fine hair dull on one side and separated with shine on the other"
+  },
+  {
+    "id": "beauty-personal-care-05",
+    "industry": "beauty_personal_care",
+    "aspect": "4:5",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Skincare ad showing dry, flaking cheek skin in cold window light"
+  },
+  {
+    "id": "beauty-personal-care-06",
+    "industry": "beauty_personal_care",
+    "aspect": "1:1",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Skincare ad showing a cleansing bar resting on a stone dish beside a basin"
+  },
+  {
+    "id": "beauty-personal-care-07",
+    "industry": "beauty_personal_care",
+    "aspect": "1:1",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Skincare ad with clay in a stone bowl above short outcome lines"
+  },
+  {
+    "id": "beauty-personal-care-08",
+    "industry": "beauty_personal_care",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Hair care ad showing fingers working oil into a scalp at a parting"
+  },
+  {
+    "id": "beauty-personal-care-09",
+    "industry": "beauty_personal_care",
+    "aspect": "4:5",
+    "shot": "Shot like a customer sent it",
+    "register": "UGC",
+    "alt": "Skincare ad with a handheld phone-camera feel showing a close-up of calm chin skin"
+  },
+  {
+    "id": "beauty-personal-care-10",
+    "industry": "beauty_personal_care",
+    "aspect": "4:5",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Skincare ad showing dense lather worked between wet hands over a basin"
+  },
+  {
+    "id": "beauty-personal-care-11",
+    "industry": "beauty_personal_care",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Skincare ad showing a stone bowl of mixed clay on a bathroom shelf in warm light"
+  },
+  {
+    "id": "beauty-personal-care-12",
+    "industry": "beauty_personal_care",
+    "aspect": "1:1",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Hair care ad showing hair with visible shine above short outcome lines"
+  },
+  {
+    "id": "beauty-personal-care-13",
+    "industry": "beauty_personal_care",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Skincare ad showing a warmed smear of balm on a fingertip against a plain sweep"
+  },
+  {
+    "id": "beauty-personal-care-14",
+    "industry": "beauty_personal_care",
+    "aspect": "1:1",
+    "shot": "Shot like a customer sent it",
+    "register": "UGC",
+    "alt": "Skincare ad with a handheld phone-camera feel showing a well-used cleansing bar on a dish"
+  },
+  {
+    "id": "beauty-personal-care-15",
+    "industry": "beauty_personal_care",
+    "aspect": "4:5",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Skincare ad showing congested jaw skin in humid, close bathroom light"
+  },
+  {
+    "id": "health-wellness-01",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Supplement ad showing green powder clouding evenly into a glass of water"
+  },
+  {
+    "id": "health-wellness-02",
+    "industry": "health_wellness",
+    "aspect": "1:1",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Supplement ad showing loose capsules in an open palm above a kitchen counter"
+  },
+  {
+    "id": "health-wellness-03",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Wellness ad showing a glass mug of steeping herbal tea on a bedside table"
+  },
+  {
+    "id": "health-wellness-04",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Supplement ad showing a glass water bottle with dissolving minerals on a kitchen counter at dawn"
+  },
+  {
+    "id": "health-wellness-05",
+    "industry": "health_wellness",
+    "aspect": "1:1",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Supplement ad with a steel scoop of green powder above short outcome lines"
+  },
+  {
+    "id": "health-wellness-06",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Supplement ad with capsules in a palm above short outcome lines"
+  },
+  {
+    "id": "health-wellness-07",
+    "industry": "health_wellness",
+    "aspect": "1:1",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Wellness ad showing a mug of herbal tea on a bedside table beside a lamp"
+  },
+  {
+    "id": "health-wellness-08",
+    "industry": "health_wellness",
+    "aspect": "1:1",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Supplement ad showing mineral powder dissolving clear in a glass bottle"
+  },
+  {
+    "id": "health-wellness-09",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Supplement ad showing green powder being stirred into a breakfast smoothie"
+  },
+  {
+    "id": "health-wellness-10",
+    "industry": "health_wellness",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Supplement ad showing plain matte capsules alone on a seamless coloured sweep"
+  },
+  {
+    "id": "health-wellness-11",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Wellness ad with loose herbal leaves above short outcome lines"
+  },
+  {
+    "id": "health-wellness-12",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Supplement ad showing a desk at mid afternoon with an empty coffee cup and a water bottle"
+  },
+  {
+    "id": "health-wellness-13",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "Shot like a customer sent it",
+    "register": "UGC",
+    "alt": "Supplement ad with a handheld phone-camera feel showing a scoop scraping the last green powder"
+  },
+  {
+    "id": "health-wellness-14",
+    "industry": "health_wellness",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Supplement ad showing capsules in a small dish beside a kettle on a kitchen counter"
+  },
+  {
+    "id": "health-wellness-15",
+    "industry": "health_wellness",
+    "aspect": "1:1",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Wellness ad showing herbal tea colouring the water in a clear glass mug"
+  },
+  {
+    "id": "food-beverage-01",
+    "industry": "food_beverage",
+    "aspect": "4:5",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Bakery ad showing a sourdough loaf cut open to reveal an irregular open crumb"
+  },
+  {
+    "id": "food-beverage-02",
+    "industry": "food_beverage",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Coffee ad showing water poured over blooming grounds in a filter at a kitchen counter"
+  },
+  {
+    "id": "food-beverage-03",
+    "industry": "food_beverage",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Olive oil ad showing green oil pooled on a white plate against a plain sweep"
+  },
+  {
+    "id": "food-beverage-04",
+    "industry": "food_beverage",
+    "aspect": "1:1",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Chocolate ad showing a thick dark bar snapped cleanly in half"
+  },
+  {
+    "id": "food-beverage-05",
+    "industry": "food_beverage",
+    "aspect": "1:1",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Bakery ad showing toasted sourdough on a plate on a kitchen table"
+  },
+  {
+    "id": "food-beverage-06",
+    "industry": "food_beverage",
+    "aspect": "1:1",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Coffee ad with a filter of fresh grounds above short outcome lines"
+  },
+  {
+    "id": "food-beverage-07",
+    "industry": "food_beverage",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Olive oil ad showing oil poured from a stoneware cruet over a finished dish"
+  },
+  {
+    "id": "food-beverage-08",
+    "industry": "food_beverage",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Chocolate ad showing loose broken squares of dark chocolate beside a coffee cup"
+  },
+  {
+    "id": "food-beverage-09",
+    "industry": "food_beverage",
+    "aspect": "4:5",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Bakery ad showing a soft pale loaf compressing under a knife on a board"
+  },
+  {
+    "id": "food-beverage-10",
+    "industry": "food_beverage",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Coffee ad showing three grind textures side by side on a plain sweep"
+  },
+  {
+    "id": "food-beverage-11",
+    "industry": "food_beverage",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Olive oil ad with green oil on a plate above short outcome lines"
+  },
+  {
+    "id": "food-beverage-12",
+    "industry": "food_beverage",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Chocolate ad with a snapped dark bar above short outcome lines"
+  },
+  {
+    "id": "food-beverage-13",
+    "industry": "food_beverage",
+    "aspect": "1:1",
+    "shot": "Shot like a customer sent it",
+    "register": "UGC",
+    "alt": "Bakery ad with a handheld phone-camera feel showing a loaf just unwrapped on a counter"
+  },
+  {
+    "id": "food-beverage-14",
+    "industry": "food_beverage",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Coffee ad showing a pour-over set up on a quiet kitchen counter at dawn"
+  },
+  {
+    "id": "food-beverage-15",
+    "industry": "food_beverage",
+    "aspect": "1:1",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Chocolate ad showing a pale bloomed chocolate shard beside a glossy tempered one"
+  },
+  {
+    "id": "home-living-01",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Bedding ad showing someone asleep under a linen duvet in early light"
+  },
+  {
+    "id": "home-living-02",
+    "industry": "home_living",
+    "aspect": "1:1",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Stoneware ad showing plates stacked on a kitchen counter in daylight"
+  },
+  {
+    "id": "home-living-03",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Lamp ad contrasting a room under harsh ceiling light with the same room lit by a table lamp"
+  },
+  {
+    "id": "home-living-04",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Rug ad showing water beading on wool pile beside a dog's paws"
+  },
+  {
+    "id": "home-living-05",
+    "industry": "home_living",
+    "aspect": "1:1",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Stoneware ad with the dinner set across the top and short outcome lines beneath"
+  },
+  {
+    "id": "home-living-06",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "Shot like a customer sent it",
+    "register": "UGC",
+    "alt": "Bedding ad with a handheld phone-camera feel showing rumpled linen sheets"
+  },
+  {
+    "id": "home-living-07",
+    "industry": "home_living",
+    "aspect": "1:1",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Lamp ad showing a ceramic lamp lighting a reading chair in a corner"
+  },
+  {
+    "id": "home-living-08",
+    "industry": "home_living",
+    "aspect": "1:1",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Rug ad showing the same living room with bare floorboards and with a wool rug down"
+  },
+  {
+    "id": "home-living-09",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Stoneware ad showing hands setting a hot baking dish onto a wooden table"
+  },
+  {
+    "id": "home-living-10",
+    "industry": "home_living",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Bedding ad showing folded linen in a row of muted colours on a seamless sweep"
+  },
+  {
+    "id": "home-living-11",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Lamp ad with the lamp across the top and three short outcome lines below"
+  },
+  {
+    "id": "home-living-12",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Rug ad showing a dining table and chairs sitting fully on a wool rug"
+  },
+  {
+    "id": "home-living-13",
+    "industry": "home_living",
+    "aspect": "1:1",
+    "shot": "Shot like a customer sent it",
+    "register": "UGC",
+    "alt": "Stoneware ad with a handheld phone-camera feel showing plates draining by a sink"
+  },
+  {
+    "id": "home-living-14",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Bedding ad showing light and air passing through a held-up sheet of linen"
+  },
+  {
+    "id": "home-living-15",
+    "industry": "home_living",
+    "aspect": "4:5",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Rug ad showing a worn synthetic pile beside wool that has kept its texture"
+  },
+  {
+    "id": "fitness-sports-equipment-01",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Fitness ad showing someone swinging a cast iron kettlebell in a garage"
+  },
+  {
+    "id": "fitness-sports-equipment-02",
+    "industry": "fitness_sports_equipment",
+    "aspect": "1:1",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Fitness ad showing a weight set down quietly on a thick rubber mat in a flat"
+  },
+  {
+    "id": "fitness-sports-equipment-03",
+    "industry": "fitness_sports_equipment",
+    "aspect": "1:1",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Fitness ad showing coiled fabric bands packed into the corner of a holdall"
+  },
+  {
+    "id": "fitness-sports-equipment-04",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Fitness ad showing hands gripping birch gymnastic rings at full hang from a beam"
+  },
+  {
+    "id": "fitness-sports-equipment-05",
+    "industry": "fitness_sports_equipment",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Fitness ad showing a cast iron kettlebell alone on a seamless coloured sweep"
+  },
+  {
+    "id": "fitness-sports-equipment-06",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Fitness ad with a rolled rubber mat above short outcome lines"
+  },
+  {
+    "id": "fitness-sports-equipment-07",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "Someone using it",
+    "register": "payoff in use",
+    "alt": "Fitness ad showing someone using a resistance band in a narrow hotel room"
+  },
+  {
+    "id": "fitness-sports-equipment-08",
+    "industry": "fitness_sports_equipment",
+    "aspect": "1:1",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Fitness ad showing wooden rings hanging in a doorway of a small flat"
+  },
+  {
+    "id": "fitness-sports-equipment-09",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Fitness ad with a kettlebell above short outcome lines"
+  },
+  {
+    "id": "fitness-sports-equipment-10",
+    "industry": "fitness_sports_equipment",
+    "aspect": "1:1",
+    "shot": "The product doing the thing",
+    "register": "demo / proof",
+    "alt": "Fitness ad showing a kettlebell landing on a rubber mat with the floor beneath unmarked"
+  },
+  {
+    "id": "fitness-sports-equipment-11",
+    "industry": "fitness_sports_equipment",
+    "aspect": "1:1",
+    "shot": "The product alone",
+    "register": "studio packshot",
+    "alt": "Fitness ad showing three fabric bands laid out on a plain coloured sweep"
+  },
+  {
+    "id": "fitness-sports-equipment-12",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "The reasons, stacked",
+    "register": "benefit stack",
+    "alt": "Fitness ad with wooden rings above short outcome lines"
+  },
+  {
+    "id": "fitness-sports-equipment-13",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "Shot like a customer sent it",
+    "register": "UGC",
+    "alt": "Fitness ad with a handheld phone-camera feel showing a kettlebell on a garage floor"
+  },
+  {
+    "id": "fitness-sports-equipment-14",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "In the room it belongs in",
+    "register": "in-situ",
+    "alt": "Fitness ad showing a rubber mat half rolled against the wall of a living room"
+  },
+  {
+    "id": "fitness-sports-equipment-15",
+    "industry": "fitness_sports_equipment",
+    "aspect": "4:5",
+    "shot": "The problem, in frame",
+    "register": "problem moment",
+    "alt": "Fitness ad showing a shoulder being warmed up with a light resistance band"
+  },
+  {
+    "id": "home-services-01",
+    "industry": "home_services",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "HVAC ad showing gloved hands holding a manifold gauge against a stripped-down coil"
+  },
+  {
+    "id": "home-services-02",
+    "industry": "home_services",
+    "aspect": "1:1",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Cleaning ad showing the same kitchen cluttered and then clear, same angle and light"
+  },
+  {
+    "id": "home-services-03",
+    "industry": "home_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Landscaping ad showing a homeowner sitting in a cleared garden at the end of the job"
+  },
+  {
+    "id": "home-services-04",
+    "industry": "home_services",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Painting ad showing a brush cutting a clean line where wall meets ceiling"
+  },
+  {
+    "id": "home-services-05",
+    "industry": "home_services",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "HVAC ad with the claim set large on a flat brand field and the call to action low in the frame"
+  },
+  {
+    "id": "home-services-06",
+    "industry": "home_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Cleaning ad showing a cloth running along the top edge of a door frame"
+  },
+  {
+    "id": "home-services-07",
+    "industry": "home_services",
+    "aspect": "4:5",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Landscaping ad showing the same garden overgrown and cleared, same framing and light"
+  },
+  {
+    "id": "home-services-08",
+    "industry": "home_services",
+    "aspect": "1:1",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Painting ad showing a finished, furnished living room with no sign of work left behind"
+  },
+  {
+    "id": "home-services-09",
+    "industry": "home_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "HVAC ad showing a gauge set connected to a unit with the technician's hands on the controls"
+  },
+  {
+    "id": "home-services-10",
+    "industry": "home_services",
+    "aspect": "4:5",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Cleaning ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "home-services-11",
+    "industry": "home_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Landscaping ad showing a mower mid-pass with the cut height visible in the grass"
+  },
+  {
+    "id": "home-services-12",
+    "industry": "home_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Painting ad showing a homeowner stepping into a freshly painted room"
+  },
+  {
+    "id": "home-services-13",
+    "industry": "home_services",
+    "aspect": "4:5",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "HVAC ad showing a workshop shelf of capacitors, motors and filters ready to go out"
+  },
+  {
+    "id": "home-services-14",
+    "industry": "home_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Cleaning ad showing someone setting bags down in a kitchen that is already clean"
+  },
+  {
+    "id": "home-services-15",
+    "industry": "home_services",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Landscaping ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "beauty-wellness-services-01",
+    "industry": "beauty_wellness_services",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Skin clinic ad showing gloved hands working a treatment across a jawline"
+  },
+  {
+    "id": "beauty-wellness-services-02",
+    "industry": "beauty_wellness_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Nail studio ad showing a file shaping the edge of a natural nail in close detail"
+  },
+  {
+    "id": "beauty-wellness-services-03",
+    "industry": "beauty_wellness_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Massage clinic ad showing someone rolling their shoulders easily at the end of a session"
+  },
+  {
+    "id": "beauty-wellness-services-04",
+    "industry": "beauty_wellness_services",
+    "aspect": "1:1",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Brow studio ad showing the same brow before and after shaping in identical light"
+  },
+  {
+    "id": "beauty-wellness-services-05",
+    "industry": "beauty_wellness_services",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Skin clinic ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "beauty-wellness-services-06",
+    "industry": "beauty_wellness_services",
+    "aspect": "4:5",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Nail studio ad showing a single quiet manicure station in warm daylight"
+  },
+  {
+    "id": "beauty-wellness-services-07",
+    "industry": "beauty_wellness_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Massage clinic ad showing a forearm working along the edge of a shoulder blade"
+  },
+  {
+    "id": "beauty-wellness-services-08",
+    "industry": "beauty_wellness_services",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Brow studio ad showing a brow being measured and mapped before shaping"
+  },
+  {
+    "id": "beauty-wellness-services-09",
+    "industry": "beauty_wellness_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Skin clinic ad showing someone checking their skin in a mirror after a treatment"
+  },
+  {
+    "id": "beauty-wellness-services-10",
+    "industry": "beauty_wellness_services",
+    "aspect": "4:5",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Nail studio ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "beauty-wellness-services-11",
+    "industry": "beauty_wellness_services",
+    "aspect": "1:1",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Massage clinic ad showing a plain, well-lit treatment room set up for work"
+  },
+  {
+    "id": "beauty-wellness-services-12",
+    "industry": "beauty_wellness_services",
+    "aspect": "1:1",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Brow studio ad showing someone leaving a bathroom mirror without reaching for a pencil"
+  },
+  {
+    "id": "beauty-wellness-services-13",
+    "industry": "beauty_wellness_services",
+    "aspect": "4:5",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Skin clinic ad showing the same cheek at the start and end of a course, identical light"
+  },
+  {
+    "id": "beauty-wellness-services-14",
+    "industry": "beauty_wellness_services",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Massage clinic ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "beauty-wellness-services-15",
+    "industry": "beauty_wellness_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Nail studio ad showing a hand relaxed around a coffee cup on a table"
+  },
+  {
+    "id": "health-services-01",
+    "industry": "health_services",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Dental ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "health-services-02",
+    "industry": "health_services",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Chiropractic ad showing hands tracing along a lower spine during an assessment"
+  },
+  {
+    "id": "health-services-03",
+    "industry": "health_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Physiotherapy ad showing hands guiding a knee through a controlled range of movement"
+  },
+  {
+    "id": "health-services-04",
+    "industry": "health_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Optometry ad showing someone looking clearly across a room after a fitting"
+  },
+  {
+    "id": "health-services-05",
+    "industry": "health_services",
+    "aspect": "4:5",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Dental ad showing a calm modern treatment room with daylight through a window"
+  },
+  {
+    "id": "health-services-06",
+    "industry": "health_services",
+    "aspect": "4:5",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Chiropractic ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "health-services-07",
+    "industry": "health_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Physiotherapy ad showing someone running comfortably on a path in morning light"
+  },
+  {
+    "id": "health-services-08",
+    "industry": "health_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Optometry ad showing a retinal image being examined on a clinic screen"
+  },
+  {
+    "id": "health-services-09",
+    "industry": "health_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Dental ad showing a scaler working carefully along a gumline"
+  },
+  {
+    "id": "health-services-10",
+    "industry": "health_services",
+    "aspect": "1:1",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Chiropractic ad showing a single unhurried treatment room in daylight"
+  },
+  {
+    "id": "health-services-11",
+    "industry": "health_services",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Physiotherapy ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "health-services-12",
+    "industry": "health_services",
+    "aspect": "4:5",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Optometry ad showing a calm dispensing table with a mirror and daylight"
+  },
+  {
+    "id": "health-services-13",
+    "industry": "health_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Dental ad showing a patient getting up relaxed at the end of an appointment"
+  },
+  {
+    "id": "health-services-14",
+    "industry": "health_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Chiropractic ad showing someone bending easily to put on a sock at the edge of a bed"
+  },
+  {
+    "id": "health-services-15",
+    "industry": "health_services",
+    "aspect": "1:1",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Physiotherapy ad showing an open rehab gym floor with mats and light weights"
+  },
+  {
+    "id": "fitness-studios-gyms-01",
+    "industry": "fitness_studios_gyms",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Gym ad showing a coach adjusting a lifter's hip position mid-lift"
+  },
+  {
+    "id": "fitness-studios-gyms-02",
+    "industry": "fitness_studios_gyms",
+    "aspect": "1:1",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Yoga studio ad showing a calm empty studio room with mats spaced apart"
+  },
+  {
+    "id": "fitness-studios-gyms-03",
+    "industry": "fitness_studios_gyms",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Boxing gym ad showing wrapped hands being guided into a guard position"
+  },
+  {
+    "id": "fitness-studios-gyms-04",
+    "industry": "fitness_studios_gyms",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Pilates studio ad showing a reformer carriage moving under controlled tension"
+  },
+  {
+    "id": "fitness-studios-gyms-05",
+    "industry": "fitness_studios_gyms",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Gym ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "fitness-studios-gyms-06",
+    "industry": "fitness_studios_gyms",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Yoga studio ad showing someone lying still on a mat at the end of a class"
+  },
+  {
+    "id": "fitness-studios-gyms-07",
+    "industry": "fitness_studios_gyms",
+    "aspect": "1:1",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Boxing gym ad showing a row of heavy bags hanging in a plain brick room"
+  },
+  {
+    "id": "fitness-studios-gyms-08",
+    "industry": "fitness_studios_gyms",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Pilates studio ad showing a parent lifting a small child easily at home"
+  },
+  {
+    "id": "fitness-studios-gyms-09",
+    "industry": "fitness_studios_gyms",
+    "aspect": "4:5",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Gym ad showing an uncrowded training floor with racks free and plain walls"
+  },
+  {
+    "id": "fitness-studios-gyms-10",
+    "industry": "fitness_studios_gyms",
+    "aspect": "4:5",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Yoga studio ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "fitness-studios-gyms-11",
+    "industry": "fitness_studios_gyms",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Boxing gym ad showing hand wraps being unwound at the end of a session"
+  },
+  {
+    "id": "fitness-studios-gyms-12",
+    "industry": "fitness_studios_gyms",
+    "aspect": "4:5",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Pilates studio ad showing a small studio with a handful of reformers in daylight"
+  },
+  {
+    "id": "fitness-studios-gyms-13",
+    "industry": "fitness_studios_gyms",
+    "aspect": "1:1",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Gym ad showing chalked hands resting on a racked bar after a heavy set"
+  },
+  {
+    "id": "fitness-studios-gyms-14",
+    "industry": "fitness_studios_gyms",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Boxing gym ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "fitness-studios-gyms-15",
+    "industry": "fitness_studios_gyms",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Yoga studio ad showing an instructor squaring a student's hip in a lunge"
+  },
+  {
+    "id": "professional-services-01",
+    "industry": "professional_services",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Bookkeeping ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "professional-services-02",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Bookkeeping ad showing hands sorting a heap of receipts into ordered stacks"
+  },
+  {
+    "id": "professional-services-03",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Conveyancing ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "professional-services-04",
+    "industry": "professional_services",
+    "aspect": "1:1",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Consulting ad showing hands rearranging coloured markers across a wall planner"
+  },
+  {
+    "id": "professional-services-05",
+    "industry": "professional_services",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Insurance ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "professional-services-06",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Bookkeeping ad showing someone closing a laptop at a tidy desk in evening light"
+  },
+  {
+    "id": "professional-services-07",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Conveyancing ad showing a highlighter marking one line deep inside a contract"
+  },
+  {
+    "id": "professional-services-08",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "The claim, set large",
+    "register": "big type",
+    "alt": "Consulting ad with the claim set large on a flat brand field and the call to action low"
+  },
+  {
+    "id": "professional-services-09",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "The work being done",
+    "register": "the work being done",
+    "alt": "Insurance ad showing a pen tracking down a column of policy exclusions"
+  },
+  {
+    "id": "professional-services-10",
+    "industry": "professional_services",
+    "aspect": "1:1",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Bookkeeping ad showing a single tidy desk by a window in a small office"
+  },
+  {
+    "id": "professional-services-11",
+    "industry": "professional_services",
+    "aspect": "1:1",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Conveyancing ad showing a set of house keys set down on a bare kitchen counter"
+  },
+  {
+    "id": "professional-services-12",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "The moment it is over",
+    "register": "the customer's moment",
+    "alt": "Consulting ad showing an office emptied and the lights going off in daylight"
+  },
+  {
+    "id": "professional-services-13",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "The place itself",
+    "register": "the place",
+    "alt": "Insurance ad showing a desk phone and notepad close on a desk surface"
+  },
+  {
+    "id": "professional-services-14",
+    "industry": "professional_services",
+    "aspect": "4:5",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Bookkeeping ad showing the same desk buried in paperwork and then clear"
+  },
+  {
+    "id": "professional-services-15",
+    "industry": "professional_services",
+    "aspect": "1:1",
+    "shot": "Before and after",
+    "register": "before / after",
+    "alt": "Consulting ad showing the same wall planner chaotic and then ordered"
+  },
+  {
+    "id": "technology-saas-01",
+    "industry": "technology_saas",
+    "aspect": "1:1",
+    "shot": "One card, close up",
+    "register": "one card, close up",
+    "alt": "Software ad showing a single close-up reminder card with a three-stage chase schedule"
+  },
+  {
+    "id": "technology-saas-02",
+    "industry": "technology_saas",
+    "aspect": "1:1",
+    "shot": "The claim, set large",
+    "register": "big type on brand colour",
+    "alt": "Software ad with the claim set large on a flat brand field and a small call to action low"
+  },
+  {
+    "id": "technology-saas-03",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "A real object standing in",
+    "register": "the stand-in object",
+    "alt": "Software ad showing a clipboard of handwritten stock counts on a shop counter"
+  },
+  {
+    "id": "technology-saas-04",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "A conversation",
+    "register": "conversation",
+    "alt": "Software ad showing message bubbles where two replies collide on one customer thread"
+  },
+  {
+    "id": "technology-saas-05",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "What it produced",
+    "register": "the output",
+    "alt": "Software ad showing a finished month-end payments summary as the whole frame"
+  },
+  {
+    "id": "technology-saas-06",
+    "industry": "technology_saas",
+    "aspect": "1:1",
+    "shot": "Drawn as a diagram",
+    "register": "diagram / vector",
+    "alt": "Software ad showing a clean vector flow diagram from enquiry through to invoice"
+  },
+  {
+    "id": "technology-saas-07",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "Caught mid-fix",
+    "register": "the fix in progress",
+    "alt": "Software ad showing a stock figure correcting itself live inside one interface region"
+  },
+  {
+    "id": "technology-saas-08",
+    "industry": "technology_saas",
+    "aspect": "1:1",
+    "shot": "One thing, called out",
+    "register": "annotated screen",
+    "alt": "Software ad showing one interface region with a single accent-coloured callout on an assignment control"
+  },
+  {
+    "id": "technology-saas-09",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "Side by side with the old way",
+    "register": "comparison table",
+    "alt": "Software ad showing a designed two-column comparison of a spreadsheet against the product"
+  },
+  {
+    "id": "technology-saas-10",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "The steps, drawn out",
+    "register": "the workflow",
+    "alt": "Software ad showing a short vertical stack of job rows moving to assigned"
+  },
+  {
+    "id": "technology-saas-11",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "The interface, front and centre",
+    "register": "interface hero",
+    "alt": "Software ad with the claim in the top third and one shared inbox panel below"
+  },
+  {
+    "id": "technology-saas-12",
+    "industry": "technology_saas",
+    "aspect": "1:1",
+    "shot": "Nothing like a software ad",
+    "register": "the odd one out",
+    "alt": "Software ad showing a single cardboard box on a shop floor with one item left inside"
+  },
+  {
+    "id": "technology-saas-13",
+    "industry": "technology_saas",
+    "aspect": "1:1",
+    "shot": "Before and after",
+    "register": "before / after workflow",
+    "alt": "Software ad showing a messy handwritten week beside an ordered schedule"
+  },
+  {
+    "id": "technology-saas-14",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "One card, close up",
+    "register": "one card, close up",
+    "alt": "Software ad showing one close-up payment row changing from overdue to paid"
+  },
+  {
+    "id": "technology-saas-15",
+    "industry": "technology_saas",
+    "aspect": "4:5",
+    "shot": "The claim, set large",
+    "register": "big type on brand colour",
+    "alt": "Software ad with the question set large on a flat brand field and a small call to action low"
+  }
+]

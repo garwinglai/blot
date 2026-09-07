@@ -71,3 +71,7 @@ certificates
 
 # Output of scripts/probe-competitors.mjs
 probe-competitors.json
+
+# Contact sheets for reviewing an ad-template batch (scripts/ad-template-sheets.mjs).
+# Derived from public/ad-templates, ~10MB, regenerate rather than commit.
+tmp/
