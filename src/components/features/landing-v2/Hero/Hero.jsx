@@ -39,7 +39,7 @@ function AuthoredLines({ pieces }) {
 }
 
 export default function HeroV2({ onOpenSignup }) {
-  const { headline, subhead, marquee } = HERO_V2;
+  const { headline, subhead, marquee, trialNote } = HERO_V2;
 
   return (
     /**
@@ -147,6 +147,24 @@ export default function HeroV2({ onOpenSignup }) {
       <div className="mt-14 w-full max-w-2xl md:mt-[4.5rem]">
         <HeroChatDemo onOpenSignup={onOpenSignup} />
 
+        {/* ⚠️ THE TERMS OF THE CTA, NOT A FEATURE. The card above says "Start
+            for free" and this says how long free lasts, which is the question
+            that word provokes in a reader who has met the word before. It sits
+            with the control it qualifies rather than four screens down in the
+            pricing section, which is where this claim used to live alone.
+
+            ⚠️ SMALL AND QUIET ON PURPOSE. 13px slate is a footnote to the card,
+            and it has to stay one: sized up it starts competing with the pill
+            it is explaining, and a fold with two things asking to be read last
+            has neither. It also may not become a headline for a second reason
+            written down in the content file — the "No card required." half is
+            the one that would go first if card-required ever ships.
+
+            Costs the fold ~30px, taken from nothing: the gap below is the ad
+            strip's own mt-6/mt-10 and is unchanged. If the fold ever gets tight
+            again the height still comes out of the strip's clamp, not out of
+            the headline (see the ⚠️ on the h1) and not out of this line. */}
+        <p className="mt-3 text-center text-[13px] text-slate">{trialNote}</p>
       </div>
 
       {/* ── What it makes ───────────────────────────────────────────────── */}

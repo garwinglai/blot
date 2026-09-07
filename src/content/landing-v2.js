@@ -77,6 +77,27 @@ export const HERO_V2 = {
   // ⚠️ Three copies of one label: this, PRICING_V2.cta and CTA.jsx. Change all
   // three together or the page offers two different deals.
   ctaPrimary: "Start for free",
+  // The line under the hero chatbox. "Start for free" says the click costs
+  // nothing; this says how long that lasts, which is the first question a
+  // reader who has been burned by "free" asks next. It belongs above the fold
+  // because the pricing section that used to be its only home is four screens
+  // down, and by then the reader has already decided whether to keep scrolling.
+  //
+  // The trial is REAL as of 2026-08-31: trial.js owns the 7-day clock,
+  // trial_grants records who has had one (keyed on email, so deleting the
+  // account does not reset it), and spendGate turns it into a paywall on day
+  // eight. "No card required" is true today and is checkable in the FAQ answer
+  // further down this file.
+  //
+  // ⚠️ FOUR PLACES NOW SAY SEVEN DAYS: this, PRICING_V2.subhead, CTA.jsx's
+  // heading and its own small line, and the refund FAQ. Change the number in
+  // one and the page contradicts itself three times over.
+  //
+  // ⚠️ THE SECOND SENTENCE IS THE REMOVABLE HALF. Card-required is the likely
+  // next move (it converts ~3x), so this is written as two sentences rather
+  // than one clause so "No card required." can be deleted without leaving a
+  // broken promise behind. Same reasoning as the ⚠️ in CTA.jsx.
+  trialNote: "7 day free trial. No card required.",
   marquee: [
     { kind: "ad", src: "/landing/hero/ad-shoes.webp", alt: "Ad Blot generated for a running shoe" },
     {
