@@ -13,15 +13,20 @@ import PersistentChatPanel from "./PersistentChatPanel";
 
 const MIN_PANEL_PCT = 20;
 const MAX_PANEL_PCT = 80;
-// ⚠️ ONE OPEN WIDTH FOR EVERY PANEL — two thirds of the workspace. This used to
-// be a per-panel table (50 for landing and brand kit, 62 for docs, 66 for
-// research, 70 for campaigns) and each number was defensible on its own, but a
-// reader who opens two panels in a row does not see two considered widths, they
-// see the app moving under them. The pairing argument that pinned landing and
-// brand kit together applies to all of them. Two thirds because the widest
-// content (dense tables, ad-card grids) needs the room and the chat still keeps
-// a usable third. The splitter is right there for anyone who wants otherwise.
-const DEFAULT_PANEL_PCT = 200 / 3;
+// ⚠️ ONE OPEN WIDTH FOR EVERY PANEL — 65% of the workspace, chat keeps the rest.
+// This used to be a per-panel table (50 for landing and brand kit, 62 for docs,
+// 66 for research, 70 for campaigns) and each number was defensible on its own,
+// but a reader who opens two panels in a row does not see two considered widths,
+// they see the app moving under them. The pairing argument that pinned landing
+// and brand kit together applies to all of them.
+//
+// 65 rather than the two thirds this was: chat is where the work is asked for,
+// and at 33% it was narrow enough that Blot's own paragraphs wrapped every few
+// words while a panel sat half empty beside them. Nudging it to 35% costs the
+// panel almost nothing — the widest content (dense tables, ad-card grids) still
+// clears its pixel floor below — and the splitter is right there for anyone who
+// wants otherwise.
+const DEFAULT_PANEL_PCT = 65;
 
 // Hard pixel floor for the panel, on top of the percent floor. Per-panel: the
 // dense table panels (campaign detail + plan brief carry multi-column financial
