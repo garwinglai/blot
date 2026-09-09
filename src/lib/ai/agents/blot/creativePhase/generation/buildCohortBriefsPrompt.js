@@ -23,7 +23,7 @@ function renderAd(ad) {
   const a = ad.angle || {};
   // `awareness_level` was referenced here long before anything wrote it. The
   // field is `awareness` now; read both so older locked plans still render.
-  const stage = a.awareness || a.awareness_level || null;
+  const stage = a.awareness || null;
   return [
     `- Ad ${ad.ad_index}:`,
     `    Angle: ${a.label || "(unspecified)"}`,

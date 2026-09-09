@@ -90,6 +90,32 @@ describe("renderBeatBlock", () => {
     }
   });
 
+  it("puts the lead destination ahead of the angles on a LEADS campaign", () => {
+    // ⚠️ Observed twice live: the destination question arrived AFTER the angles were
+    // locked (2026-09-09 run 2) and then AFTER three shots were drafted (run 3), so
+    // the pictures were drawn without knowing where the ad sends people. It drifts
+    // later whenever nothing names it at the right moment.
+    const leads = renderBeatBlock(BEATS.ANGLES, { objective: "LEADS" });
+    expect(leads).toMatch(/BEFORE THE ANGLES/);
+    expect(leads).toMatch(/where leads are captured/i);
+    // Meta's own spelling has to work too — the pin normalizes, callers may not.
+    expect(renderBeatBlock(BEATS.ANGLES, { objective: "OUTCOME_LEADS" })).toBe(leads);
+  });
+
+  it("leaves the angles beat alone on every other objective", () => {
+    const plain = renderBeatBlock(BEATS.ANGLES);
+    expect(plain).not.toMatch(/BEFORE THE ANGLES/);
+    for (const objective of ["SALES", "OUTCOME_SALES", "TRAFFIC", null, undefined]) {
+      expect(renderBeatBlock(BEATS.ANGLES, { objective }), String(objective)).toBe(plain);
+    }
+  });
+
+  it("does not let the objective leak into any other beat", () => {
+    for (const beat of [BEATS.PRODUCT, BEATS.BUDGET, BEATS.PICTURES, BEATS.BUILD, BEATS.REVIEW]) {
+      expect(renderBeatBlock(beat, { objective: "LEADS" }), beat).toBe(renderBeatBlock(beat));
+    }
+  });
+
   it("stays silent where it has nothing to add", () => {
     // The managing path already carries CAMPAIGN_ANALYST_DISCIPLINE; a second voice
     // naming a topic there would be two prompts arguing about the same job.

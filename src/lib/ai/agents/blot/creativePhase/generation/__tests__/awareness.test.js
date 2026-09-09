@@ -2,8 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   AWARENESS_STAGES, AWARENESS_GUIDANCE, AWARENESS_CHROME,
   OVERLAY_TREATMENTS, OVERLAY_PLACEMENTS,
+  frameworkForAngle, frameworkForAwareness,
 } from "../frameworks";
 import { buildArtDirectorPrompt, REGISTER_NAMES, registerForAdIndex } from "../buildArtDirectorPrompt";
+import { toBoxAngle } from "../seedCohort";
 
 describe("awareness stages", () => {
   it("covers all five Schwartz stages, in order", () => {
@@ -84,10 +86,36 @@ describe("art director sees awareness", () => {
     expect(out).toContain(AWARENESS_GUIDANCE.problem_aware);
   });
 
-  // Older locked plans wrote awareness_level before the field was renamed.
-  it("still reads the legacy awareness_level key", () => {
-    const out = buildArtDirectorPrompt({ angle: { label: "x", awareness_level: "most_aware" } });
+  /**
+   * ⚠️ THIS REPLACES A TEST THAT PASSED WHILE THE FEATURE WAS DEAD.
+   *
+   * The old assertion hand-fed the reader `{ awareness_level: "most_aware" }` and
+   * checked the reader coped. It was green for months. Meanwhile the WRITER
+   * (toBoxAngle) copied a field the model never filled, so 0 of 33 live cohort
+   * creatives carried an awareness at all and the whole mechanism ran in its
+   * no-awareness default on every ad Blot ever built. A fixture that supplies a key
+   * no writer produces cannot catch that, by construction.
+   *
+   * So this runs the real writer and feeds its literal output to the real reader.
+   * That is the only shape of test that can fail when the two disagree.
+   */
+  it("carries awareness from the writer's output into the reader, end to end", () => {
+    const proposed = { label: "x", awareness: "most_aware", angle_strategy: "offer" };
+    const box = toBoxAngle(proposed);
+
+    expect(box.awareness, "toBoxAngle must keep the field the model actually fills").toBe("most_aware");
+    expect(box).not.toHaveProperty("awareness_level");
+
+    const out = buildArtDirectorPrompt({ angle: box });
     expect(out).toContain("most_aware");
+    expect(out).toContain(AWARENESS_GUIDANCE.most_aware);
+    expect(frameworkForAngle(box)).toBe(frameworkForAwareness("most_aware"));
+  });
+
+  it("degrades to the no-awareness default when the model named no stage", () => {
+    const box = toBoxAngle({ label: "x" });
+    expect(box.awareness).toBeNull();
+    expect(() => buildArtDirectorPrompt({ angle: box })).not.toThrow();
   });
 
   it("offers all three text menus whenever the ad carries text", () => {

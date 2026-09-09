@@ -50,7 +50,7 @@ export function createGenerateCreativeTool(ctx) {
         .object({
           label: z.string().min(1).describe("Plain benefit/positioning label for this angle."),
           framework: z.string().optional(),
-          awareness_level: z.string().optional(),
+          awareness: z.string().optional(),
           angle_strategy: z.string().optional(),
           headline_strategy: z.string().optional(),
           body_framework: z.string().optional(),

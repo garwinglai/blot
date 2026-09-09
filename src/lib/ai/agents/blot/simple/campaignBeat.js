@@ -127,6 +127,16 @@ If they have ALREADY named a number or told you to pick, this beat is finished �
   [BEATS.ANGLES]: `Product and budget are settled. The ONE open decision is what the ads ARGUE — the distinct buyer reasons worth testing and the specific hook line for each. Propose them, say why each earns its place, then stop for the user's read.
 NOT THIS TURN: what the ads LOOK like. Do not sketch scenes, layouts, backgrounds or compositions — that is the next beat, it runs through a tool, and a picture you narrate here is not the one that gets drawn.`,
 
+  // Same beat, plus the one plan input that keeps arriving too late. See
+  // LEADS_DESTINATION_FIRST below.
+  angles_leads: `Product and budget are settled, and this is a LEADS campaign.
+
+⚠️ BEFORE THE ANGLES: has the user told you WHERE LEADS ARE CAPTURED — their website, or a Meta Instant Form? If they have not, that question is this turn and the angles wait for the next one. It is a plan input, not a creative one, and it changes what the ads point at. Ask it, recommend one with a one-line why, and stop.
+Live 2026-09-09 it was asked AFTER three shots had already been drafted, so the pictures were drawn without knowing where the ad even sends people, and the run before that it landed after the angles were locked. It drifts later every time it is not named here.
+
+If they HAVE already chosen, this is settled — do not ask again. The ONE open decision is then what the ads ARGUE: the distinct buyer reasons worth testing and the specific hook line for each. Propose them, say why each earns its place, then stop for the user's read.
+NOT THIS TURN: what the ads LOOK like. Do not sketch scenes, layouts, backgrounds or compositions — that is the next beat, it runs through a tool, and a picture you narrate here is not the one that gets drawn.`,
+
   // ⚠️ Deliberately does NOT name a tool. renderAdScenesBlock owns the routing here
   // (confirm on a go, revise on a change, neither on an unrelated message) and it
   // ships in the same prompt. Two blocks giving the same instruction in different
@@ -148,13 +158,26 @@ NOT THIS TURN: starting a second campaign in this thread, or rebuilding this one
  * there: this competes with ~6,000 tokens of "ask about X" read much earlier, and
  * recency is the only edge it has.
  *
+ * ⚠️ THE ANGLES BEAT VARIES BY OBJECTIVE, AND ONLY THAT ONE. A LEADS campaign has
+ * one plan input the others do not — where leads are captured — and it has arrived
+ * late in every observed run because nothing named it at the right moment. The
+ * variant is a precondition on the same beat rather than a rung of its own, because
+ * nothing durable records the answer: there is no conversation-level destination
+ * state, it only lands at build time. A rung we cannot see the end of would hold
+ * forever and swallow the angles.
+ *
  * @param {string} beat — from resolveCampaignBeat
+ * @param {{ objective?: string|null }} [opts] — objective as the economics pin
+ *   normalizes it ("LEADS"), or Meta's own form ("OUTCOME_LEADS"); both accepted.
  * @returns {string} "" when there is nothing useful to say (the managing path has
  *   its own discipline block, and an unknown beat should stay silent rather than
  *   invent a topic).
  */
-export function renderBeatBlock(beat) {
-  const guidance = BEAT_GUIDANCE[beat];
+export function renderBeatBlock(beat, { objective = null } = {}) {
+  const isLeads = typeof objective === "string"
+    && objective.replace(/^OUTCOME_/, "").toUpperCase() === "LEADS";
+  const key = beat === BEATS.ANGLES && isLeads ? "angles_leads" : beat;
+  const guidance = BEAT_GUIDANCE[key];
   if (!guidance) return "";
   return [
     `[THIS TURN — ${beat}]`,

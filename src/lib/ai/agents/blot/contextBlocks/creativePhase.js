@@ -63,7 +63,7 @@ export const ANGLE_NARRATION_FORMAT = [
   "- NEVER write the words 'attacks the' or 'this lever' anywhere in the user-visible output.",
   "- NEVER write meta-commentary explaining WHY the angle works strategically.",
   "",
-  "AUDIENCE LANGUAGE — translate awareness_level naturally into the description:",
+  "AUDIENCE LANGUAGE — translate the angle's awareness naturally into the description:",
   "    unaware        → 'for owners who haven't put this frustration into words yet'",
   "    problem_aware  → 'for owners who know the problem and are hunting for fixes'",
   "    solution_aware → 'for owners comparing brands right now'",

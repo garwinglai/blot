@@ -10,7 +10,7 @@ const PLAN_ID = "11111111-1111-1111-1111-111111111111";
 const fullAngle = {
   label: "Won't leak on floors",
   framework: "HPPA",
-  awareness_level: "problem_aware",
+  awareness: "problem_aware",
   angle_strategy: "pain",
   headline_strategy: "number_anchor",
   body_framework: "HPPA",
@@ -33,7 +33,7 @@ describe("slimAngle", () => {
     expect(out).toEqual({
       label: "Won't leak on floors",
       framework: "HPPA",
-      awareness_level: "problem_aware",
+      awareness: "problem_aware",
       angle_strategy: "pain",
       headline_strategy: "number_anchor",
       body_framework: "HPPA",
@@ -48,7 +48,7 @@ describe("slimAngle", () => {
   });
 
   it("returns null when neither label nor framework is present", () => {
-    expect(slimAngle({ awareness_level: "problem_aware" })).toBeNull();
+    expect(slimAngle({ awareness: "problem_aware" })).toBeNull();
   });
 
   it("keeps an angle that has only a label", () => {

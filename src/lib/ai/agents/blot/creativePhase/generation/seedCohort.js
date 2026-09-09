@@ -196,7 +196,21 @@ export function toBoxAngle(angle) {
   return {
     label: angle.label,
     framework: angle.framework,
-    awareness_level: angle.awareness_level,
+    // ⚠️ THIS LINE READ `angle.awareness_level` AND THAT FIELD IS ALWAYS EMPTY.
+    // angleProposalSchema carried TWO awareness fields: `awareness_level` with no
+    // .describe(), which no model ever filled, and `awareness` with the long
+    // guidance, which every model filled. This copied the silent one. Verified on
+    // live data 2026-09-09: `awareness` populated on 11/11 drafts, and 0 of 33
+    // cohort creatives carried either key. So AWARENESS_GUIDANCE, AWARENESS_CHROME,
+    // frameworkForAngle and the whole awarenessShots partition ran in their
+    // no-awareness default on every ad Blot has ever built. The mechanism was fully
+    // built and had never once fired.
+    //
+    // ONE NAME NOW: `awareness`. The `awareness_level` fallback stays only on this
+    // WRITE, to catch a caller still passing the retired key — every reader was
+    // changed to the single name in the same commit, so nothing downstream needs a
+    // double-read any more.
+    awareness: angle.awareness || angle.awareness_level || null,
     angle_strategy: angle.angle_strategy,
     headline_strategy: angle.headline_strategy,
     body_framework: angle.body_framework,

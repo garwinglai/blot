@@ -572,7 +572,14 @@ async function runBlotImpl(args) {
     activePlanId,
   });
   // The creative phase runs its own prompt and its own beats; leave it alone.
-  const beatBlock = simpleCreative ? "" : renderBeatBlock(beat);
+  // The objective comes off the economics pin, which is the only place it is
+  // recorded before a plan exists — consult_budget_assessment writes it as soon as
+  // the budget is grounded, which is exactly one beat before the angles need it.
+  const beatBlock = simpleCreative
+    ? ""
+    : renderBeatBlock(beat, {
+        objective: conversation?.metadata?.economics_pin?.objective || null,
+      });
   const beatTier = simpleCreative ? EFFORT_TIERS.BASE : beatEffort(beat);
 
   // Chat image prompts shown to the user and not yet approved. Same reason as above:

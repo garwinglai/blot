@@ -99,7 +99,7 @@ export function buildRegenFieldPrompt({
     "## Angle this ad belongs to (must follow — same as initial generation)",
     `Label: ${angle?.label || "Unspecified"}`,
     angle?.framework ? `Framework: ${angle.framework}` : null,
-    angle?.awareness_level ? `Awareness level: ${angle.awareness_level}` : null,
+    angle?.awareness ? `Awareness level: ${angle.awareness}` : null,
     angle?.rationale ? `Rationale: ${angle.rationale}` : null,
     "",
     "## Ad position",

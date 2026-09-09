@@ -647,7 +647,7 @@ async function generateOneCreativeImpl({
     // ⚠️ AWARENESS NARROWS THE ROTATION and rides in the SAME opts object the menu
     // is built from, so the shot this ad is told to start from can never be one the
     // menu it is shown has sorted away as wrong for this reader.
-    awareness: angle?.awareness || angle?.awareness_level || null,
+    awareness: angle?.awareness || null,
   };
 
   // ⚠️ AN APPROVED SCENE SHORT-CIRCUITS THE ART DIRECTOR (issue #8).

@@ -87,7 +87,7 @@ export function bridgeCohortToRows(creatives, planData = null) {
       // Stash the human-readable angle label on metadata so v5 backfill at
       // push time can render it in the analyzer attribution layer.
       metadata: angleObj?.label
-        ? { angle_label: angleObj.label, awareness_level: angleObj.awareness_level || null }
+        ? { angle_label: angleObj.label, awareness: angleObj.awareness || null }
         : null,
     });
 

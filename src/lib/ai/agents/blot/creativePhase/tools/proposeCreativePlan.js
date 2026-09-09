@@ -33,7 +33,10 @@ export const angleProposalSchema = z.object({
   // existing tests/data. New work uses body_framework below which is
   // enum-typed and actually drives generation.
   framework: z.string().optional(),
-  awareness_level: z.enum(["unaware", "problem_aware", "solution_aware", "product_aware", "most_aware"]).optional(),
+  // ⚠️ `awareness_level` USED TO SIT HERE and it was the bug. Two fields, one
+  // concept: this one had no .describe() so no model ever filled it, while
+  // `awareness` below carries the guidance and every model fills it. Everything
+  // downstream read THIS one. One name now — see toBoxAngle in seedCohort.js.
   // ad_count_in_angle is OPTIONAL at proposal time — Blot may oversupply
   // angles (8 candidates for a 3-angle test) without committing to a per-
   // angle ad split until the user picks. Defaults to 0 = "not assigned yet".
@@ -78,8 +81,22 @@ export const angleProposalSchema = z.object({
   // It also governs how much on-image furniture the ad should carry, which is
   // why every ad currently looks identical — nothing was deciding this, so the
   // brief pass wrote a headline, callouts and a button for all of them.
-  awareness: z.enum(AWARENESS_STAGES).optional()
-    .describe("What this ad's reader ALREADY KNOWS: unaware (doesn't know they have the problem) / problem_aware (feels it, doesn't know solutions exist) / solution_aware (knows solutions, not yours) / product_aware (knows yours, hasn't bought) / most_aware (ready, needs a reason now). Pick the stage this angle actually speaks to. SPREAD the cohort across stages rather than stacking one — a set of five most_aware offer ads only ever talks to people already at the finish line. Sub-threshold budgets should concentrate on solution_aware and product_aware, where conversion is cheapest; add problem_aware only when there is volume to buy reach. This drives how loud the ad's layout should be, so getting it wrong makes an ad that looks nothing like what its reader needs."),
+  // ⚠️ REQUIRED, NOT OPTIONAL, AND THAT IS DELIBERATE. Optional is how this field
+  // spent months being silently absent: the sibling `awareness_level` was the one
+  // every consumer read, nothing ever wrote it, and no test could catch it because
+  // the value was allowed to be missing. Required is what makes the stamp
+  // guaranteed rather than likely.
+  //
+  // The cost of getting this wrong is asymmetric and unrecoverable. Awareness is
+  // stamped at BUILD time or never — a campaign that runs without it can never be
+  // compared against one that ran with it, however much analysis is added later.
+  // A schema retry is invisible to the owner; a null here is a permanently
+  // unlearnable campaign.
+  //
+  // Safe to require: the model already fills it on 11 of 11 live drafts even while
+  // optional, because this .describe() is what it reads.
+  awareness: z.enum(AWARENESS_STAGES)
+    .describe("REQUIRED. What this ad's reader ALREADY KNOWS: unaware (doesn't know they have the problem) / problem_aware (feels it, doesn't know solutions exist) / solution_aware (knows solutions, not yours) / product_aware (knows yours, hasn't bought) / most_aware (ready, needs a reason now). Pick the stage this angle actually speaks to. SPREAD the cohort across stages rather than stacking one — a set of five most_aware offer ads only ever talks to people already at the finish line. Sub-threshold budgets should concentrate on solution_aware and product_aware, where conversion is cheapest; add problem_aware only when there is volume to buy reach. This drives how loud the ad's layout should be, so getting it wrong makes an ad that looks nothing like what its reader needs."),
   angle_strategy: z.enum(ANGLE_STRATEGIES)
     .describe("Which buyer motivation this angle attacks. PICK ONE. Across the cohort, MAXIMIZE diversity — propose at most ONE angle per strategy when the buffet has ≤8 angles. pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer. Actively REACH PAST the one or two most obvious selling points — mine the reviews and brand for a strong, less-obvious motivation (a specific pain moment, a risk/objection to remove, an identity or status the buyer wants, a novelty) so the test explores real territory instead of the same two angles every time. A good media buyer tests bets, not just the obvious. CONDITIONAL: use social_proof ONLY when real reviews/sales data exist, and offer ONLY when a real promotion (discount, free shipping, bundle, guarantee) exists — never invent either. If you can't fit a unique strategy, drop the angle instead of duplicating one."),
   // Strategy decisions surfaced to the user at proposal time so they can

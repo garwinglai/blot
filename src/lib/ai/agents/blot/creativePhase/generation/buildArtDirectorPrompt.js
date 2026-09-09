@@ -344,7 +344,7 @@ export function buildArtDirectorPrompt({
   // anything: a reader who doesn't know the problem exists cannot be closed by a
   // price. It is the single most useful fact here, so it goes in as guidance
   // rather than a bare label.
-  const stage = angle?.awareness || angle?.awareness_level || null;
+  const stage = angle?.awareness || null;
   const finishStartingPoint = resolveFinish({ awareness: stage, adIndex });
   const facts = [
     // WHAT IS BEING ADVERTISED, always — the single most important fact and, until

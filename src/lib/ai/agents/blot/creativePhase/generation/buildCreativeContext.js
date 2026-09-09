@@ -27,7 +27,7 @@ export function slimAngle(angle) {
   for (const k of [
     "label",
     "framework",
-    "awareness_level",
+    "awareness",
     "angle_strategy",
     "headline_strategy",
     "body_framework",

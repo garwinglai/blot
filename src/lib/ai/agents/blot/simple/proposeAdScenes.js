@@ -100,7 +100,7 @@ const adSceneInputSchema = z.object({
       + "that says it differently is refused and the agreed one is set instead.",
     ),
   buyer_reason: z.string().optional().describe("The distinct reason THIS buyer acts."),
-  awareness_level: z.string().optional(),
+  awareness: z.string().optional(),
   // ⚠️ IS THIS AD A VIDEO? Dogfooded 2026-08-12: this tool had no idea, and drafted a
   // video ad's scene exactly like a still — "the pad caught mid-toss into an open
   // washing machine" with a handwritten annotation and an arrow. Two things went wrong
@@ -354,7 +354,7 @@ const adSceneInputSchema = z.object({
  */
 const optsForAd = (ad, opts) => ({
   ...opts,
-  awareness: ad?.awareness_level || ad?.awareness || null,
+  awareness: ad?.awareness || null,
 });
 
 export function pickRegister(ad, businessType, opts) {
@@ -1113,7 +1113,7 @@ export function createProposeAdScenesTool(context) {
           label: ad.angle_label,
           hook: ad.hook || null,
           buyer_reason: ad.buyer_reason || null,
-          awareness_level: ad.awareness_level || null,
+          awareness: ad.awareness || null,
         };
         const mineRegister = registerByIndex.get(ad.ad_index)?.name;
         const peers = [...new Set(allIndexes.filter((i) => i !== ad.ad_index)

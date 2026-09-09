@@ -329,7 +329,7 @@ export async function generateAdImage(context, {
     assignedRegister: registerForAdIndex(
       adIndex,
       resolveBusinessType({ industry: business.industry, description: business.description, hasProductPhoto }),
-      { awareness: angle?.awareness || angle?.awareness_level || null, allowProof },
+      { awareness: angle?.awareness || null, allowProof },
     ),
     allowProof,
     proofPoints: printableProofPoints,

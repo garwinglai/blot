@@ -157,6 +157,12 @@ export async function buildCreativePhaseContext({
         || proposed?.target_cpa_cents
         || null,
       break_even_cpa_cents: plan.plan_data?.economics?.break_even_cpa_cents || null,
+      // ⚠️ A SEPARATE ORPHAN FROM THE ANGLE-LEVEL ONE, AND STILL ALWAYS NULL.
+      // Nothing writes plan_data.hypothesis.awareness_level — 0 of 15 live plans
+      // carry it. This is the PLAN's awareness, distinct from the per-angle
+      // `awareness` that was just un-broken, and it has never had a writer. Left in
+      // place rather than half-fixed: giving the plan an awareness is a strategy
+      // decision, not a rename. Do not trust this field until something sets it.
       awareness_level: plan.plan_data?.hypothesis?.awareness_level || null,
     } : null,
     economics: brandKit ? {

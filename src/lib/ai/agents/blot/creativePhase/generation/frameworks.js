@@ -529,7 +529,7 @@ export function frameworkForAngle(angle) {
   if (picked && picked !== "PAS" && FRAMEWORKS[picked]?.slots?.length > 0) {
     return FRAMEWORKS[picked];
   }
-  return frameworkForAwareness(angle?.awareness_level);
+  return frameworkForAwareness(angle?.awareness);
 }
 
 /**

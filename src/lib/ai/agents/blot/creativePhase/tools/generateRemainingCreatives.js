@@ -155,7 +155,12 @@ export async function insertCompletionMessage({ supabase, planId, filled, reques
       const failWord = failed === 1 ? "ad" : "ads";
       content = `I built ${filled} of ${requested} ${adWord} and loaded them in the editor on the left. ${failed} ${failWord} hit a snag while generating and came up empty — say "try again" and I'll rerun just ${failed === 1 ? "it" : "those"}, or we can build ${failed === 1 ? "it" : "them"} together one at a time.`;
     } else {
-      content = `Done — I built the ${filled} ${adWord} and they're loaded in the editor on the left. Click any ad to review or refine it with me. When they look right, approve them and push to Meta.`;
+      // ⚠️ `they're` USED TO BE HARDCODED HERE while the noun above went singular,
+      // so a one-ad build read "the 1 ad ... they're" and looked like a bug in the
+      // one sentence that is supposed to say the build worked.
+      const it = filled === 1 ? "it's" : "they're";
+      const them = filled === 1 ? "it" : "them";
+      content = `Done — I built the ${filled} ${adWord} and ${it} loaded in the editor on the left. Click ${filled === 1 ? "it" : "any ad"} to review or refine ${them} with me. When ${filled === 1 ? "it looks" : "they look"} right, approve ${them} and push to Meta.`;
     }
     await supabase.from("chat_messages").insert({
       conversation_id: conversationId,

@@ -78,6 +78,15 @@ describe("insertCompletionMessage — honest about partial failures, never hides
     const msg = await messageFor({ filled: 2, requested: null });
     expect(msg).toMatch(/^Done — I built the 2 ads/);
   });
+
+  it("reads as one sentence about one ad when only one was built", async () => {
+    // ⚠️ `they're` was hardcoded while the noun went singular, so a one-ad build
+    // read "the 1 ad ... they're" — broken grammar in the one sentence whose whole
+    // job is to say the build worked. Live 2026-09-09.
+    const msg = await messageFor({ filled: 1, requested: 1 });
+    expect(msg).toMatch(/^Done — I built the 1 ad and it's loaded/);
+    expect(msg).not.toMatch(/\bthey're\b|\bthey look\b|\bany ad\b/);
+  });
 });
 
 // Running out of credits is not a "snag" — it has a specific cause and a

@@ -98,8 +98,16 @@ export async function runGeneration({ supabase, userId, planId, ownerId = null }
     // The owner pressed Stop. The cancel route already chose and wrote the
     // settled status; announcing is all that's left.
     if (res?.canceled) {
+      // Same whole-campaign count as the settled path below: an owner who stops a
+      // build on its third pass has more ads than that pass filled, and telling them
+      // otherwise makes a Stop look like a loss.
+      const { creatives: onStop } = await loadDraft(supabase, userId, planId);
       await insertCompletionMessage({
-        supabase, planId, filled: res.filled || 0, requested: res.requested, canceled: true,
+        supabase,
+        planId,
+        filled: (onStop || []).filter((c) => deriveStatus(c) === "complete").length,
+        requested: (onStop || []).length,
+        canceled: true,
       });
       return { status: "canceled", filled: res.filled || 0 };
     }
@@ -108,6 +116,15 @@ export async function runGeneration({ supabase, userId, planId, ownerId = null }
 
     const { creatives } = await loadDraft(supabase, userId, planId);
     const stillOpen = (creatives || []).filter((c) => deriveStatus(c) !== "complete").length;
+    // ⚠️ THE COMPLETION MESSAGE COUNTS THE WHOLE CAMPAIGN, NOT THIS PASS.
+    // `res.filled` is what THIS run filled, and a build runs in several passes (see
+    // the `incomplete` return just below). Reporting the pass count told an owner
+    // "Done — I built the 1 ad" on 2026-09-09 after a clean three-ad build, because
+    // the last pass happened to fill one. It undercounts the campaign at the exact
+    // moment the owner is deciding whether the build worked, and the sentence even
+    // reads broken ("the 1 ad ... they're"), which makes it look like a crash.
+    const builtTotal = (creatives || []).filter((c) => deriveStatus(c) === "complete").length;
+    const requestedTotal = (creatives || []).length;
 
     // More to build, credits permitting, and this run is still making headway.
     // Leave the draft generating and let the caller come back for another pass.
@@ -122,8 +139,8 @@ export async function runGeneration({ supabase, userId, planId, ownerId = null }
     await insertCompletionMessage({
       supabase,
       planId,
-      filled: res?.filled || 0,
-      requested: res?.requested ?? null,
+      filled: builtTotal,
+      requested: requestedTotal,
       outOfCredits: !!res?.outOfCredits,
     });
     return { status: "done", filled: res?.filled || 0 };

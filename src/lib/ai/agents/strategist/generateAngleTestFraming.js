@@ -98,7 +98,7 @@ export async function generateAngleTestFraming({ creatives, experiments, planDat
     if (!labelById[slug]) {
       labelById[slug] = {
         label,
-        awareness_level: c.angle?.awareness_level || null,
+        awareness: c.angle?.awareness || null,
       };
     }
   }
@@ -109,7 +109,7 @@ export async function generateAngleTestFraming({ creatives, experiments, planDat
       return {
         angle_id: e.angle_id,
         angle_label: info.label || e.angle_id,
-        awareness_level: info.awareness_level,
+        awareness: info.awareness,
         sample_bodies: summarizeCopy(e.primary_text),
         sample_headlines: summarizeCopy(e.headlines),
       };
@@ -131,7 +131,7 @@ export async function generateAngleTestFraming({ creatives, experiments, planDat
     angles: angleSummaries.map((a) => ({
       angle_id: a.angle_id,
       angle_label: a.angle_label,
-      awareness_level: a.awareness_level,
+      awareness: a.awareness,
       headline_sample: a.sample_headlines[0] || null,
       body_sample: (a.sample_bodies[0] || "").slice(0, 80),
     })),
