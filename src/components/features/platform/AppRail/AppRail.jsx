@@ -19,7 +19,6 @@ import { TutorialGlow, TutorialRailLock } from "@/components/features/tutorial";
 import { FeatureRequestButton, FeedbackButton } from "@/components/features/feedback";
 import TrialRailRow from "@/components/features/billing/TrialRailRow";
 import { NotificationBell } from "../NotificationBell";
-import { UsageMeter } from "../UsageMeter";
 import { RAIL_COLLAPSED_PX, RAIL_EXPANDED_PX } from "../railMetrics";
 import { warmPanel } from "../panelWarmup";
 import { RailProvider } from "./RailContext";
@@ -266,16 +265,21 @@ export default function AppRail() {
             is closed, and nothing at all once the trial ends. */}
         <TrialRailRow />
 
-        {/* ⚠️ THE REQUEST BUTTON IS ABOVE THIS GROUP, NOT IN IT. Notifications,
-            Usage and Feedback are quiet rows you reach for when something is
-            wrong or you want to check on yourself; a feature request is the one
-            thing here we want people to volunteer. It gets its own surface and
-            the gap below it, or it is a fourth grey row nobody sees. */}
+        {/* ⚠️ THE REQUEST BUTTON IS ABOVE THIS GROUP, NOT IN IT. Notifications
+            and Feedback are quiet rows you reach for when something is wrong;
+            a feature request is the one thing here we want people to volunteer.
+            It gets its own surface and the gap below it, or it is a third grey
+            row nobody sees.
+
+            ⚠️ USAGE IS NOT MISSING, IT MOVED. Credit balance is account admin,
+            not a destination, and it had a whole row plus a popover that only
+            repeated the bars the billing tab already draws. It is one row in
+            the account menu now — see RailUserMenu — and the rail is a row
+            shorter for it. */}
         <div className="shrink-0 border-t border-slate/15 px-1.5 pt-2 pb-1.5">
           <FeatureRequestButton />
           <div className="mt-2 flex flex-col gap-0.5">
             <NotificationBell />
-            <UsageMeter />
             <FeedbackButton />
           </div>
         </div>

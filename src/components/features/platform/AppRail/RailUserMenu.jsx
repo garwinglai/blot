@@ -29,10 +29,17 @@ import { useRail, useRailMenu } from "./RailContext";
  * ⚠️ INTEGRATIONS LEFT THIS MENU. It is a rail row now (`?panel=integrations`),
  * because connecting Meta is the step every campaign waits on and it was sitting
  * two clicks deep behind an avatar. Nothing else here changed.
+ *
+ * ⚠️ USAGE ARRIVED HERE, AND IT DID NOT GET ITS OWN ROW. It used to be a rail
+ * row with a popover of credit bars — the same bars the billing tab draws, one
+ * click further on. Two rows landing on `?panel=settings&tab=billing` would be
+ * the same duplication moved indoors, so the billing row carries both words
+ * instead: people hunting for "usage" and people hunting for "billing" find the
+ * one screen that answers either.
  */
 const SETTINGS_ITEMS = [
   { tab: "account", label: "Account", icon: UserIcon },
-  { tab: "billing", label: "Billing", icon: CreditCardIcon },
+  { tab: "billing", label: "Billing and usage", icon: CreditCardIcon },
   { tab: "notifications", label: "Notifications", icon: BellIcon },
 ];
 
