@@ -5,6 +5,7 @@ import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
 import HeroChatTypewriter from "./HeroChatTypewriter";
 import { HERO_V2 } from "@/content/landing-v2";
+import { PRESS_IN_GROUP } from "../press";
 
 // Matches the platform composer's masked border ring.
 const RING_RADIUS = "12px 12px 12px 0";
@@ -40,11 +41,20 @@ export default function HeroChatDemo({ onOpenSignup }) {
   const ctaLabel = HERO_V2.ctaPrimary;
 
   return (
+    // ⚠️ `group` EXISTS FOR THE PRESS AND NOTHING ELSE. The hit area is the
+    // whole card, but the thing a reader believes they are pressing is the
+    // pill, so the card's `:active` drives the pill's squish (PRESS_IN_GROUP)
+    // rather than the pill owning its own — the pill is a span with no pointer
+    // state of its own, and pressing the card anywhere still has to answer.
+    //
+    // The CARD does not move. Scaling a 500px card that is already carrying a
+    // rotating glow ring and a typing line reads as the page lurching; the 3%
+    // on one small pill inside it reads as a button going down.
     <button
       type="button"
       onClick={onOpenSignup}
       aria-label="Sign up to try Blot"
-      className="block w-full text-left"
+      className="group block w-full text-left"
     >
       <div className="relative" aria-hidden="true">
         <div
@@ -149,7 +159,9 @@ export default function HeroChatDemo({ onOpenSignup }) {
                 (see the wrapper above) and a nested button would be a second
                 focus stop announcing the same action twice. It is styled as a
                 pill and behaves as part of the card's own hit area. */}
-            <span className="hero-cta-pulse flex shrink-0 self-end items-center justify-center gap-1.5 rounded-xl bg-cream px-5 py-3 text-[14px] font-semibold text-coal md:self-auto md:px-6">
+            <span
+              className={`hero-cta-pulse flex shrink-0 self-end items-center justify-center gap-1.5 rounded-xl bg-cream px-5 py-3 text-[14px] font-semibold text-coal transition-transform duration-200 md:self-auto md:px-6 ${PRESS_IN_GROUP}`}
+            >
               {ctaLabel}
               <ArrowUpIcon className="h-3.5 w-3.5" />
             </span>

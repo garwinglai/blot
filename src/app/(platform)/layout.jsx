@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { SessionWatcher } from "@/components/features/auth";
 // ⚠️ STILL HERE THOUGH /auth/callback ALSO CLAIMS. This covers the path the
 // callback never sees: an email confirmation link opened in a different browser,
@@ -16,18 +16,18 @@ import ClaimLead from "@/components/features/onboarding/ClaimLead";
 // the callback) onto an account with no credits and a trial pill still reading
 // seven days. This provisions them on the first page instead. Idempotent.
 import EnsureProvisioned from "@/components/features/billing/EnsureProvisioned";
-import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
+import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
+import { TutorialProvider } from "@/contexts/TutorialContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { useGettingStarted } from "@/hooks/getting-started";
-import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import TrialCountdownPill from "@/components/features/billing/TrialCountdownPill";
+import { TutorialPanelWatcher, TutorialTitlePill } from "@/components/features/tutorial";
 import AppRail from "@/components/features/platform/AppRail";
 import { RAIL_COLLAPSED_PX, RAIL_GUTTER_REM } from "@/components/features/platform/railMetrics";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import CanvasModal from "@/components/features/platform/CanvasModal";
 import AdminViewBar from "@/components/features/platform/AdminViewBar";
-import ResetWelcomeButton from "./ResetWelcomeButton";
+import ResetTutorialButton from "./ResetTutorialButton";
 
 // Runs from the SSR'd HTML before the platform paints, so the theme never
 // flashes. Dark is the platform default: only an explicit stored "light" (the
@@ -36,41 +36,15 @@ import ResetWelcomeButton from "./ResetWelcomeButton";
 // Must stay in sync with readPreferredDark in ThemeContext.
 const themeScript = `(function(){try{if(localStorage.getItem('blot-theme')!=='light')document.documentElement.classList.add('dark');}catch(e){document.documentElement.classList.add('dark');}})();`;
 
-// Floating onboarding checklist. Lived in the old top bar; now anchored to the
-// top-right corner of the screen as an overlay so the workspace columns run
-// clean to the top edge. Auto-marks "Review brand kit" when the brand kit panel
-// opens, same as before.
-function GettingStartedFloat() {
-  const { checklist, isChecklistVisible, dismissChecklist, markItemComplete } = useGettingStarted();
-  const { activePanel, welcomeActive } = useWorkspace();
-  const [isCelebrating, setIsCelebrating] = useState(false);
-
-  const brandKitMarkedRef = useRef(false);
-  useEffect(() => {
-    if (activePanel === "brandkit" && isChecklistVisible && !checklist?.items?.brand_kit_reviewed && !brandKitMarkedRef.current) {
-      brandKitMarkedRef.current = true;
-      markItemComplete("brand_kit_reviewed");
-    }
-  }, [activePanel, isChecklistVisible, checklist?.items?.brand_kit_reviewed, markItemComplete]);
-
-  // The welcome tour holds the checklist on the first visit after onboarding.
-  // Suppress the pill until the user leaves it, at which point the tour scales
-  // into this corner and hands over.
-  if (welcomeActive) return null;
-  if (!isChecklistVisible && !isCelebrating) return null;
-
-  return (
-    <div className="absolute top-3 right-4 z-30">
-      <GettingStartedChecklist
-        checklist={checklist}
-        onDismiss={dismissChecklist}
-        onMarkComplete={markItemComplete}
-        onCelebrationStart={() => setIsCelebrating(true)}
-        onCelebrationEnd={() => setIsCelebrating(false)}
-      />
-    </div>
-  );
-}
+/**
+ * ⚠️ THE FLOATING GETTING-STARTED CHECKLIST USED TO LIVE HERE AND IS GONE. It
+ * tracked nine items in a corner pill — brand kit, Meta, products, first
+ * campaign, analyze — which is very nearly the list the welcome tutorial now
+ * walks people through inside the chat. Two trackers reading two subsets of one
+ * jsonb column is how "Connect Meta" and "Meta connected" end up on screen
+ * together. Its tail survives as the three activation items above the composer
+ * in the tutorial's own thread; see TutorialTasksDock.
+ */
 
 /**
  * ⚠️ THIS USED TO BE OnboardingGuard AND THE GUARDING HALF IS GONE. It bounced
@@ -113,9 +87,19 @@ export default function PlatformLayout({ children }) {
     <ClaimLead />
     <EnsureProvisioned />
     <Suspense>
+    {/* ⚠️ ABOVE WorkspaceProvider, AND THE ORDER IS LOAD-BEARING. The welcome
+        tutorial's lock is enforced inside applyPanel — the single funnel every
+        panel open passes through — so the workspace has to be able to ask this
+        provider what is unlocked, which means it has to exist first. See
+        TutorialContext. */}
+    <TutorialProvider>
     <WorkspaceProvider>
       <CanvasProvider>
         <ShopifySync />
+        {/* Ticks a tutorial step when its panel opens, whichever door was used —
+            the row in the chat, the row in the rail, or a deep link. Inside
+            WorkspaceProvider because it reads activePanel. */}
+        <TutorialPanelWatcher />
         <div className="bg-sand h-screen relative flex">
             {/* Col 1 — the rail's gutter, and nothing else.
                 ⚠️ THE RAIL ITSELF IS ABSOLUTE, NOT IN THIS FLOW. It grows from
@@ -134,8 +118,6 @@ export default function PlatformLayout({ children }) {
             <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
               <WorkspaceShell />
             </div>
-            {/* Onboarding checklist floats over the top-right corner. */}
-            <GettingStartedFloat />
             {isDesignPreview && (
               <div className="absolute inset-0 bg-paper overflow-y-auto z-10">
                 {children}
@@ -145,18 +127,25 @@ export default function PlatformLayout({ children }) {
           <CanvasModal />
           {/* Bottom right. Dev + preview only, so it never shares the
               corner with anything on a real account. */}
-          <ResetWelcomeButton />
-          {/* Top centre, clear of the logo and the checklist that floats top
-              right. Renders only for an admin viewing this account. */}
+          <ResetTutorialButton />
+          {/* Top centre, clear of the logo. Renders only for an admin viewing
+              this account. */}
           <AdminViewBar />
           {/* Top centre too, sitting BELOW AdminViewBar rather than under it —
               both are fixed to the same corner at z-50. Renders only while a
               trial is actually running: subscribers and expired trials get
               nothing, so it is never a countdown at someone who has paid or a
-              second copy of the paywall's news. */}
+              second copy of the paywall's news.
+
+              ⚠️ AND NOT AT ALL DURING THE WELCOME TUTORIAL — TutorialTitlePill
+              takes this slot instead. They are fixed to the same corner, and a
+              countdown is the wrong first thing to say to someone who has not
+              been allowed to use the product yet. See TutorialTitlePill. */}
+          <TutorialTitlePill />
           <TrialCountdownPill />
       </CanvasProvider>
     </WorkspaceProvider>
+    </TutorialProvider>
     </Suspense>
     </ThemeProvider>
   );

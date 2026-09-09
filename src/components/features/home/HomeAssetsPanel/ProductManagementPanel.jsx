@@ -76,6 +76,20 @@ export default function ProductManagementPanel() {
       if (pendingSavesRef.current === 0) {
         setSaveStatus("saved");
         savedTimerRef.current = setTimeout(() => setSaveStatus("idle"), 1500);
+        /**
+         * ⚠️ ANNOUNCED HERE BECAUSE THIS IS THE ONE PLACE EVERY PRODUCT WRITE
+         * PASSES THROUGH — row autosave, the modal, bulk delete, image changes.
+         * The welcome tutorial's product-details step is finished by evidence in
+         * the database rather than by a click, so before this it could only find
+         * out on a 4-second poll: the owner typed a margin and watched an unticked
+         * row do nothing for several seconds. Announcing the drain (not each
+         * individual save) means one revalidation after a burst of edits.
+         *
+         * ⚠️ AND IT STAYS A NOTIFICATION, NOT A CALL. This panel knows nothing
+         * about the tutorial and must not — it is a plain products editor that any
+         * account opens. Whoever cares listens; see TutorialContext.
+         */
+        window.dispatchEvent(new CustomEvent("blot:products-saved"));
       }
     }
   }, []);

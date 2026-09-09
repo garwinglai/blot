@@ -217,15 +217,20 @@ export function mergeChatDrafts(existing, incoming) {
 export function renderChatDraftsBlock(drafts) {
   const pending = pendingChatDrafts(drafts);
   if (pending.length === 0) return "";
-  // ⚠️ Split by kind, because the block has to name the RIGHT tool. A video draft
-  // told to "call generate_ad with that draft_id" sends the approval to the image
-  // tool, which has never heard of it — the user says go and nothing renders.
+  // ⚠️ VIDEO ONLY. Stills stopped drafting on 2026-09-08 — generate_ad renders on the
+  // turn the owner picks an angle, and its schema no longer has a draft_id to pass.
+  //
+  // This filter is not tidying: conversations that were mid-flight when that shipped
+  // still carry a pending image draft in their metadata forever (nothing renders it,
+  // so nothing marks it spent). Left in, this block would keep telling Blot to answer
+  // "go" by calling generate_ad with a draft_id the tool would reject — the exact
+  // never-renders loop the block was written to prevent, pointed the other way.
+  //
+  // Reels still draft: a clip is slow and expensive enough that reading the shot first
+  // is worth the turn, and generate_reel still takes the id.
   const videos = pending.filter((d) => d.intent === "video");
-  const images = pending.filter((d) => d.intent !== "video");
-  const sections = [];
-  if (images.length) sections.push(draftSection(images, "picture", "pictures", "generate_ad", "IMAGE PROMPTS"));
-  if (videos.length) sections.push(draftSection(videos, "clip", "clips", "generate_reel", "VIDEO SHOTS"));
-  return sections.join("\n\n");
+  if (videos.length === 0) return "";
+  return draftSection(videos, "clip", "clips", "generate_reel", "VIDEO SHOTS");
 }
 
 function draftSection(pending, one, many, tool, heading) {

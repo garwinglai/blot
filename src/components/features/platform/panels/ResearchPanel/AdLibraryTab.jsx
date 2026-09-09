@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CursorArrowRaysIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import { Toast } from "@/components/ui";
+import { COPY_LOCKED_NOTICE, useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
 import { revalidateAssets } from "@/hooks/brand/useAssets";
 import { useBrandKit } from "@/hooks/brand/useBrandKit";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -22,6 +23,7 @@ import AdLibraryToolbar from "./AdLibraryToolbar";
 import ResearchSkeleton from "./ResearchSkeleton";
 import ResearchFilters from "./ResearchFilters";
 import CompetitorAdCard from "./CompetitorAdCard";
+import CompetitorAdModal from "./CompetitorAdModal";
 // Moved up a level when Ad templates started flying too: two panels use it and
 // nothing in it is research-specific.
 import AdFlightOverlay from "@/components/features/platform/AdFlightOverlay";
@@ -159,9 +161,23 @@ export default function AdLibraryTab({
   // Stable identity so the overlay's own effect does not re-measure every render.
   const [flight, setFlight] = useState(null);
   const clearFlight = useCallback(() => setFlight(null), []);
+  /**
+   * The ad open in the detail modal, or null.
+   *
+   * ⚠️ IT HOLDS THE AD, NOT AN ID. The grid re-sorts and re-filters under it and a
+   * page can land mid-read, so resolving an id back to a row on every render is a
+   * modal that can empty itself while someone is looking at it. The ad object is
+   * already immutable for the session; keeping it is the whole fix.
+   */
+  const [detailAd, setDetailAd] = useState(null);
+  const closeDetail = useCallback(() => setDetailAd(null), []);
   // Last failed save/unsave, shown under the header until the next attempt.
   const [actionError, setActionError] = useState(null);
   const [toast, setToast] = useState(null);
+  // Copy-to-chat is refused while the welcome tutorial holds the composer shut.
+  // `locked` rather than the hook's own toast: this panel already owns one, and
+  // two `fixed top-6` notices would stack.
+  const { locked: copyLocked } = useTutorialGate();
   // The meta_ad_id whose save/remove is in flight, so its bookmark can spin.
   const [savingId, setSavingId] = useState(null);
   // View-only controls: all three are free and never hit the network. Format and
@@ -737,7 +753,15 @@ export default function AdLibraryTab({
   }, [handleSearch, recordSearchView]);
 
   /**
-   * Clicking a card sends it to the composer, with the ask already written.
+   * "Copy this ad" sends it to the composer, with the ask already written.
+   *
+   * ⚠️ IT IS BEHIND A NAMED BUTTON NOW, NOT THE CARD'S CLICK. This rewrites the
+   * composer, attaches a reference and opens the product picker — a whole turn's
+   * worth of intent — and firing it from a bare click on the wall meant the only
+   * way to READ an ad was to commit to remaking it. Two buttons reach it: "Copy
+   * ad" on the card's hover, and "Copy this ad" in CompetitorAdModal. Both hand
+   * over a rect so the flight starts from the picture that was clicked. The drag
+   * path is unchanged, because dragging into the composer already IS the act.
    *
    * ⚠️ IT HANDS OVER A URL TO FETCH, NOT AN IMAGE — the same payload the drag
    * path builds, so both routes land in one place (useChatInputDrop). Meta's
@@ -749,6 +773,17 @@ export default function AdLibraryTab({
    * that is not there. The card is still readable and still opens on Meta.
    */
   const handleCopyAd = useCallback((ad, rect) => {
+    /**
+     * ⚠️ THE LOCK IS CHECKED BEFORE ANYTHING ELSE, INCLUDING THE FLIGHT. The
+     * walkthrough opens this very panel while the composer is shut, so without
+     * this the ad flew to a box that would silently refuse it. Said in the toast
+     * rather than in `actionError`: nothing is wrong with the ad, and the header
+     * error line is where "that ad has no still" belongs.
+     */
+    if (copyLocked) {
+      setToast(COPY_LOCKED_NOTICE);
+      return;
+    }
     if (!ad?.creative_image_url) {
       setActionError("That ad has no still image to copy. Open it on Meta to see the creative.");
       return;
@@ -757,11 +792,16 @@ export default function AdLibraryTab({
 
     /**
      * ⚠️ THE FLIGHT IS COSMETIC AND MUST STAY THAT WAY. It says where the ad went
-     * — the panel is on the right, the composer bottom-left, and a thumbnail
-     * appearing silently down there was a state change with no event attached.
-     * It is started BEFORE the attach and depends on nothing it returns, so a
-     * missing rect or a reader who has asked for less motion simply gets the
-     * result without the picture of it.
+     * — the panel is on the right (or the modal centre-screen), the composer
+     * bottom-left, and a thumbnail appearing silently down there was a state
+     * change with no event attached. It is started BEFORE the attach and depends
+     * on nothing it returns, so a missing rect or a reader who has asked for less
+     * motion simply gets the result without the picture of it.
+     *
+     * ⚠️ THE RECT IS MEASURED BY THE CALLER, ON THE CLICK. From the card that is
+     * a live masonry over lazily decoding images; from the modal it is an element
+     * the same handler is about to dismiss. Either way, a rect read one tick
+     * later belongs somewhere else or nowhere.
      */
     const stillMoves = typeof window !== "undefined"
       && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -776,7 +816,7 @@ export default function AdLibraryTab({
     // right now, so the composer's row paints from cache in the same frame while
     // the full-resolution original is stored behind it.
     setAdToCopy(researchRefPayload(ad.id, ad.creative_image_url, ad.page_name, cardImageUrl(ad)));
-  }, [setAdToCopy]);
+  }, [copyLocked, setAdToCopy]);
 
   /**
    * Read everything one advertiser is running.
@@ -1228,8 +1268,13 @@ export default function AdLibraryTab({
      */
   }, [hasResults, searching]);
 
-  // Unified favorite toggle for the detail modal — works whether the ad was
-  // opened from the Search or Saved grid (savedIds is the source of truth).
+  // Unified favorite toggle for the detail modal — one control where the card
+  // has two, reading savedIds as the source of truth so the modal and the card
+  // behind it can never disagree about whether an ad is saved.
+  const handleToggleSaveDetail = () => {
+    if (!detailAd) return;
+    savedIds.has(detailAd.id) ? handleUnsaveByMetaId(detailAd.id) : handleSave(detailAd);
+  };
 
   /**
    * A search we are about to run, which is not the same as an empty tab.
@@ -1303,9 +1348,15 @@ export default function AdLibraryTab({
             below the threshold anyone reads on a wall of full-colour creative —
             the copy was already right and simply invisible. Ink weight and the
             cursor glyph carry it now. */}
+        {/* ⚠️ IT NAMES BOTH ACTIONS, BECAUSE THERE ARE TWO NOW. It read "Click an
+            ad to copy for your product" while the click did the copying; the
+            hover now offers View and Copy ad, and a line still promising that a
+            click copies would be the wall making a promise it no longer keeps.
+            The word "hover" is what makes the buttons findable at all — they are
+            invisible until the pointer is over a card. */}
         <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
           <CursorArrowRaysIcon className="h-4 w-4 shrink-0 text-plum" />
-          Click an ad to copy for your product
+          Hover an ad to view it or copy it for your product
         </p>
         {searchAds.length > 0 && !searching && (
           <ResearchFilters sortBy={sortBy} onSortChange={handleSortChange} />
@@ -1369,7 +1420,8 @@ export default function AdLibraryTab({
                           saving={savingId === ad.id}
                           onSave={() => handleSave(ad)}
                           onUnsave={() => handleUnsaveByMetaId(ad.id)}
-                          onOpen={(rect) => handleCopyAd(ad, rect)}
+                          onOpen={() => setDetailAd(ad)}
+                          onCopy={(rect) => handleCopyAd(ad, rect)}
                           onSearchBrand={handleSearchBrand}
                         />
                       </div>
@@ -1416,11 +1468,29 @@ export default function AdLibraryTab({
         </div>
       )}
 
-      {/* ⚠️ THE DETAIL MODAL IS GONE, AND SO IS ITS ONLY ENTRY POINT. A click on a
-          card used to open a read-only view of the ad; it now sends the ad to
-          chat, which is the thing this panel exists for. Nothing was lost that is
-          not one click away: "View" opens the ad on Meta, where the full copy and
-          the full-resolution creative live, published by the advertiser. */}
+      {/* ⚠️ THE CARD'S CLICK LANDS HERE, AND COPYING IS THE BUTTON INSIDE IT. A
+          click on the wall used to fire the copy flow directly, which made the
+          only way to READ an ad a commitment to remaking it — the headline, the
+          primary text, the CTA and the video were all on Meta, one tab away, on
+          the panel whose whole job is judging creative. The modal is where those
+          live; "Copy this ad" in its footer is the deliberate second click.
+
+          ⚠️ THE MODAL CLOSES BEFORE THE COPY RUNS, and the order matters: the
+          flight starts from the creative's rect, so the rect is read here — while
+          the modal is still on screen — and handed straight to handleCopyAd. */}
+      <CompetitorAdModal
+        ad={detailAd}
+        isOpen={!!detailAd}
+        onClose={closeDetail}
+        saved={!!detailAd && savedIds.has(detailAd.id)}
+        saving={!!detailAd && savingId === detailAd.id}
+        onToggleSave={handleToggleSaveDetail}
+        onCopy={(rect) => {
+          const ad = detailAd;
+          closeDetail();
+          handleCopyAd(ad, rect);
+        }}
+      />
 
       <AdFlightOverlay flight={flight} onDone={clearFlight} />
 

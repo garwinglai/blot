@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
+import { useTutorial } from "@/contexts/TutorialContext";
+import { FEATURE } from "@/lib/tutorial/tutorialSteps";
 import { deriveChatScope } from "@/lib/workspace/panelScope";
 import {
   EMPTY_TRAIL, EMPTY_PLACE, visit, land, stepBack, stepForward, clearTrail, peekBack, peekForward,
@@ -45,6 +47,21 @@ function resolvePanel(panel, data) {
 }
 
 export function WorkspaceProvider({ children }) {
+  /**
+   * ⚠️ THE WELCOME TUTORIAL'S GATE, READ HERE BECAUSE applyPanel BELOW IS THE
+   * ONLY DOOR. Every way a panel can open — a rail click, a chat card, a deep
+   * link, browser Back, a notification — converges on that one function, so
+   * asking the question there is what makes the lock real rather than six
+   * disabled buttons with the URL still working behind them.
+   *
+   * `isUnlocked` answers true for every feature on an account with no tutorial
+   * running, which is every account that existed before this shipped. See
+   * TutorialContext.
+   */
+  const { isUnlocked } = useTutorial();
+  const isUnlockedRef = useRef(isUnlocked);
+  useEffect(() => { isUnlockedRef.current = isUnlocked; });
+
   const [activePanel, setActivePanel] = useState(null);
   // Per-panel data. A hidden persistent panel must keep its own data (e.g. the
   // campaignId being viewed) so switching to another panel and back doesn't
@@ -156,6 +173,19 @@ export function WorkspaceProvider({ children }) {
       // An old ?panel=plan link resolves to the Campaigns panel's draft view,
       // exactly as a click would — see resolvePanel.
       const { panel, data: next } = resolvePanel(rawPanel, restored);
+      /**
+       * ⚠️ THE SECOND HALF OF THE TUTORIAL'S LOCK, AND IT IS NOT OPTIONAL. This
+       * effect writes activePanel DIRECTLY rather than through applyPanel — it
+       * is a restore, not a step — so the guard there does not cover it, and a
+       * bookmarked `/home?panel=campaigns` would walk straight past the gate on
+       * the first paint. Checked on the RESOLVED panel, because `?panel=plan`
+       * resolves to Campaigns and it is Campaigns that is locked.
+       *
+       * Deliberately leaves the parameter in the URL. Rewriting it here would
+       * fight the restore on the very first frame of a session, and the
+       * workspace is locked anyway.
+       */
+      if (!isUnlockedRef.current(panel)) return;
       setActivePanel(panel);
       setPanelDataByPanel((prev) => ({ ...prev, [panel]: next }));
       // A URL restore is where the session STARTS, not a step within it — record it
@@ -220,6 +250,18 @@ export function WorkspaceProvider({ children }) {
   // just left, or Back would bounce between two places forever.
   const applyPanel = useCallback((rawPanel, rawData, { record = true } = {}) => {
     if (!VALID_PANELS.includes(rawPanel)) return;
+    /**
+     * ⚠️ THE ONE PLACE THE WELCOME TUTORIAL'S LOCK IS ENFORCED. Read through a
+     * ref rather than taken as a dependency: this callback is the identity 30+
+     * consumers hold in their own useCallback deps, and re-creating it every
+     * time a step ticks would invalidate all of them for a value that changes
+     * eight times in an account's life.
+     *
+     * ⚠️ IT RETURNS SILENTLY AND WRITES NOTHING — no trail entry, no URL. A
+     * refused open must leave no trace, or Back would walk into a panel the
+     * owner was never allowed to reach.
+     */
+    if (!isUnlockedRef.current(rawPanel)) return;
     // "plan" resolves to the Campaigns panel's draft view — see resolvePanel.
     // Done BEFORE anything reads panel/data so the trail, the URL, and the chat
     // scope all record the panel the user actually ends up on.
@@ -444,9 +486,14 @@ export function WorkspaceProvider({ children }) {
     });
   }, [syncUrl, resetPanelTrail]);
 
-  // Checklist prefill bridge — set from GettingStartedChecklist, consumed by PersistentChatPanel
-  const [checklistPrefill, setChecklistPrefill] = useState(null);
-  const clearChecklistPrefill = useCallback(() => setChecklistPrefill(null), []);
+  /**
+   * ⚠️ THE `checklistPrefill` BRIDGE IS GONE WITH THE CHECKLIST THAT OWNED IT.
+   * It carried { key, prompt } from the Getting Started pill to the composer so
+   * the item could be ticked when the message was actually sent. Its one other
+   * caller (the Report tab's "ask Blot" CTA) uses the `blot:chat-prefill` window
+   * event, which useChatOrchestration has always listened for and which every
+   * other panel already uses.
+   */
 
   /**
    * The address chat is sending to the Landing Page analyzer — set by OpenPageAnalysisCard,
@@ -456,8 +503,7 @@ export function WorkspaceProvider({ children }) {
    * DELETED a tick after it is set: the restore effect above rebuilds panelData from the query
    * string on every echo of our own replaceState. Giving it a query param instead would put the
    * owner's address in their address bar and re-fill the form on every refresh, long after they
-   * moved on. A one-shot value held here, cleared on consumption, is the same shape as
-   * checklistPrefill and has neither problem.
+   * moved on. A one-shot value held here, cleared on consumption, has neither problem.
    *
    * ⚠️ AND NOT A WINDOW EVENT EITHER. The panel is lazily imported, so the first open races the
    * dispatch — the form would not be mounted to hear it. A value that WAITS to be read cannot
@@ -485,88 +531,42 @@ export function WorkspaceProvider({ children }) {
   const [adToCopy, setAdToCopy] = useState(null);
   const clearAdToCopy = useCallback(() => setAdToCopy(null), []);
 
-  // The first-run welcome tour. Owned here rather than by the chat panel
-  // because it covers the WHOLE workspace: panels open over it (dimming it)
-  // instead of squeezing it into the chat column, and the corner pill — which
-  // lives in the platform layout, a different tree — has to stand down while
-  // it's up.
-  const [welcomeActive, setWelcomeActive] = useState(false);
-
   /**
-   * Did the welcome come up because /auth/callback just CLAIMED a lead?
+   * ⚠️ THE FIRST-RUN TOUR IS NOT AN OVERLAY ANY MORE AND THIS STATE IS GONE WITH
+   * IT. `welcomeActive`, `welcomeFromClaim`, the `?welcome=1` reader and the
+   * sessionStorage key all lived here to raise a card that covered the chat
+   * column. The welcome tutorial IS the chat now: a real conversation titled
+   * "Welcome tutorial" whose scripted half renders from lib/tutorial. What used
+   * to be "is the tour up" is `useTutorial().active`, which is answered by the
+   * database rather than by a URL parameter — so it survives a reload, a second
+   * device, and a session that never went through /auth/callback at all.
    *
-   * ⚠️ IT IS THE ONE THING WE KNOW WITHOUT ASKING THE DATABASE, AND IT SAVES A
-   * VISIBLE LOAD ON TWO BUTTONS. The callback only ever sends `?welcome=1` after
-   * a successful claim, and a claim means Blot read this person's brand and page
-   * before the account existed. So on that path the review cards are known to be
-   * right on frame one, and WelcomeOverlay can render them instead of holding a
-   * skeleton while SWR confirms what the URL already told us.
-   *
-   * False for the other doors in (OnboardingFlow's sessionStorage key, the
-   * Reset welcome button), where we genuinely do not know yet and the skeleton
-   * is the honest thing to show.
+   * `?welcome=1` is still sent by the callback and is now simply ignored. It
+   * costs nothing, and stripping it would put a history write on the first paint
+   * of /home for no one's benefit.
    */
-  const [welcomeFromClaim, setWelcomeFromClaim] = useState(false);
-
-  /**
-   * Two ways in, because there are two ways to finish onboarding.
-   *
-   *   - sessionStorage, set by OnboardingFlow on its last step. Client to client,
-   *     same tab.
-   *   - `?welcome=1`, set by /auth/callback when it claims a /start lead. That
-   *     account finished onboarding BEFORE it existed, so nothing client-side was
-   *     ever running to leave a key behind — and a server redirect cannot write
-   *     sessionStorage. The URL is the only channel that survives it.
-   *
-   * Both are read once and cleared, so a reload doesn't put the tour back up.
-   * The parameter is stripped with replaceState rather than a router push: this
-   * runs on the first paint of /home and a push here would re-render the whole
-   * workspace to remove a query string nobody is looking at.
-   */
-  useEffect(() => {
-    let fromStorage = false;
-    try {
-      if (sessionStorage.getItem("blot:welcomeFlow") === "true") {
-        sessionStorage.removeItem("blot:welcomeFlow");
-        fromStorage = true;
-      }
-    } catch {}
-
-    let fromUrl = false;
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get("welcome") === "1") {
-        fromUrl = true;
-        url.searchParams.delete("welcome");
-        // ⚠️ THERE IS NO `signup` PARAMETER TO PRESERVE ANY MORE. This used to
-        // leave one in place for a Meta URL rule, and THIS replaceState was one
-        // of the history changes that made that rule re-fire and count a single
-        // signup five times. The conversion is reported from /auth/callback now.
-        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
-      }
-    } catch {}
-
-    if (fromStorage || fromUrl) setWelcomeActive(true);
-    if (fromUrl) setWelcomeFromClaim(true);
-  }, []);
-
-  const dismissWelcome = useCallback(() => setWelcomeActive(false), []);
-  const restartWelcome = useCallback(() => setWelcomeActive(true), []);
 
   const [newChatSignal, setNewChatSignal] = useState(0);
-  // New chat is one of the two doors out of the welcome tour (the other is
-  // "Go to chat"). Opening a panel deliberately is NOT — the tour stays up
-  // behind it so the user can close the panel and keep going down the list.
+  /**
+   * ⚠️ LOCKED DURING THE TUTORIAL. The walkthrough lives in one conversation and
+   * its script is derived from that conversation being the one on screen, so
+   * starting a fresh chat mid-tour would leave the owner in an empty thread with
+   * a composer they are not allowed to type in and no way back.
+   */
   const triggerNewChat = useCallback(() => {
-    setWelcomeActive(false);
+    if (!isUnlockedRef.current(FEATURE.NEW_CHAT)) return;
     setNewChatSignal((s) => s + 1);
   }, []);
 
   // Chat-history bridge — the chat-history button (rendered beside the sidebar,
   // outside the chat panel's tree) bumps this signal; useChatOrchestration
-  // listens and opens the HomeChatLibrary modal.
+  // listens and opens the HomeChatLibrary modal. Locked during the tutorial for
+  // the same reason as New chat.
   const [librarySignal, setLibrarySignal] = useState(0);
-  const triggerLibrary = useCallback(() => setLibrarySignal((s) => s + 1), []);
+  const triggerLibrary = useCallback(() => {
+    if (!isUnlockedRef.current(FEATURE.HISTORY)) return;
+    setLibrarySignal((s) => s + 1);
+  }, []);
 
   // Producer for the panel→chat bridge (PlanPanel's openPlan calls this).
   const openConversation = useCallback((id) => {
@@ -599,17 +599,15 @@ export function WorkspaceProvider({ children }) {
     <WorkspaceContext.Provider value={{
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
       canvasModal, openCanvasModal, closeCanvasModal,
-      chatScope, newChatSignal, librarySignal,
+      chatScope, newChatSignal, librarySignal, isUnlocked,
       // ⚠️ THE CHAT STILL CALLS THIS setActiveConversationId AND STILL JUST
       // MIRRORS ITS id IN. It is the trail's recorder underneath, which is why
       // no chat code had to learn about back/forward: the one funnel every
       // conversation change already went through is the one that stacks the step.
       activeConversationId, setActiveConversationId: syncActiveConversation,
       openConvRequest, openConversation,
-      checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
       landingPrefill, setLandingPrefill, clearLandingPrefill,
       adToCopy, setAdToCopy, clearAdToCopy,
-      welcomeActive, welcomeFromClaim, dismissWelcome, restartWelcome,
       // The dock needs all three: what the two buttons would do, and where the
       // owner is standing, because a step is described by what CHANGES.
       previousPlace: peekBack(trail), goBack,
@@ -640,10 +638,9 @@ export function useWorkspace() {
       closeCanvasModal: () => {},
       clearChatScope: () => {},
       setChatScopeCampaignName: () => {},
-      dismissWelcome: () => {},
-      restartWelcome: () => {},
-      welcomeActive: false,
-      welcomeFromClaim: false,
+      // Same reasoning as TutorialContext's fallback: outside the provider the
+      // answer is "nothing is locked", never "everything is".
+      isUnlocked: () => true,
       triggerLibrary: () => {},
       setActiveConversationId: () => {},
       openConversation: () => {},
@@ -656,8 +653,8 @@ export function useWorkspace() {
       openedPanels: [],
       openTick: 0,
       activeConversationId: null,
-      // Same no-op default as checklistPrefill: a consumer rendered outside the provider reads
-      // "nothing to prefill" rather than throwing on a missing clear function.
+      // A consumer rendered outside the provider reads "nothing to prefill"
+      // rather than throwing on a missing clear function.
       landingPrefill: null,
       setLandingPrefill: () => {},
       clearLandingPrefill: () => {},

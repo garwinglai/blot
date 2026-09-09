@@ -39,6 +39,16 @@ export default function ActiveView({
   products = [],
   assets = [],
   footer = null,
+  /**
+   * Rendered above the message list, inside the same scroll container.
+   *
+   * ⚠️ IT IS PART OF THE CONVERSATION, NOT A BANNER OVER IT. The welcome
+   * tutorial's scripted half is derived rather than stored as chat_messages
+   * rows, so it has nothing to interleave — it is what the thread opens with,
+   * and Blot's first real reply lands directly underneath it in the same
+   * column, at the same measure, scrolling as one thing.
+   */
+  prelude = null,
 }) {
   // The input lives inside the scroll container as a sticky-bottom element (not
   // an overlay floating on top), so wheeling anywhere over it — including the
@@ -72,6 +82,7 @@ export default function ActiveView({
             className="w-full px-4 flex-1 pt-9 pb-4"
           >
             <div className="max-w-2xl mx-auto">
+            {prelude}
             {isLoadingOlder && (
               <div className="flex justify-center py-3">
                 <LoadingSpinner size="sm" />

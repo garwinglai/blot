@@ -9,9 +9,12 @@ import HomeFooter from "./HomeFooter";
  * Centered chat block shown on the initial home page (no conversation).
  * Greeting + SuggestivePrompts + ChatInput + Footer.
  *
- * The first-visit welcome tour is NOT here — it covers the whole workspace
- * (WelcomeOverlay, mounted by WorkspaceShell) so panels can open over it, and
- * this view sits underneath it untouched.
+ * ⚠️ THE WELCOME TUTORIAL IS NOT HERE AND MUST STILL LOCK THIS COMPOSER. The
+ * tutorial lives in a conversation, so it normally renders through ActiveView —
+ * but there is a window on first load, and a longer one if creating that
+ * conversation fails, where no conversation is active and this view is what the
+ * owner sees. A composer that works here would be a hole straight through the
+ * gate, so `disabled` and `lockLabel` are threaded down from the panel.
  */
 export default function IdleView({
   userName,
@@ -26,6 +29,8 @@ export default function IdleView({
   onSelectPrompt,
   showSuggestivePrompts = true,
   compact = false,
+  disabled = false,
+  lockLabel = null,
 }) {
   // px-2, not pl-2: the block only sits centered while it's narrower than the
   // column, so once a panel squeezes the chat below max-w-2xl the composer ran
@@ -56,12 +61,14 @@ export default function IdleView({
               onPrefillConsumed={onPrefillConsumed}
               onUploadFile={onUploadFile}
               compact={compact}
+              disabled={disabled}
+              lockLabel={lockLabel}
             />
             <div className="mt-3">
               <HomeFooter
                 hasActiveConversation={false}
                 onNewChat={() => {}}
-                showSuggestivePrompts={showSuggestivePrompts}
+                showSuggestivePrompts={showSuggestivePrompts && !disabled}
                 onSelectPrompt={onSelectPrompt}
               />
             </div>

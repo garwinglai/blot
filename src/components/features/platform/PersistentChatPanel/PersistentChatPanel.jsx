@@ -12,40 +12,128 @@ import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
 import OutOfCreditsModal from "@/components/features/billing/OutOfCreditsModal";
 import FreeLimitModal from "@/components/features/billing/FreeLimitModal";
 import TrialOverModal from "@/components/features/billing/TrialOverModal";
-import { useEffect, useRef } from "react";
+import { TutorialTranscript, TutorialJobsCard, TutorialTasksDock, TutorialLoading } from "@/components/features/tutorial";
+import { useCallback } from "react";
+import { useTutorial } from "@/contexts/TutorialContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
-import { useGettingStarted } from "@/hooks/getting-started";
+
+/**
+ * What the composer's lock overlay says while the welcome tutorial has the gate
+ * on.
+ *
+ * ⚠️ AN OVERLAY, NOT A PLACEHOLDER. This started as placeholder text and it was
+ * too quiet: the model picker and the send arrow still looked pressable, so the
+ * only signal that nothing would happen was a line of grey. Passing `lockLabel`
+ * is what turns ChatInput's `disabled` into an explained lock — see
+ * ChatInputLockOverlay.
+ */
+const LOCKED_LABEL = "Complete the welcome tutorial to unlock chat";
+// The last step, where the lock becomes the button that opens the product.
+const UNLOCK_LABEL = "Click to unlock chat";
 
 export default function PersistentChatPanel() {
   const o = useChatOrchestration();
-  const { markItemComplete } = useGettingStarted();
-  const { checklistPrefill, clearChecklistPrefill, dismissWelcome } = useWorkspace();
+  // Pulled out of `o` so the two callbacks below can depend on the functions
+  // themselves rather than on the whole orchestration object, which is a new
+  // identity every render.
+  const { handleSend: sendMessage, setPrefillText } = o;
+  const {
+    active: tutorialActive, settling: tutorialSettling, markTask, markDone, stepId,
+    conversationId: tutorialConvId,
+  } = useTutorial();
+  const { activePanel, closePanel } = useWorkspace();
 
-  // Consume checklist prefill from context (set by GettingStartedChecklist from any page)
-  const pendingChecklistRef = useRef(null);
-  const prevMsgCountRef = useRef(0);
+  /**
+   * ⚠️ THE TUTORIAL ENDS ON A CLICK IN THE COMPOSER, NOT ON THE LAST STEP
+   * TICKING. `unlock` is a real step whose only action is this, so the gate comes
+   * off where the owner is about to start typing instead of while they are
+   * looking at a panel. Marking it done empties the step list, which is what
+   * completes the tutorial and fires the celebration.
+   */
+  const readyToUnlock = tutorialActive && stepId === "unlock";
 
-  useEffect(() => {
-    if (checklistPrefill) {
-      pendingChecklistRef.current = checklistPrefill.key;
-      // Drop the welcome tour so the ChatInput is reachable and can receive the
-      // prefill text. The tour covers the chat column, so leaving it up would
-      // put the prefilled composer behind it.
-      dismissWelcome();
-      o.setPrefillText(checklistPrefill.prompt);
-      clearChecklistPrefill();
-    }
-  }, [checklistPrefill, clearChecklistPrefill, o.setPrefillText, dismissWelcome]);
+  /**
+   * ⚠️ IT SHUTS WHATEVER PANEL IS OPEN, BECAUSE THE ENDING NEEDS THE WHOLE
+   * WIDTH. The last steps send the owner into Integrations and Campaigns, so
+   * they almost always arrive here with a panel taking three fifths of the
+   * screen — and the celebration, the outro and the three things to try first
+   * would land in the narrow column left over. Closing is also the honest
+   * gesture: the walkthrough is over, so the thing it was pointing at goes away.
+   *
+   * ⚠️ ONLY WHEN ONE IS ACTUALLY OPEN. closePanel records a place in the trail,
+   * so calling it on an already-closed panel puts a duplicate step in Back.
+   */
+  const handleUnlock = useCallback(() => {
+    if (activePanel) closePanel();
+    markDone("unlock");
+  }, [activePanel, closePanel, markDone]);
 
-  useEffect(() => {
-    const userMsgs = o.msgs.filter((m) => m.role === "user").length;
-    if (pendingChecklistRef.current && userMsgs > prevMsgCountRef.current) {
-      markItemComplete(pendingChecklistRef.current);
-      pendingChecklistRef.current = null;
-    }
-    prevMsgCountRef.current = userMsgs;
-  }, [o.msgs, markItemComplete]);
+  /**
+   * ⚠️ THE COMPOSER IS LOCKED BY THE TUTORIAL, NOT BY THE THREAD. Someone whose
+   * walkthrough is unfinished cannot type anywhere, because there is nowhere
+   * else to be — New chat and History are refused upstream and the URL is
+   * steered back. Gating on "is this the tutorial thread" instead would leave a
+   * typeable composer on any stale /home/<id> a browser had remembered.
+   */
+  const composerLocked = tutorialActive;
+
+  /**
+   * Hold the whole chat column until the walkthrough can actually be drawn.
+   *
+   * ⚠️ THE SECOND CLAUSE IS THE NAVIGATION, AND IT IS THE HALF THE CONTEXT CANNOT
+   * SEE. `settling` ends the moment the tutorial has a conversation id, but the
+   * owner is not IN that thread yet — useTutorialConversation is still steering
+   * the router there. Without this, the gap between "id exists" and "URL agrees"
+   * paints the empty thread that used to sit between the composer and the
+   * walkthrough. Only `currentId` knows, and only this component has it.
+   *
+   * ⚠️ IT NEVER TRAPS ANYONE. Both clauses need a live tutorial (or, for the
+   * fetch, a hint that one fetch always resolves), so a finished account, a
+   * failed request and an impersonated visit all fall straight through to the
+   * ordinary product.
+   */
+  const holdForTutorial =
+    tutorialSettling || (tutorialActive && Boolean(tutorialConvId) && o.currentId !== tutorialConvId);
+
+  /**
+   * ⚠️ TWO SOURCES, BECAUSE THE ROW'S FLAG ARRIVES A BEAT LATE. The durable
+   * answer is `metadata.welcome_tutorial` on the conversation, which is what
+   * keeps this true forever — the owner comes back to the thread long after the
+   * tutorial is finished. But `conversationData` is an SWR read, so on the frame
+   * the tutorial navigates into its own thread the flag is not there yet, and
+   * the transcript would pop in a moment after the chat. The tutorial's own
+   * pointer covers exactly that window and nothing else.
+   */
+  const isTutorialThread = o.isTutorialThread || (!!tutorialConvId && tutorialConvId === o.currentId);
+
+  /**
+   * The "copy an ad" task, ticked by the thing it describes actually happening.
+   *
+   * ⚠️ A REFERENCE IMAGE IN THE SEND IS THE SIGNAL, AND IT IS THE ONLY HONEST
+   * ONE AVAILABLE HERE. `isReference` is set by the composer for an ad dragged
+   * or copied out of Ad templates or Competitor ads (see buildProductImages) and
+   * for nothing else, so it means exactly "they brought me an ad to work from".
+   * Watching for a generated image instead would tick this for any creative at
+   * all, including the third-ranked way we just told them was the worst one.
+   */
+  const handleSend = useCallback(
+    (...args) => {
+      const images = args[5];
+      if (Array.isArray(images) && images.some((i) => i?.isReference)) markTask("ad_copied");
+      return sendMessage(...args);
+    },
+    [sendMessage, markTask],
+  );
+
+  /**
+   * ⚠️ FILLING THE COMPOSER TICKS NOTHING, AND NEITHER DOES SENDING. A suggested
+   * prompt is a question asked, not work done — "analyze a campaign" is finished
+   * by an analysis existing, which the Plan tab stamps, not by the request going
+   * out. An earlier version armed the task here and stamped it on the next send,
+   * which checked the box before Blot had answered.
+   */
+  const fillComposer = useCallback((text) => setPrefillText(text), [setPrefillText]);
 
   return (
     <div className="h-full flex flex-col overflow-hidden relative">
@@ -62,7 +150,13 @@ export default function PersistentChatPanel() {
         />
       </div>
       <AnimatePresence mode="wait" initial={false}>
-        {!o.hasActiveConversation ? (
+        {/* ⚠️ AHEAD OF BOTH VIEWS, BECAUSE EITHER ONE IS A LIE RIGHT NOW. Idle
+            offers a composer and suggested prompts to somebody who is about to be
+            locked; Active shows an empty thread whose contents are still being
+            derived. See holdForTutorial. */}
+        {holdForTutorial ? (
+          <TutorialLoading key="tutorial-loading" />
+        ) : !o.hasActiveConversation ? (
           <IdleView
             key={`idle-${o.homeResetKey}`}
             userName={o.userName}
@@ -72,14 +166,25 @@ export default function PersistentChatPanel() {
             products={o.products}
             isLoading={o.isLoading}
             onAbort={o.handleStop}
-            onSubmit={o.handleSend}
+            onSubmit={handleSend}
             onUploadFile={o.uploadFile}
             onSelectPrompt={(text) => o.setPrefillText(text)}
             showSuggestivePrompts={!o.plan}
             compact={!!o.plan}
+            disabled={composerLocked}
+            lockLabel={composerLocked ? (readyToUnlock ? UNLOCK_LABEL : LOCKED_LABEL) : null}
+            onUnlock={readyToUnlock ? handleUnlock : null}
           />
         ) : (
-          <ChatView o={o} />
+          <ChatView
+            o={o}
+            onSend={handleSend}
+            composerLocked={composerLocked}
+            readyToUnlock={readyToUnlock}
+            onUnlock={handleUnlock}
+            isTutorialThread={isTutorialThread}
+            onFillComposer={fillComposer}
+          />
         )}
       </AnimatePresence>
 
@@ -118,7 +223,7 @@ export default function PersistentChatPanel() {
   );
 }
 
-function ChatView({ o }) {
+function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutorialThread, onFillComposer }) {
   // The input region is rendered inside ActiveView's scroll container as a
   // sticky-bottom element so the conversation scrolls natively even when the
   // cursor is over the input or its image row.
@@ -156,6 +261,13 @@ function ChatView({ o }) {
           </div>
         )}
         <div className="max-w-2xl mx-auto">
+          {/* ⚠️ THE SAME SLOT THE EDIT LEDGER USES, AND ONLY ONE OF THESE IS EVER
+              UP. The jobs card runs during the tutorial; the ledger needs a plan,
+              which needs a finished tutorial. Sharing the slot is what keeps the
+              composer from being pushed down by a stack of unrelated boxes.
+              The task dock is NOT here — it goes inside ChatInput, below the
+              thumbnail row. See its `aboveInput` prop. */}
+          {isTutorialThread && <TutorialJobsCard />}
           <EditLedgerCard
             ledger={o.editLedger}
             onReReview={o.onLedgerReReview}
@@ -165,15 +277,26 @@ function ChatView({ o }) {
           />
           <ChatInput
             conversationId={o.currentId}
-            onSubmit={o.handleSend}
+            onSubmit={onSend}
             onAbort={o.handleStop}
             assets={o.assets}
             products={o.products}
             isLoading={o.isLoading}
+            disabled={composerLocked}
+            lockLabel={composerLocked ? (readyToUnlock ? UNLOCK_LABEL : LOCKED_LABEL) : null}
+            onUnlock={readyToUnlock ? onUnlock : null}
             onUploadFile={o.uploadFile}
             compact={!!o.plan}
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
+            // Below the thumbnail row, hard against the box they type into —
+            // stacked above ChatInput it landed above the images and read as a
+            // third unrelated band. See ChatInput's `aboveInput`.
+            aboveInput={
+              isTutorialThread && !composerLocked
+                ? <TutorialTasksDock onPrompt={onFillComposer} />
+                : null
+            }
             // View Draft rides the image row above the composer so the pill and
             // the draft thumbnails share one line instead of stacking.
             //
@@ -209,6 +332,13 @@ function ChatView({ o }) {
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <ActiveView
           footer={footer}
+          /* ⚠️ ABOVE THE MESSAGES, IN THE SAME SCROLL CONTAINER, WHICH IS WHY
+             THIS IS A PROP AND NOT AN OVERLAY. The tutorial's scripted half is
+             derived from progress rather than stored as messages, so it has no
+             rows to interleave — it is simply what the thread opens with, and
+             Blot's first real reply lands underneath it. Renders nothing on an
+             account that never had a tutorial. */
+          prelude={isTutorialThread ? <TutorialTranscript /> : null}
           messages={o.msgs}
           isLoading={o.showLoading}
           isLoadingHistory={o.isLoadingHistory}

@@ -55,6 +55,12 @@ export default function useIntegrationActions() {
     // selector should never auto-fire for those connections. Surface a
     // confirmation modal that points the user at the Campaigns panel.
     if (meta?.connection_method === "embedded_signup") {
+      // ⚠️ THE MODAL SHOWS DURING THE TUTORIAL TOO, and it used to be suppressed
+      // here. Confirming the connection worked is the reason it exists, and
+      // hiding it left the owner staring at a closed popup wondering whether it
+      // took. What must not appear mid-tutorial is its shortcut to Campaigns —
+      // that skips the step the walkthrough is about to teach — so the modal
+      // itself hides that button instead. See MetaConnectedModal.
       setMetaConnectedAccount({
         businessName: meta.business_name || null,
         adAccountName: meta.ad_account_name || null,
@@ -110,9 +116,10 @@ export default function useIntegrationActions() {
         undefined,
         { revalidate: true },
       );
-      // Revalidate the Getting Started checklist so its "Connect Meta" item
-      // ticks over immediately, without waiting for a page refresh.
-      mutate("getting-started");
+      // Revalidate the welcome tutorial so its last step ("Connect Meta")
+      // ticks over immediately rather than waiting for its own poll. The
+      // floating checklist this used to refresh is gone; same idea, one reader.
+      mutate("tutorial");
     }
 
     refetch();
@@ -324,7 +331,9 @@ export default function useIntegrationActions() {
   const handleAccountSelected = useCallback(() => {
     setAccountSelector(null);
     refetch();
-    mutate("getting-started");
+    // Picking the ad account is the moment Meta becomes SPENDABLE, which is the
+    // only thing the tutorial's last step counts. See /api/tutorial.
+    mutate("tutorial");
   }, [refetch]);
 
   // Handle pixel selection complete

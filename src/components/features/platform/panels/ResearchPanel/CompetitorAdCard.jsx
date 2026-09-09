@@ -69,21 +69,34 @@ function CreativeMedia({ ad }) {
 }
 
 /**
- * One competitor ad: the creative, and the four things you can do about it.
+ * One competitor ad: the creative, and the things you can do about it.
  *
  * ⚠️ THE CARD IS THE CREATIVE NOW. It used to carry the headline, the primary
  * text, platform glyphs and a variations count under every thumbnail — four
  * lines of copy per card, on a wall whose whole job is letting someone SCAN
- * creative. The copy is one click away on Meta (View), and the ad itself is the
- * thing being judged. What survived is what a reader acts on: save it, open it,
- * how long it has run, and who ran it.
+ * creative. The copy is one click away in the modal (View), and the ad itself is
+ * the thing being judged. What survived is what a reader acts on: view it, copy
+ * it, save it, how long it has run, and who ran it.
  *
- * ⚠️ CLICKING THE CARD SENDS IT TO CHAT, IT DOES NOT OPEN A DETAIL VIEW. The
- * question this panel exists to answer is "make me one of these", so the click
- * does that: the creative is attached to the composer as a reference and the ask
- * is written out with the product picker already open. Dragging it there still
- * works and lands in the same place — see useChatInputDrop.
+ * ⚠️ HOVER OFFERS TWO ACTIONS, AND THE SPLIT IS THE POINT. The whole card used to
+ * be one button that fired the copy flow — it rewrote the composer, attached the
+ * creative and opened the product picker — so the only way to READ an ad was to
+ * commit to remaking it. Reading and remaking are different intentions, so the
+ * hover names both: **View** opens CompetitorAdModal (the headline, the primary
+ * text, the video, the rest of the context), **Copy ad** goes straight to chat.
+ * The card's own click is View, as a large target for the mouse. Dragging still
+ * attaches directly, because a drag IS the deliberate act — see useChatInputDrop.
  *
+ * ⚠️ THE ARTICLE IS NOT A BUTTON ANY MORE, and it stopped being one the moment
+ * the overlay grew real controls: role="button" wrapping buttons is invalid ARIA,
+ * and a screen reader would offer the card and its own actions as siblings. The
+ * two overlay buttons carry the keyboard path now (focus-within is what reveals
+ * them), and the article's onClick is a mouse convenience with a real equivalent.
+ *
+ * @param {function} onCopy — called with the creative's rect, measured on the
+ *   click: it is where the fly-to-chat animation starts, and the wall is a live
+ *   masonry over lazily decoding images, so a rect read one tick later can belong
+ *   to a card that has since moved.
  * @param {function} [onDelete] — Saved library only. When passed, the card shows
  *   a hover delete button over the creative and HIDES the bookmark: in the saved
  *   grid both would do the same thing, and one clear action per card beats two.
@@ -93,10 +106,10 @@ function CreativeMedia({ ad }) {
  *   no search to run.
  */
 export default function CompetitorAdCard({
-  ad, saved, saving = false, onSave, onUnsave, onOpen, onDelete, onSearchBrand,
+  ad, saved, saving = false, onSave, onUnsave, onOpen, onCopy, onDelete, onSearchBrand,
 }) {
   const toggleSave = (e) => {
-    e.stopPropagation(); // don't send the ad to chat when (un)saving
+    e.stopPropagation(); // don't open the ad when (un)saving
     if (saving) return;  // one round-trip at a time; the icon is showing why
     saved ? onUnsave() : onSave();
   };
@@ -109,52 +122,65 @@ export default function CompetitorAdCard({
     e.dataTransfer.effectAllowed = "copy";
   };
 
-  /**
-   * ⚠️ THE CREATIVE'S RECT GOES UP WITH THE CLICK, measured at the moment of the
-   * click rather than looked up later. It is where the fly-to-chat animation
-   * starts from, and the wall is a live masonry over lazily decoding images — a
-   * rect read one tick later can belong to a card that has since moved.
-   */
   const mediaRef = useRef(null);
-  const open = () => onOpen?.(mediaRef.current?.getBoundingClientRect() || null);
+  const open = () => onOpen?.();
+  const copy = () => onCopy?.(mediaRef.current?.getBoundingClientRect() || null);
 
   return (
     <article
       onClick={open}
-      onKeyDown={(e) => {
-        // Only the card itself sends to chat. Without this, activating a nested
-        // control (delete, bookmark, brand, View) by keyboard bubbles up here and
-        // fires the copy flow on top of whatever that control just did.
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
-      }}
       draggable={!!ad.creative_image_url}
       onDragStart={onDragStart}
-      role="button"
-      tabIndex={0}
-      aria-label={`Copy ${ad.page_name || "this ad"} for my product`}
       /* ⚠️ THE HOVER HAS TO READ AS "THIS DOES SOMETHING", NOT AS A HIGHLIGHT. A
          border going one shade darker is invisible next to a full-colour ad, so
-         the card lifts, rings, and shows what the click is FOR. Nothing here
-         moves the card's footprint: the ring is inset and the lift is a
-         transform, so a wall of these cannot reflow the masonry on hover. */
-      className="group relative bg-paper border border-slate/15 rounded-lg overflow-hidden flex flex-col cursor-pointer transition-all duration-150 hover:-translate-y-0.5 hover:border-plum/40 hover:shadow-lg hover:shadow-ink/10 focus:outline-none focus:ring-2 focus:ring-plum/40"
+         the card lifts, rings, and shows what it is FOR. Nothing here moves the
+         card's footprint: the ring is inset and the lift is a transform, so a
+         wall of these cannot reflow the masonry on hover.
+
+         ⚠️ focus-WITHIN, NOT focus. The article is no longer focusable itself —
+         its actions are — so a plain focus ring would never fire and a keyboard
+         reader would have no idea which card they were inside. */
+      className="group relative bg-paper border border-slate/15 rounded-lg overflow-hidden flex flex-col cursor-pointer transition-all duration-150 hover:-translate-y-0.5 hover:border-plum/40 hover:shadow-lg hover:shadow-ink/10 focus-within:ring-2 focus-within:ring-plum/40"
     >
       <div className="relative" ref={mediaRef}>
         <CreativeMedia ad={ad} />
-        {/* ⚠️ THE LABEL IS THE AFFORDANCE. Everything else on this card opens
-            something else — the bookmark saves, the brand searches, View leaves
-            for Meta — so the creative itself needs to say what ITS click does, or
-            the primary action is the one thing on the card with no name. Hidden
-            from assistive tech: the article's own aria-label already says it, and
-            pointer-events-none keeps it from swallowing the click it advertises. */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 flex items-end justify-center bg-gradient-to-t from-ink/70 via-ink/10 to-transparent p-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus:opacity-100"
-        >
-          <span className="rounded-full bg-paper px-3 py-1.5 text-xs font-medium text-ink shadow-sm">
-            Copy this ad
-          </span>
+        {/* ⚠️ THE OVERLAY IS THE CARD'S CONTROL SURFACE, NOT A LABEL. It was one
+            pill naming what the click did; a wall of images gives no clue the
+            images are interactive at all, and naming ONE action meant the other
+            was undiscoverable. Two buttons let the reader pick, which is the
+            whole point of splitting them.
+
+            ⚠️ THE CONTAINER STAYS pointer-events-none AND THE BUTTONS OPT BACK
+            IN. The gradient covers the entire creative, so an interactive
+            container would swallow the card's own click everywhere except the
+            two buttons — which is most of the card. */}
+        <div className="pointer-events-none absolute inset-0 flex items-end justify-center gap-2 bg-gradient-to-t from-ink/70 via-ink/10 to-transparent p-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+          {/* ⚠️ THE ACCESSIBLE NAME CONTAINS THE VISIBLE ONE. "View" repeated
+              twenty times down a wall tells a screen reader nothing, and a label
+              that does not start with the word on the button breaks voice
+              control (WCAG label-in-name). */}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); open(); }}
+            aria-label={`View ad from ${ad.page_name || "this brand"}`}
+            className="pointer-events-auto rounded-full bg-paper px-3 py-1.5 text-xs font-medium text-ink shadow-sm transition-colors hover:bg-paper/85 focus:outline-none focus:ring-2 focus:ring-plum/60"
+          >
+            View
+          </button>
+          {/* ⚠️ NOT OFFERED WITHOUT A STILL. Some ads carry only a video whose
+              poster frame never resolved, so the copy flow has nothing to send —
+              the same reason `draggable` above is conditional. A button that can
+              only fail is worse than one action on the card. */}
+          {ad.creative_image_url && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); copy(); }}
+              aria-label={`Copy ad from ${ad.page_name || "this brand"} for my product`}
+              className="pointer-events-auto rounded-full bg-plum px-3 py-1.5 text-xs font-medium text-on-plum shadow-sm transition-colors hover:bg-plum/90 focus:outline-none focus:ring-2 focus:ring-paper/80"
+            >
+              Copy ad
+            </button>
+          )}
         </div>
       </div>
 
@@ -226,7 +252,11 @@ export default function CompetitorAdCard({
               className="shrink-0 inline-flex items-center gap-1 text-xs text-slate hover:text-ink transition-colors"
               aria-label="Open on Meta"
             >
-              View
+              {/* ⚠️ IT NAMES THE DESTINATION, NOT THE VERB. It read "View" back
+                  when a card click copied the ad and nothing else on the panel
+                  opened anything — now the card's own click opens the ad here, so
+                  a second "view" would be two words for two different screens. */}
+              Meta
               <ArrowTopRightOnSquareIcon className="w-3 h-3" />
             </a>
           )}

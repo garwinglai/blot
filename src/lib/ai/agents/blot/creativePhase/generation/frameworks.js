@@ -288,22 +288,151 @@ export function headlineStrategyGuidance(id) {
  *
  * Pick one per angle. Across an N-angle cohort, MAXIMIZE diversity —
  * propose at most one angle per strategy when N ≤ 8.
+ *
+ * ⚠️ GROUPED, because a flat list of fourteen is not a choice a person makes. The
+ * buckets are the four an agency strategist actually thinks in, and they are what
+ * the Creative Studio offers the user: they pick a bucket, Blot picks within it.
+ * Nothing in the generation path reads the buckets — ANGLE_STRATEGIES stays the
+ * flat authority, and the zod enum stays built from it.
  */
 export const ANGLE_STRATEGIES = [
   "pain",
-  "desire",
   "urgency",
   "time_saving",
   "effort_saving",
   "identity",
   "status",
+  "novelty",
   "risk_reversal",
   "social_proof",
-  "novelty",
   "authority",
+  // ⚠️ ADDED 2026-09-08. Belief correction is a workhorse of paid social and we had
+  // no lever for it: risk_reversal is guarantee-specific and authority is about who
+  // is speaking, so an ad whose whole job is "the thing you believe is wrong" had to
+  // be filed as something it isn't.
+  "objection",
   "cost_value",
   "offer",
+  // ⚠️ ADDED 2026-09-08. `contrast` has existed as a LAYOUT technique in
+  // angleDirection.js since the prompt rebuild, which meant Blot could stage a
+  // comparison without ever having decided to argue one. This is the deciding half.
+  "comparison",
 ];
+
+/**
+ * The four buckets the studio offers, and the strategies inside each.
+ *
+ * ⚠️ EVERY STRATEGY APPEARS IN EXACTLY ONE BUCKET, and a test asserts the buckets
+ * cover ANGLE_STRATEGIES exactly. A strategy that falls out of the buckets is one
+ * the user can never reach, and it would be invisible — the dropdown still looks
+ * complete.
+ */
+export const ANGLE_BUCKETS = [
+  {
+    id: "problem_led",
+    label: "Problem-led",
+    blurb: "Lead with what is going wrong today.",
+    strategies: ["pain", "urgency", "time_saving", "effort_saving"],
+  },
+  {
+    id: "outcome_led",
+    label: "Outcome-led",
+    blurb: "Lead with who they become once it is solved.",
+    strategies: ["identity", "status", "novelty"],
+  },
+  {
+    id: "proof_led",
+    label: "Proof-led",
+    blurb: "Lead with why it is believable.",
+    strategies: ["risk_reversal", "social_proof", "authority", "objection"],
+  },
+  {
+    id: "offer_led",
+    label: "Offer-led",
+    blurb: "Lead with the deal and the math.",
+    strategies: ["cost_value", "offer", "comparison"],
+  },
+];
+
+/**
+ * A short name per strategy, for when one has to be SHOWN rather than reasoned about.
+ *
+ * ⚠️ THE ART DIRECTOR NEVER READS `angle_strategy`. buildArtDirectorPrompt renders
+ * `angle.label`, `angle.hook` and `angle.buyer_reason` and nothing else, so on the
+ * Creative Studio path — where the user picks a bucket and never writes an angle —
+ * the strategy reaches the PICTURE only by being written into the label. A strategy
+ * with no label here would arrive at the art director as an empty angle.
+ *
+ * Phrased as what the ad ARGUES, not as a category name, because it lands in the
+ * brief as "This ad's angle: ...".
+ */
+export const ANGLE_STRATEGY_LABEL = {
+  pain: "The moment this goes wrong for them",
+  urgency: "What waiting costs, right now",
+  time_saving: "The hours they get back",
+  effort_saving: "How much less work this is",
+  identity: "The kind of person this is for",
+  status: "What owning this says about them",
+  novelty: "The thing they have not seen before",
+  risk_reversal: "Why there is nothing to lose",
+  social_proof: "How many people already chose this",
+  authority: "Who stands behind this",
+  objection: "The thing they believe that is wrong",
+  cost_value: "What this actually costs them",
+  offer: "The deal on the table",
+  comparison: "This against what they use now",
+  desire: "What life looks like once this is solved",
+};
+
+export function angleStrategyLabel(id) {
+  return ANGLE_STRATEGY_LABEL[id] || ANGLE_STRATEGY_LABEL.pain;
+}
+
+/**
+ * Which levers can actually land at each awareness stage.
+ *
+ * The same idea AWARENESS_GUIDANCE already states in prose ("'25% off' is a strong
+ * offer lever and completely wasted on someone who has never heard of the
+ * product"), written as data so the Creative Studio can narrow its own dropdown
+ * instead of offering a choice that cannot work.
+ *
+ * ⚠️ ORDERING, NOT BLOCKING — same contract as awarenessShots. A strategy absent
+ * from a stage is DE-PRIORITISED for it, never refused: buildStudioBriefs falls
+ * back to the full bucket when an intersection comes out empty, so a user can
+ * always generate ([[feedback_no_hard_blocks]]).
+ */
+export const STRATEGY_BY_AWARENESS = {
+  // Nothing to compare, no product known, no price meaningful.
+  unaware: ["pain", "identity", "novelty", "status"],
+  problem_aware: ["pain", "urgency", "effort_saving", "time_saving", "identity"],
+  // Where differentiation does its work.
+  solution_aware: ["comparison", "cost_value", "effort_saving", "novelty", "authority"],
+  // They know you and hold one objection.
+  product_aware: ["objection", "risk_reversal", "social_proof", "authority", "cost_value"],
+  // Ready. Give them the reason to move now.
+  most_aware: ["offer", "urgency", "cost_value", "risk_reversal", "social_proof"],
+};
+
+/** Strategies worth reaching for at this stage; every strategy when unknown. */
+export function strategiesForAwareness(awareness) {
+  return STRATEGY_BY_AWARENESS[String(awareness || "").trim()] || ANGLE_STRATEGIES;
+}
+
+/**
+ * ⚠️ RETIRED 2026-09-08, and still readable.
+ *
+ * `desire` was the null option. Read next to `identity` and `status` it says nothing
+ * either of them does not say better, and a vague strategy is what a model reaches
+ * for when it has nothing sharper — which is the exact failure ANGLE_STRATEGIES was
+ * written to prevent (eight angles, one motivation, a test that teaches nothing).
+ *
+ * It is out of the offered list and out of the zod enum, so nothing can propose it
+ * again. Its guidance stays in ANGLE_STRATEGY_GUIDANCE below, because cohorts
+ * generated before today have `angle_strategy: "desire"` stored on them and a
+ * retired id must still render its own meaning rather than silently falling back to
+ * `pain`'s.
+ */
+export const RETIRED_ANGLE_STRATEGIES = ["desire"];
 
 /**
  * AWARENESS — how much the reader already knows when the ad interrupts them.
@@ -435,7 +564,6 @@ export const OVERLAY_PLACEMENTS = [
 
 const ANGLE_STRATEGY_GUIDANCE = {
   pain: "Attacks a specific painful moment or recurring frustration. Puts language on something the audience feels but hasn't named.",
-  desire: "Ignites aspiration. Shows what life looks like once this is solved — the version of themselves or their world they want.",
   urgency: "Sells the cost of waiting. The problem is happening RIGHT NOW and every day without the product has a real price — distinct from pain (the frustration itself) because the lever is time pressure, not the feeling. Only valid when the now-cost is real; never manufacture fake scarcity or countdowns.",
   time_saving: "Sells hours back. Quantifies the time the audience gets back per week/month/year.",
   effort_saving: "Sells less work. Attacks the labor or complexity of the current way, not the time it takes.",
@@ -445,8 +573,13 @@ const ANGLE_STRATEGY_GUIDANCE = {
   social_proof: "Sells momentum. Shows that people like the audience have already chosen this — counts, reviews, names. Only valid when REAL reviews or sales data exist; never use on a brand with no reviews.",
   novelty: "Sells the new. Attacks the curiosity gap — something the audience hasn't seen before in this category.",
   authority: "Sells expertise. Attaches credibility — expert-validated, science-backed, named-source endorsed.",
+  objection: "Corrects a belief that is stopping the purchase. Names the thing the audience assumes about this category and shows why it is wrong for THIS product ('you think it needs replacing every month — it doesn't'). Distinct from risk_reversal, which removes fear with a guarantee: this removes fear by correcting a fact. The belief must be one buyers really hold — take it from reviews, objections the owner reports, or the category's common wisdom, never invented so it can be knocked down.",
+  comparison: "Sells the switch. Puts this product against the specific alternative the audience uses now — a competing product, the DIY way, or doing nothing — and shows what changes. Name the alternative honestly and compare on something real and checkable; never disparage a named competitor or claim a superiority the brand facts do not support.",
   cost_value: "Sells the dollar math. Shows what the audience saves or what they get for less than they expected.",
   offer: "Sells the deal itself — a discount, free shipping, bundle, or limited-time promotion as the reason to act now. Only valid when a REAL offer exists in the brand context or the conversation; never invent a promotion.",
+  // ⚠️ RETIRED — kept so stored cohorts still render their own meaning. See
+  // RETIRED_ANGLE_STRATEGIES.
+  desire: "Ignites aspiration. Shows what life looks like once this is solved — the version of themselves or their world they want.",
 };
 
 export function angleStrategyGuidance(id) {

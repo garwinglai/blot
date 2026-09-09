@@ -491,19 +491,26 @@ export default function useChatInput({
     const name = attachResearchReference(adToCopy, { insertMention: false, replace: true });
     if (!name) return;
     /**
-     * ⚠️ THE TEMPLATE ASK NAMES THE STRUCTURE, NOT THE PICTURE, and that wording
-     * is the whole point of the library. A template's image is an invented
-     * business — a competitor ad's is a real one — so "copy this ad for my
-     * product" would be asking Blot to reproduce a made-up brand's bedding. What
-     * carries over is the layout: where the headline sits, how the overlays
-     * stack. Say that, or the owner gets someone else's product back.
+     * ⚠️ IT IS WRITTEN IN replicate_ad's OWN VOCABULARY, BECAUSE THAT TOOL IS THE
+     * ONLY THING THAT CAN ANSWER IT. Its description is built around "replicate
+     * this ad with my product" and it lists the phrases that settle `fidelity`
+     * without asking — "same layout" is one of them. The old template wording,
+     * "Use the layout of this template", used neither: "template" is a word the
+     * tool has never heard, and "use the layout" is not one of its exact-fidelity
+     * triggers, so Blot spent a turn confirming what the owner already said.
      *
-     * Both branches keep the two invariants above: the `#token` is in the text,
-     * and the `@` is the last character.
+     * ⚠️ "MY OWN PRODUCT AND BRANDING" IS WHAT KEEPS SOMEBODY ELSE'S BRAND OUT,
+     * and it is why the two sources now say the same thing. A template's image is
+     * an invented business and a competitor's is a real one, which used to be
+     * worth two different asks — but naming the substitution outright covers both
+     * cases better than hinting at it did either, and the tool strips the
+     * reference's logo and brand name in both fidelities regardless.
+     *
+     * ⚠️ THE TWO INVARIANTS SURVIVE: the `#token` is in the text, and the `@` is
+     * the last character (parseInput only opens the product picker when nothing
+     * follows the trigger).
      */
-    const text = adToCopy.source === "template"
-      ? `Use the layout of this template #${name} for my own product @`
-      : `Copy this competitor ad #${name} for my product @`;
+    const text = `Replicate this ad #${name} with my own product and branding, same layout @`;
     setValue(text);
     handleInputChange(text, text.length);
     inputRef.current?.focus();

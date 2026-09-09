@@ -338,16 +338,32 @@ const adSceneInputSchema = z.object({
  *
  * @returns {{name: string, source: "chosen"|"off_menu"|"unstated"}}
  */
+/**
+ * ⚠️ AWARENESS IS PER-AD, NOT PER-SET, so it cannot live in `registerOpts` with the
+ * evidence gates. A set is meant to SPREAD across stages — that instruction is in
+ * the angle prompt — so one shared awareness would be wrong for most of the ads in
+ * any set worth building.
+ */
+const optsForAd = (ad, opts) => ({
+  ...opts,
+  awareness: ad?.awareness_level || ad?.awareness || null,
+});
+
 export function pickRegister(ad, businessType, opts) {
+  const adOpts = optsForAd(ad, opts);
   const chosen = typeof ad?.register === "string" ? ad.register.trim() : "";
   if (chosen) {
+    // ⚠️ VALIDATED AGAINST THE UNGATED MENU ON PURPOSE. Awareness SORTS the menu the
+    // model reads, it never removes a shot, and the brief explicitly offers the
+    // stretch shots as available. Checking the pick against the narrowed pool would
+    // reject a shot we just told the model it could take.
     const menu = registerNamesForBusinessType(businessType, opts);
     const hit = menu.find((n) => n.toLowerCase() === chosen.toLowerCase());
     if (hit) return { name: hit, source: "chosen" };
     console.warn(`[proposeAdScenes] register "${chosen}" is not on the ${businessType} menu — using the default pick`);
-    return { name: registerForAdIndex(ad?.ad_index, businessType, opts), source: "off_menu" };
+    return { name: registerForAdIndex(ad?.ad_index, businessType, adOpts), source: "off_menu" };
   }
-  return { name: registerForAdIndex(ad?.ad_index, businessType, opts), source: "unstated" };
+  return { name: registerForAdIndex(ad?.ad_index, businessType, adOpts), source: "unstated" };
 }
 
 /**
@@ -392,7 +408,7 @@ export function spreadRegisters(ads, businessType, opts) {
     let source = wanted.source;
     if (taken.has(name)) {
       // Its own slot first: that is what the menu order was designed around.
-      const positional = registerForAdIndex(ad?.ad_index, businessType, opts);
+      const positional = registerForAdIndex(ad?.ad_index, businessType, optsForAd(ad, opts));
       name = taken.has(positional) ? menu.find((n) => !taken.has(n)) || wanted.name : positional;
       // A pick that collided did not survive, and calling it "chosen" would read as the
       // model spreading the set when the spread gate is what actually did.
@@ -1269,6 +1285,11 @@ export function createProposeAdScenesTool(context) {
             : null,
           productImageUrls,
           brandMark,
+          // ⚠️ ROTATES THE FINISH. This is the scene the OWNER approves, so a set
+          // drafted without it shows them N pictures lit identically and the approval
+          // bakes that in — the finish axis would be dead on the one path where the
+          // decision is actually visible before it is paid for.
+          adIndex: ad.ad_index,
         });
 
         if (!directed?.prompt) return { ad_index: ad.ad_index, error: "draft_failed" };

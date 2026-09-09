@@ -60,26 +60,24 @@ export default function ClaimLead() {
         // the new account looks empty until something else happens to
         // revalidate them.
         mutate("brand-kit");
-        mutate("getting-started");
+        mutate("tutorial");
         mutate("onboarding-status");
         /**
-         * ⚠️ THE AUDIT LIST IS THE ONE THAT ACTUALLY BITES, because the welcome
-         * screen decides whether to offer "Review your landing page analysis"
-         * from it. Its SWR key was not in this list, so on the slow path the
-         * brand kit card appeared and the page analysis card silently did not —
-         * the analysis was in the database, the screen just never asked again.
+         * ⚠️ THE AUDIT LIST STILL MATTERS, for a different reason than it used
+         * to. The welcome screen that read it is gone, but the tutorial's page
+         * step opens the most recent audit and its background job decides
+         * whether to run at all from whether one exists.
          */
         mutate(LANDING_AUDITS_KEY);
 
         /**
-         * The welcome screen, for the path /auth/callback never runs on. There
-         * the destination is `/home?welcome=1`; here the page is already loaded,
-         * so the session key WorkspaceContext also reads is the way to raise it.
-         * A reload is not needed — the context reads the key on mount and this
-         * component mounts inside a layout that is already past that point, so
-         * the redirect below is what gets it read.
+         * ⚠️ NO `blot:welcomeFlow` SESSION KEY ANY MORE. The welcome tutorial is
+         * enrolled by the claim itself (claimLead calls enrollInTutorial in the
+         * same write that completes onboarding), so /home reads it from the
+         * database. That is what makes it survive the case this component exists
+         * for in the first place: a confirmation link opened in another browser,
+         * where no session key from the signup tab was ever going to be present.
          */
-        try { sessionStorage.setItem("blot:welcomeFlow", "true"); } catch {}
         if (window.location.pathname.startsWith("/onboarding")) {
           // They finished onboarding on /start. Being parked on /onboarding is
           // the stale half of the decision the callback could not make.

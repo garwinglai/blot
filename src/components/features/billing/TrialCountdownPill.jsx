@@ -5,6 +5,7 @@ import { useReducedMotion } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { useTrialStatus } from "@/hooks/billing/useTrialStatus";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useTutorial } from "@/contexts/TutorialContext";
 import TrialPillFlight from "./TrialPillFlight";
 import { dockTrialPill, getTrialDockRect, useTrialDocked } from "./trialDock";
 
@@ -55,6 +56,15 @@ import { dockTrialPill, getTrialDockRect, useTrialDocked } from "./trialDock";
 export default function TrialCountdownPill() {
   const { onTrial, expired, daysLeft } = useTrialStatus();
   const { openPanel } = useWorkspace();
+  /**
+   * ⚠️ THE COUNTDOWN STANDS DOWN FOR THE WELCOME TUTORIAL. TutorialTitlePill
+   * takes this exact slot (both are fixed top-centre at z-50), and a deadline is
+   * the wrong first thing to say to someone who has not been let into the
+   * product yet — the clock does not start mattering until they can spend
+   * against it. It comes back on its own the moment the tutorial ends, with the
+   * same number of days on it.
+   */
+  const { active: tutorialActive } = useTutorial();
   const docked = useTrialDocked();
   const reduceMotion = useReducedMotion();
   const [flight, setFlight] = useState(null);
@@ -82,6 +92,9 @@ export default function TrialCountdownPill() {
     dockTrialPill();
   };
 
+  // Ahead of the flight/dock branches below so a pill mid-animation when the
+  // tutorial mounts does not leave a ghost stranded over the title.
+  if (tutorialActive) return null;
   if (!onTrial || daysLeft == null) return null;
   // Mid-flight the pill is already gone and the ghost is carrying it; once it
   // lands the rail row has the countdown. Expiry overrides both — see above.

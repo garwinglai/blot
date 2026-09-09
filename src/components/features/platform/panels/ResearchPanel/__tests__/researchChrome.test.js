@@ -442,7 +442,11 @@ describe("copying a competitor ad into chat", () => {
    * panel's primary action is otherwise undiscoverable.
    */
   it("tells the owner the ads are clickable", () => {
-    expect(tab).toContain("Click an ad to copy for your product");
+    // ⚠️ AND NAMES BOTH ACTIONS. Hover offers View and Copy ad, so a line still
+    // promising that a click copies would be the wall making a promise it no
+    // longer keeps — and "hover" is what makes buttons findable when they are
+    // invisible until the pointer arrives.
+    expect(tab).toContain("Hover an ad to view it or copy it for your product");
   });
 
   /**
@@ -455,7 +459,10 @@ describe("copying a competitor ad into chat", () => {
    * in the composer reaches the model as nothing at all.
    */
   it("writes an ask that opens the product picker and carries the ad", () => {
-    expect(input).toContain("`Copy this competitor ad #${name} for my product @`");
+    // ⚠️ ONE ASK FOR BOTH SOURCES NOW, in replicate_ad's own vocabulary — see
+    // AdTemplatesTab/__tests__/templateCopy.test.js for why the template and
+    // competitor wordings converged.
+    expect(input).toContain("`Replicate this ad #${name} with my own product and branding, same layout @`");
     expect(input).toContain("handleInputChange(text, text.length)");
     const effect = input.slice(
       input.indexOf("if (!adToCopy?.sourceUrl"),
@@ -524,24 +531,53 @@ describe("copying a competitor ad into chat", () => {
 
   /**
    * ⚠️ A BORDER GOING ONE SHADE DARKER IS INVISIBLE NEXT TO A FULL-COLOUR AD, and
-   * the click is this panel's whole point. The hover has to read as "this does
-   * something" and name what it does — every other control on the card goes
-   * somewhere else, so the creative itself needs a label or the primary action is
-   * the one thing with no name.
+   * these two actions are this panel's whole point. The hover has to read as
+   * "this does something" and NAME both, or one of them is undiscoverable: a wall
+   * of images gives no clue the images are interactive at all.
    *
    * ⚠️ AND NOTHING IN IT MAY MOVE THE CARD'S FOOTPRINT. The wall is a masonry of
    * mixed shapes; a hover that changed layout would reflow the columns under the
    * pointer. A transform and an inset ring cannot.
    */
-  it("says what a hover is offering, without reflowing the wall", () => {
-    expect(card).toContain("Copy this ad");
+  it("offers View and Copy ad on hover, without reflowing the wall", () => {
+    const start = card.indexOf("pointer-events-none absolute inset-0");
+    const overlay = card.slice(start, card.indexOf("{onDelete &&", start));
+    expect(overlay).toMatch(/>\s*View\s*</);
+    expect(overlay).toMatch(/>\s*Copy ad\s*</);
+    // ⚠️ THE CONTAINER STAYS INERT AND THE BUTTONS OPT BACK IN. The gradient
+    // covers the whole creative, so an interactive container would swallow the
+    // card's own click everywhere except the two buttons.
+    expect(overlay).toContain("pointer-events-none");
+    expect(overlay.match(/pointer-events-auto/g)).toHaveLength(2);
+    // ⚠️ AND NEITHER BUTTON MAY ALSO FIRE THE CARD'S CLICK.
+    expect(overlay).toContain("e.stopPropagation(); open();");
+    expect(overlay).toContain("e.stopPropagation(); copy();");
+    // ⚠️ NO COPY BUTTON WITHOUT A STILL TO SEND. Same reason `draggable` is
+    // conditional: a button that can only fail is worse than one action.
+    expect(overlay).toContain("{ad.creative_image_url && (");
     expect(card).toContain("group-hover:opacity-100");
     expect(card).toContain("hover:-translate-y-0.5");
-    // pointer-events-none, or the label swallows the click it advertises.
-    expect(card).toContain("pointer-events-none");
-    // The article already carries the accessible name; the overlay must not
-    // repeat it to a screen reader.
-    expect(card).toContain("aria-hidden");
+  });
+
+  /**
+   * ⚠️ THE ARTICLE STOPPED BEING A BUTTON WHEN THE OVERLAY GREW REAL CONTROLS.
+   * role="button" wrapping buttons is invalid ARIA — a screen reader offers the
+   * card and its own actions as siblings — so the two overlay buttons carry the
+   * keyboard path and the article's onClick is a mouse convenience with a real
+   * equivalent. focus-within is then the only thing that can ring the card.
+   */
+  it("hands the keyboard path to the buttons, not the article", () => {
+    // The tag itself, not the file — the docblock above it explains the removal
+    // and asserting over prose fails on the explanation.
+    const article = card.slice(card.indexOf("<article"), card.indexOf("<CreativeMedia"));
+    expect(article).not.toContain('role="button"');
+    expect(article).not.toContain("tabIndex={0}");
+    expect(card).toContain("focus-within:ring-2");
+    expect(card).toContain("group-focus-within:opacity-100");
+    // ⚠️ AND THE ACCESSIBLE NAME CONTAINS THE VISIBLE ONE, or voice control
+    // cannot reach a button whose label does not start with the word on it.
+    expect(card).toContain("aria-label={`View ad from ${ad.page_name || \"this brand\"}`}");
+    expect(card).toContain("aria-label={`Copy ad from ${ad.page_name || \"this brand\"} for my product`}");
   });
 
   /**
@@ -593,8 +629,13 @@ describe("copying a competitor ad into chat", () => {
     const fn = tab.slice(tab.indexOf("const handleCopyAd"), tab.indexOf("/**\n   * Read everything one advertiser"));
     // A reader who asked for less motion gets the result without the picture.
     expect(fn).toContain('matchMedia?.("(prefers-reduced-motion: reduce)")');
-    // No rect (keyboard activation on a card that never laid out) still copies.
+    // No rect (a card that never laid out) still copies.
     expect(fn).toContain("if (rect && stillMoves)");
+    // ⚠️ BOTH ENTRY POINTS MEASURE ON THE CLICK. The card's creative sits in a
+    // live masonry over lazily decoding images; the modal's is about to be
+    // dismissed by the same handler. A rect read a tick later is wrong either way.
+    expect(tab).toContain("onCopy={(rect) => handleCopyAd(ad, rect)}");
+    expect(card).toContain("const copy = () => onCopy?.(mediaRef.current?.getBoundingClientRect() || null);");
     expect(fn.indexOf("setFlight")).toBeLessThan(fn.indexOf("setAdToCopy"));
     // Portalled and inert: the panel clips twice over, and the flyer must never
     // eat the click the owner is already making somewhere else.
@@ -627,7 +668,7 @@ describe("copying a competitor ad into chat", () => {
    * only affordance hint decorative.
    */
   it("draws the instruction as an instruction", () => {
-    const row = tab.slice(tab.indexOf("Click an ad to copy") - 500, tab.indexOf("Click an ad to copy"));
+    const row = tab.slice(tab.indexOf("Hover an ad to view it") - 500, tab.indexOf("Hover an ad to view it"));
     expect(row).toContain("text-ink");
     expect(row).toContain("font-medium");
     expect(row).toContain("CursorArrowRaysIcon");
@@ -671,14 +712,127 @@ describe("copying a competitor ad into chat", () => {
   });
 
   /**
-   * ⚠️ NESTED CONTROLS MUST NOT BUBBLE INTO THE COPY FLOW. Saving, searching the
-   * brand, or opening the ad on Meta would otherwise ALSO fire the click that
-   * sends it to chat, on top of whatever that control just did.
+   * ⚠️ NESTED CONTROLS MUST NOT BUBBLE INTO THE CARD'S CLICK. Saving, searching
+   * the brand, or leaving for Meta would otherwise ALSO open the ad, on top of
+   * whatever that control just did.
    */
-  it("keeps its own controls from firing the copy", () => {
+  it("keeps its own controls from firing the card's click", () => {
     expect(card).toContain("e.stopPropagation(); onSearchBrand(ad);");
     expect(card).toContain("onClick={(e) => e.stopPropagation()}");
-    expect(card).toContain("if (e.target !== e.currentTarget) return;");
+    expect(card).toContain("e.stopPropagation(); // don't open the ad when (un)saving");
+  });
+});
+
+/**
+ * ⚠️ THE WALL HAD NO WAY TO LOOK AT AN AD. A card click fired the whole copy flow
+ * — rewrote the composer, attached the creative, opened the product picker — so
+ * the only way to READ one was to commit to remaking it, on the panel whose whole
+ * job is judging creative. Everything a reader needs to make that judgement (the
+ * headline, the primary text, the CTA, the video) was on Meta, in another tab.
+ *
+ * ⚠️ EVERY WAY THIS BREAKS IS SILENT. The modal still opens; it just opens empty,
+ * on the wrong ad, or copies nothing.
+ */
+describe("the competitor ad detail modal", () => {
+  const tab = read("AdLibraryTab.jsx");
+  const card = read("CompetitorAdCard.jsx");
+  const modal = read("CompetitorAdModal.jsx");
+
+  it("opens on a card click rather than copying", () => {
+    expect(card).toContain("const open = () => onOpen?.();");
+    expect(tab).toContain("onOpen={() => setDetailAd(ad)}");
+    expect(tab).toContain("<CompetitorAdModal");
+    expect(tab).toContain("isOpen={!!detailAd}");
+  });
+
+  /**
+   * ⚠️ IT HOLDS THE AD, NOT AN ID TO LOOK UP. The grid re-sorts, re-filters and
+   * pages underneath it, so resolving an id back to a row on every render is a
+   * modal that can empty itself while someone is reading it.
+   */
+  it("keeps hold of the ad the owner opened", () => {
+    expect(tab).toContain("const [detailAd, setDetailAd] = useState(null);");
+    expect(tab).not.toMatch(/searchAds\.find\(\(a\) => a\.id === detailAd/);
+  });
+
+  /**
+   * ⚠️ THE COPY IS THE WHOLE REASON THIS SCREEN EXISTS. The card is the creative
+   * and nothing else — deliberately, because a wall is for scanning — so if the
+   * modal drops these fields too there is nowhere in the product to read an ad.
+   */
+  it("carries the copy and the context the card leaves out", () => {
+    for (const field of [
+      "ad_creative_bodies", "ad_creative_link_titles", "ad_creative_link_descriptions",
+    ]) {
+      expect(modal, `${field} is why this screen exists`).toContain(field);
+    }
+    // Meta's own field names, because this owner writes ads in Ads Manager.
+    expect(modal).toContain("Primary text");
+    expect(modal).toContain("Headline");
+    expect(modal).toContain("Description");
+    // Where it runs, what it asks for, where it sends people, how hard they push
+    // it. None of it is a result — Meta publishes no spend, impressions or CTR.
+    expect(modal).toContain("PlatformLinks");
+    expect(modal).toContain("ad.cta_text");
+    expect(modal).toContain("ad.link_domain");
+    expect(modal).toContain("ad.variations");
+    expect(modal).toContain("ad.ad_snapshot_url");
+  });
+
+  /**
+   * ⚠️ A BLANK SPACE UNDER THE CREATIVE READS AS A FAILED LOAD. Some snapshots
+   * carry no text at all, and the honest answer names whose gap it is.
+   */
+  it("says an empty snapshot is Meta's gap", () => {
+    expect(modal).toContain("const hasCopy =");
+    expect(modal).toContain("Meta publishes no text for this one");
+  });
+
+  /**
+   * ⚠️ COPYING IS A BUTTON NOW, AND THE ORDER AROUND IT MATTERS. The rect is
+   * where the flight starts and the same handler dismisses the element it
+   * measures, so it has to be read while the modal is still on screen.
+   */
+  it("makes copying an explicit click, measured before it closes", () => {
+    expect(modal).toContain("Copy this ad");
+    // Disabled with a reason beats failing after the click with an error above
+    // a wall the owner is no longer looking at.
+    expect(modal).toContain("const canCopy = !!ad.creative_image_url;");
+    expect(modal).toContain("disabled={!canCopy}");
+    expect(modal).toContain("onCopy?.(mediaRef.current?.getBoundingClientRect() || null)");
+    // The modal's handler, not the card's one-liner above it.
+    const at = tab.indexOf("onCopy={(rect) => {");
+    const handler = tab.slice(at, at + 200);
+    expect(handler).toContain("const ad = detailAd;");
+    expect(handler.indexOf("closeDetail()")).toBeLessThan(handler.indexOf("handleCopyAd(ad, rect)"));
+  });
+
+  /**
+   * ⚠️ THE SAME PROMISE THE MASONRY WALL MAKES. The old modal put the creative in
+   * a fixed half-height box with object-contain, which drew a 9:16 story as a
+   * sliver between two grey fields — the exact shape problem the grid was
+   * rebuilt to stop making.
+   */
+  it("shows the creative at its own shape, not letterboxed", () => {
+    expect(modal).toContain("max-h-[46vh] w-auto max-w-full");
+    expect(modal).not.toContain("h-1/2");
+    // A video ad always gets the player, poster or not: fbcdn video urls are
+    // flaky, and degrading to a still silently dropped play and fullscreen.
+    expect(modal).toContain("ResearchVideo");
+  });
+
+  /**
+   * ⚠️ ONE SOURCE OF TRUTH FOR SAVED, OR THE MODAL AND THE CARD BEHIND IT
+   * DISAGREE. Both read savedIds; the modal's single toggle is the only place
+   * that picks a direction.
+   */
+  it("reads saved state from the same place the card does", () => {
+    expect(tab).toContain("saved={!!detailAd && savedIds.has(detailAd.id)}");
+    expect(tab).toContain("saving={!!detailAd && savingId === detailAd.id}");
+    const at = tab.indexOf("const handleToggleSaveDetail");
+    expect(tab.slice(at, at + 300)).toContain(
+      "savedIds.has(detailAd.id) ? handleUnsaveByMetaId(detailAd.id) : handleSave(detailAd)",
+    );
   });
 });
 

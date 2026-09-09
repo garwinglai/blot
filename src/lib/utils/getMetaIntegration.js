@@ -4,7 +4,7 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { getLongLivedToken } from "@/services/integrations";
+import { getLongLivedToken, expiresAtIso, isTokenExpired } from "@/services/integrations";
 import { touchLastSynced } from "@/lib/utils/touchLastSynced";
 
 /**
@@ -128,19 +128,22 @@ export async function getMetaIntegration(adAccountId = null) {
         const { accessToken, expiresIn } = await getLongLivedToken(
           integration.access_token
         );
-        const newExpiresAt = new Date();
-        newExpiresAt.setSeconds(newExpiresAt.getSeconds() + expiresIn);
+        // ⚠️ NULL WHEN META RETURNS A NON-EXPIRING TOKEN. The old arithmetic
+        // threw a RangeError on the missing expires_in, which the catch below
+        // swallowed as "refresh failed" — so a row that Meta was willing to
+        // renew could never be renewed, and it hard-expired at the check below.
+        const newExpiresAt = expiresAtIso(expiresIn);
 
         await supabase
           .from("user_integrations")
           .update({
             access_token: accessToken,
-            token_expires_at: newExpiresAt.toISOString(),
+            token_expires_at: newExpiresAt,
           })
           .eq("id", integration.id);
 
         integration.access_token = accessToken;
-        integration.token_expires_at = newExpiresAt.toISOString();
+        integration.token_expires_at = newExpiresAt;
       } catch (refreshErr) {
         console.warn(
           "[getMetaIntegration] Token refresh failed:",
@@ -149,7 +152,7 @@ export async function getMetaIntegration(adAccountId = null) {
       }
     }
 
-    if (new Date(integration.token_expires_at) < new Date()) {
+    if (isTokenExpired(integration.token_expires_at)) {
       await supabase.from("user_integrations").update({
         metadata: { ...integration.metadata, needs_reconnection: true },
       }).eq("id", integration.id);

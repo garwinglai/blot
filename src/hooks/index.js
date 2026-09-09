@@ -53,7 +53,6 @@ export {
 } from "./onboarding";
 
 // Getting Started
-export { useGettingStarted } from "./getting-started";
 
 // Products
 export { useProducts } from "./products";

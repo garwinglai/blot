@@ -1,7 +1,7 @@
 "use client";
 
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import FilterSelect from "./FilterSelect";
+import { FilterSelect } from "@/components/ui";
 import BusinessSearch from "./BusinessSearch";
 import SearchButton from "./SearchButton";
 

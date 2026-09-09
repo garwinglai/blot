@@ -1,5 +1,7 @@
 "use client";
 
+import { PRESS } from "../press";
+
 /**
  * The one thing to do on this page. Rendered in the nav, in the hero, and again
  * at the bottom, from one component so the three can't drift in label or shape.
@@ -32,6 +34,17 @@
  * carry the hero's full 56px control without becoming a 77px band, and a CTA up
  * there that matches the hero pixel for pixel competes with the one the fold is
  * actually built around instead of pointing at it.
+ *
+ * ⚠️ THE PRESS IS NOT DECORATION, which is why it survives the motion policy:
+ * it fires only while a finger or cursor is actually down, and it is the one
+ * thing on the page that confirms the click landed before the modal opens. See
+ * PRESS in landing-v2 — this string is shared with the pricing card and the
+ * hero pill so the page's one ask feels the same everywhere it appears.
+ *
+ * The asymmetric duration is the whole feel: 75ms down so the button is already
+ * under the finger, 200ms back up so releasing is a settle rather than a snap.
+ * `active:duration-75` only overrides the base while pressed, which is exactly
+ * that split.
  */
 export default function StartCta({
   label,
@@ -43,7 +56,7 @@ export default function StartCta({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-2 rounded-md bg-ink font-medium text-paper shadow-sm transition-all duration-200 hover:opacity-90 ${
+      className={`inline-flex items-center justify-center gap-2 rounded-md bg-ink font-medium text-paper shadow-sm transition-all duration-200 hover:opacity-90 ${PRESS} ${
         compact ? "px-5 py-2.5 text-[15px]" : "px-7 py-4 text-[15px] md:text-base"
       } ${fullWidth ? "w-full" : ""}`}
     >

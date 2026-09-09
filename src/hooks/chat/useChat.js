@@ -13,6 +13,29 @@ import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
  * Hook for managing chat messages within a conversation
  * @param {string|null} conversationId - Active conversation ID
  */
+/**
+ * The list ChatHistory renders, from the two halves the hook keeps separately.
+ *
+ * ⚠️ IDS MUST BE UNIQUE ACROSS THE RESULT, AND THAT IS THE POINT OF THIS
+ * FUNCTION. ChatHistory keys on `message.id`, so one repeat is a React "two
+ * children with the same key" error and a message that may render twice or not
+ * at all. The halves are *supposed* to be disjoint — loadOlder filters its page
+ * against the window — but that check runs once, at fetch time, while the window
+ * is replaced from the SWR cache afterwards and independently of it. Any overlap
+ * appearing later had nothing watching for it.
+ *
+ * ⚠️ THE WINDOW WINS. It carries the streaming, optimistic and just-persisted
+ * state; the older copy is a plain historical row.
+ *
+ * @param {Array} olderMessages Earlier pages, oldest first.
+ * @param {Array} messages The live window, oldest first.
+ */
+export function mergeMessageWindows(olderMessages, messages) {
+  if (!olderMessages?.length) return messages;
+  const inWindow = new Set(messages.map((m) => m.id));
+  return [...olderMessages.filter((m) => !inWindow.has(m.id)), ...messages];
+}
+
 export function useChat(conversationId) {
   // `messages` holds the recent window the server returns by default (newest
   // N). `olderMessages` holds earlier pages the user scrolls back to load.
@@ -121,6 +144,15 @@ export function useChat(conversationId) {
     fetchConversation,
     { revalidateOnFocus: false }
   );
+
+  /**
+   * The open conversation's own metadata, readable from inside a stream callback.
+   *
+   * A ref because `onDone` is created once per send and needs the value at call
+   * time, not the one captured when the stream started.
+   */
+  const conversationMetaRef = useRef(null);
+  conversationMetaRef.current = conversationData?.conversation?.metadata || null;
 
   // This conversation is gone for THIS user — deleted, or never theirs. The
   // caller drops the id and opens a fresh chat rather than leaving them staring
@@ -448,13 +480,47 @@ export function useChat(conversationId) {
             if (message.metadata?.plan_id && message.metadata?.plan_data) {
               setLatestPlanMessageId(message.id);
               setPlanRevising(false);
+              /**
+               * ⚠️ THIS IS THE INSTANT A campaign_plans ROW EXISTS, AS FAR AS THE
+               * BROWSER IS CONCERNED. The row is written server-side mid-stream
+               * (see api/chat/stream), so no client fetch knows about it until
+               * something asks — and the welcome tutorial's "Draft a campaign"
+               * item is derived from exactly that row. Without this it stayed
+               * unticked through the whole ad build, with the owner looking at
+               * the plan it was asking them to make.
+               */
+              globalMutate("tutorial");
             }
-            // Optimistically update SWR cache so sync effect doesn't overwrite with stale data
+            /**
+             * ⚠️ THE ANALYSIS SIGNAL IS RECORDED SERVER-SIDE, INSIDE A TOOL, so
+             * nothing in this tree would ever learn it happened. analyze_ad_performance
+             * writes it (see lib/tutorial/taskSignals) and this is the first moment
+             * the browser is back in the loop.
+             *
+             * ⚠️ CAMPAIGN-PINNED THREADS ONLY, WHICH IS THE WHOLE POINT OF THE
+             * CHECK. That tool exists only on the analyst persona, which only runs
+             * when the conversation carries a campaign_id — so revalidating on
+             * every finished turn everywhere would spend a request per turn to
+             * learn nothing in the overwhelming majority of them.
+             */
+            if (conversationMetaRef.current?.campaign_id) {
+              globalMutate("tutorial");
+            }
+            // Optimistically update SWR cache so sync effect doesn't overwrite with stale data.
+            //
+            // ⚠️ ONLY IF IT IS NOT ALREADY THERE. A revalidation that lands
+            // between the stream finishing and this running already has the
+            // persisted row, and appending on top of it put the same id in the
+            // cache twice — which the sync effect below then copies into
+            // `messages` wholesale, and React renders as two children with the
+            // same key.
             mutateRef.current(
-              (prev) =>
-                prev
-                  ? { ...prev, messages: [...(prev.messages || []), message] }
-                  : prev,
+              (prev) => {
+                if (!prev) return prev;
+                const existing = prev.messages || [];
+                if (existing.some((m) => m.id === message.id)) return prev;
+                return { ...prev, messages: [...existing, message] };
+              },
               { revalidate: false }
             );
             // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
@@ -628,11 +694,9 @@ export function useChat(conversationId) {
     }
   }, [conversationId, isLoadingOlder, hasMoreOlder, olderMessages]);
 
-  // The full chronological list the UI renders: earlier pages first, then the
-  // live window. Concatenation only — both halves are already ordered and
-  // non-overlapping (older pages are strictly older than the window).
+  // Earlier pages first, then the live window. See mergeMessageWindows.
   const allMessages = useMemo(
-    () => (olderMessages.length === 0 ? messages : [...olderMessages, ...messages]),
+    () => mergeMessageWindows(olderMessages, messages),
     [olderMessages, messages],
   );
 

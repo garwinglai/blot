@@ -5,6 +5,8 @@ import { ArrowLeftIcon, ArrowsPointingOutIcon, ArrowTopRightOnSquareIcon } from 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { SkeletonBar, SkeletonBlock, SkeletonRows } from "@/components/ui";
 import { useLandingAudits, useLandingAudit, runLandingAudit } from "@/hooks/landingPage/useLandingAudits";
+import { useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
+import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
 import AnalyzeForm from "./AnalyzeForm";
 import AuditReport from "./AuditReport";
 import AuditHistory from "./AuditHistory";
@@ -56,12 +58,49 @@ export default function LandingPanel({ panelData }) {
   }, [activeId, isLoading, audit, select]);
 
   /**
+   * Arriving with nothing selected opens the newest read.
+   *
+   * ⚠️ THE RAIL AND THE CHAT ROW USED TO LAND SOMEWHERE DIFFERENT, and only one
+   * of them was right. A chat card passes `{ auditId }` and lands on that report;
+   * the rail passes nothing, so somebody with a finished analysis clicked
+   * "Landing page" and got the start screen — the panel offering to run a read it
+   * had already run. The tutorial says "here is my read" directly above that row.
+   *
+   * ⚠️ ONCE PER MOUNT, WHICH IS WHAT KEEPS "NEW ANALYSIS" REACHABLE. `select(null)`
+   * is how the owner deliberately gets back to the start screen, and without the
+   * ref this effect would drag them straight back to the report they just left.
+   * Audits come back newest-first (api/landing-page/audits orders on created_at
+   * desc), so [0] is the most recent.
+   */
+  const autoSelectedRef = useRef(false);
+  useEffect(() => {
+    if (autoSelectedRef.current) return;
+    if (panelData?.auditId) { autoSelectedRef.current = true; return; }
+    const latest = audits?.[0]?.id;
+    // No audits yet means the start screen IS the right answer. Stay unlatched so
+    // the first read this panel runs still lands on its own report.
+    if (!latest) return;
+    autoSelectedRef.current = true;
+    select(latest);
+  }, [panelData?.auditId, audits, select]);
+
+  /**
    * The in-flight read, so Cancel can stop it. A ref rather than state: nothing renders from it, and
    * it must be readable by the cancel handler without waiting for a re-render.
    */
   const abortRef = useRef(null);
 
+  /**
+   * ⚠️ THE WALKTHROUGH ALREADY RAN ONE, AND ITS STEP IS TO READ IT. The tutorial
+   * analyses the owner's page for them in the background and then opens this
+   * panel on that report — so a second run here spends credits re-reading the
+   * page they were sent to look at, and the copy beside it ("you can run it
+   * yourself any time") is about after the tour, not during it.
+   */
+  const gate = useTutorialGate();
+
   const analyze = async (input) => {
+    if (gate.block()) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
@@ -265,6 +304,7 @@ export default function LandingPanel({ panelData }) {
           </div>
         )}
       </div>
+      <TutorialGateToast gate={gate} />
     </div>
   );
 }

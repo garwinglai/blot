@@ -7,6 +7,7 @@ import { usePlan } from "@/hooks/usePlan";
 import { useBrandKit } from "@/hooks/brand";
 import { isVideoFile } from "@/hooks/brand/useAssets";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useTutorialConversation } from "@/components/features/tutorial";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
 import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
@@ -61,6 +62,16 @@ export function useChatOrchestration() {
     refresh, isLoading: isConversationsLoading,
     isLoadingMore: isConversationsLoadingMore, hasMore: conversationsHasMore, loadMore: loadMoreConversations,
   } = useConversations(conversationId);
+
+  /**
+   * The welcome tutorial lives in a conversation of its own, and this is what
+   * mints it and keeps the owner in it. Mounted here rather than in the panel
+   * because everything it needs — the create call, the navigate, the current id
+   * — is already in hand at this level, and duplicating that plumbing one layer
+   * up is how two surfaces end up disagreeing about which chat is open. Does
+   * nothing at all on an account with no tutorial running.
+   */
+  useTutorialConversation({ currentId, createConversation, navigateToConversation });
 
   // Publish the active conversation id to the workspace so sibling panels (e.g.
   // ResearchPanel) have a reliable identity. currentId is the source of truth —
@@ -734,6 +745,18 @@ export function useChatOrchestration() {
     [handleSend]
   );
 
+  /**
+   * Is the open chat the welcome tutorial's own thread?
+   *
+   * ⚠️ THE ROW'S FLAG, NOT THE TUTORIAL'S POINTER, because this has to stay true
+   * forever. The three activation items live above this composer and only this
+   * one, and the owner comes back to the thread long after the tutorial is
+   * finished and its progress record has stopped being interesting.
+   */
+  const isTutorialThread = Boolean(
+    conversationData?.conversation?.metadata?.welcome_tutorial,
+  );
+
   const hasActiveConversation = !!pendingMessage || !!currentId;
   const msgs = displayMessages();
   const showLoading = isLoading || isFetchingConversation || !!pendingMessage;
@@ -1077,7 +1100,7 @@ export function useChatOrchestration() {
     conversations, currentId, isConversationsLoading,
     isConversationsLoadingMore, conversationsHasMore, loadMoreConversations,
     conversationCount: conversations.length,
-    hasActiveConversation, msgs, showLoading, chatImages, isLoadingOlder, isLoadingHistory,
+    hasActiveConversation, isTutorialThread, msgs, showLoading, chatImages, isLoadingOlder, isLoadingHistory,
     // Chat streaming
     streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep,
     pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending,

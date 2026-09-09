@@ -88,8 +88,15 @@ export function createReplicateAdTool(context) {
         "the user's own wording here; leaving it empty strips the reference's text " +
         "rather than keeping it.",
       ),
+      no_product_photo_ok: z.boolean().optional().describe(
+        "Set true ONLY after the user has explicitly agreed to an ad built without a " +
+        "product photo — their logo goes where the reference's logo is, and the HERO " +
+        "IMAGE is invented rather than swapped in. Leave it unset otherwise: a plain " +
+        "call with nothing to feature comes back with the question to ask them, it " +
+        "does not fail. Their agreement is the only thing that sets this.",
+      ),
     }),
-    execute: async ({ fidelity, reference_image_url, element_image_urls, element_roles, prompt, headline }) => {
+    execute: async ({ fidelity, reference_image_url, element_image_urls, element_roles, prompt, headline, no_product_photo_ok }) => {
       try {
         // Fill whichever roles the model left open from what the user has
         // actually shared. Explicit args always win — this only covers the gap.
@@ -126,22 +133,57 @@ export function createReplicateAdTool(context) {
             suggestion: "Ask the user to share the ad they want replicated (they can drag one in from Research).",
           });
         }
-        if (elementUrls.length === 0) {
-          return JSON.stringify({
-            error: "No product image to feature.",
-            suggestion: "Ask the user which product this is for — they can @-mention it from their catalog.",
-          });
-        }
-
-        const elements = elementUrls.map((_, i) => ({
-          role: element_roles?.[i] || null,
-        }));
         // The advertiser's own mark, appended LAST so the instruction's ordinals
         // line up with the image array. Same fix as the campaign replication path:
         // "leave out the reference's logo and write the brand name as the user's
         // own" is impossible without the artwork, and the model resolves it by
         // keeping the reference brand's logo.
+        //
+        // ⚠️ Resolved BEFORE the nothing-to-feature check, not after. It used to sit
+        // below, so a business whose only stored artwork is its logo was told "no
+        // product image to feature" and asked to go find an image it had already
+        // uploaded. The logo is the thing that makes a productless replication
+        // possible; the check cannot run before we know whether we have one.
         const logoUrl = await resolveBrandLogoUrl(context?.supabase, context?.userId);
+
+        if (elementUrls.length === 0) {
+          if (!logoUrl) {
+            return JSON.stringify({
+              error: "No product image to feature.",
+              suggestion: "Ask the user which product this is for — they can @-mention it from their catalog.",
+            });
+          }
+          // A logo alone IS buildable — buildReplicationInstruction keys on whether
+          // there is a SUBJECT, and with only a logo it copies the layout, stamps
+          // the mark, and re-renders the hero area for this advertiser. The campaign
+          // path (generateOneCreative) already does exactly this.
+          //
+          // But the hero of the ad is then INVENTED, and that is the user's call to
+          // make, not ours — for a physical product it would be plainly wrong, and
+          // even for a service it is not something to discover after we spent the
+          // generation. So a plain call comes back with the question; only their
+          // explicit yes (no_product_photo_ok) renders.
+          if (!no_product_photo_ok) {
+            return JSON.stringify({
+              needs_clarification: "no_product_photo",
+              what_we_would_do:
+                "Copy the reference's layout and text placement, put their logo where the " +
+                "reference's logo is, and INVENT the hero image — there is no product photo " +
+                "on file to swap in.",
+              suggestion:
+                "Do NOT call this tool again yet. Tell the user, in one short line, that there " +
+                "is no product photo on file, so you would keep the layout and their logo but " +
+                "make up the main image — and ask whether to go ahead or whether they would " +
+                "rather send a screenshot or photo for that spot. If they say go, call " +
+                "replicate_ad again with no_product_photo_ok: true. If they send an image, " +
+                "call it again plainly and the server will feature what they sent.",
+            });
+          }
+        }
+
+        const elements = elementUrls.map((_, i) => ({
+          role: element_roles?.[i] || null,
+        }));
         const instruction = buildReplicationInstruction({
           elements: [...elements, ...(logoUrl ? [{ role: "logo" }] : [])],
           prompt: prompt || null,
@@ -194,7 +236,10 @@ export function createReplicateAdTool(context) {
             // renderCreative defaults generationPrompt to the approved text, so
             // this is belt-and-braces rather than load-bearing.
             generationPrompt: instruction,
-            sourceImageUrl: elementUrls[0], // inherit if built on a prior creative
+            // inherit if built on a prior creative. Null on a productless
+            // replication — there is no element image to have descended from,
+            // and undefined would read as "not supplied" rather than "none".
+            sourceImageUrl: elementUrls[0] || null,
           },
           },
         });

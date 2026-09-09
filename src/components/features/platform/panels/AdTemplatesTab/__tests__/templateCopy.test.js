@@ -87,20 +87,31 @@ describe("copying an ad template into chat", () => {
    * product picker when nothing follows the trigger, and the token IS the
    * selection at submit.
    */
-  it("writes a template ask that opens the product picker and carries the image", () => {
-    expect(input).toContain("`Use the layout of this template #${name} for my own product @`");
-    expect(input).toContain("`Copy this competitor ad #${name} for my product @`");
+  it("writes an ask that opens the product picker and carries the image", () => {
+    expect(input).toContain("`Replicate this ad #${name} with my own product and branding, same layout @`");
   });
 
   /**
-   * ⚠️ THE ASK NAMES THE STRUCTURE, NOT THE PICTURE. A template's image is an
-   * invented business, so "copy this ad for my product" would ask Blot to
-   * reproduce a made-up brand's bedding rather than reuse the layout.
+   * ⚠️ IT IS WRITTEN IN replicate_ad's VOCABULARY, WHICH IS THE ONLY TOOL THAT
+   * CAN ANSWER IT. That tool's description is built around "replicate this ad
+   * with my product" and names the phrases that settle `fidelity` without
+   * stopping to ask — "same layout" is one of them. The old template wording used
+   * neither: "template" is a word the tool has never heard, and "use the layout"
+   * is not an exact-fidelity trigger, so Blot burned a turn confirming what the
+   * owner had already said.
+   *
+   * ⚠️ AND IT NAMES THE SUBSTITUTION OUTRIGHT. A template's image is an invented
+   * business and a competitor's is a real one; "my own product and branding"
+   * keeps either brand out of the result, which is what the two separate asks
+   * were reaching for.
    */
-  it("asks for the layout rather than the picture", () => {
-    const ask = input.match(/`Use the layout[^`]*`/)?.[0] || "";
-    expect(ask).toContain("layout");
-    expect(ask).toContain("my own product");
+  it("asks in the replication tool's own words", () => {
+    const ask = input.match(/`Replicate this ad[^`]*`/)?.[0] || "";
+    expect(ask).toContain("same layout");
+    expect(ask).toContain("my own product and branding");
+    // The two invariants: the token is in the text and "@" is the last character.
+    expect(ask).toContain("#${name}");
+    expect(ask.trimEnd().endsWith("@`") || ask.endsWith("@`")).toBe(true);
   });
 
   /**

@@ -49,8 +49,16 @@ function segmentAt(segments, n) {
  * preference — a regression with no visible symptom for anyone testing without
  * it.
  *
- * Off means the longest phrase, complete, with no caret: the card still shows
- * what you would ask Blot, it just does not move while you read it.
+ * Off means the FIRST phrase, complete, with no caret: the card still shows
+ * what you would ask Blot, it just does not move while you read it. (This note
+ * used to say "the longest phrase", which it never was — the code has always
+ * drawn index 0. The box reserves two rows for the longest either way, so
+ * nothing moved; the comment was just wrong.)
+ *
+ * ⚠️ INDEX 0 IS A QUESTION, and heroChatContent orders the list so it always
+ * will be. A reader with motion off sees exactly one line forever, so it has to
+ * be the one that names their problem rather than one that assumes they already
+ * want something.
  *
  * ⚠️ THE HOOK ITSELF MOVED to ../usePrefersReducedMotion, because the showcase
  * auto-rotation needs the same answer and a second copy of the media query is a

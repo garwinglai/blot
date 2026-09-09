@@ -1,8 +1,17 @@
 "use client";
 
 import { Modal } from "@/components/ui/Modal";
+import { useTutorial } from "@/contexts/TutorialContext";
 
+/**
+ * ⚠️ NO SHORTCUT TO CAMPAIGNS DURING THE WELCOME TUTORIAL. The walkthrough's very
+ * next step is teaching the owner to reach Campaigns themselves, from the rail or
+ * the row in chat, and a button here skips the step it exists to teach. The modal
+ * itself stays, because confirming the connection worked is the whole reason it
+ * appears. Done is the only way out while the tutorial is running.
+ */
 export default function MetaConnectedModal({ isOpen, onClose, onGoToCampaigns, account }) {
+  const { active: tutorialActive } = useTutorial();
   const businessName = account?.businessName;
 
   return (
@@ -18,20 +27,34 @@ export default function MetaConnectedModal({ isOpen, onClose, onGoToCampaigns, a
           )}
         </p>
         <div className="flex items-center justify-end gap-1">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-2 text-sm text-slate hover:text-ink transition-colors"
-          >
-            Done
-          </button>
-          <button
-            type="button"
-            onClick={onGoToCampaigns}
-            className="px-4 py-2 text-sm font-medium text-on-plum bg-plum rounded-lg hover:bg-plum/90 transition-colors"
-          >
-            View campaigns
-          </button>
+          {tutorialActive ? (
+            // The only way out mid-tutorial. Styled as the primary action since
+            // it is now the only one.
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-medium text-on-plum bg-plum rounded-lg hover:bg-plum/90 transition-colors"
+            >
+              Done
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-2 text-sm text-slate hover:text-ink transition-colors"
+              >
+                Done
+              </button>
+              <button
+                type="button"
+                onClick={onGoToCampaigns}
+                className="px-4 py-2 text-sm font-medium text-on-plum bg-plum rounded-lg hover:bg-plum/90 transition-colors"
+              >
+                View campaigns
+              </button>
+            </>
+          )}
         </div>
       </div>
     </Modal>

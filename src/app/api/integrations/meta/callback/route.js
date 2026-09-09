@@ -15,6 +15,7 @@ import {
   createMetaClient,
   filterAccessibleAdAccounts,
   extractGrantedBusinessIds,
+  expiresAtIso,
 } from "@/services/integrations";
 
 export async function GET(request) {
@@ -110,9 +111,9 @@ export async function GET(request) {
 
     const hasAdAccounts = adAccounts.length > 0;
 
-    // Calculate token expiration
-    const expiresAt = new Date();
-    expiresAt.setSeconds(expiresAt.getSeconds() + longLived.expiresIn);
+    // Null when Meta hands back a non-expiring token, which it signals by
+    // omitting expires_in. See services/integrations/tokenExpiry.
+    const tokenExpiresAt = expiresAtIso(longLived.expiresIn);
 
     // Look up prior pixel selections (keyed by ad_account_id) so we can
     // preserve per-account pixels across reconnects.
@@ -154,7 +155,7 @@ export async function GET(request) {
       platform_user_id: meData.id,
       platform_username: meData.name,
       access_token: longLived.accessToken,
-      token_expires_at: expiresAt.toISOString(),
+      token_expires_at: tokenExpiresAt,
       scopes: ["ads_management", "ads_read", "business_management"],
       is_active: true,
       connected_at: new Date().toISOString(),

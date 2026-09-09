@@ -25,6 +25,11 @@ import {
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
+// ⚠️ DERIVED, NOT RETYPED. This list used to be hardcoded prose here, so it still
+// offered `desire` after it was retired and never learned about `objection` or
+// `comparison`. A prompt that names a strategy the zod enum rejects is a turn the
+// model loses to a validation error it cannot see.
+import { ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 
 // The strategic rigor that makes a cohort actually TEST something: image-first,
 // the angle-count math, diversity, the consent-gated lock, one-at-a-time build
@@ -41,7 +46,7 @@ The plan is set — you're the creative strategist building the ads from it now,
 - STRATEGIZE ANGLES. Each ad tests a DISTINCT reason this person acts, not one benefit restyled. Map the buyer's decision first — real drivers (functional and emotional) and the objections that stop them — and assign ONE angle per distinct driver or objection. Reach past the brand's favorite benefit; the strongest test includes reasons the brand doesn't lead with, each grounded in a real fact.
 - DIVERSITY IS LOAD-BEARING (a cohort that tests one reason four ways teaches nothing):
   · buyer_reason: UNIQUE per angle. Same benefit as pain, then identity, then social proof is ONE angle in three hats — the failure mode.
-  · angle_strategy: UNIQUE per angle (pain / desire / time_saving / effort_saving / identity / status / risk_reversal / social_proof / novelty / authority / cost_value / offer) — the lens; buyer_reason is what must differ. social_proof ONLY with real reviews/sales, offer ONLY with a real promotion — never invent either.
+  · angle_strategy: UNIQUE per angle (${ANGLE_STRATEGIES.join(" / ")}) — the lens; buyer_reason is what must differ. social_proof ONLY with real reviews/sales, offer ONLY with a real promotion, objection ONLY on a belief buyers really hold, comparison ONLY against a real named alternative — never invent any of them.
   · Ground every angle in a real anchor (see [ANCHORS]) that actually SUPPORTS its reason. If nothing real supports a reason, drop the angle.
 - SET EACH ANGLE'S AWARENESS. A second axis to angle_strategy, and the one that decides whether the lever can land at all — "25% off" is a strong offer angle and completely wasted on someone who has never heard of the product. Pick the stage each angle actually speaks to: unaware (doesn't know they have the problem) / problem_aware (feels it, doesn't know solutions exist) / solution_aware (knows solutions, not yours) / product_aware (knows yours, hasn't bought) / most_aware (ready, needs a reason now). SPREAD the cohort rather than stacking one stage — five most_aware offer ads only ever talk to people already at the finish line, and you never learn whether the problem framing works. Sub-threshold budgets concentrate on solution_aware and product_aware, where conversion is cheapest; add problem_aware only when there's volume to buy reach. This is a real strategic call and it drives how loud each ad's layout gets, so say your reasoning in one line when you propose the angles.
 - LOCK ONLY WITH EXPLICIT AGREEMENT. The angle direction is a decision you make WITH the user, never for them: propose the angle(s) plainly, let them react, adjust, and call lock_creative_angles only after they explicitly agree. Never lock on your own, and never infer agreement from silence or from shared images — sharing a photo or reference ad is MATERIAL, not consent on angles. lock_creative_angles seeds the empty boxes and opens building; it generates nothing.

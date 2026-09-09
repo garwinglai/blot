@@ -2,7 +2,6 @@
 
 import { useState, useCallback, lazy, Suspense } from "react";
 import { useAssets, useIntegrations } from "@/hooks";
-import { useGettingStarted } from "@/hooks/getting-started";
 import { Modal, Button } from "@/components/ui";
 import useAssetDrop from "./useAssetDrop";
 
@@ -56,16 +55,17 @@ export default function HomeAssetsPanel({ highlightUpload }) {
   const canvaConnected = integrations.some((i) => i.platform === "canva");
   const shopifyConnected = integrations.some((i) => i.platform === "shopify");
 
-  const { markItemComplete } = useGettingStarted();
   const [blinkDismissed, setBlinkDismissed] = useState(false);
   const showBlink = !!highlightUpload && !blinkDismissed;
 
+  // ⚠️ THE `assets_uploaded` WRITE THAT USED TO LIVE HERE IS GONE WITH THE
+  // CHECKLIST THAT READ IT. Nothing else ever asked the question, and the
+  // welcome tutorial counts creatives by the panels the owner opens rather than
+  // by whether a file was picked. The blink itself is still real — it is the
+  // `fromChecklist`-style highlight any caller can still request.
   const handleUploadClicked = useCallback(() => {
-    if (highlightUpload) {
-      setBlinkDismissed(true);
-      markItemComplete("assets_uploaded");
-    }
-  }, [highlightUpload, markItemComplete]);
+    if (highlightUpload) setBlinkDismissed(true);
+  }, [highlightUpload]);
 
   const [canvaImportOpen, setCanvaImportOpen] = useState(false);
   const [shopifyImportOpen, setShopifyImportOpen] = useState(false);

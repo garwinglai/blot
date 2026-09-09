@@ -50,14 +50,18 @@ export default function PlanTab({ campaign, isDraft = false, showComplianceAck =
 
   if (noPlanData) {
     const handleAnalyze = () => {
-      swrMutate("getting-started", async (current) => {
-        await fetch("/api/getting-started", {
+      // ⚠️ /api/tutorial NOW, NOT /api/getting-started. The floating checklist
+      // this used to feed is gone; the same milestone ticks the "analyze a
+      // campaign" item above the composer in the welcome tutorial's chat. Same
+      // column, same key, one reader.
+      swrMutate("tutorial", async (current) => {
+        await fetch("/api/tutorial", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ campaign_analyzed: true }),
+          body: JSON.stringify({ task: "campaign_analyzed" }),
         }).catch(() => {});
         return current
-          ? { ...current, items: { ...current.items, campaign_analyzed: true } }
+          ? { ...current, tasks: { ...current.tasks, campaign_analyzed: true } }
           : current;
       }, { revalidate: false });
       analyze();

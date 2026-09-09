@@ -50,6 +50,7 @@ import {
   registersForBusinessType,
   resolveBusinessType,
 } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+import { partitionShotsByAwareness } from "./awarenessShots";
 
 /** What a gated shot is waiting on, in the owner's terms rather than the code's. */
 const NEEDS = {
@@ -86,7 +87,10 @@ const split = (entry) => {
  * @param {boolean} [args.allowPersonIdentity] — from resolvePeopleSource/canDepictPerson
  * @param {boolean} [args.allowTestimonial]    — from resolveReviewProof/canQuoteCustomer
  * @param {boolean} [args.allowProof]          — from resolveProofInventory/hasUsableProof
- * @returns {{businessType, available: Array<{name, guidance}>, unavailable: Array<{name, needs}>}}
+ * @param {string|null} [args.awareness] — the Schwartz stage this set speaks to. Sorts
+ *        the menu into what suits this reader and what is a stretch; NEVER removes a
+ *        shot. Omit and the menu renders exactly as it did before awareness existed.
+ * @returns {{businessType, available, stretch, awarenessReason, unavailable}}
  */
 export function resolveShotMenu({
   brandKit = null,
@@ -94,6 +98,7 @@ export function resolveShotMenu({
   allowPersonIdentity = true,
   allowTestimonial = true,
   allowProof = true,
+  awareness = null,
 } = {}) {
   // ⚠️ description AND industry, matching resolveBusinessType's own ladder. Passing
   // only the label is how a florist filed under "Professional Services" became SaaS.
@@ -109,12 +114,25 @@ export function resolveShotMenu({
       .map((e) => split(e).name),
   );
 
-  const available = all.filter((r) => allowed.has(r.name));
+  const permitted = all.filter((r) => allowed.has(r.name));
   const unavailable = all
     .filter((r) => !allowed.has(r.name))
     .map((r) => ({ name: r.name, needs: NEEDS_FOR(r.name) }));
 
-  return { businessType, available, unavailable };
+  // ⚠️ TWO DIFFERENT KINDS OF "NO", KEPT APART. `unavailable` is an EVIDENCE gate —
+  // the shot cannot be made honestly and the fix is to go and get a review or a
+  // credential. `stretch` is a JUDGEMENT — the shot is makeable and is simply aimed
+  // at a reader this set is not talking to. Collapsing them would tell an owner to
+  // find a customer review in order to unlock a shot that needs no such thing.
+  const { fits, stretch, reason } = partitionShotsByAwareness(permitted, awareness);
+
+  return {
+    businessType,
+    available: fits,
+    stretch,
+    awarenessReason: reason,
+    unavailable,
+  };
 }
 
 /**
@@ -140,6 +158,20 @@ export function renderShotMenuBlock(menu) {
   ];
   for (const { name, guidance } of menu.available) {
     lines.push(guidance ? `- ${name} — ${guidance}` : `- ${name}`);
+  }
+  // ⚠️ LISTED, NOT DROPPED. These are shots this business really can take; they are
+  // just aimed at a reader further up or down the awareness ladder. Saying so lets
+  // the model reach for one deliberately when an angle earns it — a comparison shot
+  // for a cold audience is usually wrong and is occasionally the whole idea.
+  if (menu.stretch?.length) {
+    lines.push(
+      "",
+      `A stretch for this ad's reader, because ${menu.awarenessReason}. Available, and worth `
+      + "taking only when this particular angle earns it:",
+    );
+    for (const { name, guidance } of menu.stretch) {
+      lines.push(guidance ? `- ${name} — ${guidance}` : `- ${name}`);
+    }
   }
   if (menu.unavailable.length) {
     lines.push(

@@ -38,8 +38,11 @@ export { GoogleIcon, SyncIcon } from "./Icons";
 
 // Animated effects
 export { AnimatedBorder, BORDER_EDGES } from "./AnimatedBorder";
+export { Confetti } from "./Confetti";
+export { BlotLockMark } from "./BlotLockMark";
 export { AnimatedDots } from "./AnimatedDots";
 export { CountdownTimer } from "./CountdownTimer";
 export { FILTER_TRIGGER, FILTER_SIZES, FILTER_ICON } from "./controlStyles";
 export { SelectPopover } from "./SelectPopover";
+export { FilterSelect } from "./FilterSelect";
 export { Numpad, NumpadInput } from "./Numpad";

@@ -13,6 +13,7 @@ import {
   getLongLivedInstagramToken,
   fetchInstagramAccounts,
   decodeInstagramState,
+  expiresAtIso,
 } from "@/services/integrations";
 
 export async function GET(request) {
@@ -77,13 +78,10 @@ export async function GET(request) {
     // offer an account switcher later without re-running OAuth.
     const primary = accounts[0];
 
-    // Meta omits expires_in for non-expiring token types — guard against it so
-    // we don't build an Invalid Date (which throws on toISOString()).
-    const expiresInSec = Number(longLived.expiresIn);
-    const expiresAt =
-      Number.isFinite(expiresInSec) && expiresInSec > 0
-        ? new Date(Date.now() + expiresInSec * 1000)
-        : null;
+    // Meta omits expires_in for non-expiring token types. See
+    // services/integrations/tokenExpiry — this guard used to live inline here
+    // and was missing from the Meta callback, where it crashed the grant.
+    const tokenExpiresAt = expiresAtIso(longLived.expiresIn);
 
     // A fresh grant fully replaces any prior Instagram rows for this user.
     await supabase.from("user_integrations").delete().eq("user_id", userId).eq("platform", "instagram");
@@ -94,7 +92,7 @@ export async function GET(request) {
       platform_user_id: primary.instagram_account_id,
       platform_username: primary.username ? `@${primary.username}` : primary.name || "Instagram account",
       access_token: longLived.accessToken,
-      token_expires_at: expiresAt ? expiresAt.toISOString() : null,
+      token_expires_at: tokenExpiresAt,
       scopes: ["instagram_basic", "instagram_manage_insights", "pages_show_list", "pages_read_engagement", "business_management"],
       is_active: true,
       connected_at: new Date().toISOString(),

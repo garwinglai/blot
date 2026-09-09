@@ -18,7 +18,6 @@ import { z } from "zod";
 import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { generateAdImage } from "./generateAdImage";
 import { clearImageProgress } from "./imageProgress";
-import { readChatDrafts, pendingChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 
 export function createGenerateAdTool(context) {
   return tool({
@@ -131,87 +130,50 @@ export function createGenerateAdTool(context) {
         + "which product it is, and asking again for a chip is asking them to do a lookup "
         + "you can do. Pass product_ids instead whenever you actually have the id.",
       ),
-      changes: z.string().max(400).optional().describe(
-        "What the user asked to CHANGE about a picture you already showed them, in their "
-        + "words (\"make the headline bigger\", \"lose the laptop\"). Pass this instead of a "
-        + "draft_id when they want it different — it writes a new draft to show them. While a "
-        + "draft is pending, a call with neither draft_id nor changes just hands that same "
-        + "draft back, so this is how you actually revise one.",
-      ),
-      draft_id: z.string().max(32).optional().describe(
-        "The id of a prompt this conversation ALREADY showed the user, from a previous "
-        + "generate_ad call. Pass it whenever their last message MEANS yes to that picture, "
-        + "in any words — it renders the exact text they read. Pass nothing else "
-        + "alongside it. Never invent an id, and never pass one for a picture they have not "
-        + "seen. To change something, call with no draft_id and describe the change instead.",
-      ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id, changes, product_name }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, product_name }) => {
       try {
-        // ⚠️⚠️ A PENDING DRAFT ANSWERS BOTH GATES BELOW — so they must be able to see it.
-        //
-        // generateAdImage hands a pending draft straight back with its id and tells the
-        // model what to call next. That recovery is the whole point of the re-draft
-        // guard, and it sits AFTER these two gates, both of which key on `!draft_id`
-        // alone. So the one mistake the guard exists to absorb — a model that forgets
-        // to pass the id — was the one mistake that could never reach it.
-        //
-        // Dogfooded 2026-08-13 on a productless SaaS account: "Generate an ad for Blot"
-        // → drafted and described → "Generate it." → described AGAIN → "Yes, go ahead."
-        // → "I don't have a product photo to anchor the ad to." Three approvals, no
-        // picture, and a final refusal asking for a photo the account will never have.
-        // The draft it kept re-describing had already resolved the product; the model
-        // just never got told the id, because the error it got back was about something
-        // else entirely.
-        //
-        // Both gates are satisfied the moment a draft exists: the product was resolved
-        // when it was written, and the creative question was asked and answered — that
-        // is WHY there is a draft. So a pending draft counts as a draft_id here, and the
-        // call falls through to the handback that knows what to do with it.
-        const hasPendingDraft = Boolean(
-          context?.conversationId
-          && pendingChatDrafts(readChatDrafts(context.conversation)).length,
-        );
-
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
-        // ⚠️ A draft_id call carries no product args ON PURPOSE — the approval turn is
-        // told to pass the id and nothing else, and the draft remembers its own product.
-        // This check ran first and rejected exactly that call, so "go" came back as
-        // "which product is this?" and the picture could never be made. Dogfooded on the
-        // analysis refresh path, 2026-08-11.
-        if (!draft_id && !hasPendingDraft
-          && !product_image_urls?.length && !product_ids?.length && !product_name?.trim()) {
+        if (!product_image_urls?.length && !product_ids?.length && !product_name?.trim()) {
           return JSON.stringify({
             error: "I need to know what the ad is of.",
             suggestion: "Pass the catalog product's id, or an image the owner attached.",
           });
         }
 
-        // THE GATE. The creative question lived in the prompt and was skipped
-        // every time in dogfooding: this tool is directly callable, so generating
-        // is the shorter path and the model took it. "Generate an ad for X" went
-        // straight to an image with no angle conversation and no chance for the
-        // owner to hand over a reference they already had.
+        // THE GATE, AND NOW THE ONLY ONE. The creative question lived in the prompt
+        // and was skipped every time in dogfooding: this tool is directly callable,
+        // so generating is the shorter path and the model took it. "Generate an ad
+        // for X" went straight to an image the owner never had a say in.
         //
-        // Asking for a VERBATIM QUOTE rather than a boolean or an enum is the
-        // point. A checkbox gets ticked; a quote has to come from a real reply,
-        // and a fabricated one is visible to the owner reading it back.
-        // A draft_id IS the answer to the creative question: the owner has already been
-        // asked, already read the shot, and just said go. Re-asking here would make
-        // approval the one reply that sends them back to the start.
-        if (!draft_id && !hasPendingDraft && (!owner_said || !owner_said.trim())) {
+        // Asking for a VERBATIM QUOTE rather than a boolean or an enum is the point.
+        // A checkbox gets ticked; a quote has to come from a real reply, and a
+        // fabricated one is visible to the owner reading it back.
+        //
+        // ⚠️ ONE question, ONE turn, then GENERATE. There used to be a second gate
+        // after this one: the picture was drafted as prose, described, approved, and
+        // only then rendered. Two gates read as an interrogation — angle, then photo,
+        // then approve the description — for one picture. This gate stays because the
+        // angle is a real decision; the prompt-approval step is gone.
+        if (!owner_said || !owner_said.trim()) {
           return JSON.stringify({
             error: "needs_owner_input",
             do_this_next:
-              "Don't generate yet — ask first, in ONE short message, then call this again with "
-              + "their reply quoted in owner_said. Ask: do they have a reference image or an ad "
-              + "they want this built from — and SHOW them how, on its own line with the key in "
-              + "backticks so it renders as a tappable chip: **Type `#` to pick a reference from "
-              + "your assets, or drop an image into the chat.** Then: is there a specific angle they want to test, are "
-              + "there specific words (a promo, a price, a guarantee) that must appear, or do "
-              + "they want you to make the call? Recommend your angle in the same breath so "
-              + "they have something to react to — never send a bare question and wait. "
+              "Don't generate yet — ask ONE short message, then call this again with their "
+              + "reply quoted in owner_said, and GENERATE on that reply. Do not ask a second "
+              + "round of questions.\n"
+              + "Recommend the angle you would run and why, in one or two lines, so they have "
+              + "something to react to rather than a bare question. Then, in the same message, "
+              + "offer the two things that can change it: a specific angle of their own, and "
+              + "any words that must appear (a promo, a price, a guarantee).\n"
+              + "⚠️ NEVER ask them for a photo of the product. Their product image is already "
+              + "on file and is used as the base automatically — asking for it tells them you "
+              + "cannot see what you are holding. The ONLY image worth mentioning is a "
+              + "FINISHED AD or a REFERENCE AD whose look they want matched, and it is a "
+              + "one-line nice-to-have, never a question you wait on: put it on its own line "
+              + "as **Type `#` to pick a reference ad from your assets, or drop one into the "
+              + "chat.** and carry straight on.\n"
               + "'Just make it' is a perfectly good answer; take it and go.",
           });
         }
@@ -225,23 +187,9 @@ export function createGenerateAdTool(context) {
           cta,
           offer,
           avoid,
-          draftId: draft_id || null,
-          changes: changes || null,
           productName: product_name || null,
         });
         if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
-        // FIRST CALL: a prompt to read, not a picture. There is no entry to return and
-        // no card to emit — returning `generated_images: [undefined]` here would render
-        // an empty image tile, which reads as a failed generation.
-        if (gen.awaiting) {
-          return JSON.stringify({
-            awaiting: gen.awaiting,
-            draft_id: gen.draft_id,
-            one_line: gen.one_line,
-            ...(gen.already_drafted ? { already_drafted: true } : {}),
-            say_to_user: gen.say_to_user,
-          });
-        }
         return JSON.stringify({ generated_images: [gen.entry] });
       } catch (err) {
         clearImageProgress(context);

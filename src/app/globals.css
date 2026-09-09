@@ -625,33 +625,33 @@ input[type="range"], input[type="color"], input[type="file"] {
 }
 
 /* ==========================================================================
-   Animations: Checklist Attention Glow
-   Rotating gradient glow + pulse, 3 cycles then fade out
+   Animations: Welcome tutorial "go here next"
+
+   ⚠️ THIS REPLACED THE GETTING-STARTED CHECKLIST'S GLOW, AND IT LOOPS WHERE
+   THAT ONE RAN THREE TIMES AND STOPPED. A checklist pill glowed to announce
+   itself and then got out of the way; this marks the ONE thing the walkthrough
+   is waiting for, and it has to still be marked when the reader looks back up
+   from the chat thirty seconds later. It stops when the step is done, which is
+   the only correct reason to stop.
    ========================================================================== */
 
-@keyframes checklist-glow-morph {
+@keyframes tutorial-glow-morph {
   0%, 100% { background-position: 0% 50%; }
   25% { background-position: 100% 0%; }
   50% { background-position: 100% 100%; }
   75% { background-position: 0% 100%; }
 }
 
-@keyframes checklist-glow-fade {
-  0% { opacity: 0; }
-  10% { opacity: 0.7; }
-  80% { opacity: 0.7; }
-  100% { opacity: 0; }
+@keyframes tutorial-glow-breathe {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.75; }
 }
 
-@keyframes checklist-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.04); }
-}
-
-.checklist-glow-ring {
+.tutorial-glow-ring {
   position: absolute;
   inset: -3px;
-  border-radius: 9999px;
+  border-radius: inherit;
+  pointer-events: none;
   background: linear-gradient(
     135deg,
     var(--color-plum) 0%,
@@ -663,12 +663,33 @@ input[type="range"], input[type="color"], input[type="file"] {
   background-size: 300% 300%;
   filter: blur(6px);
   animation:
-    checklist-glow-morph 2s ease-in-out 3,
-    checklist-glow-fade 6s ease-in-out forwards;
+    tutorial-glow-morph 4s ease-in-out infinite,
+    tutorial-glow-breathe 2.4s ease-in-out infinite;
 }
 
-.checklist-pulse {
-  animation: checklist-pulse 2s ease-in-out 3;
+/* The same ring at rail scale. A 3px overhang blurred 6px is right around a
+   32px row and invisible around a full-height column, so the bar variant spills
+   further and blurs harder — it is haloing something two orders of magnitude
+   bigger. Everything else (the gradient, the two animations, the reduced-motion
+   rule below) is shared, because it has to read as the SAME signal the rows use.
+
+   ⚠️ IT ONLY WORKS BEHIND AN OPAQUE ELEMENT. The ring paints across its whole
+   box, so in front of the rail it washes the column rather than haloing it. See
+   the note on railBeacon in AppRail. */
+.tutorial-glow-ring--bar {
+  inset: -10px;
+  filter: blur(16px);
+}
+
+/* ⚠️ THE GLOW SURVIVES REDUCED MOTION, THE MOVEMENT DOES NOT. Someone who has
+   asked their machine to stop animating things still needs to be able to find
+   the one row the tutorial is waiting on, and a ring that is simply there is
+   not motion. Removing it entirely would leave them with no signal at all. */
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-glow-ring {
+    animation: none;
+    opacity: 0.6;
+  }
 }
 
 /* ==========================================================================

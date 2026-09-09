@@ -20,16 +20,27 @@ const PAGE_SIZE = 30;
  */
 export function useConversations(initialId = null) {
   const router = useRouter();
-  const [currentId, setCurrentId] = useState(() => {
-    if (initialId) return initialId;
-    if (typeof window !== "undefined") {
-      try {
-        const pending = sessionStorage.getItem("blot:pendingConvId");
-        if (pending) return pending;
-      } catch (_) {}
-    }
-    return initialId;
-  });
+  /**
+   * ⚠️ THE URL ONLY. THIS MUST NOT READ sessionStorage, AND IT USED TO.
+   *
+   * A `useState` initialiser runs DURING RENDER, on the server as well as the
+   * client, so a `typeof window !== "undefined"` branch here returns a different
+   * value in each — which is the textbook hydration mismatch React names in its
+   * own error text. It only bites on a FULL page load of a URL with no id while
+   * the key happens to be set: the server renders the idle composer, the client
+   * hydrates the active conversation, and React throws away the tree.
+   *
+   * That combination was rare until the welcome tutorial's dev reset began doing
+   * `location.href = "/home"` with a live `blot:pendingConvId` behind it, which
+   * is exactly it. Reported 2026-09-07 as "Hydration failed" on the chat panel.
+   *
+   * The recovery it was doing is not lost — the effect below already reads the
+   * same key and does the same thing, one tick later, which is where a browser
+   * API belongs. The cost is a single frame of the idle view on a soft remount,
+   * cross-faded by AnimatePresence, and that frame is what correct hydration
+   * looks like.
+   */
+  const [currentId, setCurrentId] = useState(initialId);
   const navigatingToRef = useRef(null);
 
   // Sync with URL param when it changes.
@@ -124,11 +135,23 @@ export function useConversations(initialId = null) {
     };
   }, [mutate]);
 
-  const createConversation = useCallback(async ({ navigate = true } = {}) => {
+  /**
+   * @param {object} [opts]
+   * @param {boolean} [opts.navigate=true]
+   * @param {object}  [opts.body] extra fields for the create route — today only
+   *   `{ tutorial: true }`, which asks the server to title the row "Welcome
+   *   tutorial" and mark it. Sent as a body rather than PATCHed afterwards
+   *   because the title has to be on the row before the first turn: the chat
+   *   stream route only generates one when `conversation.title` is empty, so a
+   *   second write racing the first message is how the tutorial thread ends up
+   *   named after whatever the owner happened to type.
+   */
+  const createConversation = useCallback(async ({ navigate = true, body = null } = {}) => {
     try {
       const response = await fetch("/api/conversations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        ...(body ? { body: JSON.stringify(body) } : {}),
       });
 
       if (!response.ok) {

@@ -362,6 +362,7 @@ export async function POST(request) {
       );
     }
 
+    let isTutorial = false;
     let campaignId = null;
     let notificationTitle = null;
     let notificationBody = null;
@@ -370,6 +371,7 @@ export async function POST(request) {
     let notificationMetadata = null;
     try {
       const body = await request.json();
+      isTutorial = body?.tutorial === true;
       campaignId = body?.campaignId ?? null;
       notificationTitle = body?.notificationTitle ?? body?.notificationContext ?? null;
       notificationBody = body?.notificationBody ?? null;
@@ -409,6 +411,23 @@ export async function POST(request) {
 
     const insertPayload = { user_id: user.id };
     const metadata = {};
+    /**
+     * The welcome tutorial's thread.
+     *
+     * ⚠️ THE TITLE IS SET HERE, ON THE ROW, AND THAT IS WHAT PROTECTS IT. The
+     * chat stream route only generates a title when `conversation.title` is
+     * empty (see shouldGenerateTitle), so writing it at creation means the
+     * owner's first real message cannot rename the thread to "I have $100/day
+     * to spend". A PATCH after the fact would race that generation.
+     *
+     * ⚠️ THE FLAG IS WHAT MAKES THE THREE ACTIVATION ITEMS THIS THREAD'S AND NOT
+     * EVERY THREAD'S. The chat panel mounts them only when the open
+     * conversation carries it, so New chat is a clean composer.
+     */
+    if (isTutorial) {
+      insertPayload.title = "Welcome tutorial";
+      metadata.welcome_tutorial = true;
+    }
     if (campaignId && typeof campaignId === "string") {
       metadata.type = "campaign";
       metadata.campaign_id = campaignId;

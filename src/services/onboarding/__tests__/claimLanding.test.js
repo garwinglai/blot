@@ -1,9 +1,37 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
-import { join } from "path";
+import { readFileSync, readdirSync } from "fs";
+import { join, relative, sep } from "path";
 
 const root = join(process.cwd(), "src");
 const read = (p) => readFileSync(join(root, p), "utf8");
+
+/**
+ * Every source file under src/ that mentions `needle`, as posix-ish paths
+ * relative to src/, with comments stripped first.
+ *
+ * ⚠️ COMMENT-STRIPPED, BECAUSE THE COMMENTS HERE NAME THE THING THEY FORBID.
+ * enrollTutorial's own doc block explains where it may be called from, and a
+ * bare text match would count every one of those sentences as a caller. Same
+ * reason `code()` above exists.
+ *
+ * ⚠️ TESTS ARE EXCLUDED. A test asserting on a caller list is not a caller, and
+ * counting itself would make the assertion unfalsifiable.
+ */
+function grepRepo(needle, dir = root, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "__tests__" || entry.name === "__fixtures__") continue;
+      grepRepo(needle, full, out);
+    } else if (/\.(js|jsx)$/.test(entry.name)) {
+      const src = readFileSync(full, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/.*$/gm, "");
+      if (src.includes(needle)) out.push(relative(root, full).split(sep).join("/"));
+    }
+  }
+  return out;
+}
 
 /**
  * Source with comments stripped, for assertions about what the code DOES.
@@ -116,60 +144,65 @@ describe("a claimed lead does not get asked to onboard again", () => {
   });
 });
 
-describe("the welcome screen can see both halves of the analysis", () => {
+describe("what the claim hands the first screen", () => {
   it("revalidates the landing-audit list after a claim", () => {
     const claimLead = read("components/features/onboarding/ClaimLead.jsx");
-    // WelcomeReview decides whether to offer "Review your landing page analysis"
-    // from this list. It was fetched before the claim wrote the row, and this
-    // key was missing from the mutate list — so the brand kit card appeared and
-    // the page analysis card silently did not.
+    // The welcome tutorial's page step opens the most recent audit, and its
+    // background read decides whether to run at all from whether one exists.
+    // The list was fetched before the claim wrote the row, and this key was
+    // missing from the mutate list — so the analysis was in the database and
+    // the screen never asked again.
     expect(claimLead).toContain("LANDING_AUDITS_KEY");
     expect(claimLead).toContain("mutate(LANDING_AUDITS_KEY)");
     expect(claimLead).toContain('mutate("brand-kit")');
   });
 
-  it("offers a card for each half, and only when that half exists", () => {
-    const review = read("components/features/home/WelcomeOverlay/WelcomeReview.jsx");
-    // Titles, not sentences: the cards were reworked to one title and one line
-    // each. What matters to this test is that both halves are offered.
-    expect(review).toContain("Your landing page");
-    expect(review).toContain("Your brand kit");
-    // Still gated, so a failed page read shows a brand card rather than a dead
-    // one — but `assumeBoth` lets the claim path render before the fetch lands.
-    // See the skeleton test below for why that exception exists.
-    expect(review).toContain("{(audit || assumeBoth) && (");
-    expect(review).toContain("{(hasBrand || assumeBoth) && (");
+  /**
+   * ⚠️ THIS IS THE TEST THAT KEEPS THE WELCOME TUTORIAL OFF EVERY EXISTING
+   * ACCOUNT, and it is the only thing standing between a locked workspace and
+   * every customer we already have.
+   *
+   * The tutorial locks the rail, the panels and the composer until it is
+   * finished. Eligibility is not a date cutoff and not a feature flag — it is
+   * the presence of a `tutorial` object in `getting_started`, written ONLY by
+   * enrollInTutorial, which is called ONLY from the two writes that flip
+   * `onboarding_completed` to true. Every account that exists today passed
+   * through those writes long ago and will never pass through them again, so it
+   * can never be enrolled.
+   *
+   * A third caller anywhere else breaks that guarantee silently: nothing would
+   * fail, nothing would look wrong in review, and the first symptom would be a
+   * paying customer unable to open their own campaigns.
+   */
+  it("enrols the welcome tutorial only where onboarding completes", () => {
+    const claim = read("services/onboarding/claimLead.js");
+    const complete = read("app/api/onboarding/complete/route.js");
+
+    // Both onboarding-completing writes enrol.
+    expect(claim).toContain("enrollInTutorial");
+    expect(claim).toContain("onboarding_completed: true");
+    expect(complete).toContain("enrollInTutorial");
+    expect(complete).toContain("onboarding_completed: true");
+
+    // And nothing else does, except the dev-only reset, which is guarded on the
+    // environment in the route itself.
+    const callers = grepRepo("enrollInTutorial");
+    expect(callers.sort()).toEqual([
+      "app/api/onboarding/complete/route.js",
+      "lib/tutorial/enrollTutorial.js",
+      "services/onboarding/claimLead.js",
+    ]);
   });
 
   /**
-   * ⚠️ THE CLAIM PATH MUST NOT MAKE ANYONE WATCH TWO BUTTONS LOAD. The review
-   * cards carry static labels; the only thing SWR is fetching is whether to show
-   * them at all, plus the fix count. `?welcome=1` is sent only after a
-   * successful claim, and a claim means both halves were written — so on that
-   * path the answer is already known and the skeleton is pure waiting.
+   * ⚠️ ENROLLING TWICE MUST NOT REWIND SOMEBODY'S PROGRESS. claimLead is
+   * idempotent by design and has two callers of its own (/auth/callback and the
+   * ClaimLead component in the platform layout), so this genuinely runs more
+   * than once on the same account.
    */
-  it("skips the skeleton when the URL already proves there is a review", () => {
-    const overlay = read("components/features/home/WelcomeOverlay/WelcomeOverlay.jsx");
-    expect(overlay).toContain("!welcomeFromClaim && Boolean(auditsLoading");
-    expect(overlay).toContain("welcomeFromClaim || Boolean(latestAudit");
-    expect(overlay).toContain("assumeBoth=");
-  });
-
-  it("never prints a made-up fix count while the real one is loading", () => {
-    const review = read("components/features/home/WelcomeOverlay/WelcomeReview.jsx");
-    // The chip appears a beat later rather than showing a placeholder number on
-    // the first screen of somebody's account.
-    expect(review).toContain("!audit\n                ? null");
-  });
-
-  it("raises the welcome from the URL, since a redirect cannot write sessionStorage", () => {
-    const ctx = read("contexts/WorkspaceContext.jsx");
-    expect(ctx).toContain('searchParams.get("welcome")');
-    expect(ctx).toContain('sessionStorage.getItem("blot:welcomeFlow")');
-    // ⚠️ `signup` must survive the strip — the conversion rule fires on the load
-    // that carries it.
-    expect(ctx).toContain('url.searchParams.delete("welcome")');
-    expect(ctx).not.toContain('searchParams.delete("signup")');
+  it("never overwrites a tutorial already in progress", () => {
+    const enrol = read("lib/tutorial/enrollTutorial.js");
+    expect(enrol).toContain("if (gs.tutorial) return false");
   });
 });
 

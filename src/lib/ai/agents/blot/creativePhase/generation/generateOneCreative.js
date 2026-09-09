@@ -609,6 +609,10 @@ async function generateOneCreativeImpl({
   const personOpts = {
     allowPersonIdentity: canDepictPerson(peopleSource),
     allowTestimonial: canQuoteCustomer(reviewProof),
+    // ⚠️ AWARENESS NARROWS THE ROTATION and rides in the SAME opts object the menu
+    // is built from, so the shot this ad is told to start from can never be one the
+    // menu it is shown has sorted away as wrong for this reader.
+    awareness: angle?.awareness || angle?.awareness_level || null,
   };
 
   // ⚠️ AN APPROVED SCENE SHORT-CIRCUITS THE ART DIRECTOR (issue #8).
@@ -729,6 +733,12 @@ async function generateOneCreativeImpl({
       : [...new Set((peerAdIndexes || []).map((i) => registerForAdIndex(i, businessType, personOpts)))]
           .filter((r) => r !== registerForAdIndex(adIndex, businessType, personOpts)),
     productImageUrls: seedUrls,
+    // ⚠️ THE FINISH ROTATES ON THIS AND IT WAS NOT BEING PASSED. Without it every ad
+    // in a set art-directs at adIndex 0, so a four-ad build comes back as four
+    // pictures lit exactly the same way — the monoculture the finish axis exists to
+    // break, reintroduced by a missing argument. Same failure shape as the register
+    // rotation before businessType was threaded through it.
+    adIndex: Number.isInteger(adIndex) ? adIndex : 0,
     // Both halves of the testimonial gate: which registers are on the menu, and
     // the verbatim words for the one that quotes a customer.
     ...personOpts,

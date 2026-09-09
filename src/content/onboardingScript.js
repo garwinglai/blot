@@ -166,7 +166,7 @@ export const SCRIPT = {
           "Everything an agency does, end to end. It researches your market, works out who to target and what to spend, writes the copy and the hooks, makes the images, builds the campaign, and pushes it live to Meta once you approve it.",
           "It handles the technical side too: your Meta account settings, your pixel, your landing pages, and the funnel underneath them.",
           "Then it watches. It reads your numbers daily and tells you what to kill, what to scale, and what to leave alone, with the reasoning attached.",
-          "You can also ask for one piece on its own. A single image, five headlines, a read on your landing page, a second opinion on a campaign that is slipping. Nothing goes live until you approve it.",
+          "You can also ask for a single thing like generate an ad, or tell me go draft an entire campaign from Meta structure, settings, and ad creatives.",
         ],
       },
       {
@@ -179,14 +179,14 @@ export const SCRIPT = {
          * understanding the interface and picturing themselves using it.
          */
         a: [
-          "You type. Tell it what you want the way you would tell a person: \u201cbuild a campaign for the new collection\u201d, \u201cwhy did my cost per purchase jump last week\u201d, \u201cmake three more versions of that ad\u201d.",
-          "It does the work, then shows you the result to approve or change before anything happens.",
-          "There are panels for campaigns, creatives, brand and research if you would rather click through things yourself. Nothing lives only in a panel, so anything you can see there you can also just ask for.",
+          "Just type in chat. Tell Blot what you want the way you would tell a person: \u201cbuild a campaign for the new collection\u201d, \u201cwhy did my cost per purchase jump last week\u201d, \u201cmake three more versions of that ad\u201d.",
+          "Blot does the work, then shows you the result to approve, deny, or change.",
+          "There are panels for campaigns, creatives, brand and research if you would rather click through things yourself.",
         ],
       },
       {
         id: "how_to_best_use",
-        q: "How do I get the most out of it?",
+        q: "How do I get the most out of Blot?",
         /**
          * ⚠️ "TREAT IT LIKE THE AGENCY YOU DID NOT HIRE" IS THE WHOLE ANSWER AND
          * IT GOES FIRST. This reader's mental model for an ads tool is a
@@ -196,10 +196,10 @@ export const SCRIPT = {
          * changes what they get out of it.
          */
         a: [
-          "Treat it like the agency you did not hire. Brief it the way you would brief a strategist rather than filling in a form, and it will go as deep as you let it.",
-          "It works from established advertising and direct response theory, applied to your business and your own numbers rather than repeated at you as generic best practice.",
-          "It gets sharper the more it knows. Tell it your margins, what you have already tried, and who your best customers actually are.",
-          "Every recommendation comes with the reasoning attached, so you can argue with it.",
+          "Treat Blot like the agency you did not hire. Brief it the way you would brief a strategist rather than filling in a form, and it will go as deep as you let it.",
+          "It works from established advertising principles, applied to your business and performance data.",
+          "Blot gets smarter the more it knows. Tell it your margins, what you have already tried, and who your best customers actually are.",
+          "Every recommendation comes with the reasoning attached, so you can strategize with it.",
         ],
       },
     ],

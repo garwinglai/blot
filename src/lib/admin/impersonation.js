@@ -47,6 +47,24 @@ export function decodeCookie(raw) {
 }
 
 /**
+ * The visit, read from `document.cookie` in the browser. Null on the server, so
+ * it is safe to call during a render — it just answers "not yet" until mount.
+ *
+ * ⚠️ THE JS-READABLE FLAG, WHICH IS THE WEAK ONE ON PURPOSE. A page script can
+ * delete what it can read, so this must never be what ENFORCES read-only —
+ * guardVisit does that from the httpOnly stash, in middleware. This is for the
+ * two surfaces that only need to LOOK different during a visit: the admin bar,
+ * and the welcome tutorial, which must not lock an admin into someone else's
+ * onboarding or try to write progress the guard will refuse anyway.
+ */
+export function readVisitFromDocument() {
+  if (typeof document === "undefined") return null;
+  const prefix = `${FLAG_COOKIE}=`;
+  const raw = document.cookie.split("; ").find((c) => c.startsWith(prefix));
+  return decodeCookie(raw?.slice(prefix.length));
+}
+
+/**
  * The visit described by the request's cookies, or null. `expired` is reported
  * rather than treated as "not impersonating": a lapsed visit still holds the
  * user's session in the browser and has to be actively unwound, not ignored.

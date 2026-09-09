@@ -115,11 +115,16 @@ export async function evaluateReviewPrompt({ userId, userCreatedAt, supabase }) 
 
   // ── Rung 3: they analyzed TWO campaigns, not one ──────────────────
   //
-  // Two, because the FIRST analysis is an onboarding checklist item —
-  // GettingStartedChecklist pushes "Analyze your campaign" with a prefilled
-  // prompt. Firing on it would measure checklist compliance, not value, and
-  // Apple's guidance is explicit that you never ask during onboarding. The
-  // second analysis is always the user's own idea.
+  // Two, because the FIRST analysis is an onboarding step — the welcome
+  // tutorial's third activation task hands the owner "Analyze my most recent
+  // campaign for me" as a prefilled prompt (see lib/tutorial/tutorialScript).
+  // Firing on it would measure onboarding compliance, not value, and Apple's
+  // guidance is explicit that you never ask during onboarding. The second
+  // analysis is always the user's own idea.
+  //
+  // ⚠️ THE SURFACE MOVED, THE REASONING DID NOT. This used to name the floating
+  // Getting Started checklist, which the tutorial replaced; the prompt it hands
+  // over is the same one.
   //
   // Counting PLANS rather than runs is deliberate. last_analyzed_at is
   // overwritten on re-analysis so it can't count, and analysis_ledger only

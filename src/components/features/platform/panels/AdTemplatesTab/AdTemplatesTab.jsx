@@ -4,9 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { CursorArrowRaysIcon, RectangleGroupIcon } from "@heroicons/react/24/outline";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import AdFlightOverlay from "@/components/features/platform/AdFlightOverlay";
+import { COPY_LOCKED_NOTICE, useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
+import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { AD_TEMPLATES, templatesForIndustry, templateImageUrl } from "@/content/adTemplates";
-import IndustryChips from "./IndustryChips";
+import IndustrySelect from "./IndustrySelect";
 import TemplateCard from "./TemplateCard";
 import { templateRefPayload } from "./templateRef";
 
@@ -43,6 +45,8 @@ import { templateRefPayload } from "./templateRef";
  */
 export default function AdTemplatesTab() {
   const { setAdToCopy } = useWorkspace();
+  // Refused while the welcome tutorial holds the composer shut. See useTutorialGate.
+  const gate = useTutorialGate();
   const [industry, setIndustry] = useState(null);
   // The clicked template, mid-flight to the composer. Purely visual.
   const [flight, setFlight] = useState(null);
@@ -58,6 +62,9 @@ export default function AdTemplatesTab() {
    * the result without the picture of it.
    */
   const copyToChat = useCallback((template, rect) => {
+    // ⚠️ BEFORE THE FLIGHT, NOT AFTER. Flying the template to a composer that
+    // will refuse it is the confusing half of the bug on its own.
+    if (gate.block(COPY_LOCKED_NOTICE)) return;
     const stillMoves = typeof window !== "undefined"
       && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     if (rect && stillMoves) {
@@ -68,7 +75,7 @@ export default function AdTemplatesTab() {
       });
     }
     setAdToCopy(templateRefPayload(template));
-  }, [setAdToCopy]);
+  }, [gate, setAdToCopy]);
 
   // The library itself is empty — nothing has been generated. Distinct from the
   // case below, where the library has frames but this category has none.
@@ -88,34 +95,43 @@ export default function AdTemplatesTab() {
     // containment context would silently change the layout rules of a tab this
     // change has nothing to do with. The grid only needs its own width.
     <div className="@container px-1">
-      {/* ⚠️ THIS PARAGRAPH EXISTS TO PREVENT ONE WRONG READING: that an owner is
-          picking a PICTURE. They are picking a structure — where the headline
-          sits, how the overlays stack, how the frame is built — and the picture
-          becomes their own product. Without that said plainly, a skincare brand
-          scrolls past the bedding frames because the bedding is not theirs, and
-          the whole library reads as a gallery of other people's ads.
+      {/* ⚠️ THIS SENTENCE EXISTS TO PREVENT ONE WRONG READING: that an owner is
+          picking a PICTURE. They are picking where the text sits and what shape
+          the frame is, and the picture becomes their own product. Without that
+          said plainly, a skincare brand scrolls past the bedding frames because
+          the bedding is not theirs, and the whole library reads as a gallery of
+          other people's ads.
+
+          ⚠️ AND IT IS DRAWN AS THE HEADING, NOT AS FINE PRINT. At 13px slate it
+          sat under a wall of full-colour creative and under two rows of filled
+          category chips, which is to say the one line that stops the wrong
+          reading was the least visible thing on the panel. Ink, sm, and first.
 
           Plain language, no jargon: "register", "layout rotation" and "art
           direction" are our words for this and none of them belong on screen. */}
-      <p className="mb-2 text-[13px] leading-snug text-slate">
-        Each template is a structure: where the headline sits, how the overlays stack, how the
-        frame is built. The picture becomes your own product.
+      <p className="mb-2 text-sm font-medium leading-snug text-ink">
+        Templates are used for placement of text and image aspect ratio.
       </p>
 
-      {/* ⚠️ DRAWN AS AN INSTRUCTION, NOT A CAPTION — the same treatment and the
-          same finding as the Ad Library's line. At 11px slate above a wall of
-          full-colour creative the sentence sat below the threshold anyone reads,
-          so the panel's only affordance hint was decorative. Ink weight and the
-          cursor glyph carry it. Kept identical to the Ad Library's on purpose:
-          two grids of clickable ads that explain themselves differently read as
-          two different rules to learn. */}
-      <p className="mb-3 flex items-center gap-1.5 text-[13px] font-medium text-ink">
-        <CursorArrowRaysIcon className="h-4 w-4 shrink-0 text-plum" />
-        Click a template to copy for your product
-      </p>
+      {/* ⚠️ THE PICKER RIDES THE INSTRUCTION'S LINE. It was a wrapped row of
+          thirteen chips owning two lines directly under the copy, so the filter
+          read louder than the point. Sharing one row costs nothing — the
+          instruction is short and the select is one control — and it puts the
+          only two pieces of chrome the grid needs on a single baseline. */}
+      <div className="mb-3 flex items-center justify-between gap-3">
+        {/* ⚠️ DRAWN AS AN INSTRUCTION, NOT A CAPTION — the same treatment and the
+            same finding as the Ad Library's line. At 11px slate above a wall of
+            full-colour creative the sentence sat below the threshold anyone
+            reads, so the panel's only affordance hint was decorative. The cursor
+            glyph carries it. Kept identical to the Ad Library's on purpose: two
+            grids of clickable ads that explain themselves differently read as two
+            different rules to learn. */}
+        <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-ink">
+          <CursorArrowRaysIcon className="h-4 w-4 shrink-0 text-plum" />
+          <span className="truncate">Click a template to copy for your product</span>
+        </p>
 
-      <div className="mb-4">
-        <IndustryChips selected={industry} onSelect={setIndustry} />
+        <IndustrySelect selected={industry} onSelect={setIndustry} />
       </div>
 
       {shown.length === 0 ? (
@@ -126,8 +142,8 @@ export default function AdTemplatesTab() {
         /* ⚠️ CONTAINER QUERIES, NOT VIEWPORT BREAKPOINTS. This read
            `columns-2 lg:columns-3`, and `lg:` measures the WINDOW — which says
            nothing about a panel the owner can drag between a 360px floor and 80%
-           of the workspace. At the default width (DEFAULT_PANEL_PCT, two thirds
-           of the shell) that ladder sat at three columns while the Ad Library
+           of the workspace. At the default width (DEFAULT_PANEL_PCT, three
+           fifths of the shell) that ladder sat at three columns while the Ad Library
            beside it showed four, because that grid was already measuring itself.
 
            ⚠️ THE STEPS MATCH AdLibraryTab's EXACTLY, and a test pins the two
@@ -142,6 +158,7 @@ export default function AdTemplatesTab() {
       )}
 
       <AdFlightOverlay flight={flight} onDone={clearFlight} />
+      <TutorialGateToast gate={gate} />
     </div>
   );
 }

@@ -20,7 +20,6 @@ vi.mock("../generateAdImage", () => ({ generateAdImage: (...a) => generateAdImag
 vi.mock("../imageProgress", () => ({ clearImageProgress: () => {} }));
 
 const { createGenerateAdTool } = await import("../generateAd");
-const { CHAT_DRAFTS_KEY } = await import("@/lib/ads/creative/chatPromptDrafts");
 
 const run = (args) =>
   createGenerateAdTool({}).execute({
@@ -57,7 +56,27 @@ describe("the gate", () => {
 
   it("tells Blot to recommend rather than send a bare question", async () => {
     const out = JSON.parse(await run({}));
-    expect(out.do_this_next).toMatch(/never send a bare question/i);
+    expect(out.do_this_next).toMatch(/something to react to/i);
+  });
+
+  // ⚠️ THE WHOLE POINT OF ONE GATE. The prompt-approval step was removed on
+  // 2026-09-08 because two gates read as an interrogation: pick an angle, then
+  // hand over a photo, then approve a description, for one picture. If this ever
+  // starts telling the model to come back with more questions, that is back.
+  it("asks ONCE and then generates, rather than opening a second round", async () => {
+    const out = JSON.parse(await run({}));
+    expect(out.do_this_next).toMatch(/ONE short message/);
+    expect(out.do_this_next).toMatch(/do not ask a second round/i);
+  });
+
+  // ⚠️ Blot asked "do you have an on-court photo of the skirt, or should I generate
+  // one from the product image?" for a catalog product whose photo it was already
+  // holding. Dogfooded 2026-09-08. Asking for what you already have reads as not
+  // being able to see it.
+  it("forbids asking for a product photo it already has", async () => {
+    const out = JSON.parse(await run({}));
+    expect(out.do_this_next).toMatch(/NEVER ask them for a photo of the product/);
+    expect(out.do_this_next).toMatch(/already\s+on file/i);
   });
 
   it("treats an empty or whitespace quote as not asked", async () => {
@@ -97,71 +116,9 @@ describe("the ask shows the user HOW to hand something over", () => {
     const out = JSON.parse(await run({}));
     expect(out.do_this_next).toContain("`#`");
     expect(out.do_this_next).toMatch(/own line/i);
-    expect(out.do_this_next).toMatch(/drop an image into the chat/i);
-  });
-});
-
-/**
- * ⚠️ THE GATES MUST BE ABLE TO SEE A PENDING DRAFT.
- *
- * generateAdImage answers a plain call made while a draft is pending by handing
- * that draft back with its id and telling the model to call again with it. That
- * recovery is the entire point of the re-draft guard — and it sat behind these
- * two gates, both keyed on `!draft_id` alone. So the one mistake it exists to
- * absorb, a model that forgets the id, was the one that could never reach it.
- *
- * Dogfooded 2026-08-13 on a productless SaaS account: "Generate an ad for Blot"
- * → drafted and described → "Generate it." → described again → "Yes, go ahead."
- * → "I don't have a product photo to anchor the ad to." Three approvals, no
- * picture, and a refusal asking for a photo that account will never have.
- */
-describe("a draft already pending on the conversation", () => {
-  const withDrafts = (drafts) => ({
-    conversationId: "c1",
-    conversation: { metadata: { [CHAT_DRAFTS_KEY]: { drafts } } },
-  });
-  // Pending = written, not yet rendered, not superseded.
-  const PENDING = [{ id: "d1", prompt: "a shot on a desk", summary: "a shot" }];
-
-  const runWith = (ctx, args) =>
-    createGenerateAdTool(ctx).execute({ angle: { label: "Time saved" }, ...args });
-
-  it("falls through to the handback instead of asking what the ad is of", async () => {
-    const out = JSON.parse(await runWith(withDrafts(PENDING), {}));
-    expect(out.error).toBeUndefined();
-    expect(generateAdImage).toHaveBeenCalled();
-  });
-
-  it("does not re-ask the creative question the draft already answered", async () => {
-    const out = JSON.parse(await runWith(withDrafts(PENDING), {}));
-    expect(out.error).not.toBe("needs_owner_input");
-  });
-
-  // The gates are load-bearing when there is nothing pending — that is the case
-  // they were written for, and it must stay exactly as strict.
-  it("still refuses a first call with no product and no draft", async () => {
-    const out = JSON.parse(await runWith({ conversationId: "c1", conversation: { metadata: {} } }, {}));
-    expect(out.error).toMatch(/what the ad is of/i);
-    expect(generateAdImage).not.toHaveBeenCalled();
-  });
-
-  it("still demands the owner's words when a product is named but nothing is pending", async () => {
-    const out = JSON.parse(await runWith(
-      { conversationId: "c1", conversation: { metadata: {} } },
-      { product_ids: ["p1"] },
-    ));
-    expect(out.error).toBe("needs_owner_input");
-    expect(generateAdImage).not.toHaveBeenCalled();
-  });
-
-  // An already-rendered draft is spent. Only a PENDING one stands in for the id.
-  it("treats a rendered draft as spent, not as a pending one", async () => {
-    const rendered = [{
-      id: "d1", prompt: "a shot on a desk", summary: "a shot",
-      rendered_at: "2026-08-13T00:00:00.000Z",
-    }];
-    const out = JSON.parse(await runWith(withDrafts(rendered), {}));
-    expect(out.error).toMatch(/what the ad is of/i);
-    expect(generateAdImage).not.toHaveBeenCalled();
+    expect(out.do_this_next).toMatch(/drop one into the\s+chat/i);
+    // It is a reference AD, never "an image" — that conflation is what made Blot
+    // ask for the product photo it was already holding.
+    expect(out.do_this_next).toMatch(/reference ad/i);
   });
 });

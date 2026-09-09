@@ -10,6 +10,8 @@ import { useCampaigns, useMetaCampaignSync } from "@/hooks/campaign";
 import AdAccountSwitcher from "@/components/features/ads/AdCampaign/AdAccountSwitcher";
 import CampaignsContent from "@/components/features/ads/AdCampaign/CampaignsPage/CampaignsContent";
 import { useCreateManualDraft } from "@/components/features/ads/CampaignCreate/useCreateManualDraft";
+import { useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
+import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
 import { SkeletonRows } from "@/components/ui";
 import PlanTabs from "../PlanTabs";
 import DraftsList from "./DraftsList";
@@ -68,6 +70,20 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   const [createOpen, setCreateOpen] = useState(false);
   const [createMethod, setCreateMethod] = useState(null);
   const { createDraft, busy: draftBusy, error: draftError } = useCreateManualDraft();
+  /**
+   * ⚠️ THE WALKTHROUGH OPENS THIS PANEL AND ASKS THE OWNER TO LOOK, NOT TO BUILD.
+   * Its campaigns step is "open Campaigns and have a look" — so somebody two
+   * minutes into their first session is standing in front of a New campaign
+   * button with a chat that cannot answer a single question about it. Building
+   * one here mid-tour also strands them: the builder hands off to chat, which is
+   * locked until the tutorial ends.
+   */
+  const gate = useTutorialGate();
+  const openCreate = (method) => {
+    if (gate.block()) return;
+    setCreateMethod(method);
+    setCreateOpen(true);
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -145,8 +161,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
     stopBlotTurn();
     const waiting = awaitingBlot;
     if (!waiting?.productId) {
-      setCreateMethod("manual");
-      setCreateOpen(true);
+      openCreate("manual");
       return;
     }
     const created = await createDraft({ dbId: waiting.productId, title: waiting.productName });
@@ -209,7 +224,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
             )}
             <button
               type="button"
-              onClick={() => { setCreateMethod(null); setCreateOpen(true); }}
+              onClick={() => openCreate(null)}
               className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors"
             >
               <PlusIcon className="w-4 h-4" />
@@ -242,7 +257,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
           )}
           <DraftsList
             onOpenDraft={(id) => openPanel("campaigns", { campaignId: id, draftView: true })}
-            onNewCampaign={() => { setCreateMethod(null); setCreateOpen(true); }}
+            onNewCampaign={() => openCreate(null)}
           />
         </div>
       </div>
@@ -297,6 +312,8 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
           });
         }}
       />
+
+      <TutorialGateToast gate={gate} />
     </div>
     </CurrencyProvider>
   );

@@ -11,6 +11,7 @@ import MentionSearchModal from "./mentions/MentionSearchModal";
 import ChatInputField from "./components/ChatInputField";
 import ChatInputUploadOverlay from "./components/ChatInputUploadOverlay";
 import ChatInputToolbar from "./components/ChatInputToolbar";
+import ChatInputLockOverlay from "./components/ChatInputLockOverlay";
 import { findUnresolvedMentions } from "./utils/resolveMentions";
 
 const ROTATING_PLACEHOLDERS = [
@@ -37,10 +38,34 @@ export default function ChatInput({
   onPrefillConsumed = null,
   onUploadFile = null,
   compact = false,
+  /**
+   * What the lock overlay says while `disabled` is set. Its presence is what
+   * turns a disabled composer into an EXPLAINED one — see ChatInputLockOverlay.
+   * Without it `disabled` still works and simply looks inert, which is right for
+   * the transient cases (an upload in flight) and wrong for the welcome
+   * tutorial, where the composer is shut for several minutes on purpose.
+   */
+  lockLabel = null,
+  /**
+   * Turns the lock overlay into the unlock button. Only the welcome tutorial's
+   * final step passes it — see ChatInputLockOverlay.
+   */
+  onUnlock = null,
   // Rendered right-aligned on the same row as the image thumbnails, so the
   // View Draft pill sits inline with draft images instead of stacked above
   // the composer.
   composerPills = null,
+  /**
+   * A node slotted BETWEEN the thumbnail row and the input box.
+   *
+   * ⚠️ THE POSITION IS THE POINT, WHICH IS WHY THIS IS A SLOT AND NOT SOMETHING
+   * THE CALLER STACKS ABOVE <ChatInput>. The thumbnail row belongs to the
+   * composer — it is the images this message will carry — so anything rendered
+   * above ChatInput lands above that row and reads as a third, unrelated band.
+   * The welcome tutorial's suggestions sit here instead: below the images, hard
+   * against the box they type into.
+   */
+  aboveInput = null,
 }) {
   const { openPanel, adToCopy, clearAdToCopy } = useWorkspace();
   // Theme-aware via CSS custom properties — no isDark branch, so nothing here
@@ -216,6 +241,7 @@ export default function ChatInput({
           </div>
         )}
       </div>
+      {aboveInput}
       <div className="relative" ref={ui.containerRef}>
         {/* Rotating rainbow clipped to a thin ring: the glow fills this layer,
             but a content-box mask punches out the center so only the ~2px
@@ -235,14 +261,26 @@ export default function ChatInput({
           <GlowEffect colors={glowColors} mode="rotate" blur="none" duration={5} style={{ borderRadius: "12px 12px 12px 0" }} />
         </motion.div>
         <motion.div
-          className={`relative bg-coal flex flex-col-reverse border border-slate/50 ${ringClass} ${compact ? "px-4 pt-3 pb-2" : "px-6 pt-4 pb-3"}`}
+          /* ⚠️ NO `opacity-60` WHEN THE OVERLAY IS UP. Dimming the whole box AND
+             covering it made the lock read as a broken control rather than as a
+             closed one, and it dimmed the overlay's own text along with it. The
+             rainbow ring keeps turning either way, deliberately: the composer is
+             what the walkthrough is heading toward. */
+          className={`relative bg-coal flex flex-col-reverse border border-slate/50 ${ringClass} ${
+            disabled && !lockLabel ? "opacity-60" : ""
+          } ${compact ? "px-4 pt-3 pb-2" : "px-6 pt-4 pb-3"}`}
           animate={{ scale: isBusy ? 0.98 : 1 }}
           transition={{ duration: 0.15, ease: "easeOut" }}
           style={{ borderRadius: "12px 12px 12px 0" }}
-          onDragOver={ui.handleDragOver}
-          onDragLeave={ui.handleDragLeave}
-          onDrop={ui.handleDrop}
+          /* ⚠️ DROPPING IS DISABLED TOO, NOT JUST TYPING. `disabled` already
+             stopped submit (useChatInput) but the drop zone stayed live, so a
+             composer locked by the welcome tutorial would still accept an image,
+             upload it, and write a mention into a textarea nobody can send. */
+          onDragOver={disabled ? undefined : ui.handleDragOver}
+          onDragLeave={disabled ? undefined : ui.handleDragLeave}
+          onDrop={disabled ? undefined : ui.handleDrop}
         >
+          {disabled && lockLabel && <ChatInputLockOverlay label={lockLabel} onUnlock={onUnlock} />}
           <ChatInputUploadOverlay isUploading={ui.isUploadingDrop} kind={ui.uploadKind} />
           <ChatInputToolbar
             modelSelections={{
@@ -264,7 +302,12 @@ export default function ChatInput({
             value={ui.value}
             inputRef={ui.inputRef}
             placeholder={effectivePlaceholder}
-            disabled={ui.isUploadingDrop}
+            /* ⚠️ THE CALLER'S `disabled` REACHES THE TEXTAREA NOW. It only ever
+               reached handleSubmit before, which is right for "cannot send" and
+               wrong for "cannot type" — the welcome tutorial locks the composer
+               and a lockable-looking box that still accepts keystrokes and then
+               swallows Enter is worse than no lock at all. */
+            disabled={disabled || ui.isUploadingDrop}
             trigger={ui.trigger}
             options={ui.options}
             hasMore={ui.hasMore}

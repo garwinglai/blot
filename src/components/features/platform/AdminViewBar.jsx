@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FLAG_COOKIE, decodeCookie } from "@/lib/admin/impersonation";
+import { readVisitFromDocument } from "@/lib/admin/impersonation";
 
 /**
  * Shown only to an admin who is inside someone else's account, and only in
@@ -19,9 +19,7 @@ export default function AdminViewBar() {
   // account, and a banner that renders from SSR would have to be threaded
   // through it for everyone to benefit nobody.
   useEffect(() => {
-    const prefix = `${FLAG_COOKIE}=`;
-    const raw = document.cookie.split("; ").find((c) => c.startsWith(prefix));
-    setEmail(decodeCookie(raw?.slice(prefix.length))?.email || null);
+    setEmail(readVisitFromDocument()?.email || null);
   }, []);
 
   if (!email) return null;

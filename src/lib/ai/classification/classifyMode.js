@@ -33,10 +33,19 @@ const CLASSIFIER_PROMPT = `Classify the user's message into exactly one mode:
 
 - plan: User expresses intent to CREATE, START, SET UP, or RUN a new campaign. They want to take action, not just ask questions. This includes "push live", "launch", "run now", "go ahead and start". Examples: "run ads", "let's create a campaign", "I want to launch ads", "set up a campaign with $100", "let's get started with advertising", "I have $100, let's run some ads", "push it live", "run now". If the user mentions a budget AND expresses desire to start/run/create, this is plan.
 - analyze: User asks about existing campaign performance, metrics, ROAS, CPA, or wants to review/scale/kill campaigns.
-- converse: General questions, strategy advice, education, "what should my budget be", "how do ads work", greetings, off-topic. If the user is ASKING about ads/campaigns/budget/strategy but not expressing intent to create one right now, this is converse.
+- converse: General questions, strategy advice, education, "what should my budget be", "how do ads work", greetings, off-topic. Also every request to MAKE A CREATIVE (see below). If the user is ASKING about ads/campaigns/budget/strategy but not expressing intent to create one right now, this is converse.
 
-IMPORTANT: The key distinction between plan and converse is ACTION INTENT vs QUESTION.
-"I have $100, let's run some ads" = plan (wants to act). "What's the best strategy for a $100 ad budget?" = converse (asking a question).
+IMPORTANT — an AD CREATIVE is not an AD CAMPAIGN, and the word "ad" alone does not tell you which one they mean.
+A CREATIVE is the artwork: the image, the video, the headline, the copy. Making one costs a few cents and launches nothing.
+A CAMPAIGN is the spend: budget, audience, objective, schedule, and a live thing on Meta that charges the user money.
+Asking for a creative is converse. Asking to set up or run a campaign is plan.
+- "generate an ad", "make me an ad", "design a creative", "I need a new visual", "another version of this ad", "give me 3 ad images" = converse (they want artwork)
+- "run ads", "set up a campaign", "launch with $50/day", "let's start advertising" = plan (they want spend)
+
+THE TIE-BREAK, when a message says "ad" or "ads" and you genuinely cannot tell: if it names NO budget, NO audience, NO schedule and NO launch, read it as a creative request and answer converse. A bare "generate an ad" is someone asking for a picture, not for a media plan — someone who wants to spend money says so.
+
+The plan/converse line is NOT "action intent vs question". A request to make a creative is action intent and is still converse. The line is CAMPAIGN vs everything else.
+"I have $100, let's run some ads" = plan (wants spend). "What's the best strategy for a $100 ad budget?" = converse (asking a question). "Generate an ad" = converse (wants artwork).
 
 knowledge_topics: Pick relevant topics from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy, objective_budget_guidance, meta_platform_setup]. Empty array if none. Pick objective_budget_guidance when the user discusses which objective/goal to use, whether their budget is enough, Sales vs Traffic vs Leads, or campaign strategy tied to their business type. Pick meta_platform_setup when the user asks about Meta platform operations: Business Manager / Ads Manager setup, ad account, pixel install, Conversions API, page connection, domain verification, AEM, user roles or partner access, payment methods, billing, spend limits, or any "how do I set up / connect / configure / fix" question on the Meta side.
 needs_extended_thinking: true if the message requires deep strategic analysis or complex reasoning.

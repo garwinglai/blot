@@ -120,23 +120,39 @@ describe("mergeChatDrafts", () => {
 });
 
 describe("renderChatDraftsBlock", () => {
+  // ⚠️ VIDEO ONLY since 2026-09-08. Stills no longer draft — generate_ad renders on
+  // the turn the owner picks an angle — so `clip` is the draft that still exists.
+  const clip = (over = {}) => draft({ intent: "video", ...over });
+
   // ⚠️ BLOT'S ONLY MEMORY OF DRAFTING. The tool result carrying the draft_id dies at
   // the end of its turn, so without this block a "go" has no id to render and Blot
   // starts over — the same loop the campaign beat shipped once already.
   it("is empty when nothing is pending", () => {
     expect(renderChatDraftsBlock([])).toBe("");
-    expect(renderChatDraftsBlock([draft({ rendered_at: "2026-08-11T02:00:00.000Z" })])).toBe("");
+    expect(renderChatDraftsBlock([clip({ rendered_at: "2026-08-11T02:00:00.000Z" })])).toBe("");
+  });
+
+  // ⚠️ A conversation that was mid-flight when the still gate was removed keeps its
+  // pending image draft in metadata forever — nothing renders it, so nothing marks it
+  // spent. Rendered, this block would tell Blot to answer "go" with a draft_id that
+  // generate_ad no longer accepts: the never-renders loop, pointed the other way.
+  it("ignores a pending IMAGE draft left over from the old gate", () => {
+    expect(renderChatDraftsBlock([draft({ intent: "ad" })])).toBe("");
+    // ...and a leftover image draft must not suppress a real pending clip either.
+    const block = renderChatDraftsBlock([draft({ intent: "ad" }), clip({ id: "cccccc", prompt: "a clip" })]);
+    expect(block).toMatch(/VIDEO SHOTS/);
+    expect(block).not.toMatch(/IMAGE PROMPTS/);
   });
 
   it("hands back the id and routes an approval to it", () => {
-    const block = renderChatDraftsBlock([draft()]);
+    const block = renderChatDraftsBlock([clip()]);
     expect(block).toContain(draftId(PROMPT));
     expect(block).toMatch(/with that draft_id/);
     expect(block).toMatch(/nothing has been generated/i);
   });
 
   it("routes a change request to a NEW draft, never straight to the model", () => {
-    const block = renderChatDraftsBlock([draft()]);
+    const block = renderChatDraftsBlock([clip()]);
     expect(block).toMatch(/no draft_id/);
     expect(block).toMatch(/Never render a change they have not seen/);
   });
@@ -148,17 +164,17 @@ describe("renderChatDraftsBlock", () => {
   // "Generate it." was answered by narrating the same shot again and asking for
   // approval a second time.
   it("withholds the summary when there is only one draft to mean", () => {
-    const block = renderChatDraftsBlock([draft({ summary: "a laptop on an oak desk" })]);
+    const block = renderChatDraftsBlock([clip({ summary: "a laptop on an oak desk" })]);
     expect(block).not.toContain("a laptop on an oak desk");
-    expect(block).toMatch(/Do NOT describe the picture to them again/);
+    expect(block).toMatch(/Do NOT describe the clip to them again/);
   });
 
   // With several pending it earns its place: the model has to say which is which,
   // and the alternative is printing raw hash ids at a person.
   it("carries summaries once there is something to disambiguate", () => {
     const block = renderChatDraftsBlock([
-      draft({ id: "aaaaaa", prompt: "first shot", summary: "a laptop on an oak desk" }),
-      draft({ id: "bbbbbb", prompt: "second shot", summary: "a phone in a hand" }),
+      clip({ id: "aaaaaa", prompt: "first shot", summary: "a laptop on an oak desk" }),
+      clip({ id: "bbbbbb", prompt: "second shot", summary: "a phone in a hand" }),
     ]);
     expect(block).toContain("a laptop on an oak desk");
     expect(block).toContain("a phone in a hand");
@@ -166,7 +182,7 @@ describe("renderChatDraftsBlock", () => {
   });
 
   it("does not dump the prompt back, which invites a re-describe", () => {
-    expect(renderChatDraftsBlock([draft()])).not.toContain(PROMPT);
+    expect(renderChatDraftsBlock([clip()])).not.toContain(PROMPT);
   });
 
   /**

@@ -22,6 +22,7 @@ import {
   resolveStep,
 } from "@/lib/onboarding/steps";
 import { splitFullName } from "@/lib/onboarding/personName";
+import { writeTutorialHint } from "@/lib/tutorial/tutorialHint";
 import { useUser } from "@/hooks/auth/useUser";
 import { ACQUISITION_SOURCES, ADS_MANAGED_BY, MONTHLY_AD_BUDGETS } from "@/lib/onboarding/surveyOptions";
 import { takePendingWebsite } from "@/lib/onboarding/pendingWebsite";
@@ -223,15 +224,23 @@ export default function OnboardingFlow() {
   const handleComplete = async () => {
     await completeOnboarding();
     try { sessionStorage.removeItem("blot:pendingConvId"); } catch {}
-    try { sessionStorage.setItem("blot:welcomeFlow", "true"); } catch {}
-    try {
-      const res = await fetch("/api/getting-started");
-      if (res.ok) {
-        const swr = await import("swr");
-        const data = await res.json();
-        swr.mutate("getting-started", data, false);
-      }
-    } catch {}
+    /**
+     * ⚠️ NOTHING IS PREFETCHED OR STASHED HERE ANY MORE. This used to warm the
+     * Getting Started checklist and set a `blot:welcomeFlow` session key so the
+     * welcome overlay would raise itself on /home. Both are gone: the welcome
+     * tutorial is enrolled server-side by /api/onboarding/complete, which
+     * completeOnboarding above has just called, so /home reads it from the
+     * database on arrival. A session key could not have survived a different
+     * browser anyway, which is the bug that shape kept producing.
+     *
+     * ⚠️ THE ONE EXCEPTION IS A PAINT HINT, AND IT IS NOT THAT SHAPE. completeOnboarding
+     * has just enrolled the tutorial server-side, so this browser knows something
+     * /home would otherwise take a fetch to learn — and that fetch is exactly how
+     * long the ordinary home screen used to flash before the walkthrough replaced
+     * it. It decides nothing: /home still reads enrolment from the database, and a
+     * browser that never got this note simply pays the flash once. See tutorialHint.
+     */
+    writeTutorialHint(true);
     router.replace("/home");
   };
 

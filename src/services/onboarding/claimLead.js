@@ -26,6 +26,7 @@
  */
 
 import { createAdminClient } from "@/services/database/admin";
+import { enrollInTutorial } from "@/lib/tutorial/enrollTutorial";
 import { persistBrandKit, fetchAndSaveLogo } from "@/services/brand/persistBrandKit";
 import { storeAudit } from "@/services/analysis/onDemand/pageAuditStore";
 import { persistPageShots } from "@/services/analysis/onDemand/pageShots";
@@ -195,6 +196,20 @@ async function claimSurvey({ supabase, user, survey, websiteUrl, industry }) {
       ...surveyColumns(state.survey),
     })
     .eq("user_id", user.id);
+
+  /**
+   * ⚠️ THE WELCOME TUTORIAL IS ENROLLED HERE, AND THAT IS THE ELIGIBILITY RULE
+   * IN FULL. This line and the one in /api/onboarding/complete are the only two
+   * places an account is ever enrolled, and both sit exactly where
+   * `onboarding_completed` goes true — a write no existing account will ever
+   * pass through again. So the tutorial can lock a brand-new workspace and can
+   * never lock one that was already being used. See lib/tutorial/enrollTutorial.
+   *
+   * After the update above rather than merged into it: enrolling reads
+   * `getting_started`, and folding it in would mean carrying that read through
+   * everything above for a once-per-account write.
+   */
+  await enrollInTutorial(admin, user.id);
 
   // The third copy, on a table with no FK to the user, so acquisition data
   // survives the account being deleted.

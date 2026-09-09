@@ -5,6 +5,7 @@ import { PRICING_V2 } from "@/content/landing-v2";
 import { PLANS, PAID_PLAN_IDS } from "@/lib/billing/creditConfig";
 import { planCapacityRange, capacityMultipleLabel } from "@/lib/billing/planCapacity";
 import { PriceBlock } from "@/components/ui/PriceBlock";
+import { PRESS } from "../press";
 
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -91,9 +92,13 @@ export default function PricingCard({ plan, interval, onOpenSignup }) {
           clear from 360 up — but not at 320, and not at the next label that
           grows. This has now been rewritten three times in a day; the padding
           stays low so the fourth one is a copy change and not a layout bug. */}
+      {/* Same press as StartCta, from the same constant. This button is not
+          StartCta — it is w-full inside a card and carries its own padding
+          ladder — so the only thing keeping the page's one ask feeling like one
+          ask across four places is that they share `PRESS`. */}
       <button
         onClick={onOpenSignup}
-        className="mt-6 w-full rounded-md bg-ink px-3 py-3 text-base font-medium text-paper transition-all duration-200 hover:opacity-90 sm:px-8"
+        className={`mt-6 w-full rounded-md bg-ink px-3 py-3 text-base font-medium text-paper transition-all duration-200 hover:opacity-90 sm:px-8 ${PRESS}`}
       >
         {PRICING_V2.cta}
       </button>

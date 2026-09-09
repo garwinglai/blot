@@ -3,10 +3,25 @@
 import { useState, useEffect } from "react";
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { ModalPortal } from "@/components/ui";
+import { useTutorial } from "@/contexts/TutorialContext";
 import PixelStatusBadge from "./PixelStatusBadge";
 import MissingPixelHint from "./MissingPixelHint";
 
+/**
+ * ⚠️ NO SHORTCUT TO CAMPAIGNS DURING THE WELCOME TUTORIAL — the same rule
+ * MetaConnectedModal holds, and this is the second door into it. The walkthrough's
+ * next step teaches the owner to reach Campaigns themselves, from the rail or the
+ * row in chat, so a button here skips the step it exists to teach. The modal stays:
+ * confirming the pixel saved is the whole reason it appears. Done is the only way
+ * out while the tutorial is running.
+ *
+ * ⚠️ THE RULE LIVES IN THE MODAL, NOT IN THE CALLER, so a second caller cannot
+ * reintroduce the shortcut by passing the prop. SavedScreen already renders Done
+ * full-width when there is nothing to go to, so withholding the callback is the
+ * whole change.
+ */
 export default function PixelSelectorModal({ integration, onSelect, onGoToCampaigns, onClose }) {
+  const { active: tutorialActive } = useTutorial();
   const [pixels, setPixels] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -83,7 +98,7 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
           <div className="p-6">
             <SavedScreen
               onDone={onSelect}
-              onGoToCampaigns={onGoToCampaigns}
+              onGoToCampaigns={tutorialActive ? null : onGoToCampaigns}
               adAccountName={metadata?.ad_account_name}
               pixelName={pixels.find((p) => p.id === selectedId)?.name || metadata?.pixel_name}
             />

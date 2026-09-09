@@ -63,7 +63,6 @@ function deriveView({ health, stream }) {
  */
 export default function ReportTab({ campaignId, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], refreshing = false, onRefresh, onLinkProduct, report }) {
   const { running, error, stream, cooldown = null, dismissCooldown = () => {} } = report;
-  const { setChecklistPrefill } = useWorkspace();
 
   // Follow the analysis to the bottom as it streams — scrolls col 1's own container
   // (yields when the user scrolls up). Col 2 scrolls independently.
@@ -75,7 +74,14 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
     // A tech fix (a pixel recording the wrong thing) is not a button we can press for
     // the owner — it lives in THEIR Events Manager. So hand them to Blot with the
     // question already typed, which is the only part that is actually hard.
-    if (cta?.type === "ask_blot" && cta.prompt) setChecklistPrefill({ key: cta.key || "report_fix", prompt: cta.prompt });
+    // ⚠️ `blot:chat-prefill`, NOT THE OLD checklistPrefill BRIDGE. That bridge
+    // existed so the Getting Started checklist could tick an item when the
+    // prefilled message was actually sent; the checklist is gone and this was
+    // its only other caller. useChatOrchestration already listens for this
+    // event from every panel, which is one seam instead of two.
+    if (cta?.type === "ask_blot" && cta.prompt) {
+      window.dispatchEvent(new CustomEvent("blot:chat-prefill", { detail: { text: cta.prompt } }));
+    }
   }
 
   if (!health && !running && !readLoading) return <ReportEmpty error={error} />;

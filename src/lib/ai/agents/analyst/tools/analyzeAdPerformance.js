@@ -5,6 +5,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { markTutorialTask } from "@/lib/tutorial/taskSignals";
 
 const MIN_IMPRESSIONS = 500;
 const MIN_CLICKS = 20;
@@ -25,11 +26,27 @@ function createAnalyzeAdPerformanceTool() {
     execute: async ({ campaign_id, date_range }) => {
       try {
         const { getMetaIntegration } = await import("@/lib/utils/getMetaIntegration");
-        const { integration, error: metaError } = await getMetaIntegration();
+        const { integration, error: metaError, supabase, user } = await getMetaIntegration();
 
         if (metaError || !integration) {
           return JSON.stringify({ error: metaError || "No Meta account connected." });
         }
+
+        /**
+         * ⚠️ THE ONLY DURABLE RECORD THAT A CHAT ANALYSIS HAPPENED. The "analyze a
+         * campaign you are running" item is otherwise stamped by the Plan tab's
+         * Analyze button, so an owner who followed that item's own suggested
+         * prompt — asking Blot right here — got no credit for it, through reloads,
+         * forever.
+         *
+         * ⚠️ STAMPED BEFORE THE INSIGHTS CALL, NOT AFTER, AND ON PURPOSE. Past
+         * this line we have their account, their campaign and their permission;
+         * whether Meta then returns rows, returns nothing, or times out is a fact
+         * about the campaign, not about whether they analyzed it. That also
+         * settles the "reached for campaigns and found nothing to analyze" case
+         * in the same place. It never throws — see markTutorialTask.
+         */
+        await markTutorialTask(supabase, user?.id, "campaign_analyzed");
 
         const { getCampaignInsightsByAd } = await import("@/services/meta");
         const { access_token, ad_account_id } = integration;

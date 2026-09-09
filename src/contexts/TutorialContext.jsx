@@ -1,0 +1,464 @@
+"use client";
+
+import {
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
+} from "react";
+import useSWR from "swr";
+import { readVisitFromDocument } from "@/lib/admin/impersonation";
+import { isPageAuditFresh } from "@/lib/tutorial/jobStatus";
+import { readTutorialHint, writeTutorialHint } from "@/lib/tutorial/tutorialHint";
+import {
+  currentStepId,
+  highlightFeatures,
+  isTutorialActive,
+  isTutorialSettling,
+  revealedStepIds,
+  unlockedFeatures,
+} from "@/lib/tutorial/tutorialSteps";
+
+const TutorialContext = createContext(null);
+
+/** How long the chat may be held waiting for the walkthrough. See `holdExpired`. */
+const HOLD_CEILING_MS = 8000;
+
+const fetchTutorial = async () => {
+  const res = await fetch("/api/tutorial");
+  if (!res.ok) return { active: false, progress: null, signals: {}, tasks: {} };
+  return res.json();
+};
+
+/**
+ * The welcome tutorial: what has been done, what that unlocks, and what should
+ * be blinking.
+ *
+ * ⚠️ IT SITS ABOVE WorkspaceProvider, NOT INSIDE IT, AND THE ORDER IS
+ * LOAD-BEARING. `applyPanel` is the single funnel every panel open passes
+ * through — the rail, a chat card, a deep link, browser Back — so gating there
+ * is what makes the lock airtight instead of a decoration on six rail rows. That
+ * means the workspace has to be able to ASK this, which means this has to exist
+ * first.
+ *
+ * ⚠️ IT FAILS OPEN, EVERYWHERE. A failed fetch, an account with no enrolment, an
+ * admin looking at someone else's workspace: every one of those resolves to "no
+ * gate". The cost of being wrong in that direction is a tutorial someone did not
+ * get. The cost of being wrong the other way is a paying customer locked out of
+ * their own account by a network blip, which is not a trade worth making even
+ * once.
+ */
+export function TutorialProvider({ children }) {
+  /**
+   * ⚠️ AN ADMIN INSIDE SOMEONE ELSE'S ACCOUNT NEVER GETS THE GATE. Their visit is
+   * read-only (guardVisit refuses every non-GET), so every write this makes would
+   * be refused and the tutorial would sit on step one forever with the whole
+   * workspace locked — which is precisely the account they were sent in to look
+   * at. Read after mount: the cookie is not on the server render.
+   */
+  const [impersonating, setImpersonating] = useState(false);
+  useEffect(() => { setImpersonating(Boolean(readVisitFromDocument()?.email)); }, []);
+
+  const { data, mutate, isLoading } = useSWR("tutorial", fetchTutorial, {
+    revalidateOnFocus: true,
+    dedupingInterval: 5000,
+    /**
+     * Two things happen where this tree cannot hear them, so those are the two
+     * things worth polling for.
+     *
+     *   1. Meta connects in a popup and a panel, not in this component.
+     *   2. The product scan and the page read are server work that outlives the
+     *      request that started it, so a reload mid-flight has nothing left
+     *      holding the promise. The rows still land, and this is what notices.
+     *
+     * Nothing else polls: the rest of the steps are clicks in this tree, which
+     * write and revalidate on their own. Function form so SWR re-evaluates
+     * against fresh data instead of the closure captured on first render.
+     */
+    refreshInterval: (latest) => {
+      if (!latest?.active) return 0;
+      const s = latest.signals || {};
+      const done = latest.progress?.done || {};
+      const step = currentStepId(latest.progress, s);
+      if (step === "meta") return 4000;
+      /**
+       * ⚠️ AND THE PRODUCT-DETAILS STEP, FOR THE SAME REASON: it is finished
+       * somewhere this tree cannot hear. The owner sets margin and type inside
+       * the Products panel, which writes the row directly — there is no click
+       * here to hang a revalidate off, so without this the step would sit open
+       * while the evidence for closing it was already in the database.
+       */
+      if (step === "product_details") return 4000;
+      /**
+       * ⚠️ FRESHNESS, NOT EXISTENCE, FOR THE PAGE READ — THE SAME RULE THE ROW
+       * ABOVE THE COMPOSER USES, AND IT HAS TO BE THE SAME OR THE POLL SWITCHES
+       * ITSELF OFF WHILE THE JOB IT IS WATCHING IS STILL RUNNING. `hasFullAudit`
+       * is true the moment the account has ANY audit, so on a replay this asked
+       * "is there an audit" (yes, from this morning), concluded nothing was
+       * outstanding, and stopped polling — leaving the one job that genuinely
+       * takes a minute with nothing left to notice it finishing.
+       */
+      const jobOutstanding =
+        (done.site_scan && !s.hasProducts) ||
+        (done.page_scan && !isPageAuditFresh(done.page_scan, s));
+      return jobOutstanding ? 8000 : 0;
+    },
+  });
+
+  const progress = data?.progress || null;
+  const signals = useMemo(() => data?.signals || {}, [data?.signals]);
+  const tasks = useMemo(() => data?.tasks || {}, [data?.tasks]);
+
+  const active = Boolean(data?.active) && isTutorialActive(progress) && !impersonating;
+
+  /**
+   * What this browser expects, before the fetch has said anything.
+   *
+   * ⚠️ useLayoutEffect, SO THE CORRECTION LANDS BEFORE THE BROWSER PAINTS. Reading
+   * localStorage during render would desync hydration (the server has no such
+   * value), and a plain useEffect runs AFTER paint — which would still flash one
+   * frame of the ordinary home screen, the exact thing this exists to stop.
+   *
+   * ⚠️ IT IS NOT ALLOWED TO OUTLIVE THE FETCH. `settling` below folds it into a
+   * condition that a real answer always ends, so a stale hint costs one loading
+   * card and never a locked-out account. Nothing else in the app reads it.
+   */
+  const [hinted, setHinted] = useState(false);
+  useLayoutEffect(() => { setHinted(readTutorialHint()); }, []);
+
+  /**
+   * ⚠️ ONLY A REAL ANSWER MOVES THE HINT. On a network failure SWR leaves `data`
+   * undefined and `active` false (the provider fails open, by design) — writing
+   * that down would teach the browser "no tutorial" from a blip, and the owner
+   * would pay the flash on every load afterwards.
+   */
+  useEffect(() => {
+    if (!data) return;
+    writeTutorialHint(active);
+    setHinted(active);
+  }, [data, active]);
+
+  /**
+   * The chat surface must not commit to the ordinary product yet.
+   *
+   * ⚠️ IT COVERS THE WHOLE GAP, NOT JUST THE FETCH. Landing on /home straight out
+   * of /start used to show three screens in a row: the normal composer with its
+   * suggested prompts (nobody has answered yet), then an empty thread (the
+   * tutorial conversation is being created and navigated to), then the
+   * walkthrough. Two of those three were never meant to be seen, and both are
+   * covered here — `!data` is the fetch, `!conversationId` is the round trip that
+   * mints the thread.
+   *
+   * ⚠️ FALSE FOR EVERYONE ELSE, WHICH IS THE POINT. Without a hint and without an
+   * active tutorial this is false on the very first render, so the platform still
+   * paints without waiting — see the note in (platform)/layout.jsx about why the
+   * old blanket `if (loading) return null` was removed.
+   */
+  const wantsHold = isTutorialSettling({
+    hinted,
+    active,
+    answered: Boolean(data),
+    conversationId: progress?.conversation_id || null,
+  });
+
+  /**
+   * ⚠️ A CEILING, BECAUSE A LOADING SCREEN WITH NO EXIT IS WORSE THAN THE FLASH IT
+   * REPLACED. Every clause in `wantsHold` is meant to be ended by something that
+   * always arrives, but one of them depends on a WRITE rather than a read: the
+   * tutorial conversation has to be created before it has an id. If that keeps
+   * failing (offline, a refused insert), useTutorialConversation retries forever
+   * and the owner watches a spinner with no way past it. After this the product
+   * comes back and they can at least use it.
+   *
+   * Deliberately longer than any wait this is designed to cover — a fetch and one
+   * insert — so it only ever fires on a genuine fault, never on a slow network.
+   */
+  const [holdExpired, setHoldExpired] = useState(false);
+  useEffect(() => {
+    if (!wantsHold) { setHoldExpired(false); return undefined; }
+    const id = setTimeout(() => setHoldExpired(true), HOLD_CEILING_MS);
+    return () => clearTimeout(id);
+  }, [wantsHold]);
+
+  const settling = wantsHold && !holdExpired;
+
+  const stepId = active ? currentStepId(progress, signals) : null;
+  const unlocked = active ? unlockedFeatures(progress, signals) : null;
+  /**
+   * ⚠️ MEMOISED ON ITS CONTENTS, NOT REBUILT PER RENDER. This is a Set now, and a
+   * fresh Set every render is a fresh identity — it sits in the context value's
+   * dependency list, so an unmemoised one would rebuild that value on every
+   * render and re-render every consumer of the tutorial context, forever. The
+   * joined ids are the actual dependency.
+   */
+  const highlightKey = active ? [...highlightFeatures(progress, signals)].sort().join(",") : "";
+  const highlight = useMemo(
+    () => new Set(highlightKey ? highlightKey.split(",") : []),
+    [highlightKey],
+  );
+  const revealed = useMemo(
+    () => (progress ? revealedStepIds(progress, signals) : []),
+    [progress, signals],
+  );
+
+  /**
+   * ⚠️ `null` MEANS NO GATE AND IS NOT THE SAME AS AN EMPTY SET. An empty set is
+   * "the tutorial is running and nothing is open yet", which is a real state on
+   * step one. Collapsing the two would leave a finished account unable to open
+   * anything at all.
+   */
+  const isUnlocked = useCallback(
+    (feature) => !unlocked || unlocked.has(feature),
+    [unlocked],
+  );
+
+  /**
+   * One writer for every kind of progress, so the optimistic update and the POST
+   * body can never describe different things.
+   *
+   * ⚠️ OPTIMISTIC AND THEN REVALIDATED. The steps are clicks in a walkthrough:
+   * making someone watch a round trip before the next line appears is what made
+   * the /start survey feel broken, and the fix there was the same one. A failed
+   * write is corrected by the revalidate, and the worst case is a step that
+   * un-ticks and has to be done again.
+   */
+  /**
+   * ⚠️ ONE POST AT A TIME, BECAUSE THE ROUTE IS A READ-MODIFY-WRITE ON ONE JSONB
+   * COLUMN. `/api/tutorial` reads `getting_started`, merges into it and writes
+   * the whole object back, so two overlapping POSTs each read the same before
+   * state and the second write silently drops whatever the first added.
+   *
+   * Unlocking fires exactly that pair: markDone("unlock") posts, and the
+   * completion effect below posts `complete` on the very next render. Whichever
+   * landed last won the column, so about half the time `completed_at` was thrown
+   * away by the write that carried `done.unlock` — the tutorial was finished on
+   * screen, unfinished in the database, and the celebration never rendered
+   * because it hangs off `completed`. That is the "sometimes no confetti" bug.
+   *
+   * ⚠️ AND ONLY THE LAST WRITE OF A BURST REVALIDATES. Revalidating between the
+   * two would pull server state that is deliberately half-applied and flip the
+   * ending back off for a beat.
+   */
+  const queueRef = useRef(Promise.resolve());
+  const pendingRef = useRef(0);
+  const write = useCallback(
+    (body, optimistic) => {
+      if (!active && !body.task) return queueRef.current;
+      if (optimistic) mutate(optimistic, { revalidate: false });
+      pendingRef.current += 1;
+      // The chain must never reject, or one failed write stalls every write
+      // after it for the rest of the session.
+      queueRef.current = queueRef.current.then(async () => {
+        try {
+          await fetch("/api/tutorial", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        } catch {
+          // The revalidate is the correction. See the note on optimism above.
+        } finally {
+          pendingRef.current -= 1;
+          if (pendingRef.current === 0) await mutate();
+        }
+      });
+      return queueRef.current;
+    },
+    [active, mutate],
+  );
+
+  const markDone = useCallback(
+    (key) => {
+      if (!active || !key || progress?.done?.[key]) return;
+      // ⚠️ A TIMESTAMP OPTIMISTICALLY TOO, MATCHING WHAT THE ROUTE WILL WRITE.
+      // Optimistically writing `true` here and a time on the server made the
+      // landing page row flip done → running → done across the revalidate, for
+      // the one job whose whole point is that it takes a minute.
+      const at = new Date().toISOString();
+      write({ done: key }, {
+        ...data,
+        progress: { ...progress, done: { ...(progress?.done || {}), [key]: at } },
+      });
+    },
+    [active, data, progress, write],
+  );
+
+  const skipStep = useCallback(
+    (id) => {
+      if (!active || !id) return;
+      write({ skip: id }, {
+        ...data,
+        progress: { ...progress, skipped: { ...(progress?.skipped || {}), [id]: true } },
+      });
+    },
+    [active, data, progress, write],
+  );
+
+  const linkConversation = useCallback(
+    (id) => {
+      if (!active || !id || progress?.conversation_id === id) return;
+      write({ conversation_id: id }, {
+        ...data,
+        progress: { ...progress, conversation_id: id },
+      });
+    },
+    [active, data, progress, write],
+  );
+
+  /** The three activation items. Written even with no tutorial on the account. */
+  const markTask = useCallback(
+    (signal) => {
+      if (!signal || tasks[signal]) return;
+      write({ task: signal }, { ...data, tasks: { ...tasks, [signal]: true } });
+    },
+    [data, tasks, write],
+  );
+
+  /**
+   * The moment the gate comes off.
+   *
+   * ⚠️ FIRED FROM AN EFFECT RATHER THAN FROM THE LAST CLICK, because the last
+   * step is the one nobody clicks. Meta connects in a popup and lands here as a
+   * poll result, so "every step is behind them" is a state to notice, not an
+   * event to handle. The ref is what stops the effect firing again on the render
+   * the write causes.
+   */
+  const completingRef = useRef(false);
+  useEffect(() => {
+    if (!active || stepId !== null || completingRef.current) return;
+    completingRef.current = true;
+    write({ complete: true }, {
+      ...data,
+      active: false,
+      progress: { ...progress, completed_at: new Date().toISOString() },
+    });
+  }, [active, stepId, data, progress, write]);
+
+  /**
+   * A product was just saved and we are re-reading to see whether that finished
+   * the step.
+   *
+   * ⚠️ IT EXISTS TO BE SHOWN, NOT ONLY TO BE FAST. The product-details step is
+   * settled by evidence in the database, so the owner types a margin into a panel
+   * and the row in the chat does not move — it used to sit unticked for up to
+   * four seconds (800ms of autosave debounce, the PATCH, then the next poll) with
+   * nothing on screen admitting a check was even running. Refetching at once fixes
+   * the delay; saying so fixes the silence, which was the worse half.
+   *
+   * ⚠️ NOT SWR's `isValidating`. That is also true on every routine poll, so a row
+   * driven by it would blink "checking" every four seconds at somebody who had
+   * touched nothing.
+   */
+  const [recheckingProducts, setRecheckingProducts] = useState(false);
+  useEffect(() => {
+    const onSaved = async () => {
+      setRecheckingProducts(true);
+      try { await mutate(); } finally { setRecheckingProducts(false); }
+    };
+    window.addEventListener("blot:products-saved", onSaved);
+    return () => window.removeEventListener("blot:products-saved", onSaved);
+  }, [mutate]);
+
+  /**
+   * Which background read failed, this session.
+   *
+   * ⚠️ IT LIVES HERE BECAUSE TWO SURFACES ASK AND THEY MUST NOT DISAGREE. The
+   * step card in the transcript owns the retry and the skip; the jobs card above
+   * the composer owns the progress row. Both read it through useTutorialJobs,
+   * and when that hook held the state itself each mount got its OWN copy — the
+   * card would say "that did not work" while the row beside the composer span
+   * forever, because the failure was recorded in a different instance.
+   *
+   * ⚠️ SESSION STATE, NOT STORED. A failure is about this attempt. Persisting it
+   * would mean a page reload showed a stale error over a job that had since been
+   * retried and worked.
+   */
+  const [jobFailures, setJobFailures] = useState({});
+  const noteJobFailure = useCallback((job, reason) => {
+    setJobFailures((f) => (f[job] === reason ? f : { ...f, [job]: reason }));
+  }, []);
+
+  /**
+   * Did the gate come off during THIS session? The celebration is a one-off, and
+   * it must not replay every time someone reopens the tutorial chat a week later.
+   */
+  const [justUnlocked, setJustUnlocked] = useState(false);
+  const wasActiveRef = useRef(false);
+  useEffect(() => {
+    if (active) wasActiveRef.current = true;
+    else if (wasActiveRef.current) {
+      wasActiveRef.current = false;
+      setJustUnlocked(true);
+    }
+  }, [active]);
+
+  const value = useMemo(
+    () => ({
+      active,
+      isLoading,
+      settling,
+      stepId,
+      revealed,
+      highlight,
+      isUnlocked,
+      progress,
+      signals,
+      tasks,
+      conversationId: progress?.conversation_id || null,
+      // Whether the tutorial has ever run on this account, finished or not. The
+      // chat surface needs it to know the "Welcome tutorial" thread is special
+      // long after the gate is gone.
+      enrolled: Boolean(progress?.started_at),
+      completed: Boolean(progress?.completed_at),
+      justUnlocked,
+      clearJustUnlocked: () => setJustUnlocked(false),
+      jobFailures,
+      noteJobFailure,
+      recheckingProducts,
+      markDone,
+      skipStep,
+      linkConversation,
+      markTask,
+      refresh: mutate,
+    }),
+    [
+      active, isLoading, settling, stepId, revealed, highlight, isUnlocked, progress, signals,
+      tasks, justUnlocked, jobFailures, noteJobFailure, recheckingProducts, markDone, skipStep,
+      linkConversation, markTask, mutate,
+    ],
+  );
+
+  return <TutorialContext.Provider value={value}>{children}</TutorialContext.Provider>;
+}
+
+/**
+ * ⚠️ THE FALLBACK IS "NO GATE", for a component rendered outside the provider.
+ * Same reasoning as useWorkspace's: a missing provider should degrade to the
+ * unrestricted product, never to a locked one.
+ */
+const OPEN = {
+  active: false,
+  isLoading: false,
+  settling: false,
+  stepId: null,
+  revealed: [],
+  highlight: null,
+  isUnlocked: () => true,
+  progress: null,
+  signals: {},
+  tasks: {},
+  conversationId: null,
+  enrolled: false,
+  completed: false,
+  justUnlocked: false,
+  clearJustUnlocked: () => {},
+  jobFailures: {},
+  noteJobFailure: () => {},
+  recheckingProducts: false,
+  markDone: () => {},
+  skipStep: () => {},
+  linkConversation: () => {},
+  markTask: () => {},
+  refresh: () => {},
+};
+
+export function useTutorial() {
+  return useContext(TutorialContext) || OPEN;
+}

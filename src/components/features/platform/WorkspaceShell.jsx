@@ -1,12 +1,11 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ChatContextChip from "@/app/(platform)/ChatContextChip";
 import { CurrencyProvider } from "@/contexts/CurrencyContext";
 import { useMetaAccounts } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { WelcomeOverlay } from "@/components/features/home/WelcomeOverlay";
 import ContextPanel from "./ContextPanel";
 import PanelNavDock from "./PanelNavDock";
 import PersistentChatPanel from "./PersistentChatPanel";
@@ -60,7 +59,7 @@ function minPanelPct(containerWidth, panel) {
 }
 
 export default function WorkspaceShell() {
-  const { activePanel, closePanel, welcomeActive } = useWorkspace();
+  const { activePanel, closePanel } = useWorkspace();
   const { accounts } = useMetaAccounts();
   const containerRef = useRef(null);
   const [panelPct, setPanelPct] = useState(DEFAULT_PANEL_PCT);
@@ -149,8 +148,9 @@ export default function WorkspaceShell() {
       <motion.div
         animate={{ width: activePanel ? `calc(${panelPct}% - 0.5rem)` : 0, opacity: activePanel ? 1 : 0 }}
         transition={{ duration: isDragging ? 0 : 0.25, ease: "easeInOut" }}
-        // z-30 puts the panel column ABOVE the welcome tour (z-20), which is
-        // what lets a panel open over the tour instead of replacing it.
+        // z-30 keeps the panel column above the chat column. It used to be
+        // stated in terms of clearing the welcome tour at z-20; that overlay is
+        // gone, but the rail (z-[80]) and modals (z-100) still sit above this.
         className="relative z-30 min-h-0 overflow-hidden shrink-0 flex flex-col"
         aria-hidden={!activePanel}
       >
@@ -263,12 +263,13 @@ export default function WorkspaceShell() {
           and the composer is `max-w-2xl mx-auto`, so it stays clear of it. */}
       <PanelNavDock />
 
-      {/* The first-run tour, covering both columns. Last in the DOM and z-20, so
-          it sits over the chat column and under the panel column. Its padding
-          mirrors the container's so its card lines up with the two it covers. */}
-      <AnimatePresence>
-        {welcomeActive ? <WelcomeOverlay key="welcome" /> : null}
-      </AnimatePresence>
+      {/* ⚠️ THE FIRST-RUN TOUR USED TO BE AN OVERLAY HERE, AT z-20, COVERING THIS
+          WHOLE CONTAINER. It is the chat now — a real conversation titled
+          "Welcome tutorial" whose scripted half renders above the messages in
+          the same scroll container (see PersistentChatPanel's `prelude`). That is
+          why panels no longer need to open OVER anything: they open beside it,
+          exactly as they do for every other conversation, which is the entire
+          reason the walkthrough can ask someone to go and look at one. */}
     </div>
     </CurrencyProvider>
   );
