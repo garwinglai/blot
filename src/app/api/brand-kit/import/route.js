@@ -10,6 +10,7 @@ import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 // Price matching deferred — runs after user selects images to import
 import { fetchAndSaveLogo, persistBrandKit } from "@/services/brand/persistBrandKit";
+import { saveImageToAssets } from "@/services/assets";
 
 /**
  * Map AI-generated categories to our simplified category system
@@ -24,8 +25,15 @@ function mapToStandardCategory(aiCategory) {
       return "lifestyle"; // Hero images are lifestyle shots
     case "lifestyle":
       return "lifestyle"; // Lifestyle shots stay lifestyle
+    /**
+     * ⚠️ KEPT AS ITSELF, WAS FLATTENED TO "product". Flattening was right when
+     * nothing downstream read "screenshot" — but productAssets.js now counts it as a
+     * product picture everywhere the old string was checked, so the honest value
+     * behaves identically and is finally worth storing. It is also the only way a
+     * software business's assets are distinguishable from a shampoo bottle's.
+     */
     case "screenshot":
-      return "product"; // App screenshots are product images
+      return "screenshot";
     case "decorative":
     case "stock":
     case "logo":
@@ -234,6 +242,10 @@ async function classifyImagesForSelection(allImages, analysis, prefilteredImages
     {
       business_name: analysis.business_name,
       industry: analysis.industry,
+      // The classifier reads the business type off these two to decide whether a
+      // screenshot of the interface is this company's product shot. An industry label
+      // alone is often just "Technology"; the description is what says "software".
+      description: analysis.business_description,
       maxImages: 10,
     },
     prefilteredImages,
@@ -399,9 +411,10 @@ export async function POST(request) {
         send({ type: "progress", step: "analysis", status: "Analyzing brand content..." });
         const phase2Start = Date.now();
 
-        // Skip image work entirely when skip_images was requested (Shopify users
-        // pick products instead of scraped images, and skipping classify/filter
-        // saves ~5-15s + Claude vision tokens).
+        // ⚠️ NO CALLER PASSES skip_images ANY MORE — onboarding stopped on 2026-09-09,
+        // when the import started SAVING what it classifies. The flag stays because it
+        // is the right escape hatch for a caller that genuinely only wants the text
+        // analysis, and honouring it costs one boolean.
         const hasImages = !skipImages && crawlResult.allImages && crawlResult.allImages.length > 0;
 
         // Visual profile already started via onHomepageReady callback — runs in parallel with Phase 1 Steps 2-3.
@@ -495,9 +508,44 @@ export async function POST(request) {
 
         const { classifiedImages, photography_style } = imageClassResult;
 
-        // Send classified images to frontend for user selection (not saved to assets yet)
+        /**
+         * ⚠️⚠️ THEY ARE SAVED NOW. Until 2026-09-09 this line was the end of the road:
+         * the crawl found the images, we paid Firecrawl for the pages and Claude for the
+         * vision call, streamed the results to a frontend that has no selection UI, and
+         * dropped every one of them. The comment above said "not saved to assets yet"
+         * and there was no yet — nothing ever consumed `classified_images` to save it.
+         *
+         * ⚠️ THE EVENT IS STILL SENT, because the onboarding banner counts it for its
+         * progress line. It is a notification now, not a handoff.
+         *
+         * ⚠️ ALLSETTLED, NOT ALL. One dead image URL must not cost the other nine, and
+         * none of them may cost the brand kit — the import's actual job is the analysis
+         * below, and a picture that failed to download is not a reason to fail it.
+         */
         if (classifiedImages.length > 0) {
           send({ type: "classified_images", images: classifiedImages });
+
+          const saved = await Promise.allSettled(
+            classifiedImages.map((img, i) =>
+              saveImageToAssets({
+                imageUrl: img.url,
+                fileName: img.fileName || `Image_${i}`,
+                userId: user.id,
+                supabase,
+                category: img.category,
+                description: img.description || null,
+                sourceUrl: img.url,
+                // ⚠️ NO productId, and that is the honest answer rather than an omission.
+                // These come off a crawl of the whole site with nothing tying any of them
+                // to a catalogue row, so they land in the library where the owner can see
+                // and @-mention them. What makes an image reachable BY PRODUCT is
+                // assets.product_id, which only a path that knows the product can set.
+                sortOrder: i,
+              }),
+            ),
+          );
+          const ok = saved.filter((r) => r.status === "fulfilled" && r.value?.success).length;
+          console.log(`[Brand Import] Saved ${ok}/${classifiedImages.length} scraped images to assets`);
         }
 
         if (hasImages || logoUrl) {

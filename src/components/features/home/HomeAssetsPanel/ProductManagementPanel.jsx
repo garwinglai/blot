@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from "react";
-import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon, CheckIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon, CheckIcon, TrashIcon, ArrowDownTrayIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import useSWR, { mutate } from "swr";
-import { Modal, Button, SkeletonRows } from "@/components/ui";
+import { Modal, Button, SkeletonRows, LoadingSpinner } from "@/components/ui";
 import { useIntegrations } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import ProductRow, { PRODUCT_COLS } from "./ProductRow";
+import { describeScrapeOutcome } from "./scrapeOutcome";
 
 const SKIP_CONFIRM_KEY = "blot-products-delete-skip-confirm";
 
@@ -167,6 +168,41 @@ export default function ProductManagementPanel() {
     }
   }, [shopifyConnected, openPanel]);
 
+  /**
+   * ⚠️ THIS REPLACED THE SHOPIFY OPTION FOR EVERYONE WHO IS NOT ALREADY CONNECTED —
+   * 2026-09-09, alongside Shopify moving to "coming soon" in Settings. Offering a
+   * connect flow that is not ready is worse than offering nothing; reading the owner's
+   * own site is the thing that actually works today, for every business type.
+   *
+   * `allow_existing` is what lets it run over a catalogue that already has rows. The
+   * route refuses by default because the tutorial must never write guessed products
+   * beside real Shopify ones, but a deliberate click here is not that case. The route
+   * dedupes by title, so a second click adds nothing rather than doubling the list.
+   */
+  const [scraping, setScraping] = useState(false);
+  // { tone, title, detail } from describeScrapeOutcome — five cases, see that module.
+  const [scrapeResult, setScrapeResult] = useState(null);
+  const handleScrapeSite = useCallback(async () => {
+    setShowAddMenu(false);
+    setScrapeResult(null);
+    setScraping(true);
+    try {
+      const res = await fetch("/api/tutorial/scrape-products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allow_existing: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      // Rows only exist to refetch when something was actually written.
+      if (res.ok && Number(data?.count) > 0) mutate("shopify-products");
+      setScrapeResult(describeScrapeOutcome(res, data));
+    } catch {
+      setScrapeResult({ tone: "error", title: "Couldn't read your site", detail: "Something went wrong on our end. Try again in a moment." });
+    } finally {
+      setScraping(false);
+    }
+  }, []);
+
   const toggleSelect = useCallback((pid) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -298,14 +334,35 @@ export default function ProductManagementPanel() {
                   <PlusIcon className="w-4 h-4 text-slate" />
                   <span>Manual</span>
                 </button>
+                {/*
+                  ⚠️ SHOPIFY SHOWS ONLY TO A STORE THAT IS ALREADY CONNECTED. The option
+                  used to send everyone else to the integrations panel to set it up, and
+                  that connection moved to "coming soon" on 2026-09-09 — so for every
+                  other owner this row was a door onto a wall.
+                */}
+                {shopifyConnected && (
+                  <button
+                    type="button"
+                    onClick={handleAddShopify}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors"
+                  >
+                    <img src="/integrations/greyscale/shopify_greyscale.png" alt="Shopify" className="w-4 h-4 opacity-70" />
+                    <span>Shopify</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleAddShopify}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors"
+                  onClick={handleScrapeSite}
+                  disabled={scraping}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors disabled:opacity-50"
                 >
-                  <img src="/integrations/greyscale/shopify_greyscale.png" alt="Shopify" className="w-4 h-4 opacity-70" />
-                  <span>Shopify</span>
-                  {!shopifyConnected && <span className="ml-auto text-[11px] text-plum">Connect</span>}
+                  {/*
+                    The label stays put. The menu closes on click, so a "loading..."
+                    label here would be a loading state nobody can see — the overlay
+                    below the toolbar is what actually tells the owner it is running.
+                  */}
+                  <ArrowDownTrayIcon className="w-4 h-4 text-slate" />
+                  <span>From my website</span>
                 </button>
               </div>
             )}
@@ -323,6 +380,68 @@ export default function ProductManagementPanel() {
           )}
         </div>
       </div>
+
+      {/*
+        The scrape's answer, in the panel rather than a toast. Every outcome is
+        something the owner may need to act on — no site on file, nothing found, or
+        nothing new — and a message that disappears is a message they have to guess at.
+      */}
+      {scrapeResult && !scraping && (
+        <div className="shrink-0 px-3 pt-2.5 pb-0.5">
+          <div
+            role="status"
+            className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 ${
+              scrapeResult.tone === "ok"
+                ? "border-slate/15 bg-slate/[0.03]"
+                : scrapeResult.tone === "warn"
+                  ? "border-slate/20 bg-slate/[0.05]"
+                  : "border-apricot/30 bg-apricot/[0.06]"
+            }`}
+          >
+            {scrapeResult.tone === "ok"
+              ? <CheckIcon className="w-4 h-4 text-ink/70 shrink-0 mt-0.5" />
+              : <ExclamationTriangleIcon className={`w-4 h-4 shrink-0 mt-0.5 ${scrapeResult.tone === "error" ? "text-apricot" : "text-slate"}`} />}
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-ink">{scrapeResult.title}</p>
+              <p className="text-[11px] text-slate leading-relaxed mt-0.5">{scrapeResult.detail}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setScrapeResult(null)}
+              className="ml-auto shrink-0 text-[11px] text-slate/60 hover:text-ink transition-colors"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/*
+        ⚠️ THE LOADING STATE HAS TO BE ON THE PAGE, and the first version put it in the
+        Add menu — which closes the instant you click. So the owner pressed a button,
+        the menu vanished, and nothing moved for the thirty to sixty seconds a crawl
+        takes. Every one of them would have clicked again.
+
+        It covers the WHOLE panel, toolbar included, which is deliberate: while a crawl is
+        running there is nothing useful to do here, and leaving the Add button live is an
+        invitation to start a second one. Absolute `inset-0` against the `relative` root.
+      */}
+      {scraping && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-paper/85 backdrop-blur-[2px] px-6 text-center"
+        >
+          <LoadingSpinner size="md" />
+          <div>
+            <p className="text-sm font-medium text-ink">Reading your website</p>
+            <p className="text-xs text-slate mt-1 max-w-[260px] leading-relaxed">
+              Looking for up to ten products. This can take a minute — you can keep working
+              in another panel.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Product Table. @container/prow drives BOTH the column header (below)
           and every ProductRow's card↔table reflow off the same width, so they

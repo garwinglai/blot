@@ -1,1 +1,1 @@
-export { BrandKitSection } from "./BrandKitSection";
+export { BrandKitSection, TABS } from "./BrandKitSection";

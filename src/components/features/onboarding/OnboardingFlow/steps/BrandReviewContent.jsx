@@ -26,6 +26,17 @@ const MessagingSection = dynamic(
   () => import("@/components/features/brand/MessagingSection").then((m) => m.MessagingSection),
   { loading: () => <div className="py-4 text-slate">Loading...</div> }
 );
+/**
+ * ⚠️ THE ONE SECTION THAT IS PURELY A RECEIPT. Everything else on this screen asks the
+ * owner to check or correct something Blot inferred. This one just shows them what it
+ * FOUND — the pictures pulled off their own site, which used to be discarded silently
+ * and are now saved to their library. Without it the work is invisible and the library
+ * looks empty on day one.
+ */
+const ImagesSection = dynamic(
+  () => import("@/components/features/brand/ImagesSection").then((m) => m.ImagesSection),
+  { loading: () => <div className="py-4 text-slate">Loading...</div> }
+);
 
 export default function BrandReviewContent({
   brandKit,
@@ -59,6 +70,12 @@ export default function BrandReviewContent({
       <div className="border-t border-silver/30 pt-6">
         <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
         <LogoSection hideAssetLink />
+      </div>
+
+      {/* Straight after the logo: both answer "what did you find of mine". */}
+      <div className="border-t border-silver/30 pt-6">
+        <h3 className="text-sm font-medium text-ink mb-3">Your Images</h3>
+        <ImagesSection compact />
       </div>
 
       <div className="border-t border-silver/30 pt-6">

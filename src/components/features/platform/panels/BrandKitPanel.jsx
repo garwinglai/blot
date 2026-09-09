@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandKitSection } from "@/components/features/settings/BrandKitSection";
+import { BrandKitSection, TABS } from "@/components/features/settings/BrandKitSection";
 
 // panelData arrives from ContextPanel — reading from the workspace context
 // directly would pick up the wrong panel's data while this panel is hidden
@@ -11,7 +11,13 @@ import { BrandKitSection } from "@/components/features/settings/BrandKitSection"
 //                merged into the Business tab.
 //   "brand"    → still routes to the Brand tab.
 // Unknown values fall through to the default ("business").
-const CURRENT_TABS = new Set(["business", "brand", "voice", "avatar", "audience"]);
+/**
+ * ⚠️ DERIVED, NOT RETYPED. This was a hand-written copy of the tab keys and it drifted
+ * the first time a tab was added: "images" landed in BrandKitSection on 2026-09-09 and
+ * a deep link to it would have fallen through to Business, silently, with nothing to
+ * catch it. One list, read from the component that owns the tabs.
+ */
+const CURRENT_TABS = new Set(TABS.map((t) => t.key));
 
 // Renamed tabs, still reachable by their old keys. A stored panelData.tab
 // outlives the rename (chat cards, saved links), and falling through to

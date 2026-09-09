@@ -159,10 +159,19 @@ export default function OnboardingFlow() {
       websiteUrl,
       currentStep: 2,
     });
-    // skip_images:true everywhere — image classification is no longer surfaced
-    // in onboarding. Shopify users curate products, non-Shopify users upload
-    // later from Assets. Logo extraction still runs (gated separately).
-    brandImport.startImport(websiteUrl || `https://${shopDomain}`, { skip_images: true });
+    /**
+     * ⚠️ IMAGES ARE KEPT AGAIN — 2026-09-09, owner's call. `skip_images: true` was set
+     * on both branches when classification stopped being SURFACED in onboarding, and
+     * the reasoning was sound at the time: nothing rendered the result, so paying for a
+     * vision call bought nothing. What it actually did was throw away every picture the
+     * crawl had already fetched, leaving an owner with an empty creative library on day
+     * one — and every ad Blot then made had to invent its imagery.
+     *
+     * The import saves the top ten to the asset library itself now, so the vision call
+     * has somewhere to land. It costs a few seconds and some tokens against a crawl we
+     * have already paid for. Logo extraction is separate and always ran.
+     */
+    brandImport.startImport(websiteUrl || `https://${shopDomain}`);
     shopifyHydrate.startHydration();
   };
 
@@ -177,7 +186,7 @@ export default function OnboardingFlow() {
       shopify: { connected: false, shopDomain: null, skipped: true },
       currentStep: 2,
     });
-    brandImport.startImport(url, { skip_images: true });
+    brandImport.startImport(url);
   };
 
   const handleShopifySkip = async () => {

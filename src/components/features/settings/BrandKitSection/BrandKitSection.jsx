@@ -8,6 +8,7 @@ import { ImportHero } from "../../brand/ImportHero";
 import { useImportBrand } from "./useImportBrand";
 import BusinessTab from "./BusinessTab";
 import BrandTab from "./BrandTab";
+import { ImagesSection } from "@/components/features/brand/ImagesSection";
 import VoiceTab from "./VoiceTab";
 import AvatarTab from "./AvatarTab";
 import AudienceTab from "./AudienceTab";
@@ -19,9 +20,13 @@ import BrandKitSkeleton from "./BrandKitSkeleton";
 // ⚠️ THE KEYS ARE DEEP-LINK TARGETS. "creative" and "customers" are still
 // pointed at by stored panelData; BrandKitPanel.mapLegacyTab maps them onto
 // "voice" and "audience" so an old link never silently lands on Business.
-const TABS = [
+export const TABS = [
   { key: "business", label: "Business" },
   { key: "brand", label: "Brand" },
+  // What Blot pulled off their own site. Sits next to Brand because it answers the
+  // same question — what does this business already look like — and because an owner
+  // who is never shown these has no way to know the crawl saved them anything.
+  { key: "images", label: "Images" },
   { key: "voice", label: "Voice" },
   { key: "avatar", label: "Avatar" },
   { key: "audience", label: "Audience" },
@@ -124,6 +129,7 @@ export function BrandKitSection({ initialTab = "business" }) {
           <div className="px-4 @min-[480px]:px-8">
             {activeTab === "business" && <BusinessTab brandKit={brandKit} />}
             {activeTab === "brand" && <BrandTab brandKit={brandKit} />}
+            {activeTab === "images" && <ImagesSection />}
             {activeTab === "voice" && <VoiceTab brandKit={brandKit} />}
             {activeTab === "avatar" && <AvatarTab brandKit={brandKit} />}
             {activeTab === "audience" && <AudienceTab />}

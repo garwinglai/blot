@@ -65,6 +65,19 @@ export const INTEGRATIONS = {
   shopify: {
     id: "shopify",
     name: "Shopify",
+    /**
+     * ⚠️ COMING SOON AS OF 2026-09-09 — owner's call, because the connection is not
+     * ready to hand to a stranger. Everything below it (connect and disconnect routes,
+     * the keys flow, the hydration modal, revenue sync) is INTACT and still resolves:
+     * this flag only decides which group the Settings card renders in.
+     *
+     * ⚠️ AN ALREADY-CONNECTED STORE KEEPS ITS CARD. groupIntegrations checks for a live
+     * user_integrations row BEFORE it reads this flag, so the one account connected
+     * today does not lose its disconnect button or its route into hydration. Flipping a
+     * connected integration to a dead "coming soon" tile is how a user ends up unable to
+     * disconnect something that is still syncing.
+     */
+    comingSoon: true,
     description: "Sync revenue, orders, and store analytics",
     logo: "/integrations/greyscale/shopify_greyscale.png",
     connectUrl: "/api/integrations/shopify/connect",
@@ -184,12 +197,24 @@ export function groupIntegrations(userIntegrations = []) {
     // Hidden integrations are kept in the registry (so their code/routes still
     // resolve) but never surface in the Settings UI.
     if (integration.hidden) return;
-    if (integration.comingSoon) {
+
+    /**
+     * ⚠️ READ THE USER'S OWN CONNECTIONS BEFORE THE comingSoon FLAG, not after.
+     *
+     * Shopify was flipped to coming soon on 2026-09-09 while one account already had a
+     * live connection. The early return used to fire first, which would have moved that
+     * account's card into the dead "coming soon" group — no disconnect button, no way
+     * back into hydration, for something still syncing revenue in the background.
+     *
+     * An integration someone is already using is never "coming soon" TO THEM. The flag
+     * closes the front door; it does not evict the people inside.
+     */
+    const userInt = userIntegrations.find((u) => u.platform === integration.id);
+    if (integration.comingSoon && !userInt) {
       comingSoon.push({ ...integration, status: "coming_soon" });
       return;
     }
 
-    const userInt = userIntegrations.find((u) => u.platform === integration.id);
     const status = getIntegrationStatus(integration, userInt);
 
     // Connected includes: fully connected, needs account selection, or needs setup
