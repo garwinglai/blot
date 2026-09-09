@@ -314,7 +314,7 @@ export const campaignPlanInputSchema = z.object({
         .number()
         .int()
         .positive()
-        .describe("The daily budget in cents you and the user landed on (e.g. 10000 = $100/day). You grounded this with consult_budget_assessment / check_learning_viability."),
+        .describe("The daily budget in cents you and the user landed on (e.g. 10000 = $100/day). You grounded this with consult_budget_assessment, whose answer already carries the learning-phase verdict."),
       budget_origin: z
         .enum(["user_stated", "user_deferred", "blot_inferred"])
         .default("blot_inferred")

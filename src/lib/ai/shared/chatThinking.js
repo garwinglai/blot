@@ -55,8 +55,41 @@ const CHAT_THINKING = process.env.CHAT_THINKING !== "0";
 // The provider's enum in @ai-sdk/anthropic 3.0.38 is low | medium | high | max.
 // There is no xhigh here even though the API has one on some models — sending it
 // fails the provider's own zod parse before it reaches Anthropic.
-const BASE_EFFORT = process.env.CHAT_EFFORT || "high";
+//
+// ⚠️ BASE WAS "high" AND IT WAS THE PRODUCT'S BIGGEST LATENCY COST. Measured over
+// 98 real turns from credit_ledger: 1,676 output tokens generated per turn against
+// a 220-token visible reply. 87% of everything the model wrote was never shown to
+// anyone. Wall clock tracks generation, not prefill — a two-step turn spent 1,515
+// hidden tokens and 49s at the median to produce a 193-token question. Base is the
+// tier for turns whose whole job is asking one thing, so it is "low".
+//
+// ⚠️ AND THERE ARE THREE TIERS, NOT TWO, BECAUSE TWO WAS MEASURABLY WRONG. With a
+// bare base/deep split, every turn that mattered at all got "max" — the analyzer's
+// tier. Live 2026-09-09: five of seven turns in one build landed on deep and the
+// median turn went from 29s to 64s, with 3,443 output tokens per turn against a
+// baseline of 1,676. The worst single turn spent 5,906 output tokens to produce a
+// 219-token question about where to capture leads.
+//
+// MID exists for the turns that genuinely reason but whose OUTPUT is still one
+// paragraph and one question — proposing angles, putting shots up for approval. DEEP
+// is for the turn that commits: the build, the live-campaign read, and whatever the
+// classifier flags. Reserving "max" for those is the whole point of the middle tier.
+const BASE_EFFORT = process.env.CHAT_EFFORT || "low";
+const MID_EFFORT = process.env.CHAT_EFFORT_MID || "medium";
 const DEEP_EFFORT = process.env.CHAT_EFFORT_DEEP || "max";
+
+/**
+ * The tier vocabulary, kept ABSTRACT on purpose. Callers name a tier; only this
+ * file maps a tier to a provider effort value. That is what lets campaignBeat say
+ * "angles are mid" without knowing or caring what the provider's enum looks like.
+ */
+export const EFFORT_TIERS = Object.freeze({ BASE: "base", MID: "mid", DEEP: "deep" });
+
+const EFFORT_BY_TIER = {
+  [EFFORT_TIERS.BASE]: () => BASE_EFFORT,
+  [EFFORT_TIERS.MID]: () => MID_EFFORT,
+  [EFFORT_TIERS.DEEP]: () => DEEP_EFFORT,
+};
 
 // The Anthropic chat models. Everything else keeps its registry providerOptions:
 // haiku has no thinking, and gpt-5.2 / o4-mini carry openrouter.reasoning, which
@@ -64,16 +97,30 @@ const DEEP_EFFORT = process.env.CHAT_EFFORT_DEEP || "max";
 const ANTHROPIC_CHAT_MODELS = new Set(["claude-sonnet", "claude-opus"]);
 
 /**
- * Is this a turn worth spending the deep effort tier on?
+ * Which tier this turn earns.
  *
- * `mode` alone is not enough. effectiveMode only becomes "plan" once a working
- * draft exists, so the turn that actually calls build_campaign can still be
- * "converse" — the exact turn we most want reasoning on. `needsExtendedThinking`
- * comes from classifyMode and covers it; this is the job that flag was written
- * for and never got.
+ * ⚠️ `mode === "plan"` USED TO FORCE DEEP AND IT MEANT "always". Mode is a property
+ * of the CONVERSATION, not of the turn: once planning starts, every message until
+ * launch is "plan", so asking someone their budget and deciding the angle set bought
+ * max-effort reasoning alike. That is what made the median planning turn 36s.
+ *
+ * Three inputs, in precedence order:
+ *   - analyze — the live-campaign read is the crown jewel and stays expensive on
+ *     purpose (runBlot forces Opus there too).
+ *   - needsExtendedThinking — classifyMode's per-message judgment. It is also the
+ *     only thing that catches a build turn still classified "converse".
+ *   - tier — what the caller's own state says this turn is (see campaignBeat).
+ *
+ * ⚠️ THE CLASSIFIER IS LOAD-BEARING HERE, so it stays observable: runBlot stamps
+ * `effort_tier`, `beat` and `deep_source` onto the chat row's credit_ledger
+ * metadata. If the tiers stop matching the decision moments, fix the caller's
+ * mapping rather than the effort values.
  */
-export function isDeepThinkTurn({ mode, needsExtendedThinking } = {}) {
-  return mode === "plan" || mode === "analyze" || Boolean(needsExtendedThinking);
+export function resolveEffortTier({ mode, needsExtendedThinking, tier } = {}) {
+  if (mode === "analyze" || needsExtendedThinking) return EFFORT_TIERS.DEEP;
+  if (tier === EFFORT_TIERS.DEEP) return EFFORT_TIERS.DEEP;
+  if (tier === EFFORT_TIERS.MID) return EFFORT_TIERS.MID;
+  return EFFORT_TIERS.BASE;
 }
 
 /**
@@ -84,16 +131,18 @@ export function isDeepThinkTurn({ mode, needsExtendedThinking } = {}) {
  * forces Opus on analyze turns, resolveChatModel picks on auto turns, and the
  * router can fall through to a different provider entirely.
  *
- * @param {{ mode?: string, needsExtendedThinking?: boolean }} turn
+ * @param {{ mode?: string, needsExtendedThinking?: boolean, tier?: string }} turn
  * @returns {(modelKey: string) => object | null}
  */
 export function chatThinkingProviderOptions(turn = {}) {
   if (!CHAT_THINKING) return () => null;
-  const effort = isDeepThinkTurn(turn) ? DEEP_EFFORT : BASE_EFFORT;
+  const effort = EFFORT_BY_TIER[resolveEffortTier(turn)]();
   return (modelKey) =>
     ANTHROPIC_CHAT_MODELS.has(modelKey)
       ? { anthropic: { thinking: { type: "adaptive" }, effort } }
       : null;
 }
 
-export const __test__ = { CHAT_THINKING, BASE_EFFORT, DEEP_EFFORT, ANTHROPIC_CHAT_MODELS };
+export const __test__ = {
+  CHAT_THINKING, BASE_EFFORT, MID_EFFORT, DEEP_EFFORT, ANTHROPIC_CHAT_MODELS,
+};

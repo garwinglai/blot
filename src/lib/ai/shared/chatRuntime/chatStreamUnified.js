@@ -34,6 +34,11 @@ export async function* chatStreamUnified({
   model: preferredModel = null,
   mode = "converse",
   needsExtendedThinking = false,
+  // Which reasoning tier the caller already decided this turn earns ("base" | "mid"
+  // | "deep"). Callers that know their own state resolve it themselves — runBlot
+  // reads it off the campaign beat — and it is forwarded rather than re-derived.
+  // Omitted, the two signals below still decide it, which is the old behaviour.
+  effortTier = undefined,
   // Client-disconnect signal. Forwarded to streamText so the model stops the
   // moment the browser drops the connection, and used to skip the token-spending
   // continuation fallbacks below once the client is gone.
@@ -63,7 +68,9 @@ export async function* chatStreamUnified({
   // thinking — so the model had exactly one legal place to reason (before the first
   // tool call) and nowhere to put a thought after a tool_result. `adaptive` fixes
   // that, and the multi-step chain is the case it exists for.
-  const providerOptionsFor = chatThinkingProviderOptions({ mode, needsExtendedThinking });
+  const providerOptionsFor = chatThinkingProviderOptions({
+    mode, needsExtendedThinking, tier: effortTier,
+  });
 
   // ── PROMPT CACHING ──
   //

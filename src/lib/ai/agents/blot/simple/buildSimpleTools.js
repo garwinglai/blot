@@ -50,9 +50,35 @@ import { createInspectWebsiteTool } from "./inspectWebsite";
 import { createOpenPageAnalysisTool } from "./openPageAnalysis";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
 
+// Math tools whose ANSWER consult_budget_assessment already returns, from the same
+// functions, in the same call.
+//
+//   compute_break_even        → breakEvenCPA / breakEvenROAS / break_even_cpa_display.
+//                               The budget tool's version is strictly better: it nets
+//                               the price of VAT first (netOfTax), which this one does
+//                               not, so in a tax-inclusive market this tool was the
+//                               one giving the optimistic ceiling.
+//   check_learning_viability  → `viability`, from the very same
+//                               learningPhaseViabilityCheck() call.
+//
+// Keeping them cost a full model round trip each to re-derive a number already sitting
+// in a tool result the model had read. Every step is a fresh prefill of a ~52k prefix
+// plus its own reasoning pass, which measured at roughly 25-30s apiece.
+//
+// ⚠️ get_industry_benchmarks IS NOT ONE OF THESE and must stay. It runs
+// resolveBenchmarks — a 7-layer cascade that starts at THIS product's own account
+// history (L1) and this brand's (L2). consult_budget_assessment only calls
+// lookupIndustryBenchmarks, which is layer 6, industry-pooled. Dropping it would
+// trade a real grounding layer for a round trip.
+const DUPLICATED_BY_BUDGET_ASSESSMENT = ["compute_break_even", "check_learning_viability"];
+
 export function buildSimpleTools(ctx = {}) {
   // 1. Ground a number — math is always available, every phase, no gate.
-  const math = createMathTools(ctx);
+  const math = Object.fromEntries(
+    Object.entries(createMathTools(ctx)).filter(
+      ([name]) => !DUPLICATED_BY_BUDGET_ASSESSMENT.includes(name),
+    ),
+  );
   const drilldowns = createDrilldownTools(ctx);
 
   // 2. Personalize — read the user's products, economics, brand, live campaign.

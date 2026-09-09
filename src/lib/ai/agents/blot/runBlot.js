@@ -43,6 +43,8 @@ import {
   applyStreamFailureCorrection,
 } from "@/lib/ai/shared/chatRuntime/streamFailure";
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
+import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
+import { resolveCampaignBeat, beatEffort, renderBeatBlock } from "./simple/campaignBeat";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
@@ -442,41 +444,50 @@ async function runBlotImpl(args) {
   // speed number, so measuring it HERE means every later surface reads a stored row
   // instead of stalling. Fire and forget by contract: it must never delay this turn.
   primeProductSpeed(supabase, userId, activeProductId);
+  // ── FOUR INDEPENDENT READS, RUN CONCURRENTLY ────────────────────────────────
+  //
+  // These were four sequential awaits and nothing connects them: none reads
+  // another's output, and each is best-effort by contract (a failure costs its own
+  // block, never the turn). Serially they stacked a vision call on top of three
+  // round trips, all of it in front of the first token. Promise.all makes the wall
+  // time the SLOWEST of them rather than the sum.
+  //
+  // ⚠️ EACH ONE KEEPS ITS OWN CATCH. A single rejection in a Promise.all rejects
+  // the whole array, which would turn a missing format-coverage row into a dead
+  // chat turn. Every entry resolves to its empty value instead of throwing — same
+  // contract each of them had when it stood alone.
+
   // GATHER-TIME IMAGE VISION. In the pre-plan gather (not the creative phase,
   // which has its own catalog), run a vision pass over the images the user has
   // shared so Blot can SEE them at angle time — telling a finished "money vs
   // disposables" ad from a lifestyle shot, and aligning a drop-in ad's angle to
   // what the image actually argues instead of guessing blind. Best-effort +
   // cached per conversation; [] on any failure (Blot falls back to URL-only).
-  let sharedImages = [];
-  if (!simpleCreative) {
-    const gatherAssetIds = [
-      ...new Set([
-        ...(state.workingDraft?.user_inputs?.asset_ids || []),
-        // Durable per-conversation shared assets (persistSharedAssetIds) — survives
-        // across turns even when there's no working_draft (the build_campaign flow),
-        // so an asset shared on turn 1 is still seen on the "build it" turn.
-        ...(conversation?.metadata?.shared_asset_ids || []),
-        ...(productImages || []).map((p) => p?.assetId).filter(Boolean),
-      ]),
-    ];
-    if (gatherAssetIds.length > 0) {
-      try {
-        sharedImages = await resolveGatherImageVision({
-          supabase, userId, conversationId, conversation, assetIds: gatherAssetIds,
-        });
-      } catch {}
-    }
-  }
+  const gatherAssetIds = simpleCreative
+    ? []
+    : [
+        ...new Set([
+          ...(state.workingDraft?.user_inputs?.asset_ids || []),
+          // Durable per-conversation shared assets (persistSharedAssetIds) — survives
+          // across turns even when there's no working_draft (the build_campaign flow),
+          // so an asset shared on turn 1 is still seen on the "build it" turn.
+          ...(conversation?.metadata?.shared_asset_ids || []),
+          ...(productImages || []).map((p) => p?.assetId).filter(Boolean),
+        ]),
+      ];
+  const sharedImagesPromise = gatherAssetIds.length
+    ? resolveGatherImageVision({
+        supabase, userId, conversationId, conversation, assetIds: gatherAssetIds,
+      }).catch(() => [])
+    : Promise.resolve([]);
 
   // Prior knowledge for the CONVERSATIONAL planning voice — so the chat reflects
   // this product's own history (the same read-back the plan decision + brief card
   // use) instead of free-forming "no past winners". Best-effort; null → no block.
   // No objective yet at conversation time, so buildPriorKnowledge blends all priors.
-  let priorKnowledge = null;
-  if (!simpleCreative && activeProductId) {
-    priorKnowledge = await fetchPriorKnowledgeForProduct({ adminClient: supabase, userId, productId: activeProductId }).catch(() => null);
-  }
+  const priorKnowledgePromise = !simpleCreative && activeProductId
+    ? fetchPriorKnowledgeForProduct({ adminClient: supabase, userId, productId: activeProductId }).catch(() => null)
+    : Promise.resolve(null);
 
   // The ad boxes on this plan, for the STILL MISSING half of the structure block.
   // An ad missing its image or its headline is a gap the owner has to close
@@ -487,18 +498,33 @@ async function runBlotImpl(args) {
   // One indexed read by plan_id, best-effort: a failure costs the ad lines, not
   // the turn. Skipped on a live campaign (nothing left to fill in) and in the
   // creative phase, which loads the cohort itself.
-  let planCreatives = [];
-  if (activePlanId && !activePlanIsLive && !creativePhase) {
-    try {
-      const { data: cohort } = await supabase
+  const planCreativesPromise = activePlanId && !activePlanIsLive && !creativePhase
+    ? supabase
         .from("creative_cohort_drafts")
         .select("creatives")
         .eq("user_id", userId)
         .eq("plan_id", activePlanId)
-        .maybeSingle();
-      planCreatives = Array.isArray(cohort?.creatives) ? cohort.creatives : [];
-    } catch {}
-  }
+        .maybeSingle()
+        .then(({ data }) => (Array.isArray(data?.creatives) ? data.creatives : []))
+        .catch(() => [])
+    : Promise.resolve([]);
+
+  // Which formats this product has already been tested in. Blot is meant to pick
+  // format like a strategist ("three statics on that angle, no video yet") and
+  // could not, because the format menu carried no memory — so every campaign
+  // started blank and defaulted to static. Derived from past plans, so it cannot
+  // drift from what was actually built. Best-effort: null omits the block rather
+  // than asserting nothing was tested.
+  const formatCoveragePromise = !simpleCreative && activeProductId
+    ? readFormatCoverage(supabase, userId, activeProductId).catch(() => null)
+    : Promise.resolve(null);
+
+  const [sharedImages, priorKnowledge, planCreatives, formatCoverage] = await Promise.all([
+    sharedImagesPromise,
+    priorKnowledgePromise,
+    planCreativesPromise,
+    formatCoveragePromise,
+  ]);
 
   // The live plan structure — the authoritative CURRENT setup (ad-set count,
   // targeting, budget, objective) and, on a draft, what it is still short of.
@@ -525,6 +551,30 @@ async function runBlotImpl(args) {
   // and re-drafts instead of confirming.
   const adScenes = readApprovedScenes(conversation);
 
+  // ── WHERE THIS CONVERSATION IS ──────────────────────────────────────────────
+  //
+  // One derived value, two jobs: it names the single open decision in the prompt
+  // (the [THIS TURN] block at the tail) and it sets how hard this turn reasons.
+  //
+  // The second job exists because classifyMode judges the MESSAGE, and the message
+  // is the one place this is invisible. "build" is one word and it commits the
+  // whole campaign. Measured live 2026-09-09 across a 13-turn build: the classifier
+  // spent the deep tier on "Go ahead and build it" — a turn whose entire job was
+  // asking which product — and left the budget verdict, the angle call and the
+  // build itself on the base tier. The weight of those turns is in the STATE, so
+  // that is where it has to be read from.
+  const beat = resolveCampaignBeat({
+    mode,
+    hasCampaignContext,
+    activeProductId,
+    economicsPin: conversation?.metadata?.economics_pin || null,
+    adScenes,
+    activePlanId,
+  });
+  // The creative phase runs its own prompt and its own beats; leave it alone.
+  const beatBlock = simpleCreative ? "" : renderBeatBlock(beat);
+  const beatTier = simpleCreative ? EFFORT_TIERS.BASE : beatEffort(beat);
+
   // Chat image prompts shown to the user and not yet approved. Same reason as above:
   // the draft_id lived in a tool result, which the next turn never sees.
   const chatDrafts = readChatDrafts(conversation);
@@ -532,16 +582,7 @@ async function runBlotImpl(args) {
   // tool result carrying the handle never survives into the next turn.
   const videoJobs = readVideoJobs(conversation);
 
-  // Which formats this product has already been tested in. Blot is meant to pick
-  // format like a strategist ("three statics on that angle, no video yet") and
-  // could not, because the format menu carried no memory — so every campaign
-  // started blank and defaulted to static. Derived from past plans, so it cannot
-  // drift from what was actually built. Best-effort: null omits the block rather
-  // than asserting nothing was tested.
-  let formatCoverage = null;
-  if (!simpleCreative && activeProductId) {
-    formatCoverage = await readFormatCoverage(supabase, userId, activeProductId).catch(() => null);
-  }
+  // (formatCoverage is resolved above, in the concurrent read batch.)
 
   // Which PICTURES this advertiser can take, so the shot is chosen from a real menu
   // with real guidance instead of 28 bare labels pooled across four business types
@@ -805,6 +846,14 @@ async function runBlotImpl(args) {
   // this turn's mode + thinking signals (Sonnet for planning/analysis/thinking,
   // Gemini Flash for light converse). Manual picks pass straight through.
   const effectiveMode = state.hasWorkingDraft ? "plan" : mode;
+  // How hard this turn reasons: the classifier and analyze mode can force the deep
+  // tier, otherwise the beat decides. Resolved HERE rather than beside the beat
+  // because it needs effectiveMode, which is not known until now.
+  const effortTier = resolveEffortTier({
+    mode: effectiveMode,
+    needsExtendedThinking,
+    tier: beatTier,
+  });
   // Campaign analysis is the crown jewel: force the analyst's brain (Opus 4.8) on analyze turns
   // REGARDLESS of the user's chat-model pick or the Auto toggle, so the report and the follow-up
   // conversation are one analyst. Auto's smart routing already maps analyze→opus, but Auto defaults
@@ -818,8 +867,10 @@ async function runBlotImpl(args) {
     ? "claude-opus"
     : model === "auto"
       ? resolveChatModel({
+          // Any tier above base means this turn matters, which is all the model
+          // picker wants to know — it uses the flag only to RAISE its quality floor.
+          needsExtendedThinking: effortTier !== EFFORT_TIERS.BASE,
           mode: effectiveMode,
-          needsExtendedThinking,
           // Attachments are HARD constraints on the pick, not hints: the wrong
           // modality breaks the turn outright. `hasImages` covers both dropped
           // uploads and @product references, since both reach the model as image
@@ -855,11 +906,16 @@ async function runBlotImpl(args) {
       history: enrichHistoryWithImages(history),
       systemPrompt,
       // Live plan state at the tail — most-recent context, overrides stale chat.
-      groundingBlock: planStateBlock,
+      // The beat rides with it, and for the same reason: it is competing with ~6,000
+      // tokens of "ask about X" read much earlier in the prompt, and recency is the
+      // only advantage it has.
+      groundingBlock: [planStateBlock, beatBlock].filter(Boolean).join("\n\n"),
       tools,
       model: resolvedModel,
       mode: effectiveMode,
-      needsExtendedThinking,
+      // Already resolved above, so chatStreamUnified forwards it rather than
+      // deciding again. resolveEffortTier is idempotent on an explicit tier.
+      effortTier,
       abortSignal,
     });
 
@@ -991,7 +1047,28 @@ async function runBlotImpl(args) {
       model: billedModel,
       tokens,
       supabase,
-      metadata: { conversationId, ...(servedByModel && servedByModel !== resolvedModel && { requested_model: resolvedModel }) },
+      metadata: {
+        conversationId,
+        // What this turn actually bought, recorded where it can be joined to
+        // duration and token counts. Both the beat mapping and the classifier have
+        // already been caught spending on the wrong turns, and a rule nobody can
+        // measure is a rule that silently stops matching the moments it exists for.
+        mode: effectiveMode,
+        beat,
+        effort_tier: effortTier,
+        // Kept beside effort_tier so queries written against the earlier two-tier
+        // version still split the same way.
+        deep_think: effortTier === EFFORT_TIERS.DEEP,
+        // WHICH signal raised the tier, so the two can be judged apart.
+        deep_source: effectiveMode === "analyze"
+          ? "analyze"
+          : needsExtendedThinking
+            ? "classifier"
+            : effortTier !== EFFORT_TIERS.BASE
+              ? "beat"
+              : null,
+        ...(servedByModel && servedByModel !== resolvedModel && { requested_model: resolvedModel }),
+      },
     });
   }
 
