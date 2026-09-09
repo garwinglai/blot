@@ -75,3 +75,6 @@ probe-competitors.json
 # Contact sheets for reviewing an ad-template batch (scripts/ad-template-sheets.mjs).
 # Derived from public/ad-templates, ~10MB, regenerate rather than commit.
 tmp/
+
+# Output of scripts/retest-ad-quality.mjs — generated ads, not source.
+scripts/.retest-out/

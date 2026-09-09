@@ -5,6 +5,7 @@
 
 import { generateTextWithFallback } from "../../core";
 import { safeJsonArrayParse } from "@/lib/utils/jsonParser";
+import { resolveBusinessType } from "../blot/creativePhase/generation/businessTypeRegisters";
 
 /**
  * System prompt for image classification
@@ -39,12 +40,8 @@ CRITICAL RULES:
 - SKIP tiny images or low-quality images
 - "people" beats "hero" and "lifestyle" when a real person is identifiable. A service business advertises the person doing the work, and until this category existed there was no way to find that photo — so an ad that needed a practitioner had to invent one.
 - A crowd, a passer-by, or an obvious stock model is NOT "people". This category means someone the business could point at and say "that is us".
-- Prioritize product shots and lifestyle images with actual products visible
-- Be conservative - only mark as "product" if you can clearly see a product
-- Look for ACTUAL PHYSICAL PRODUCTS in the image, not just lifestyle scenes
-- A product image should show the item clearly enough to identify what's being sold
-- Lifestyle images with products visible but not focal should be marked as "lifestyle", not "product"
 - Social media content (TikTok/Instagram embeds with UI elements) should be marked as "decorative" to skip them
+__WHAT_THIS_BUSINESS_SELLS__
 
 Output valid JSON array only. Use the image index (0-based) to identify each image:
 [
@@ -61,6 +58,63 @@ Output valid JSON array only. Use the image index (0-based) to identify each ima
 IMPORTANT: Use "index" (0, 1, 2, etc.) to identify images based on the order they were provided.
 
 If no images are worth keeping, return an empty array: []`;
+
+/**
+ * The rules that only make sense for a business shipping objects.
+ *
+ * ⚠️ THESE USED TO BE UNCONDITIONAL AND THEY WON EVERY ARGUMENT. Four of them —
+ * "prioritize product shots", "be conservative", "look for ACTUAL PHYSICAL PRODUCTS",
+ * "not just lifestyle scenes" — sat in CRITICAL RULES for every business on earth, and
+ * the software guidance was APPENDED after them. This repo already knows how that ends:
+ * a rule stated earlier and more specifically beats one appended later, the same lesson
+ * the art-director registers keep relearning. Measured 2026-09-09: the software rules
+ * were in the prompt and a real SaaS site still classified to an empty array, twice,
+ * losing every picture the business had.
+ *
+ * The two blocks are now mutually exclusive, so neither has to out-argue the other.
+ */
+const PHYSICAL_COMMERCE_RULES = `- Prioritize product shots and lifestyle images with actual products visible
+- Be conservative - only mark as "product" if you can clearly see a product
+- Look for ACTUAL PHYSICAL PRODUCTS in the image, not just lifestyle scenes
+- A product image should show the item clearly enough to identify what's being sold
+- Lifestyle images with products visible but not focal should be marked as "lifestyle", not "product"`;
+
+/**
+ * ⚠️ USED ONLY FOR A SOFTWARE BUSINESS, and it exists because every rule it replaces
+ * was written for physical commerce. "Look for ACTUAL PHYSICAL PRODUCTS", "only mark as
+ * product if you can clearly see a product", "prioritize product shots" — a SaaS has none
+ * of those, so the model dutifully classified its whole site as lifestyle and decorative.
+ *
+ * Measured 2026-09-09: "screenshot" had been assigned ZERO times across the entire
+ * database, against 198 "lifestyle". A SaaS therefore reached the ad path with nothing
+ * real attached, which is why its ads invented every interface they drew.
+ *
+ * ⚠️ AND A SCREENSHOT IS NOT THE ONLY ANSWER. Measured live 2026-09-09 against three real
+ * software sites: two led with their interface, and the third's homepage carried forty
+ * pictures of work the product had MADE for other businesses — a coffee ad, a skincare ad,
+ * a dentist ad — and the model returned an empty array, reading them as other people's
+ * products. For a product whose whole proof is its output, that gallery is the product
+ * shot. Owner's read, same day: "those generated ad creative images are good images to use
+ * on an ad, they show the results of what blot can do".
+ *
+ * ⚠️ AND THE FLOOR IS GENEROSITY, because the cost is asymmetric. A software site offers
+ * far fewer usable pictures than a shop does, and an empty answer sends the business to the
+ * ad path with nothing, where every interface then gets invented. One mediocre real picture
+ * beats that every time.
+ *
+ * Written positively on purpose: it says what a software product shot IS, rather than
+ * telling the model to ignore the rules above, which reliably summons the thing named.
+ */
+const SOFTWARE_CLASSIFICATION_RULES = `THIS BUSINESS SELLS SOFTWARE. Its product is a screen, so read the images that way:
+- A picture of the interface IS the product shot. Dashboards, app screens, editors, reports, a phone or laptop with the product on it — these are the equivalent of a packaged good on a white background, and they are the most valuable images on the page.
+- Use "screenshot" for them, and rate their relevance the way you would rate a clean product shot: 8-10 when the interface is legible and clearly this company's own.
+- A device mockup counts. A screenshot inside a drawn phone frame, a browser chrome, or a floating panel is still the product being shown.
+- Marketing hero art with the interface in it is "screenshot", not "hero". What the reader is being sold is the screen.
+- A picture of what the product MAKES is a product shot too, and it is often the strongest one on the page. Software that produces something a customer can see — a design, an ad, a video, a report, a finished page, a chart — proves itself with the finished piece rather than the screen that made it. Mark those "product" and rate them 8-10. A gallery of them is a gallery of results, not decoration.
+- The made thing counts even when it carries another company's name on it. A sample gallery is this business showing its own work, the same way a print shop photographs the posters it printed. What it demonstrates is this product's output.
+- Skip it only when the same rules above would skip anything: an icon, a logo, a decorative pattern, an abstract 3D render with no real interface in it, or a generic stock photo of a laptop showing someone else's software.
+- A real person from the company is still "people". That rule is unchanged.
+- BE GENEROUS HERE. A software site has far fewer usable pictures than a shop does, so keep anything real that shows the product, its output, or the company. Returning nothing leaves this business with no picture at all and every ad it runs has to invent one.`;
 
 /**
  * Pre-filter images by checking their URLs and doing HEAD requests
@@ -223,14 +277,49 @@ function getMostFrequent(arr) {
 }
 
 /**
- * Score an image URL based on how likely it is to be a product image
- * Higher scores = more likely to be actual products
+ * Score an image URL based on how likely it is to be a product image.
+ * Higher scores = more likely to be actual products.
+ *
+ * ⚠️⚠️ THIS RANKED SOFTWARE OUT OF THE RUNNING BEFORE THE VISION CALL EVER SAW IT.
+ *
+ * Only the top N scored images are sent to Claude, so this function decides what can be
+ * classified at all. Every rule in it was written for physical commerce: it rewards
+ * /product, /shop, /collection and the Shopify CDN, and it PENALISES /hero and /banner by
+ * 30 each — which is precisely where a SaaS puts the screenshot of its own interface. A
+ * dashboard at /images/dashboard-hero.png scored 20 against a baseline of 50 and sank.
+ *
+ * Measured 2026-09-09: across every image in the database the "screenshot" category has
+ * been assigned ZERO times, against 198 lifestyle. The prompt has always had the category
+ * and never got a candidate worth spending it on.
+ *
  * @param {string} url - Image URL to score
+ * @param {boolean} [isSoftware] — the business sells software, so its product IS a screen
  * @returns {number} Score 0-100
  */
-function scoreImageUrlForProducts(url) {
+function scoreImageUrlForProducts(url, isSoftware = false) {
   const lowerUrl = url.toLowerCase();
   let score = 50; // baseline
+
+  /**
+   * For a software business the whole scale inverts. A screenshot IS the product shot, and
+   * the hero band is where it lives — so the penalties below are not applied and the words
+   * a SaaS actually names its assets with are what earn a place in the vision call.
+   */
+  if (isSoftware) {
+    for (const [needle, points] of [
+      ["screenshot", 45], ["dashboard", 45], ["/app", 35], ["-app", 25],
+      ["interface", 35], ["/ui", 30], ["-ui", 20], ["preview", 25],
+      ["feature", 25], ["/hero", 20], ["product-shot", 30], ["mockup", 25],
+    ]) {
+      if (lowerUrl.includes(needle)) score += points;
+    }
+    // Social and video are junk for every business type; the physical-commerce rules below
+    // are not, so software skips straight past them.
+    for (const junk of ["tiktok", "instagram", "facebook", "youtube", "/video", "embedsocial.com"]) {
+      if (lowerUrl.includes(junk)) score -= 60;
+    }
+    return Math.max(0, Math.min(100, score));
+  }
 
   // HIGH PRIORITY: Shopify CDN product images (+40-50)
   if (lowerUrl.includes('cdn.shopify.com') || lowerUrl.includes('cdn/shop')) {
@@ -290,9 +379,16 @@ export async function classifyImages(imageUrls, businessContext = {}, prefiltere
   }
 
   // Score and sort images by product likelihood
+  // ⚠️ THE BUSINESS TYPE HAS ALWAYS BEEN AVAILABLE HERE and was never used. The industry
+  // reaches the vision prompt as a line of text, while the ranking that decides WHICH images
+  // the vision call ever sees was hardcoded to physical commerce.
+  const isSoftware = ["saas", "app"].includes(resolveBusinessType({
+    industry: businessContext.industry,
+    description: businessContext.description,
+  }));
   const scoredImages = filteredImages.map(img => ({
     ...img,
-    productScore: scoreImageUrlForProducts(img.url)
+    productScore: scoreImageUrlForProducts(img.url, isSoftware)
   }));
 
   // Sort by product score (highest first)
@@ -322,7 +418,12 @@ Return ONLY valid JSON array.`,
     }
 
     const { text: responseText } = await generateTextWithFallback("vision", {
-      system: IMAGE_CLASSIFICATION_PROMPT,
+      // ⚠️ SUBSTITUTED, NOT APPENDED. Concatenating left the physical-commerce rules in
+      // place above the software ones, and the earlier, more specific rules won.
+      system: IMAGE_CLASSIFICATION_PROMPT.replace(
+        "__WHAT_THIS_BUSINESS_SELLS__",
+        isSoftware ? SOFTWARE_CLASSIFICATION_RULES : PHYSICAL_COMMERCE_RULES,
+      ),
       messages: [{ role: "user", content: contentParts }],
       temperature: 0.3,
       maxTokens: 2048,

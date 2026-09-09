@@ -10,6 +10,7 @@
 
 import { brandKitSchema } from "./schema";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
+import { isProductAsset } from "./productAssets";
 
 /**
  * Build a full BrandKit from Supabase for a given user.
@@ -355,9 +356,12 @@ function findLogoUrl(assets) {
 
 /**
  * Check if assets contain product images.
+ *
+ * ⚠️ A SCREENSHOT COUNTS, and until 2026-09-09 it did not. This flag is what tells
+ * the shot menu the business has something real to photograph; a SaaS whose only
+ * asset was a picture of its own interface reported "nothing", so its menu was
+ * built for a business with no product at all. See productAssets.js.
  */
 function hasProductImages(assets) {
-  return assets?.some(
-    (a) => a.asset_category === "product"
-  ) || false;
+  return (assets || []).some(isProductAsset);
 }

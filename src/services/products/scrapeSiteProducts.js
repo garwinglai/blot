@@ -4,18 +4,32 @@
  * ⚠️ THIS IS THE WELCOME TUTORIAL'S FIRST MOVE AND IT HAS TO BE FAST, NOT
  * COMPLETE. The owner is watching a chat while it runs, and the point is to put
  * something concrete in the Products panel so the draft campaign we build ten
- * minutes later is about their actual catalogue. Three products is enough for
- * that. Anyone with a real catalogue connects Shopify or adds the rest by hand.
+ * minutes later is about their actual catalogue.
+ *
+ * ⚠️ TEN, WAS THREE — 2026-09-09, owner's call. Three was chosen when this was
+ * purely a tutorial prop. It is now the ONLY path that creates products and ties
+ * images to them for a business without Shopify, so what it brings back is what
+ * every later ad has to work from. Ten is also the ceiling that protects US: a
+ * catalogue of hundreds costs one page each on the crawl branch.
  *
  * ⚠️ THE STOREFRONT'S OWN API IS TRIED FIRST AND USUALLY ANSWERS, so the crawl
  * below is the FALLBACK rather than the plan. Shopify and WooCommerce both expose
  * an unauthenticated products endpoint, which is free, exact, and one request —
  * see storefrontApi.js for the measurement that forced this ordering.
  *
- * ⚠️ SIX FIRECRAWL PAGES MAXIMUM WHEN IT DOES FALL THROUGH, and none at all when
- * it does not. The crawl shape is one homepage read plus three product reads; the
- * two catalogue fallbacks only run when the homepage linked no product at all,
- * and only until one of them yields links.
+ * ⚠️ THIRTEEN FIRECRAWL PAGES MAXIMUM WHEN IT DOES FALL THROUGH, and none at all
+ * when it does not — up from six with the raise to ten. The crawl shape is one
+ * homepage read plus up to ten product reads; the two catalogue fallbacks only run
+ * when the homepage linked no product at all, and only until one of them yields
+ * links.
+ *
+ * ⚠️ WALL CLOCK BARELY MOVES, WHICH IS WHY TEN IS SAFE HERE. scrapeMultiplePages
+ * fetches concurrently and awaits the batch, so ten pages land in about the time
+ * three did and the route's 300s ceiling is not in play. What DOES scale linearly
+ * is the Firecrawl page charge, and that is the real cost of this raise.
+ *
+ * ⚠️ THE STOREFRONT BRANCH GETS TEN FOR FREE. Both endpoints take the count as a
+ * query parameter, so ten products is the same single request three was.
  *
  * ⚠️ NO MODEL CALL. Prices come from the store's own JSON-LD or they come back
  * null and the owner fills them in. Asking a model to read a price off a page is
@@ -27,7 +41,7 @@ import { scrapePage, scrapeMultiplePages } from "@/services/scraping/firecrawl";
 import { extractProductLinks, extractProductFromHtml } from "@/services/scraping/priceScraper";
 import { fetchStorefrontProducts } from "./storefrontApi";
 
-const MAX_PRODUCTS = 3;
+const MAX_PRODUCTS = 10;
 
 /** Shopify parks a full catalogue at the first, WooCommerce at the second. */
 const CATALOGUE_PATHS = ["/collections/all", "/shop"];
@@ -75,7 +89,7 @@ async function discover(url) {
 /**
  * @param {string} url the site to read
  * @param {object} [opts]
- * @param {number} [opts.limit=3] how many products to bring back
+ * @param {number} [opts.limit=10] how many products to bring back
  * @returns {Promise<Array<{title, priceCents, imageUrl, description, url}>>}
  */
 export async function scrapeSiteProducts(url, { limit = MAX_PRODUCTS } = {}) {

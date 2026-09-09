@@ -127,11 +127,17 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/blot/imageTools/directCanvasEdit.js": "api/canvas/edit route",
 
   // The welcome tutorial's first action: read the owner's own site for up to
-  // three products. Firecrawl pages, not tokens — billed by recordScrapeUsage
+  // ten products. Firecrawl pages, not tokens — billed by recordScrapeUsage
   // inside scrapePage and scrapeMultiplePages, which read the scope the route
-  // opens. One caller, and the page count is hard-capped at four in the service
-  // itself, so the scope covers a bounded spend.
+  // opens. One caller, and the page count is hard-capped at thirteen in the
+  // service itself, so the scope covers a bounded spend.
   "services/products/scrapeSiteProducts.js": "api/tutorial/scrape-products route",
+
+  // The same tutorial action down the software road, where there is no catalogue
+  // to crawl. Bounded far harder than its sibling: at most two Firecrawl pages and
+  // two vision calls, both inside the scope that same route opens. The second page
+  // is spent only when the homepage showed no interface at all.
+  "services/products/scrapeSoftwareProduct.js": "api/tutorial/scrape-products route",
 
   // Campaign push.
   "lib/ai/agents/strategist/generateAngleTestFraming.js": "api/plans/[id]/push route",

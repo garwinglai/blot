@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { ASSET_TABS } from "./constants";
 import { useAssetGridKeyboard } from "./useAssetGridKeyboard";
 import { useProductListKeyboard } from "./useProductListKeyboard";
+import { PRODUCT_ASSET_CATEGORIES } from "@/lib/brand/productAssets";
 
 export function useMentionSearchModal({ isOpen, triggerType, assets, products, onCommit, onClose }) {
   const [search, setSearch] = useState("");
@@ -49,7 +50,9 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
       } else if (category === "logo") {
         filtered = filtered.filter((a) => a.is_logo || a.isLogo || a.asset_category === "logo" || a.assetCategory === "logo");
       } else if (category === "product") {
-        filtered = filtered.filter((a) => a.asset_category === "product" || a.assetCategory === "product");
+        // A screenshot is a software business's product shot, so it belongs on this
+        // tab rather than in General — same list buildBrandKit's flag is set from.
+        filtered = filtered.filter((a) => PRODUCT_ASSET_CATEGORIES.includes(a.asset_category ?? a.assetCategory));
       } else if (category === "lifestyle") {
         filtered = filtered.filter((a) => a.asset_category === "lifestyle" || a.assetCategory === "lifestyle");
       } else if (category === "people") {
@@ -60,7 +63,7 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
           // ⚠️ Every NAMED category must appear in this exclusion, or it shows up
           // under General as well as its own tab.
           return cat === "general" || !cat
-            || (cat !== "logo" && cat !== "product" && cat !== "lifestyle" && cat !== "people");
+            || (cat !== "logo" && !PRODUCT_ASSET_CATEGORIES.includes(cat) && cat !== "lifestyle" && cat !== "people");
         });
       }
     }

@@ -6,6 +6,8 @@
  * This replaces the inline formatting previously done in data-context.js.
  */
 
+import { countProductAssets } from "./productAssets";
+
 /**
  * Format a BrandKit into a text summary for system prompt injection.
  * @param {import("./schema").BrandKit} kit - Structured brand kit
@@ -99,9 +101,11 @@ export function formatBrandContext(kit, opts = {}) {
     lines.push(`Logo: available`);
   }
   if (kit.has_product_images) {
-    const productCount = kit.assets?.filter(
-      (a) => a.asset_category === "product"
-    ).length || 0;
+    // ⚠️ COUNTED WITH THE SAME LIST THE FLAG ABOVE WAS SET FROM. When this filter
+    // said "product" only and the flag had already accepted a screenshot, a software
+    // business read "Product images: 0 available" directly under a line telling Blot
+    // to build product-centric creative.
+    const productCount = countProductAssets(kit.assets);
     lines.push(`Product images: ${productCount} available`);
     lines.push(`Product focus: Use product-centric creatives when possible. Reference the product in hooks and headlines.`);
   }
