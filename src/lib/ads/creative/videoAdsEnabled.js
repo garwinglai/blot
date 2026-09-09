@@ -19,13 +19,50 @@
 export const VIDEO_ADS_ENABLED = process.env.VIDEO_ADS_ENABLED === "true";
 
 /**
+ * The carousel kill switch. Same shape and same reasoning as the video one above,
+ * which is why it lives in this file rather than its own: a format needs ONE switch,
+ * because a prompt line in three of the four entry points is a format that still
+ * ships from the fourth.
+ *
+ * ⚠️ OFF BECAUSE IT WAS COSTING WHOLE ADS, not because carousels are bad. Live
+ * 2026-09-09: Blot agreed a two-ad test where the second angle's format was a
+ * carousel, then failed to draft its shot twice and the campaign stalled with one
+ * ad approved and nothing built. The terminal showed the real cause — the art
+ * director's structured output was rejected twice ("No object generated: response
+ * did not match schema") and fell through to a template the caller does not accept.
+ * artDirectAd's own header records this failure chain twice already: a hard cap
+ * trips, the whole object fails, and the ad is lost with it. A multi-card brief is
+ * exactly the kind of thing that writes past the cap.
+ *
+ * And propose_ad_scenes has no carousel path at all — not one reference to a card
+ * or a card index in 1,486 lines. So Blot could OFFER a carousel from the angles
+ * beat and then had nothing to draft it with. Offering a format the drafting step
+ * cannot produce is worse than not offering it, because the user picks it.
+ *
+ * Flip CAROUSEL_ADS_ENABLED=true to get it back. Nothing is deleted: the generator
+ * (generateCarouselCards.js), the card roles and the per-card scene keys all stay.
+ */
+export const CAROUSEL_ADS_ENABLED = process.env.CAROUSEL_ADS_ENABLED === "true";
+
+/**
  * The formats an angle may be built in right now.
  *
- * Carousel is unaffected — it is a still-image format and ships today.
+ * ⚠️ THE ENUM IS THE GATE, not the prompt line beside it. A prompt asking Blot not
+ * to pick a format is a suggestion; an enum without it is not.
  */
-export const AVAILABLE_AD_FORMATS = VIDEO_ADS_ENABLED
-  ? ["image", "video", "carousel"]
-  : ["image", "carousel"];
+export const AVAILABLE_AD_FORMATS = [
+  "image",
+  ...(VIDEO_ADS_ENABLED ? ["video"] : []),
+  ...(CAROUSEL_ADS_ENABLED ? ["carousel"] : []),
+];
+
+/**
+ * Is there any format DECISION to make right now? With video and carousel both off
+ * every ad is a single image, so asking the user to pick is asking a question with
+ * one answer — the exact "wall of text with a fake choice in it" this product is
+ * trying to stop doing.
+ */
+export const FORMAT_IS_A_CHOICE = AVAILABLE_AD_FORMATS.length > 1;
 
 /**
  * What Blot tells someone who asks for a video or UGC.
@@ -73,5 +110,8 @@ export function resolveBuildableFormat(format) {
   const f = typeof format === "string" ? format.trim().toLowerCase() : "";
   if (!f) return "image";
   if (f === "video" && !VIDEO_ADS_ENABLED) return "image";
+  // Same reason as video: a plan drafted before the switch still carries the old
+  // format, and honouring it is how a format nothing can draft reaches the build.
+  if (f === "carousel" && !CAROUSEL_ADS_ENABLED) return "image";
   return f;
 }

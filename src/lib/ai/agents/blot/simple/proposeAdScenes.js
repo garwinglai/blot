@@ -46,6 +46,7 @@ import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { ownerWords, ownerReallySaid, ownerJustAffirmed } from "./ownerQuote";
 import { resolvePictureWords } from "@/lib/ads/creative/ownerPictureWords";
 import { readExcusedImages, persistExcusedImages } from "@/lib/ads/creative/excusedSharedImages";
+import { adLabelList } from "@/lib/ads/creative/adNumbering";
 
 const MAX_ADS = 12;
 
@@ -1443,7 +1444,13 @@ export function createProposeAdScenesTool(context) {
               }
             : {}),
         })),
-        ...(failed.length ? { failed_ad_indexes: failed } : {}),
+        // The index is the key Blot passes back to `revise`; the label is what it
+        // says out loud. Handing back only the index is how an owner was told
+        // "Ad 0 is locked in, Ad 1 keeps failing" about ads Blot had just called
+        // Ad 1 and Ad 2 one message earlier.
+        ...(failed.length
+          ? { failed_ad_indexes: failed, failed_ads_say: adLabelList(failed) }
+          : {}),
         ...(notFilmable.length
           ? {
               not_filmable: notFilmable.map((d) => ({ ad_index: d.ad_index, shot: d.motion, fix: d.failures })),

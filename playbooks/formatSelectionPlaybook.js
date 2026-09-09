@@ -18,6 +18,11 @@
  * trap), while leaving the actual choice to the model + the user (HITL).
  */
 
+import {
+  CAROUSEL_ADS_ENABLED,
+  FORMAT_IS_A_CHOICE,
+} from "@/lib/ads/creative/videoAdsEnabled";
+
 export const CREATIVE_FORMATS = ["image", "video", "carousel"];
 
 /**
@@ -62,8 +67,15 @@ export function formatEligibility({ surface = "build", assetCount = 0 } = {}) {
   // user is an upgrade, not a prerequisite. Buildable on every surface.
   const video = true;
 
-  let carousel;
-  if (surface === "build") {
+  // ⚠️ THE KILL SWITCH OUTRANKS THE ASSET MATH. Carousel is off in production
+  // (see CAROUSEL_ADS_ENABLED) because propose_ad_scenes has no carousel path and
+  // the art director kept failing its schema on multi-card briefs, which stalled a
+  // whole campaign. An "eligible" carousel is one Blot will offer, and offering a
+  // format the drafting step cannot produce is the failure, not a missing asset.
+  let carousel = false;
+  if (!CAROUSEL_ADS_ENABLED) {
+    reasons.carousel = "carousel ads are turned off right now";
+  } else if (surface === "build") {
     // Build-time carousel is GENERATED from the product seed — it makes its own
     // cards, so it does NOT need pre-existing assets.
     carousel = true;
@@ -106,6 +118,18 @@ export function clampFormatToEligible(recommended, eligibility) {
  * recommends to the user, who picks.
  */
 export function renderFormatMenu(eligibility = null) {
+  /**
+   * ⚠️ ONE FORMAT MEANS NO MENU. With video and carousel both off, every ad is a
+   * single image, so all ~400 tokens below describe a decision that has exactly one
+   * outcome. Rendering it anyway does two kinds of damage: it spends prompt on a
+   * choice that does not exist, and it makes Blot narrate a format recommendation
+   * to the user, which reads as a question and invites an answer nothing can act on.
+   *
+   * The build still needs the format on the angle, so that one line stays.
+   */
+  if (!FORMAT_IS_A_CHOICE) {
+    return "[CREATIVE FORMAT] Every ad is a single image right now. There is no format decision to make and nothing to ask the user about it — do not offer, recommend or discuss video or carousel as options for this campaign. Set each angle's recommended_format to \"image\" when you build.";
+  }
   const lines = [
     "[CREATIVE FORMAT] You choose the ad format for each angle — single image, video, or carousel. Use your own judgment from the product, the angle, and what the user has; recommend a format and let the USER pick (they decide per ad). Don't default to a static out of habit.",
     "ASK FIRST for the user's OWN asset before you generate — their footage/photos beat generated ones. But ONLY offer a generate/animate fallback that's actually possible right now (per each format below). NEVER promise a format or asset path you can't fulfill.",

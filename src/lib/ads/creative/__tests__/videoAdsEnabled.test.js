@@ -17,7 +17,9 @@
 import { describe, it, expect } from "vitest";
 import {
   VIDEO_ADS_ENABLED,
+  CAROUSEL_ADS_ENABLED,
   AVAILABLE_AD_FORMATS,
+  FORMAT_IS_A_CHOICE,
   VIDEO_COMING_SOON_REPLY,
   resolveBuildableFormat,
 } from "../videoAdsEnabled";
@@ -27,13 +29,29 @@ describe("the format menu", () => {
     expect(VIDEO_ADS_ENABLED).toBe(process.env.VIDEO_ADS_ENABLED === "true");
   });
 
-  it("keeps image and carousel — carousel is stills and ships today", () => {
+  it("always keeps image — there is always an ad to make", () => {
     expect(AVAILABLE_AD_FORMATS).toContain("image");
-    expect(AVAILABLE_AD_FORMATS).toContain("carousel");
   });
 
   it("only lists video when the switch is on", () => {
     expect(AVAILABLE_AD_FORMATS.includes("video")).toBe(VIDEO_ADS_ENABLED);
+  });
+
+  /**
+   * ⚠️ CAROUSEL IS OFF NOW TOO, and it used to be unconditional here. It was turned
+   * off on 2026-09-09 after a live campaign stalled: Blot recommended a carousel for
+   * one of two angles, the art director's structured output was rejected twice on
+   * the multi-card brief, and propose_ad_scenes — which has no carousel path at all
+   * — returned draft_failed. One ad approved, nothing built.
+   */
+  it("only lists carousel when its own switch is on", () => {
+    expect(AVAILABLE_AD_FORMATS.includes("carousel")).toBe(CAROUSEL_ADS_ENABLED);
+  });
+
+  it("knows whether there is a format decision to put to the user at all", () => {
+    // One format means the "which format?" question has a single legal answer, and
+    // asking it is how an owner agreed to a carousel he never registered choosing.
+    expect(FORMAT_IS_A_CHOICE).toBe(AVAILABLE_AD_FORMATS.length > 1);
   });
 });
 
@@ -51,7 +69,15 @@ describe("resolveBuildableFormat", () => {
 
   it("leaves the formats that do build alone", () => {
     expect(resolveBuildableFormat("image")).toBe("image");
-    expect(resolveBuildableFormat("carousel")).toBe("carousel");
+  });
+
+  // Same protection as video, same reason: plans drafted before the carousel switch
+  // still carry "carousel", and honouring one is how a format nothing can draft
+  // reaches the build. This is the coercion that catches the stalled 2026-09-09 plan
+  // if anyone rebuilds it.
+  it("degrades a stored carousel format to image while its switch is off", () => {
+    expect(resolveBuildableFormat("carousel")).toBe(CAROUSEL_ADS_ENABLED ? "carousel" : "image");
+    expect(resolveBuildableFormat(" Carousel ")).toBe(CAROUSEL_ADS_ENABLED ? "carousel" : "image");
   });
 
   it("defaults an absent format to image rather than to nothing", () => {

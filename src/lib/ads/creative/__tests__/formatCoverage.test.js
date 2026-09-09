@@ -137,7 +137,11 @@ describe("renderFormatCoverageBlock", () => {
     expect(block).toMatch(/has run in Meta: 3 images/);
     expect(block).toMatch(/Built but never launched: 1 video/);
     expect(block).toMatch(/Drafting is not a test/);
-    expect(block).toMatch(/Never tried in any form: carousel/);
+    // ⚠️ NOT offered as untried any more: carousel is switched off, and the whole
+    // point of this filter (see the describe below) is that "never tried" reads as
+    // an invitation. Pointing Blot at a door that does not open is how it proposed
+    // a carousel that then failed to draft and stalled a live campaign.
+    expect(block).not.toMatch(/Never tried in any form:.*carousel/);
   });
 
   it("shows angle x format, where the real gap usually is", () => {
@@ -174,12 +178,14 @@ describe("renderFormatCoverageBlock", () => {
  * conversion signal to read", in a turn whose voice rule forbids proposing one.
  */
 describe("untried formats respect what can actually be built", () => {
-  it("does not offer video as untried while generation is off", () => {
+  it("offers neither video nor carousel as untried while both are switched off", () => {
     const block = renderFormatCoverageBlock(
       { campaigns: 2, tested: { image: 2 }, drafted: {}, untriedFormats: ["video", "carousel"], angles: [] },
       "Blot",
     );
-    expect(block).toMatch(/Never tried in any form: carousel\./);
+    // Carousel joined video here on 2026-09-09, for the identical reason and after
+    // the identical failure: a format named as untried is a format Blot proposes.
+    expect(block).not.toMatch(/Never tried in any form/);
     expect(block).not.toMatch(/Never tried in any form:.*video/);
   });
 

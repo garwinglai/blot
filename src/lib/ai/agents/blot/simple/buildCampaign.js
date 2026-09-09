@@ -36,6 +36,7 @@ import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { ownerWords, ownerReallySaid } from "./ownerQuote";
 import { offerMatchesAngle } from "@/lib/ads/plan/offerMatchesAngle";
+import { adLabelList } from "@/lib/ads/creative/adNumbering";
 
 export function createBuildCampaignTool(context) {
   const { supabase, userId } = context;
@@ -81,15 +82,20 @@ export function createBuildCampaignTool(context) {
         );
         return JSON.stringify({
           error: "scenes_not_approved",
+          // The KEY stays 0-based — this is what goes back into a tool call.
           unapproved_ad_indexes: unapproved,
+          // ...and the LABEL is what Blot repeats to the user. Both, deliberately:
+          // handing back only the index is how "Ad 0" reached a live owner in the
+          // same conversation where Blot had been calling that ad "Ad 1".
+          unapproved_ads_say: adLabelList(unapproved),
           say_to_user:
             "Do NOT build yet. Every ad's picture has to be agreed with the user before "
-            + `anything renders, and ad(s) ${unapproved.join(", ")} ${unapproved.length === 1 ? "is" : "are"} not approved. `
+            + `anything renders, and ${adLabelList(unapproved)} ${unapproved.length === 1 ? "is" : "are"} not approved. `
             + (draftedNotApproved.length
               // Already drafted and shown — the missing step is the owner's go, NOT a
               // re-draft. Saying "call propose_ad_scenes" here is what sent Blot round
               // the loop redrawing shots the owner was in the middle of reading.
-              ? `Ad(s) ${draftedNotApproved.join(", ")} are already drafted and were shown to the user. `
+              ? `${adLabelList(draftedNotApproved)} ${draftedNotApproved.length === 1 ? "is" : "are"} already drafted and ${draftedNotApproved.length === 1 ? "was" : "were"} shown to the user. `
                 + "Do NOT re-draft them. If the user has said go, call confirm_ad_scenes; "
                 + "if they have not been asked yet, ask them now. "
               : "Call propose_ad_scenes, put the shots to the user in chat, and call "
