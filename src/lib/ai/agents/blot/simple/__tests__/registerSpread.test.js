@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { spreadRegisters, ctaForScene, pickRegister } from "../proposeAdScenes";
+import { spreadRegisters, reassuranceForScene, pickRegister } from "../proposeAdScenes";
 import { mergeApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { registerNamesForBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 
@@ -53,20 +53,38 @@ describe("spreadRegisters", () => {
   });
 });
 
-describe("ctaForScene", () => {
-  it("uses the button the model wrote", () => {
-    expect(ctaForScene({ cta: "Start free trial" }, "interface hero")).toBe("Start free trial");
+/**
+ * ⚠️ THIS BLOCK USED TO BE ABOUT A BUTTON, and the button was a compliance defect.
+ * Meta's Nonexistent Functionality policy prohibits an ad image depicting an interactive
+ * element that does not work, and Meta renders the ad's real call-to-action beneath the
+ * picture anyway. The words low in the frame are now a FACT, not a control.
+ */
+describe("reassuranceForScene", () => {
+  it("uses the line the model wrote", () => {
+    expect(reassuranceForScene({ reassurance: "7-day free trial" }, "interface hero"))
+      .toBe("7-day free trial");
   });
 
-  // ⚠️ The claim-alone shot composes AROUND its button. Without one it is a headline
-  // and dead space, which is exactly what shipped.
-  it("floors the claim-alone shot so it has somewhere to land", () => {
-    expect(ctaForScene({}, "big type on brand colour")).toBe("Get started");
+  // The claim-alone shot composes AROUND whatever sits low in the frame. Without
+  // anything it is a headline and dead space, which is exactly what shipped.
+  it("falls back to a live offer on the claim-alone shot, so it has somewhere to land", () => {
+    expect(reassuranceForScene({}, "big type on brand colour", "30% off")).toBe("30% off");
   });
 
-  it("leaves every other shot free to carry no button", () => {
-    expect(ctaForScene({}, "interface hero")).toBeNull();
-    expect(ctaForScene({ cta: "  " }, "the stand-in object")).toBeNull();
+  it("invents nothing when there is no offer to fall back to", () => {
+    // ⚠️ THE OLD DEFAULT WAS "Get started" — an instruction with no fact in it, drawn as
+    // a pill. There is no honest default here: we cannot promise a trial nobody runs.
+    expect(reassuranceForScene({}, "big type on brand colour")).toBeNull();
+  });
+
+  it("refuses an offer too long to sit as fine print", () => {
+    const long = "Thirty percent off your first three months when you pay annually";
+    expect(reassuranceForScene({}, "big type on brand colour", long)).toBeNull();
+  });
+
+  it("leaves every other shot free to carry nothing", () => {
+    expect(reassuranceForScene({}, "interface hero")).toBeNull();
+    expect(reassuranceForScene({ reassurance: "  " }, "the stand-in object")).toBeNull();
   });
 });
 

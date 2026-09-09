@@ -386,17 +386,39 @@ export const AWARENESS_GUIDANCE = {
  * So essentially every ad carries words. What changes by stage is the TREATMENT,
  * and how much branded furniture (buttons, badge rows) comes with it.
  */
+/**
+ * ⚠️ NO STAGE ASKS FOR A DRAWN BUTTON ANY MORE — 2026-09-09, and this is a
+ * COMPLIANCE line, not a taste one.
+ *
+ * Meta's Nonexistent Functionality policy prohibits ad images that depict
+ * interactive elements which do not work: play buttons, close icons, checkboxes,
+ * and a rounded pill reading "Start Free" that a finger lands on and nothing
+ * happens. Two of these five stages used to ask for exactly that ("a button is
+ * appropriate", "a real call-to-action button"), and the brief then told the model
+ * to "draw it as a solid rounded pill". Every product-aware and most-aware ad we
+ * shipped carried a dead button.
+ *
+ * ⚠️ AND THE PLATFORM ALREADY DRAWS THE REAL ONE. Meta renders the ad's actual
+ * call-to-action beneath the picture from `call_to_action_type`, which is a
+ * different field on a different object and is untouched by any of this. A drawn
+ * pill was never the ask arriving — it was a second, fake copy of it.
+ *
+ * What takes the space is the line that removes the last objection: the trial
+ * length, the card that is not required, the discount. It does the job the button
+ * was pretending to do (make acting feel safe) and it is a fact rather than a
+ * control. See `reassurance` in the art-director brief.
+ */
 export const AWARENESS_CHROME = {
   unaware:
-    "must not look like a brand ad — but it still needs words. Reach for the human-looking treatments (handwritten annotation, text-message, caption bar). No button, no badge row, no logo lockup.",
+    "must not look like a brand ad — but it still needs words. Reach for the human-looking treatments (handwritten annotation, text-message, caption bar). No badge row, no logo lockup.",
   problem_aware:
-    "native over designed. A caption bar, a scrawled annotation, or a blunt stat lands harder than a banner here. Usually no button.",
+    "native over designed. A caption bar, a scrawled annotation, or a blunt stat lands harder than a banner here.",
   solution_aware:
-    "this is where labels earn their place — you are differentiating, so split labels on a comparison, or callouts pointing at what makes yours different. A headline treatment works. Usually no button.",
+    "this is where labels earn their place — you are differentiating, so split labels on a comparison, or callouts pointing at what makes yours different. A headline treatment works.",
   product_aware:
-    "designed is fine now. Headline plus proof — a quote card, a stat, or callouts — and a button is appropriate because they are close to buying.",
+    "designed is fine now. Headline plus proof — a quote card, a stat, or callouts — and this is where a reassurance line earns its place, because they are close to buying and what stops them is risk.",
   most_aware:
-    "loud and obviously an ad, which is correct at this stage. Offer, price or deadline set large, a price burst or solid banner, and a real call-to-action button.",
+    "loud and obviously an ad, which is correct at this stage. Offer, price or deadline set large, a price burst or solid banner, and the reassurance line set plainly beneath it.",
 };
 
 /**

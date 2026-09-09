@@ -15,6 +15,7 @@ import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/p
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofInventory";
 import { startImageProgress } from "./imageProgress";
 import { frameShapeFor } from "@/lib/ads/creative/aspectRatio";
 import { resolveBrandLogoUrl, resolveBrandLogoAssetId } from "@/lib/ads/creative/resolveBrandLogo";
@@ -46,7 +47,7 @@ function brandVisual(brandKit) {
  * @param {string|null} [args.scene] — the user's OWN art direction, verbatim. A lock.
  * @param {string|null} [args.overlayText] — the words to render on the image
  * @param {string[]} [args.callouts] — short benefit labels
- * @param {string|null} [args.cta] — button label
+ * @param {string|null} [args.reassurance] — the fine-print fact that removes the last objection
  * @param {string|null} [args.offer] — a real live offer
  * @param {string[]} [args.avoid] — shots this ad must not resemble
  * @returns {Promise<{ok: true, entry: Object} | {ok: false, error: string, suggestion?: string}>}
@@ -58,7 +59,7 @@ export async function generateAdImage(context, {
   scene = null,
   overlayText = null,
   callouts = [],
-  cta = null,
+  reassurance = null,
   offer = null,
   avoid = [],
   // Which ad in a run this is. Only used to rotate the visual register so two
@@ -66,10 +67,9 @@ export async function generateAdImage(context, {
   adIndex = 0,
   // A product NAME in the user's words, when no id was resolvable. See below.
   productName = null,
-  // How the picture is lit — a finish id from lib/ads/creative/finish, or null /
-  // "auto" for "let Blot pick", which is the Creative Studio's default and the only
-  // thing every existing caller passes (by passing nothing).
-  finish = null,
+  // ⚠️ `finish` REMOVED 2026-09-08. It existed for the Creative Studio's dropdown, which is
+  // deleted; the chat tool never passed it, so it was always null and the override branch it
+  // fed was unreachable. The art director picks the light from a menu now.
   /**
    * ⚠️ THE SHAPE OF THE FRAME. One of CREATIVE_ASPECTS ("1:1" / "4:5" / "9:16"), or
    * null to let the model follow its source.
@@ -110,10 +110,24 @@ export async function generateAdImage(context, {
    * styling and nothing else.
    */
   styleReferenceUrl = null,
+  /**
+   * ⚠️ A FINISHED PICTURE OF THE OWNER'S THAT GOES **ON A SCREEN** IN THE FRAME — the third
+   * role an attached image can play, and the one there was no slot for.
+   *
+   * Unlike `productImageUrls` it is not the subject and is not identity-locked as the thing
+   * being sold. Unlike `styleReferenceUrl` it DOES reach the image model, as real pixels, so
+   * what appears on the phone is the owner's actual creative rather than a redrawing of it.
+   *
+   * Why it had to be its own input rather than an extra product image: generate_ad's schema
+   * says outright that anything in product_image_urls "is treated as the product itself and
+   * gets rendered as the product", which is exactly the wrong answer for a screenshot, and
+   * the flag also decides business type, the opening paragraph and the identity lock.
+   */
+  screenImageUrl = null,
 }) {
   // Tells the defect screen the frame was MEANT to be wordless, so text appearing
   // in it counts as a defect rather than as content.
-  const textless = !(overlayText || cta || (callouts || []).length);
+  const textless = !(overlayText || reassurance || (callouts || []).length);
 
 
   // Iterate the UNION of urls and ids, so a call that names only a catalog product
@@ -218,13 +232,44 @@ export async function generateAdImage(context, {
    * "advertiser unidentifiable" defect inspectAdImage screens for.
    */
   /**
+   * ⚠️ A SCREEN PICTURE ALSO CLOSES THE SCAR THAT GATES THE LOGO. The condition here was
+   * `hasProductPhoto` because with no product photo the logo would be the ONLY attachment,
+   * and this pipeline once rendered the lone attachment AS the product. A screen picture is
+   * a second attachment with a role of its own, so the logo is no longer alone and the scar
+   * does not apply — which matters, because the accounts that will use a screen picture are
+   * software and service ones, exactly the accounts that have no product photo and were
+   * therefore signing themselves with typeset text instead of their real mark.
    */
-  const logoUrl = hasProductPhoto && useLogo
+  const hasScreenImage = Boolean(screenImageUrl);
+  const logoUrl = (hasProductPhoto || hasScreenImage) && useLogo
     ? await resolveBrandLogoUrl(context.supabase, context.userId)
     : null;
   const brandMark = business.name || logoUrl
     ? { name: business.name || null, hasArtwork: Boolean(logoUrl) }
     : null;
+
+  /**
+   * ⚠️ THE CHAT DOOR APPLIED NO EVIDENCE GATE AT ALL, and that is wider than it looks.
+   *
+   * The campaign path resolves three gates before art-directing — may we depict a person as
+   * this business, may we quote a customer, may we assert a credential — and this path
+   * resolved none, so every gated register was live for every advertiser who reached the
+   * image tools through chat. "Generate an ad" on the home screen is a primary entry point.
+   *
+   * The proof gate is closed here because it costs nothing: proof points live on
+   * ad_guidance, which the brand kit already carries, so there is no extra query. The person
+   * and testimonial gates need an assets lookup and voice_anchors respectively and are NOT
+   * closed by this change — they remain open on this path, which is a real hole and a
+   * separate piece of work.
+   */
+  const proofInventory = resolveProofInventory({
+    adGuidance: context?.brandKit?.ad_guidance || null,
+  });
+  // ⚠️ The PRINTABLE points decide it, not hasUsableProof — see the note in
+  // generateOneCreative. A register with nothing to set is the failure being closed here,
+  // so the flag has to mean "there are words for it", not "something exists somewhere".
+  const printableProofPoints = printableProof(proofInventory);
+  const allowProof = printableProofPoints.length > 0;
 
   /**
    * ⚠️ THE CHECKLIST STARTS HERE, NOT AT THE RENDER, because the art director is 5-15s
@@ -250,7 +295,7 @@ export async function generateAdImage(context, {
     offer: offer || null,
     headline: overlayText || null,
     callouts: callouts || [],
-    cta: cta || null,
+    reassurance: reassurance || null,
     brand: brandVisual(context?.brandKit),
     // What's already running or already been tested. This maps onto the art
     // director's "[ALREADY TAKEN] go somewhere visibly different" block, which
@@ -278,17 +323,22 @@ export async function generateAdImage(context, {
     // ecommerce register that never appears on the menu it is shown.
     // ⚠️ AWARENESS NARROWS THE ROTATION. Without it the modulo can start a cold
     // ad from a shot built for someone ready to buy — a decision nobody made.
+    // ⚠️ allowProof RIDES IN THE ROTATION OPTS TOO, or the two disagree: the menu would drop
+    // the proof shots and the rotation would still hand one of them to this ad as its
+    // starting point — the same class of bug that had SaaS sets assigned ecommerce registers.
     assignedRegister: registerForAdIndex(
       adIndex,
       resolveBusinessType({ industry: business.industry, description: business.description, hasProductPhoto }),
-      { awareness: angle?.awareness || angle?.awareness_level || null },
+      { awareness: angle?.awareness || angle?.awareness_level || null, allowProof },
     ),
+    allowProof,
+    proofPoints: printableProofPoints,
     productImageUrls: referenceUrls,
+    // The art director SEES it too, not just the renderer: it has to compose a shot with a
+    // screen in it that suits this particular picture, and it cannot do that from a flag.
+    screenImageUrl,
     styleReferenceUrl,
     brandMark,
-    // Null/"auto" here means the awareness band picks it, rotated by adIndex. The
-    // Creative Studio passes a real id when the user chose one.
-    finish,
     adIndex,
     // The art director composes for the shape the render will actually produce.
     frameShape: frameShapeFor(aspectRatio),
@@ -341,13 +391,21 @@ export async function generateAdImage(context, {
     approvedPrompt: instruction,
     // Omitted (null) keeps the old behavior exactly: the model follows its source.
     ...(aspectRatio ? { aspectRatio } : {}),
-    // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds. With
-    // no product photo referenceUrls is empty AND logoUrl is null, so this is [] — the
-    // productless path sends no images at all, which is what it has always done.
-    imageUrls: [...referenceUrls, logoUrl].filter(Boolean),
-    needsText: hasProductPhoto
+    // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds. The
+    // screen picture sits between the product and the mark, and claims itself by ROLE rather
+    // than by position, so inserting it cannot disturb that one ordinal.
+    // ⚠️ The old form was `hasProductPhoto ? [...referenceUrls, logoUrl] : []`, and the
+    // ternary was already redundant: with no product photo referenceUrls is empty AND logoUrl
+    // was null, so both arms produced []. Dropping it changes nothing for existing callers and
+    // lets a screen picture reach the model on the productless path, which is the whole point.
+    imageUrls: [...referenceUrls, screenImageUrl, logoUrl].filter(Boolean),
+    // ⚠️ KEYED ON WHETHER ANY REAL PIXELS ARE GOING IN, not on the product photo. needsText is
+    // a hard model capability for the text-to-image path, where the overlay is all the ad has;
+    // an image-to-image render is a different branch and has never needed it. A screen picture
+    // makes this i2i just as a product photo does.
+    needsText: (hasProductPhoto || hasScreenImage)
       ? undefined
-      : Boolean(overlayText || cta || (callouts || []).length),
+      : Boolean(overlayText || reassurance || (callouts || []).length),
     model: context?.imageModel,
     ctx: context,
     // The list is driven from above (or, in a batch, by the batch's shared row), so

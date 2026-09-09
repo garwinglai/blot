@@ -87,7 +87,7 @@ export function buildCohortBriefsPrompt({
     "## Words on the image — every ad gets some",
     'Write an overlay_text for essentially EVERY ad. A feed gives you well under a second and the primary text above the image gets truncated to "... See more", so an image with no words on it says nothing. Keep it short — a few words, no sentences ("50% OFF", "Never scrub again", "$200 a year").',
     "What changes between ads is not WHETHER there are words but WHAT KIND, and each ad's line above says what its reader wants. A cold reader scrolls past anything that looks like a brand ad — but a scrawled note, a blunt stat or a caption reads as native and still lands. A ready-to-buy reader wants the price and a button. Match the ad, not the set.",
-    "The extras are where you differ: callouts and cta are for the ads whose stage is close to buying. Leave them empty on the colder ads. A cohort where all five carry a headline, two callouts and a button is not a test, it is one layout five times.",
+    "The extras are where you differ: callouts and reassurance are for the ads whose stage is close to buying, because what stops a ready reader is risk. Leave them empty on the colder ads. A cohort where all five carry a headline, two callouts and a reassurance line is not a test, it is one layout five times.",
     "",
     "First think in set_reasoning about how you're keeping the hooks distinct. Then write each ad's hook, what it replaces, and overlay_text.",
   ]

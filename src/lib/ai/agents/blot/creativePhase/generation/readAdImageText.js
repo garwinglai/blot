@@ -17,7 +17,7 @@
  * human check is what makes an OCR-shaped step acceptable in a product that
  * otherwise refuses to guess at user copy.
  *
- * Returns { text, callouts, cta } or null. Null on any failure, on a timeout, or
+ * Returns { text, callouts, reassurance } or null. Null on any failure, on a timeout, or
  * on an image with no words — all of which correctly mean "no keep option".
  */
 
@@ -47,13 +47,17 @@ export const adImageTextSchema = z.object({
       "Short benefit labels sitting beside the product (e.g. \"MACHINE WASHABLE\"), transcribed "
       + "exactly. Omit if there are none.",
     ),
-  cta: z
+  // ⚠️ WAS `cta`. This reads text OUT of an already-rendered ad, and ads rendered before
+  // 2026-09-09 really do carry a drawn button — so the description still catches one. What
+  // changes is where it goes next: regenerateAdMedia replays it as a line of fine print,
+  // which is how an old ad sheds its dead button the first time it is regenerated.
+  reassurance: z
     .string()
     .max(40)
     .optional()
     .describe(
-      "The button label if the image has one (e.g. \"SHOP NOW\"), transcribed exactly. Omit if there "
-      + "is no button.",
+      "The small line low in the frame, if there is one — a reassurance, an offer, or the label "
+      + "on a button — transcribed exactly. Omit if there is nothing there.",
     ),
 });
 
@@ -70,7 +74,7 @@ const PROMPT =
 
 /**
  * @param {string} imageUrl - the current ad image
- * @returns {Promise<{text: string|null, callouts: string[], cta: string|null}|null>}
+ * @returns {Promise<{text: string|null, callouts: string[], reassurance: string|null}|null>}
  */
 export async function readAdImageText(imageUrl) {
   if (!imageUrl) return null;
@@ -96,12 +100,12 @@ export async function readAdImageText(imageUrl) {
     if (!object?.has_text) return null;
     const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
     const text = str(object.text);
-    const cta = str(object.cta);
+    const reassurance = str(object.reassurance);
     const callouts = (Array.isArray(object.callouts) ? object.callouts : [])
       .map(str).filter(Boolean).slice(0, 2);
     // has_text true with nothing transcribed is a contradiction, not a result.
-    if (!text && !cta && callouts.length === 0) return null;
-    return { text, callouts, cta };
+    if (!text && !reassurance && callouts.length === 0) return null;
+    return { text, callouts, reassurance };
   } catch (err) {
     console.warn("[readAdImageText] failed:", err?.message);
     return null;

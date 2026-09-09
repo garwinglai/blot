@@ -36,6 +36,7 @@ import { renderCreativeChecked } from "./renderCreativeChecked";
 import { registerForAdIndex, hexes } from "./buildArtDirectorPrompt";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
+import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofInventory";
 import { resolveBusinessType } from "./businessTypeRegisters";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
@@ -104,8 +105,11 @@ async function generateOneCreativeImpl({
   directedCallouts = [], // up to 2 short benefit labels from the cohort brief pass.
                          // Drawn only by the layouts with room for them; never
                          // affects WHICH layout this ad gets.
-  directedCta = null,    // button label for the image, from the same pass. Art
-                         // director only — the template layouts have no button.
+  // ⚠️ WAS `directedCta`. A drawn pill is an interactive element that does not work,
+  // which Meta prohibits, and the platform draws the real one under the picture anyway.
+  // These words state the fact that makes acting feel safe. Art director only — the
+  // template layouts have no place for it.
+  directedReassurance = null,
   directedOverlayText = null, // cohort-decided on-image words for this ad, written
                               // alongside the hook. null → no text on the image.
   directedReplaces = null,    // what this product displaces ("disposable pee pads"),
@@ -606,9 +610,40 @@ async function generateOneCreativeImpl({
   const reviewProof = resolveReviewProof({
     reviews: reviewsFromAnchors(resolvedCtx?.voice_anchors),
   });
+  /**
+   * ⚠️ THE THIRD GATE, AND THE CAMPAIGN PATH NEVER APPLIED IT. `allowProof` was resolved in
+   * runBlot and in proposeAdScenes and fed only to the chat shot menu, so the art director
+   * on THIS path was offered `proof on the wall` for every advertiser — including the ones
+   * with nothing on file, which is most of them the first time. The register's own text
+   * ("set ONLY the proof points given to you") then had nothing to point at, so the model
+   * wrote a credential and the invented-figure stripper cut it back out.
+   *
+   * Threaded BOTH ways, exactly like the review proof above: `allowProof` closes the
+   * register when there is nothing true to set, and `proofPoints` supplies the owner's own
+   * words when there is.
+   */
+  const proofInventory = resolveProofInventory({
+    adGuidance: resolvedCtx?.brand?.ad_guidance || null,
+    reviews: reviewsFromAnchors(resolvedCtx?.voice_anchors),
+  });
+  /**
+   * ⚠️ GATED ON THE PRINTABLE POINTS, NOT ON hasUsableProof — and the difference is a real
+   * account shape, not a nicety. The inventory counts reviews ("3 customer review(s) on
+   * file") so that a business with reviews still REACHES the proof shot in chat, where Blot
+   * can ask about it. But printableProof drops that entry, because it is a fact about the
+   * account rather than a line anyone would set in an ad. So an advertiser with reviews and
+   * no owner-stated credential passes hasUsableProof with nothing printable behind it —
+   * which is the "offered the shot, given no words" state this whole change exists to end,
+   * surviving in one branch.
+   *
+   * hasUsableProof is left alone: shotMenu depends on its wider reading, and Blot offering
+   * to go and GET a credential is the entire point of that menu.
+   */
+  const printableProofPoints = printableProof(proofInventory);
   const personOpts = {
     allowPersonIdentity: canDepictPerson(peopleSource),
     allowTestimonial: canQuoteCustomer(reviewProof),
+    allowProof: printableProofPoints.length > 0,
     // ⚠️ AWARENESS NARROWS THE ROTATION and rides in the SAME opts object the menu
     // is built from, so the shot this ad is told to start from can never be one the
     // menu it is shown has sorted away as wrong for this reader.
@@ -688,7 +723,7 @@ async function generateOneCreativeImpl({
     offer: resolvedCtx?.offer?.description || null,
     headline: headlineInImage || overlayText || null,
     callouts: suppressOverlayText ? [] : directedCallouts,
-    cta: suppressOverlayText ? null : directedCta,
+    reassurance: suppressOverlayText ? null : directedReassurance,
     // The brand's own palette, type and photography style — already scraped
     // into the brand kit and, until now, never seen by the image prompt. This
     // is why ads inherited whatever beige room the model imagined instead of
@@ -743,6 +778,9 @@ async function generateOneCreativeImpl({
     // the verbatim words for the one that quotes a customer.
     ...personOpts,
     reviewProof,
+    // Both halves of the PROOF gate, same shape. `allowProof` rides in personOpts above so
+    // the rotation and the menu filter identically; the words come through here.
+    proofPoints: printableProofPoints,
   });
 
   // The art director failing is a QUALITY degrade, not an error: the ad still

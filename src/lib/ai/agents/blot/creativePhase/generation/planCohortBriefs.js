@@ -65,16 +65,21 @@ export const cohortBriefsSchema = z.object({
           .describe(
             'Short line of text to render ON this ad\'s image (e.g. "50% OFF", "Never scrub again", "$200 a year") — a few words, no sentences. Write one for essentially EVERY ad: a feed gives under a second and the caption above the image is truncated, so a wordless image says nothing. Omit only when you have a real reason this specific ad is stronger silent. What varies between ads is the KIND of line, not whether it exists — a blunt stat or a scrawled note for a cold reader, a price for a ready one.',
           ),
-        cta: z
+        // ⚠️ WAS `cta`, AND IT RENDERED A DEAD BUTTON. Meta's Nonexistent Functionality
+        // policy prohibits an ad image depicting an interactive element that does not work,
+        // and Meta already draws the real call-to-action beneath the picture from
+        // `call_to_action_type`. The renamed field fills the same space with a fact.
+        reassurance: z
           .string()
-          .max(22)
+          .max(28)
           .optional()
           .describe(
-            'OPTIONAL button label to render on the image (e.g. "SHOP NOW", "GET 25% OFF", '
-            + '"TRY IT 30 DAYS") — 2-4 words, imperative, no punctuation. Only when this ad carries '
-            + "on-image text at all; a button floating on an image with no headline looks broken. "
-            + "Match the real action the landing page offers; never promise a trial, guarantee, or "
-            + "discount that is not actually running.",
+            'OPTIONAL. The small line of fine print that removes the last objection before someone acts '
+            + '— 2-5 words, a FACT rather than an instruction ("7-day free trial", "No credit card '
+            + 'required", "Free returns", "30% off your first order", "Cancel anytime"). Only when '
+            + "this ad carries on-image text at all, and only when the business genuinely offers it — "
+            + "never promise a trial, guarantee or discount that is not actually running. Meta draws "
+            + "this ad's real call-to-action beneath the picture, so the image never asks a second time.",
           ),
         callouts: z
           .array(z.string().min(2).max(24))
@@ -146,7 +151,7 @@ export async function planCohortBriefs({
       const callouts = Array.isArray(b?.callouts)
         ? b.callouts.map((c) => (typeof c === "string" ? c.trim() : "")).filter(Boolean).slice(0, 2)
         : [];
-      const cta = typeof b?.cta === "string" ? b.cta.trim() : "";
+      const reassurance = typeof b?.reassurance === "string" ? b.reassurance.trim() : "";
       if (Number.isInteger(b?.ad_index) && hook) {
         byIndex[b.ad_index] = {
           hook,
@@ -155,7 +160,7 @@ export async function planCohortBriefs({
           // Both ride along with on-image text. A button or a benefit label on an
           // image that carries no headline reads as a broken ad, not a minimal one.
           callouts: overlayText && callouts.length ? callouts : [],
-          cta: overlayText && cta ? cta : null,
+          reassurance: overlayText && reassurance ? reassurance : null,
         };
       }
     }

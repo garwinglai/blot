@@ -20,11 +20,35 @@ describe("awareness stages", () => {
   });
 
   // Each stage must want a DIFFERENT treatment, or every ad ends up with the
-  // same banner + pills + button.
+  // same banner and the same row of pills.
   it("gives every stage its own treatment guidance", () => {
     expect(new Set(Object.values(AWARENESS_CHROME)).size).toBe(AWARENESS_STAGES.length);
     expect(AWARENESS_CHROME.unaware).toMatch(/not look like a brand ad/i);
-    expect(AWARENESS_CHROME.most_aware).toMatch(/button/i);
+    expect(AWARENESS_CHROME.most_aware).toMatch(/offer, price or deadline set large/i);
+  });
+
+  /**
+   * ⚠️ NO STAGE MAY ASK FOR A DRAWN BUTTON — a compliance floor, not a preference.
+   *
+   * Meta's Nonexistent Functionality policy prohibits an ad image depicting an
+   * interactive element that does not work, and a rounded pill reading "Start Free"
+   * in a static picture is one. Two stages used to ask for exactly that, and the
+   * brief then told the model to draw it as a solid rounded pill. Meta renders the
+   * ad's real call-to-action beneath the picture from `call_to_action_type`, so
+   * there was never anything to gain by drawing a second, dead copy of it.
+   */
+  it("never asks any stage for a button in the picture", () => {
+    for (const s of AWARENESS_STAGES) {
+      expect(AWARENESS_CHROME[s]).not.toMatch(/\bbuttons?\b/i);
+      expect(AWARENESS_CHROME[s]).not.toMatch(/call-to-action button/i);
+    }
+  });
+
+  it("gives the two buying-ready stages the reassurance line instead", () => {
+    // The space a button filled is real — a claim with nothing under it reads
+    // unfinished — so it is filled with the fact that removes the last objection.
+    expect(AWARENESS_CHROME.product_aware).toMatch(/reassurance/i);
+    expect(AWARENESS_CHROME.most_aware).toMatch(/reassurance/i);
   });
 
   // Regression: "cold reader" used to bottom out at "no text at all", which
@@ -66,9 +90,14 @@ describe("art director sees awareness", () => {
     expect(out).toContain("most_aware");
   });
 
-  it("offers the treatment AND placement menus whenever the ad carries text", () => {
+  it("offers all three text menus whenever the ad carries text", () => {
+    // ⚠️ THREE AXES SINCE 2026-09-09, NOT TWO. The header changed because a menu of
+    // containers was answering the question "how is this set" by default — 214 ads in
+    // sixty days came back as a pill or a highlight block, with all caps used twice and
+    // condensed lettering never. How the words are SET is now its own decision.
     const out = buildArtDirectorPrompt({ angle: { label: "x" }, headline: "STOPS LEAKS" });
-    expect(out).toContain("[PICK A TEXT TREATMENT");
+    expect(out).toContain("[HOW THE WORDS ARE SET");
+    expect(out).toContain("[AND WHAT SITS BEHIND THEM");
     expect(out).toMatch(/VARY BOTH ACROSS THE SET/);
     for (const p of OVERLAY_PLACEMENTS) expect(out).toContain(p);
   });

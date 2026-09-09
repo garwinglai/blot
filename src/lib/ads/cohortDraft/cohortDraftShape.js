@@ -404,9 +404,16 @@ export function applyBind(creative, bind) {
 }
 
 /**
- * Coerce the on-image text record to { text, callouts[], cta }. Everything is
+ * Coerce the on-image text record to { text, callouts[], reassurance }. Everything is
  * optional; returns null when nothing survives, so a wordless ad stores nothing
  * rather than an empty husk.
+ *
+ * ⚠️ `cta` IS STILL READ, AND IT IS READ FOR ROWS ONLY. Ads stored before 2026-09-09
+ * carry the old key, which held a drawn button's label — an interactive element that
+ * does not work, which Meta's Nonexistent Functionality policy prohibits. Dropping the
+ * key would silently delete words the owner approved; migrating it to `reassurance`
+ * replays them as fine print, which is the shape they should have had. Nothing writes
+ * `cta` any more, so this branch drains as old drafts are regenerated.
  */
 export function normalizeOverlay(input) {
   if (!input || typeof input !== "object") return null;
@@ -415,13 +422,13 @@ export function normalizeOverlay(input) {
     return s ? s.slice(0, max) : null;
   };
   const text = str(input.text, 80);
-  const cta = str(input.cta, 40);
+  const reassurance = str(input.reassurance, 40) ?? str(input.cta, 40);
   const callouts = (Array.isArray(input.callouts) ? input.callouts : [])
     .map((c) => str(c, 40))
     .filter(Boolean)
     .slice(0, 2);
-  if (!text && !cta && callouts.length === 0) return null;
-  return { text, callouts, cta };
+  if (!text && !reassurance && callouts.length === 0) return null;
+  return { text, callouts, reassurance };
 }
 
 // The three canonical creative aspects, inlined to keep this module dependency-

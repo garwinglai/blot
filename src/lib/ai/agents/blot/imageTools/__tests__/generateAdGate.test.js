@@ -159,7 +159,7 @@ describe("the words gate", () => {
     expect(out.do_this_next).toMatch(/words of their own/i);
     expect(out.do_this_next).toMatch(/wordless/i);
     // A wordless ad has to be renderable, so the model is told what to leave off.
-    expect(out.do_this_next).toMatch(/leave\s+overlay_text, cta and callouts off/i);
+    expect(out.do_this_next).toMatch(/leave\s+overlay_text, reassurance and callouts off/i);
   });
 
   // ⚠️ THE REASON A SECOND GATE IS AFFORDABLE. If this ever starts asking for its own
@@ -205,7 +205,7 @@ describe("once the owner has answered", () => {
     expect(out.generated_images).toHaveLength(1);
     const args = generateAdImage.mock.calls[0][1];
     expect(args.overlayText).toBeUndefined();
-    expect(args.cta).toBeUndefined();
+    expect(args.reassurance).toBeUndefined();
   });
 
   it("still needs to know what the ad is of", async () => {

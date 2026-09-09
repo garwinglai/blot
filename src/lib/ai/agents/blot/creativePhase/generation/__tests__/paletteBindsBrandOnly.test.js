@@ -45,7 +45,12 @@ describe("what the palette still owns", () => {
   // the free half, which is the off-brand drift the whole block exists to stop.
   it("still names every element class that used to come back off-brand", () => {
     const out = SAAS();
-    for (const el of ["headline plates", "badges", "callouts", "buttons and CTAs", "the logo"]) {
+    // ⚠️ "buttons and CTAs" became "the controls inside an interface the ad depicts" —
+    // the lock still has to reach a screenshot's own chrome, but naming an ad-level
+    // button here read as permission to draw one, which Meta prohibits.
+    for (const el of [
+      "headline plates", "badges", "callouts", "controls inside an interface the ad depicts", "the logo",
+    ]) {
       expect(out).toContain(el);
     }
   });
@@ -123,7 +128,7 @@ describe("gradients on GROUNDS are software-only", () => {
     expect(out).toMatch(GROUND_RULE);
     // Type stays flat — the line between depth and the decoration the house rules
     // ban, and what keeps the brand exact at thumbnail size.
-    expect(out).toMatch(/Type, plates, buttons and marks stay flat/i);
+    expect(out).toMatch(/Type, plates, interface controls and marks stay flat/i);
   });
 
   it("keeps the gradient inside the brand's own range", () => {

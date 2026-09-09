@@ -33,6 +33,7 @@ import { FRAME_EXCLUSIONS } from "@/lib/ads/creative/brandIdentityTail";
 import { resolveBusinessType, subjectVocabularyFor } from "./businessTypeRegisters";
 import { figuresInPrompt } from "./renderCreativeChecked";
 import { markOnLosingHalf, moveMarkToProductHalf } from "@/lib/ads/creative/markOnLosingHalf";
+import { FINISH_IDS } from "@/lib/ads/creative/finish";
 
 const TIMEOUT_MS = 30000;
 const MAX_PRODUCT_IMAGES = 2;
@@ -40,6 +41,62 @@ const MAX_PRODUCT_IMAGES = 2;
 // One field. The art director's job is to write a prompt, not to fill in a form —
 // every extra required field is another thing it optimizes for instead of the shot.
 export const artDirectionSchema = z.object({
+  /**
+   * ⚠️⚠️ FIRST KEY, AND THE POSITION IS THE WHOLE MECHANISM. Schema key order decides what
+   * a model settles before it commits to anything else, so naming the evidence here means it
+   * is chosen BEFORE the scene rather than discovered while writing one.
+   *
+   * ⚠️ THIS FILE'S OWN HEADER ARGUES AGAINST EXTRA FIELDS ("the art director's job is to
+   * write a prompt, not to fill in a form"), and that objection is right about FORM fields —
+   * a field that records something is a field the model optimises for instead of the shot.
+   * This one is not a record, it is the shot's foundation: every register on the menu is a
+   * way to frame evidence, and without naming the evidence the model picks a format and then
+   * invents something to put in it. Live 2026-09-08 that produced a stock outdoor-dining
+   * photo captioned "Drive more conversions with less effort" inside an ad for an ads tool.
+   *
+   * ⚠️ REQUIRED, with a generous max and no min. The documented failure here is a TIGHT cap
+   * tripping and failing the whole object, which loses the prompt with it — so the ceiling is
+   * loose. Optional was the other candidate and this file already records what happens to an
+   * optional field: it "comes back empty about as often as not".
+   */
+  evidence: z
+    .string()
+    /**
+     * ⚠️⚠️ 400, WAS 200 — AND THE 200 WAS SHIPPING TEMPLATE ADS. Caught 2026-09-08 by running
+     * four profiles through this function directly.
+     *
+     * Real answers run 140-175 characters: "The jacket worn leaving a yoga studio mid-morning,
+     * mat bag over one shoulder, stepping into cold open air" is 166. So 200 left almost no
+     * headroom, and the moment the describe below started asking for a THING rather than a
+     * category the answers grew and went over. Three of four profiles then failed with "No
+     * object generated: response did not match schema", took the one retry, failed again, and
+     * fell through to the TEMPLATE — which carries no palette and no brand, and is visibly a
+     * worse ad. In production that is a single console.warn nobody is watching.
+     *
+     * This is the lesson already written on image_prompt directly below, re-learned one field
+     * over: a hard cap does not produce a shorter answer, it fails the whole object and loses
+     * the ad with it. The target belongs in the describe, where it steers; the ceiling exists
+     * only to stop something pathological.
+     */
+    .max(400)
+    .describe(
+      "FIRST, in a few words: the ONE concrete thing this advertiser could put in front of a "
+      + "buyer that argues harder than any sentence — something real they make, do, or hand "
+      + "over. When the product MAKES something, the made thing is usually it. The shot is "
+      + "then built around this. "
+      // ⚠️ NAME THE THING, NOT ITS CATEGORY — added 2026-09-08 from a live log. Asked for the
+      // evidence, the model answered "A finished AI-generated product ad creative displayed on
+      // a phone screen", which names a KIND of artefact and nothing that could be photographed.
+      // The scene then had no subject for the picture inside the phone, so the render drew an
+      // empty coloured rectangle where it belonged. Naming a category is how you end up
+      // art-directing a container.
+      + "Name the THING, not the kind of thing: \"the ad it made for a coffee roaster, bag on a "
+      + "kitchen counter\" rather than \"a finished ad creative\". If it could not be "
+      + "photographed as it stands, it is still a category and needs one more turn of the "
+      + "screw. "
+      + "E.g. \"the jacket worn on a freezing street outside a studio\", \"the repaired pipe "
+      + "under the sink\", \"the run completed, route and time on screen\".",
+    ),
   // Generous on purpose. A tight cap here does not produce a shorter prompt, it
   // fails the WHOLE object and loses the ad — which is exactly what happened when
   // the brief grew to include the brand palette, the register menu and a CTA.
@@ -80,6 +137,52 @@ export const artDirectionSchema = z.object({
       + "where that text sits, so the NEXT ad can avoid repeating any of them. E.g. \"overhead "
       + 'flat-lay on pale tile, blunt stat floating low" or "before/after split in a hallway, '
       + 'split labels on each side, no bar".',
+    ),
+  /**
+   * ⚠️ WHICH LIGHT IT CHOSE. Optional enum, and both halves of that are deliberate.
+   *
+   * OPTIONAL because a required field that trips loses the whole object and the prompt with
+   * it — the lesson `evidence` re-taught this file the same day, when a 200-character cap
+   * sent three of four profiles to the template. An omitted finish costs a record; a failed
+   * object costs the ad.
+   *
+   * ENUM because there is no length to overflow and a free string would drift into prose
+   * nothing downstream could match. An unrecognised value simply does not record.
+   *
+   * The scene is already written to whichever light it picked, so this does not steer the
+   * render — it makes the choice READABLE. An unrecorded decision is one nobody can grade,
+   * which is exactly the position the evidence log was added to end.
+   */
+  finish: z
+    .enum(FINISH_IDS)
+    .optional()
+    .describe(
+      "Which of the lighting and styling options from [HOW THIS ONE IS LIT] this shot is "
+      + "written to. Name the one you actually used.",
+    ),
+  /**
+   * ⚠️ HOW THE WORDS ARE SET, and the same argument as `finish` one field up: a decision
+   * nobody records is a decision nobody can grade.
+   *
+   * Measured across 214 ads before this menu existed: two treatments carried almost
+   * everything (a pill 135 times, highlight blocks 91) while all caps appeared twice and
+   * condensed lettering never. That distribution was only findable because the CONTAINER
+   * words happen to survive into the scene text; the SETTING often does not, so without
+   * this field the same measurement could not be repeated.
+   *
+   * ⚠️ A PLAIN STRING, NOT AN ENUM — the one place it deliberately differs from `finish`.
+   * The five finish ids are single words with no punctuation. These ten are phrases
+   * carrying commas ("caps, wide and heavy"), and this file has twice lost a whole ad to a
+   * schema constraint that tripped. An unrecognised value here records something slightly
+   * off; a failed object loses the prompt.
+   */
+  type_setting: z
+    .string()
+    .max(60)
+    .optional()
+    .describe(
+      "Which setting from [HOW THE WORDS ARE SET] this scene uses. Name the one you actually "
+      + "wrote to.",
     ),
   /**
    * ⚠️ THE SHOT, for a video ad only — and it exists because reusing image_prompt as the
@@ -350,7 +453,13 @@ export async function artDirectAd({
   offer = null,
   headline = null,
   callouts = [],
-  cta = null,
+  // ⚠️ WAS `cta`, RENAMED 2026-09-09. A drawn pill in a static image is an interactive
+  // element that does not work, which Meta's Nonexistent Functionality policy prohibits,
+  // and Meta renders the ad's real call-to-action beneath the picture anyway from
+  // `call_to_action_type` — a different field on a different object, untouched here.
+  // These words state the fact that removes the last objection instead: the trial length,
+  // the card not required, what comes off the price.
+  reassurance = null,
   brand = null,
   siblingDirections = [],
   userScene = null,
@@ -360,6 +469,23 @@ export async function artDirectAd({
   assignedRegister = null,
   peerRegisters = [],
   productImageUrls = [],
+  // A picture whose LOOK the owner wants moved toward. Never an identity lock.
+  styleReferenceUrl = null,
+  /**
+   * ⚠️ A FINISHED PICTURE OF THE OWNER'S THAT GOES ON A SCREEN IN THE FRAME.
+   *
+   * Distinct from both neighbours and that is the whole reason it exists. A product image is
+   * identity-locked as the subject of the ad; a style reference never reaches the image model.
+   * This one DOES reach the model, as real pixels, with a stated role of "what the screen is
+   * showing" — so an owner can put their own creative on a phone without it being mistaken for
+   * the product. See the brief's [A PICTURE OF THE OWNER'S TO PUT ON A SCREEN] block.
+   *
+   * ⚠️ It deliberately does NOT set hasProductPhoto. That flag decides the opening paragraph,
+   * the identity lock, AND the business-type fallback for an advertiser with no industry text
+   * — so letting a screen picture flip it would turn a software account into an ecommerce one
+   * and hand it the wrong shot menu.
+   */
+  screenImageUrl = null,
   // The advertiser's own mark: { name, hasArtwork }. Passed straight to the brief so the
   // art director composes a place for it, rather than having it stapled on afterwards.
   brandMark = null,
@@ -367,9 +493,21 @@ export async function artDirectAd({
   frameShape = "square",
   allowPersonIdentity = true,
   allowTestimonial = true,
+  // Whether a shot may assert a credential. Resolved from owner-stated proof points; see
+  // the note on buildArtDirectorPrompt's own parameter for why its absence was a bug.
+  allowProof = true,
+  // The credentials themselves, verbatim, from printableProof(). Supplied rather than
+  // requested — the same contract reviewProof has.
+  proofPoints = [],
   reviewProof = null,
   // The advertiser's currency, for any price rendered into the frame.
   currency = "USD",
+  // ⚠️ `finish` IS GONE as an input — 2026-09-08. It carried the user's explicit pick from
+  // the Creative Studio, and that surface is deleted, so every caller passed null. The art
+  // director now picks from a menu in the brief and names it back in `finish` below.
+  // Position in the set. Rotates the finish's STARTING POINT and the register, so a cohort
+  // comes back neither lit identically nor staged identically.
+  adIndex = 0,
 }) {
   try {
     const hasReference = (productImageUrls || []).filter(Boolean).length > 0;
@@ -381,23 +519,35 @@ export async function artDirectAd({
       hasProductPhoto: hasReference,
     });
     const brief = buildArtDirectorPrompt({
-      product, business, angle, offer, headline, callouts, cta, brand,
+      product, business, angle, offer, headline, callouts, reassurance, brand,
       siblingDirections, userScene, cardScene, cardArgument, replacingDirection, assignedRegister,
       peerRegisters,
       hasProductPhoto: hasReference,
+      hasScreenImage: Boolean(screenImageUrl),
+      hasStyleReference: Boolean(styleReferenceUrl),
       brandMark,
       currency,
       frameShape,
       allowPersonIdentity,
       allowTestimonial,
+      allowProof,
+      proofPoints,
       reviewProof,
+      adIndex,
     });
 
     const content = [{ type: "text", text: brief }];
     for (const url of (productImageUrls || []).filter(Boolean).slice(0, MAX_PRODUCT_IMAGES)) {
       content.push({ type: "image", image: url });
     }
-
+    // ⚠️ BEFORE THE STYLE REFERENCE, because that one owns the "LAST image" ordinal. This
+    // block claims its picture by ROLE instead, so it only has to stay out of the one slot
+    // the brief names. Both are pushed after the product images either way.
+    if (screenImageUrl) content.push({ type: "image", image: screenImageUrl });
+    // ⚠️ LAST, because the brief calls it "the LAST image provided". Ordering IS the
+    // contract here — put it anywhere else and the model reads the product as the
+    // reference and the reference as the product.
+    if (styleReferenceUrl) content.push({ type: "image", image: styleReferenceUrl });
     // ⚠️ ONE RETRY, BECAUSE FALLING BACK IS EXPENSIVE IN A WAY THAT DOES NOT LOOK
     // LIKE AN ERROR. A failure here does not lose the ad — it silently produces a
     // TEMPLATE ad, which is a different-looking ad, and in a carousel that lands
@@ -430,6 +580,26 @@ export async function artDirectAd({
     let written = typeof object?.image_prompt === "string" ? object.image_prompt.trim() : "";
 
     /**
+     * ⚠️ THE EVIDENCE IS THE ONE DECISION NOTHING DOWNSTREAM CAN SHOW YOU.
+     *
+     * It is returned to the caller, but no caller persists it and no surface reads it back —
+     * so while dogfooding, the only way to tell a well-chosen evidence from a lazy one is to
+     * squint at the finished picture and guess. That is exactly the position this repo keeps
+     * ending up in: a decision made, an outcome visible, and no way to connect the two.
+     *
+     * One line, on the server, next to the register it was chosen against. Cheap, and it makes
+     * the step gradeable while it is new. Log rather than warn: nothing is wrong here.
+     */
+    if (object?.evidence) {
+      console.log(
+        `[artDirectAd] ad ${adIndex} evidence: ${String(object.evidence).trim()}`
+        + (assignedRegister ? ` (slot: ${assignedRegister})` : "")
+        + (object?.finish ? ` (finish: ${object.finish})` : " (finish: unnamed)")
+        + (object?.type_setting ? ` (type: ${object.type_setting})` : ""),
+      );
+    }
+
+    /**
      * ⚠️ THE FIGURE IS INVENTED HERE, NOT BY THE IMAGE MODEL. Live 2026-08-17 a Blot
      * ad rendered a dashboard row reading "CPR: $18.40 ↑". The stored prompt contained
      * that string verbatim — the art director wrote it and the image model rendered
@@ -447,10 +617,32 @@ export async function artDirectAd({
      * window, an offer term, anything already in the headline or a callout. A
      * figure that appears in the scene and nowhere in the facts was made up.
      */
+    /**
+     * ⚠️⚠️ THE TWO SOURCES OF TRUE FIGURES WERE MISSING FROM THIS LIST — fixed 2026-09-08.
+     *
+     * The brief hands the art director a customer's verbatim quote and, now, the owner's
+     * verbatim proof points. Both routinely carry numbers, and numbers are the whole reason
+     * either format works: "Lost 11 lbs in 6 weeks" converts and "amazing product" does not;
+     * "5,450+ businesses" is the ad and "lots of businesses" is nothing.
+     *
+     * Neither was in `allowedFigures`. So the art director did exactly as instructed, set the
+     * quote word for word, and the stripper below classified the customer's own number as
+     * invented and cut it out — turning a real testimonial into a vaguer one and, where the
+     * figure sat inside quotation marks, deleting the whole clause. The gate meant to stop
+     * fabricated claims was corrupting the only claims that were actually substantiated.
+     */
     const allowedFigures = figuresInPrompt(
-      headline, cta, ...(callouts || []),
+      headline, reassurance, ...(callouts || []),
       typeof offer === "string" ? offer : JSON.stringify(offer || ""),
       JSON.stringify(product || ""), JSON.stringify(business || ""),
+      // Verbatim, owner-stated, and already gated upstream by hasUsableProof.
+      ...(Array.isArray(proofPoints) ? proofPoints : [])
+        .map((p) => (typeof p === "string" ? p : p?.claim))
+        .filter((c) => typeof c === "string" && c.trim()),
+      // The customer's own words, plus whatever attribution and rating came with them.
+      reviewProof?.quote || "",
+      reviewProof?.attribution || "",
+      reviewProof?.rating != null ? String(reviewProof.rating) : "",
     );
     const inventedIn = (text) => figuresInPrompt(text).filter((f) => !allowedFigures.includes(f));
 
@@ -611,11 +803,15 @@ export async function artDirectAd({
     for (const c of (callouts || []).filter(Boolean).slice(0, 2)) {
       if (!mentions(written, c)) missing.push(`a small callout label reading "${c}"`);
     }
-    if (cta && !mentions(written, cta)) missing.push(`a rounded pill button reading "${cta}"`);
+    // ⚠️ THE REPAIR LINE ITSELF USED TO SAY "a rounded pill button reading ..." — so the
+    // one path that fires when the model DROPPED the words put the dead button back.
+    if (reassurance && !mentions(written, reassurance)) {
+      missing.push(`a small line of fine print reading "${reassurance}"`);
+    }
     if (missing.length) {
       parts.push(`Include ${missing.join(" and ")}, placed where it fits the composition.`);
     }
-    if (headline || cta || (callouts || []).length) parts.push(VERBATIM);
+    if (headline || reassurance || (callouts || []).length) parts.push(VERBATIM);
     else parts.push(TEXTLESS);
 
     // Applies to every ad, text or not: a competitor logo can turn up in a
@@ -631,6 +827,15 @@ export async function artDirectAd({
       summary: (object?.direction_summary || "").trim() || null,
       // The shot, for a video ad. Null for a still, which has nothing to move.
       motion: (object?.motion || "").trim() || null,
+      // ⚠️ RETURNED SO THE DECISION IS INSPECTABLE. The whole point of naming the evidence is
+      // that it is a decision rather than an accident, and a decision nobody can read is one
+      // nobody can grade. Callers may ignore it; what matters is that it is not swallowed.
+      evidence: (object?.evidence || "").trim() || null,
+      // Which light it chose. Null when it named none or named something off-menu — the scene
+      // is still written to whatever it used, so this records the decision rather than
+      // steering the render.
+      finish: object?.finish || null,
+      typeSetting: object?.type_setting || null,
     };
   } catch (err) {
     console.warn("[artDirectAd] failed, falling back to template:", err?.message);

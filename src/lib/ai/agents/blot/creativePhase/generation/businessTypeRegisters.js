@@ -147,10 +147,34 @@ export const SAAS_REGISTERS = [
    * The medium spread is untouched — slot 0 is still a screen, then type, then a
    * real object. What changes is WHICH screen leads.
    */
-  "one card, close up - a single piece of real product chrome — a suggestion card, a result "
-  + "panel, an approval prompt — filling most of the frame with its real text legible and one "
-  + "accent button. The strongest and most under-used shot in software advertising: it shows the "
-  + "product doing the exact thing the headline claims, and nothing competes with it",
+  /**
+   * ⚠️⚠️ "REAL PRODUCT CHROME" WAS EATING THE EVIDENCE — widened 2026-09-08, from a live log.
+   *
+   * This register is slot 0 for software, and a chat one-off always generates at adIndex 0,
+   * so in practice it is the register on nearly every software ad Blot makes from chat. It
+   * opened "a single piece of real product CHROME", which is a decision about the card's
+   * CONTENTS, not about the shot.
+   *
+   * Dogfooded 2026-09-08 and the log is unambiguous. The art director chose, correctly:
+   *   evidence: "The finished Meta ad Blot generated for a real campaign — the output card,
+   *              NOT the dashboard that made it"  (slot: one card, close up)
+   * and the ad came back as a dashboard card: a label-and-value list reading "Campaign:
+   * Summer Launch", "Audience: Founders · 25–45", "Spend: $59 / mo", with a status pill. The
+   * evidence named the output and the register mandated chrome, so chrome won — the same
+   * specific-instruction-beats-general-one pattern this file records everywhere.
+   *
+   * The discipline that makes this shot good is ONE thing, close enough to read, with nothing
+   * competing. That is untouched. What is removed is the assumption that the one thing has to
+   * be interface furniture: when a product MAKES something, the made thing is the stronger
+   * card, and it was unreachable through the register the model is most often handed.
+   */
+  "one card, close up - ONE piece of the product, close enough to read and filling most of the "
+  + "frame, with one accent button. It can be a result panel, an approval prompt or a suggestion "
+  + "card — or the finished piece of work the product produced, which is usually stronger: when "
+  + "this product MAKES something, show the made thing rather than the screen that made it. "
+  + "Whatever it holds is real and specific to this business. The strongest and most under-used "
+  + "shot in software advertising: it shows the product doing the exact thing the headline "
+  + "claims, and nothing competes with it",
   /**
    * ⚠️ "THE CLAIM ALONE" GOT TAKEN LITERALLY, and the frame paid for it. Live on
    * 2026-08-16, this register returned "Blot remembers your brand" set across the
@@ -167,16 +191,21 @@ export const SAAS_REGISTERS = [
    * again — the instruction itself got drawn.
    *
    * The fix that holds is the one this file keeps relearning: give it CONTENT for
-   * the space, never a shape to fill. The call-to-action and the mark are real
+   * the space, never a shape to fill. The reassurance line and the mark are real
    * things that belong low in the frame, so naming them puts something there. The
    * field running "edge to edge" is stated as what the field IS, which is what
    * closes the white border without printing the word border.
+   *
+   * ⚠️ IT USED TO SAY "the call-to-action", and that phrase is what drew a dead
+   * button — Meta's Nonexistent Functionality policy covers a pill in a static image
+   * that a finger lands on and nothing happens, and Meta draws the real one beneath
+   * the picture anyway. The reassurance line fills the same space with a fact.
    *
    * "Alone" is kept — it is what makes this shot different from everything else on
    * the menu.
    */
   "big type on brand colour - the claim alone, set large on a flat brand field that runs edge to "
-  + "edge, with at most a small mark or fragment of UI. The call-to-action and the advertiser's "
+  + "edge, with at most a small mark or fragment of UI. The reassurance line and the advertiser's "
   + "mark sit low in the frame, so the claim has somewhere to land. Use when the sentence is the "
   + "whole argument (a number, a guarantee, a price) and any picture would only decorate it",
   /**
@@ -198,6 +227,31 @@ export const SAAS_REGISTERS = [
   + "crosses, or short real values — never a score out of ten. The product's column is the one "
   + "carrying the brand colour and the advertiser's mark. Use when the reader is actively "
   + "choosing between this and a named way of doing it",
+  /**
+   * ⚠️ THE FORMAT THE MENU DESCRIBED NOWHERE, and the commonest software ad there is.
+   * Owner's read 2026-09-08, holding a Madgicx ad and Blot's own 7-days-free ad side by
+   * side: "saas has a phone like or desktop like shot of things ... a real phone or just
+   * a design like square that mimics a phone". Every SaaS register here is ONE flat
+   * object — one card, one screen, one table, one field — so nothing on the menu ever
+   * described a screen with its own cards lifted out and floating in front of it.
+   *
+   * It earns its place as an ARGUMENT rather than a layout: a whole screenshot is
+   * unreadable at feed size, and lifting the one panel that carries the claim out of it
+   * is what makes the product legible without cropping away the context that says what
+   * it is. That is why the format is everywhere.
+   *
+   * ⚠️ Slot 3, deliberately NOT slot 0. `one card, close up` was promoted to the front on
+   * measured evidence (interface hero invented a metric on all three live campaigns; one
+   * card carries one number, so there is one thing to get right). This shot carries MORE
+   * strings than that one, so it is the more garble-prone of the two and does not displace
+   * it. The medium spread across the first three slots — a screen, then type, then a
+   * designed table — is also untouched.
+   */
+  "layered mockup - the product's screen in a plain device or window frame with two or three of "
+  + "its own real cards LIFTED OUT and floating in front, each casting a soft shadow and each "
+  + "carrying one real phrase from this business. The screen sits back and a little tilted; the "
+  + "lifted cards are the part the reader actually reads. Use when the whole screen would be too "
+  + "small to read at feed size but one thing on it makes the argument",
   "the workflow - the steps the product runs, drawn as a short vertical stack of real rows "
   + "with their state showing: a trigger, then two or three actions, each a real phrase from "
   + "this business, each with a toggle or tick already on. Three or four rows, never more. It "
@@ -212,6 +266,23 @@ export const SAAS_REGISTERS = [
   + "the lower half, cropped close in a minimal device frame. Crop IN until the words on the "
   + "screen are readable on a phone; a full desktop shrunk to fit proves nothing. The one that "
   + "most directly shows the thing being claimed",
+  /**
+   * ⚠️ THE OTHER HALF OF "PHONE LIKE OR DESKTOP LIKE". `interface hero` already asks for a
+   * "minimal device frame" and reads, in practice, as a phone — every register that names a
+   * frame is written around a tall crop. B2B software is bought at a desk, and the wide view
+   * is a different picture with a different argument: it shows the whole job rather than one
+   * moment of it.
+   *
+   * ⚠️ THE WINDOW BAR IS SPECIFIED AS WHAT IT HOLDS, not as what it leaves out. The frame
+   * rules elsewhere in the brief keep every web address out of the picture, and a browser
+   * chrome is the one subject that naturally wants one — so this names three dots and a
+   * working area, which is a complete description with nothing left to fill in. Naming the
+   * address bar in order to forbid it is how it gets drawn.
+   */
+  "the desktop window - the product running wide in a plain flat window frame: a slim top bar "
+  + "carrying three round dots, and the working area filling everything below it. Wide, calm and "
+  + "unhurried, the way software is actually used at a desk. Use when the argument needs the "
+  + "whole view rather than one panel of it",
   "the output - what the product produced rather than the product itself: the finished report, "
   + "the campaign that shipped, the invoice that got paid, the chart that moved. Use when the "
   + "outcome is more legible than the interface",
@@ -281,6 +352,23 @@ export const SAAS_REGISTERS = [
   + "or add a second one to fill the frame. Use when the reader's real objection is whether "
   + "anyone else trusts this yet",
   /**
+   * ⚠️ GATED ON PROOF FOR A REASON THIS FILE ALREADY LEARNED THE EXPENSIVE WAY. Two numbers
+   * side by side is the most persuasive software layout there is (Madgicx runs ROAS 1.2
+   * against 2.02 with an arrow between them), and it is also a register that CANNOT be built
+   * honestly without figures in hand. Offered to an advertiser with none, a model writes two,
+   * fluently — the invented-performance-claim failure that has been re-fixed three times in
+   * buildArtDirectorPrompt and once more in artDirectAd's stripper.
+   *
+   * So it joins PROOF_REGISTERS rather than carrying a warning: a register that is never
+   * offered cannot be argued with, and a register that demands data nobody has degrades into
+   * a different shot with nothing reporting it (see the local-service note above).
+   */
+  "the metric card pair - two cards, one showing where this buyer is now and one showing where "
+  + "they get to, each with its figure set large and its label small beneath. Set ONLY figures "
+  + "you were given — the advertiser's own price, the terms of the live offer, or a proof point "
+  + "the owner stated — word for word. The gap between the two numbers IS the argument, so the "
+  + "rest of the frame stays quiet. Use when the change this product makes is countable",
+  /**
    * ⚠️ THE EXAMPLES INVITED A METAPHOR, AND THE METAPHOR LOOKED LIKE STOCK. This read
    * "the stack of paper it replaces, the clock it saves", and live 2026-08-19 the owner
    * got a crumpled receipt standing for a leaking ad budget. Their words: "the last one
@@ -311,18 +399,66 @@ export const SAAS_REGISTERS = [
  * Consumer mobile apps. Closer to SaaS but the phone IS the product surface, and
  * app ads live or die on showing the screen at a size where it can be read.
  */
+/**
+ * ⚠️ THIS MENU WAS SIX ENTRIES TO SAAS'S FIFTEEN, AND IT OPENED WITH TWO SCREENS.
+ * Rebuilt 2026-09-08, owner's read on app creative quality.
+ *
+ * Two separate defects, both already diagnosed and fixed once on the SaaS menu and never
+ * carried across:
+ *
+ *   1. NO MEDIUM SPREAD. Slots 0 and 1 were `phone in frame` and `screen sequence` — one
+ *      screen and then two more — so a three-ad set came back as screens, screens, photo
+ *      before anyone wrote a word. That is the exact monoculture the SaaS re-order of
+ *      2026-08-14 exists to prevent, and the note on SAAS_REGISTERS explains why
+ *      interleaving SUBJECT does not fix it: the problem is MEDIUM. So this opens the same
+ *      way the software menu does — a screen, then pure type, then a real photograph.
+ *   2. NO COMPARISON, NO ANNOTATION, NO PROOF, NO PATTERN INTERRUPT. An app buyer chooses
+ *      between apps, holds one specific objection, and reads the store rating before
+ *      anything else. The menu had nothing that argued against an alternative and nothing
+ *      that set a rating, so `SHOT_AWARENESS` had four of six entries doing real work at
+ *      product_aware and the rotation went thin exactly where it mattered most.
+ *
+ * The gated entries carry across unchanged, with their gates: an app store rating is the
+ * commonest proof there is, and it is exactly as inventable as a customer count.
+ */
 export const APP_REGISTERS = [
   "phone in frame - the app's real screen inside a clean phone frame, large enough to read, "
   + "claim above or beside it",
-  "screen sequence - two or three consecutive app screens showing a task getting done, left to "
-  + "right, so the flow is the argument",
+  "big type on brand colour - the claim alone on a field that runs edge to edge, with a small "
+  + "app mark and the reassurance line low in the frame, when the sentence carries it",
   "in-the-moment - a hand holding the phone where the app is actually used (in the gym, on the "
   + "train, at the till), the screen still legible",
-  "conversation - notifications, chat bubbles, a streak or a reminder arriving. Vector-clean",
+  // The app reading of the SaaS entry: a phone is small, so lifting the one card that argues
+  // out of it is what makes the claim legible in a feed.
+  "layered mockup - the app's screen in a plain phone frame with two or three of its own real "
+  + "cards LIFTED OUT and floating in front, each casting a soft shadow and each carrying one "
+  + "real phrase from this app. The phone sits back and a little tilted; the lifted cards are "
+  + "the part the reader actually reads. Use when a whole screen would be too small to read",
+  "screen sequence - two or three consecutive app screens showing a task getting done, left to "
+  + "right, so the flow is the argument",
   "the result - what using the app produced: the run completed, the streak, the money saved, "
   + "the booking confirmed",
-  "big type on brand colour - the claim alone on a field that runs edge to edge, with a small "
-  + "app mark and the call-to-action low in the frame, when the sentence carries it",
+  "comparison table - a designed side-by-side table, this app's column against the way the "
+  + "reader does it now, four or five rows of real criteria in their own words. Ticks and "
+  + "crosses, or short real values — never a score out of ten. This app's column carries the "
+  + "brand colour and the mark. Use when the reader is actively choosing between apps",
+  "annotated screen - one region of the app called out with a single accent colour and a short "
+  + "label or arrow. At most THREE callouts, ideally one. Use when the value is a specific "
+  + "feature the eye would otherwise miss",
+  "conversation - notifications, chat bubbles, a streak or a reminder arriving. Vector-clean",
+  "the odd one out - the ad that looks nothing like an app ad, so it stops a scroll full of "
+  + "them: a handwritten note, one stark colour field, a photograph where every competitor has "
+  + "a screenshot. The contrast does the work before a word is read",
+  // ⚠️ GATED — see PROOF_REGISTERS. A store rating nobody stated is one the model writes.
+  "proof on the wall - the credential IS the picture: the store rating, the download count, the "
+  + "award or feature, set large and plainly on a clean field with the claim under it. Set ONLY "
+  + "the proof points given to you, word for word, and never round them up. Use when the "
+  + "reader's real objection is whether anyone else uses this",
+  // ⚠️ GATED — see PROOF_REGISTERS, and the note on the SaaS entry.
+  "the metric card pair - two cards, one showing where this user is now and one showing where "
+  + "they get to, each with its figure set large and its label small beneath. Set ONLY figures "
+  + "you were given — the price, the terms of the live offer, or a proof point the owner "
+  + "stated — word for word. The gap between the two numbers IS the argument",
 ];
 
 /**
@@ -366,7 +502,7 @@ export const LOCAL_SERVICE_REGISTERS = [
    */
   // Same fill-the-frame rule as the SaaS entry — see the note there.
   "big type - the claim alone, set large on a flat brand field that runs edge to edge, with at "
-  + "most a small mark. The call-to-action and the mark sit low in the frame, so the claim has "
+  + "most a small mark. The reassurance line and the mark sit low in the frame, so the claim has "
   + "somewhere to land. When "
   + "there IS something concrete and checkable to add — years in business, the neighbourhood or "
   + "streets served by name, a real rating — put it under the claim, and name the actual place "
@@ -555,7 +691,11 @@ const quotesACustomer = (register) =>
  * something. No consent branch, for the same reason: a generated credential is not a
  * choice anyone can validly make.
  */
-const PROOF_REGISTERS = ["proof on the wall", "demo / proof"];
+// ⚠️ `the metric card pair` IS HERE, not carrying a warning in its own text. Two figures
+// side by side is the strongest software layout on this menu and the one that cannot be
+// built honestly without numbers in hand — so it is removed from the menu rather than
+// offered with a rule attached, for the same reason as the other two.
+const PROOF_REGISTERS = ["proof on the wall", "demo / proof", "the metric card pair"];
 
 const claimsProof = (register) =>
   PROOF_REGISTERS.some((name) => String(register).startsWith(name));
@@ -675,13 +815,63 @@ export const CRAFT_BY_TYPE = {
   // is not an interface. The floor belongs on whatever carries the text, whatever it is
   // made of. "Faces the reader" is the other half: perspective is where the size won
   // on paper was given straight back.
+  // ⚠️⚠️ "PHYSICAL THINGS ARE PHOTOGRAPHED RATHER THAN DRAWN" BANNED THE COMMONEST
+  // SOFTWARE AD THERE IS — found 2026-09-08, owner's read.
+  //
+  // A phone or browser frame in a software ad is usually DRAWN: a flat rounded rectangle
+  // with an even bezel, in the ad's palette, with the interface sitting inside it. Madgicx
+  // runs one. Blot's own 7-days-free ad runs one. Under the old sentence a phone is a
+  // physical thing, so it had to be photographed — and the crop block downstream then asked
+  // for "a neutral slab of aluminium or glass", which is a photographic brief for a piece of
+  // hardware. The two together made the flat mockup unreachable on both branches, whatever
+  // `interface hero` said about a "minimal device frame". Owner: "it can be a real phone or
+  // just a design like square that mimics a phone."
+  //
+  // ⚠️ THE ANTI-CARTOON CONSTRAINT IS KEPT AND MERELY NARROWED. "Photographed, not drawn" is
+  // the only thing holding back the swing to illustration this entry was written to prevent
+  // (see the note above), so it still governs everything physical EXCEPT the frame around a
+  // screen. That is the one object where drawing it flat is the professional convention
+  // rather than a shortcut.
+  //
+  // ⚠️ "SAY WHICH ONE" IS THE LOAD-BEARING CLAUSE. Two permitted treatments with no
+  // instruction to choose is the ambiguity that produced "something vaguely screen-shaped"
+  // the last time three rules argued about the screen. The art director picks, in words, and
+  // the render has one answer to draw.
+  // ⚠️⚠️ "PHYSICAL THINGS ARE PHOTOGRAPHED RATHER THAN DRAWN" BANNED THE COMMONEST
+  // SOFTWARE AD THERE IS — narrowed 2026-09-08, owner's read.
+  //
+  // A phone or browser frame in a software ad is usually DRAWN: a flat rounded rectangle
+  // with an even bezel, in the ad's palette, the interface sitting inside it. Madgicx runs
+  // one. Blot's own 7-days-free ad runs one. Under the unqualified sentence a phone is a
+  // physical thing, so it had to be photographed — and the crop block downstream then asked
+  // for "a neutral slab of aluminium or glass", which is a photographic brief for a piece of
+  // hardware. Between them the flat mockup was unreachable on both branches, whatever
+  // `interface hero` said about a "minimal device frame". Owner: "it can be a real phone or
+  // just a design like square that mimics a phone."
+  //
+  // ⚠️ THE CARVE-OUT IS THREE WORDS, AND THE PERMISSION LIVES DOWNSTREAM. The first attempt
+  // spelled both treatments out here and came to 100 words against a 60-word budget this
+  // file enforces in a test — and length is the documented way a rule in this prompt stops
+  // landing. The crop block is the right home: it is already conditional on saas/app AND on
+  // the shot actually showing an interface, so it can afford the detail. All the craft line
+  // has to do is stop contradicting it.
+  //
+  // ⚠️ THE ANTI-CARTOON JOB IS UNCHANGED. "Photographed rather than drawn" is still the only
+  // thing holding back the swing to illustration this entry was written to prevent, and it
+  // still governs everything physical except the frame around a screen — the one object
+  // where drawing it flat is the professional convention rather than a shortcut.
+  //
+  // ⚠️ "a person" came out of the saas enumeration to pay for the carve-out. It is the
+  // gated `founder / talking head` register, still listed on the menu itself; what is lost
+  // is one of five examples in a sentence whose job is to hand the subject over, not to
+  // enumerate it.
   saas: "A designed composition: sharp type, brand-coloured graphics, real specifics, not stock "
-    + "\"technology\". Physical things are photographed rather than drawn; software output stays "
-    + "onscreen. WHAT it shows is your call — an interface, the outcome, a document, a person, "
-    + "or type alone — decided from the angle. Whatever carries text faces the reader, cropped "
-    + "to read on a phone.",
+    + "\"technology\". Physical things are photographed rather than drawn, screen frames aside; "
+    + "software output stays onscreen. WHAT it shows is your call — the outcome, an interface, "
+    + "a document, or type alone — decided from the angle. Whatever carries text faces the "
+    + "reader, cropped to read on a phone.",
   app: "Crisp type and flat brand colour on something real and specific to this app. Physical "
-    + "things are photographed rather than drawn; app output stays on screen. The app screen, "
-    + "the result, the moment of use, or the claim set as type — the angle decides "
-    + "which. Whatever carries text faces the reader, cropped to read on a phone.",
+    + "things are photographed rather than drawn, phone frames aside; app output stays "
+    + "onscreen. The app screen, the result, the moment of use, or the claim as type — the "
+    + "angle decides which. Whatever carries text faces the reader, cropped to read on a phone.",
 };

@@ -129,11 +129,15 @@ export function createGenerateAdTool(context) {
         + "must be a concrete, verifiable attribute you can point at from the product or a real "
         + "review — never a claim you cannot source, never a repeat of overlay_text.",
       ),
-      cta: z.string().max(22).optional().describe(
-        "Optional button label ('SHOP NOW', 'GET 25% OFF') — 2-4 words, imperative. Only when the "
-        + "ad carries on-image text at all, and only for a promise the landing page actually "
-        + "keeps. Like overlay_text, this is shown to the owner before it is rendered — pass the "
-        + "exact label they saw.",
+      // ⚠️ WAS `cta` UNTIL 2026-09-09 AND IT RENDERED A DEAD BUTTON, which Meta's
+      // Nonexistent Functionality policy prohibits. Meta draws the real call-to-action
+      // beneath the picture from `call_to_action_type`; this fills the same space with a fact.
+      reassurance: z.string().max(28).optional().describe(
+        "Optional line of fine print that removes the last objection — 2-5 words, a FACT rather "
+        + "than an instruction ('7-day free trial', 'No credit card required', 'Free returns', "
+        + "'Cancel anytime'). Only when the ad carries on-image text at all, and only for "
+        + "something the business actually offers. Like overlay_text, this is shown to the owner "
+        + "before it is rendered — pass the exact words they saw.",
       ),
       offer: z.string().max(120).optional().describe(
         // ⚠️ THIS RULE USED TO PRINT THE OVER-PROMISE IT BANNED, and its twin in
@@ -198,7 +202,7 @@ export function createGenerateAdTool(context) {
         + "how many are left. Leave it off for a single ad.",
       ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, text_owner_said, product_name, aspect_ratio, batch_total, screen_image_url }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, reassurance, offer, avoid, owner_said, text_owner_said, product_name, aspect_ratio, batch_total, screen_image_url }) => {
       // Hoisted so the catch can reach it: in a batch, a throw must fail THIS ad's row
       // and leave the others alone. clearImageProgress drops the whole checklist, which
       // for a run of five would erase the four that are still rendering.
@@ -288,7 +292,7 @@ export function createGenerateAdTool(context) {
               + "Call this again with their reply quoted in text_owner_said and generate on it. "
               + "Anything that means yes — 'go', 'those work', 'perfect' — is a yes; take it "
               + "and do not ask again. If they want no words, pass text_owner_said and leave "
-              + "overlay_text, cta and callouts off.\n"
+              + "overlay_text, reassurance and callouts off.\n"
               + "Making more than one? One call PER AD, each carrying batch_total set to how "
               + "many, so they can watch the set come in.",
           });
@@ -317,7 +321,7 @@ export function createGenerateAdTool(context) {
           scene,
           overlayText: overlay_text,
           callouts,
-          cta,
+          reassurance,
           offer,
           avoid,
           productName: product_name || null,

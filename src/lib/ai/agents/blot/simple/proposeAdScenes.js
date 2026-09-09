@@ -41,7 +41,7 @@ import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
-import { resolveProofInventory, hasUsableProof } from "@/lib/ads/creative/proofInventory";
+import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofInventory";
 import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { ownerWords, ownerReallySaid, ownerJustAffirmed } from "./ownerQuote";
 import { resolvePictureWords } from "@/lib/ads/creative/ownerPictureWords";
@@ -268,18 +268,26 @@ const adSceneInputSchema = z.object({
    * the same division of labour as everywhere else here: the menu and the facts are
    * given, the judgement is yours. Omit it and the positional pick still applies.
    */
-  // ⚠️ THE FRAME HAD NOWHERE TO END. artDirectAd accepts `cta` and turns it into
-  // `button: "..."` plus "draw it as a solid rounded pill" — and this path never
-  // passed one. So the `big type on brand colour` register, whose own text asks for
-  // "the call-to-action and the advertiser's mark low in the frame", got a mark and
-  // nothing else. Live 2026-08-19: two ads, headline across the top, bottom 40% of
-  // the square empty. Nothing renders wrong; it is just unfinished, which is the one
+  // ⚠️ THE FRAME HAD NOWHERE TO END, and this field is what ends it. The `big type on
+  // brand colour` register composes around something low in the frame, and this path
+  // once passed nothing — live 2026-08-19: two ads, headline across the top, bottom 40%
+  // of the square empty. Nothing renders wrong; it is just unfinished, which is the one
   // defect a validity gate can never catch.
-  cta: z.string().optional()
+  //
+  // ⚠️ IT WAS `cta` UNTIL 2026-09-09 AND IT DREW A DEAD BUTTON. artDirectAd turned it
+  // into `button: "..."` plus "draw it as a solid rounded pill", which is an interactive
+  // element that does not work — prohibited by Meta's Nonexistent Functionality policy,
+  // and redundant besides, because Meta renders the ad's real call-to-action beneath the
+  // picture from `call_to_action_type`. Same space, same job, a fact instead of a control.
+  reassurance: z.string().optional()
     .describe(
-      "The button label to set IN the picture, 2-4 words, in the advertiser's own terms "
-      + "(\"Start free trial\", \"Get a free analysis\", \"Book a call\"). It is what gives the "
-      + "claim somewhere to land. Promise only what the business actually offers.",
+            'OPTIONAL. The small line of fine print that removes the last objection before someone '
+            + 'acts — 2-5 words, a FACT rather than an instruction ("7-day free trial", "No credit '
+            + 'card required", "Free returns", "30% off your first order", "Cancel anytime"). Only '
+            + "when this ad carries on-image text at all, and only when the business genuinely "
+            + "offers it — never promise a trial, guarantee or discount that is not actually "
+            + "running. Meta draws this ad's real call-to-action beneath the picture, so the image "
+            + "never asks a second time.",
     ),
   // ⚠️ REQUIRED, BECAUSE SILENCE WAS BECOMING A DECISION. Omitting it fell through to
   // `names[adIndex % names.length]`, so an unstated pick quietly became "whatever sits
@@ -389,13 +397,24 @@ export function pickRegister(ad, businessType, opts) {
  *
  * @returns {Map<number, {name: string, source: string}>} ad_index → shot + how it got there
  */
-/** The claim-alone register composes AROUND its button, so that one gets a default. */
+/**
+ * The claim-alone register composes AROUND whatever sits low in the frame, so it is the
+ * one shot that cannot be left with nothing there.
+ *
+ * ⚠️ THE DEFAULT USED TO BE "Get started", which is a button label — an instruction with
+ * no fact in it, rendered as a pill a finger lands on for nothing. There is no honest
+ * default for a reassurance, because we cannot invent a trial the business does not run.
+ * So the fallback is the LIVE OFFER when one exists, and otherwise nothing: the register's
+ * own text now names the advertiser's mark as what closes the frame.
+ */
 const CLAIM_ALONE = "big type on brand colour";
 
-export function ctaForScene(ad, register) {
-  const named = typeof ad?.cta === "string" ? ad.cta.trim() : "";
+export function reassuranceForScene(ad, register, offer = null) {
+  const named = typeof ad?.reassurance === "string" ? ad.reassurance.trim() : "";
   if (named) return named;
-  return register === CLAIM_ALONE ? "Get started" : null;
+  if (register !== CLAIM_ALONE) return null;
+  const live = typeof offer === "string" ? offer.trim() : "";
+  return live && live.length <= 28 ? live : null;
 }
 
 export function spreadRegisters(ads, businessType, opts) {
@@ -802,10 +821,20 @@ export function createProposeAdScenesTool(context) {
         adGuidance: brandKit?.ad_guidance || null,
         reviews: reviewsFromAnchors(context.creativeCtx?.voice_anchors),
       });
+      /**
+       * ⚠️ THE PRINTABLE POINTS, NOT hasUsableProof. The inventory counts reviews so a
+       * business with reviews still reaches the proof shot in the CHAT menu, where Blot can
+       * ask them for a credential — but printableProof drops that entry, because "3 customer
+       * review(s) on file" is a fact about the account and not a line anyone sets in an ad.
+       * Gating the art director on the wider reading offers it a shot whose own text says
+       * "set ONLY the proof points given to you" with none given, which is how a model ends
+       * up writing a customer count nobody stated.
+       */
+      const printableProofPoints = printableProof(proofInventory);
       const registerOpts = {
         allowPersonIdentity: canDepictPerson(peopleSource),
         allowTestimonial: canQuoteCustomer(reviewProof),
-        allowProof: hasUsableProof(proofInventory),
+        allowProof: printableProofPoints.length > 0,
       };
 
       // Slots are known before any call runs, so every ad can be told what the
@@ -1256,7 +1285,9 @@ export function createProposeAdScenesTool(context) {
           // of good ads let the platform's own button do that job — but a claim set large on
           // a bare field with nothing beneath it is the empty frame this register keeps
           // coming back as. A video carries no lettering at all, so it never takes one.
-          cta: isVideo ? null : ctaForScene(ad, registerByIndex.get(ad.ad_index)?.name),
+          reassurance: isVideo
+            ? null
+            : reassuranceForScene(ad, registerByIndex.get(ad.ad_index)?.name, ad?.offer),
           // The one instruction the art director cannot infer: the frame will MOVE, and
           // i2v continues whatever action it depicts.
           //
@@ -1277,6 +1308,12 @@ export function createProposeAdScenesTool(context) {
           // and the verbatim words for the one that quotes a customer.
           ...registerOpts,
           reviewProof,
+          // ⚠️ THE WORDS, WHICH ONLY THE GATE EVER TRAVELLED WITH. `registerOpts.allowProof`
+          // has been correct here since the proof inventory shipped, so this path opened the
+          // proof register at exactly the right times and then gave the art director nothing
+          // to set in it. Same failure the review quote block was written to avoid: an
+          // instruction to set content with no content supplied gets content invented.
+          proofPoints: printableProofPoints,
           peerRegisters: peers,
           // On a revision, the shot being replaced is the strongest anti-repetition
           // signal there is — without it a redraw re-runs an identical brief.

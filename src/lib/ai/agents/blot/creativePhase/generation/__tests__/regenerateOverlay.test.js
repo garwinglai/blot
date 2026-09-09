@@ -15,7 +15,7 @@ import { applyBind, applyRowUpdate, normalizeOverlay } from "@/lib/ads/cohortDra
 
 const BOX = {
   ad_index: 0,
-  overlay: { text: "Pads that match your home", callouts: ["MACHINE WASHABLE"], cta: "SHOP NOW" },
+  overlay: { text: "Pads that match your home", callouts: ["MACHINE WASHABLE"], reassurance: "Free returns" },
 };
 
 describe("resolveOverlay", () => {
@@ -23,14 +23,14 @@ describe("resolveOverlay", () => {
     expect(resolveOverlay({ box: BOX })).toEqual({
       directedOverlayText: "Pads that match your home",
       directedCallouts: ["MACHINE WASHABLE"],
-      directedCta: "SHOP NOW",
+      directedReassurance: "Free returns",
     });
   });
 
-  it("carries the callouts and button too, not just the headline", () => {
+  it("carries the callouts and the line low in the frame too, not just the headline", () => {
     const out = resolveOverlay({ box: BOX, overlayMode: "keep" });
     expect(out.directedCallouts).toEqual(["MACHINE WASHABLE"]);
-    expect(out.directedCta).toBe("SHOP NOW");
+    expect(out.directedReassurance).toBe("Free returns");
   });
 
   it("suppresses text entirely on 'none'", () => {
@@ -67,7 +67,7 @@ describe("nextOverlay", () => {
 
   it("records the user's replacement words", () => {
     expect(nextOverlay({ box: BOX, overlayMode: "new", overlayText: "25% OFF" }))
-      .toEqual({ text: "25% OFF", callouts: [], cta: null });
+      .toEqual({ text: "25% OFF", callouts: [], reassurance: null });
   });
 
   it("clears the record when the redraw was asked to be wordless", () => {
@@ -79,25 +79,25 @@ describe("overlay persistence on the box", () => {
   it("is stored at bind time so a later redraw can read it", () => {
     const bound = applyBind(
       { ad_index: 0 },
-      { angle: { label: "x" }, asset_id: "a", overlay: { text: "50% OFF", callouts: [], cta: "SHOP NOW" } },
+      { angle: { label: "x" }, asset_id: "a", overlay: { text: "50% OFF", callouts: [], reassurance: "Free returns" } },
     );
-    expect(bound.overlay).toEqual({ text: "50% OFF", callouts: [], cta: "SHOP NOW" });
+    expect(bound.overlay).toEqual({ text: "50% OFF", callouts: [], reassurance: "Free returns" });
   });
 
   it("stores nothing for a wordless ad rather than an empty husk", () => {
-    const bound = applyBind({ ad_index: 0 }, { asset_id: "a", overlay: { text: null, callouts: [], cta: null } });
+    const bound = applyBind({ ad_index: 0 }, { asset_id: "a", overlay: { text: null, callouts: [], reassurance: null } });
     expect(bound.overlay).toBeNull();
   });
 
   it("does NOT count toward completeness — it describes the picture, it isn't a row", () => {
     const withWords = applyBind({ ad_index: 0 }, { overlay: { text: "50% OFF" } });
-    // angle/asset/cta/copy are all still missing, so this is not a complete ad.
+    // angle/asset/reassurance/copy are all still missing, so this is not a complete ad.
     expect(withWords.status).not.toBe("complete");
   });
 
   it("is writable as its own row, so an approved redraw can update it", () => {
-    const next = applyRowUpdate(BOX, "overlay", { text: "25% OFF", callouts: [], cta: null });
-    expect(next.overlay).toEqual({ text: "25% OFF", callouts: [], cta: null });
+    const next = applyRowUpdate(BOX, "overlay", { text: "25% OFF", callouts: [], reassurance: null });
+    expect(next.overlay).toEqual({ text: "25% OFF", callouts: [], reassurance: null });
   });
 
   it("clears cleanly when a redraw wrote words we can't read back", () => {
@@ -107,12 +107,12 @@ describe("overlay persistence on the box", () => {
 
 describe("normalizeOverlay", () => {
   it("trims, caps callouts at 2, and drops empties", () => {
-    expect(normalizeOverlay({ text: "  hi  ", callouts: ["a", "", "b", "c"], cta: "  " }))
-      .toEqual({ text: "hi", callouts: ["a", "b"], cta: null });
+    expect(normalizeOverlay({ text: "  hi  ", callouts: ["a", "", "b", "c"], reassurance: "  " }))
+      .toEqual({ text: "hi", callouts: ["a", "b"], reassurance: null });
   });
 
   it("returns null when there is nothing to record", () => {
-    expect(normalizeOverlay({ text: "", callouts: [], cta: null })).toBeNull();
+    expect(normalizeOverlay({ text: "", callouts: [], reassurance: null })).toBeNull();
     expect(normalizeOverlay(null)).toBeNull();
   });
 });
@@ -235,7 +235,7 @@ describe("recovering the words at generation time", () => {
 });
 
 describe("persisting what was recovered", () => {
-  const recovered = { text: "1,000s of pet parents switched", callouts: [], cta: null };
+  const recovered = { text: "1,000s of pet parents switched", callouts: [], reassurance: null };
 
   it("writes recovered words down, so the ad never needs reading twice", () => {
     expect(nextOverlay({ box: { ad_index: 0 }, overlayMode: "keep", recovered })).toEqual(recovered);

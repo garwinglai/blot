@@ -68,11 +68,11 @@ describe("the argument reaches the art director", () => {
   });
 
   it("passes the words that go ON the image", async () => {
-    await generateAdImage(CTX, { ...BASE, overlayText: "50% OFF", callouts: ["MACHINE WASHABLE"], cta: "SHOP NOW" });
+    await generateAdImage(CTX, { ...BASE, overlayText: "50% OFF", callouts: ["MACHINE WASHABLE"], reassurance: "Free returns" });
     const d = directedWith();
     expect(d.headline).toBe("50% OFF");
     expect(d.callouts).toEqual(["MACHINE WASHABLE"]);
-    expect(d.cta).toBe("SHOP NOW");
+    expect(d.reassurance).toBe("Free returns");
   });
 
   it("passes a live offer", async () => {

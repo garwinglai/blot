@@ -85,13 +85,18 @@ export function resolveOverlay({ box, overlayMode = "keep", overlayText = null }
     // and let it write to the shot it designs.
     return explicit ? { directedOverlayText: explicit } : {};
   }
-  // keep — replay exactly what this ad already says, including its callouts and
-  // button, so only the picture moves.
+  // keep — replay exactly what this ad already says, including its callouts and the
+  // small line low in the frame, so only the picture moves.
+  //
+  // ⚠️ `prior.cta` IS READ FOR ADS STORED BEFORE THE 2026-09-09 RENAME. Those rows carry
+  // the old key and dropping it would silently strip a line the owner approved. Replaying
+  // it under the new name is also the migration: the words come back as fine print rather
+  // than as a drawn button, which is the point of the rename.
   const prior = box?.overlay || null;
   return {
     directedOverlayText: explicit || prior?.text || null,
     directedCallouts: prior?.callouts || [],
-    directedCta: prior?.cta || null,
+    directedReassurance: prior?.reassurance ?? prior?.cta ?? null,
   };
 }
 
@@ -381,9 +386,14 @@ export async function regenerateAdMedia({
 export function nextOverlay({ box, overlayMode, overlayText, recovered = null }) {
   const explicit = typeof overlayText === "string" && overlayText.trim() ? overlayText.trim() : null;
   if (overlayMode === "none") return null;
-  if (overlayMode === "new") return explicit ? { text: explicit, callouts: [], cta: null } : null;
+  if (overlayMode === "new") return explicit ? { text: explicit, callouts: [], reassurance: null } : null;
   if (explicit) {
-    return { text: explicit, callouts: box?.overlay?.callouts || [], cta: box?.overlay?.cta || null };
+    // `cta` read for drafts stored before the 2026-09-09 rename — see normalizeOverlay.
+    return {
+      text: explicit,
+      callouts: box?.overlay?.callouts || [],
+      reassurance: box?.overlay?.reassurance ?? box?.overlay?.cta ?? null,
+    };
   }
   // Words read back off the picture rather than remembered. Writing them down is
   // what stops this ad ever needing the vision call again, and the user has just

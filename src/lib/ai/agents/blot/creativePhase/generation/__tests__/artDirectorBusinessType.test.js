@@ -106,7 +106,39 @@ describe("the craft constraints reach the art director BEFORE it writes", () => 
     expect(brief).toMatch(/IF this shot shows an interface, frame it TIGHT/);
     expect(brief).not.toMatch(/the screen, panel or card is the subject/i);
     // And says out loud that no device is a legitimate answer.
-    expect(brief).toMatch(/showing no device at all is also a good answer/i);
+    expect(brief).toMatch(/no device around it at all is equally good/i);
+  });
+
+  /**
+   * ⚠️ THE FLAT MOCKUP HAS TO STAY REACHABLE — added 2026-09-08.
+   *
+   * A drawn device frame (a rounded rectangle with an even bezel, in the ad's palette) is
+   * the commonest software ad format there is, and this pipeline forbade it twice over:
+   * CRAFT_BY_TYPE said physical things are photographed rather than drawn, and this block
+   * asked for "a neutral slab of aluminium or glass", which only describes real hardware.
+   * Owner's read: "it can be a real phone or just a design like square that mimics a phone."
+   *
+   * The failure was invisible because each rule looks correct alone and the ads that came
+   * back were still plausible — they just never showed a device the way the category does.
+   * So this pins BOTH treatments and the instruction to choose between them, which is the
+   * part that stops the model splitting the difference into something vaguely screen-shaped.
+   */
+  it("offers the drawn mockup and the photographed device as equal treatments", () => {
+    const brief = briefFor("B2B SaaS platform");
+    expect(brief).toMatch(/FLAT, as a designed mockup/);
+    expect(brief).toMatch(/PHOTOGRAPHED, as a neutral slab/);
+    expect(brief).toMatch(/and you say which/i);
+    // The craft line must not take the permission back one paragraph earlier.
+    expect(brief).toMatch(/photographed rather than drawn, screen frames aside/i);
+  });
+
+  it("exempts only the screen's frame from the anti-illustration rule", () => {
+    // The carve-out is three words wide on purpose: "photographed rather than drawn" is
+    // still the only thing holding back the swing to cartoon illustration, and it still
+    // governs every other physical thing in the frame.
+    const app = briefFor("mobile app");
+    expect(app).toMatch(/photographed rather than drawn, phone frames aside/i);
+    expect(app).toMatch(/app output stays onscreen/i);
   });
 
   it("tells the art director the menu is not the limit of what it may do", () => {
@@ -332,9 +364,14 @@ describe("depicted interface content", () => {
   // SUBJECT. Naming the generic thing to draw is the fix.
   it("asks for unbranded hardware on the screen-led business types", () => {
     const saas = buildArtDirectorPrompt({ hasProductPhoto: false, business: { industry: "SaaS" } });
-    expect(saas).toMatch(/plain unbranded one/);
+    expect(saas).toMatch(/unbranded, generic one/);
     expect(saas).toMatch(/blank lid and a blank bezel/);
-    expect(saas).toMatch(/rather than by any maker/);
+    // ⚠️ "rather than by any maker" IS GONE, AND ITS JOB IS DONE POSITIVELY NOW. The old
+    // line redirected away from naming Apple by mentioning makers, which is the exact
+    // construction this file warns about everywhere else. Describing the object by its
+    // shape and finish specifies it completely and leaves no maker in the sentence at all.
+    expect(saas).toMatch(/described by its shape and finish/);
+    expect(saas).not.toMatch(/macbook|iphone/i);
   });
 
   it("caps the interface strings, naming the misspelling risk", () => {

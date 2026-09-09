@@ -527,7 +527,7 @@ async function buildCohortCreativesImpl({
       // nothing about which chrome this ad gets.
       const directedCallouts = cohortBriefs?.[box.ad_index]?.callouts || [];
       // The button label, same pass, same ride-along rule as the callouts.
-      const directedCta = cohortBriefs?.[box.ad_index]?.cta || null;
+      const directedReassurance = cohortBriefs?.[box.ad_index]?.reassurance || null;
       // The alternative this product displaces, named by the same pass. Lets the
       // side-by-side layout stage a real object instead of leaving the image
       // model to invent the other half of the frame.
@@ -639,7 +639,7 @@ async function buildCohortCreativesImpl({
           ...baseArgs,
           directedOverlayText,
           directedCallouts,
-          directedCta,
+          directedReassurance,
           directedReplaces,
           // Snapshot, not the live array — a later push mid-call would change
           // the brief under the model.
@@ -748,7 +748,7 @@ async function buildCohortCreativesImpl({
         cta: generatedCopy?.cta || null,
         // What this picture SAYS, kept with the ad. A redraw can then offer to
         // keep the ad's words instead of silently returning a wordless photo.
-        overlay: { text: directedOverlayText, callouts: directedCallouts, cta: directedCta },
+        overlay: { text: directedOverlayText, callouts: directedCallouts, reassurance: directedReassurance },
       });
       if (!bound) {
         // Preempted rather than broken: another run owns this build now and will

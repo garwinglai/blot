@@ -22,12 +22,12 @@ const ok = (object) => generateObjectWithFallback.mockResolvedValue({ object });
 beforeEach(() => generateObjectWithFallback.mockReset());
 
 describe("readAdImageText", () => {
-  it("returns the transcribed headline, callouts and button", async () => {
-    ok({ has_text: true, text: "Pads that match your home", callouts: ["MACHINE WASHABLE"], cta: "SHOP NOW" });
+  it("returns the transcribed headline, callouts and the line low in the frame", async () => {
+    ok({ has_text: true, text: "Pads that match your home", callouts: ["MACHINE WASHABLE"], reassurance: "Free returns" });
     expect(await readAdImageText("https://img")).toEqual({
       text: "Pads that match your home",
       callouts: ["MACHINE WASHABLE"],
-      cta: "SHOP NOW",
+      reassurance: "Free returns",
     });
   });
 
@@ -39,7 +39,7 @@ describe("readAdImageText", () => {
   it("returns null when it claims text but transcribes none", async () => {
     // A contradiction, not a result. Trusting has_text alone would hand the card
     // an empty string to quote back at the user.
-    ok({ has_text: true, text: "   ", callouts: [], cta: "" });
+    ok({ has_text: true, text: "   ", callouts: [], reassurance: "" });
     expect(await readAdImageText("https://img")).toBeNull();
   });
 

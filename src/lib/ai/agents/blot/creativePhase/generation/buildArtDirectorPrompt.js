@@ -35,6 +35,12 @@ import {
   OVERLAY_TREATMENTS,
   OVERLAY_PLACEMENTS,
 } from "./frameworks";
+import { resolveFinish, renderFinishMenu } from "@/lib/ads/creative/finish";
+import { renderTypeMenu } from "@/lib/ads/creative/typeMenu";
+import {
+  rotatableShotsForAwareness,
+  partitionShotsByAwareness,
+} from "@/lib/ads/creative/awarenessShots";
 
 const MAX_DESCRIPTION_CHARS = 200;
 
@@ -159,6 +165,12 @@ export const REGISTERS = ECOMMERCE_REGISTERS;
  * at a desk" then "before/after split", the first two ECOMMERCE registers, no
  * matter what the angle was. It defaults to ecommerce only so an old caller
  * degrades to previous behavior instead of crashing.
+ *
+ * ⚠️ AWARENESS NARROWS THE ROTATION, and this is the one place it is allowed to.
+ * The MENU still lists every shot (a stretch shot is marked, never removed — see
+ * awarenessShots), but there is no reason to START an ad from a shot its reader is
+ * wrong for. Rotating a most-aware price shot into a cold set was never a decision
+ * anyone made; it was a modulo that had never heard of the reader.
  */
 export function registerForAdIndex(adIndex, businessType = "ecommerce", opts) {
   // ⚠️ opts carries allowPersonIdentity. The rotation MUST filter the same way the
@@ -166,8 +178,11 @@ export function registerForAdIndex(adIndex, businessType = "ecommerce", opts) {
   // start from a shot that is not on its list — the exact failure that made every
   // SaaS set come back as the first two ECOMMERCE registers.
   const names = registerNamesForBusinessType(businessType, opts);
+  // Falls back to the full menu when nothing fits, so this can only ever reorder
+  // the rotation, never empty it.
+  const pool = rotatableShotsForAwareness(names, opts?.awareness);
   const i = Number.isInteger(adIndex) ? Math.abs(adIndex) : 0;
-  return names[i % names.length];
+  return pool[i % pool.length];
 }
 
 export const REGISTER_NAMES = registerNamesForBusinessType("ecommerce");
@@ -203,10 +218,46 @@ export function buildArtDirectorPrompt({
   offer = null,
   headline = null,
   callouts = [],
-  cta = null,
+  /**
+   * ⚠️ THIS WAS `cta` AND IT DREW A DEAD BUTTON — renamed 2026-09-09.
+   *
+   * Meta's Nonexistent Functionality policy prohibits an ad image depicting an
+   * interactive element that does not work, and a rounded pill reading "Start Free"
+   * in a static picture is exactly that: a finger lands on it and nothing happens.
+   * Meta already renders the ad's REAL call-to-action beneath the picture from
+   * `call_to_action_type` — an entirely separate field this rename does not touch —
+   * so the drawn pill was never the ask arriving, it was a second fake copy of it.
+   *
+   * ⚠️ THE NAME IS THE FIX, not the description under it. A field called `cta` gets a
+   * button drawn however carefully the prose around it is worded; this file has
+   * relearned that with "Progress bar" and every other named container. The words low
+   * in the frame now have a JOB rather than a shape: state the fact that removes the
+   * last objection — the trial length, the card not required, what comes off the price.
+   */
+  reassurance = null,
   brand = null,
   siblingDirections = [],
   userScene = null,
+  /**
+   * ⚠️ AN ATTACHED PICTURE THAT GOES **ON A SCREEN** IN THE FRAME, not one that IS the frame.
+   *
+   * The third role an attached image can play here, and the one there was no slot for. The
+   * existing two are exhaustive and neither fits: a product image is identity-locked as the
+   * SUBJECT ("keep the product shown in the provided image exactly as it is"), and a style
+   * reference never reaches the image model at all — only this model's description of it does.
+   * So an owner who wanted their own finished creative shown on a phone had nowhere to put it.
+   * generate_ad's own schema says as much out loud: "NEVER pass ... an existing ad's creative
+   * here: whatever is in this list is treated as the product itself and gets rendered as the
+   * product."
+   *
+   * ⚠️ NAMED BY ROLE, NOT BY ORDINAL, deliberately. The attachment list varies (nought to two
+   * product photos, this, then the logo), so any ordinal written here is one that goes stale
+   * the moment a caller attaches a different number of things. The logo block next to this one
+   * already proves the role-based form works, and a model can tell a finished ad from a
+   * wordmark by looking at it. The logo keeps "LAST", which is the one ordinal in the file.
+   */
+  hasScreenImage = false,
+  hasStyleReference = false,
   cardScene = null,
   cardArgument = null,
   replacingDirection = null,
@@ -244,13 +295,57 @@ export function buildArtDirectorPrompt({
    */
   allowPersonIdentity = true,
   allowTestimonial = true,
+  /**
+   * ⚠️⚠️ THE GATE THAT WAS COMPUTED AND THROWN AWAY — closed 2026-09-08.
+   *
+   * `allowProof` has existed since the proof inventory shipped. runBlot and
+   * proposeAdScenes both resolve it from owner-stated proof points, and both fed it only
+   * to `shotMenu` (the list Blot reads in chat) and to `carouselBeats`. This function had
+   * no such parameter, so its own call to registersForBusinessType left it defaulted to
+   * true and `proof on the wall` sat on EVERY software brief — including the overwhelming
+   * majority of accounts that have nothing on file.
+   *
+   * Two failures came out of that, and they compound. The register says "Set ONLY the
+   * proof points given to you, word for word" while nothing in the brief gave it any:
+   * that is the supply-the-quote-don't-ask-for-one trap, which this file already
+   * documents on the testimonial block twenty lines below. The model then writes a
+   * credential, and artDirectAd's invented-figure stripper deletes it — sometimes taking
+   * the whole clause, which is how a proof-led SaaS ad came back as an empty field.
+   */
+  allowProof = true,
+  /**
+   * The proof points themselves, owner-stated and verbatim — from printableProof().
+   *
+   * ⚠️ SUPPLIED, NEVER REQUESTED, exactly like reviewProof below. A block the model is
+   * told to write and never given content for gets invented, fluently, and a fabricated
+   * customer count in a paid ad is the invented review in a new costume. The register is
+   * on the menu only when this is non-empty, and when it is on the menu the words are in
+   * the prompt.
+   */
+  proofPoints = [],
   reviewProof = null,
+  /**
+   * ⚠️ THE `finish` PARAMETER IS GONE — 2026-09-08. It carried the USER's explicit pick
+   * from the Creative Studio, and that surface has been deleted, so every caller passed
+   * null and the override branch in resolveFinish was unreachable. How the picture is lit
+   * is now a menu the art director picks from; see renderFinishMenu.
+   *
+   * The axis itself is untouched and still matters for the reason it was built: without
+   * it the only lighting instruction on the ecommerce path is CRAFT_BY_TYPE's
+   * "professionally lit", which accelerates the image model's own prior toward the
+   * produced, cinematic look every ad was coming back with.
+   */
+  // Position in the set. Rotates the finish's STARTING POINT so a cohort does not come
+  // back lit identically, and is separate from the register rotation's index only because
+  // callers that art-direct a single ad have no set.
+  adIndex = 0,
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
   // price. It is the single most useful fact here, so it goes in as guidance
   // rather than a bare label.
   const stage = angle?.awareness || angle?.awareness_level || null;
+  const finishStartingPoint = resolveFinish({ awareness: stage, adIndex });
   const facts = [
     // WHAT IS BEING ADVERTISED, always — the single most important fact and, until
     // now, the one most likely to be missing. `product` is derived from the seed
@@ -277,10 +372,26 @@ export function buildArtDirectorPrompt({
     line("Live offer", offer),
   ].filter(Boolean);
 
+  // The menu is chosen by WHAT THIS COMPANY SELLS. One list — the ecommerce one —
+  // used to steer every ad, and every entry in it assumes a physical object you
+  // can photograph. A SaaS ad handed that menu has nowhere to go, so it resolved
+  // the only way it could: a person looking stressed at a laptop, every time,
+  // regardless of the angle. That made the angle work pointless.
+  //
+  // ⚠️ RESOLVED AT THE TOP, ABOVE EVERY BLOCK THAT READS IT — the type menu, the
+  // palette's gradient rule, the interface crop and the frame division all branch on
+  // it, and the type menu is the earliest of those. It sat lower until 2026-09-09 and
+  // moving it up is pure: all three inputs are plain arguments, computed from nothing.
+  const businessType = resolveBusinessType({
+    industry: business?.industry,
+    description: business?.description,
+    hasProductPhoto,
+  });
+
   const text = [];
   if (headline) text.push(`  headline: "${headline}"`);
   callouts.filter(Boolean).slice(0, 2).forEach((c) => text.push(`  callout: "${c}"`));
-  if (cta) text.push(`  button: "${cta}"`);
+  if (reassurance) text.push(`  reassurance: "${reassurance}"`);
 
   // With a photo, the model sees the product and the prompt only has to direct
   // the shot. Without one, the same prompt is ALL the image model will ever get,
@@ -309,6 +420,11 @@ export function buildArtDirectorPrompt({
       + "HAPPENS in it. A clip where nothing happens is the commonest way a video ad fails — a "
       + "beautiful static scene with a slow camera drift sells nothing."
     : "";
+  // ⚠️ PORTRAIT IS ITS OWN COMPOSITION, not a square with margin. 4:5 is the shape Meta
+  // gives the most feed real estate to, and the extra height is only worth having if the
+  // shot uses it — a square scene rendered at 4:5 comes back with the subject small in
+  // the middle and two dead bands. Stated as what to fill, never as what to avoid: a
+  // named prohibition summons the thing in these prompts.
   const frameLine = frameShape === "vertical"
     ? "ONE VERTICAL 9:16 Meta Reels ad. Compose for a tall frame — the subject fills the "
       + "middle band, with nothing important in the top 14% or bottom 35% where the app's "
@@ -376,6 +492,28 @@ export function buildArtDirectorPrompt({
       text.join("\n"),
       "Quote each string EXACTLY as written above. Decide where each sits and how it is set, and "
       + "say it precisely.",
+      // ⚠️ THE STRINGS WERE PEERS, AND PEERS GET DRAWN THE SAME SIZE. The budget lists a
+      // headline, two callouts and a button with nothing said about relative weight, so
+      // every one of them came back as its own plate or pill at roughly one size. Measured
+      // on four ALO prompts shipped 2026-09-09: "two callout pills ... with white text",
+      // "staggered white highlight blocks", "a white rounded pill button" — three pieces of
+      // furniture, one hierarchy short of a designed ad.
+      //
+      // Compare the ads the owner holds up as the bar (NoMo, 2026-09-08): a display line, a
+      // kicker a quarter its size, and a spec line in fine print joined by middots. Same
+      // number of words, three clearly different sizes, and only ONE of them sits on
+      // anything. That difference is most of what "designed" means here.
+      //
+      // ⚠️ NO NEW STRINGS. This file already records the budget as over-subscribed — nine
+      // strings competing for one square, with the overflow silently dropped. So this
+      // changes how the EXISTING strings are set and adds nothing to render.
+      "These strings are a HIERARCHY, not a row of equals, and setting them at one size is the "
+      + "commonest way an ad reads as a caption pasted over a picture. The headline is the "
+      + "largest thing in the frame by a clear margin. The callouts are the smallest: set them "
+      + "as one quiet line of fine print with the items separated by middots, unless this shot "
+      + "genuinely needs them pointing at two different places. The reassurance is the quietest "
+      + "thing in the frame. Three clearly different sizes, and only the ones that need a surface "
+      + "get one.",
       // ⚠️ THE TEXT BUDGET. This list used to be a floor with no ceiling: "text
       // that must appear" with nothing said about text that must not. So the art
       // director added its own. A real guarantee ad came back saying the same thing
@@ -428,13 +566,42 @@ export function buildArtDirectorPrompt({
       //
       // Stated as what a finished scene looks like, not as a rule about what went
       // wrong: naming the failure is how you get it drawn.
+      // ⚠️ THE QUOTATION MARKS GOT DRAWN — live 2026-09-08. A Blot ad rendered a row reading
+      // Spend: "$59 / mo" with the quote characters visible in the picture, while the rows
+      // above it (Campaign: Summer Launch) came back clean. This block tells the art director
+      // to QUOTE every string it wants rendered, and nothing anywhere said the marks are
+      // delimiters rather than content — so a nested quote inside a row was copied through as
+      // literal punctuation. Stated positively, as what gets drawn, because "the quotes do not
+      // appear" is a negation the scene would mirror.
       "Write those words out. Any lettering a reader could make out is quoted in the scene exactly "
-      + "as it will appear, so the words in the picture are the ones you chose. Where lettering is "
+      + "as it will appear, so the words in the picture are the ones you chose. The quotation marks "
+      + "show where a string starts and ends, and what gets drawn is the words between them. "
+      + "Where lettering is "
       + "texture rather than content — a page held at an angle, type too small to read, a screen "
       + "seen from across a room — the scene says it reads as illegible, and it stays that way.",
       lengthNote,
       "",
-      "[PICK A TEXT TREATMENT — AND WHERE IT SITS]",
+      /**
+       * ⚠️⚠️ THE TYPE MENU COMES FIRST, AND UNTIL 2026-09-09 IT DID NOT EXIST.
+       *
+       * OVERLAY_TREATMENTS below is a list of CONTAINERS: eleven of its sixteen entries
+       * name a shape that sits behind the words — block, plate, bar, pill, card, badge,
+       * burst, tag, bubble, scrim, banner. So the only questions ever asked about text
+       * were what shape holds it and where that shape goes, and across 214 ads in sixty
+       * days the answers were "pill" (135) and "highlight blocks" (91), while all caps
+       * appeared twice, emphasis on one word twice, and condensed lettering never.
+       *
+       * Splitting HOW from WHAT is the same move OVERLAY_PLACEMENTS made when it split
+       * WHERE from WHAT, and that note records why: the menu described styles, so the
+       * model reached for the shapes whose placement was obvious and every ad came out
+       * as a bar at the top. One axis produces one look.
+       *
+       * It goes ABOVE the container menu on purpose. Decided second, the setting becomes
+       * whatever fits the pill that was already chosen.
+       */
+      renderTypeMenu({ businessType }) || null,
+      "",
+      "[AND WHAT SITS BEHIND THEM — AND WHERE IT GOES]",
       OVERLAY_TREATMENTS.map((t) => `- ${t}`).join("\n"),
       "Then place it. Placement is a separate choice and it is most of what makes a set feel "
       + "varied:",
@@ -444,10 +611,35 @@ export function buildArtDirectorPrompt({
       + "layout stops being a variable you are testing. Check what the other ads already took "
       + "before you choose, and go somewhere else. A full-width bar is ONE option among many, not "
       + "the default.",
+      // ⚠️ THE BEST TREATMENT ON THE LIST NEEDS TO BE DECIDED BEFORE THE SHOT IS, and nothing
+      // said so. "bare type on negative space" closes with "Needs a shot with room built in
+      // for it", which reads as a cost to be checked rather than a thing to plan, so the
+      // treatment loses to whatever can be stamped on afterwards — a plate, a pill, a bar.
+      // Every ad the owner points at as the bar sets its type straight onto a painted wall or
+      // an open field that the photograph was framed to leave. Ordering is the whole fix:
+      // decide the type first and the shot has room; decide the shot first and it never does.
+      "Type set bare on the picture, with no plate or bar under it at all, is the treatment that "
+      + "most reliably reads as designed rather than stamped on — and it is a decision about the "
+      + "SHOT, not about the text. If you want it, frame the shot to leave the room: a painted "
+      + "wall, a floor, an open sky, a wide surface. Choose the treatment first and build the "
+      + "composition around it.",
       stage && AWARENESS_CHROME[stage] ? `For this ad's reader: ${AWARENESS_CHROME[stage]}` : null,
-      cta
-        ? "The button is a real call-to-action: draw it as a solid rounded pill with the label "
-          + "inside, sized and placed the way a finished ad would."
+      /**
+       * ⚠️ THE OLD LINE HERE READ "draw it as a solid rounded pill with the label inside,
+       * sized and placed the way a finished ad would" — which is a drawn button, and Meta's
+       * Nonexistent Functionality policy covers precisely that. It is replaced rather than
+       * deleted because the space it filled is real: a claim set large with nothing beneath
+       * it is the unfinished frame the `big type` registers kept coming back as.
+       *
+       * Written as a JOB and a SIZE, never a shape. Naming a pill, a badge or a tag here
+       * would summon the container the same way "Progress bar" did.
+       */
+      reassurance
+        ? "The reassurance is the last thing a reader needs before they act, so set it plainly "
+          + "and small — the quietest lettering in the frame, sitting under the claim or beside "
+          + "the mark. It states a fact about what happens if they say yes. Meta draws this ad's "
+          + "actual call-to-action beneath the picture, so the frame's job is to make saying yes "
+          + "feel safe rather than to ask a second time."
         : null,
     );
   } else {
@@ -455,7 +647,7 @@ export function buildArtDirectorPrompt({
       "",
       "[TEXT]",
       "This ad carries NO text in the image. Do not invent a headline, caption, label, or "
-      + "button. The picture has to argue on its own.",
+      + "tagline. The picture has to argue on its own.",
     );
   }
 
@@ -505,6 +697,59 @@ export function buildArtDirectorPrompt({
   // marble counter. What they did NOT specify is still yours to design, which is
   // the part the old faithful mode got wrong — it treated "make me an ad" as a
   // scene and rendered it literally.
+  /**
+   * ⚠️ THE OWNER'S OWN PICTURE, ON A DEPICTED SCREEN. Restored after it was deleted
+   * by mistake while the Creative Studio was being removed: it shares a region of
+   * this file with the style-reference block and has nothing to do with the studio.
+   * screenCanHoldAPicture.test.js is what caught it.
+   *
+   * ⚠️ CLAIMED BY ROLE, NEVER BY AN ORDINAL. The attachment list varies (nought to
+   * two product photos, this, then the logo), so any position written here goes
+   * stale the moment a caller attaches a different number of things. The logo keeps
+   * "LAST", which is the one ordinal in this file.
+   */
+  if (hasScreenImage) {
+    parts.push(
+      "",
+      "[A PICTURE OF THE OWNER'S TO PUT ON A SCREEN]",
+      "One of the attached images is a finished picture of the owner's, and it is "
+      + "neither the product nor the logo. It belongs ON a screen inside this shot — a "
+      + "phone, a laptop, a monitor — reproduced exactly as given, the same crop and the "
+      + "same content.",
+      // Without this the block reads as an instruction to output the attachment itself.
+      "Everything around it is yours to design: whose hand, what room, what light, how "
+      + "close. The picture is reproduced; the ad it sits inside is still an ad you compose.",
+    );
+  }
+
+  /**
+   * ⚠️ A LOOK, NOT A SUBJECT, AND NOT A LAYOUT TO COPY. A caller can point at a
+   * picture whose feel it wants moved toward. It is deliberately NOT an identity
+   * lock: anchoring a set of ads to one image returns the same ad N times with
+   * different lighting.
+   *
+   * ⚠️ IT INFLUENCES THE WRITTEN SCENE, NOT THE RENDER. The reference reaches this
+   * model (which can see it) and stops there — it is never handed to the image model
+   * alongside the product, because a second unexplained image gets collaged in. What
+   * survives is this model's description of what it liked, which is exactly the
+   * amount of influence "reference" should mean.
+   */
+  if (hasStyleReference) {
+    parts.push(
+      "",
+      "[A REFERENCE THE OWNER LIKED — READ IT FOR FEEL, DO NOT COPY IT]",
+      "The LAST image provided is a picture whose look the owner wants to move toward. "
+      + "Take from it only the qualities that would survive being described in words: the "
+      + "light, the palette, the level of styling, how close the camera sits, how much empty "
+      + "space it leaves. Then write THIS ad's own shot.",
+      // Stated as what to do. Naming the failure ("do not copy the layout") is how a
+      // layout gets copied — the same doctrine the craft lines follow.
+      "Its subject, its composition and any words in it belong to that picture and stay "
+      + "there. This advertiser's own product and this ad's own angle decide what is in "
+      + "frame.",
+    );
+  }
+
   const scene = typeof userScene === "string" ? userScene.trim() : "";
   if (scene) {
     parts.push(
@@ -571,21 +816,6 @@ export function buildArtDirectorPrompt({
     );
   }
 
-  // The menu is chosen by WHAT THIS COMPANY SELLS. One list — the ecommerce one —
-  // used to steer every ad, and every entry in it assumes a physical object you
-  // can photograph. A SaaS ad handed that menu has nowhere to go, so it resolved
-  // the only way it could: a person looking stressed at a laptop, every time,
-  // regardless of the angle. That made the angle work pointless.
-  //
-  // ⚠️ RESOLVED HERE, ABOVE THE PALETTE BLOCK, because the palette block needs it
-  // too: gradients are allowed for software and nowhere else (see below). Both
-  // inputs are plain arguments, so this is a pure move with no ordering risk.
-  const businessType = resolveBusinessType({
-    industry: business?.industry,
-    description: business?.description,
-    hasProductPhoto,
-  });
-
   // The brand's OWN look, straight from the brand kit. Without this the model
   // invents a palette per ad, which is how a sand-and-clay brand ended up with
   // beige-room ads that share no colour with each other or with the site.
@@ -620,7 +850,11 @@ export function buildArtDirectorPrompt({
       // as the field, ground as the lettering. So the accent's JOBS are named here,
       // the same ones the brand-kit editor shows the owner under each swatch.
       ? `Accent colours: ${palette.join(", ")}\nThese are accents, not fields — they belong `
-        + `on the type, a plate or pill behind it, a button, a rule, one object. Painting the `
+        // ⚠️ "a button" USED TO SIT IN THIS LIST and it read as an invitation to draw one.
+        // A control inside a depicted interface is fine and is covered by the brand lock
+        // below; an ad-level pill is what Meta's Nonexistent Functionality policy catches.
+        + `on the type, a plate behind it, a rule, one object, the chrome of a screen the ad `
+        + `depicts. Painting the `
         + `whole frame in one is what makes an ad look like a colour swatch instead of a `
         + `campaign.\nIn the scene you write, name these colours in plain words — "deep `
         + `charcoal", "muted violet" — so the picture is painted in them rather than `
@@ -708,8 +942,12 @@ export function buildArtDirectorPrompt({
       // progress bars and interface chrome to the free half, which is exactly the
       // off-brand drift this block was written to stop.
       "These colors carry the BRAND, and every brand-carrying element is exactly one of them: the "
-      + "type, the headline plates and highlight blocks it sits on, the logo, buttons and CTAs, "
-      + "badges, tags, callouts, arrows, rings, underlines and borders. Write the hex into the "
+      // ⚠️ "buttons and CTAs" was ad-level furniture and is now scoped to the interface the ad
+      // DEPICTS, which is where a real control legitimately lives. The list still has to name
+      // it or a screenshot's own chrome drifts off-brand, which is what this block exists for.
+      + "type, the headline plates and highlight blocks it sits on, the logo, the controls inside "
+      + "an interface the ad depicts, badges, tags, callouts, arrows, rings, underlines and "
+      + "borders. Write the hex into the "
       + "scene for each, so the render has the exact value rather than an approximation. The type "
       + "must match this typography.",
       /**
@@ -768,7 +1006,8 @@ export function buildArtDirectorPrompt({
         ? [
             "Grounds and surfaces may carry a gradient where the shot needs depth — a field that "
             + "deepens, a lit surface behind an interface. It stays within this brand's colours "
-            + "and their close neighbours. Type, plates, buttons and marks stay flat and exact, so "
+            + "and their close neighbours. Type, plates, interface controls and marks stay flat "
+            + "and exact, so "
             + "they hold at thumbnail size.",
           ]
         : []),
@@ -839,11 +1078,100 @@ export function buildArtDirectorPrompt({
     );
   }
 
+  /**
+   * ⚠️ THE SAME CONTRACT AS THE QUOTE ABOVE, ONE CATEGORY WIDER — and it never existed.
+   *
+   * `proof on the wall` has said "Set ONLY the proof points given to you, word for word"
+   * since it shipped, and no block above it ever gave the art director a proof point. That
+   * is the precise construction the testimonial block was built to avoid: an instruction to
+   * set content, with no content supplied, aimed at a model that will fill the gap fluently.
+   * A fabricated customer count is a false claim in a paid ad, invisible to a validity gate
+   * because the glyphs render perfectly and only the sentence is untrue.
+   *
+   * Verbatim and capped. Rounding "5,450+ businesses" to "over 5,000" is a claim the owner
+   * did not make, and a second credential stacked in to fill the frame is the same defect as
+   * the invented badge — so the words arrive exactly as stated and the frame stays quiet.
+   */
+  const statedProof = (Array.isArray(proofPoints) ? proofPoints : [])
+    .map((p) => (typeof p === "string" ? p : p?.claim))
+    .map((c) => (typeof c === "string" ? c.trim() : ""))
+    .filter(Boolean)
+    .slice(0, 4);
+  if (allowProof && statedProof.length) {
+    parts.push(
+      "",
+      "[PROOF THIS ADVERTISER HAS EARNED — THEIR OWN WORDS]",
+      statedProof.map((c) => `- ${c}`).join("\n"),
+      "The owner stated each of these, so each one is true and may be set as type in the frame. "
+      + "Set them exactly as written, figures and all: a rounded number is a different claim. ONE "
+      + "is usually the whole ad — a single credential set large argues harder than three "
+      + "stacked. Anything you set from this list counts as designed ad text. Where this ad "
+      + "argues something else, the picture belongs to that argument and these stay in reserve.",
+    );
+  }
+
+  // ⚠️ SORTED BY AWARENESS, NOT FILTERED BY IT. This is the ONE art-director call
+  // that knows which reader this ad is for, so it is the right place to say which
+  // shots do real work for them. Every shot stays listed and stays pickable — the
+  // block below explicitly tells the model the menu is not a boundary, and a
+  // silently shortened menu would contradict that while looking identical.
+  // ⚠️ allowProof RIDES HERE, and its absence was the bug. Every other gate on this menu
+  // was threaded through and this one was not, so the two shots that assert a credential
+  // stayed listed for advertisers who have none. The rotation filters from the same opts
+  // (see registerForAdIndex), so a gated shot can never be assigned either.
+  const registerMenu = partitionShotsByAwareness(
+    registersForBusinessType(businessType, { allowPersonIdentity, allowTestimonial, allowProof }),
+    stage,
+  );
+
+  /**
+   * ⚠️⚠️ THE MISSING STEP BETWEEN "WHAT THIS BUSINESS IS" AND "WHICH SHOT" — added 2026-09-08,
+   * owner's read after dogfooding three business types.
+   *
+   * Every register on the menu below is a way to FRAME evidence, and the whole menu presumes
+   * the evidence is already known. It never is. So the art director invents something at the
+   * last second while juggling fifteen formats, and invented evidence is generic: live, a Blot
+   * ad's phone carried a stock outdoor-dining photo over "Drive more conversions with less
+   * effort", which is a sentence any adtech company could run and no buyer would believe.
+   *
+   * Owner's framing, and it generalises past the example that prompted it: "if it knows blot is
+   * an ai agent for meta ads, showcasing a good ad inside a mobile screen with a few words is
+   * really strong." The strong part is not the phone. It is that the ad Blot MADE is the
+   * evidence, and the phone is merely how you frame it. For an apparel brand the evidence is
+   * the garment worn in the cold; for a plumber it is the pipe fixed; for a running app it is a
+   * finished run with a real route on it. Same step, four different answers, none hardcoded.
+   *
+   * ⚠️ A REASONING STEP, NOT A NEW INPUT. It is derived here from facts the brief already
+   * carries (what the business does, what it sells, who buys it, what this angle must prove),
+   * so there is no schema change, no extra call and nothing to go stale. It is also committed
+   * to in `evidence` BEFORE the prompt is written — see artDirectAd's schema, where key order
+   * decides what the model settles first.
+   *
+   * ⚠️ ABOVE THE MENU ON PURPOSE. Put after it, this would be one more consideration competing
+   * with fifteen named formats, and this file's whole history is that the specific, earlier
+   * instruction wins.
+   */
   parts.push(
     "",
+    "[WHAT THIS BUSINESS CAN PUT IN FRONT OF A BUYER]",
+    "Before you pick a shot, decide the ONE concrete thing this advertiser could put in front of "
+    + "a buyer that argues harder than any sentence could. It is something real this business "
+    + "makes, does, or hands over. When the product MAKES something, the made thing is usually "
+    + "it, and a good example of it IS the demonstration. Name it in `evidence`, then build the "
+    + "frame around it.",
+    // Stated as what the step buys, not as a warning about skipping it.
+    "This is what separates a frame only THIS company could run from one that looks like its "
+    + "category. You already have what the business does, what it sells, who buys it and what "
+    + "this angle has to prove, which is enough to name something specific.",
+    "The menu below is how you FRAME that thing. It is not a substitute for having one.",
+    "",
     "[PICK HOW THE PICTURE ARGUES]",
-    registersForBusinessType(businessType, { allowPersonIdentity, allowTestimonial })
-      .map((r) => `- ${r}`).join("\n"),
+    registerMenu.fits.map((r) => `- ${r}`).join("\n"),
+    registerMenu.stretch.length
+      ? `\nA stretch for this reader, because ${registerMenu.reason}. Still available, and worth `
+        + "taking when this angle specifically earns it:\n"
+        + registerMenu.stretch.map((r) => `- ${r}`).join("\n")
+      : null,
     // ⚠️ THE MENU IS WHAT USUALLY WORKS, NOT THE WHOLE SPACE. Every entry here was
     // written from research into what performs, which is worth a lot and is not the
     // same as a boundary. Read as a closed list — which is how a numbered menu plus
@@ -874,10 +1202,18 @@ export function buildArtDirectorPrompt({
         + "you call it. If your slot's most obvious staging collides with one of theirs, take a "
         + "different staging."
       : null,
-    "Choose the one that sells THIS angle hardest, and let the reader's awareness decide: someone "
-    + "who doesn't know the problem exists needs to SEE the problem, so a problem moment or a "
-    + "before/after does real work there. Someone comparing options needs proof — a demo. Someone "
-    + "ready to buy just needs the product shown well. A set should spread across several; the same "
+    // ⚠️ THE AWARENESS SENTENCE THAT USED TO LIVE HERE IS GONE, and removing it is
+    // the point rather than a tidy-up. It read "someone who doesn't know the problem
+    // exists needs to SEE the problem, so a problem moment or a before/after does
+    // real work there" — which now DIRECTLY CONTRADICTS the menu above it, where
+    // before/after is listed as a stretch for an unaware reader (a before/after is a
+    // comparison, and AWARENESS_GUIDANCE puts comparison at solution_aware).
+    //
+    // Two orders about the same decision, one structural and one in prose, is the
+    // failure this file has hit three times: the model commits to neither. The menu
+    // is now sorted by awareness, so awareness has already been said, in the one
+    // place that cannot be compressed away.
+    "Choose the one that sells THIS angle hardest. A set should spread across several; the same "
     + "staging three times is a wasted test.",
   );
 
@@ -900,6 +1236,22 @@ export function buildArtDirectorPrompt({
     "",
     "[THE MEDIUM — WRITE THE SHOT TO THIS]",
     CRAFT_BY_TYPE[businessType] || CRAFT_BY_TYPE.ecommerce,
+    // ⚠️ THE FINISH SITS INSIDE THE MEDIUM BLOCK, for the same reason the craft floor
+    // does: stated BEFORE the scene is written, the art director composes a shot that
+    // already satisfies it. Appended afterwards it would be a rule arguing with a
+    // scene that is already specific, and the scene wins every time.
+    //
+    // It goes AFTER the craft line so the two read as one instruction: craft says what
+    // the picture is made of, finish says how it is lit. Neither names a subject.
+    // `|| null` so the block filter drops it rather than leaving a blank line —
+    // parts.filter only strips null, not "".
+    // ⚠️ A MENU NOW, NOT ONE INJECTED LINE. Until 2026-09-08 exactly one finish reached the
+    // brief and nobody chose it: the surface that could pass a preference is deleted, and a
+    // chat ad always runs at adIndex 0, so the rotation was a constant. Each awareness stage
+    // was pinned to a single look and two of the five finishes were unreachable by anything.
+    // The pick belongs to the model that can see the product; the rotation survives inside the
+    // block as a starting point so a cohort still spreads. See renderFinishMenu.
+    renderFinishMenu({ awareness: stage, startingPoint: finishStartingPoint }) || null,
     // ⚠️ INCIDENTAL SURFACES CARRY NO WORDS. Small background lettering is where the model
     // misspells: an appliance panel came back "WRSH CORPLETE", and a styled living room came
     // back with garbled book spines on the credenza. Scoping this to SCREENS was the first
@@ -971,10 +1323,70 @@ export function buildArtDirectorPrompt({
         // never bound the art director's choice of SUBJECT, which is where this came
         // from. Naming the generic thing to draw is what fixes it — a prohibition here
         // would just put the brand in the model's head.
-        + "Any computer or phone in the frame is a plain unbranded one — a neutral slab of "
-        + "aluminium or glass with a blank lid and a blank bezel, described by its material "
-        + "and finish rather than by any maker. Showing no device at all is also a good "
-        + "answer, and often the better one: the hardware is a prop, never the product."]
+        // ⚠️⚠️ THIS SENTENCE WAS A PHOTOGRAPHIC BRIEF, AND IT BANNED THE FLAT MOCKUP.
+        // "A neutral slab of aluminium or glass ... described by its material and finish" can
+        // only describe real hardware, and CRAFT_BY_TYPE said physical things are photographed
+        // rather than drawn. Between them the drawn device frame — a rounded rectangle with an
+        // even bezel, which is what most software ads actually use — had nowhere to exist, even
+        // though `interface hero` has asked for a "minimal device frame" the whole time.
+        // Both treatments are now named, and the trademark protection that was the real point
+        // of the sentence is stated once and covers either.
+        //
+        // ⚠️ "AND OFTEN THE BETTER ONE" IS GONE, DELIBERATELY. It was added to break the
+        // laptop-in-every-ad monoculture, and the thing that actually broke that was making
+        // this whole block conditional on the shot showing an interface, plus taking the
+        // hardware mandate out of the craft line. What the clause did afterwards was put a
+        // thumb on the scale against the device shot, which is the shot the owner was asking
+        // for. Stated level: all three are good answers and the shot decides.
+        + "A phone, browser or computer in the frame is drawn one of two ways, and you say "
+        + "which: FLAT, as a designed mockup — a plain rounded rectangle with an even bezel, in "
+        + "this ad's own palette — or PHOTOGRAPHED, as a neutral slab of aluminium or glass with "
+        + "a blank lid and a blank bezel. Either way it is an unbranded, generic one described by "
+        + "its shape and finish. A screen with no device around it at all is equally good: the "
+        + "hardware is a prop and the interface is the argument."]
+      : []),
+    /**
+     * ⚠️⚠️ HOW THE SQUARE DIVIDES, AND IT IS A SOFTWARE-ONLY PROBLEM.
+     *
+     * A photograph of a jacket carries no lettering, so a headline set over it competes
+     * with nothing. An interface is ALREADY FULL OF TYPE — labels, buttons, column
+     * headers, its own headline — so a headline set on the same field is one typographic
+     * system laid over another, and the ad reads as a caption pasted onto a screenshot.
+     * Dogfooded 2026-09-09 on two live SaaS renders built from real product screenshots:
+     * both pictures were good, both LAYOUTS were the same failure, and the owner's read
+     * was "the text on top of the two images doesn't seem like it fits".
+     *
+     * ⚠️ THE MENU ALREADY HAD THE ANSWER AND IT KEPT LOSING. `colour field split` has sat
+     * in OVERLAY_TREATMENTS the whole time — one structural option among sixteen mostly
+     * non-structural ones, picked by a model that had already decided the shot. Same
+     * shape as every other lesson in this file: a rule that competes inside a menu loses
+     * to a rule stated in the medium block, and the fix is to move it, not to reword it.
+     *
+     * ⚠️ FOUR ANSWERS, NOT ONE, or every software ad becomes the same split. Research on
+     * what actually runs (Meta Ad Library teardowns, Sept 2026) names the band, the
+     * left/right split and the inset panel as the three shapes B2B software ads take, and
+     * the undivided field as the one that reads best when the shot is framed for it.
+     *
+     * ⚠️ NAMED AS COLOUR AND CONTENT, NEVER AS GEOMETRY. This file has drawn its own
+     * instructions before — "fills the frame with deliberate weight and margin" came back
+     * as a white border, "Progress bar" came back as the words. So each option says what
+     * is ON each side, and the closing line says where the type goes rather than where it
+     * must not.
+     */
+    ...(businessType === "saas" || businessType === "app"
+      ? ["An interface is already full of its own type, so the headline needs a ground of its "
+        + "own. Decide how the square DIVIDES before you place anything in it, and name the "
+        + "colour on each side:\n"
+        + "- a flat field of one colour holding the type down one side, the interface filling "
+        + "the other\n"
+        + "- a band of flat colour holding the type along the top or the bottom, the interface "
+        + "filling the rest\n"
+        + "- the interface inset as a panel with a wide margin of flat colour around it, the "
+        + "type sitting in that margin\n"
+        + "- one undivided field, the interface placed low or to one side so a real area stays "
+        + "open, and the type set into that open area\n"
+        + "The last is the hardest and the best when the shot is framed for it. Whichever you "
+        + "take, the type sits on its own colour and the interface keeps its own words."]
       : []),
     // ⚠️⚠️ TWO FAILURES, ONE CAUSE: INVENTED INTERFACE CONTENT.
     //
@@ -1017,7 +1429,74 @@ export function buildArtDirectorPrompt({
     // guarantee ad in the same batch still rendered "94%". So the negative phrasing both
     // summoned the thing and failed to prevent it, which is the whole case for stating
     // the rule as a list of what the interface DOES carry.
-    "Every word visible inside the depicted interface is one that belongs there: a label, a "
+    /**
+     * ⚠️⚠️ THE PICTURE RULE LOST TO THE CHROME RULE TWICE, and the second time it was my own
+     * fix that lost — 2026-09-08, dogfooded.
+     *
+     * The first version of "a screen can hold a picture" was appended AFTER the chrome
+     * paragraph below. That paragraph is long, specific, and carries worked examples ("a
+     * status pill reading 'Active', a step name, a progress row filled part-way, a chart
+     * whose bars carry the meaning by their height"). Live, the Blot ad came back with a
+     * phone showing a stock photo under three lines of body copy, an "Active" pill and a
+     * status row — the chrome rule's own examples, rendered faithfully, with the picture
+     * sentence ignored. Exactly the failure this file documents everywhere else: the more
+     * specific instruction wins, and position breaks the tie.
+     *
+     * So it stops being two rules competing and becomes ONE decision made up front, using
+     * the device that has already worked twice in this file — name both options and make the
+     * model say which. The chrome rule is now the SECOND half of a branch rather than the
+     * default, so it can no longer win by being more detailed.
+     */
+    "A screen in this frame shows ONE of two things, and you say which in the scene: a "
+    + "PICTURE, or the product's own CHROME. Decide it from what this business actually puts "
+    + "in front of a customer.",
+    /**
+     * ⚠️ THE NESTED ARTEFACT IS THE PRODUCT DEMO, so its quality IS the argument.
+     *
+     * Owner's read on the live Blot ad: the outer frame was competent and the thing on the
+     * phone was a stock photo with a paragraph of body copy. For an ad whose whole claim is
+     * "we make good ads", a bad ad on the screen argues the opposite. The brief was spending
+     * thousands of words directing the outer frame and one capped sentence on the artefact
+     * carrying the claim.
+     *
+     * ⚠️ THE CAP WAS THE WRONG TOOL. "At most one short line" is a limit, and a limit tells
+     * the model what not to exceed rather than what to make — so it produced body copy that
+     * happened to be short-ish. What it needed was the same thing the outer ad gets: a
+     * description of what a good one looks like. Stated as the finished artefact.
+     */
+    /**
+     * ⚠️⚠️ I WROTE A SLOT AND THE MODEL DREW THE SLOT — 2026-09-08, dogfooded, and it is the
+     * exact failure class this file documents in four other places.
+     *
+     * The first version said the nested picture has "one dominant line set large, one image,
+     * and nothing else, not a placeholder". Two mistakes, both textbook:
+     *
+     *   "one image" NAMES A CONTAINER AND FILLS NOTHING. Same shape as the "Progress bar"
+     *   caption and the "Campaign name" form label already recorded here: given a component
+     *   with no content specified, the model draws the component. Live, the phone came back
+     *   showing a headline, an EMPTY LILAC RECTANGLE where the picture belongs, and a button.
+     *   Owner's read: "I asked for a product image, not a text block and a CTA."
+     *
+     *   "not a placeholder" NAMES THE FAILURE, which is the one construction this file warns
+     *   about on every page — and it summoned a placeholder on the first run.
+     *
+     * The fix is the one that always works here: describe the CONTENT. A demonstration needs
+     * something real to demonstrate, so the art director picks a concrete subject for the
+     * nested picture and writes it the way it writes the main shot.
+     *
+     * ⚠️ AND A PHOTOGRAPH ALONE IS NAMED AS THE STRONG ANSWER. The owner wanted a product
+     * image on that phone, not a miniature layout, and a picture with no chrome on it is both
+     * the better ad and the one that renders without garbling anything.
+     */
+    "If it is a PICTURE: it is what this product actually makes or shows its customer, and you "
+    + "describe what that picture DEPICTS as concretely as you describe the main shot — its "
+    + "subject, its setting, its light, in a phrase. A demonstration needs something real to be "
+    + "a demonstration OF, so choose a specific thing for it to show: a particular product on a "
+    + "particular surface, a person mid-action, a real place. Very often it is a photograph and "
+    + "nothing else, and that is the strongest version of it. Any words on it are ONE short "
+    + "line, set large enough to read at the size it appears.",
+    "If it is CHROME: "
+    + "every word visible inside the depicted interface is one that belongs there: a label, a "
     + "status, a step name. Figures follow one rule — the numbers in the frame are the "
     + "advertiser's own, from the facts above: a price, a guarantee window, the terms of the "
     + "live offer. Those are true and worth showing. Where the facts above carry no number, "

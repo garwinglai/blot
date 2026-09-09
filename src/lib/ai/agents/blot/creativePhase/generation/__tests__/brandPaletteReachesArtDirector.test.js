@@ -60,7 +60,7 @@ describe("the brand palette reaches the art director", () => {
     const out = promptWith(toBrandVisual(FLAT_KIT));
     // The four-item list ("banner, block, sticker, badge, button") was true and too
     // short: every ad found a fifth thing and called it scene.
-    for (const el of ["headline plates", "badges", "callouts", "buttons and CTAs"]) {
+    for (const el of ["headline plates", "badges", "callouts", "controls inside an interface the ad depicts"]) {
       expect(out).toContain(el);
     }
   });
@@ -83,10 +83,13 @@ describe("the brand palette reaches the art director", () => {
   });
 
   // The brand still owns what a brand guideline actually owns, or this is just drift.
-  it("keeps the type, the marks and the buttons on the brand", () => {
+  it("keeps the type, the marks and a depicted interface's controls on the brand", () => {
     const out = promptWith(toBrandVisual(FLAT_KIT));
     expect(out).toMatch(/These colors carry the BRAND/);
-    expect(out).toContain("the logo, buttons and CTAs");
+    // ⚠️ A CONTROL INSIDE A SCREENSHOT IS LEGITIMATE and still has to take the brand
+    // hex, or the interface drifts off-brand. What went is the ad-level button.
+    expect(out).toContain("the controls inside an interface the ad depicts");
+    expect(out).not.toContain("buttons and CTAs");
   });
 
   // ⚠️ A NAMED PROHIBITION SUMMONS THE THING. The first cut of the rule above closed

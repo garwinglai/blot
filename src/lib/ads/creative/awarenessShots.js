@@ -75,6 +75,16 @@ export const SHOT_AWARENESS = {
   "one card, close up": ["solution_aware", "product_aware", "most_aware"],
   "big type on brand colour": ["unaware", "problem_aware", "most_aware"],
   "comparison table": ["solution_aware", "product_aware"],
+  // Shows the product doing the thing, so it lands the same way `interface hero` and
+  // `one card` do: useless to someone who does not know the category exists, and the
+  // most direct answer once they are comparing. Shared with the app menu by name.
+  "layered mockup": ["solution_aware", "product_aware", "most_aware"],
+  // The wide view is the whole job at once, which is what a reader weighing options and a
+  // reader holding an objection both want. A cold reader has no job to recognise yet.
+  "the desktop window": ["solution_aware", "product_aware", "most_aware"],
+  // Two figures answer "is it worth it", which is the objection at the bottom of the
+  // ladder — the same placement `proof on the wall` gets, and for the same reason.
+  "the metric card pair": ["product_aware", "most_aware"],
   "the workflow": ["problem_aware", "solution_aware"],
   "the fix in progress": ["problem_aware", "solution_aware"],
   "interface hero": ["solution_aware", "product_aware", "most_aware"],
