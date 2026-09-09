@@ -33,6 +33,7 @@
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { inspectAdImage } from "./inspectAdImage";
 import { figuresIn } from "@/lib/ads/creative/figures";
+import { startImageProgress, CHECK_STEP, REDRAW_STEP } from "@/lib/ai/agents/blot/imageTools/imageProgress";
 
 /**
  * ⚠️ THE RETRY USED TO RESEND THE PROMPT UNTOUCHED, and measurement killed that.
@@ -126,6 +127,20 @@ function better(a, b) {
 }
 
 /**
+ * ⚠️ THE CHECKLIST IS DRIVEN FROM HERE, NOT FROM renderCreative — 2026-09-09.
+ *
+ * renderCreative starts its own checklist per call, which was fine until this
+ * wrapper started calling it twice. A rerolled ad therefore ran the list to all-done,
+ * sat frozen through a silent 3-5s inspection, then RESTARTED the same two rows from
+ * zero under a fresh runId. Reported as "it checks both, then rechecks both before the
+ * image loads" and reasonably mistaken for a race — it is neither a race nor a bug,
+ * it is a second render that nothing on screen ever mentioned.
+ *
+ * On the defect rate this file records (one in three to one in six) that is a common
+ * sight, so the fix is to name the work rather than hide it: one list for the whole
+ * job, with the inspection as a real row and the reroll APPENDED at the moment it is
+ * decided. renderCreative is handed `progressLabels: null` and stays silent.
+ *
  * @param {Object} args
  * @param {Object} args.renderArgs — passed straight through to renderCreative
  * @param {string} [args.advertiser] — so the advertiser's own mark is not called foreign
@@ -134,34 +149,76 @@ function better(a, b) {
  *   in the finished frame is a defect. Off by default: silence has to be asked for.
  * @param {boolean} [args.enabled] — false skips inspection entirely
  * @param {Object} [args.meter]
+ * @param {string[]} [args.progressLabels] — start a checklist with these rows and drive it.
+ *   Omit for background work (the campaign build), which has no one watching.
+ * @param {Object} [args.progress] — an ALREADY-RUNNING checklist whose current row is this
+ *   render. For a caller that did visible work first (generateAdImage art-directs for
+ *   5-15s before anything is drawn) and wants one continuous list rather than two.
  * @returns {Promise<{ok, url, width, height, inspection, retried}>}
  */
 export async function renderCreativeChecked({
   renderArgs, advertiser = null, headline = null, textless = false, enabled = true, meter,
+  progressLabels = null, progress: injectedProgress = null,
 } = {}) {
-  const first = await renderCreative(renderArgs);
-  if (!enabled || !first?.ok || !first?.url) return { ...first, inspection: null, retried: false };
+  const progress = injectedProgress
+    || (progressLabels?.length ? startImageProgress(renderArgs?.ctx, progressLabels) : null);
+  // Whoever owns the list drives it; this one never starts a second.
+  const silentRenderArgs = { ...renderArgs, progressLabels: null };
+
+  const first = await renderCreative(silentRenderArgs);
+  if (!first?.ok || !first?.url) {
+    progress?.clear();
+    return { ...first, inspection: null, retried: false };
+  }
+  if (!enabled) {
+    progress?.finish();
+    return { ...first, inspection: null, retried: false };
+  }
 
   const allowedFigures = figuresInPrompt(renderArgs?.approvedPrompt, headline);
+  // Appended rather than seeded by the caller: whoever opened the list does not know
+  // whether inspection is even enabled here, and a caller that had to predict this
+  // wrapper's rows would drift from it the first time the rows changed.
+  // Written as an `if` rather than `progress?.advance(progress.append(...))` — that form
+  // works (optional chaining skips argument evaluation too) but reads like a null
+  // dereference waiting to happen.
+  if (progress) progress.advance(progress.append(CHECK_STEP));
   const inspection = await inspectAdImage({
     imageUrl: first.url, advertiser, headline, allowedFigures, textless, meter,
   });
-  if (inspection.usable) return { ...first, inspection, retried: false };
+  if (inspection.usable) {
+    progress?.finish();
+    return { ...first, inspection, retried: false };
+  }
 
   console.warn(
     `[renderCreativeChecked] rerolling — ${inspection.defects.join(", ")}`
     + `${inspection.notes ? `: ${inspection.notes}` : ""}`,
   );
 
+  // Appended, never predicted: most ads never reach this line, and a row for work
+  // that usually does not happen is a checklist that lies the other way.
+  if (progress) progress.advance(progress.append(REDRAW_STEP));
+
   // The SCENE is untouched — only a mechanical correction is appended, so the
   // picture the owner approved is still the picture being rendered. See CORRECTIONS.
   const correction = correctionFor(inspection.defects);
   const second = await renderCreative(
     correction
-      ? { ...renderArgs, approvedPrompt: `${renderArgs.approvedPrompt} ${correction}` }
-      : renderArgs,
+      ? { ...silentRenderArgs, approvedPrompt: `${renderArgs.approvedPrompt} ${correction}` }
+      : silentRenderArgs,
   );
-  if (!second?.ok || !second?.url) return { ...first, inspection, retried: true };
+  if (!second?.ok || !second?.url) {
+    // The first ad is still good enough to ship, so the list completes rather than
+    // vanishing — clearing it here would erase the render the user is about to see.
+    progress?.finish();
+    return { ...first, inspection, retried: true };
+  }
+
+  // The redraw is judged too, so it gets its own row. Two rows reading "Checking it
+  // over" is not a duplicate — it is the loop, and the second one is the last thing
+  // standing between the reroll and the picture.
+  if (progress) progress.advance(progress.append(CHECK_STEP));
 
   // ⚠️ allowedFigures RIDES ON THE RE-CHECK TOO. Left off, the reroll is judged against
   // "no figures were supplied", so every price the ad legitimately carries reads as
@@ -170,6 +227,7 @@ export async function renderCreativeChecked({
   const secondInspection = await inspectAdImage({
     imageUrl: second.url, advertiser, headline, allowedFigures, textless, meter,
   });
+  progress?.finish();
   const winner = better(
     { result: first, inspection },
     { result: second, inspection: secondInspection },

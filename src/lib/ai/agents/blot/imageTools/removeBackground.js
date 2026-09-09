@@ -12,7 +12,7 @@ import { z } from "zod";
 import { removeBackground as runRemoveBackground } from "@/services/fal";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { meterFor } from "@/lib/billing/credits";
-import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
+import { startImageProgress, clearImageProgress } from "./imageProgress";
 
 export function createRemoveBackgroundTool(context) {
   return tool({
@@ -24,7 +24,7 @@ export function createRemoveBackgroundTool(context) {
       image_url: z.string().url().describe("URL of the attached image to cut out."),
     }),
     execute: async ({ image_url }) => {
-      const progress = startImageProgress(context, ["Cutting out the subject", SAVE_IMAGE_STEP]);
+      const progress = startImageProgress(context, ["Cutting out the subject"]);
       try {
         const url = await runRemoveBackground(image_url, { meter: meterFor(context, "image") });
         if (!url) {

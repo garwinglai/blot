@@ -232,10 +232,17 @@ describe("the chat destination", () => {
     expect(call.height).toBe(1024);
   });
 
-  it("runs the progress checklist start -> advance -> finish", async () => {
+  /**
+   * ⚠️ IT USED TO STEP ONTO A SECOND ROW HERE, reading "Saving your image" — a row
+   * that named an action the product deliberately does not take (emitGeneratedImage
+   * writes nothing to the assets library; the card's Save to library does) and that
+   * finished in about a second. Row and advance retired together, so the render's own
+   * row now stays active until the entry exists.
+   */
+  it("runs one row, start -> finish, and never advances off it", async () => {
     await chat();
     expect(startImageProgress).toHaveBeenCalledTimes(1);
-    expect(progressHandle.advance).toHaveBeenCalledWith(1);
+    expect(progressHandle.advance).not.toHaveBeenCalled();
     expect(progressHandle.finish).toHaveBeenCalledTimes(1);
   });
 });

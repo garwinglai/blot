@@ -21,7 +21,6 @@ import { z } from "zod";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { buildCompositionInstruction } from "@/lib/ads/creative/buildCompositionInstruction";
-import { SAVE_IMAGE_STEP } from "./imageProgress";
 
 export function createComposeImagesTool(context) {
   return tool({
@@ -56,6 +55,7 @@ export function createComposeImagesTool(context) {
         advertiser: context?.brandKit?.business_name || null,
         headline: headline || null,
         meter: context?.meter,
+        progressLabels: ["Combining your images"],
         renderArgs: {
         intent: "compose",
         approvedPrompt: buildCompositionInstruction({ prompt, headline }),
@@ -63,7 +63,6 @@ export function createComposeImagesTool(context) {
         imageUrls: [subject_image_url, background_image_url],
         model: context?.imageModel,
         ctx: context,
-        progressLabels: ["Combining your images", SAVE_IMAGE_STEP],
         errorCopy: { error: "Couldn't combine those images." },
         destination: {
           kind: "chat",

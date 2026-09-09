@@ -8,7 +8,7 @@ import { z } from "zod";
 import { upscaleImage as runUpscaleImage } from "@/services/fal";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { meterFor } from "@/lib/billing/credits";
-import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
+import { startImageProgress, clearImageProgress } from "./imageProgress";
 
 export function createUpscaleImageTool(context) {
   return tool({
@@ -19,7 +19,7 @@ export function createUpscaleImageTool(context) {
       image_url: z.string().url().describe("URL of the image to upscale."),
     }),
     execute: async ({ image_url }) => {
-      const progress = startImageProgress(context, ["Upscaling your image", SAVE_IMAGE_STEP]);
+      const progress = startImageProgress(context, ["Upscaling your image"]);
       try {
         const result = await runUpscaleImage({ imageUrl: image_url, meter: meterFor(context, "image") });
         if (!result.ok) {

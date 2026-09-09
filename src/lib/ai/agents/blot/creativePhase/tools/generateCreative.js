@@ -18,7 +18,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { emitGeneratedImage } from "../../imageTools/emitGeneratedImage";
-import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "../../imageTools/imageProgress";
+import { startImageProgress, clearImageProgress } from "../../imageTools/imageProgress";
 import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { verifyPlan, resolvePlanId, loadDraft } from "./sharedHelpers";
 import { generateOneCreative } from "../generation/generateOneCreative";
@@ -225,7 +225,7 @@ export function createGenerateCreativeTool(ctx) {
         // One step, not two: the image and the copy run concurrently inside
         // generateOneCreative, so splitting them would show a checklist that
         // doesn't match the work.
-        const progress = startImageProgress(ctx, ["Building the ad image and copy", SAVE_IMAGE_STEP]);
+        const progress = startImageProgress(ctx, ["Building the ad image and copy"]);
         const { imageResult, generatedCopy, instruction, error } = await generateOneCreative({
           ctx,
           supabase,

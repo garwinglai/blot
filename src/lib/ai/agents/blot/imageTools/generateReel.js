@@ -376,7 +376,7 @@ export function createGenerateReelTool(context) {
 
       // A clip is the slowest thing chat can ask for, so the live counter
       // matters most here.
-      const progress = startImageProgress(context, ["Animating your clip", "Saving your clip"]);
+      const progress = startImageProgress(context, ["Animating your clip", "Getting it ready"]);
       try {
         // ⚠️ WHICH PATH, and it is not a style choice — see RENDER_PATH_FACTS.
         //

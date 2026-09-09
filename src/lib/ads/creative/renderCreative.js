@@ -169,7 +169,12 @@ export async function renderCreative({
       return result;
     }
 
-    progress?.advance(1);
+    // ⚠️ NO advance() HERE ANY MORE. This used to step onto a second row reading
+    // "Saving your image" — a row that named an action the product deliberately does
+    // NOT take (emitGeneratedImage says so itself: nothing reaches the assets library
+    // until the owner clicks Save to library) and that finished in about a second.
+    // Retired with the row: the render's row stays active until the entry exists,
+    // which is when the work is actually done.
     const entry = await emitGeneratedImage({
       ctx,
       sourceUrl: result.url,

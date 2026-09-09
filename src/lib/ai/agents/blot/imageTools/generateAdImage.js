@@ -15,15 +15,9 @@ import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/p
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
-import { SAVE_IMAGE_STEP } from "./imageProgress";
+import { startImageProgress } from "./imageProgress";
+import { frameShapeFor } from "@/lib/ads/creative/aspectRatio";
 import { resolveBrandLogoUrl, resolveBrandLogoAssetId } from "@/lib/ads/creative/resolveBrandLogo";
-import {
-  draftId,
-  readChatDrafts,
-  pickChatDraft,
-  pendingChatDrafts,
-  persistChatDrafts,
-} from "@/lib/ads/creative/chatPromptDrafts";
 
 /**
  * The brand's visual identity in the shape the art director reads.
@@ -70,89 +64,57 @@ export async function generateAdImage(context, {
   // Which ad in a run this is. Only used to rotate the visual register so two
   // ads asked for back to back don't come back as the same shot.
   adIndex = 0,
-  // ⚠️ THE GATE (issue #8). Absent → this DRAFTS and renders nothing. Present and
-  // matching a stored draft → renders that exact text. See chatPromptDrafts.js.
-  draftId: draftIdArg = null,
-  // What the user asked to change about a draft they have already seen, in their words.
-  // The only thing that re-drafts while one is pending — see the guard below.
-  changes = null,
   // A product NAME in the user's words, when no id was resolvable. See below.
   productName = null,
+  // How the picture is lit — a finish id from lib/ads/creative/finish, or null /
+  // "auto" for "let Blot pick", which is the Creative Studio's default and the only
+  // thing every existing caller passes (by passing nothing).
+  finish = null,
+  /**
+   * ⚠️ THE SHAPE OF THE FRAME. One of CREATIVE_ASPECTS ("1:1" / "4:5" / "9:16"), or
+   * null to let the model follow its source.
+   *
+   * It has to reach TWO places or it half-works: renderCreative renders at it, and
+   * the art director has to COMPOSE for it. Passing only the first is how a video
+   * seed once got a scene written for "the square frame" and came back 716x1284
+   * with dead space top and bottom — see buildArtDirectorPrompt's frameShape note.
+   *
+   * ⚠️ NULL IS "FOLLOW THE SOURCE", NOT "ANY SHAPE IS FINE". The clamp lives one level
+   * up, in generate_ad, which narrows it to AD_IMAGE_ASPECTS (1:1 / 4:5) before it ever
+   * reaches here — a still that follows its source photo comes back at whatever the
+   * photographer used, and Meta crops that into the feed. It stays open in THIS
+   * signature so the decision is made where the caller's intent is known: a video seed
+   * legitimately wants 9:16, and a future batch caller may want to follow a reference.
+   * Whoever adds one owns saying which shape they mean.
+   */
+  aspectRatio = null,
+  /**
+   * This generation is one of several the same turn asked for, so the batch owns the
+   * progress checklist and this render must not start one of its own — N two-row
+   * lists race for the one slot the client renders. See claimBatchRow.
+   */
+  inBatch = false,
+  // Whether the advertiser's logo artwork goes into the frame. Defaults true so
+  // every existing caller is untouched; the Creative Studio lets the user say no,
+  // which is a real preference — plenty of good ads carry no mark at all.
+  useLogo = true,
+  /**
+   * ⚠️ A LOOK REFERENCE, AND IT IS NOT A PRODUCT IMAGE. It goes to the art director
+   * (which can see it) and NOT to renderCreative, so what reaches the image model is
+   * this model's DESCRIPTION of what it liked rather than the picture itself.
+   *
+   * That split is the whole point. Passed as a product image it would be an identity
+   * lock, because generateAdImage pairs urls to product ids BY INDEX — the reference
+   * would replace the product's own photo while keeping its name. Passed as a second
+   * render input it would be collaged in. Passed here, it moves the light and the
+   * styling and nothing else.
+   */
+  styleReferenceUrl = null,
 }) {
-  // The gate needs somewhere durable to park the draft. Every chat caller has a
-  // conversation; a caller without one is not a chat turn and has no owner reading
-  // along, so there is nothing to gate.
-  const gateOn = Boolean(context?.conversationId);
+  // Tells the defect screen the frame was MEANT to be wordless, so text appearing
+  // in it counts as a defect rather than as content.
+  const textless = !(overlayText || cta || (callouts || []).length);
 
-  // ⚠️ THE APPROVED DRAFT IS LOADED HERE BUT RENDERED AT THE BOTTOM, with the product
-  // images resolved exactly as an ungated call resolves them. Returning early with the
-  // stored prompt and no images looked tidier and was wrong: the approved text says
-  // "keep the product shown in the provided image exactly as it is", so sending it with
-  // no image is an instruction about nothing, and a model told to preserve a product it
-  // cannot see invents one. Same trap as the productless identity lock.
-  const storedDraft = gateOn && draftIdArg
-    ? pickChatDraft(readChatDrafts(context.conversation), draftIdArg)
-    : null;
-  if (gateOn && draftIdArg && !storedDraft) {
-    return {
-      ok: false,
-      error: `No saved image prompt with id "${draftIdArg}".`,
-      suggestion:
-        "Do not invent a draft_id. Call generate_ad again with no draft_id to write a "
-        + "fresh prompt, show it to the user, and use the id it hands back.",
-    };
-  }
-
-  // ⚠️ THIS HAS TO SURVIVE THE APPROVAL TURN, which is told to pass "draft_id and nothing
-  // else". Read it off the draft when rendering one: the arguments that decided it were
-  // passed to the DRAFTING call and are not in hand here. Dropped, the defect screen is
-  // never told the frame was meant to be wordless, so text in it is not a defect.
-  const textless = storedDraft
-    ? Boolean(storedDraft.textless)
-    : !(overlayText || cta || (callouts || []).length);
-
-  // ⚠️⚠️ THE RE-DRAFT GUARD, IN THE TOOL. The [IMAGE PROMPTS AWAITING] block tells Blot
-  // to answer a "go" with the draft_id, and dogfooding showed it ignoring that and
-  // calling in clean instead: two unrendered drafts on one conversation, the owner
-  // reading the same concept described twice and never getting a picture. The campaign
-  // path learned this exact lesson — a prompt is not a guard, the guard has to be here.
-  //
-  // So a plain call while a draft is pending hands that draft straight back: no
-  // art-director call, no new row, nothing for the owner to re-read. Only an explicit
-  // `changes` re-drafts, which is the same shape as `revise` on the campaign beat.
-  const pendingLatest = gateOn && !draftIdArg
-    ? pendingChatDrafts(readChatDrafts(context.conversation)).at(-1) || null
-    : null;
-  if (gateOn && !draftIdArg && !changes) {
-    if (pendingLatest) {
-      const latest = pendingLatest;
-      return {
-        ok: true,
-        awaiting: "user_confirmation",
-        draft_id: latest.id,
-        already_drafted: true,
-        // ⚠️ NO `one_line` HERE — deliberately, and this is the fix for the repetition.
-        //
-        // This handback used to carry the shot's summary while its instructions said "Do
-        // NOT describe it to them again". Handing the model the description and telling
-        // it not to describe is a contradiction, and it resolved it toward the material
-        // it was given: live 2026-08-13, "Generate it." was answered by re-describing the
-        // same shot in slightly different words and asking for approval a second time.
-        // The first-draft return below still carries `one_line`, because THAT is the turn
-        // where describing it is the whole job. With nothing describable in hand there is
-        // nothing to repeat, so the model does the one thing left — render or revise.
-        say_to_user:
-          "This picture was ALREADY drafted and shown to the user, and nothing new was "
-          + "written. Do NOT describe it to them again. If their last message MEANS yes "
-          + "— any wording: \"go\", \"generate it\", \"yes please\", \"render it now\", a bare "
-          + "\"yes\" — "
-          + `call generate_ad again with draft_id "${latest.id}" `
-          + "and nothing else. Read what they meant, not which words they used; never ask "
-          + "them to say it again some other way. If they asked for a change, call generate_ad again with "
-          + "`changes` describing it in their words. If they said something else, answer it.",
-      };
-    }
-  }
 
   // Iterate the UNION of urls and ids, so a call that names only a catalog product
   // still resolves its real photo. Callers that can't reach a product's image URL
@@ -160,23 +122,15 @@ export async function generateAdImage(context, {
   // never the URL) would otherwise have to scavenge some other URL, and the nearest
   // one to hand is the brand logo. That shipped a logo printed on a blanket instead
   // of the product.
-  // An approved render is told to arrive with draft_id and nothing else, so the ids come
-  // off the draft itself when the call does not repeat them.
   // A name the user typed in prose resolves here rather than coming back as "type @ to
   // pick the product" — the answer is in their own catalog and they already said it.
-  // An approved render arrives with draft_id and nothing else, so BOTH ways of naming
-  // the subject come off the draft when the call does not repeat them — the catalog ids
-  // and the attachment the owner dropped in. See normalizeDraft for why the second one
-  // is a url rather than an id.
-  const effectiveProductImageUrls = (productImageUrls || []).length
-    ? productImageUrls
-    : (storedDraft?.product_image_urls || []);
+  const effectiveProductImageUrls = productImageUrls || [];
   const namedId = (productIds || []).length || effectiveProductImageUrls.length
     ? null
     : await resolveProductIdByName(context.supabase, context.userId, productName);
   const effectiveProductIds = (productIds || []).length
     ? productIds
-    : (storedDraft?.product_ids || (namedId ? [namedId] : []));
+    : (namedId ? [namedId] : []);
 
   // A name that matched nothing, or matched two products, must NOT fall through to a
   // productless ad — that would quietly build the wrong thing and look like it worked.
@@ -256,19 +210,37 @@ export async function generateAdImage(context, {
   // would be the ONLY image, and this repo has the scar for that: the nearest url to
   // hand got rendered AS the product. Productless ads sign with the NAME as type instead,
   // which nano-banana renders well and cannot mistake for a subject.
-  // Resolved once, for both the brief and the render. An approved draft skips the brief
-  // (its words are already agreed) but STILL needs the artwork, or the approved text would
-  // name a last image that never arrives.
-  const logoUrl = hasProductPhoto
+  // Resolved once, for both the brief and the render.
+  /**
+   * ⚠️ `useLogo: false` DROPS THE ARTWORK, NOT THE BRAND. The name still reaches
+   * brandMark below, so the ad can still sign itself as type — which is exactly what
+   * a productless ad already does. Dropping the name too would produce the
+   * "advertiser unidentifiable" defect inspectAdImage screens for.
+   */
+  /**
+   */
+  const logoUrl = hasProductPhoto && useLogo
     ? await resolveBrandLogoUrl(context.supabase, context.userId)
     : null;
-  const brandMark = !storedDraft && (business.name || logoUrl)
+  const brandMark = business.name || logoUrl
     ? { name: business.name || null, hasArtwork: Boolean(logoUrl) }
     : null;
 
-  // Skipped entirely when rendering an approved draft: re-art-directing would write a
-  // different shot than the one the owner read, and charge an LLM call to do it.
-  const directed = storedDraft ? null : await artDirectAd({
+  /**
+   * ⚠️ THE CHECKLIST STARTS HERE, NOT AT THE RENDER, because the art director is 5-15s
+   * of the wait and used to happen with nothing on screen at all. The owner watched a
+   * frozen "Designing your ad..." header, then a checklist appeared and started
+   * counting from a zero that was already fifteen seconds old.
+   *
+   * Held OPEN across renderCreativeChecked, which appends its own rows (the inspection,
+   * and a redraw when one is needed) rather than starting a second list. One job, one
+   * list — see renderCreativeChecked's header for the double-pass this replaced.
+   */
+  const progress = inBatch
+    ? null
+    : startImageProgress(context, ["Writing the shot", "Drawing your ad"]);
+
+  const directed = await artDirectAd({
     product: products[0] || null,
     business,
     // The ARGUMENT, which is what separates an ad from a product photo. This
@@ -292,13 +264,8 @@ export async function generateAdImage(context, {
     // became an unbreakable spec and the art director had nothing left to
     // design. That is the same over-specification that made the campaign
     // path's written-out scenes produce one flat shot every time.
-    // Their own art direction, plus whatever they asked to change about the draft they
-    // just read. Both are the user's words, so both are locks.
-    userScene: [scene, changes].filter(Boolean).join(". ") || null,
-    // The shot being replaced — the strongest anti-repetition signal there is. Without
-    // it a revision re-runs an identical brief and hands back the same picture, and the
-    // user reads their own request being ignored.
-    replacingDirection: changes ? pendingLatest?.prompt || null : null,
+    // Their own art direction, and only theirs — it is a LOCK.
+    userScene: scene || null,
     // The deterministic spread the campaign path has always used and this one
     // never did. siblingDirections only helps when a previous ad already came
     // back, so a chat user asking for two ads in a row — and every productless
@@ -309,15 +276,25 @@ export async function generateAdImage(context, {
     // Typed by what this company sells, so a software ad rotates through the
     // software shots rather than being told to start from "problem moment" — an
     // ecommerce register that never appears on the menu it is shown.
+    // ⚠️ AWARENESS NARROWS THE ROTATION. Without it the modulo can start a cold
+    // ad from a shot built for someone ready to buy — a decision nobody made.
     assignedRegister: registerForAdIndex(
       adIndex,
       resolveBusinessType({ industry: business.industry, description: business.description, hasProductPhoto }),
+      { awareness: angle?.awareness || angle?.awareness_level || null },
     ),
     productImageUrls: referenceUrls,
+    styleReferenceUrl,
     brandMark,
+    // Null/"auto" here means the awareness band picks it, rotated by adIndex. The
+    // Creative Studio passes a real id when the user chose one.
+    finish,
+    adIndex,
+    // The art director composes for the shape the render will actually produce.
+    frameShape: frameShapeFor(aspectRatio),
   });
 
-  const instruction = storedDraft?.prompt || directed?.prompt || buildAdInstruction({
+  const instruction = directed?.prompt || buildAdInstruction({
     // The template has no concept of an angle, so give it the next best thing to
     // draw toward rather than an empty string.
     prompt: scene || angle?.hook || angle?.label || "",
@@ -325,62 +302,6 @@ export async function generateAdImage(context, {
     headline: overlayText || null,
     business,
   });
-
-  // ⚠️ THE GATE. Nothing is rendered and no credit is spent on a first call: the
-  // prompt goes back as a DRAFT for the owner to read. Chat used to generate straight
-  // off the model's own words, so the first time the owner saw the decision was after
-  // it had been paid for — while the campaign path, one door over, had been asking
-  // permission for every ad. The two behaving differently in public is the bug.
-  //
-  // A whole-hearted "go" comes back as a second call carrying the draft_id, which
-  // renders this text verbatim (top of this function).
-  if (gateOn && !storedDraft) {
-    const id = draftId(instruction);
-    const summary = directed?.summary || scene || angle?.label || null;
-    const saved = await persistChatDrafts({
-      supabase: context.supabase,
-      userId: context.userId,
-      conversationId: context.conversationId,
-      conversation: context.conversation,
-      drafts: [{
-        id,
-        prompt: instruction,
-        summary,
-        intent: "ad",
-        // So the approval turn can pass draft_id ALONE and still get the product photo.
-        product_ids: (productIds || []).filter(Boolean),
-        // The dropped-in reference, which has no catalog id to be re-resolved from.
-        product_image_urls: effectiveProductImageUrls.filter(Boolean),
-        // Decided on THIS turn and needed on the render turn — see normalizeDraft.
-        textless,
-        created_at: new Date().toISOString(),
-      }],
-    });
-    // A draft that did not save cannot be rendered later — the id would resolve to
-    // nothing and the owner would be told to approve something that no longer exists.
-    // Better to say so now than to hand out a dead id.
-    if (!saved.persisted && saved.skipped !== "no_change") {
-      return {
-        ok: false,
-        error: "Couldn't save that image prompt.",
-        suggestion: "Tell the user it didn't save and offer to try again.",
-      };
-    }
-    return {
-      ok: true,
-      awaiting: "user_confirmation",
-      draft_id: id,
-      prompt: instruction,
-      one_line: summary,
-      say_to_user:
-        "NOTHING has been generated yet and no credits are spent. Describe this picture to the "
-        + "user in one or two plain sentences — what is IN the frame and what words are on it — "
-        + "with no hex codes and no crop or watermark talk, and never paste the raw prompt. Then "
-        + "ask if they want anything changed, and STOP. When they say go, call generate_ad again "
-        + `with draft_id "${id}" and nothing else. If they want a change, call generate_ad again `
-        + "describing the change, with NO draft_id, and show them the new version.",
-    };
-  }
 
   // The t2i / i2i branch is no longer here: renderCreative picks it from whether
   // any reference images were supplied, which is the same rule resolveImageModel
@@ -399,6 +320,11 @@ export async function generateAdImage(context, {
    * is a different door into the same renderer, and a guard wired per-call-site
    * rather than inside renderCreative will keep growing holes like this one.
    */
+  // The shot is written; the drawing starts. Moving the cursor here rather than
+  // inside renderCreativeChecked keeps the art director's real duration on its own
+  // row instead of folded into the render's.
+  progress?.next();
+
   const result = await renderCreativeChecked({
     advertiser: business?.name || null,
     headline: overlayText || null,
@@ -407,17 +333,26 @@ export async function generateAdImage(context, {
     // then undone by any tail that mentioned text, with no gate downstream to notice.
     textless,
     meter: context?.meter,
+    // Already running, and already showing this ad's row. renderCreativeChecked appends
+    // its inspection (and a redraw, if one is needed) to THIS list.
+    progress,
     renderArgs: {
     intent: "ad",
     approvedPrompt: instruction,
-    // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds.
-    imageUrls: hasProductPhoto ? [...referenceUrls, logoUrl].filter(Boolean) : [],
+    // Omitted (null) keeps the old behavior exactly: the model follows its source.
+    ...(aspectRatio ? { aspectRatio } : {}),
+    // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds. With
+    // no product photo referenceUrls is empty AND logoUrl is null, so this is [] — the
+    // productless path sends no images at all, which is what it has always done.
+    imageUrls: [...referenceUrls, logoUrl].filter(Boolean),
     needsText: hasProductPhoto
       ? undefined
       : Boolean(overlayText || cta || (callouts || []).length),
     model: context?.imageModel,
     ctx: context,
-    progressLabels: ["Designing your ad image", SAVE_IMAGE_STEP],
+    // The list is driven from above (or, in a batch, by the batch's shared row), so
+    // this render never starts one of its own.
+    progressLabels: null,
     errorCopy: { error: "Couldn't design that ad image." },
     destination: {
       kind: "chat",
@@ -431,18 +366,6 @@ export async function generateAdImage(context, {
   });
   if (!result.ok) {
     return { ok: false, error: result.error, suggestion: result.suggestion };
-  }
-  // Mark the draft spent, so the turn-memory block stops offering a picture that has
-  // already been made. Best-effort: a failed stamp only means the owner might be asked
-  // to approve it once more, which is harmless — it must never fail a rendered image.
-  if (storedDraft) {
-    await persistChatDrafts({
-      supabase: context.supabase,
-      userId: context.userId,
-      conversationId: context.conversationId,
-      conversation: context.conversation,
-      drafts: [{ ...storedDraft, rendered_at: new Date().toISOString() }],
-    });
   }
   return { ok: true, entry: result.entry };
 }

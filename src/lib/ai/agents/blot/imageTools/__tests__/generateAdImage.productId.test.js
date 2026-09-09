@@ -16,28 +16,23 @@ vi.mock("../emitGeneratedImage", () => ({ emitGeneratedImage }));
 vi.mock("@/lib/ads/creative/buildAdInstruction", () => ({ buildAdInstruction }));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => null }));
 vi.mock("../imageProgress", () => ({
-  startImageProgress: () => ({ advance: () => {}, finish: () => {}, clear: () => {} }),
-  SAVE_IMAGE_STEP: "save",
+  startImageProgress: () => ({ advance() {}, next() {}, append: () => 0, finish() {}, clear() {} }),
+  CHECK_STEP: "Checking it over",
+  REDRAW_STEP: "Drawing it again",
 }));
 
 import { generateAdImage } from "../generateAdImage";
-import { draftId, readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 
 /**
- * ⚠️ THE CHAT GATE IS ON (issue #8). A first call DRAFTS and renders nothing, so these
- * tests drive the second call — the one carrying the draft_id — to reach the render.
+ * ⚠️ THE CHAT PROMPT-APPROVAL GATE IS GONE (2026-09-08). A call to generateAdImage
+ * now RENDERS — there is no draft turn, no draft_id, and no second approval. The
+ * only thing standing between "generate an ad" and a picture is generate_ad's
+ * owner_said gate, one door up, which asks about the ANGLE.
  *
- * `renderedCtx` fakes a conversation that already holds the approved draft. The prompt
- * text has to match what the code will build (buildAdInstruction is mocked to
- * "INSTRUCTION", and artDirectAd is unmocked-but-failing here, so the template wins),
- * because the draft id IS the hash of the prompt.
+ * These tests used to drive a second call carrying a draft_id to reach the render.
+ * They now just call once, which is the whole point of the change.
  */
-const ctx = { supabase: {}, userId: "u1", conversationId: "c1" };
-
-// A conversations row the draft can actually be written to. The draft branch reports a
-// failure when the save doesn't land — correctly, since a dead draft_id would strand
-// the owner approving something that no longer exists — so drafting needs a real client.
-const writableCtx = () => ({
+const ctx = () => ({
   userId: "u1",
   conversationId: "c1",
   conversation: { metadata: {} },
@@ -51,19 +46,6 @@ const writableCtx = () => ({
   },
 });
 
-const APPROVED = "INSTRUCTION";
-const renderedCtx = () => ({
-  ...ctx,
-  conversation: {
-    metadata: {
-      image_prompt_drafts: {
-        drafts: [{ id: draftId(APPROVED), prompt: APPROVED, created_at: "2026-08-11T00:00:00.000Z" }],
-      },
-    },
-  },
-});
-const approved = { draftId: draftId(APPROVED) };
-
 /**
  * The pinned campaign chat can name a product but cannot reach its image URL
  * (consult_product_catalog reports has_image and withholds the URL). If ids alone
@@ -73,6 +55,7 @@ const approved = { draftId: draftId(APPROVED) };
 describe("generateAdImage — product id alone", () => {
   beforeEach(() => {
     fetchProductGrounding.mockReset();
+    buildAdInstruction.mockClear();
     runEditImage.mockReset().mockResolvedValue({ ok: true, url: "https://fal/out.png" });
     runGenerateImage.mockReset().mockResolvedValue({ ok: true, url: "https://fal/t2i.png" });
     emitGeneratedImage.mockReset().mockResolvedValue({ id: "img1", url: "https://store/img1.png" });
@@ -81,27 +64,28 @@ describe("generateAdImage — product id alone", () => {
   it("resolves the catalog photo when only a product_id is passed", async () => {
     fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", description: "A designer pee pad", image_url: "https://store/ellie.jpg" });
 
-    const out = await generateAdImage(renderedCtx(), { productIds: ["066806ab"], prompt: "in a warm living room", ...approved });
+    const out = await generateAdImage(ctx(), { productIds: ["066806ab"], prompt: "in a warm living room" });
 
     expect(out.ok).toBe(true);
-    // ⚠️ The catalog photo still reaches the image model on the APPROVED render. It
-    // would be easy to return the stored prompt with no images and call that done —
-    // but the approved text says to keep the product exactly as shown, so sending it
-    // without the photo is an instruction about nothing, and the model invents a
-    // product to obey it.
     expect(runEditImage).toHaveBeenCalledWith(expect.objectContaining({ imageUrls: ["https://store/ellie.jpg"] }));
   });
 
-  // The real title/description ground the SHOT, so that grounding has to happen on the
-  // first (drafting) call — by the time a draft is approved the words are already written.
-  it("grounds the draft in the product's real title and description", async () => {
+  it("renders on the FIRST call — no draft, no second approval", async () => {
+    fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://store/ellie.jpg" });
+
+    const out = await generateAdImage(ctx(), { productIds: ["066806ab"], prompt: "x" });
+
+    expect(out.awaiting).toBeUndefined();
+    expect(out.draft_id).toBeUndefined();
+    expect(out.entry).toBeTruthy();
+    expect(runEditImage).toHaveBeenCalledOnce();
+  });
+
+  it("grounds the shot in the product's real title and description", async () => {
     fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", description: "A designer pee pad", image_url: "https://store/ellie.jpg" });
 
-    const out = await generateAdImage(writableCtx(), { productIds: ["066806ab"], prompt: "in a warm living room" });
+    await generateAdImage(ctx(), { productIds: ["066806ab"], prompt: "in a warm living room" });
 
-    // Drafted, not rendered: no credit spent until the owner says go.
-    expect(out.awaiting).toBe("user_confirmation");
-    expect(runEditImage).not.toHaveBeenCalled();
     expect(buildAdInstruction).toHaveBeenCalledWith(expect.objectContaining({
       products: [expect.objectContaining({ title: "Ellie Pad", url: "https://store/ellie.jpg" })],
     }));
@@ -109,126 +93,17 @@ describe("generateAdImage — product id alone", () => {
 
   it("still prefers an image the owner actually attached", async () => {
     fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://store/ellie.jpg" });
-    await generateAdImage(renderedCtx(), { productImageUrls: ["https://upload/theirs.jpg"], productIds: ["066806ab"], prompt: "x", ...approved });
+    await generateAdImage(ctx(), { productImageUrls: ["https://upload/theirs.jpg"], productIds: ["066806ab"], prompt: "x" });
     expect(runEditImage).toHaveBeenCalledWith(expect.objectContaining({ imageUrls: ["https://upload/theirs.jpg"] }));
   });
 
   // A catalog product with no photo on file used to end the turn with "attach a
-  // product photo". It now builds the ad from the brief instead — the product's
-  // title and description still ground it, only the pixels are missing.
+  // product photo". It builds from the brief instead — the title and description
+  // still ground it, only the pixels are missing.
   it("builds anyway when the id resolves no photo", async () => {
     fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: null });
-    const out = await generateAdImage(renderedCtx(), { productIds: ["066806ab"], prompt: "x", ...approved });
+    const out = await generateAdImage(ctx(), { productIds: ["066806ab"], prompt: "x" });
     expect(out.ok).toBe(true);
-  });
-});
-
-/**
- * ⚠️⚠️ THE RE-DRAFT GUARD. The prompt block tells Blot to answer a "go" with the
- * draft_id; dogfooding 2026-08-11 showed it calling in clean instead, leaving two
- * unrendered drafts on one conversation while the owner read the same concept twice and
- * never got a picture. The campaign path learned the same lesson: a prompt is not a
- * guard. Only an explicit `changes` may re-draft while one is pending.
- */
-describe("a repeat call while a draft is pending", () => {
-  const PENDING = "PENDING PROMPT";
-  const pendingCtx = () => ({
-    ...writableCtx(),
-    conversation: {
-      metadata: {
-        image_prompt_drafts: {
-          drafts: [{ id: draftId(PENDING), prompt: PENDING, summary: "the split card", created_at: "2026-08-11T00:00:00.000Z" }],
-        },
-      },
-    },
-  });
-
-  beforeEach(() => {
-    // The outer beforeEach doesn't touch buildAdInstruction, so without this a previous
-    // test's call leaks in and "wrote nothing new" passes or fails by test order.
-    buildAdInstruction.mockClear();
-    fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://store/ellie.jpg" });
-  });
-
-  it("hands the SAME draft back and writes nothing new", async () => {
-    const out = await generateAdImage(pendingCtx(), { productIds: ["066806ab"] });
-    expect(out.already_drafted).toBe(true);
-    expect(out.draft_id).toBe(draftId(PENDING));
-    expect(buildAdInstruction).not.toHaveBeenCalled();
-    expect(runEditImage).not.toHaveBeenCalled();
-  });
-
-  it("routes Blot to the draft_id rather than to another description", async () => {
-    const out = await generateAdImage(pendingCtx(), { productIds: ["066806ab"] });
-    expect(out.say_to_user).toMatch(/ALREADY drafted/);
-    expect(out.say_to_user).toContain(draftId(PENDING));
-    expect(out.say_to_user).toMatch(/Do NOT describe it to them again/);
-  });
-
-  it("DOES re-draft when the user asked for a change", async () => {
-    const out = await generateAdImage(pendingCtx(), {
-      productIds: ["066806ab"], changes: "make the headline bigger",
-    });
-    expect(out.already_drafted).toBeUndefined();
-    expect(out.awaiting).toBe("user_confirmation");
-    expect(out.draft_id).not.toBe(draftId(PENDING));
-  });
-
-  it("renders on an approved draft_id even with one pending", async () => {
-    const ctxWithBoth = pendingCtx();
-    ctxWithBoth.conversation.metadata.image_prompt_drafts.drafts.push({
-      id: draftId(APPROVED), prompt: APPROVED, created_at: "2026-08-11T00:00:00.000Z",
-    });
-    const out = await generateAdImage(ctxWithBoth, { productIds: ["066806ab"], ...approved });
-    expect(out.ok).toBe(true);
-    expect(runEditImage).toHaveBeenCalled();
-  });
-});
-
-/**
- * ⚠️ THE DRAFT REMEMBERS ITS PRODUCT. The approval turn is told to pass "draft_id and
- * nothing else", so the render has no product args to work from. Dogfooded on the
- * analysis refresh path: "go" came back as "which product is this?" and the picture
- * could never be made. Ids, not urls — signed urls rotate.
- */
-describe("an approved render with no product args", () => {
-  const P = "PROMPT WITH PRODUCT";
-  const ctxWithDraft = () => ({
-    ...writableCtx(),
-    conversation: {
-      metadata: {
-        image_prompt_drafts: {
-          drafts: [{
-            id: draftId(P), prompt: P, product_ids: ["066806ab"],
-            created_at: "2026-08-11T00:00:00.000Z",
-          }],
-        },
-      },
-    },
-  });
-
-  it("resolves the photo from the ids stored on the draft", async () => {
-    fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://store/ellie.jpg" });
-    const out = await generateAdImage(ctxWithDraft(), { draftId: draftId(P) });
-    expect(out.ok).toBe(true);
-    expect(fetchProductGrounding).toHaveBeenCalledWith({}, "u1", "066806ab");
-    expect(runEditImage).toHaveBeenCalledWith(expect.objectContaining({
-      imageUrls: ["https://store/ellie.jpg"],
-      instruction: P,
-    }));
-  });
-
-  it("stores the product ids when it writes the draft", async () => {
-    fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://store/ellie.jpg" });
-    const c = writableCtx();
-    const out = await generateAdImage(c, { productIds: ["066806ab"] });
-    expect(out.awaiting).toBe("user_confirmation");
-    // persistChatDrafts mirrors onto the in-memory conversation, so the id it hands the
-    // model is already backed by a draft that knows which product it is for.
-    const stored = readChatDrafts(c.conversation);
-    expect(stored).toHaveLength(1);
-    expect(stored[0].id).toBe(out.draft_id);
-    expect(stored[0].product_ids).toEqual(["066806ab"]);
   });
 });
 
@@ -242,9 +117,9 @@ describe("an approved render with no product args", () => {
 describe("a logo passed as the product", () => {
   const LOGO_ID = "logo-asset-9999";
   const logoCtx = () => ({
-    ...writableCtx(),
+    ...ctx(),
     supabase: {
-      ...writableCtx().supabase,
+      ...ctx().supabase,
       from: (table) => table === "assets"
         ? {
             select: () => ({
@@ -253,7 +128,7 @@ describe("a logo passed as the product", () => {
               }),
             }),
           }
-        : writableCtx().supabase.from(table),
+        : ctx().supabase.from(table),
     },
   });
 
@@ -266,7 +141,7 @@ describe("a logo passed as the product", () => {
     const out = await generateAdImage(logoCtx(), {
       productImageUrls: [`https://cdn/assets/${LOGO_ID}/mark.png`],
     });
-    expect(out.awaiting).toBe("user_confirmation");
+    expect(out.ok).toBe(true);
     // Never sent as a reference, so nothing can build packaging around it.
     expect(buildAdInstruction).toHaveBeenCalledWith(
       expect.objectContaining({ products: expect.not.arrayContaining([
@@ -279,7 +154,7 @@ describe("a logo passed as the product", () => {
     const out = await generateAdImage(logoCtx(), {
       productImageUrls: ["https://cdn/assets/real-product/photo.png"],
     });
-    expect(out.awaiting).toBe("user_confirmation");
+    expect(out.ok).toBe(true);
     expect(buildAdInstruction).toHaveBeenCalledWith(
       expect.objectContaining({ products: expect.arrayContaining([
         expect.objectContaining({ url: "https://cdn/assets/real-product/photo.png" }),

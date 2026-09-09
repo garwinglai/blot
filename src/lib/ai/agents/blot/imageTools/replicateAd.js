@@ -24,7 +24,6 @@ import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
-import { SAVE_IMAGE_STEP } from "./imageProgress";
 import { resolveReplicationImages } from "./resolveReplicationImages";
 import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
 
@@ -213,6 +212,7 @@ export function createReplicateAdTool(context) {
           advertiser: context?.brandKit?.business_name || null,
           headline: headline || null,
           meter: context?.meter,
+          progressLabels: ["Recreating that ad"],
           renderArgs: {
           intent: "replicate",
           approvedPrompt: instruction,
@@ -221,7 +221,6 @@ export function createReplicateAdTool(context) {
           needsText: true,
           model: context?.imageModel,
           ctx: context,
-          progressLabels: ["Recreating that ad", SAVE_IMAGE_STEP],
           errorCopy: { error: "Couldn't replicate that ad." },
           destination: {
             kind: "chat",

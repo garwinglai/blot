@@ -4,7 +4,11 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import useSWR, { mutate as globalMutate } from "swr";
 import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
-import { pipelineStepsAfterFirstChunk } from "./pipelineVisibility";
+import {
+  pipelineStepsWhileTalking,
+  isPipelineFinished,
+  FINISHED_PIPELINE_DWELL_MS,
+} from "./pipelineVisibility";
 import { fetchConversation, isMissingConversation } from "./conversationFetch";
 import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
@@ -79,6 +83,20 @@ export function useChat(conversationId) {
     conversationIdRef.current = conversationId;
   }, [conversationId]);
 
+  /**
+   * The pending hand-off for a checklist that has finished while Blot is still
+   * thinking. A ref because it is cancelled from stream callbacks that are created
+   * once per send, and because a stale timer firing into a later turn would clear a
+   * checklist that is genuinely running.
+   */
+  const pipelineDwellRef = useRef(null);
+  const cancelPipelineDwell = useCallback(() => {
+    if (pipelineDwellRef.current) {
+      clearTimeout(pipelineDwellRef.current);
+      pipelineDwellRef.current = null;
+    }
+  }, []);
+
   // Track whether a send is in-flight (ref so it's synchronous)
   const activeSendRef = useRef(false);
   const abortControllerRef = useRef(null);
@@ -124,6 +142,7 @@ export function useChat(conversationId) {
       setStreamingPlanPending(false);
       setThinkingStep(null);
       setAckContent("");
+      cancelPipelineDwell();
       setPipelineSteps([]);
       setError(null);
       setActivePlanId(null);
@@ -131,7 +150,11 @@ export function useChat(conversationId) {
       setLatestPlanMessageId(null);
     }
     prevConvIdResetRef.current = conversationId;
-  }, [conversationId, resetReveal]);
+  }, [conversationId, resetReveal, cancelPipelineDwell]);
+
+  // A hand-off scheduled for a checklist that is no longer on screen must not
+  // fire — unmounting mid-turn (closing the panel, navigating away) is the case.
+  useEffect(() => cancelPipelineDwell, [cancelPipelineDwell]);
 
   // Fetch existing messages when conversation changes
   const {
@@ -266,6 +289,7 @@ export function useChat(conversationId) {
       setStreamingPlanPending(false);
       setThinkingStep(null);
       setAckContent("");
+      cancelPipelineDwell();
       setPipelineSteps([]);
       setError(null);
 
@@ -350,9 +374,34 @@ export function useChat(conversationId) {
             if (isStale()) return;
             // runId (image/video tools) identifies one generation, so the step
             // timers restart when a turn runs a second one.
-            setPipelineSteps(
-              steps.map((s) => ({ label: s.label, status: s.status || "pending", runId: s.runId || null })),
-            );
+            const next = steps.map((s) => ({
+              label: s.label, status: s.status || "pending", runId: s.runId || null,
+            }));
+            setPipelineSteps(next);
+
+            // Any new list supersedes a pending hand-off — a second tool starting is
+            // exactly the case where the old one must NOT be cleared out from under it.
+            cancelPipelineDwell();
+            if (!isPipelineFinished(next)) return;
+
+            /**
+             * Finished, and Blot is not talking yet. Hold the ticked list for a beat so
+             * it registers as done, then hand the wait back to the thinking indicator —
+             * the model still has to think and produce a first token, and that is a
+             * 5-15s stare at static checkmarks otherwise. A first chunk arriving sooner
+             * clears it anyway (see onChunk), whichever comes first.
+             *
+             * thinkingStep goes with it: it is the checklist's header, and left behind
+             * it would keep announcing "Designing your ad..." over a finished
+             * generation. Cleared here it falls back to the cycling phrases, which is
+             * the honest read — Blot is thinking.
+             */
+            pipelineDwellRef.current = setTimeout(() => {
+              pipelineDwellRef.current = null;
+              if (isStale()) return;
+              setPipelineSteps((prev) => (isPipelineFinished(prev) ? [] : prev));
+              setThinkingStep((prev) => (prev === null ? prev : null));
+            }, FINISHED_PIPELINE_DWELL_MS);
           },
           onPipelineStep: ({ stepIndex, totalSteps, label, status }) => {
             if (isStale()) return;
@@ -454,18 +503,26 @@ export function useChat(conversationId) {
           },
           onChunk: (chunk) => {
             if (isStale()) return;
-            if (!streamedContent) {
-              setThinkingStep(null);
-              // A FINISHED checklist goes away the moment Blot starts talking.
-              // See pipelineVisibility for why the client owns this call.
-              setPipelineSteps(pipelineStepsAfterFirstChunk);
-            }
+            if (!streamedContent) setThinkingStep(null);
+            // A FINISHED checklist goes away the moment Blot starts talking — on
+            // EVERY chunk, not just the turn's first. A tool that runs mid-reply
+            // puts its checklist up long after the first chunk was spent, so a
+            // first-chunk-only dismissal left it sitting beside the answer. See
+            // pipelineVisibility for why the client owns this call, and why calling
+            // it every chunk costs nothing.
+            //
+            // ⚠️ thinkingStep stays on the first chunk. It is the checklist's HEADER,
+            // and a tool running while text streams still needs to name itself —
+            // clearing it here would relabel a live image generation "Building your
+            // plan" (ThinkingIndicator's fallback).
+            setPipelineSteps(pipelineStepsWhileTalking);
             streamedContent += chunk;
             setRevealTarget(streamedContent);
           },
           onDone: (message) => {
             if (isStale()) return;
             setThinkingStep(null);
+            cancelPipelineDwell();
             setPipelineSteps([]);
             // Clear streaming text BEFORE adding final message — React 18 batches
             // both state updates into one render, so the streaming ghost
@@ -568,6 +625,7 @@ export function useChat(conversationId) {
         // reload, matching the "you stopped me mid-thought" mental model.
         if (isAbort && userStopRef.current) {
           setThinkingStep(null);
+          cancelPipelineDwell();
           setPipelineSteps([]);
           resetReveal();
           setAckContent("");
@@ -594,6 +652,7 @@ export function useChat(conversationId) {
           setError(err.message);
         }
         setThinkingStep(null);
+        cancelPipelineDwell();
         setPipelineSteps([]);
         resetReveal();
         setStreamingPromptForChoice(null);
@@ -625,9 +684,10 @@ export function useChat(conversationId) {
       }
     },
     // Intentionally minimal: everything else this reads comes from refs so
-    // sendMessage keeps a stable identity across renders. Both reveal helpers
-    // are stable useCallbacks, so listing them doesn't change that.
-    [resetReveal, setRevealTarget]
+    // sendMessage keeps a stable identity across renders. The reveal helpers and
+    // cancelPipelineDwell are all stable useCallbacks, so listing them doesn't
+    // change that.
+    [resetReveal, setRevealTarget, cancelPipelineDwell]
   );
 
   const updateMessagePlanData = useCallback((planId, newPlanData) => {

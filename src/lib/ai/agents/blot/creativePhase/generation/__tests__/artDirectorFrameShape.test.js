@@ -14,6 +14,7 @@
 import { describe, it, expect } from "vitest";
 import { buildArtDirectorPrompt } from "../buildArtDirectorPrompt";
 import { craftTail } from "../artDirectAd";
+import { frameShapeFor } from "@/lib/ads/creative/aspectRatio";
 
 const base = {
   product: { title: "Ellie Pad", description: "washable pet pad" },
@@ -71,6 +72,75 @@ describe("vertical, for a clip's seed frame", () => {
     const b = brief();
     expect(b).toMatch(/Ellie Pad/);
     expect(b).toMatch(/Machine washable/);
+  });
+});
+
+/**
+ * Portrait, for a 4:5 feed still.
+ *
+ * ⚠️ 4:5 USED TO REACH THE PARAMETER AND NOT THE BRIEF, which is the same half-fix
+ * that produced the floating-subject video: the render came back taller than it was
+ * wide while the art director had written a square. The extra height is only worth
+ * having if the shot fills it.
+ */
+describe("portrait, for a 4:5 feed still", () => {
+  const brief = () => buildArtDirectorPrompt({ ...base, frameShape: "portrait" });
+
+  it("asks for a portrait 4:5 feed ad", () => {
+    expect(brief()).toMatch(/PORTRAIT 4:5/);
+  });
+
+  it("never calls it square, and never confuses it with a Reels clip", () => {
+    expect(brief()).not.toMatch(/ONE square Meta feed ad/);
+    expect(brief()).not.toMatch(/9:16/);
+  });
+
+  it("says to use the height rather than centring a square in it", () => {
+    const b = brief();
+    expect(b).toMatch(/taller than it is wide/i);
+    expect(b).toMatch(/Use the extra height/);
+  });
+
+  // Same doctrine as vertical: a named prohibition summons the thing.
+  it("states the tall composition positively", () => {
+    expect(brief()).not.toMatch(/not.{0,20}square/i);
+  });
+
+  it("applies with no product photo too", () => {
+    const b = buildArtDirectorPrompt({ ...base, frameShape: "portrait", hasProductPhoto: false });
+    expect(b).toMatch(/PORTRAIT 4:5/);
+    expect(b).not.toMatch(/ONE square Meta feed ad/);
+  });
+
+  it("keeps the product and angle grounding intact", () => {
+    expect(brief()).toMatch(/Ellie Pad/);
+    expect(brief()).toMatch(/Machine washable/);
+  });
+});
+
+/**
+ * ⚠️ THE RATIO AND THE WORD ARE ONE DECISION, made in one place. They were mapped
+ * inline at the call site (`aspectRatio === "9:16" ? "vertical" : "square"`), which
+ * is why adding 4:5 to the chat path would silently have written square briefs for
+ * portrait renders.
+ */
+describe("frameShapeFor maps the render's ratio onto the brief's word", () => {
+  it("names each shape", () => {
+    expect(frameShapeFor("1:1")).toBe("square");
+    expect(frameShapeFor("4:5")).toBe("portrait");
+    expect(frameShapeFor("9:16")).toBe("vertical");
+  });
+
+  it("falls back to square when the render follows its source", () => {
+    expect(frameShapeFor(null)).toBe("square");
+    expect(frameShapeFor(undefined)).toBe("square");
+  });
+
+  it("produces a brief that names the ratio it was given", () => {
+    for (const [ratio, marker] of [["1:1", /square/i], ["4:5", /4:5/], ["9:16", /9:16/]]) {
+      const b = buildArtDirectorPrompt({ ...base, frameShape: frameShapeFor(ratio) });
+      expect(b).toMatch(marker);
+    }
   });
 });
 

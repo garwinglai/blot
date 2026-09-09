@@ -213,7 +213,9 @@ export function buildArtDirectorPrompt({
   assignedRegister = null,
   peerRegisters = [],
   /**
-   * ⚠️ THE SHAPE OF THE FRAME. "square" (default) or "vertical".
+   * ⚠️ THE SHAPE OF THE FRAME. "square" (default), "portrait" or "vertical" — see
+   * frameShapeFor in lib/ads/creative/aspectRatio, which maps the render's ratio onto
+   * these three words.
    *
    * This brief said "ONE square Meta feed ad" unconditionally, but a VIDEO ad's seed
    * frame is generated at 9:16 — so on the campaign path the art director was composing
@@ -314,7 +316,12 @@ export function buildArtDirectorPrompt({
       // summons the thing in these prompts — the same failure as every other appended
       // negative in this file. Stating the tall composition positively is the whole job.
       + "own interface sits. Fill the height: floor-to-ceiling depth, the subject large."
-    : "ONE square Meta feed ad.";
+    : frameShape === "portrait"
+      ? "ONE PORTRAIT 4:5 Meta feed ad. Compose for a frame taller than it is wide — the "
+        + "subject fills the height and the type sits in the band above or below it, both "
+        + "large. Use the extra height: a standing figure head to foot, a tall product "
+        + "front on, a room with depth from floor to ceiling."
+      : "ONE square Meta feed ad.";
 
   const opening = hasProductPhoto
     ? "You are an art director for direct-response social ads. Write the image-generation "

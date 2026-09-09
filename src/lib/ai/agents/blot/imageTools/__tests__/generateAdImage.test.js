@@ -42,8 +42,9 @@ vi.mock("@/lib/ads/creative/chatPromptDrafts", async (importOriginal) => ({
   persistChatDrafts: async () => ({ persisted: true }),
 }));
 vi.mock("../imageProgress", () => ({
-  startImageProgress: () => ({ advance() {}, finish() {}, clear() {} }),
-  SAVE_IMAGE_STEP: "save",
+  startImageProgress: () => ({ advance() {}, next() {}, append: () => 0, finish() {}, clear() {} }),
+  CHECK_STEP: "Checking it over",
+  REDRAW_STEP: "Drawing it again",
 }));
 
 const { generateAdImage } = await import("../generateAdImage");
@@ -172,56 +173,35 @@ describe("what the new ad must not look like", () => {
 });
 
 /**
- * ⚠️ THE ANTI-REPETITION CONTRACT, chat side.
+ * ⚠️ THE CHAT PROMPT-APPROVAL GATE WAS REMOVED on 2026-09-08. The block that used to
+ * sit here tested handing a pending draft back instead of re-describing a shot — the
+ * whole draft/approve/render round trip. generate_ad now renders on the turn the owner
+ * picks an angle, so there is no draft to hand back and nothing to narrate twice.
  *
- * A plain call made while a draft is pending hands that draft back rather than
- * writing a second one. Its instructions say "Do NOT describe it to them again"
- * — and it used to return the shot's summary in the same breath. Handed the
- * description and told not to describe, the model described: live 2026-08-13,
- * "Generate it." was answered by re-describing the same shot in slightly
- * different words and asking for approval a second time.
- *
- * The first draft still carries `one_line`, because describing it IS that turn's
- * job. The handback carries none, so there is nothing left to repeat.
+ * What survived that block is in generateAdImage.renderInputs.test.js: the product
+ * photo and `textless` still have to reach the renderer, which is what the draft was
+ * really being trusted to carry.
  */
-describe("handing back a draft the owner has already read", () => {
-  const DRAFT = { id: "d1", prompt: "a shot on a desk", summary: "a laptop on an oak desk" };
-  const pendingCtx = {
-    ...CTX,
-    conversationId: "c1",
-    conversation: { metadata: { image_prompt_drafts: { drafts: [DRAFT] } } },
-  };
-
-  it("returns the draft's id so the render can be asked for", async () => {
-    const out = await generateAdImage(pendingCtx, BASE);
-    expect(out.already_drafted).toBe(true);
-    expect(out.draft_id).toBe("d1");
-    expect(out.awaiting).toBe("user_confirmation");
-  });
-
-  it("carries nothing describable, so the shot cannot be narrated twice", async () => {
-    const out = await generateAdImage(pendingCtx, BASE);
-    expect(out.one_line).toBeUndefined();
-    expect(out.prompt).toBeUndefined();
-    expect(JSON.stringify(out)).not.toContain("a laptop on an oak desk");
-  });
-
-  it("spends nothing — no art director, no image call", async () => {
-    await generateAdImage(pendingCtx, BASE);
-    expect(artDirectAd).not.toHaveBeenCalled();
-    expect(editImage).not.toHaveBeenCalled();
-    expect(generateImage).not.toHaveBeenCalled();
-  });
-
-  // The FIRST draft is the turn where describing it is the entire job.
-  it("still describes the shot on the turn it is first written", async () => {
+describe("no prompt-approval step", () => {
+  it("renders on the first call rather than drafting", async () => {
     const out = await generateAdImage(
       { ...CTX, conversationId: "c1", conversation: { metadata: {} } },
       { ...BASE, angle: { label: "Doesn't look like a pee pad" } },
     );
-    expect(out.awaiting).toBe("user_confirmation");
-    expect(out.already_drafted).toBeUndefined();
-    expect(typeof out.one_line).toBe("string");
-    expect(out.say_to_user).toMatch(/Describe this picture/);
+
+    expect(out.awaiting).toBeUndefined();
+    expect(out.draft_id).toBeUndefined();
+    expect(out.say_to_user).toBeUndefined();
+    expect(out.entry).toBeTruthy();
+  });
+
+  it("art-directs and renders in the same turn", async () => {
+    await generateAdImage(
+      { ...CTX, conversationId: "c1", conversation: { metadata: {} } },
+      BASE,
+    );
+
+    expect(artDirectAd).toHaveBeenCalledOnce();
+    expect(editImage.mock.calls.length + generateImage.mock.calls.length).toBe(1);
   });
 });

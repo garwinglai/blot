@@ -28,9 +28,10 @@ vi.mock("../../imageTools/emitGeneratedImage", () => ({
 }));
 
 vi.mock("../../imageTools/imageProgress", () => ({
-  startImageProgress: () => ({ advance() {}, finish() {}, clear() {} }),
+  startImageProgress: () => ({ advance() {}, next() {}, append: () => 0, finish() {}, clear() {} }),
+  CHECK_STEP: "Checking it over",
+  REDRAW_STEP: "Drawing it again",
   clearImageProgress: () => {},
-  SAVE_IMAGE_STEP: "Saving your image",
 }));
 
 import { createGenerateCreativeTool } from "../tools/generateCreative";

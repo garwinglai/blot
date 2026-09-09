@@ -15,7 +15,6 @@ import { tool } from "ai";
 import { z } from "zod";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { buildEditInstruction } from "@/lib/ads/creative/buildEditInstruction";
-import { SAVE_IMAGE_STEP } from "./imageProgress";
 
 export function createEditImageTool(context) {
   return tool({
@@ -53,7 +52,7 @@ export function createEditImageTool(context) {
         imageUrls: [image_url],
         model: context?.imageModel,
         ctx: context,
-        progressLabels: ["Making your edit", SAVE_IMAGE_STEP],
+        progressLabels: ["Making your edit"],
         errorCopy: { error: "Couldn't edit that image." },
         destination: {
           kind: "chat",

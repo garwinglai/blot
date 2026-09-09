@@ -11,20 +11,38 @@
  * Use this for ads built AROUND a product in a DESCRIBED scene. For placing a
  * product into a scene the user PROVIDED as a background image, use
  * compose_images. For modifying an existing image, use edit_image.
+ *
+ * TWO GATES, ONE QUESTION. `owner_said` settles the ANGLE — what the ad argues.
+ * `text_owner_said` settles the WORDS — the line set on the image and the button
+ * label under it. Both are verbatim quotes rather than booleans, for the reason in
+ * generateAdGate.test.js: a checkbox gets ticked to get past a gate, a quote has to
+ * come from a real reply. They are deliberately answerable by the SAME reply,
+ * because the first gate's script puts the angles and the words in one message.
+ *
+ * ⚠️ THERE IS NO THIRD GATE, and this is not the place to add one. The chat
+ * prompt-approval step was deleted on 2026-09-08 because angle → photo → approve
+ * the description read as an interrogation for one picture. The words earn a gate
+ * where the scene did not: they are the part of the ad a reader in a feed actually
+ * reads, they cost nothing to show, and they change instantly. Read
+ * project_image_prompt_approval_gate before touching this.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
 import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
+import { AD_IMAGE_ASPECTS, DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
 import { generateAdImage } from "./generateAdImage";
-import { clearImageProgress } from "./imageProgress";
+import { clearImageProgress, claimBatchRow } from "./imageProgress";
 
 export function createGenerateAdTool(context) {
   return tool({
     description:
       "Create an advertising image for a product. ASK THE OWNER FIRST — this tool " +
       "refuses to run until you pass owner_said, a quote of their reply about how " +
-      "they want the ad made. Use when the user wants an ad or marketing image built " +
+      "they want the ad made, and text_owner_said, a quote of their reply about the " +
+      "words that go on the image. Both come out of ONE message: recommend the angle " +
+      "and quote the on-image line and button label you would use, then generate on " +
+      "whatever they say back. Use when the user wants an ad or marketing image built " +
       "around a product (or several products together), e.g. 'make a Christmas " +
       "ad for this' or 'put both of these in a cozy cabin'. Pass the product " +
       "image URLs (attached images, or @-mentioned products' images) and the " +
@@ -44,7 +62,28 @@ export function createGenerateAdTool(context) {
         "product_ids instead and leave this off; the real catalog photo is resolved " +
         "server-side. NEVER pass a brand logo, a competitor ad, or an existing ad's " +
         "creative here: whatever is in this list is treated as the product itself and " +
-        "gets rendered as the product.",
+        "gets rendered as the product. To show one of the owner's own pictures ON a phone " +
+        "or laptop screen inside the ad, use screen_image_url instead.",
+      ),
+      /**
+       * ⚠️ THE THIRD IMAGE ROLE, and the reason the guard above needed an escape hatch.
+       *
+       * An owner attaching their own finished creative and saying "put this on a phone" had
+       * nowhere to put it. product_image_urls renders it AS the product, which is the wrong
+       * answer for a screenshot, and no other input reaches the image model at all — a style
+       * reference stops at the art director. So Blot either refused or drew an approximation
+       * of the picture instead of the picture.
+       *
+       * Kept narrow on purpose: this is the OWNER'S artwork going onto a depicted screen. A
+       * competitor's ad still has no route in, because reproducing one exactly is the thing
+       * that must not happen.
+       */
+      screen_image_url: z.string().url().optional().describe(
+        "URL of a picture the owner attached or shared THIS conversation that should appear " +
+        "ON a screen inside the ad — a phone, tablet, laptop or window in the frame shows it, " +
+        "reproduced exactly as given. Use it when they ask to put one of their own images " +
+        "'on a phone', 'in a mockup', or 'on the screen'. It is NOT the product and NOT a " +
+        "style reference. Never pass a competitor's ad or anything the owner did not share.",
       ),
       angle: z
         .object({
@@ -80,8 +119,10 @@ export function createGenerateAdTool(context) {
         "The short line of text to render ON the image (e.g. '50% OFF', 'Never scrub again', "
         + "'$200 a year'). Write one for essentially EVERY ad: a feed gives under a second and the "
         + "caption gets truncated, so a wordless image says nothing. What varies between ads is the "
-        + "KIND of line, not whether it exists. Omit only when you have a real reason this ad is "
-        + "stronger silent.",
+        + "KIND of line, not whether it exists. Omit it when the owner asked for a wordless "
+        + "picture — that is their call and text_owner_said is where they made it — or when you "
+        + "have a real reason this ad is stronger silent. Pass the EXACT line you showed them, "
+        + "character for character: they approved words, not a description of words.",
       ),
       callouts: z.array(z.string().min(2).max(24)).max(2).optional().describe(
         "Up to 2 very short benefit labels to sit beside the product ('MACHINE WASHABLE'). Each "
@@ -90,7 +131,9 @@ export function createGenerateAdTool(context) {
       ),
       cta: z.string().max(22).optional().describe(
         "Optional button label ('SHOP NOW', 'GET 25% OFF') — 2-4 words, imperative. Only when the "
-        + "ad carries on-image text at all, and only for a promise the landing page actually keeps.",
+        + "ad carries on-image text at all, and only for a promise the landing page actually "
+        + "keeps. Like overlay_text, this is shown to the owner before it is rendered — pass the "
+        + "exact label they saw.",
       ),
       offer: z.string().max(120).optional().describe(
         // ⚠️ THIS RULE USED TO PRINT THE OVER-PROMISE IT BANNED, and its twin in
@@ -123,6 +166,16 @@ export function createGenerateAdTool(context) {
         + "do not summarise and do not write it yourself. If you have not asked yet, leave this "
         + "off and ask first — generating before asking produces an ad they never had a say in.",
       ),
+      text_owner_said: z.string().max(300).optional().describe(
+        "What the OWNER said about the WORDS ON THE IMAGE, quoted — their reply to the line and "
+        + "the button label you showed them ('those work', 'make the first one say 50% off', "
+        + "'no text, just the product', 'go'). REQUIRED before any generation, like owner_said. "
+        + "Show them the exact type you would set, in the SAME message you recommend the angle, "
+        + "and quote whatever comes back — one reply answers both. If you have not shown them "
+        + "the words yet, leave this off and show them first: the line on the image is the part "
+        + "of the ad a reader actually reads, so a picture generated before they have seen it is "
+        + "a picture whose loudest element they never had a say in.",
+      ),
       product_name: z.string().max(120).optional().describe(
         "The product's NAME, when the user named it in prose and you have no id for it "
         + "(\"make a refresh ad for the Ellie Pad\"). It is resolved against their catalog "
@@ -130,43 +183,70 @@ export function createGenerateAdTool(context) {
         + "which product it is, and asking again for a chip is asking them to do a lookup "
         + "you can do. Pass product_ids instead whenever you actually have the id.",
       ),
+      aspect_ratio: z.enum(AD_IMAGE_ASPECTS).optional().describe(
+        "The shape of the frame, and there are only two: '1:1' square (the default) or '4:5' "
+        + "portrait, which is taller and gets more of the feed. Pass '4:5' when the owner asks "
+        + "for portrait or vertical, or when the shot is a standing person or a tall product. "
+        + "Nothing else renders — a still at any other shape gets cropped by Meta on the way "
+        + "into the feed, which eats the layout.",
+      ),
+      batch_total: z.number().int().min(2).max(10).optional().describe(
+        "How many ads you are generating in THIS batch, when the owner asked for more than one "
+        + "('generate all five'). Pass the SAME number on every call in the batch. It only "
+        + "drives the progress list the owner watches: with it they see one row per ad counting "
+        + "down, without it each call restarts the same one-line checklist and they cannot tell "
+        + "how many are left. Leave it off for a single ad.",
+      ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, product_name }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, text_owner_said, product_name, aspect_ratio, batch_total, screen_image_url }) => {
+      // Hoisted so the catch can reach it: in a batch, a throw must fail THIS ad's row
+      // and leave the others alone. clearImageProgress drops the whole checklist, which
+      // for a run of five would erase the four that are still rendering.
+      let batchRow = null;
       try {
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
-        if (!product_image_urls?.length && !product_ids?.length && !product_name?.trim()) {
+        // ⚠️ A SCREEN PICTURE ANSWERS THAT QUESTION TOO. It is the owner's own finished
+        // artwork, so an ad built around a phone showing it plainly knows what it is of —
+        // and the accounts most likely to ask for one (software, service) are exactly the
+        // accounts with no catalog product to name, which would have hit this refusal.
+        if (!product_image_urls?.length && !product_ids?.length && !product_name?.trim()
+          && !screen_image_url) {
           return JSON.stringify({
             error: "I need to know what the ad is of.",
             suggestion: "Pass the catalog product's id, or an image the owner attached.",
           });
         }
 
-        // THE GATE, AND NOW THE ONLY ONE. The creative question lived in the prompt
-        // and was skipped every time in dogfooding: this tool is directly callable,
-        // so generating is the shorter path and the model took it. "Generate an ad
-        // for X" went straight to an image the owner never had a say in.
+        // THE ANGLE GATE. The creative question lived in the prompt and was skipped
+        // every time in dogfooding: this tool is directly callable, so generating is
+        // the shorter path and the model took it. "Generate an ad for X" went straight
+        // to an image the owner never had a say in.
         //
         // Asking for a VERBATIM QUOTE rather than a boolean or an enum is the point.
         // A checkbox gets ticked; a quote has to come from a real reply, and a
         // fabricated one is visible to the owner reading it back.
         //
-        // ⚠️ ONE question, ONE turn, then GENERATE. There used to be a second gate
-        // after this one: the picture was drafted as prose, described, approved, and
-        // only then rendered. Two gates read as an interrogation — angle, then photo,
-        // then approve the description — for one picture. This gate stays because the
-        // angle is a real decision; the prompt-approval step is gone.
+        // ⚠️ ONE question, ONE turn, then GENERATE. The words gate below is the second
+        // thing this message has to settle, NOT a second message — which is why the
+        // script here carries both asks. The old prompt-approval step died for going
+        // the other way: angle, then a photo it already had, then approve a written
+        // description, all before one picture.
         if (!owner_said || !owner_said.trim()) {
           return JSON.stringify({
             error: "needs_owner_input",
             do_this_next:
               "Don't generate yet — ask ONE short message, then call this again with their "
-              + "reply quoted in owner_said, and GENERATE on that reply. Do not ask a second "
-              + "round of questions.\n"
+              + "reply quoted in owner_said AND text_owner_said, and GENERATE on that reply. "
+              + "Do not ask a second round of questions.\n"
               + "Recommend the angle you would run and why, in one or two lines, so they have "
-              + "something to react to rather than a bare question. Then, in the same message, "
-              + "offer the two things that can change it: a specific angle of their own, and "
-              + "any words that must appear (a promo, a price, a guarantee).\n"
+              + "something to react to rather than a bare question. For each angle you put up, "
+              + "quote the exact line you would set ON the image and the button label under it, "
+              + "so they are reading the ad rather than a description of one — that type is the "
+              + "loudest thing in the picture and the part a reader actually reads. Then, in "
+              + "the same message, offer the three things that can change it: a specific angle "
+              + "of their own, words of their own instead of yours (a promo, a price, a "
+              + "guarantee), or no words at all if they want the picture to carry it alone.\n"
               + "⚠️ NEVER ask them for a photo of the product. Their product image is already "
               + "on file and is used as the base automatically — asking for it tells them you "
               + "cannot see what you are holding. The ONLY image worth mentioning is a "
@@ -174,9 +254,62 @@ export function createGenerateAdTool(context) {
               + "one-line nice-to-have, never a question you wait on: put it on its own line "
               + "as **Type `#` to pick a reference ad from your assets, or drop one into the "
               + "chat.** and carry straight on.\n"
-              + "'Just make it' is a perfectly good answer; take it and go.",
+              + "'Just make it' is a perfectly good answer; take it and go — it settles the "
+              + "words too, and means run the ones you showed them.\n"
+              + "If they want more than one ad, that is one call to this tool PER AD, and every "
+              + "one of those calls carries batch_total set to how many you are making. It is "
+              + "what lets them watch the set come in, ad by ad, instead of one line restarting.",
           });
         }
+
+        /**
+         * THE WORDS GATE. The angle decides what the ad argues; this decides what it
+         * SAYS, which is the one part of the picture a reader in a feed actually reads.
+         * Rendering before the owner has seen that line hands them an ad whose loudest
+         * element they never had a say in — and unlike the scene, the words are cheap
+         * to show and instant to change.
+         *
+         * ⚠️ IT IS NOT A SECOND ROUND OF QUESTIONS, and it must never become one. The
+         * gate above already scripts showing the line and the button label alongside the
+         * angles, so the owner's ONE reply settles both and both quotes come out of it.
+         * This fires only when that message went out without the words in it, which is
+         * exactly the case where a turn is owed. Two questions for one picture is what
+         * got the old prompt-approval step deleted on 2026-09-08; read
+         * project_image_prompt_approval_gate before adding a third gate here.
+         */
+        if (!text_owner_said || !text_owner_said.trim()) {
+          return JSON.stringify({
+            error: "needs_words_settled",
+            do_this_next:
+              "You have their angle but not their call on the WORDS. Don't generate yet.\n"
+              + "In ONE short message, quote the exact line you would set on the image and the "
+              + "button label under it, for each ad you are about to make. Then ask whether to "
+              + "run those, use words of their own instead, or leave the picture wordless.\n"
+              + "Call this again with their reply quoted in text_owner_said and generate on it. "
+              + "Anything that means yes — 'go', 'those work', 'perfect' — is a yes; take it "
+              + "and do not ask again. If they want no words, pass text_owner_said and leave "
+              + "overlay_text, cta and callouts off.\n"
+              + "Making more than one? One call PER AD, each carrying batch_total set to how "
+              + "many, so they can watch the set come in.",
+          });
+        }
+
+        /**
+         * ⚠️ THE SHAPE IS DECIDED HERE, NOT BY THE PHOTO. Left unset this path passed no
+         * ratio at all, so the image model followed whatever the product photo happened to
+         * be and chat ads came back at 3:2, 1104x960, anything. Meta then crops a still
+         * that isn't square or portrait on its way into the feed, which eats the layout
+         * the art director just composed. Square unless the model asks for portrait.
+         */
+        const aspectRatio = AD_IMAGE_ASPECTS.includes(aspect_ratio)
+          ? aspect_ratio
+          : DEFAULT_AD_IMAGE_ASPECT;
+
+        // One shared checklist for a run of several ads, claimed BEFORE the slow call so
+        // the owner sees all the rows at once rather than one appearing per completion.
+        batchRow = claimBatchRow(context, batch_total);
+        batchRow?.start();
+
         const gen = await generateAdImage(context, {
           productImageUrls: product_image_urls,
           productIds: product_ids,
@@ -188,11 +321,19 @@ export function createGenerateAdTool(context) {
           offer,
           avoid,
           productName: product_name || null,
+          aspectRatio,
+          inBatch: Boolean(batchRow),
+          screenImageUrl: screen_image_url || null,
         });
-        if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
+        if (!gen.ok) {
+          batchRow?.fail();
+          return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
+        }
+        batchRow?.done();
         return JSON.stringify({ generated_images: [gen.entry] });
       } catch (err) {
-        clearImageProgress(context);
+        if (batchRow) batchRow.fail();
+        else clearImageProgress(context);
         return JSON.stringify({
           error: "Couldn't generate that ad.",
           suggestion: err?.message || "Try again in a moment.",

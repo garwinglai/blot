@@ -14,6 +14,40 @@
 // entry carries its decimal ratio (width / height) for nearest-match scoring.
 export const CREATIVE_ASPECTS = ["1:1", "4:5", "9:16"];
 
+/**
+ * ⚠️ THE ONLY TWO SHAPES A GENERATED STILL AD COMES BACK IN.
+ *
+ * 9:16 is on the list above because a REELS clip is that shape and because an
+ * upload can be, not because a feed still should be. Left free, the image model
+ * follows whatever the product photo happened to be — and a chat ad shipped at
+ * 1104x960 or 3:2 gets cropped by Meta on the way into the feed, which eats the
+ * layout the art director just composed. Square and portrait are the two Meta
+ * serves a still at, so those are the two we render.
+ *
+ * Portrait is the taller of the two and gets more of the screen; square is the
+ * safe universal and is what the campaign build renders (generateOneCreative
+ * defaults to it), so a chat ad and a campaign ad come back the same shape
+ * unless someone asks otherwise.
+ */
+export const AD_IMAGE_ASPECTS = ["1:1", "4:5"];
+export const DEFAULT_AD_IMAGE_ASPECT = "1:1";
+
+/**
+ * The composition the art director writes for, from the ratio the render will
+ * actually produce.
+ *
+ * ⚠️ THESE TWO HAVE TO AGREE. The ratio reaches the image model as a parameter and
+ * reaches the art director as this word, and passing only the first is how a video
+ * seed once got a scene written for "the square frame" and came back 716x1284 with
+ * the subject floating between dead space. See buildArtDirectorPrompt's frameShape
+ * note for the full story.
+ */
+export function frameShapeFor(aspectRatio) {
+  if (aspectRatio === "9:16") return "vertical";
+  if (aspectRatio === "4:5") return "portrait";
+  return "square";
+}
+
 // Broader catalog for labeling arbitrary uploads (not just the three we make).
 const CANONICAL = [
   { label: "1:1", ratio: 1 / 1 },

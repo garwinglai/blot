@@ -12,7 +12,11 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { isPipelineFinished, pipelineStepsAfterFirstChunk } from "../pipelineVisibility";
+import {
+  isPipelineFinished,
+  pipelineStepsWhileTalking,
+  FINISHED_PIPELINE_DWELL_MS,
+} from "../pipelineVisibility";
 
 const done = (label) => ({ label, status: "done" });
 const active = (label) => ({ label, status: "active" });
@@ -43,21 +47,21 @@ describe("isPipelineFinished", () => {
   });
 });
 
-describe("pipelineStepsAfterFirstChunk", () => {
+describe("pipelineStepsWhileTalking", () => {
   it("drops a finished checklist the moment Blot starts talking", () => {
-    expect(pipelineStepsAfterFirstChunk([done("Designing"), done("Saving")])).toEqual([]);
+    expect(pipelineStepsWhileTalking([done("Designing"), done("Saving")])).toEqual([]);
   });
 
   it("keeps a checklist that still has work in flight", () => {
     const steps = [done("Designing"), active("Saving")];
-    expect(pipelineStepsAfterFirstChunk(steps)).toBe(steps);
+    expect(pipelineStepsWhileTalking(steps)).toBe(steps);
   });
 
   it("returns the same reference when nothing changes, so no wasted render", () => {
     const steps = [active("Designing")];
-    expect(pipelineStepsAfterFirstChunk(steps)).toBe(steps);
+    expect(pipelineStepsWhileTalking(steps)).toBe(steps);
     const empty = [];
-    expect(pipelineStepsAfterFirstChunk(empty)).toBe(empty);
+    expect(pipelineStepsWhileTalking(empty)).toBe(empty);
   });
 
   it("matches the real two-step image tool sequence", () => {
@@ -70,8 +74,89 @@ describe("pipelineStepsAfterFirstChunk", () => {
       }));
 
     // emit(0) at start, advance(1) after the render, finish() → emit(2)
-    expect(pipelineStepsAfterFirstChunk(emit(0))).not.toEqual([]);
-    expect(pipelineStepsAfterFirstChunk(emit(1))).not.toEqual([]);
-    expect(pipelineStepsAfterFirstChunk(emit(labels.length))).toEqual([]);
+    expect(pipelineStepsWhileTalking(emit(0))).not.toEqual([]);
+    expect(pipelineStepsWhileTalking(emit(1))).not.toEqual([]);
+    expect(pipelineStepsWhileTalking(emit(labels.length))).toEqual([]);
+  });
+});
+
+/**
+ * ⚠️ THE REAL SHAPE OF A GENERATING TURN, which is what the first-chunk-only
+ * dismissal missed. Blot talks BEFORE the tool runs ("five variations coming now"),
+ * so by the time the checklist exists the turn's first chunk is long gone. Replayed
+ * here as the sequence of onChunk calls a turn actually makes.
+ */
+describe("a turn that talks, generates, then talks again", () => {
+  const stepsAt = (n) => Array.from({ length: 2 }, (_, i) => ({
+    label: `row ${i}`,
+    status: i < n ? "done" : i === n ? "active" : "pending",
+  }));
+
+  it("clears the checklist on the chunk that follows it, not only the first", () => {
+    // Chunk 1: "Five variations coming now." Nothing on the board yet.
+    let steps = pipelineStepsWhileTalking([]);
+    expect(steps).toEqual([]);
+
+    // The tool runs and finishes. A first-chunk-only rule never looks again.
+    steps = stepsAt(2);
+
+    // Chunk 2: the rest of the reply. THIS is where it has to go.
+    expect(pipelineStepsWhileTalking(steps)).toEqual([]);
+  });
+
+  it("leaves a live checklist alone when text streams beside it", () => {
+    // Both things are genuinely true at once — hiding live progress is the worse error.
+    const live = stepsAt(1);
+    expect(pipelineStepsWhileTalking(live)).toBe(live);
+  });
+
+  it("is idempotent, so calling it on every chunk of a long reply is free", () => {
+    const finished = stepsAt(2);
+    expect(pipelineStepsWhileTalking(finished)).toEqual([]);
+    const cleared = [];
+    // Once cleared, every later chunk returns the same empty reference — React
+    // bails out of the re-render rather than churning on each token.
+    expect(pipelineStepsWhileTalking(cleared)).toBe(cleared);
+  });
+});
+
+/**
+ * The second dismissal trigger, for the wait the first one cannot reach.
+ *
+ * ⚠️ A TOOL FINISHING IS NOT THE TURN FINISHING. After the tool result goes back, the
+ * model still reads it, thinks, and only then emits a first token — commonly 5-15s on
+ * a generating turn, and none of it crosses the wire. Tied to the first chunk alone,
+ * dismissal left the owner watching ticked checkboxes under a header still claiming to
+ * design an ad. Reported as a freeze, because that is what it looked like.
+ */
+describe("the hand-off after a checklist finishes", () => {
+  const done = (n) => Array.from({ length: n }, (_, i) => ({ label: `row ${i}`, status: "done" }));
+
+  it("only arms for a list that has actually finished", () => {
+    expect(isPipelineFinished(done(2))).toBe(true);
+    // A live row means the wait is real work, not a stare — leave it alone.
+    expect(isPipelineFinished([...done(1), { label: "x", status: "active" }])).toBe(false);
+  });
+
+  /**
+   * Both ends of this matter and they pull against each other. Too short and the
+   * checkmarks vanish before they read as done, so the work looks like it never
+   * happened. Too long and the dwell IS the freeze, just on a timer.
+   */
+  it("holds long enough to read as done, briefly enough not to become the wait", () => {
+    expect(FINISHED_PIPELINE_DWELL_MS).toBeGreaterThanOrEqual(500);
+    expect(FINISHED_PIPELINE_DWELL_MS).toBeLessThanOrEqual(1500);
+  });
+
+  // ⚠️ The two triggers must agree on WHICH lists they will drop, or a checklist
+  // could be cleared by the timer that the chunk rule would have kept.
+  it("drops exactly the lists the talking rule drops", () => {
+    const cases = [done(1), done(3), [], [{ label: "x", status: "active" }], null];
+    for (const steps of cases) {
+      const clearedByTimer = isPipelineFinished(steps);
+      const clearedByChunk = pipelineStepsWhileTalking(steps)?.length === 0
+        && (steps?.length || 0) > 0;
+      expect(clearedByTimer).toBe(clearedByChunk);
+    }
   });
 });
