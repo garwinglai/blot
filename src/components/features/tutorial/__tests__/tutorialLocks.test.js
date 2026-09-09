@@ -72,10 +72,20 @@ describe("the workspace while the walkthrough is being set up", () => {
     expect(src).toContain("holdForTutorial");
     expect(src).toContain("TutorialLoading");
     // Ahead of both real views, or it is not a hold.
+    //
+    // ⚠️ MEASURED AGAINST THE VIEWS THEMSELVES, NOT AGAINST HOW THEIR CONDITION
+    // IS SPELLED. This used to look for the literal `!o.hasActiveConversation`,
+    // which broke the moment that test grew a second clause and moved into a
+    // named `showIdle` — a rename failing a lock test teaches people to edit the
+    // test. Both components are what the hold has to come before.
     const hold = src.indexOf("{holdForTutorial ? (");
-    const idle = src.indexOf("!o.hasActiveConversation ? (");
+    const idle = src.indexOf("<IdleView");
+    const active = src.indexOf("<ChatView");
     expect(hold).toBeGreaterThan(-1);
+    expect(idle).toBeGreaterThan(-1);
+    expect(active).toBeGreaterThan(-1);
     expect(hold).toBeLessThan(idle);
+    expect(hold).toBeLessThan(active);
   });
 
   it("holds the rail shut at the same time", () => {

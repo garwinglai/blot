@@ -9,6 +9,7 @@ import { isVideoFile } from "@/hooks/brand/useAssets";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useTutorialConversation } from "@/components/features/tutorial";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
+import { isHistoryLoading, isEmptyThread as isThreadEmpty } from "@/hooks/chat/chatColumnState";
 import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
 import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
 import { getUserTimeZone } from "@/lib/utils/timezone";
@@ -760,12 +761,31 @@ export function useChatOrchestration() {
   const hasActiveConversation = !!pendingMessage || !!currentId;
   const msgs = displayMessages();
   const showLoading = isLoading || isFetchingConversation || !!pendingMessage;
+
+  /**
+   * How many rows the server says this conversation has, or `null` while that
+   * answer is still outstanding. SWR is keyed on the id, so this never reports
+   * the count of the conversation we just left.
+   */
+  const serverMessageCount = conversationData?.messages?.length ?? null;
+  const columnState = {
+    conversationId: currentId,
+    renderedCount: msgs.length,
+    serverCount: serverMessageCount,
+    isStreaming: isLoading,
+    hasPendingMessage: !!pendingMessage,
+  };
+
   // First-time fetch of a previous conversation's history (not an in-flight
-  // send) and nothing rendered yet → show a skeleton instead of the "Blot is
-  // thinking" mascot, which reads wrong for a plain load. Warm-cache revisits
-  // have messages immediately and skip this.
-  const isLoadingHistory =
-    isFetchingConversation && !isLoading && !pendingMessage && msgs.length === 0;
+  // send) and nothing rendered yet → a skeleton rather than the "Blot is
+  // thinking" mascot, which reads wrong for a plain load. Both of these are
+  // derived in chatColumnState, which carries the reasoning and the tests.
+  const isLoadingHistory = isHistoryLoading(columnState);
+  const isEmptyThread = isThreadEmpty({
+    ...columnState,
+    hasStreamingText: Boolean(streamingContent || ackContent),
+    hasError: Boolean(error),
+  });
   const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
 
   const hasPlan = Boolean(resolvedPlanId);
@@ -1100,7 +1120,7 @@ export function useChatOrchestration() {
     conversations, currentId, isConversationsLoading,
     isConversationsLoadingMore, conversationsHasMore, loadMoreConversations,
     conversationCount: conversations.length,
-    hasActiveConversation, isTutorialThread, msgs, showLoading, chatImages, isLoadingOlder, isLoadingHistory,
+    hasActiveConversation, isTutorialThread, isEmptyThread, msgs, showLoading, chatImages, isLoadingOlder, isLoadingHistory,
     // Chat streaming
     streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep,
     pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending,

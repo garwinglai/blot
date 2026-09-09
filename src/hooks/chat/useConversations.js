@@ -57,15 +57,34 @@ export function useConversations(initialId = null) {
     if (navigatingToRef.current) {
       return;
     }
-    // Router may remount with stale params before URL updates; recover from sessionStorage
+    // Router may remount with stale params before URL updates; recover from sessionStorage.
+    //
+    // ⚠️ ONLY WHEN THE ADDRESS BAR STILL NAMES THAT CONVERSATION, AND THAT CHECK
+    // IS THE WHOLE DIFFERENCE BETWEEN THE REMOUNT THIS RECOVERS AND THE LOAD IT
+    // USED TO HIJACK. navigateToConversation writes the key and `/home/<id>` in
+    // the same breath, so a soft remount with stale params has the id in the URL
+    // and nothing but `useParams` disagreeing — that one is worth recovering. A
+    // FULL LOAD of a bare `/home` is the opposite case wearing the same clothes:
+    // the URL agrees there is no conversation open, and the leftover key is only
+    // what this tab happened to be reading before. sessionStorage outlives a
+    // sign-out, and signing back in lands on exactly that URL — so the first
+    // thing after a login was being dragged back into the last thread this tab
+    // had seen, under a URL that said `/home`, with the chat column painting an
+    // empty conversation while that stale id was fetched. Reported 2026-09-08 as
+    // "logging in shows a blank screen with just the composer".
+    //
+    // The key is consumed either way: a stale one must not survive to do this
+    // again on the next remount.
     if (typeof window !== "undefined") {
       try {
         const pending = sessionStorage.getItem("blot:pendingConvId");
         if (pending) {
           sessionStorage.removeItem("blot:pendingConvId");
-          navigatingToRef.current = pending;
-          setCurrentId(pending);
-          return;
+          if (window.location.pathname === `/home/${pending}`) {
+            navigatingToRef.current = pending;
+            setCurrentId(pending);
+            return;
+          }
         }
       } catch (_) {}
     }

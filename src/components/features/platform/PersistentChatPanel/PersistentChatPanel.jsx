@@ -135,6 +135,26 @@ export default function PersistentChatPanel() {
    */
   const fillComposer = useCallback((text) => setPrefillText(text), [setPrefillText]);
 
+  /**
+   * Greeting and composer, rather than a conversation.
+   *
+   * ⚠️ AN OPEN BUT EMPTY THREAD COMES HERE TOO, AND THAT IS THE SECOND CLAUSE.
+   * A conversation exists from the moment its row is minted, so a first turn
+   * that never lands — a refused turn, a dropped connection, a tab closed
+   * mid-send — leaves one that is open and says nothing. The active view's
+   * answer to that was a composer pinned to the bottom of a black column with
+   * no explanation above it. The idle view is the same composer with the
+   * greeting back, which is where somebody who has not said anything yet
+   * belongs. See `isEmptyThread`, which only fires on a real server answer of
+   * zero, never on a read still in flight.
+   *
+   * ⚠️ NEVER THE TUTORIAL'S OWN THREAD. It is empty by design — the whole
+   * walkthrough is derived rather than written to chat_messages — so sending it
+   * here would throw the script away and leave a locked composer with nothing
+   * left to read above it.
+   */
+  const showIdle = !o.hasActiveConversation || (o.isEmptyThread && !isTutorialThread);
+
   return (
     <div className="h-full flex flex-col overflow-hidden relative">
       {/* Soft separator at the top — mirror of the composer's. Only as wide as
@@ -156,7 +176,7 @@ export default function PersistentChatPanel() {
             derived. See holdForTutorial. */}
         {holdForTutorial ? (
           <TutorialLoading key="tutorial-loading" />
-        ) : !o.hasActiveConversation ? (
+        ) : showIdle ? (
           <IdleView
             key={`idle-${o.homeResetKey}`}
             userName={o.userName}
@@ -177,6 +197,12 @@ export default function PersistentChatPanel() {
           />
         ) : (
           <ChatView
+            /* ⚠️ THE KEY BELONGS ON THIS ELEMENT, NOT ON THE DIV INSIDE IT.
+               AnimatePresence identifies its children by key and this one had
+               none, so the swap between the idle view and the conversation was
+               being matched on position rather than identity — which is how a
+               `mode="wait"` handoff drops a frame with neither side on screen. */
+            key={`active-${o.homeResetKey}`}
             o={o}
             onSend={handleSend}
             composerLocked={composerLocked}
@@ -328,7 +354,7 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
   );
 
   return (
-    <div key={`active-${o.homeResetKey}`} className="flex flex-col flex-1 min-h-0 overflow-hidden relative">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden relative">
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <ActiveView
           footer={footer}
