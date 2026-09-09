@@ -28,7 +28,13 @@ const TABS = [
   { id: "competitors", label: "Competitor ads", panel: "research" },
 ];
 
-/** The Creatives tab ids the `assets` panel itself owns. */
+/**
+ * The Creatives tab ids the `assets` panel itself owns.
+ *
+ * ⚠️ AN UNKNOWN TAB FALLS BACK TO "mine" (see CreativesPanel), which is what makes
+ * a stale `?panel=assets&tab=studio` link from the removed Creative Studio open the
+ * library instead of an empty panel.
+ */
 export const ASSETS_TAB_IDS = new Set(["mine", "templates"]);
 
 export default function CreativesTabs({ active }) {

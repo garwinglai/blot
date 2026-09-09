@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   ANGLE_STRATEGIES,
-  ANGLE_BUCKETS,
   RETIRED_ANGLE_STRATEGIES,
   angleStrategyGuidance,
 } from "../frameworks";
@@ -52,24 +51,5 @@ describe("retired strategies", () => {
 
   it("a genuinely unknown strategy still falls back rather than throwing", () => {
     expect(angleStrategyGuidance("nonsense")).toBe(angleStrategyGuidance("pain"));
-  });
-});
-
-describe("angle buckets", () => {
-  // ⚠️ A strategy outside every bucket is one the Creative Studio can never reach,
-  // and the dropdown still looks complete. This is the guard for that.
-  it("the buckets cover ANGLE_STRATEGIES exactly, with no overlap", () => {
-    const inBuckets = ANGLE_BUCKETS.flatMap((b) => b.strategies);
-    expect(new Set(inBuckets).size, "a strategy appears in two buckets").toBe(inBuckets.length);
-    expect([...inBuckets].sort()).toEqual([...ANGLE_STRATEGIES].sort());
-  });
-
-  it("every bucket is presentable", () => {
-    for (const b of ANGLE_BUCKETS) {
-      expect(b.id).toBeTruthy();
-      expect(b.label).toBeTruthy();
-      expect(b.blurb).toBeTruthy();
-      expect(b.strategies.length).toBeGreaterThan(1);
-    }
   });
 });
