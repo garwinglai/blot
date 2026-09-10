@@ -59,7 +59,12 @@ export default function Input({
         // being an orphaned line of red text.
         aria-invalid={showInvalid || undefined}
         aria-describedby={errorId}
-        className={`w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed ${
+        // ⚠️ h-9, NOT `py-2`. Padding plus a 1px border came to 38, so a field
+        // next to a 36px button or filter sat 2px proud of its own row — small
+        // enough to look like a mistake rather than a decision. An explicit
+        // height off CONTROL_HEIGHTS is the only thing that stays aligned when
+        // the text size changes. See controlStyles.
+        className={`w-full h-9 px-3 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed ${
           showInvalid ? "border-apricot focus:ring-apricot" : ""
         } ${className}`}
         {...props}

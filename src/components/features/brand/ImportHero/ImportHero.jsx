@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 
 import { CheckIcon } from "@heroicons/react/24/outline";
+import { Button } from "@/components/ui";
 
 /** Basic check that a string looks like a valid URL / domain */
 function isValidUrl(input) {
@@ -161,27 +162,21 @@ export default function ImportHero({
           onChange={handleChange}
           placeholder="yoursite.com"
           disabled={submitting}
-          className={`flex-1 min-w-0 bg-transparent text-slate text-xs px-2.5 py-1.5 rounded-md border outline-none placeholder:text-slate focus:border-slate disabled:opacity-60 ${
+          className={`h-8 flex-1 min-w-0 bg-transparent text-slate text-[13px] px-2.5 rounded-md border outline-none placeholder:text-slate focus:border-slate disabled:opacity-60 ${
             displayError ? "border-apricot/60" : "border-silver"
           }`}
         />
-        <button
+        {/* The field beside it is sm, so this is too — it was a 28px button on a
+            30px field, both off the shared scale. See controlStyles. */}
+        <Button
           type="submit"
           disabled={!url.trim() || submitting}
+          loading={submitting}
           aria-busy={submitting}
-          className={`bg-ink text-xs font-medium text-paper w-32 py-1.5 rounded-md shrink-0 ${
-            submitting ? "cursor-wait" : "disabled:opacity-50 disabled:cursor-not-allowed"
-          }`}
+          className={`w-32 shrink-0 ${submitting ? "cursor-wait" : ""}`}
         >
-          {submitting ? (
-            <span className="flex items-center justify-center gap-1.5">
-              <span className="w-3 h-3 rounded-full border-2 border-paper/30 border-t-paper animate-spin" />
-              Analyzing
-            </span>
-          ) : (
-            "Analyze"
-          )}
-        </button>
+          {submitting ? "Analyzing" : "Analyze"}
+        </Button>
       </form>
 
       {displayError && <p className="text-[11px] text-apricot mt-1.5">{displayError}</p>}

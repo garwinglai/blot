@@ -57,7 +57,7 @@ export default function SelectPopover({
         className={
           compact
             ? "flex items-center gap-1 text-[12.5px] font-medium text-slate hover:text-ink transition-colors"
-            : `w-full flex items-center gap-2 rounded-md border bg-paper pl-3 pr-8 h-[38px] text-left transition-colors ${
+            : `w-full flex items-center gap-2 rounded-md border bg-paper pl-3 pr-8 h-9 text-left transition-colors ${
               open ? "border-plum" : "border-silver hover:border-slate/40"
             }`
         }
