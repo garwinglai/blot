@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
-import { SelectPopover, SkeletonBar } from "@/components/ui";
+import { SelectPopover, SkeletonBar, Button } from "@/components/ui";
 import { useProducts } from "@/hooks/products/useProducts";
 import { productChoices } from "@/components/features/ads/ProductChoiceModal/productChoices";
 import ProductModal from "@/components/features/home/HomeAssetsPanel/ProductModal/ProductModal";
@@ -116,14 +116,16 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
                   options={productOptions}
                   ariaLabel="Product to research"
                   footer={
-                    <button
-                      type="button"
+                    <Button
+                      variant="subtle"
+                      size="md"
+                      icon={PlusIcon}
+                      fullWidth
                       onClick={() => setAddingProduct(true)}
-                      className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-[13px] font-medium text-plum transition-colors hover:bg-plum/5"
+                      className="justify-start rounded-none px-2.5 text-plum hover:bg-plum/5 hover:text-plum"
                     >
-                      <PlusIcon className="h-4 w-4" />
                       Add a product
-                    </button>
+                    </Button>
                   }
                 />
               )}
@@ -171,8 +173,9 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
 
           {error && <p className="text-[12.5px] leading-relaxed text-apricot">{error}</p>}
 
-          <button
-            type="button"
+          <Button
+            size="md"
+            fullWidth
             // Only the chosen side is sent. The engine treats a named competitor
             // as replacing the keyword search, so sending both would re-create
             // the silent discard this toggle exists to end.
@@ -182,10 +185,9 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
               keywords: byCompetitor ? [] : keywords,
             })}
             disabled={running || !ready}
-            className="w-full rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {running ? "Researching…" : `Research competitors${businessName ? ` for ${businessName}` : ""}`}
-          </button>
+          </Button>
 
           {/* ⚠️ THE LINE UNDER THE BUTTON SAYS WHY IT IS OFF, NOT JUST THAT IT IS.
               A disabled button with a neutral caption beside it is the version of

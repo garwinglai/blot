@@ -140,12 +140,11 @@ export default function CompetitorAdModal({
       footer={(
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-1">
-            <button
-              type="button"
+            <Button
+              variant="outline"
               onClick={onToggleSave}
               disabled={saving}
               aria-busy={saving || undefined}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate/15 px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-slate/5 active:bg-slate/10 disabled:hover:bg-transparent"
             >
               {/* A real wait, not a toggle: the bytes are pulled from Meta's CDN,
                   copied into our bucket and mirrored into My creatives. */}
@@ -154,7 +153,7 @@ export default function CompetitorAdModal({
                 : saved
                   ? <><BookmarkSolidIcon className="h-4 w-4" /> Saved</>
                   : <><BookmarkIcon className="h-4 w-4" /> Save</>}
-            </button>
+            </Button>
             {ad.ad_snapshot_url && (
               <a
                 href={ad.ad_snapshot_url}

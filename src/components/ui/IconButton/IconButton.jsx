@@ -32,8 +32,6 @@ export default function IconButton({
   ...props
 }) {
   const scale = ICON_BUTTON_SIZES[size] || ICON_BUTTON_SIZES.sm;
-  const surface =
-    "bg-raised/90 text-slate shadow-sm backdrop-blur-sm hover:text-ink hover:bg-raised disabled:opacity-40";
 
   return (
     <button
@@ -44,9 +42,7 @@ export default function IconButton({
       onClick={onClick}
       className={`inline-flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum/60 disabled:cursor-not-allowed ${
         round ? "rounded-full" : "rounded-md"
-      } ${variant === "surface" ? surface : BUTTON_VARIANTS[variant] || BUTTON_VARIANTS.subtle} ${
-        scale.box
-      } ${className}`}
+      } ${BUTTON_VARIANTS[variant] || BUTTON_VARIANTS.subtle} ${scale.box} ${className}`}
       {...props}
     >
       <Icon className={scale.icon} />

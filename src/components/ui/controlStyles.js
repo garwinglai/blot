@@ -89,6 +89,12 @@ export const BUTTON_VARIANTS = {
 
   muted: "bg-grape text-coal hover:bg-grape/90 disabled:bg-grape/30 disabled:text-coal/50",
 
+  // Floats ON an image — a save on an ad thumbnail, a delete on a creative tile.
+  // It carries its own background because it cannot rely on what is behind it,
+  // and `raised` is the token that is a floating surface in either theme.
+  surface:
+    "bg-raised/90 text-ink shadow-sm backdrop-blur-sm hover:bg-raised disabled:opacity-40 disabled:hover:bg-raised/90",
+
   // apricot = destructive. `-deep` is the token pitched to clear 4.5:1 as TEXT
   // in whichever theme is on; flat `apricot` is the fill, and takes coal.
   danger:

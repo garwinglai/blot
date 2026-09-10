@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { Button } from "@/components/ui";
 import { useIntegrations } from "@/hooks";
 import { useInstagramMedia } from "@/hooks/integrations/useInstagramMedia";
 import { useInstagramConnect } from "@/hooks/integrations/useInstagramConnect";
@@ -29,13 +30,9 @@ export default function InstagramResearch() {
         <p className="text-sm text-slate max-w-sm leading-relaxed mb-6">
           Connect your Instagram account so Blot can analyze your posts and find which reels are worth promoting.
         </p>
-        <button
-          type="button"
-          onClick={connect}
-          className="px-4 py-2 text-sm font-medium text-on-plum bg-plum rounded-lg hover:bg-plum/90 transition-colors"
-        >
+        <Button size="md" onClick={connect}>
           Connect Instagram
-        </button>
+        </Button>
         {connectError && (
           <p className="text-xs text-apricot-deep max-w-sm mt-3 leading-relaxed">{connectError}</p>
         )}

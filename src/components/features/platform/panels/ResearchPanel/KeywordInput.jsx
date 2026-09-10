@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
+import { Button } from "@/components/ui";
 import { MAX_KEYWORDS, normalizeKeyword, addKeyword } from "@/lib/ads/research/researchKeywords";
 
 /**
@@ -98,14 +99,14 @@ export default function KeywordInput({ picked, onChange, disabled }) {
           className="w-full rounded-lg border border-slate/20 bg-transparent py-2 pl-3 pr-14 text-[13px] text-ink placeholder:text-slate/70 focus:border-slate/40 focus:outline-none disabled:opacity-50"
         />
         {pending && !full && (
-          <button
-            type="button"
+          <Button
+            size="xs"
             onClick={commit}
             disabled={disabled}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-ink px-2 py-1 text-[12px] font-medium text-paper transition-opacity hover:opacity-90"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2"
           >
             Add
-          </button>
+          </Button>
         )}
       </div>
     </div>

@@ -3,7 +3,14 @@
 import { useCallback, useRef, useState } from "react";
 import { ArrowTopRightOnSquareIcon, BookmarkIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { BookmarkIcon as BookmarkSolidIcon, PlayCircleIcon } from "@heroicons/react/24/solid";
+import { Button, IconButton } from "@/components/ui";
 import { BrandLogo, StatusLine } from "./adShared";
+
+// The save button's third state. IconButton sizes whatever it is handed, so the
+// spinner is a component like the two bookmarks rather than a branch in the JSX.
+const SavingSpinner = ({ className }) => (
+  <span className={`block rounded-full border border-silver border-t-plum animate-spin ${className}`} />
+);
 import { useMediaSrc, cardImageUrl, researchDragData } from "./media";
 
 /**
@@ -159,43 +166,43 @@ export default function CompetitorAdCard({
               twenty times down a wall tells a screen reader nothing, and a label
               that does not start with the word on the button breaks voice
               control (WCAG label-in-name). */}
-          <button
-            type="button"
+          <Button
+            variant="surface"
+            size="xs"
             onClick={(e) => { e.stopPropagation(); open(); }}
             aria-label={`View ad from ${ad.page_name || "this brand"}`}
-            className="pointer-events-auto rounded-full bg-paper px-3 py-1.5 text-xs font-medium text-ink shadow-sm transition-colors hover:bg-paper/85 focus:outline-none focus:ring-2 focus:ring-plum/60"
+            className="pointer-events-auto"
           >
             View
-          </button>
+          </Button>
           {/* ⚠️ NOT OFFERED WITHOUT A STILL. Some ads carry only a video whose
               poster frame never resolved, so the copy flow has nothing to send —
               the same reason `draggable` above is conditional. A button that can
               only fail is worse than one action on the card. */}
           {ad.creative_image_url && (
-            <button
-              type="button"
+            <Button
+              size="xs"
               onClick={(e) => { e.stopPropagation(); copy(); }}
               aria-label={`Copy ad from ${ad.page_name || "this brand"} for my product`}
-              className="pointer-events-auto rounded-full bg-plum px-3 py-1.5 text-xs font-medium text-on-plum shadow-sm transition-colors hover:bg-plum/90 focus:outline-none focus:ring-2 focus:ring-paper/80"
+              className="pointer-events-auto shadow-sm"
             >
               Copy ad
-            </button>
+            </Button>
           )}
         </div>
       </div>
 
       {onDelete && (
-        <button
-          type="button"
+        <IconButton
+          icon={TrashIcon}
+          label={`Delete saved ad from ${ad.page_name || "this brand"}`}
+          variant="surface"
           onClick={(e) => {
             e.stopPropagation();
             onDelete();
           }}
-          className="absolute top-2 right-2 p-1.5 rounded-md bg-paper/90 text-slate opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-apricot hover:bg-paper shadow-sm transition"
-          aria-label={`Delete saved ad from ${ad.page_name || "this brand"}`}
-        >
-          <TrashIcon className="w-4 h-4" />
-        </button>
+          className="absolute top-2 right-2 opacity-0 hover:text-apricot-deep group-hover:opacity-100 focus:opacity-100"
+        />
       )}
 
       <div className="flex flex-col gap-1 p-2.5">
@@ -220,24 +227,18 @@ export default function CompetitorAdCard({
           )}
 
           {!onDelete && (
-            <button
-              type="button"
+            /* Saving covers a real wait: the bytes are fetched from Meta's CDN,
+               copied into our bucket, and mirrored into My creatives. The icon
+               used to flip instantly and the confirmation arrived later, so the
+               card claimed "done" while the work was still running. */
+            <IconButton
+              icon={saving ? SavingSpinner : saved ? BookmarkSolidIcon : BookmarkIcon}
+              label={saving ? "Saving" : saved ? "Remove from saved" : "Save ad"}
               onClick={toggleSave}
               disabled={saving}
-              className="shrink-0 p-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors disabled:hover:bg-transparent"
-              aria-label={saving ? "Saving" : saved ? "Remove from saved" : "Save ad"}
               aria-busy={saving || undefined}
-            >
-              {/* Saving covers a real wait: the bytes are fetched from Meta's CDN,
-                  copied into our bucket, and mirrored into My creatives. The icon
-                  used to flip instantly and the confirmation arrived later, so the
-                  card claimed "done" while the work was still running. */}
-              {saving
-                ? <div className="w-4 h-4 border border-silver border-t-plum rounded-full animate-spin" />
-                : saved
-                  ? <BookmarkSolidIcon className="w-4 h-4 text-ink" />
-                  : <BookmarkIcon className="w-4 h-4" />}
-            </button>
+              className={saved ? "text-ink" : ""}
+            />
           )}
         </div>
 

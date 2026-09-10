@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowLeftIcon, PlusIcon } from "@heroicons/react/24/outline";
-import { SkeletonBar, SkeletonBlock } from "@/components/ui";
+import { SkeletonBar, SkeletonBlock, Button } from "@/components/ui";
 import CompetitorReport from "@/components/features/research/CompetitorReport";
 import useNDJSONStream from "@/hooks/useNDJSONStream";
 import { useBrandKit } from "@/hooks/brand/useBrandKit";
@@ -149,14 +149,15 @@ export default function BlotResearchTab({ openKey = 0 }) {
           <div className="min-w-0 flex-1">
             {showForm ? (
               canGoBack && (
-                <button
-                  type="button"
+                <Button
+                  variant="subtle"
+                  size="xs"
+                  icon={ArrowLeftIcon}
                   onClick={() => { setSelectedId(returnTo); setReturnTo(null); }}
-                  className="inline-flex items-center gap-1 text-[12px] text-slate transition-colors hover:text-ink"
+                  className="-ml-2.5"
                 >
-                  <ArrowLeftIcon className="h-3.5 w-3.5" />
                   Back
-                </button>
+                </Button>
               )
             ) : (
               <h3 className="truncate text-[15px] font-semibold text-ink">
@@ -164,28 +165,28 @@ export default function BlotResearchTab({ openKey = 0 }) {
               </h3>
             )}
           </div>
+          {/**
+            * ⚠️ SOLID, BECAUSE IT IS THE ONE CONTROL HERE THAT DOES SOMETHING NEW
+            * — and it sits beside a control that merely looks something up. Both
+            * were the same grey text, so the button that SPENDS money and the
+            * button that browses what you already own were indistinguishable at a
+            * glance and a click apart. Filled versus quiet is the whole
+            * distinction: one starts work, the other opens a list.
+            *
+            * ⚠️ "NEW RESEARCH", NOT "NEW". The sidebar's own New button starts a
+            * new CHAT, and two controls a few hundred pixels apart both reading
+            * "New" is a coin flip about what you are about to lose. Found by a
+            * test that meant to click this one and started a chat instead.
+            */}
           {!showForm && (
-            <button
-              type="button"
+            <Button
+              size="xs"
+              icon={PlusIcon}
               onClick={() => { setReturnTo(selectedId); setSelectedId(null); }}
-              /**
-               * ⚠️ SOLID, BECAUSE IT IS THE ONE CONTROL HERE THAT DOES SOMETHING
-               * NEW — and it sits beside a control that merely looks something up.
-               * Both were the same grey text, so the button that SPENDS money and
-               * the button that browses what you already own were indistinguishable
-               * at a glance and a click apart. Filled versus quiet is the whole
-               * distinction: one starts work, the other opens a list.
-               */
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-ink px-2.5 py-1 text-[12px] font-medium text-paper transition-opacity hover:opacity-90"
+              className="shrink-0"
             >
-              {/* ⚠️ "NEW RESEARCH", NOT "NEW". The sidebar's own New button starts
-                  a new CHAT, and two controls a few hundred pixels apart both
-                  reading "New" is a coin flip about what you are about to lose.
-                  Found by a test that meant to click this one and started a chat
-                  instead. */}
-              <PlusIcon className="h-3.5 w-3.5" />
               New research
-            </button>
+            </Button>
           )}
           <ResearchHistory
             runs={runs}

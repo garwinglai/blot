@@ -19,15 +19,18 @@
  * brand. No handler means submit (the keyword box); a handler means an ordinary
  * button that does its own thing.
  */
+import { Button } from "@/components/ui";
+
 export default function SearchButton({ onClick = null, disabled = false, busy = false }) {
   return (
-    <button
+    <Button
       type={onClick ? "button" : "submit"}
       onClick={onClick || undefined}
       disabled={disabled}
-      className="absolute right-1 top-1/2 h-[30px] -translate-y-1/2 rounded px-2.5 text-xs font-medium text-paper bg-ink transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-default"
+      size="xs"
+      className="absolute right-1 top-1/2 -translate-y-1/2"
     >
       {busy ? "Searching…" : "Search"}
-    </button>
+    </Button>
   );
 }
