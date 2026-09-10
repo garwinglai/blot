@@ -108,7 +108,7 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
                   so a bar in its place beats an empty control that looks like the
                   owner has nothing to sell. */}
               {isLoading && !hasProducts ? (
-                <SkeletonBar className="h-[38px] w-full rounded-md" />
+                <SkeletonBar className="h-9 w-full rounded-md" />
               ) : (
                 <SelectPopover
                   value={productId}

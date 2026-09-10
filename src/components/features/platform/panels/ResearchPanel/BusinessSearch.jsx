@@ -113,7 +113,7 @@ export default function BusinessSearch({ value, onChange, onPick, disabled }) {
         aria-label="Search Meta's Ad Library by advertiser"
         // pr-[76px] is the button's width plus its inset. Without it the brand
         // name types straight underneath the button and disappears.
-        className="h-[38px] w-full rounded-md border border-silver bg-paper pl-8 pr-[76px] text-sm text-ink placeholder:text-slate/70 hover:border-slate/40 focus:border-plum focus:outline-none disabled:opacity-50"
+        className="h-9 w-full rounded-md border border-silver bg-paper pl-8 pr-[76px] text-sm text-ink placeholder:text-slate/70 hover:border-slate/40 focus:border-plum focus:outline-none disabled:opacity-50"
       />
 
       {/* ⚠️ THIS ONE LOOKS THE LIST UP, IT DOES NOT RUN THE SEARCH — and the

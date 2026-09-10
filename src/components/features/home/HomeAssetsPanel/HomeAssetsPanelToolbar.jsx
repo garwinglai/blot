@@ -262,7 +262,10 @@ export default function HomeAssetsPanelToolbar({
           value={searchQuery}
           onChange={onSearchChange}
           placeholder="Search..."
-          size="sm"
+          // md, because the Filter and Upload buttons to its right are md. This
+          // was sm against two 36px buttons — a field a head shorter than its
+          // own row. See CONTROL_HEIGHTS.
+          size="md"
           className="flex-1 min-w-0"
         />
         <div className="relative" ref={filterRef}>

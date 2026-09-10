@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterSelect } from "@/components/ui";
 import { SORT_OPTIONS } from "@/lib/ads/research/sortResearchAds";
 
 /**
@@ -16,21 +17,30 @@ import { SORT_OPTIONS } from "@/lib/ads/research/sortResearchAds";
  * never labels them on the ads it returns, so we can't tell one locally. Memes
  * are a new search, not a view.
  */
+/**
+ * ⚠️ IT WAS A NATIVE <select>, WHICH IS A DIFFERENT VISUAL LANGUAGE. It opened
+ * an OS menu, sat 27px tall against 36px filters, and drew its own chevron — in
+ * a panel where every other dropdown is paper, silver and a plum check. Two
+ * controls over one wall of ads that do not look alike read as two features.
+ * FilterSelect is that shared control; see its own note.
+ *
+ * The options and the values are untouched. This reorders ads already fetched
+ * and never hits the network.
+ */
+const OPTIONS = SORT_OPTIONS.map((o) => ({ key: o.value, label: o.label }));
+
 export default function ResearchFilters({ sortBy, onSortChange }) {
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <label className="ml-auto flex items-center gap-1.5 text-xs text-slate">
-        <span className="sr-only">Sort ads by</span>
-        <select
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="ml-auto">
+        <FilterSelect
+          label="Sort ads by"
           value={sortBy}
-          onChange={(e) => onSortChange(e.target.value)}
-          className="bg-transparent text-xs text-slate hover:text-ink focus:text-ink border border-slate/20 rounded-md px-2 py-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-slate/30 transition-colors"
-        >
-          {SORT_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
-      </label>
+          options={OPTIONS}
+          onChange={onSortChange}
+          size="sm"
+        />
+      </div>
     </div>
   );
 }
