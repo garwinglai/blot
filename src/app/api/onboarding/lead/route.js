@@ -21,7 +21,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { checkBotId } from "botid/server";
+import { isBlockedBot } from "@/lib/security/botGate";
 import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
 import { clientIp, hashIp, readLeadToken, setLeadCookie } from "@/lib/onboarding/leadToken";
@@ -114,7 +114,7 @@ export async function POST(request) {
    *
    * Local dev always reports isBot: false, so this is inert on localhost.
    */
-  if ((await checkBotId()).isBot) {
+  if (await isBlockedBot(request, "onboarding/lead")) {
     return NextResponse.json({ error: "Access denied." }, { status: 403 });
   }
 

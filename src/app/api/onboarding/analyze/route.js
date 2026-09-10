@@ -32,7 +32,7 @@
  * see docs/ONBOARDING-FIRST-PLAN.md §3.
  */
 
-import { checkBotId } from "botid/server";
+import { isBlockedBot } from "@/lib/security/botGate";
 import { analyzeBrandFromUrl } from "@/services/brand/analyzeBrandFromUrl";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { PUBLIC_SPEND_SOURCES } from "@/lib/billing/publicSpend";
@@ -129,7 +129,7 @@ export async function POST(request) {
    * otherwise re-post here for a fresh crawl every time. Two cheap checks
    * around one expensive thing, same reasoning as the rate limit.
    */
-  if ((await checkBotId()).isBot) {
+  if (await isBlockedBot(request, "onboarding/analyze")) {
     return new Response(JSON.stringify({ error: "Access denied." }), { status: 403 });
   }
 

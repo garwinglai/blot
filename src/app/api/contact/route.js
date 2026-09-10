@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { checkBotId } from "botid/server";
+import { isBlockedBot } from "@/lib/security/botGate";
 import { sendContactQuestionEmail } from "@/services";
 
 export async function POST(request) {
   try {
     // Unauthenticated, and it sends mail to our own inbox. Without this it is a
     // spam relay that anyone can point at team@blot.dev.
-    if ((await checkBotId()).isBot) {
+    if (await isBlockedBot(request, "contact")) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 

@@ -18,7 +18,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { checkBotId } from "botid/server";
+import { isBlockedBot } from "@/lib/security/botGate";
 import { createAdminClient } from "@/services/database/admin";
 import { clientIp, hashIp } from "@/lib/onboarding/leadToken";
 import { sendToolVerifyEmail } from "@/services/email/freeTools";
@@ -189,7 +189,7 @@ export async function POST(request, { params }) {
   // Unauthenticated, and it mails a link to whatever address it is handed.
   // Unprotected that is our domain sending mail to strangers on request, which
   // costs us deliverability rather than dollars — the more expensive currency.
-  if ((await checkBotId()).isBot) {
+  if (await isBlockedBot(request, "tools/start")) {
     return NextResponse.json({ error: "Access denied" }, { status: 403 });
   }
 

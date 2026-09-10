@@ -29,7 +29,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { checkBotId } from "botid/server";
+import { isBlockedBot } from "@/lib/security/botGate";
 import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
 import { readBusinessIdentity } from "@/services/brand/readBusinessIdentity";
@@ -57,7 +57,7 @@ const noop = () => new Response(null, { status: 204 });
 const inFlight = new Set();
 
 export async function POST(request) {
-  if ((await checkBotId()).isBot) return noop();
+  if (await isBlockedBot(request, "onboarding/prefetch")) return noop();
 
   // No cookie means no row to write the answer onto, and minting one here would
   // let a form nobody submitted create leads. /arrive owns that.

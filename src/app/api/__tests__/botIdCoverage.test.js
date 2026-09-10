@@ -45,8 +45,16 @@ function matches(pattern, path) {
 
 const declared = [...readFileSync(CLIENT, "utf8").matchAll(/path:\s*"([^"]+)"/g)].map((m) => m[1]);
 
+/**
+ * ⚠️ A ROUTE NOW ASKS THROUGH `isBlockedBot`, NOT `checkBotId` DIRECTLY, so both
+ * spellings count as protection. Matching only the old one would have quietly
+ * reported every protected route as unprotected the moment the gate landed —
+ * a coverage test that stops seeing the thing it covers is worse than none.
+ */
+const PROTECTS = /\b(?:checkBotId|isBlockedBot)\s*\(/;
+
 const checking = routeFiles(API_DIR)
-  .filter((f) => /\bcheckBotId\s*\(/.test(readFileSync(f, "utf8")))
+  .filter((f) => PROTECTS.test(readFileSync(f, "utf8")))
   .map(urlPath);
 
 describe("BotID coverage", () => {
