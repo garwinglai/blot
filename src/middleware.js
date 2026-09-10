@@ -7,6 +7,7 @@ import { guardVisit } from "@/lib/admin/visitGuard";
 // perfectly legal inside a dynamic segment — without this ordering,
 // `/home/x.y` or `/admin/x.y` would skip the session check entirely.
 import { isGuarded } from "@/lib/utils/guardedRoutes";
+import { isBotIdProxy } from "@/lib/utils/botIdProxy";
 import { withSessionCookies } from "@/lib/utils/sessionCookies";
 import { safeRedirect } from "@/lib/utils/safeRedirect";
 import { signInPath } from "@/lib/utils/signInPath";
@@ -17,6 +18,19 @@ export async function middleware(request) {
 
   // Framework internals.
   if (pathname.startsWith("/_next")) return NextResponse.next();
+
+  /**
+   * BotID's own traffic, rewritten to Vercel's bot-protection API by
+   * `withBotId()`. Nothing under this prefix is ours, and the catch-all at the
+   * bottom of this function would 307 it to the landing page — which stops the
+   * challenge completing and makes `checkBotId()` reject every real visitor.
+   * See botIdProxy.js for the whole failure.
+   *
+   * ⚠️ AHEAD OF guardVisit TOO, and not by accident. The verification endpoints
+   * are POSTs, so a read-only admin visit would otherwise 403 them into exactly
+   * the same "everyone is a bot" state.
+   */
+  if (isBotIdProxy(pathname)) return NextResponse.next();
 
   // An admin looking at a user's account may only look. This must run BEFORE
   // the /api/ hatch below: every mutation in this app is an API call, so
@@ -188,5 +202,14 @@ export async function middleware(request) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  /**
+   * ⚠️ THE BotID PREFIX IS EXCLUDED HERE AS WELL AS INSIDE THE FUNCTION, AND THE
+   * DUPLICATION IS DELIBERATE. This keeps middleware off BotID's path entirely,
+   * including the Supabase round trip it would otherwise make on every challenge
+   * request. The check in the function is the one that is unit tested, and the
+   * one that still holds if anyone rewrites this pattern.
+   */
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|149e9513-01fa-4fb0-aad4-566afd725d1b).*)",
+  ],
 };

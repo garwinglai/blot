@@ -29,6 +29,7 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 const { middleware } = await import("../middleware");
+const { BOTID_PROXY_PREFIX } = await import("../lib/utils/botIdProxy");
 
 const CONFIRMED = { email: "user@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" };
 const UNCONFIRMED = { email: "user@example.com", email_confirmed_at: null };
@@ -181,5 +182,36 @@ describe("middleware — pass-through", () => {
     for (const path of ["/privacy", "/terms", "/blog/post"]) {
       expect((await middleware(request(path))).headers.get("location")).toBeNull();
     }
+  });
+});
+
+/**
+ * ⚠️ THE FAILURE THESE PREVENT IS INVISIBLE IN DEVELOPMENT AND SILENT IN
+ * PRODUCTION. The catch-all at the end of middleware used to 307 BotID's
+ * verification endpoints to the landing page, so the challenge never completed
+ * and `checkBotId()` answered `isBot: true` for real people — a 403 on
+ * `/api/onboarding/lead` that stopped every new visitor at step one. Local dev
+ * always reports `isBot: false`, so nothing about it shows up until it ships.
+ */
+describe("middleware — BotID's challenge path", () => {
+  // The regression. These carry no dot, so the static-asset hatch never saw
+  // them and they fell all the way through to the catch-all redirect.
+  it("lets the dotless verification endpoints through instead of redirecting them", async () => {
+    for (const path of [BOTID_PROXY_PREFIX, `${BOTID_PROXY_PREFIX}/fp`, `${BOTID_PROXY_PREFIX}/xhr`]) {
+      expect((await middleware(request(path))).headers.get("location")).toBeNull();
+    }
+  });
+
+  // These two always worked, but only because their names end in `.js`.
+  // Tightening the static-asset hatch must not take BotID down with it.
+  it("lets the script fetches through on their own merit, not on the dot in their name", async () => {
+    for (const path of [`${BOTID_PROXY_PREFIX}/a-4-a/c.js`, `${BOTID_PROXY_PREFIX}/p.js`]) {
+      expect((await middleware(request(path))).headers.get("location")).toBeNull();
+    }
+  });
+
+  it("still redirects an unknown route that merely starts the same way", async () => {
+    const res = await middleware(request(`${BOTID_PROXY_PREFIX}-decoy/fp`));
+    expect(locationOf(res)).toBe("/");
   });
 });
