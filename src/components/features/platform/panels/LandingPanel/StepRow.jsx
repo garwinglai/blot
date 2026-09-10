@@ -20,7 +20,10 @@ export default function StepRow({ index, label, hint, complete, className = "", 
       <span
         className={`mt-0.5 h-5 w-5 rounded-full shrink-0 flex items-center justify-center text-[11px] font-medium border transition-colors ${
           complete
-            ? "bg-sage border-sage text-white"
+            // ⚠️ coal, NOT white. sage is a bright fill in BOTH themes, so a
+            // white tick on it measures 2.9:1; coal measures 5.0:1. Same rule as
+            // apricot and grape — see BUTTON_VARIANTS.
+            ? "bg-sage border-sage text-coal"
             : "border-slate/30 text-slate"
         }`}
         aria-hidden="true"

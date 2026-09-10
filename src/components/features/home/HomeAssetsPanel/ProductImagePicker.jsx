@@ -182,7 +182,7 @@ export default function ProductImagePicker({ onSelect, onClose, single = false }
                         {isSelected && (
                           <div className="absolute inset-0 bg-plum/20 flex items-center justify-center">
                             <div className="w-6 h-6 rounded-full bg-plum flex items-center justify-center">
-                              <CheckIcon className="w-4 h-4 text-white" />
+                              <CheckIcon className="w-4 h-4 text-on-plum" />
                             </div>
                           </div>
                         )}
