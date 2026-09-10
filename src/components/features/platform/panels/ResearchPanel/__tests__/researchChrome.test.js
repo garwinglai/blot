@@ -1032,11 +1032,19 @@ describe("the research form's required product", () => {
 describe("the research header's two controls", () => {
   const tab = read("BlotResearchTab.jsx");
 
+  // ⚠️ THE FILL COMES FROM THE SHARED Button NOW, not from a class string here,
+  // so this asserts the variant rather than the pixels: the run control takes
+  // the default (primary, a solid plum), and the Back control beside it is
+  // explicitly `subtle`. See controlStyles.
   it("makes the new-run button solid and the history control quiet", () => {
     const header = tab.slice(tab.indexOf("<header"), tab.indexOf("</header>"));
-    expect(header).toContain("bg-ink px-2.5 py-1 text-[12px] font-medium text-paper");
+    expect(header).toContain("New research");
+    // No variant on the run button means primary — the one filled control here.
+    expect(header).not.toMatch(/variant="[^"]*"[\s\S]{0,200}New research/);
+    expect(header).toContain('variant="subtle"');
     const history = read("ResearchHistory.jsx");
     expect(history).not.toContain("bg-ink");
+    expect(history).not.toContain("bg-plum");
   });
 });
 
@@ -1067,7 +1075,10 @@ describe("the research form's keywords", () => {
   it("shows an Add button inside the field once there is something to add", () => {
     expect(input).toContain("{pending && !full && (");
     expect(input).toContain("absolute right-1.5 top-1/2");
-    expect(input).toContain(">\n            Add\n          </button>");
+    // The shared Button carries the fill and the size now; what matters here is
+    // that a control labelled Add sits inside the field and commits the phrase.
+    expect(input).toContain(">\n            Add\n          </Button>");
+    expect(input).toContain("onClick={commit}");
     // Enter and a trailing comma still work, for people who never look down.
     expect(input).toContain('if (e.key === "Enter")');
     expect(input).toContain('e.target.value.endsWith(",")');

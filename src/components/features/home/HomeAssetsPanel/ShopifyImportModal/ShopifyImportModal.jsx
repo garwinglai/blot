@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui";
 import ProductGrid from "./ProductGrid";
 import useShopifyImport from "@/hooks/assets/useShopifyImport";
 import useOAuthReconnect from "@/hooks/integrations/useOAuthReconnect";
@@ -59,13 +60,9 @@ export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = t
       {status === "selecting" && products.length > 0 && (
         <div className="space-y-4">
           <ProductGrid products={products} selectedIds={selectedIds} onToggle={handleToggle} onSelectAll={setSelectedIds} />
-          <button
-            onClick={() => importImages(selectedIds)}
-            disabled={selectedIds.length === 0}
-            className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
+          <Button size="lg" fullWidth onClick={() => importImages(selectedIds)} disabled={selectedIds.length === 0}>
             Import {selectedIds.length > 0 ? `${selectedIds.length} image${selectedIds.length > 1 ? "s" : ""}` : "Selected"}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -84,9 +81,9 @@ export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = t
               {importResult?.failed > 0 && ` (${importResult.failed} failed)`}
             </span>
           </div>
-          <button onClick={handleClose} className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors">
+          <Button size="lg" fullWidth onClick={handleClose}>
             Done
-          </button>
+          </Button>
         </div>
       )}
 
@@ -98,28 +95,21 @@ export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = t
           )}
           <div className="flex items-center gap-2">
             {needsConnect === "reconnect" ? (
-              <button
-                onClick={() => { setReconnectFailed(false); reconnect(); }}
-                disabled={reconnecting}
-                className="px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors disabled:opacity-60"
-              >
-                {reconnecting ? "Waiting for Shopify..." : "Reconnect Shopify"}
-              </button>
+              <Button size="md" onClick={() => { setReconnectFailed(false); reconnect(); }} disabled={reconnecting}>
+                {reconnecting ? "Waiting for Shopify…" : "Reconnect Shopify"}
+              </Button>
             ) : needsConnect === "connect" ? (
-              <button
-                onClick={() => { handleClose(); openPanel("integrations"); }}
-                className="px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors"
-              >
+              <Button size="md" onClick={() => { handleClose(); openPanel("integrations"); }}>
                 Go to Settings
-              </button>
+              </Button>
             ) : (
-              <button onClick={fetchProducts} className="px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors">
+              <Button size="md" onClick={fetchProducts}>
                 Try again
-              </button>
+              </Button>
             )}
-            <button onClick={handleClose} className="px-4 py-2 text-slate hover:text-ink text-sm font-medium transition-colors">
+            <Button variant="subtle" size="md" onClick={handleClose}>
               Close
-            </button>
+            </Button>
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { Button } from "@/components/ui";
 
 export default function ProductGrid({ products, selectedIds, onToggle, onSelectAll }) {
   const selectableIds = products.filter((p) => !p.already_imported).map((p) => p.id);
@@ -15,12 +16,14 @@ export default function ProductGrid({ products, selectedIds, onToggle, onSelectA
             <span className="text-xs text-plum font-medium">{selectedIds.length} selected</span>
           )}
           {selectableIds.length > 0 && (
-            <button
+            <Button
+              variant="subtle"
+              size="xs"
               onClick={() => onSelectAll(allSelected ? [] : selectableIds)}
-              className="text-xs text-plum hover:text-plum/80 font-medium transition-colors"
+              className="text-plum hover:bg-plum/10 hover:text-plum"
             >
               {allSelected ? "Deselect all" : "Select all"}
-            </button>
+            </Button>
           )}
         </div>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { PhotoIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { Button, IconButton } from "@/components/ui";
 
 /**
  * The product's one image, big enough to actually judge.
@@ -25,14 +26,18 @@ export default function ProductImageField({ image, onPick, onClear }) {
               }}
             />
           </div>
-          <button
-            type="button"
+          {/* Rides the corner of the thumbnail, so it carries a surface of its
+              own rather than `bg-coal`, which does not flip and left a near-black
+              disc on a near-black page in dark mode. */}
+          <IconButton
+            icon={XMarkIcon}
+            label="Remove image"
+            variant="surface"
+            size="xs"
+            round
             onClick={onClear}
-            aria-label="Remove image"
-            className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-coal text-cream flex items-center justify-center hover:bg-apricot transition-colors"
-          >
-            <XMarkIcon className="w-3.5 h-3.5" />
-          </button>
+            className="absolute -top-2 -right-2 hover:text-apricot-deep"
+          />
         </div>
       ) : (
         <button
@@ -46,13 +51,9 @@ export default function ProductImageField({ image, onPick, onClear }) {
       )}
 
       {image && (
-        <button
-          type="button"
-          onClick={onPick}
-          className="mt-2 w-full px-3 py-1.5 text-[12px] font-medium text-plum border border-slate/15 rounded-lg hover:bg-plum/5 hover:border-plum/40 transition-colors"
-        >
+        <Button variant="outline-plum" fullWidth onClick={onPick} className="mt-2">
           Change image
-        </button>
+        </Button>
       )}
 
       <p className="mt-2 text-[11px] text-slate leading-snug">

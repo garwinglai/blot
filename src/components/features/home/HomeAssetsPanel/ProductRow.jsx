@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { PhotoIcon, XMarkIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 import { mutate } from "swr";
+import { Button, IconButton } from "@/components/ui";
 import { PRODUCT_TYPE_OPTIONS, normalizeProductType } from "@/constants/productTypes";
 import ProductNumberField from "./ProductNumberField";
 import { CELL, CELL_WRAPPER, FIELD_LABEL } from "./productRowStyles";
@@ -206,23 +207,27 @@ export default function ProductRow({ product, images = [], onChangeImage, select
                     }}
                   />
                 </div>
-                <button
-                  type="button"
+                <IconButton
+                  icon={XMarkIcon}
+                  label="Remove image"
+                  variant="surface"
+                  size="xs"
+                  round
                   onClick={(e) => { e.stopPropagation(); onRemoveImage?.(primary); setShowImagePopover(false); }}
-                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-coal/80 text-cream hover:bg-apricot transition-colors flex items-center justify-center"
-                  aria-label="Remove image"
-                >
-                  <XMarkIcon className="w-3 h-3" />
-                </button>
+                  className="absolute -top-1.5 -right-1.5 hover:text-apricot-deep"
+                />
               </div>
             )}
-            <button
-              type="button"
+            <Button
+              variant="outline-plum"
+              size="xs"
+              icon={PhotoIcon}
+              fullWidth
               onClick={() => { onChangeImage?.(); setShowImagePopover(false); }}
-              className="w-full px-2 py-1.5 text-[11px] text-plum hover:bg-plum/5 rounded border border-dashed border-slate/20 hover:border-plum/40 flex items-center justify-center gap-1 transition-colors"
+              className="border-dashed"
             >
-              <PhotoIcon className="w-3 h-3" /> {primary ? "Change image" : "Add image"}
-            </button>
+              {primary ? "Change image" : "Add image"}
+            </Button>
             <p className="mt-1.5 text-[10px] text-slate/60 leading-snug">
               One clean photo of the product, no background. Blot builds ads from it.
             </p>

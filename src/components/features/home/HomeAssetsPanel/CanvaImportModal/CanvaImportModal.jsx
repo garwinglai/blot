@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui";
 import DesignGrid from "@/components/features/onboarding/OnboardingFlow/steps/DesignGrid";
 import useCanvaImport from "@/hooks/assets/useCanvaImport";
 import useOAuthReconnect from "@/hooks/integrations/useOAuthReconnect";
@@ -62,13 +63,9 @@ export default function CanvaImportModal({ isOpen, onClose }) {
       {status === "selecting" && designs.length > 0 && (
         <div className="space-y-4">
           <DesignGrid designs={designs} selectedIds={selectedIds} onToggle={handleToggle} />
-          <button
-            onClick={handleImport}
-            disabled={selectedIds.length === 0}
-            className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
+          <Button size="lg" fullWidth onClick={handleImport} disabled={selectedIds.length === 0}>
             Import {selectedIds.length > 0 ? `${selectedIds.length} design${selectedIds.length > 1 ? "s" : ""}` : "Selected"}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -87,9 +84,9 @@ export default function CanvaImportModal({ isOpen, onClose }) {
               {importResult?.failed > 0 && ` (${importResult.failed} failed)`}
             </span>
           </div>
-          <button onClick={handleClose} className="w-full px-4 py-3 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium transition-colors">
+          <Button size="lg" fullWidth onClick={handleClose}>
             Done
-          </button>
+          </Button>
         </div>
       )}
 
@@ -98,26 +95,19 @@ export default function CanvaImportModal({ isOpen, onClose }) {
           <p className="text-sm text-slate">{error}</p>
           <div className="flex items-center gap-2">
             {needsConnect ? (
-              <button
-                onClick={reconnect}
-                disabled={reconnecting}
-                className="px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors disabled:opacity-60"
-              >
+              <Button size="md" onClick={reconnect} disabled={reconnecting}>
                 {reconnecting
-                  ? "Waiting for Canva..."
+                  ? "Waiting for Canva…"
                   : needsConnect === "reconnect" ? "Reconnect Canva" : "Connect Canva"}
-              </button>
+              </Button>
             ) : (
-              <button
-                onClick={browse}
-                className="px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors"
-              >
+              <Button size="md" onClick={browse}>
                 Try again
-              </button>
+              </Button>
             )}
-            <button onClick={handleClose} className="px-4 py-2 text-slate hover:text-ink text-sm font-medium transition-colors">
+            <Button variant="subtle" size="md" onClick={handleClose}>
               Close
-            </button>
+            </Button>
           </div>
         </div>
       )}

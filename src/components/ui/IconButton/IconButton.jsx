@@ -22,6 +22,10 @@ import { ICON_BUTTON_SIZES, BUTTON_VARIANTS } from "../controlStyles";
 export default function IconButton({
   icon: Icon,
   label,
+  // Defaults to `label`, so the pointer and the screen reader get the same
+  // string. Pass `title={null}` when a <Tooltip> already wraps this — otherwise
+  // the browser's own tooltip fires underneath the styled one.
+  title = undefined,
   variant = "subtle",
   size = "sm",
   round = false,
@@ -36,7 +40,7 @@ export default function IconButton({
   return (
     <button
       type={type}
-      title={label}
+      title={title === undefined ? label : title || undefined}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}

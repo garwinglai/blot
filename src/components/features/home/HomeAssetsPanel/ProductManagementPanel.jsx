@@ -3,7 +3,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from "react";
 import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon, CheckIcon, TrashIcon, ArrowDownTrayIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import useSWR, { mutate } from "swr";
-import { Modal, Button, SkeletonRows, LoadingSpinner } from "@/components/ui";
+import { Modal, Button, MenuItem, SkeletonRows, LoadingSpinner } from "@/components/ui";
 import { useIntegrations } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import ProductRow, { PRODUCT_COLS } from "./ProductRow";
@@ -316,24 +316,12 @@ export default function ProductManagementPanel() {
             />
           </div>
           <div className="relative shrink-0" ref={addMenuRef}>
-            <button
-              type="button"
-              onClick={() => setShowAddMenu((v) => !v)}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-white bg-coal hover:bg-coal/85 rounded-lg shadow-sm transition-colors"
-            >
-              <PlusIcon className="w-3.5 h-3.5" />
+            <Button icon={PlusIcon} onClick={() => setShowAddMenu((v) => !v)}>
               Add
-            </button>
+            </Button>
             {showAddMenu && (
               <div className="absolute right-0 top-full mt-1 z-50 min-w-[150px] bg-paper border border-slate/20 rounded-xl shadow-lg py-1">
-                <button
-                  type="button"
-                  onClick={handleAddManual}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors"
-                >
-                  <PlusIcon className="w-4 h-4 text-slate" />
-                  <span>Manual</span>
-                </button>
+                <MenuItem icon={PlusIcon} onClick={handleAddManual}>Manual</MenuItem>
                 {/*
                   ⚠️ SHOPIFY SHOWS ONLY TO A STORE THAT IS ALREADY CONNECTED. The option
                   used to send everyone else to the integrations panel to set it up, and
@@ -341,42 +329,39 @@ export default function ProductManagementPanel() {
                   other owner this row was a door onto a wall.
                 */}
                 {shopifyConnected && (
-                  <button
-                    type="button"
+                  <MenuItem
+                    iconSrc="/integrations/greyscale/shopify_greyscale.png"
+                    iconAlt="Shopify"
                     onClick={handleAddShopify}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors"
                   >
-                    <img src="/integrations/greyscale/shopify_greyscale.png" alt="Shopify" className="w-4 h-4 opacity-70" />
-                    <span>Shopify</span>
-                  </button>
+                    Shopify
+                  </MenuItem>
                 )}
-                <button
-                  type="button"
-                  onClick={handleScrapeSite}
-                  disabled={scraping}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors disabled:opacity-50"
-                >
-                  {/*
-                    The label stays put. The menu closes on click, so a "loading..."
-                    label here would be a loading state nobody can see — the overlay
-                    below the toolbar is what actually tells the owner it is running.
-                  */}
-                  <ArrowDownTrayIcon className="w-4 h-4 text-slate" />
-                  <span>From my website</span>
-                </button>
+                {/*
+                  The label stays put. The menu closes on click, so a "loading…"
+                  label here would be a loading state nobody can see — the overlay
+                  below the toolbar is what actually tells the owner it is running.
+                */}
+                <MenuItem icon={ArrowDownTrayIcon} onClick={handleScrapeSite} disabled={scraping}>
+                  From my website
+                </MenuItem>
               </div>
             )}
           </div>
+          {/* ⚠️ `danger-solid` CARRIES `text-coal`, NOT CREAM. apricot is a LIGHT
+              fill in both themes, so the cream label this had measured 1.8:1 —
+              the count on a delete button was the least legible text in the
+              panel. */}
           {selectedIds.size > 0 && (
-            <button
-              type="button"
+            <Button
+              variant="danger-solid"
+              icon={TrashIcon}
               onClick={requestBulkDelete}
-              className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-cream bg-apricot hover:bg-apricot/90 rounded-lg shadow-sm transition-colors"
+              className="shrink-0"
               aria-label={`Delete ${selectedIds.size} selected`}
             >
-              <TrashIcon className="w-3.5 h-3.5" />
               {selectedIds.size}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -405,13 +390,9 @@ export default function ProductManagementPanel() {
               <p className="text-xs font-medium text-ink">{scrapeResult.title}</p>
               <p className="text-[11px] text-slate leading-relaxed mt-0.5">{scrapeResult.detail}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setScrapeResult(null)}
-              className="ml-auto shrink-0 text-[11px] text-slate/60 hover:text-ink transition-colors"
-            >
+            <Button variant="subtle" size="xs" onClick={() => setScrapeResult(null)} className="ml-auto shrink-0">
               Dismiss
-            </button>
+            </Button>
           </div>
         </div>
       )}

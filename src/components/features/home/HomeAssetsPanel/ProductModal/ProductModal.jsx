@@ -2,6 +2,7 @@
 
 import { useState, lazy, Suspense } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui";
 import { useProductForm } from "./useProductForm";
 import ProductImageField from "./ProductImageField";
 import ProductDetailFields from "./ProductDetailFields";
@@ -64,22 +65,12 @@ function ProductModalBody({ onClose, product = null, onSaved, trackSave }) {
       closeOnBackdrop={!pickerOpen}
       footer={
         <div className="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={form.saving}
-            className="px-3 py-1.5 text-[12px] font-medium text-slate hover:text-ink disabled:opacity-50 transition-colors"
-          >
+          <Button variant="subtle" onClick={handleClose} disabled={form.saving}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!form.canSave}
-            className="px-3 py-1.5 text-[12px] font-medium text-white bg-coal hover:bg-coal/85 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg shadow-sm transition-colors"
-          >
-            {form.saving ? "Saving..." : form.editing ? "Save changes" : "Save product"}
-          </button>
+          </Button>
+          <Button onClick={handleSave} disabled={!form.canSave} loading={form.saving}>
+            {form.saving ? "Saving…" : form.editing ? "Save changes" : "Save product"}
+          </Button>
         </div>
       }
     >

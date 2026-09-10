@@ -3,6 +3,7 @@
 import { useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpTrayIcon } from "@heroicons/react/24/outline";
+import { MenuItem } from "@/components/ui";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const SOURCES = [
@@ -55,20 +56,16 @@ export default function UploadSourcesPopover({
       {SOURCES.map((src) => {
         const { onClick, connected } = actions[src.key];
         return (
-          <button
+          <MenuItem
             key={src.key}
-            type="button"
             onClick={connected ? onClick : handleConnect}
-            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-ink hover:bg-slate/5 transition-colors"
+            icon={src.key === "computer" ? ArrowUpTrayIcon : null}
+            iconSrc={src.key === "computer" ? null : src.icon}
+            iconAlt={src.label}
+            trailing={!connected ? <span className="text-[11px] text-plum">Connect</span> : null}
           >
-            {src.key === "computer" ? (
-              <ArrowUpTrayIcon className="w-4 h-4 text-slate" />
-            ) : (
-              <img src={src.icon} alt={src.label} className="w-4 h-4 opacity-70" />
-            )}
-            <span>{src.label}</span>
-            {!connected && <span className="ml-auto text-[11px] text-plum">Connect</span>}
-          </button>
+            {src.label}
+          </MenuItem>
         );
       })}
     </div>

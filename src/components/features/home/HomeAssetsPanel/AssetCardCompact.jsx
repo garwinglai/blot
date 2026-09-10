@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { PhotoIcon, DocumentIcon, ChevronDownIcon, PlayIcon, PencilSquareIcon, CheckIcon } from "@heroicons/react/24/outline";
-import { Modal, Button, PromptDetail } from "@/components/ui";
+import { Modal, Button, IconButton, MenuItem, PromptDetail } from "@/components/ui";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { PREVIEW_MODAL_HEIGHT, PREVIEW_FOOTER_HEIGHT } from "@/constants/imagePreview";
 
@@ -266,7 +266,7 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
           className={`absolute top-1 left-1 z-10 w-4 h-4 rounded flex items-center justify-center border shadow-sm transition-colors ${
             selected
               ? "bg-plum border-plum hover:border-plum/70 text-on-plum opacity-100"
-              : "bg-white/90 border-slate/30 hover:border-plum text-transparent opacity-0 group-hover:opacity-100"
+              : "bg-raised/90 border-slate/30 hover:border-plum text-transparent opacity-0 group-hover:opacity-100"
           }`}
         >
           <CheckIcon className="w-3 h-3" strokeWidth={3} />
@@ -283,10 +283,14 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
         */}
         <div className="absolute top-1 right-1 flex items-center gap-0.5 z-20">
           <div ref={menuRef} className="relative">
+            {/* ⚠️ `raised`, NOT `bg-white/90`. White does not flip, so this chip
+                and the pencil below it were a light-mode control that survived
+                into dark mode — a white tab on a dark tile with slate text on
+                it. `raised` is the floating surface in either theme. */}
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); setShowCategoryMenu(!showCategoryMenu); }}
-              className="flex items-center gap-0.5 px-1.5 py-0.5 text-[8px] font-medium uppercase bg-white/90 hover:bg-white text-slate rounded shadow-sm"
+              className="flex items-center gap-0.5 px-1.5 py-0.5 text-[8px] font-medium uppercase bg-raised/90 hover:bg-raised text-slate rounded shadow-sm backdrop-blur-sm transition-colors"
             >
               {currentCategory}
               <ChevronDownIcon className="w-2.5 h-2.5" />
@@ -294,15 +298,14 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
             {showCategoryMenu && (
               <div className="absolute top-full right-0 mt-0.5 bg-paper border border-slate/20 rounded shadow-lg overflow-hidden z-50 min-w-[80px]">
                 {CARD_CATEGORIES.map((opt) => (
-                  <button
+                  <MenuItem
                     key={opt.value}
+                    size="sm"
+                    selected={currentCategory === opt.value}
                     onClick={(e) => { e.stopPropagation(); handleCategoryChange(opt.value); }}
-                    className={`w-full text-left px-2 py-1 text-[10px] hover:bg-slate/10 ${
-                      currentCategory === opt.value ? "bg-slate/20 font-medium" : ""
-                    }`}
                   >
                     {opt.label}
-                  </button>
+                  </MenuItem>
                 ))}
               </div>
             )}
@@ -311,14 +314,14 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
 
         {/* Bottom-right: edit in Canvas (images only). */}
         {isImage && asset.url && (
-          <button
-            type="button"
+          <IconButton
+            icon={PencilSquareIcon}
+            label="Edit in Canvas"
+            variant="surface"
+            size="xs"
             onClick={handleEdit}
-            className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-plum hover:text-on-plum transition-colors opacity-0 group-hover:opacity-100 shadow-sm z-10"
-            aria-label="Edit in Canvas"
-          >
-            <PencilSquareIcon className="w-3.5 h-3.5" />
-          </button>
+            className="absolute bottom-1 right-1 z-10 opacity-0 hover:bg-plum hover:text-on-plum group-hover:opacity-100"
+          />
         )}
       </div>
       <div className="mt-1.5 min-h-[10px] px-0.5 space-y-0">

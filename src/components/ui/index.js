@@ -1,5 +1,6 @@
 export { Button } from "./Button";
 export { IconButton } from "./IconButton";
+export { MenuItem } from "./MenuItem";
 export { Input } from "./Input";
 export { TextArea } from "./TextArea";
 export { Dropdown } from "./Dropdown";
@@ -51,6 +52,7 @@ export {
   BUTTON_SIZES,
   BUTTON_VARIANTS,
   ICON_BUTTON_SIZES,
+  MENU_ITEM_SIZES,
 } from "./controlStyles";
 export { SelectPopover } from "./SelectPopover";
 export { FilterSelect } from "./FilterSelect";

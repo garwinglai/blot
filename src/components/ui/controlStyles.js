@@ -104,6 +104,12 @@ export const BUTTON_VARIANTS = {
     "text-slate hover:text-apricot-deep hover:bg-apricot/10 disabled:opacity-40 disabled:hover:bg-transparent",
 };
 
+/** Rows in a popover menu. `sm` is for a menu hanging off a thumbnail. */
+export const MENU_ITEM_SIZES = {
+  sm: { box: "gap-2 px-2 py-1.5 text-[11px]", icon: "w-3.5 h-3.5" },
+  md: { box: "gap-2.5 px-3 py-2 text-xs", icon: "w-4 h-4" },
+};
+
 /** A filter is a control, so it wears the same border, radius and heights. */
 export const FILTER_TRIGGER =
   "appearance-none bg-paper border border-silver rounded-md text-ink outline-none hover:border-slate transition-colors focus-visible:border-plum";

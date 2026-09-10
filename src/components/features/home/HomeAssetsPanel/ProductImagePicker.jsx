@@ -3,8 +3,13 @@
 import { useState, useMemo, useRef, useCallback, lazy, Suspense } from "react";
 import { MagnifyingGlassIcon, CheckIcon, ArrowUpTrayIcon } from "@heroicons/react/24/outline";
 import { useAssets, useIntegrations } from "@/hooks";
-import { ModalPortal } from "@/components/ui";
+import { ModalPortal, Button, IconButton } from "@/components/ui";
 import UploadSourcesPopover from "./UploadSourcesPopover";
+
+// Busy state for the upload button. IconButton sizes what it is handed.
+const PickerUploadSpinner = ({ className }) => (
+  <span className={`block rounded-full border-2 border-current/30 border-t-current animate-spin ${className}`} />
+);
 
 const CanvaImportModal = lazy(() => import("./CanvaImportModal/CanvaImportModal"));
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
@@ -106,24 +111,15 @@ export default function ProductImagePicker({ onSelect, onClose, single = false }
                 />
               </div>
               <div className="relative">
-                <button
+                <IconButton
                   ref={uploadBtnRef}
-                  type="button"
+                  icon={isUploading ? PickerUploadSpinner : ArrowUpTrayIcon}
+                  label="Upload"
+                  variant="secondary"
+                  size="md"
                   onClick={() => setShowUpload((v) => !v)}
-                  className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-                    isUploading
-                      ? "bg-slate/30 text-slate cursor-not-allowed"
-                      : "bg-coal text-cream hover:bg-coal/90"
-                  }`}
                   disabled={isUploading}
-                  aria-label="Upload"
-                >
-                  {isUploading ? (
-                    <span className="w-3.5 h-3.5 border-2 border-cream/30 border-t-paper rounded-full animate-spin" />
-                  ) : (
-                    <ArrowUpTrayIcon className="w-3.5 h-3.5" />
-                  )}
-                </button>
+                />
                 {showUpload && (
                   <UploadSourcesPopover
                     onClose={() => setShowUpload(false)}
@@ -211,34 +207,26 @@ export default function ProductImagePicker({ onSelect, onClose, single = false }
                 : selected.size > 0 ? `${selected.size} selected` : "Select images to add"}
             </span>
             {!single && images.length > 0 && (
-              <button
-                type="button"
+              <Button
+                variant="subtle"
+                size="xs"
                 onClick={() => {
                   if (selected.size === images.length) setSelected(new Set());
                   else setSelected(new Set(images.map((a) => a.id)));
                 }}
-                className="text-[12px] text-plum hover:text-plum/80 font-medium transition-colors"
+                className="text-plum hover:text-plum hover:bg-plum/10"
               >
                 {selected.size === images.length ? "Deselect all" : "Select all"}
-              </button>
+              </Button>
             )}
           </div>
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-1.5 text-[12px] font-medium text-slate hover:text-ink rounded-lg hover:bg-slate/10 transition-colors"
-            >
+            <Button variant="subtle" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleDone}
-              disabled={selected.size === 0}
-              className="px-4 py-1.5 text-[12px] font-medium text-on-plum bg-plum hover:bg-plum/90 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
+            </Button>
+            <Button onClick={handleDone} disabled={selected.size === 0}>
               {single ? "Use image" : `Add ${selected.size > 0 ? `(${selected.size})` : ""}`}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

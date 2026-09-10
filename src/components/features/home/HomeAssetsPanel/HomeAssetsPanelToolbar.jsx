@@ -3,9 +3,15 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { MagnifyingGlassIcon, ArrowUpTrayIcon, FunnelIcon, ArrowDownTrayIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { SearchInput } from "@/components/ui";
+import { SearchInput, IconButton, MenuItem } from "@/components/ui";
 import Tooltip from "@/components/ui/Tooltip";
 import UploadSourcesPopover from "./UploadSourcesPopover";
+
+// The upload button's busy state. IconButton sizes whatever it is handed, so
+// this is a component like the icon it replaces rather than a branch in JSX.
+const UploadSpinner = ({ className }) => (
+  <span className={`block rounded-full border-2 border-slate/30 border-t-ink animate-spin ${className}`} />
+);
 
 const CATEGORY_OPTIONS = [
   { key: "all", label: "All" },
@@ -113,24 +119,16 @@ export default function HomeAssetsPanelToolbar({
   const handleComputerUpload = () => fileInputRef.current?.click();
 
   const uploadButton = (
-    <button
+    <IconButton
       ref={uploadBtnRef}
-      type="button"
+      icon={isUploading ? UploadSpinner : ArrowUpTrayIcon}
+      label="Upload"
+      variant="outline"
+      size="md"
       onClick={() => { toggleUpload(); onUploadClicked?.(); }}
-      className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
-        isUploading ? "border-slate/15 text-slate/35 cursor-not-allowed"
-          : highlightUpload ? "border-plum text-plum animate-pulse"
-          : "border-slate/15 text-slate hover:text-ink"
-      }`}
       disabled={isUploading}
-      aria-label="Upload"
-    >
-      {isUploading ? (
-        <span className="w-4 h-4 border-2 border-slate/30 border-t-ink rounded-full animate-spin" />
-      ) : (
-        <ArrowUpTrayIcon className="w-4 h-4" />
-      )}
-    </button>
+      className={highlightUpload && !isUploading ? "border-plum text-plum animate-pulse" : ""}
+    />
   );
 
   const hiddenInput = (
@@ -149,35 +147,40 @@ export default function HomeAssetsPanelToolbar({
   // Bulk actions — appear right of Upload once one or more assets are selected.
   const bulkActions = selectedCount > 0 && (
     <div className="shrink-0 flex items-center gap-1 pl-1.5 ml-0.5 border-l border-slate/15">
+      {/* ⚠️ DOWNLOAD IS NOT DESTRUCTIVE AND USED TO LOOK LIKE IT WAS. Both of
+          these wore `border-apricot/40 text-apricot-deep`, and apricot is the
+          token this product reserves for error and destructive — so the button
+          that saves a copy and the button that deletes the originals were the
+          same button, side by side, on a multi-select. Download is neutral now
+          and only Trash is apricot. */}
       <Tooltip label="Download">
-        <button
-          type="button"
+        <IconButton
+          icon={ArrowDownTrayIcon}
+          label={`Download ${selectedCount} selected`}
+          title={null}
+          variant="outline"
+          size="md"
           onClick={onBulkDownload}
-          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot-deep hover:bg-apricot hover:text-coal transition-colors"
-          aria-label={`Download ${selectedCount} selected`}
-        >
-          <ArrowDownTrayIcon className="w-4 h-4" />
-        </button>
+        />
       </Tooltip>
       <Tooltip label="Trash">
-        <button
-          type="button"
+        <IconButton
+          icon={TrashIcon}
+          label={`Delete ${selectedCount} selected`}
+          title={null}
+          variant="danger"
+          size="md"
           onClick={onBulkDelete}
-          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot-deep hover:bg-apricot hover:text-coal transition-colors"
-          aria-label={`Delete ${selectedCount} selected`}
-        >
-          <TrashIcon className="w-4 h-4" />
-        </button>
+        />
       </Tooltip>
       <Tooltip label="Clear">
-        <button
-          type="button"
+        <IconButton
+          icon={XMarkIcon}
+          label="Clear selection"
+          title={null}
+          size="md"
           onClick={onClearSelection}
-          className="inline-flex items-center justify-center w-7 h-9 rounded-lg text-slate hover:text-ink transition-colors"
-          aria-label="Clear selection"
-        >
-          <XMarkIcon className="w-4 h-4" />
-        </button>
+        />
       </Tooltip>
     </div>
   );
@@ -186,15 +189,16 @@ export default function HomeAssetsPanelToolbar({
     return (
       <div className="px-1.5 py-2 border-b border-slate/10 shrink-0">
         <div className="flex items-center justify-center gap-3">
-          <button
+          {/* Square and the same 36px as the Filter and Upload buttons beside
+              it. It was `p-1.5` around a 12px icon, so it sat a head shorter
+              than its two neighbours in a row of three. */}
+          <IconButton
             ref={buttonRef}
-            type="button"
+            icon={MagnifyingGlassIcon}
+            label="Search"
+            size="md"
             onClick={toggleSearch}
-            className="flex items-center justify-center p-1.5 rounded-lg text-slate hover:text-ink hover:bg-slate/10"
-            aria-label="Search"
-          >
-            <MagnifyingGlassIcon className="w-3 h-3" />
-          </button>
+          />
           {showSearch && popoutPos && createPortal(
             <div
               ref={portalRef}
@@ -205,17 +209,15 @@ export default function HomeAssetsPanelToolbar({
             </div>,
             document.body,
           )}
-          <button
+          <IconButton
             ref={filterBtnRef}
-            type="button"
+            icon={FunnelIcon}
+            label="Filter by category"
+            variant="outline"
+            size="md"
             onClick={toggleFilter}
-            className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
-              category !== "all" ? "border-ink text-ink" : "border-slate/15 text-slate hover:text-ink"
-            }`}
-            aria-label="Filter by category"
-          >
-            <FunnelIcon className="w-4 h-4" />
-          </button>
+            className={category !== "all" ? "border-plum text-plum" : ""}
+          />
           {showFilter && filterPopoutPos && createPortal(
             <div
               ref={filterPortalRef}
@@ -223,15 +225,13 @@ export default function HomeAssetsPanelToolbar({
               style={{ top: filterPopoutPos.top, left: filterPopoutPos.left }}
             >
               {CATEGORY_OPTIONS.map((cat) => (
-                <button
+                <MenuItem
                   key={cat.key}
+                  selected={category === cat.key}
                   onClick={() => { onCategoryChange(cat.key); setShowFilter(false); }}
-                  className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
-                    category === cat.key ? "bg-coal/5 text-ink font-medium" : "text-slate hover:bg-slate/10 hover:text-ink"
-                  }`}
                 >
                   {cat.label}
-                </button>
+                </MenuItem>
               ))}
             </div>,
             document.body,
@@ -266,28 +266,24 @@ export default function HomeAssetsPanelToolbar({
           className="flex-1 min-w-0"
         />
         <div className="relative" ref={filterRef}>
-          <button
-            type="button"
+          <IconButton
+            icon={FunnelIcon}
+            label="Filter by category"
+            variant="outline"
+            size="md"
             onClick={() => setShowFilter((v) => !v)}
-            className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
-              category !== "all" ? "border-ink text-ink" : "border-slate/15 text-slate hover:text-ink"
-            }`}
-            aria-label="Filter by category"
-          >
-            <FunnelIcon className="w-4 h-4" />
-          </button>
+            className={category !== "all" ? "border-plum text-plum" : ""}
+          />
           {showFilter && (
             <div className="absolute right-0 top-full mt-1 z-50 min-w-[120px] bg-paper border border-slate/20 rounded-xl shadow-lg py-1">
               {CATEGORY_OPTIONS.map((cat) => (
-                <button
+                <MenuItem
                   key={cat.key}
+                  selected={category === cat.key}
                   onClick={() => { onCategoryChange(cat.key); setShowFilter(false); }}
-                  className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
-                    category === cat.key ? "bg-coal/5 text-ink font-medium" : "text-slate hover:bg-slate/10 hover:text-ink"
-                  }`}
                 >
                   {cat.label}
-                </button>
+                </MenuItem>
               ))}
             </div>
           )}
