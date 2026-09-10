@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Input } from "@/components/ui";
+import { Input, useFieldsReadOnly } from "@/components/ui";
 import FieldHeader from "../BrandFeedstockSection/FieldHeader";
 
 /**
@@ -9,6 +9,7 @@ import FieldHeader from "../BrandFeedstockSection/FieldHeader";
  */
 export default function RestrictedTopicsField({ items = [], onChange }) {
   const [topic, setTopic] = useState("");
+  const readOnly = useFieldsReadOnly();
   const [reason, setReason] = useState("");
 
   function add() {
@@ -39,6 +40,9 @@ export default function RestrictedTopicsField({ items = [], onChange }) {
   return (
     <div>
       <FieldHeader title="Restricted topics" />
+      {/* ⚠️ HIDDEN, NOT DISABLED, WHEN READ-ONLY. A composer that ignores what
+          you type invites the click and then does nothing. See ReadOnlyFields. */}
+      {!readOnly && (
       <div className="flex gap-2 items-start mb-2 max-w-2xl">
         <Input
           type="text"
@@ -65,6 +69,7 @@ export default function RestrictedTopicsField({ items = [], onChange }) {
           Add
         </button>
       </div>
+      )}
       <div className="flex flex-col gap-1.5">
         {items.map((it) => (
           <div
@@ -73,14 +78,16 @@ export default function RestrictedTopicsField({ items = [], onChange }) {
           >
             <span className="font-medium text-ink">{it.topic}</span>
             {it.reason && <span className="text-slate text-xs">{it.reason}</span>}
-            <button
-              type="button"
-              onClick={() => remove(it.topic)}
-              className="text-slate hover:text-apricot ml-auto"
-              aria-label={`Remove ${it.topic}`}
-            >
-              ×
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => remove(it.topic)}
+                className="text-slate hover:text-apricot ml-auto"
+                aria-label={`Remove ${it.topic}`}
+              >
+                ×
+              </button>
+            )}
           </div>
         ))}
       </div>

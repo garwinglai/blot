@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import { useClickOutside } from "@/hooks";
+import { useFieldsReadOnly } from "@/components/ui";
 import { getIndustryByLabel, getIndustryOptions } from "@/playbooks/industriesMeta";
 
 /**
@@ -38,6 +39,7 @@ export default function IndustryDropdown({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const readOnly = useFieldsReadOnly();
   const ref = useRef(null);
 
   useClickOutside(ref, () => setIsOpen(false));
@@ -60,19 +62,26 @@ export default function IndustryDropdown({
 
   return (
     <div ref={ref} className="relative">
+      {/* ⚠️ STILL A BUTTON WHEN READ-ONLY, JUST ONE THAT DOES NOT OPEN. The
+          industry is the one field here that is not a text box, so it cannot
+          carry `readOnly` the way Input and TextArea do — `disabled` would grey
+          out the answer, which on a panel built to be read is the wrong half to
+          hide. See ReadOnlyFields. */}
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => !readOnly && setIsOpen(!isOpen)}
+        aria-disabled={readOnly || undefined}
+        aria-expanded={readOnly ? undefined : isOpen}
         className={`w-full h-9 px-3 rounded-md border bg-paper text-ink text-sm text-left focus:outline-none focus:ring-2 ${
           invalid ? "border-apricot focus:ring-apricot" : "border-silver focus:ring-plum"
-        }`}
+        } ${readOnly ? "cursor-default" : ""}`}
       >
         <span className={value ? "text-ink" : "text-slate"}>
           {value || "Select industry..."}
         </span>
       </button>
 
-      {isOpen && (
+      {isOpen && !readOnly && (
         <div className="absolute z-10 w-full mt-1 bg-paper border border-silver rounded-md shadow-lg max-h-60 overflow-auto">
           <input
             type="text"

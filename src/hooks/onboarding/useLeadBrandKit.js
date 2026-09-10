@@ -18,11 +18,24 @@ import {
  * pre-signup view and the signed-in view can never drift into showing different
  * fields or wording the same field differently.
  *
- * ⚠️ AND IT IS EDITABLE, NOT A PREVIEW. Someone watching Blot call their
- * business the wrong thing, with no way to fix it, has learned something worse
- * about the product than if it had never guessed. Corrections go to the lead row
- * and ride into the account at claim, so the first thing they do after signing
- * up is not retyping what they already fixed.
+ * ⚠️ IT IS A PREVIEW AGAIN, AND THAT IS A REVERSAL. It shipped editable, on the
+ * reasoning that someone watching Blot call their business the wrong thing with
+ * no way to fix it has learned something worse than if it had never guessed.
+ * Owner's call 2026-09-10: not before signup. What /start is for is showing a
+ * stranger what Blot found; a screen full of live form fields asks them to do
+ * work for an account they have not opened, and it puts a text box that writes
+ * to our database in front of anyone on the internet. The panel says where the
+ * editing happens instead.
+ *
+ * ⚠️ THE WRITE PATH STILL EXISTS AND IS DELIBERATELY LEFT INTACT. `queue`,
+ * `flush` and the overlay below are untouched, and passing `readOnly: false`
+ * brings the whole thing back. Only the updaters this returns are swapped for
+ * no-ops. Deleting the machinery would make turning it back on a rebuild
+ * rather than a flag.
+ *
+ * ⚠️ AND THE NO-OPS ARE NOT THE SECURITY BOUNDARY. They stop this component
+ * writing; the route is what stops a script writing. Same rule as
+ * ReadOnlyFields, which handles the other half — what the fields LOOK like.
  *
  * ⚠️ THE OVERLAY IS NEVER CLEARED. What the visitor typed stays on screen for
  * the session, and the server copy converges underneath it. Clearing it on a
@@ -37,7 +50,7 @@ import {
 
 const DEBOUNCE_MS = 700;
 
-export function useLeadBrandKit({ lead, patchLead }) {
+export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
   const [overlay, setOverlay] = useState({ analysis: {}, feedstock: {} });
   const [saveStatus, setSaveStatus] = useState("saved");
   const pendingRef = useRef({ analysis: {}, feedstock: {} });
@@ -82,10 +95,14 @@ export function useLeadBrandKit({ lead, patchLead }) {
     timerRef.current = setTimeout(flush, DEBOUNCE_MS);
   }, [flush]);
 
+  const noop = useCallback(() => {}, []);
+
   const setFeedstock = useCallback(
     (field) => (value) => queue("feedstock", { [FEEDSTOCK_KEYS[field]]: value }),
     [queue],
   );
+
+  const feedstockSetter = (field) => (readOnly ? noop : setFeedstock(field));
 
   /**
    * ⚠️ WITHHELD IS NOT THE SAME AS MISSING, AND CONFLATING THEM PUT A LIE ON
@@ -109,17 +126,23 @@ export function useLeadBrandKit({ lead, patchLead }) {
     error: null,
     saveStatus,
 
+    // ⚠️ `saveStatus` STAYS "saved" IN READ-ONLY, which is true — there is
+    // nothing to save — and is what keeps a "Saving..." indicator from
+    // appearing on a panel that never writes.
     business: useMemo(() => leadBusiness(analysis, lead), [analysis, lead]),
-    updateBusiness: useCallback((next) => queue("analysis", businessPatch(next)), [queue]),
+    updateBusiness: useCallback(
+      (next) => (readOnly ? undefined : queue("analysis", businessPatch(next))),
+      [queue, readOnly],
+    ),
 
     painPoints: feedstock.painPoints,
-    updatePainPoints: setFeedstock("painPoints"),
+    updatePainPoints: feedstockSetter("painPoints"),
     useCases: feedstock.useCases,
-    updateUseCases: setFeedstock("useCases"),
+    updateUseCases: feedstockSetter("useCases"),
     positioningNotes: feedstock.positioningNotes,
-    updatePositioningNotes: setFeedstock("positioningNotes"),
+    updatePositioningNotes: feedstockSetter("positioningNotes"),
     brandVoiceExamples: feedstock.brandVoiceExamples,
-    updateBrandVoiceExamples: setFeedstock("brandVoiceExamples"),
+    updateBrandVoiceExamples: feedstockSetter("brandVoiceExamples"),
 
     // Compliance needs an ad account to mean anything, so it is a signed-in
     // concern. Present and empty so VoiceTab renders without a guard.

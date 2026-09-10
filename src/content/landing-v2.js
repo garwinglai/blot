@@ -375,7 +375,7 @@ export const AGENCY_LEVEL = {
   // ours.
   options: [
     { id: "audits", label: "Audits and learns your brand", visual: "audit" },
-    { id: "voice", label: "Builds your avatar and brand voice", visual: "voice" },
+    { id: "voice", label: "Builds your buyer profile and brand voice", visual: "voice" },
     { id: "current", label: "Stays up to date with Meta", visual: "current" },
     { id: "improves", label: "Learns and improves over time", visual: "improves" },
   ],

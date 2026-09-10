@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Input } from "@/components/ui";
+import { Input, useFieldsReadOnly } from "@/components/ui";
 
 /**
  * Generic chip input — items can be strings only. RestrictedTopicsField
@@ -14,6 +14,7 @@ export default function ChipInput({
   maxItems = 20,
 }) {
   const [input, setInput] = useState("");
+  const readOnly = useFieldsReadOnly();
 
   function add() {
     const v = input.trim();
@@ -51,18 +52,26 @@ export default function ChipInput({
               className="inline-flex items-center gap-1 px-3 py-1 bg-silver/30 text-ink text-sm rounded-md"
             >
               {String(value)}
-              <button
-                type="button"
-                onClick={() => handleRemove(value)}
-                className="text-slate hover:text-apricot ml-1"
-                aria-label={`Remove ${String(value)}`}
-              >
-                ×
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => handleRemove(value)}
+                  className="text-slate hover:text-apricot ml-1"
+                  aria-label={`Remove ${String(value)}`}
+                >
+                  ×
+                </button>
+              )}
             </span>
           ))}
         </div>
       )}
+{/* ⚠️ READ-ONLY HIDES THE CONTROLS, IT DOES NOT DISABLE THEM. An add box
+          you cannot add from and a remove cross that does nothing are worse
+          than no controls at all: they invite a click and then ignore it. What
+          is left is the list, which is the part worth reading. See
+          ReadOnlyFields. */}
+      {!readOnly && (
       <div className="flex gap-2 items-start w-3/4 max-w-md">
         <Input
           type="text"
@@ -82,6 +91,7 @@ export default function ChipInput({
           Add
         </button>
       </div>
+      )}
     </div>
   );
 }

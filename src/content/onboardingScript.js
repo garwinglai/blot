@@ -18,6 +18,19 @@
  * at them reads as a toy. Nothing here may promise something Blot has not done
  * yet: no conversion rate (we cannot measure theirs), no free trial (there is
  * not one), no number we could not show our work on.
+ *
+ * ⚠️ THIRD GRADE READING LEVEL. Owner's call 2026-09-10. One idea per sentence,
+ * short common words, active voice, and a full stop wherever a comma was doing a
+ * conjunction's job. A sentence that runs past about a dozen words gets split.
+ *
+ * ⚠️ THAT IS ABOUT SENTENCE SHAPE, NOT ABOUT TALKING DOWN, AND THE DIFFERENCE IS
+ * THE WHOLE RULE. It does NOT mean explaining their own trade back at them: this
+ * reader knows what a pixel, a margin and a cost per purchase are, and defining
+ * one would break the rule directly above this. Their words stay. The long
+ * clause-stacked sentences around those words are what goes. "It researches your
+ * market, works out who to target and what to spend, writes the copy and the
+ * hooks" says four things in one breath, and the fix is four sentences, not
+ * simpler subject matter.
  */
 
 import {
@@ -25,6 +38,7 @@ import {
   ADS_MANAGED_BY,
   MONTHLY_AD_BUDGETS,
 } from "@/lib/onboarding/surveyOptions";
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 
 /**
  * The three survey questions, in the order the owner meets them.
@@ -47,10 +61,10 @@ export const SURVEY_QUESTIONS = [
   },
   {
     key: "monthlyAdBudget",
-    title: "How much do you plan to spend on ads each month?",
+    title: "How much do you want to spend on ads each month?",
     // Says what the answer BUYS them. A question that explains why it is being
     // asked gets a truer answer than one that just asks.
-    subtitle: "This shapes the budget Blot recommends. You can change it any time.",
+    subtitle: "This helps me set your budget. You can change it any time.",
     options: MONTHLY_AD_BUDGETS,
   },
   {
@@ -66,7 +80,7 @@ export const SCRIPT = {
   /** After they confirm the site is theirs. */
   confirmed: [
     "Great. I am reading your site now. It takes about a minute.",
-    "While that runs, three quick questions. They change what I recommend, so it is worth the thirty seconds.",
+    "While I read, here are three quick questions.",
   ],
 
   /**
@@ -83,7 +97,7 @@ export const SCRIPT = {
    * yet. A slow survey can finish after the read does, and this line fires on
    * the third answer either way.
    */
-  surveyDone: ["Thanks. That is everything I need from you."],
+  surveyDone: ["Thanks. That is all I need from you."],
 
   /**
    * ⚠️ `integrations` AND `skipped` LIVED HERE AND WERE DELETED 2026-08-31. The
@@ -103,7 +117,7 @@ export const SCRIPT = {
    * purpose: the checklist there is the thing actually moving, and a visitor
    * with nothing to do needs to be told where to look.
    */
-  waiting: "I am still reading your site. You can watch it come in on the left. Anything you want to know while I finish?",
+  waiting: "I am still reading your site. Want to ask me anything while I finish?",
 
   /**
    * While Blot is finding the site, before the split screen exists.
@@ -137,69 +151,64 @@ export const SCRIPT = {
     prompt: "Anything you want to know?",
 
     /**
-     * ⚠️ EACH ANSWER IS AN ARRAY AND EACH ENTRY IS ITS OWN MESSAGE. These were
-     * single strings, and a single string renders as one unbroken paragraph — six
-     * sentences of prose landing in a chat bubble, which is the shape people skim
-     * past. Splitting them means the transcript reveals them one beat at a time,
-     * the way the rest of this conversation already arrives, and the reader gets
-     * a scannable answer instead of a wall. buildConversation flattens whatever
-     * it finds here, so a string still works if one ever gets added.
+     * ⚠️ A SENTENCE OR TWO, THEN A LIST. These used to be four paragraphs each,
+     * on the reasoning that a stranger deciding whether this thing can think
+     * needs evidence rather than a slogan. The evidence was right; the shape was
+     * wrong. Twelve lines of prose in a chat column is what people skim past, so
+     * the claim never got read at all. Owner's call 2026-09-10: say it short and
+     * let the list carry the specifics.
+     *
+     * ⚠️ THE BULLETS ARE STILL THE CONCRETE HALF. "It does strategy and
+     * creative" is true and says nothing. Naming the actual things — the pixel,
+     * the daily read, five headlines — is what makes an answer checkable. The
+     * cut was to the connective prose around them, not to the specifics.
+     *
+     * ⚠️ EACH ENTRY IS ITS OWN MESSAGE, revealed a beat apart, and an entry is
+     * either a string or `{ text, bullets }`. buildConversation carries
+     * `bullets` onto the message; Transcript renders them as a list. A plain
+     * string still works.
      *
      * ⚠️ NO NAMES THE READER MIGHT NOT KNOW. An earlier version cited Ogilvy and
      * Schwartz by name. Half this audience has never read either, and a
      * credential you have to already recognise is not a credential, it is a
-     * shibboleth — it tells the people who do not know it that the answer was not
-     * written for them. "Established advertising and direct response theory" says
-     * the same thing to everybody.
-     *
-     * ⚠️ CONCRETE OVER COMPLETE. "It does strategy and creative" is true and
-     * says nothing. Naming the actual things — the pixel, the funnel, five
-     * headlines, a second opinion on a campaign that is slipping — is what turns
-     * an answer into evidence. A stranger deciding whether this thing can think
-     * cannot check a claim that has no edges.
+     * shibboleth — it tells the people who do not know it that the answer was
+     * not written for them.
      */
     items: [
       {
         id: "what_blot_does",
         q: "What can Blot do?",
         a: [
-          "Everything an agency does, end to end. It researches your market, works out who to target and what to spend, writes the copy and the hooks, makes the images, builds the campaign, and pushes it live to Meta once you approve it.",
-          "It handles the technical side too: your Meta account settings, your pixel, your landing pages, and the funnel underneath them.",
-          "Then it watches. It reads your numbers daily and tells you what to kill, what to scale, and what to leave alone, with the reasoning attached.",
-          "You can also ask for a single thing like generate an ad, or tell me go draft an entire campaign from Meta structure, settings, and ad creatives.",
+          {
+            text: "Everything you can expect from an ad agency.",
+            bullets: [
+              "Builds your campaigns.",
+              "Writes copy and create images.",
+              "Monitors and analyzes campaign performance for you.",
+            ],
+          },
         ],
       },
       {
         id: "how_to_use",
         q: "How do I use it?",
-        /**
-         * ⚠️ THE EXAMPLES ARE THE ANSWER. "You talk to it" is the vague version
-         * and it leaves the reader still wondering what they would actually type.
-         * Three real sentences they might say this week is the difference between
-         * understanding the interface and picturing themselves using it.
-         */
         a: [
-          "Just type in chat. Tell Blot what you want the way you would tell a person: \u201cbuild a campaign for the new collection\u201d, \u201cwhy did my cost per purchase jump last week\u201d, \u201cmake three more versions of that ad\u201d.",
-          "Blot does the work, then shows you the result to approve, deny, or change.",
-          "There are panels for campaigns, creatives, brand and research if you would rather click through things yourself.",
+          {
+            text: "Just ask me in chat. For example:",
+            bullets: [
+              "\u201cBuild a campaign for my product @sneakers.\u201d",
+              "\u201cWhy did my cost per purchase jump last week?\u201d",
+              "\u201cMake three more versions of this ad.\u201d",
+              "\u201cCopy this competitors ad for me.\u201d",
+            ],
+          },
         ],
       },
       {
         id: "how_to_best_use",
         q: "How do I get the most out of Blot?",
-        /**
-         * ⚠️ "TREAT IT LIKE THE AGENCY YOU DID NOT HIRE" IS THE WHOLE ANSWER AND
-         * IT GOES FIRST. This reader's mental model for an ads tool is a
-         * dashboard with buttons, and that model is what makes them ask it for
-         * small mechanical things and conclude it is thin. Telling them to brief
-         * it the way they would brief an agency is the single instruction that
-         * changes what they get out of it.
-         */
         a: [
-          "Treat Blot like the agency you did not hire. Brief it the way you would brief a strategist rather than filling in a form, and it will go as deep as you let it.",
-          "It works from established advertising principles, applied to your business and performance data.",
-          "Blot gets smarter the more it knows. Tell it your margins, what you have already tried, and who your best customers actually are.",
-          "Every recommendation comes with the reasoning attached, so you can strategize with it.",
+          "Treat Blot like a 24/7 professional agency at your service. Also, the more I know about your business, the better I am. We'll walk through a tutorial after this to set up your brand profile correctly.",
         ],
       },
     ],
@@ -207,16 +216,32 @@ export const SCRIPT = {
 
   /** The analysis finished. The one moment the whole flow is built around. */
   ready: {
-    both: "Done. I have read your brand and your landing page.",
-    brandOnly: "Done with your brand. I could not get into your landing page, so that half is missing.",
-    pageOnly: "Done with your landing page. I could not read enough of your site to build the brand profile.",
+    both: "Your brand audit is done. ",
+    brandOnly: "Done with your brand. I could not open your landing page, so that half is missing.",
+    pageOnly:
+      "Done with your landing page. I could not read enough of your site to build your brand profile.",
+    /**
+     * ⚠️ THIS EXISTS BECAUSE `brandOnly` IS AN APOLOGY, AND AN APOLOGY FOR WORK
+     * WE CHOSE NOT TO DO IS A LIE. With the landing page switch off nothing ever
+     * writes an audit, so `event.audit` is false for everyone and readyLine fell
+     * straight through to `brandOnly` — telling every single visitor "I could
+     * not open your landing page" about a page Blot never tried to open, at the
+     * exact moment the flow is asking them to trust it. There is no missing
+     * half when there was never a second half. See landingPageEnabled.js.
+     */
+    brandNoPage: "Your brand audit is done.",
     /**
      * ⚠️ THE FIRST THING AFTER THE READ IS AN INVITATION TO LOOK AT IT, NOT A
      * REQUEST. Everything free is already on the left and most of it is real
      * work. Asking for anything before pointing at that wastes the one moment
      * the visitor has proof rather than promises.
      */
-    review: "Have a look on the left. Your brand kit is there, and what I found on your page.",
+    // ⚠️ IT NAMES ONLY WHAT IS ACTUALLY ON THE LEFT. The page half is a whole
+    // tab that the switch removes, and pointing at a tab that is not there is
+    // the same false claim as `brandOnly` above, one line later.
+    review: LANDING_PAGE_ENABLED
+      ? "Have a look on the left. Your brand kit is there, plus what I found on your page."
+      : "Review your brand profile on the left.",
     /**
      * Only when the three questions are still sitting there unanswered.
      *
@@ -231,7 +256,8 @@ export const SCRIPT = {
      * turns into a nag. Naming what they buy is the only honest reason to answer
      * them now.
      */
-    surveyOpen: "The questions above are still open. They sharpen what I recommend, but they are not in your way.",
+    surveyOpen:
+      "The questions above are still open. They help me give better advice, but they are not in your way.",
     /**
      * ⚠️ `connect` LIVED HERE AND WENT WITH THE CARD, 2026-08-31. It read "one
      * more thing, connect your accounts" — an ask with nothing behind it once
@@ -260,7 +286,7 @@ export const SCRIPT = {
      * always zero now. Blot was telling people their page was clean without
      * having looked at it.
      */
-    nextStep: "Unlock access to chat with the advertising mastermind",
+    nextStep: "Sign up to chat with the advertising mastermind",
   },
 
   /**
@@ -281,8 +307,8 @@ export const SCRIPT = {
   wall: {
     some: (n) =>
       n === 1
-        ? "I found 1 recommendation to improve your site. Finish signing up to see it."
-        : `I found ${n} recommendations to improve your site. Finish signing up to see them, ranked by what they are costing you.`,
+        ? "I found 1 way to improve your site. Finish signing up to see it."
+        : `I found ${n} ways to improve your site. Finish signing up to see them. I rank them by what they cost you.`,
     none: "Nothing on your page needs fixing right now. Finish signing up and the full read is yours.",
     /**
      * ⚠️ THE COMMON CASE NOW, AND IT CANNOT BORROW EITHER LINE ABOVE. Both of
@@ -308,12 +334,13 @@ export const SCRIPT = {
      * something we cannot, in front of the one reader most likely to check.
      * Optimising FOR conversion is the true version and the same claim.
      */
-    pending: "Analyze the rest inside the app. Blot does a deep read of your landing pages for each campaign you run, to optimize for conversion.",
+    pending:
+      "See the rest inside the app. Blot reads your landing pages closely for every campaign you run. It looks for what stops people from buying.",
   },
 
   /** Both halves failed. Rare, and it must not pretend otherwise. */
   failed: [
-    "I could not get a proper read on your site. That usually means it is blocking automated visitors, or it was down when I looked.",
-    "Sign up anyway and you can point me at it again from inside, where I can try a few more ways in.",
+    "I could not get a good read on your site. It may be blocking bots. Or it may have been down when I looked.",
+    "Sign up anyway. You can point me at it again from inside. There I can try a few more ways in.",
   ],
 };

@@ -3,6 +3,7 @@ export { IconButton } from "./IconButton";
 export { MenuItem } from "./MenuItem";
 export { Input } from "./Input";
 export { TextArea } from "./TextArea";
+export { default as ReadOnlyFields, useFieldsReadOnly } from "./ReadOnlyFields";
 export { Dropdown } from "./Dropdown";
 export { Divider } from "./Divider";
 export { SelectableChip } from "./Chip";

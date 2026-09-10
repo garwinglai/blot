@@ -28,7 +28,12 @@ export const TABS = [
   // who is never shown these has no way to know the crawl saved them anything.
   { key: "images", label: "Images" },
   { key: "voice", label: "Voice" },
-  { key: "avatar", label: "Avatar" },
+  // ⚠️ THE KEY STAYS "avatar", THE LABEL DOES NOT. "Avatar" is marketer's
+  // jargon: half the people reading this tab strip think it means their profile
+  // picture, which is a different thing this app also has. The key is a
+  // deep-link target stored in panelData, so renaming it would break saved
+  // links. Fix the label, not the tooltip.
+  { key: "avatar", label: "Your Buyer" },
   { key: "audience", label: "Audience" },
 ];
 

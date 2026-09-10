@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TextArea } from "@/components/ui";
+import { TextArea, useFieldsReadOnly } from "@/components/ui";
 import FieldHeader from "./FieldHeader";
 
 const MAX_ITEMS = 5;
@@ -9,6 +9,7 @@ const MAX_LEN = 280;
 
 export default function BrandVoiceExamplesField({ items = [], onChange }) {
   const [draft, setDraft] = useState("");
+  const readOnly = useFieldsReadOnly();
 
   function add() {
     const v = draft.trim();
@@ -53,17 +54,24 @@ export default function BrandVoiceExamplesField({ items = [], onChange }) {
               autoGrow
               className="flex-1"
             />
-            <button
-              type="button"
-              onClick={() => remove(idx)}
-              className="text-slate hover:text-apricot text-lg pt-1"
-              aria-label="Remove example"
-            >
-              ×
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => remove(idx)}
+                className="text-slate hover:text-apricot text-lg pt-1"
+                aria-label="Remove example"
+              >
+                ×
+              </button>
+            )}
           </div>
         ))}
-        {items.length < MAX_ITEMS && (
+{/* ⚠️ READ-ONLY HIDES THE CONTROLS, IT DOES NOT DISABLE THEM. An add box
+          you cannot add from and a remove cross that does nothing are worse
+          than no controls at all: they invite a click and then ignore it. What
+          is left is the list, which is the part worth reading. See
+          ReadOnlyFields. */}
+        {!readOnly && items.length < MAX_ITEMS && (
           <div className="flex items-start gap-2">
             <TextArea
               value={draft}

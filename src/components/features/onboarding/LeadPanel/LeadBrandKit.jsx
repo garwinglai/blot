@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { BusinessContextSection } from "@/components/features/brand/BusinessContextSection";
 import VoiceTab from "@/components/features/settings/BrandKitSection/VoiceTab";
 import AvatarTab from "@/components/features/settings/BrandKitSection/AvatarTab";
+import { ReadOnlyFields } from "@/components/ui";
 import LeadSectionRail from "./LeadSectionRail";
 import LeadBrandMarks from "./LeadBrandMarks";
 import LockedStruggles from "./LockedStruggles";
@@ -34,7 +35,7 @@ import LockedStruggles from "./LockedStruggles";
 const SECTIONS = [
   { id: "lead-business", label: "Business" },
   { id: "lead-voice", label: "Voice" },
-  { id: "lead-avatar", label: "Avatar" },
+  { id: "lead-avatar", label: "Your Buyer" },
 ];
 
 export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onUnlock }) {
@@ -46,13 +47,32 @@ export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onU
         <LeadSectionRail sections={SECTIONS} containerRef={scrollRef} />
       </div>
 
-      <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto pr-1 pb-16">
+      {/* ⚠️ `-mx-1 px-1` IS FOR THE FOCUS RINGS, NOT FOR SPACING, AND REMOVING IT
+          CLIPS THEM. Every field here focuses with `ring-2`, which is a shadow
+          drawn OUTSIDE the input's box — and a scroll container clips on both
+          axes, because CSS resolves the other axis to `auto` the moment one of
+          them is not `visible`. With no horizontal padding the ring was sliced
+          flat down the left edge of every input in the panel. The negative
+          margin gives the ring its two pixels back without moving the fields. */}
+      <div ref={scrollRef} className="-mx-1 min-w-0 flex-1 overflow-y-auto px-1 pb-16">
+        {/* ⚠️ "YOU CAN EDIT THIS ONCE YOU'RE INSIDE THE APP" LIVES IN THE PANEL
+            HEADER, NOT HERE, AND IT MOVED FOR A REASON. It sat at the top of
+            this scroller, which means it was gone the moment anyone scrolled to
+            the Voice fields — and the fields further down are exactly the ones
+            that look most editable. The header is `shrink-0` and never scrolls,
+            so the answer stays on screen with the question. See LeadPanel. */}
         {/* scroll-mt keeps a heading clear of the top edge when the rail jumps
             to it, so the section does not land flush against the panel chrome. */}
         {/* Their own logo and palette: the one thing on this panel that is
             checked in a glance rather than read. See LeadBrandMarks. */}
         <LeadBrandMarks logoUrl={logoUrl} colors={colors} />
 
+        {/* ⚠️ THE UNLOCK BUTTON INSIDE AvatarTab's LOCKED HALF IS UNAFFECTED,
+            and that is not luck. This context only reaches components that ask
+            for it — the text primitives and the four feedstock composers — so a
+            control that never consumed it, like LockedCard's button, stays live.
+            It is the door out of this flow and it has to keep working. */}
+        <ReadOnlyFields>
         <section id="lead-business" className="scroll-mt-4">
           {/* ⚠️ THE HEADINGS MATCH VoiceTab'S OWN, which already ships an h2
               ("Your Voice"). Business and Avatar have none of their own, so they
@@ -90,6 +110,7 @@ export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onU
             }
           />
         </section>
+        </ReadOnlyFields>
       </div>
     </div>
   );

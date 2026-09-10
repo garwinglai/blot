@@ -24,6 +24,7 @@
  */
 
 import { SCRIPT, SURVEY_QUESTIONS } from "@/content/onboardingScript";
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 
 export const EVENT = {
   SITE_CONFIRMED: "site_confirmed",
@@ -92,7 +93,16 @@ export function needsWaiting(transcript = []) {
   );
 }
 
+/**
+ * ⚠️ THE PAGE HALF HAS TO BE ASKED ABOUT BEFORE IT IS MISSED. `brandOnly` says
+ * "I could not open your landing page", which is an apology, and with the
+ * landing switch off nothing ever writes an audit — so every visitor fell
+ * through to it and was told Blot failed at a job it never started. The two
+ * "half is missing" lines only mean anything when there were two halves. See
+ * landingPageEnabled.js and SCRIPT.ready.brandNoPage.
+ */
 function readyLine(event) {
+  if (!LANDING_PAGE_ENABLED) return event.brand ? SCRIPT.ready.brandNoPage : null;
   if (event.brand && event.audit) return SCRIPT.ready.both;
   if (event.brand) return SCRIPT.ready.brandOnly;
   if (event.audit) return SCRIPT.ready.pageOnly;
@@ -105,8 +115,19 @@ function readyLine(event) {
  */
 export function buildConversation(transcript = []) {
   const messages = [];
-  const blot = (id, text) => text && messages.push({ id, from: "blot", text });
-  const you = (id, text) => text && messages.push({ id, from: "you", text });
+  /**
+   * ⚠️ `turn` IS WHAT LETS THE TRANSCRIPT SHOW WHERE ONE ANSWER ENDS AND THE
+   * NEXT BEGINS. Every event here produces a RUN of messages — an answer is
+   * three or four separate bubbles so it arrives a beat at a time — and with
+   * nothing marking the seams, four short paragraphs from two different answers
+   * read as one long one. Stamping each message with the event that produced it
+   * lets Transcript put Blot's mark on the first line of each run. It is
+   * derived, never stored: the row holds events, not messages.
+   */
+  let turn = -1;
+  const blot = (id, text, extra = {}) =>
+    text && messages.push({ id, from: "blot", text, turn, ...extra });
+  const you = (id, text) => text && messages.push({ id, from: "you", text, turn });
 
   // Before they confirm the site there is no conversation — the confirm card is
   // its own centered screen, not a message in a transcript.
@@ -117,6 +138,7 @@ export function buildConversation(transcript = []) {
   let answered = 0;
 
   transcript.forEach((event, index) => {
+    turn = index;
     switch (event?.t) {
       case EVENT.SURVEY_ANSWER: {
         answered += 1;
@@ -142,7 +164,19 @@ export function buildConversation(transcript = []) {
         // instead of as one paragraph. `concat` rather than a map so a plain
         // string still works — old shapes and new both replay from SCRIPT at
         // render time, and nothing about an answer is stored on the row.
-        [].concat(item.a).forEach((text, i) => blot(`a-${item.id}-${i}`, text));
+        /**
+         * ⚠️ AN ENTRY IS EITHER A SENTENCE OR A SENTENCE WITH A LIST UNDER IT.
+         * The answers used to be four paragraphs of prose each, which is the
+         * shape people skim past — owner's call 2026-09-10: a line or two, then
+         * bullets. `bullets` rides along on the message rather than being
+         * encoded into the text, so nothing has to parse a string back into a
+         * list at render time. A plain string still works.
+         */
+        [].concat(item.a).forEach((entry, i) => {
+          const text = typeof entry === "string" ? entry : entry?.text;
+          const bullets = typeof entry === "string" ? null : entry?.bullets;
+          blot(`a-${item.id}-${i}`, text, bullets?.length ? { bullets } : {});
+        });
         break;
       }
 
@@ -209,29 +243,45 @@ function pickCards(transcript) {
   if (question) cards.push({ type: "survey", question });
 
   /**
-   * ⚠️ NOTHING IS ASKED OF THEM WHILE THE ANALYSIS RUNS. The integrations card
-   * used to sit here, so a visitor was handed a Connect-your-Meta-account
-   * request roughly forty seconds before Blot had shown them anything — the ask
-   * arrived before the proof. Until the read lands the only card offered is the
-   * curated questions, minus the ones already asked (a card that keeps offering
-   * a question they just had answered reads as a loop).
-   *
-   * ⚠️ AND NOT UNDER A LIVE SURVEY. Two things to answer is not a conversation,
-   * it is a form. While a question is open, that question is the only card.
+   * ⚠️ NOT UNDER A LIVE SURVEY. Two things to answer is not a conversation, it
+   * is a form. While a survey question is open, that question is the only card.
    */
-  if (!has(transcript, EVENT.ANALYSIS_READY)) {
-    if (question) return cards;
+  const ready = has(transcript, EVENT.ANALYSIS_READY);
+
+  // Nothing but the survey while the read is still running: two things to
+  // answer at once is a form, not a conversation.
+  if (question && !ready) return cards;
+
+  /**
+   * ⚠️ THE QUESTIONS OUTLIVE THE READ NOW, AND THAT IS A CORRECTION. They used
+   * to be offered only while the analysis was still running, so the moment it
+   * landed the card vanished mid-browse and was replaced by the signup button.
+   * Somebody two questions in, reading the answer to the second, watched the
+   * third disappear from under their cursor — the flow taking the thing they
+   * were using away as a reward for waiting. Reported as a bug, and it was one.
+   *
+   * ⚠️ SCRIPT.ready.surveyOpen ALREADY SAYS THEY ARE NOT A GATE, so leaving them
+   * open beside the door does not read as another step to clear. The door goes
+   * underneath, which is the same arrangement the survey already had.
+   */
+  if (!question) {
     const asked = new Set(
       transcript.filter((e) => e?.t === EVENT.QUESTION).map((e) => e.id),
     );
     const items = SCRIPT.questions.items.filter((q) => !asked.has(q.id));
     if (items.length) cards.push({ type: "questions", items });
-    return cards;
   }
 
-  // The read is in and on screen, so the door goes at the bottom — under a live
-  // survey question if there still is one. The integrations card used to sit
-  // here — see EVENT.INTEGRATIONS for why it went.
+  /**
+   * ⚠️ NOTHING IS ASKED OF THEM WHILE THE ANALYSIS RUNS. The integrations card
+   * used to sit here, so a visitor was handed a Connect-your-Meta-account
+   * request roughly forty seconds before Blot had shown them anything — the ask
+   * arrived before the proof. Until the read lands, the questions are the only
+   * card. See EVENT.INTEGRATIONS for why the connect card went entirely.
+   */
+  if (!ready) return cards;
+
+  // The read is in and on screen, so the door goes at the bottom.
   cards.push({ type: "finish" });
   return cards;
 }

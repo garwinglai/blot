@@ -10,6 +10,7 @@ import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 // Price matching deferred — runs after user selects images to import
 import { fetchAndSaveLogo, persistBrandKit } from "@/services/brand/persistBrandKit";
+import { paletteFromLogoUrl } from "@/services/brand/logoPalette";
 import { saveImageToAssets } from "@/services/assets";
 
 /**
@@ -43,16 +44,29 @@ function mapToStandardCategory(aiCategory) {
 }
 
 /**
- * Merge Firecrawl-extracted colors with AI-analyzed colors.
- * Firecrawl colors are higher confidence (direct CSS extraction),
- * AI colors fill gaps when Firecrawl is incomplete.
+ * Merge the logo's own colours with Firecrawl's CSS extraction and the model's
+ * read, in that order.
+ *
+ * ⚠️ THE LOGO GOES FIRST — see the long note on mergeColors in
+ * analyzeBrandFromUrl.js, which this mirrors. CSS extraction is measured but it
+ * measures the theme, not the brand, and it was coming back wrong. A monochrome
+ * logo yields [] and this falls through to exactly what it did before.
  */
-function mergeExtractedColors(firecrawlColors, aiColors) {
-  const fcColors = [
+function mergeExtractedColors(logoColors, firecrawlColors, aiColors) {
+  // ⚠️ DEDUPED, because a logo colour and the CSS primary are frequently the
+  // same colour and LeadBrandMarks keys its swatches by hex — two identical
+  // keys is a React crash, not a cosmetic repeat.
+  const fcColors = [];
+  for (const c of [
+    ...(Array.isArray(logoColors) ? logoColors : []),
     firecrawlColors?.primary,
     firecrawlColors?.secondary,
     firecrawlColors?.accent,
-  ].filter(Boolean);
+  ]) {
+    if (!c) continue;
+    const norm = String(c).toLowerCase().replace("#", "");
+    if (!fcColors.some((m) => String(m).toLowerCase().replace("#", "") === norm)) fcColors.push(c);
+  }
 
   if (fcColors.length >= 2) return fcColors.slice(0, 2);
 
@@ -372,6 +386,9 @@ export async function POST(request) {
 
         const branding = crawlResult.homepage.branding || {};
         const logoUrl = branding.logo || branding.images?.logo || branding.images?.favicon || null;
+        // Started here, awaited at the merge below, so its fetch and decode
+        // overlap the model reads instead of adding to them. It never rejects.
+        const logoColors = paletteFromLogoUrl(logoUrl);
 
         const allMarkdown = [
           crawlResult.homepage.markdown || "",
@@ -477,7 +494,7 @@ export async function POST(request) {
             confidence: industryClassification.confidence,
             reasoning: industryClassification.reasoning,
           },
-          colors: mergeExtractedColors(branding.colors, textAnalysis.colors),
+          colors: mergeExtractedColors(await logoColors, branding.colors, textAnalysis.colors),
           detected_fonts: branding.typography?.fontFamilies
             ? Object.values(branding.typography.fontFamilies)
             : [],

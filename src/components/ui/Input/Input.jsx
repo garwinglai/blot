@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { useFieldsReadOnly } from "../ReadOnlyFields";
 
 /**
  * ⚠️ "use client" BECAUSE OF useId, AND IT COSTS NOTHING HERE. Every one of the
@@ -38,6 +39,7 @@ export default function Input({
    * no label — they render exactly the markup they rendered before, with no id
    * attribute appearing out of nowhere.
    */
+  const fieldsReadOnly = useFieldsReadOnly();
   const generatedId = useId();
   const inputId = label ? id || generatedId : id;
   const errorId = error ? `${inputId || generatedId}-error` : undefined;
@@ -52,6 +54,10 @@ export default function Input({
       <input
         id={inputId}
         type={type}
+        /* ⚠️ INSIDE A ReadOnlyFields SUBTREE THE FIELD STILL SHOWS AND STILL
+           SELECTS, it just refuses the edit. An explicit `readOnly` prop from
+           the caller wins, so nothing that already sets one changes. */
+        readOnly={props.readOnly ?? fieldsReadOnly}
         // ⚠️ The red border was the ONLY signal that a field was rejected, which
         // is a colour-only error: invisible to a screen reader and to anyone who
         // cannot distinguish it. aria-invalid states it, aria-describedby ties
@@ -66,7 +72,7 @@ export default function Input({
         // the text size changes. See controlStyles.
         className={`w-full h-9 px-3 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed ${
           showInvalid ? "border-apricot focus:ring-apricot" : ""
-        } ${className}`}
+        } ${fieldsReadOnly ? "cursor-default" : ""} ${className}`}
         {...props}
       />
       {error && (

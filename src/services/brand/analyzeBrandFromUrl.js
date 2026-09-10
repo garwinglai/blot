@@ -31,19 +31,32 @@ import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile } from "@/lib/ai";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
+import { paletteFromLogoUrl } from "./logoPalette";
 
 /**
- * Firecrawl's CSS-extracted colours beat the model's read of them, because one
- * is measured off the stylesheet and the other is a description of a picture.
- * The model only fills gaps.
+ * Three readings of the same palette, in order of how much they can be trusted.
  *
- * (Same rule as mergeExtractedColors in the import route. One of the pieces
- * Phase 4 collapses into a single definition.)
+ * ⚠️ THE LOGO OUTRANKS THE STYLESHEET, AND THAT IS A CORRECTION. Firecrawl's
+ * CSS-extracted colours used to win outright on the reasoning that measured
+ * beats guessed. They are measured — just not measured off anything the owner
+ * chose. The most-declared colour on a Shopify or Squarespace site is a theme
+ * default, a link blue or the near-black of body text, and it came back wrong
+ * for a lot of accounts (owner's call 2026-09-10). The logo is the one asset on
+ * the site whose colours are definitely deliberate, and paletteFromLogoUrl
+ * counts its actual pixels.
+ *
+ * ⚠️ THE STYLESHEET IS STILL SECOND, NOT DELETED. Plenty of logos are a
+ * monochrome wordmark and hold no colour at all; paletteFromLogoUrl returns []
+ * for those rather than inventing one, and this falls straight through to the
+ * behaviour it had before. The model stays last, filling gaps only.
+ *
+ * (The import route's mergeExtractedColors is the same rule. One of the pieces
+ * Phase 4 collapses into a single definition — change them together.)
  */
 /** Case and hash insensitive, so "#C8102E" and "c8102e" are one colour. */
 const normHex = (c) => String(c).toLowerCase().replace("#", "");
 
-function mergeColors(firecrawlColors, aiColors) {
+function mergeColors(logoColors, firecrawlColors, aiColors) {
   /**
    * ⚠️ THE MEASURED COLOURS ARE DEDUPED NOW, AND THEY WERE THE ONE LIST THAT WAS
    * NOT. The loop below has always skipped a repeat of a colour it already
@@ -57,7 +70,12 @@ function mergeColors(firecrawlColors, aiColors) {
    * the pair.
    */
   const measured = [];
-  for (const c of [firecrawlColors?.primary, firecrawlColors?.secondary, firecrawlColors?.accent]) {
+  for (const c of [
+    ...(Array.isArray(logoColors) ? logoColors : []),
+    firecrawlColors?.primary,
+    firecrawlColors?.secondary,
+    firecrawlColors?.accent,
+  ]) {
     if (c && !measured.some((m) => normHex(m) === normHex(c))) measured.push(c);
   }
   if (measured.length >= 2) return measured.slice(0, 2);
@@ -138,6 +156,19 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
 
   const branding = crawl.homepage.branding || {};
   const logoUrl = branding.logo || branding.images?.logo || branding.images?.favicon || null;
+
+  /**
+   * ⚠️ STARTED HERE AND AWAITED AT THE BOTTOM, SO IT COSTS NOTHING. This fetches
+   * somebody else's server and decodes an image, and the three model reads below
+   * take tens of seconds. Kicking it off now means it has always landed by the
+   * time the palette is assembled; awaiting it inline would add its whole
+   * round trip to a wait a stranger is already watching a clock on.
+   *
+   * ⚠️ IT CANNOT REJECT. paletteFromLogoUrl swallows its own failures and returns
+   * [], which matters because an unhandled rejection on a floating promise takes
+   * the process down rather than the feature.
+   */
+  const logoColors = paletteFromLogoUrl(logoUrl);
 
   const allMarkdown = [
     crawl.homepage.markdown || "",
@@ -269,7 +300,7 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
         confidence: industry.confidence,
         reasoning: industry.reasoning,
       },
-      colors: mergeColors(branding.colors, textAnalysis.colors),
+      colors: mergeColors(await logoColors, branding.colors, textAnalysis.colors),
       detected_fonts: branding.typography?.fontFamilies
         ? Object.values(branding.typography.fontFamilies)
         : [],

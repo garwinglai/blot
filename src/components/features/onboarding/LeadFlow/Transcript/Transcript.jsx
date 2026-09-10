@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
+// ⚠️ THE landing-v2 MARK, WHICH IS THE ONE THIS PAGE ALREADY USES.
+// FinishSignupCard a few lines down the same column renders it, and /start is
+// force-dark — this version ships both marks and lets CSS pick, so the ink mark
+// never gets drawn in near-black on the near-black ground. See BlotMark.
+import BlotMark from "@/components/features/landing-v2/BlotMark";
 
 /**
  * The conversation, revealed one line at a time.
@@ -26,7 +31,25 @@ import { motion } from "motion/react";
 const beatFor = (message) =>
   message.from === "you" ? 0 : Math.min(850, 260 + message.text.length * 7);
 
-function Bubble({ message }) {
+/**
+ * ⚠️ THE MARK GOES ON THE FIRST LINE OF EACH ANSWER, NOT ON EVERY LINE. Blot
+ * speaks in runs — one answer is three or four separate bubbles, revealed a beat
+ * apart — and with nothing marking the seams a visitor clicking through the
+ * curated questions saw one continuous column of paragraphs with no way to tell
+ * where the answer they asked for started. A mark on every line would be worse:
+ * a column of logos down the side of a conversation with one participant.
+ *
+ * ⚠️ IT IS AN AVATAR, SO IT IS ALIGNED TO THE FIRST LINE OF TYPE AND NOT TO THE
+ * BLOCK. `mt-[3px]` sits it on the cap height of a 15px line; centred on the
+ * paragraph it drifts down the further the paragraph runs.
+ *
+ * The lines under it are indented to the same column, which is what actually
+ * groups the run — the mark says where an answer starts, the indent says how far
+ * it goes.
+ */
+const GUTTER = "pl-[26px]";
+
+function Bubble({ message, startsTurn }) {
   const isYou = message.from === "you";
 
   return (
@@ -34,7 +57,7 @@ function Bubble({ message }) {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
-      className={isYou ? "flex justify-end py-1.5" : "py-1.5"}
+      className={isYou ? "flex justify-end py-1.5" : `py-1.5 ${startsTurn ? "mt-4 first:mt-0" : ""}`}
     >
       {/* ⚠️ bg-raised, NOT bg-coal. The platform chat boxes the visitor's turn in
           coal, but coal is a FIXED anchor that does not flip with the theme, and
@@ -49,7 +72,24 @@ function Bubble({ message }) {
           {message.text}
         </span>
       ) : (
-        <p className="max-w-[92%] text-[15px] leading-relaxed text-ink">{message.text}</p>
+        <div className={`flex max-w-[92%] gap-2 ${startsTurn ? "" : GUTTER}`}>
+          {startsTurn && <BlotMark alt="" size={18} className="mt-[3px] h-[18px] w-[18px] shrink-0" />}
+          <div className="min-w-0">
+            <p className="text-[15px] leading-relaxed text-ink">{message.text}</p>
+            {/* Short answers with a list under them, rather than four
+                paragraphs of prose. See SCRIPT.questions.items. */}
+            {message.bullets?.length > 0 && (
+              <ul className="mt-2 space-y-1">
+                {message.bullets.map((bullet) => (
+                  <li key={bullet} className="flex gap-2 text-[15px] leading-relaxed text-ink">
+                    <span aria-hidden="true" className="text-slate">&middot;</span>
+                    <span className="min-w-0">{bullet}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       )}
     </motion.div>
   );
@@ -95,10 +135,22 @@ export default function Transcript({ messages, children }) {
 
   return (
     <div className="flex flex-col">
-      {messages.slice(0, revealed).map((message) => (
-        <Bubble key={message.id} message={message} />
+      {messages.slice(0, revealed).map((message, i) => (
+        <Bubble
+          key={message.id}
+          message={message}
+          /* A new section is a Blot line whose predecessor is either the
+             visitor, or Blot answering something else. `turn` is the event that
+             produced it, which is the only thing that knows the difference. */
+          startsTurn={
+            message.from === "blot"
+            && (i === 0
+              || messages[i - 1].from !== "blot"
+              || messages[i - 1].turn !== message.turn)
+          }
+        />
       ))}
-      {pending && <Typing />}
+      {pending && <div className={GUTTER}><Typing /></div>}
       {/* The card waits for the conversation to finish arriving. Offering the
           next choice while Blot is still mid-sentence asks someone to answer a
           question they have not been asked yet. */}

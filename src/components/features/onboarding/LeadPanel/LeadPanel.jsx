@@ -9,6 +9,7 @@ import LeadBrandKit from "./LeadBrandKit";
 import LeadAuditReport from "./LeadAuditReport";
 import LeadCompetitors from "./LeadCompetitors";
 import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 
 /**
  * The left half: what Blot found, in two tabs.
@@ -44,12 +45,21 @@ import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResear
  */
 const TABS = [
   { id: "brand", label: "Brand kit" },
-  { id: "page", label: "Page analysis" },
+  // ⚠️ SAME TREATMENT, SAME REASON — see landingPageEnabled.js. `hasAudit` below
+  // is forced false with it, so a lead row written while the feature was on does
+  // not land the panel on a tab that no longer renders.
+  ...(LANDING_PAGE_ENABLED ? [{ id: "page", label: "Page analysis" }] : []),
   ...(COMPETITOR_RESEARCH_ENABLED ? [{ id: "competitors", label: "Competitors" }] : []),
 ];
 
 export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlock }) {
-  const brandKit = useLeadBrandKit({ lead, patchLead });
+  /**
+   * ⚠️ READ-ONLY BEFORE SIGNUP — see the note at the top of useLeadBrandKit for
+   * why this reversed. The hook is half of it (no writes) and ReadOnlyFields in
+   * LeadBrandKit is the other (no editable controls). Both, because either one
+   * alone leaves a field that looks live and silently discards what you type.
+   */
+  const brandKit = useLeadBrandKit({ lead, patchLead, readOnly: true });
 
   /**
    * ⚠️ THE STREAM WHILE IT RUNS, THE ROW AFTER IT. Live progress is the only
@@ -61,7 +71,7 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
   const [tab, setTab] = useState("brand");
 
   const hasBrand = Boolean(lead?.brand);
-  const hasAudit = Boolean(lead?.audit);
+  const hasAudit = LANDING_PAGE_ENABLED && Boolean(lead?.audit);
   /**
    * ⚠️ GATED ON THE SEARCH HAVING RUN, NOT ON IT HAVING FOUND ANYONE. This was
    * `brands?.length` and it hid the tab on exactly the run that needed
@@ -88,7 +98,7 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
   return (
     <div className="@container flex h-full min-h-0 flex-col px-6 py-8">
       <header className="shrink-0">
-        <h2 className="text-lg font-semibold text-ink">What Blot found</h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-ink">What Blot found</h2>
         {/* ⚠️ THE DURATION MOVED TO AnalysisWait AND MUST NOT COME BACK HERE.
             It was right to state a length — a checklist with no stated length
             reads as open-ended, and the visitor cannot tell a slow job from a
@@ -98,14 +108,14 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
             was worse still: this quoted "about a minute" while that quoted "1 to
             2 minutes", six lines apart, on the screen where a stranger decides
             whether this thing is careful. One estimate, next to the counter. */}
-        <p className="mt-1 text-sm text-slate">
+        <p className="mt-1.5 text-base text-slate">
           {streaming ? "Working through your site now." : "Here is what came back."}
         </p>
       </header>
 
       {/* Collapses to a compact receipt once there is something to read, so the
           finished report gets the room rather than the progress list. */}
-      <div className={`shrink-0 ${ready ? "mt-4" : "mt-6"}`}>
+      <div className={`shrink-0 ${ready ? "mt-5" : "mt-8"}`}>
         <AnalysisChecklist progress={shown} streaming={streaming} compact={ready} />
       </div>
 
@@ -119,6 +129,46 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
       {ready && (
         <>
           <div className="mt-5 flex shrink-0 items-center gap-5 border-b border-silver/20">
+            {/* ⚠️ ON THE TAB ROW, NOT THE PANEL TITLE, so it sits level with
+                "Brand kit" — the heading for the thing it is actually a status
+                about. Beside "What Blot found" it was making a claim about the
+                whole panel, including the checklist above it, which nobody was
+                ever going to edit.
+
+                ⚠️ A STATUS, NOT A SENTENCE. Set as a line of prose it read as
+                one more thing to get through on a panel already dense with them.
+                A chip on a heading row is the shape people already parse as "the
+                state of what you are looking at", so it is read without being
+                read.
+
+                ⚠️ TINT PLUS A DOT, NOT A SOLID FILL, AND IT GOT THERE THE LONG
+                WAY. It shipped as slate on `bg-raised` and was invisible; solid
+                apricot fixed that and went too far the other way — a filled pill
+                with a medium-weight label two inches from a tab strip is a
+                BUTTON, and it invited a click that does nothing. A tint carries
+                the same colour at the same glance-distance without the
+                affordance, and the dot is the vocabulary this app already uses
+                for state (see format.js and ConstraintBanner). Nothing else on
+                this panel is apricot, which is why it still reads.
+
+                ⚠️ `apricot-deep` FOR THE LABEL, AND THE PLAIN FILL IS A DARK-MODE
+                BUG WAITING TO HAPPEN. apricot is a background: it measures under
+                2:1 on light paper. The `-deep` member is the one pushed past
+                4.5:1 in whichever theme is active, so it needs no `dark:`
+                partner. See the palette notes in globals.css.
+
+                ⚠️ AND NO PADLOCK ON IT. The lock in this flow means one specific
+                thing — you have not paid for this yet, see LockedCard — and
+                every wall in the flow uses it. Putting one here would say the
+                brand kit is behind the signup wall, when it is the free half.
+
+                ⚠️ `mb-1.5` MATCHES THE TABS' OWN `pb-1.5`, so the chip sits on
+                the tab labels' line rather than on the border under them. */}
+            <span className="order-last ml-auto mb-1.5 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-apricot/20 px-2.5 py-1 text-xs font-medium text-apricot-deep">
+              <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-apricot-deep" />
+              Can edit in app
+            </span>
+
             {TABS.map(({ id, label }) => {
               const empty = id === "brand" ? !hasBrand : id === "page" ? !hasAudit : !hasCompetitors;
               return (

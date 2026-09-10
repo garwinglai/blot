@@ -85,7 +85,7 @@ export default function AnalysisWait({ streaming }) {
   if (!streaming) return null;
 
   return (
-    <p className="flex items-baseline gap-2 text-xs text-slate" role="status" aria-live="off">
+    <p className="flex items-baseline gap-2.5 text-sm text-slate" role="status" aria-live="off">
       {/* ⚠️ `aria-live="off"` ON A TICKING NUMBER. Anything else makes a screen
           reader announce the elapsed time once a second, forever, over the top
           of the checklist rows that actually say what is happening. */}

@@ -116,7 +116,7 @@ describe("a transcript from before the integrations card was removed", () => {
 
   it("still reaches the door", () => {
     const result = buildConversation([...base, { t: EVENT.INTEGRATIONS, connected: ["Meta"] }]);
-    expect(result.cards).toEqual([{ type: "finish" }]);
+    expect(types(result)).toContain("finish");
   });
 });
 
@@ -148,25 +148,52 @@ describe("the wait", () => {
     const result = buildConversation(t);
     /**
      * ⚠️ EVERY BLOCK, NOT THE ANSWER AS ONE VALUE. An answer is a LIST of
-     * messages now — each entry becomes its own bubble so a long answer arrives a
-     * beat at a time instead of as one paragraph. `concat` keeps this agnostic
-     * about the shape, the same way the test takes the question from the script
-     * rather than naming one: the behaviour under test is "the written answer is
-     * printed", and that is true whether it is one string or four.
+     * messages — each entry becomes its own bubble so it arrives a beat at a
+     * time instead of as one paragraph. An entry is a string or a
+     * `{ text, bullets }` pair, and this stays agnostic about which, the same
+     * way it takes the question from the script rather than naming one: the
+     * behaviour under test is "the written answer is printed".
      */
-    for (const line of [].concat(first.a)) expect(text(result)).toContain(line);
+    for (const entry of [].concat(first.a)) {
+      expect(text(result)).toContain(typeof entry === "string" ? entry : entry.text);
+    }
     expect(cardOf(result, "questions").items.map((i) => i.id)).not.toContain(first.id);
   });
 
+  /**
+   * ⚠️ THE BULLETS RIDE ON THE MESSAGE, NOT INSIDE ITS TEXT. Encoding them into
+   * the string would mean Transcript parsing prose back into a list at render
+   * time, and the first answer containing a stray dash would render as a list of
+   * one. The reducer carries the array through untouched.
+   */
+  it("carries an entry's bullets onto its message", () => {
+    const withList = SCRIPT.questions.items.find((q) =>
+      [].concat(q.a).some((entry) => entry?.bullets?.length),
+    );
+    const t = [...base, { t: EVENT.WAITING }, { t: EVENT.QUESTION, id: withList.id }];
+    const messages = buildConversation(t).messages.filter((m) => m.id.startsWith(`a-${withList.id}-`));
+    const source = [].concat(withList.a).find((entry) => entry?.bullets?.length);
+    expect(messages.some((m) => m.bullets === source.bullets)).toBe(true);
+    // A plain-string entry gets no `bullets` key at all rather than an empty one.
+    const plain = [].concat(withList.a).findIndex((entry) => typeof entry === "string");
+    if (plain >= 0) expect(messages[plain].bullets).toBeUndefined();
+  });
+
+  /**
+   * ⚠️ ASSERTED FOR EVERY QUESTION, NOT FOR WHICHEVER ONE HAPPENS TO BE LONG.
+   * This used to hunt for an answer with more than one entry and then check it,
+   * which made a copy edit fail a reducer test: the answers were shortened to a
+   * single entry each and `find` returned undefined. One entry in, one message
+   * out is the same invariant and it holds at any length.
+   */
   it("gives every block of an answer its own message", () => {
-    // The point of splitting them. One bubble holding six sentences of prose is
-    // the shape people skim past, and it was what these used to be.
-    const multi = SCRIPT.questions.items.find((q) => Array.isArray(q.a) && q.a.length > 1);
-    const t = [...base, { t: EVENT.WAITING }, { t: EVENT.QUESTION, id: multi.id }];
-    const answers = buildConversation(t).messages.filter((m) => m.id.startsWith(`a-${multi.id}-`));
-    expect(answers).toHaveLength(multi.a.length);
-    // Distinct ids, or React reuses one bubble for two lines.
-    expect(new Set(answers.map((m) => m.id)).size).toBe(multi.a.length);
+    for (const item of SCRIPT.questions.items) {
+      const t = [...base, { t: EVENT.WAITING }, { t: EVENT.QUESTION, id: item.id }];
+      const answers = buildConversation(t).messages.filter((m) => m.id.startsWith(`a-${item.id}-`));
+      expect(answers).toHaveLength([].concat(item.a).length);
+      // Distinct ids, or React reuses one bubble for two lines.
+      expect(new Set(answers.map((m) => m.id)).size).toBe(answers.length);
+    }
   });
 
   it("has no card left once every question has been asked", () => {
@@ -214,24 +241,28 @@ describe("the analysis landing", () => {
   it("shows the work, points at it, and only then asks", () => {
     const result = buildConversation([...base, ready]);
     const said = text(result);
-    expect(said).toContain(SCRIPT.ready.both);
+    // ⚠️ brandNoPage, NOT `both`, BECAUSE LANDING PAGES ARE SWITCHED OFF. The
+    // two-half lines are asserted in leadScriptLandingOn.test.js, which mocks
+    // the flag on. See landingPageEnabled.js.
+    expect(said).toContain(SCRIPT.ready.brandNoPage);
     expect(said).toContain(SCRIPT.ready.review);
     // ⚠️ AND NOTHING IS ASKED OF THEM. The connect pitch used to follow this
     // line; it went with the card that could have honoured it.
     expect(said).not.toMatch(/[Cc]onnect your accounts/);
-    // The read is in and the survey is answered, so the only card left is the door.
-    expect(result.cards).toEqual([{ type: "finish" }]);
+    // ⚠️ THE QUESTIONS ARE STILL THERE, WITH THE DOOR UNDER THEM. This asserted
+    // the door ALONE, which is the behaviour that was reported as a bug: the
+    // curated questions vanished the instant the read landed, taking the thing
+    // the visitor was mid-way through reading off the screen as a reward for
+    // waiting. They outlive the read now — see pickCards.
+    expect(types(result)).toEqual(["questions", "finish"]);
     // And nothing tells them about questions they have already finished.
     expect(said).not.toContain(SCRIPT.ready.surveyOpen);
   });
 
-  it("admits which half is missing rather than papering over it", () => {
-    const brandOnly = buildConversation([...base, { t: EVENT.ANALYSIS_READY, brand: true, audit: false }]);
-    expect(text(brandOnly)).toContain(SCRIPT.ready.brandOnly);
-
-    const pageOnly = buildConversation([...base, { t: EVENT.ANALYSIS_READY, brand: false, audit: true }]);
-    expect(text(pageOnly)).toContain(SCRIPT.ready.pageOnly);
-  });
+  // ⚠️ "ADMITS WHICH HALF IS MISSING" MOVED TO leadScriptLandingOn.test.js. It
+  // only means anything when there are two halves, and with landing pages off
+  // there is one. Asserting it here would have been asserting that Blot
+  // apologises for a page it never tried to open.
 
   it("says plainly when it got nothing, and still offers a way forward", () => {
     const dead = { t: EVENT.ANALYSIS_READY, brand: false, audit: false };
@@ -239,8 +270,9 @@ describe("the analysis landing", () => {
     expect(text(result)).toContain(SCRIPT.failed[0]);
     // No "have a look on the left" when there is nothing on the left to look at.
     expect(text(result)).not.toContain(SCRIPT.ready.review);
-    // Still a door: the brand kit and the re-read both work from inside.
-    expect(result.cards).toEqual([{ type: "finish" }]);
+    // Still a door: the brand kit and the re-read both work from inside, with
+    // the questions they have not asked yet still above it.
+    expect(types(result)).toEqual(["questions", "finish"]);
   });
 });
 
@@ -251,12 +283,49 @@ describe("the analysis landing", () => {
  * conversation sat on question one with no way forward. Every card was behind a
  * survey nobody had agreed to take.
  */
+/**
+ * ⚠️ THE CURATED QUESTIONS DO NOT CLOSE WHEN THE READ LANDS. They used to, and
+ * it was reported as a bug: someone reading the answer to question two watched
+ * question three disappear from under their cursor the moment the analysis
+ * finished. Nothing about the read makes "what can Blot do" a less reasonable
+ * thing to wonder.
+ */
+describe("the curated questions after the read", () => {
+  const base = [...confirmed, ...allAnswers];
+
+  it("keeps the ones they have not asked, with the door underneath", () => {
+    const result = buildConversation([...base, ready]);
+    expect(types(result)).toEqual(["questions", "finish"]);
+    expect(cardOf(result, "questions").items).toHaveLength(SCRIPT.questions.items.length);
+  });
+
+  it("still drops each one as it is asked", () => {
+    const asked = { t: EVENT.QUESTION, id: SCRIPT.questions.items[0].id };
+    const result = buildConversation([...base, ready, asked]);
+    const items = cardOf(result, "questions").items;
+    expect(items).toHaveLength(SCRIPT.questions.items.length - 1);
+    expect(items.map((i) => i.id)).not.toContain(SCRIPT.questions.items[0].id);
+  });
+
+  it("leaves the door alone once every question has been asked", () => {
+    const all = SCRIPT.questions.items.map((q) => ({ t: EVENT.QUESTION, id: q.id }));
+    const result = buildConversation([...base, ready, ...all]);
+    expect(types(result)).toEqual(["finish"]);
+  });
+
+  // ⚠️ AND NOT BESIDE A LIVE SURVEY QUESTION. Two things to answer at once is a
+  // form. The survey wins the slot; the door still goes under it.
+  it("stays out of the way while a survey question is open", () => {
+    expect(types(buildConversation([...confirmed, ready]))).toEqual(["survey", "finish"]);
+  });
+});
+
 describe("the analysis landing on a survey nobody answered", () => {
   const skipped = [...confirmed, ready];
 
   it("still says the read is done", () => {
     const said = text(buildConversation(skipped));
-    expect(said).toContain(SCRIPT.ready.both);
+    expect(said).toContain(SCRIPT.ready.brandNoPage);
     expect(said).toContain(SCRIPT.ready.review);
   });
 
@@ -281,7 +350,9 @@ describe("the analysis landing on a survey nobody answered", () => {
   it("drops to the door alone once they answer the rest", () => {
     const finished = [...confirmed, ready, ...allAnswers];
     const result = buildConversation(finished);
-    expect(types(result)).toEqual(["finish"]);
+    // The SURVEY is done, so it goes. The curated questions are not a survey
+    // and stay until they have all been asked.
+    expect(types(result)).toEqual(["questions", "finish"]);
     // ⚠️ AND THE LINE STAYS. It was true when it was said, and this transcript
     // is a record rather than a status display — same rule as the waiting line.
     expect(text(result)).toContain(SCRIPT.ready.surveyOpen);
@@ -385,5 +456,83 @@ describe("the copy itself", () => {
     for (const line of everything) {
       expect(line.toLowerCase(), line).not.toContain("conversion rate");
     }
+  });
+
+  /**
+   * ⚠️ THIRD GRADE READING LEVEL, MEASURED ON SENTENCE LENGTH. Owner's call
+   * 2026-09-10. Reading level is mostly sentence length plus word length, and
+   * of the two only sentence length is worth guarding here: this reader's own
+   * vocabulary includes "pixel" and "margin", so a syllable count would fail on
+   * exactly the words that must stay (see the note at the top of
+   * onboardingScript.js).
+   *
+   * ⚠️ THE CAP IS PER SENTENCE, NOT PER LINE. A bubble may say four short
+   * things. What it may not do is say one thing across a chain of clauses, which
+   * is the shape every line here was rewritten out of.
+   *
+   * Quotes are stripped first: the three example prompts in "How do I use it?"
+   * are things the OWNER would type, quoted verbatim, and holding a quotation to
+   * Blot's own reading level would be editing someone else's words.
+   */
+  const sentencesIn = (line) =>
+    line
+      .replace(/[“”][^“”]*[”“]/g, "quote")
+      .split(/(?<=[.?!])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  it("says one thing per sentence, in about a dozen words or fewer", () => {
+    for (const line of everything) {
+      for (const sentence of sentencesIn(line)) {
+        const words = sentence.split(/\s+/).length;
+        expect(words, `${words} words: ${sentence}`).toBeLessThanOrEqual(16);
+      }
+    }
+  });
+
+  /**
+   * ⚠️ A COMMA DOING A CONJUNCTION'S JOB IS THE EXACT SHAPE THAT WAS REMOVED.
+   * "It researches your market, works out who to target and what to spend,
+   * writes the copy" is three sentences wearing one coat. Two commas in a
+   * sentence is where that starts, so that is where the line is drawn.
+   */
+  it("never stacks more than two commas into one sentence", () => {
+    for (const line of everything) {
+      for (const sentence of sentencesIn(line)) {
+        const commas = (sentence.match(/,/g) || []).length;
+        expect(commas, `${commas} commas: ${sentence}`).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+});
+
+/**
+ * ⚠️ AN APOLOGY FOR WORK WE CHOSE NOT TO DO IS A LIE, and this one shipped to
+ * every visitor. `brandOnly` says "I could not open your landing page". With the
+ * landing switch off nothing writes an audit, so `event.audit` is false for
+ * everybody and readyLine fell straight through to it — Blot confessing to
+ * failing at a job it never started, at the moment the flow asks for trust.
+ */
+describe("the ready line with landing pages switched off", () => {
+  const readyEvent = { t: EVENT.ANALYSIS_READY, brand: true, audit: false };
+
+  it("does not apologise for a page it never tried to read", () => {
+    const said = text(buildConversation([...confirmed, ...allAnswers, readyEvent]));
+    expect(said).not.toMatch(/landing page/i);
+    expect(said).toContain(SCRIPT.ready.brandNoPage);
+  });
+
+  it("points only at what is actually in the panel", () => {
+    expect(SCRIPT.ready.review).not.toMatch(/your page/i);
+  });
+
+  /**
+   * The failure case still has to work: no brand and no audit means the read
+   * genuinely produced nothing, and that is what SCRIPT.failed is for.
+   */
+  it("still says so plainly when the brand read genuinely failed", () => {
+    const dead = { t: EVENT.ANALYSIS_READY, brand: false, audit: false };
+    const said = text(buildConversation([...confirmed, ...allAnswers, dead]));
+    expect(said).toContain(SCRIPT.failed[0]);
   });
 });
