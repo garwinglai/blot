@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MapPinIcon, PencilSquareIcon, TrashIcon } from "@heroicons/react/24/outline";
+import Button from "./Button/Button";
 
 /**
  * Google Places autocomplete address input — uses the NEW Places API
@@ -383,18 +384,9 @@ export function AddressAutocomplete({
               Cancel
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={disabled || !pending?.line1}
-            className={`text-[12px] font-medium rounded-md px-3 py-1.5 transition-colors
-              ${pending?.line1
-                ? "bg-coal text-cream hover:bg-coal/85"
-                : "bg-slate/15 text-slate/40 cursor-not-allowed"
-              }`}
-          >
+          <Button onClick={handleSave} disabled={disabled || !pending?.line1}>
             Save
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -491,18 +483,9 @@ export function AddressAutocomplete({
               Cancel
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={disabled || !pending}
-            className={`text-[12px] font-medium rounded-md px-3 py-1.5 transition-colors
-              ${pending
-                ? "bg-coal text-cream hover:bg-coal/85"
-                : "bg-slate/15 text-slate/40 cursor-not-allowed"
-              }`}
-          >
+          <Button onClick={handleSave} disabled={disabled || !pending}>
             Save
-          </button>
+          </Button>
         </div>
       )}
     </div>
