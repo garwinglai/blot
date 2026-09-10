@@ -208,6 +208,15 @@ export const config = {
    * including the Supabase round trip it would otherwise make on every challenge
    * request. The check in the function is the one that is unit tested, and the
    * one that still holds if anyone rewrites this pattern.
+   *
+   * ⚠️ IT MATCHES ON THE FIRST UUID ALONE, so it is deliberately WIDER than
+   * isBotIdProxy: a near miss like `<prefix>-decoy/fp` skips middleware here and
+   * answers 404, where the function would have redirected it to the landing
+   * page. Safe rather than sloppy — no route exists under this prefix except
+   * BotID's own rewrites, and the app's only catch-all is under /home, which
+   * nothing starting with a UUID can reach. Narrowing it would need a
+   * segment-boundary lookahead, and an invalid matcher takes middleware down
+   * across the whole app.
    */
   matcher: [
     "/((?!_next/static|_next/image|favicon.ico|149e9513-01fa-4fb0-aad4-566afd725d1b).*)",

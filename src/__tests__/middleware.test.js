@@ -210,7 +210,19 @@ describe("middleware — BotID's challenge path", () => {
     }
   });
 
-  it("still redirects an unknown route that merely starts the same way", async () => {
+  /**
+   * The exemption is a prefix match on a path-segment boundary, not a
+   * `startsWith`, so it cannot be widened by appending to the last segment.
+   *
+   * ⚠️ THIS ASSERTS THE FUNCTION, NOT THE DEPLOYED BEHAVIOUR. `config.matcher`
+   * excludes the prefix by its first UUID alone, so in production a near-miss
+   * like this never reaches middleware at all and answers 404 rather than this
+   * redirect. Nothing is exposed by that — no route exists under the prefix
+   * except BotID's own rewrites, and the app's only catch-all lives under
+   * /home, which a path starting with a UUID can never reach — but the two
+   * layers do disagree here on purpose, and the matcher is the wider one.
+   */
+  it("does not exempt a path that merely starts with the same characters", async () => {
     const res = await middleware(request(`${BOTID_PROXY_PREFIX}-decoy/fp`));
     expect(locationOf(res)).toBe("/");
   });
