@@ -33,9 +33,12 @@ import { useAnchoredPopover } from "../SelectPopover/useAnchoredPopover";
  * not.
  */
 
+// ⚠️ THESE ARE THE SHARED CONTROL HEIGHTS, NOT THIS FILTER'S OWN. A filter next
+// to a search box next to a button is one row of chrome, and it only reads as
+// one row if all three are the same height. See controlStyles.
 const TRIGGER_SIZES = {
-  sm: "h-[30px] px-2.5 text-[12.5px]",
-  md: "h-[38px] px-3 text-sm",
+  sm: "h-8 px-2.5 text-[13px]",
+  md: "h-9 px-3 text-sm",
 };
 
 export default function FilterSelect({ label, value, options, onChange, note = null, size = "md" }) {

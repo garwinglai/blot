@@ -18,9 +18,11 @@ export default function SearchInput({
   size = "md",
   autoFocus = false,
 }) {
+  // Shared control heights — a search box sits in a row with filters and
+  // buttons, and 40 next to 36 next to 32 read as three rows. See controlStyles.
   const sizes = {
-    sm: "h-9 pl-8 pr-3 text-xs",
-    md: "h-10 pl-9 pr-3 text-sm",
+    sm: "h-8 pl-8 pr-3 text-[13px]",
+    md: "h-9 pl-9 pr-3 text-sm",
   };
 
   const iconSizes = {

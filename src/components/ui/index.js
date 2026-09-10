@@ -1,4 +1,5 @@
 export { Button } from "./Button";
+export { IconButton } from "./IconButton";
 export { Input } from "./Input";
 export { TextArea } from "./TextArea";
 export { Dropdown } from "./Dropdown";
@@ -42,7 +43,15 @@ export { Confetti } from "./Confetti";
 export { BlotLockMark } from "./BlotLockMark";
 export { AnimatedDots } from "./AnimatedDots";
 export { CountdownTimer } from "./CountdownTimer";
-export { FILTER_TRIGGER, FILTER_SIZES, FILTER_ICON } from "./controlStyles";
+export {
+  FILTER_TRIGGER,
+  FILTER_SIZES,
+  FILTER_ICON,
+  CONTROL_HEIGHTS,
+  BUTTON_SIZES,
+  BUTTON_VARIANTS,
+  ICON_BUTTON_SIZES,
+} from "./controlStyles";
 export { SelectPopover } from "./SelectPopover";
 export { FilterSelect } from "./FilterSelect";
 export { Numpad, NumpadInput } from "./Numpad";
