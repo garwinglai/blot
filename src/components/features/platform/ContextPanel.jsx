@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { PANEL_LOADERS } from "./panelWarmup";
-import { SkeletonBar, SkeletonRows } from "@/components/ui";
+import { SkeletonBar, SkeletonRows, Button, IconButton } from "@/components/ui";
 
 // What shows for the beat between clicking a panel and its chunk arriving.
 //
@@ -96,17 +96,16 @@ class PanelErrorBoundary extends Component {
               The panel chunk failed to load. This usually clears with a reload.
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            icon={ArrowPathIcon}
             onClick={() => {
               sessionStorage.removeItem("panel-chunk-reload");
               window.location.reload();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[12px] font-medium hover:bg-coal/90 transition-colors"
           >
-            <ArrowPathIcon className="w-3.5 h-3.5" />
             Reload
-          </button>
+          </Button>
         </div>
       );
     }
@@ -173,14 +172,12 @@ export default function ContextPanel({ onClose }) {
           PanelNavDock, which WorkspaceShell renders over this column. Which is
           also why panel content starts at the very top edge again. */}
       <div className="flex-1 min-h-0 relative overflow-hidden">
-      <button
-        type="button"
+      <IconButton
+        icon={XMarkIcon}
+        label="Close panel"
         onClick={onClose}
-        className="absolute top-3 right-3 z-10 p-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
-        aria-label="Close panel"
-      >
-        <XMarkIcon className="w-5 h-5" />
-      </button>
+        className="absolute top-2.5 right-2.5 z-10"
+      />
 
       {/* Persistent sidebar panels — mounted once opened, visibility toggled.
           Each layer fills the container; only the active layer is displayed. */}

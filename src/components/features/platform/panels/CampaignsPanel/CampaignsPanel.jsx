@@ -12,7 +12,7 @@ import CampaignsContent from "@/components/features/ads/AdCampaign/CampaignsPage
 import { useCreateManualDraft } from "@/components/features/ads/CampaignCreate/useCreateManualDraft";
 import { useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
 import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
-import { SkeletonRows } from "@/components/ui";
+import { SkeletonRows, Button } from "@/components/ui";
 import PlanTabs from "../PlanTabs";
 import DraftsList from "./DraftsList";
 import BlotBuildingRow from "./BlotBuildingRow";
@@ -185,10 +185,17 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
         aria-hidden={showingDetail}
       >
         {/* min-h matches the panel's absolute X close (top-3 right-3, 28px) so
-            the title sits on its line, and pr-10 keeps the account switcher
-            clear of it — it sits to the LEFT of the X, never under it. */}
-        <div className="flex items-center justify-between gap-2 mb-3 pl-1 pr-10 min-h-[28px]">
-          <h2 className="text-lg font-semibold text-ink">Campaigns</h2>
+            the title sits on its line, and pr-10 keeps this row clear of it.
+
+            ⚠️ THE ACCOUNT SWITCHER SITS NEXT TO THE TITLE, NOT ACROSS FROM IT.
+            Pinned right, it was squeezed between the tab row's buttons and the
+            X close, so a perfectly ordinary account name ("Blot Ads Manager")
+            rendered as "Blot Ads Ma..." — the panel showed a truncated version
+            of the one thing that says what every number below is scoped to.
+            Left-aligned it reads as a continuation of the title and takes all
+            the width the row is not using. */}
+        <div className="flex items-center gap-3 mb-3 pl-1 pr-10 min-h-[28px]">
+          <h2 className="shrink-0 text-lg font-semibold text-ink">Campaigns</h2>
           <AdAccountSwitcher
             accounts={accounts}
             selectedAccountId={selectedAccountId}
@@ -211,25 +218,20 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
             {/* Refresh sits to the LEFT of "+ Campaign" — both act on the list, so they
                 share one row. It only means anything on the Meta tab; Drafts are local. */}
             {activeTab === "meta" && (
-              <button
-                type="button"
+              <Button
+                variant="outline"
                 onClick={refresh}
                 disabled={syncing}
                 title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Pull the latest from Meta"}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
+                className="shrink-0"
               >
-                <ArrowPathIcon className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+                <ArrowPathIcon className={`w-4 h-4 shrink-0 ${syncing ? "animate-spin" : ""}`} />
                 {syncing ? "Syncing..." : "Refresh"}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
-              onClick={() => openCreate(null)}
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors"
-            >
-              <PlusIcon className="w-4 h-4" />
+            <Button variant="primary" icon={PlusIcon} onClick={() => openCreate(null)} className="shrink-0">
               Campaign
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -270,15 +272,18 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
               centred to sit on its line rather than 7px above it, and pr-9 keeps
               the label from ever running underneath it. */}
           <div className="shrink-0 mb-2 pl-3 pr-9">
-            <button
-              type="button"
+            {/* -ml-2.5 cancels the button's own left padding, so the label still
+                starts on the pl-3 line while the hover box gets room to breathe. */}
+            <Button
+              variant="subtle"
+              size="xs"
+              icon={ArrowLeftIcon}
               onClick={backToList}
-              className="inline-flex h-7 items-center gap-1 text-[11px] text-slate hover:text-ink transition-colors"
+              className="-ml-2.5"
               aria-label="Back to all campaigns"
             >
-              <ArrowLeftIcon className="w-3 h-3" />
               Campaigns
-            </button>
+            </Button>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto">
             <CampaignDetailContent

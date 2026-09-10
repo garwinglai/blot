@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
+import { IconButton } from "@/components/ui";
 import PageViewer from "./PageViewer";
 
 /**
@@ -59,14 +60,7 @@ export default function PageDrawer({ auditId, devices = [], activeSection = 0, o
               {viewport === "desktop" ? "On a desktop" : "On a phone"}
             </p>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close the page view"
-            className="p-1 -mr-1 text-slate hover:text-ink transition-colors"
-          >
-            <XMarkIcon className="w-4 h-4" />
-          </button>
+          <IconButton icon={XMarkIcon} label="Close the page view" onClick={onClose} className="-mr-1.5" />
         </header>
 
         {/* ⚠️ KEYED ON THE VIEWPORT so switching device remounts rather than reusing the last

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, ArrowsPointingOutIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { SkeletonBar, SkeletonBlock, SkeletonRows } from "@/components/ui";
+import { SkeletonBar, SkeletonBlock, SkeletonRows, Button } from "@/components/ui";
 import { useLandingAudits, useLandingAudit, runLandingAudit } from "@/hooks/landingPage/useLandingAudits";
 import { useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
 import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
@@ -157,14 +157,9 @@ export default function LandingPanel({ panelData }) {
            * the host, the address and the way out all live up here rather than in the scroll area.
            */
           <>
-            <button
-              type="button"
-              onClick={() => select(null)}
-              className="inline-flex items-center gap-1 text-[12px] text-slate hover:text-ink transition-colors"
-            >
-              <ArrowLeftIcon className="w-3.5 h-3.5" />
+            <Button variant="subtle" size="xs" icon={ArrowLeftIcon} onClick={() => select(null)} className="-ml-2.5">
               Analyze another page
-            </button>
+            </Button>
             {/* ⚠️ THE PAGE'S NAME WAITED ON THE FETCH AND DID NOT NEED TO. Opening
                 a report drew the back-link over a full-height grey block with
                 nothing saying which page it was about, then the whole identity
@@ -205,14 +200,15 @@ export default function LandingPanel({ panelData }) {
                   </a>
                 </div>
                 {devices.length > 0 && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    icon={ArrowsPointingOutIcon}
                     onClick={() => setDrawer(true)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-silver px-2.5 py-1 text-[12px] font-medium text-slate hover:text-ink hover:border-slate/40 transition-colors"
+                    className="shrink-0"
                   >
-                    <ArrowsPointingOutIcon className="w-3.5 h-3.5" />
                     See the page
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -282,13 +278,9 @@ export default function LandingPanel({ panelData }) {
               {running ? (
                 <div className="mt-7 flex flex-col items-center gap-5">
                   <AnalyzingChecklist />
-                  <button
-                    type="button"
-                    onClick={cancel}
-                    className="text-[12.5px] font-medium text-slate hover:text-ink underline underline-offset-2 transition-colors"
-                  >
+                  <Button variant="subtle" size="xs" onClick={cancel}>
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 /* ⚠️ NO RULE ABOVE THE FORM ANY MORE, AND NOTHING REPLACED IT. There used to be a

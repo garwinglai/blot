@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
-import { Input, AnimatedBorder, SelectPopover } from "@/components/ui";
+import { Input, AnimatedBorder, SelectPopover, Button } from "@/components/ui";
 import { useProducts } from "@/hooks/products/useProducts";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { OBJECTIVE_OPTIONS } from "@/lib/ads/plan/objectiveOptions";
@@ -137,14 +137,16 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
               options={productOptions}
               ariaLabel="Which product this page sells"
               footer={
-                <button
-                  type="button"
+                <Button
+                  variant="subtle"
+                  size="md"
+                  icon={PlusIcon}
+                  fullWidth
                   onClick={() => setAddingProduct(true)}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-[13px] font-medium text-plum hover:bg-plum/5 transition-colors"
+                  className="justify-start rounded-none px-2.5 text-plum hover:bg-plum/5 hover:text-plum"
                 >
-                  <PlusIcon className="w-4 h-4" />
                   Add a product
-                </button>
+                </Button>
               }
             />
           </StepRow>
@@ -173,17 +175,13 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
                   error={showError ? "That doesn't look like a web address." : undefined}
                 />
               </div>
-              <button
-                type="submit"
-                disabled={!valid || running}
-                className="relative shrink-0 rounded-md bg-ink text-paper px-4 h-[38px] text-sm font-medium transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
-              >
+              <Button type="submit" size="md" disabled={!valid || running} className="relative shrink-0">
                 {/* Only while it can actually be pressed: a shimmer on a dead button reads as broken. */}
                 {!running && valid && <AnimatedBorder rounded="rounded-md" />}
                 {/* Just "Analyze": the heading above already says what is being analyzed, and the
                     full sentence twice in 200px was the redundancy, not emphasis. */}
                 <span className="relative">Analyze</span>
-              </button>
+              </Button>
             </div>
           </StepRow>
         </ol>

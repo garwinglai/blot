@@ -1,6 +1,7 @@
 "use client";
 
 import { XMarkIcon } from "@heroicons/react/24/outline";
+import { Button, IconButton } from "@/components/ui";
 
 /**
  * The gap between "Have Blot generate" and a draft existing.
@@ -38,26 +39,18 @@ export default function BlotBuildingRow({ productName, onStop, onBuildMyself, bu
           as it has one.
         </p>
         {onBuildMyself && (
-          <button
-            type="button"
-            onClick={onBuildMyself}
-            disabled={busy}
-            className="mt-2 px-2.5 py-1 text-[12px] font-medium text-plum border border-plum/30 bg-plum/10 rounded-md hover:bg-plum/20 transition-colors disabled:opacity-50"
-          >
+          <Button variant="plum-soft" size="xs" onClick={onBuildMyself} disabled={busy} className="mt-2">
             {busy ? "Opening the builder..." : "Stop Blot and build myself"}
-          </button>
+          </Button>
         )}
         {error && <p className="mt-1.5 text-[12px] text-apricot-deep">{error}</p>}
       </div>
-      <button
-        type="button"
+      <IconButton
+        icon={XMarkIcon}
+        label="Stop Blot building this campaign"
         onClick={onStop}
-        className="shrink-0 p-1 -mr-1 -mt-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
-        aria-label="Stop Blot building this campaign"
-        title="Stop building"
-      >
-        <XMarkIcon className="w-4 h-4" />
-      </button>
+        className="-mr-1.5 -mt-1.5"
+      />
     </div>
   );
 }
