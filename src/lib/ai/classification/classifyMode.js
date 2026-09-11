@@ -47,7 +47,7 @@ THE TIE-BREAK, when a message says "ad" or "ads" and you genuinely cannot tell: 
 The plan/converse line is NOT "action intent vs question". A request to make a creative is action intent and is still converse. The line is CAMPAIGN vs everything else.
 "I have $100, let's run some ads" = plan (wants spend). "What's the best strategy for a $100 ad budget?" = converse (asking a question). "Generate an ad" = converse (wants artwork).
 
-A CONTINUATION IS NOT NEW INTENT. Some messages are only an ANSWER to the question the assistant just asked, and carry no intent of their own: "you make the call", "you pick", "sure", "sounds good", "looks ok", "go ahead", "whatever you think", "option 2", a bare number. Classify these as whatever the conversation was ALREADY doing — read the assistant's last message in the recent context and inherit its job. Never classify a continuation on its own words. "You make the call" after the assistant asked which ad angle to use is converse, because the thing being decided is a picture; the same words after the assistant asked what daily budget to run are plan. On its own it means nothing, and reading it as a fresh campaign request is how a request to draw one ad became a media plan two turns later.
+A CONTINUATION IS NOT NEW INTENT. Some messages are only an ANSWER to the question the assistant just asked, and carry no intent of their own: "yes", "yeah", "yep", "no", "you make the call", "you pick", "sure", "sounds good", "looks ok", "go ahead", "do it", "whatever you think", "the first one", "option 2", a bare number. A bare "yes" is the most common of these and the easiest to over-read: it is an ANSWER, never a request to start something. Classify these as whatever the conversation was ALREADY doing — read the assistant's last message in the recent context and inherit its job. Never classify a continuation on its own words. "You make the call" after the assistant asked which ad angle to use is converse, because the thing being decided is a picture; the same words after the assistant asked what daily budget to run are plan. On its own it means nothing, and reading it as a fresh campaign request is how a request to draw one ad became a media plan two turns later.
 
 knowledge_topics: Pick relevant topics from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy, objective_budget_guidance, meta_platform_setup]. Empty array if none. Pick objective_budget_guidance when the user discusses which objective/goal to use, whether their budget is enough, Sales vs Traffic vs Leads, or campaign strategy tied to their business type. Pick meta_platform_setup when the user asks about Meta platform operations: Business Manager / Ads Manager setup, ad account, pixel install, Conversions API, page connection, domain verification, AEM, user roles or partner access, payment methods, billing, spend limits, or any "how do I set up / connect / configure / fix" question on the Meta side.
 needs_extended_thinking: true if the message requires deep strategic analysis or complex reasoning.
@@ -100,10 +100,7 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
   const hasPlanInConversation = hasActivePlan || !!metadata.has_plan_in_conversation;
 
   try {
-    const recentContext = recentMessages
-      .slice(-5)
-      .map((m) => `${m.role}: ${m.content?.slice(0, 200)}`)
-      .join("\n");
+    const recentContext = recentMessages.slice(-5).map(excerpt).join("\n");
 
     let contextHints = "";
     if (hasPlanInConversation) {
@@ -124,6 +121,36 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
     console.warn("[classifyMode] Classifier failed, using fallback:", err.message);
     return FALLBACK;
   }
+}
+
+/**
+ * How much of one recent message the classifier gets to read.
+ *
+ * ⚠️ THE END OF AN ASSISTANT MESSAGE, NOT THE START, AND THE WHOLE CONTINUATION RULE
+ * DEPENDS ON IT. Every message was cut to its first 200 characters. Blot's own
+ * messages run 900 to 1,100, and it closes by asking for one thing — so the single
+ * sentence a bare "yes" is answering was the sentence most reliably thrown away.
+ *
+ * Live 2026-09-11. The assistant asked "do you want me to try regenerating that one,
+ * or should we move forward with the two shots I do have drafted?" at character 250
+ * of 918. The owner typed "yes". What the classifier saw ended mid-word at "We have
+ * a snag on Ad 1. The tool co", so it read down to the message before, whose own
+ * first 200 characters were about campaign history, campaigns that were shut down,
+ * and money spent — an almost word-perfect match for this file's own definition of
+ * analyze. It answered analyze, and that one word cost $2.08 and 488 seconds.
+ *
+ * ⚠️ USER TURNS KEEP THE HEAD. They are short (this conversation's were "yes",
+ * "first time", "Use Blot Ads Manager for this campaign") and when one is long the
+ * ask is at the front. Only the assistant buries the question at the bottom.
+ */
+const USER_HEAD = 200;
+const ASSISTANT_TAIL = 600;
+
+function excerpt(m) {
+  const text = m?.content || "";
+  if (m?.role !== "assistant") return `${m?.role}: ${text.slice(0, USER_HEAD)}`;
+  const tail = text.length > ASSISTANT_TAIL ? `…${text.slice(-ASSISTANT_TAIL)}` : text;
+  return `${m?.role}: ${tail}`;
 }
 
 // ── Deterministic CONVERSE fast-path ─────────────────────────────────

@@ -115,11 +115,56 @@ const ANTHROPIC_CHAT_MODELS = new Set(["claude-sonnet", "claude-opus"]);
  * `effort_tier`, `beat` and `deep_source` onto the chat row's credit_ledger
  * metadata. If the tiers stop matching the decision moments, fix the caller's
  * mapping rather than the effort values.
+ *
+ * ## ⚠️ THE BEAT IS A CEILING, NOT A FLOOR, AND THIS LINE USED TO GET IT BACKWARDS
+ *
+ * `needsExtendedThinking` sat ABOVE the caller's `tier` in precedence, so a
+ * one-line chat message could force max effort onto a beat the ladder had already
+ * priced. Live on 2026-09-10 the owner typed "give me more angles to consider":
+ * beat=angles, which BEAT_EFFORT prices at MID, `deep_source="classifier"`,
+ * effort_tier=deep — 4,819 output tokens and 111.8 seconds of wall clock to produce
+ * 379 tokens of visible reply. Across this account's stamped turns the classifier
+ * fires on 2 of 32 and averages 4,328 output tokens against 1,977 for a
+ * beat-assigned MID, and duration tracks output tokens at r = 0.78.
+ *
+ * The classifier still matters — it is the only thing that catches a build turn
+ * still labelled "converse" — so it can RAISE a turn the caller left unpriced. What
+ * it can no longer do is overrule a caller that already said what this turn is.
+ * DEEP is now reserved for the live-campaign read and for a caller that asked for
+ * it by name, which is what campaignBeat's own comment always said DEEP was: "the
+ * one beat that reasons hard, happens once, and spends money".
  */
-export function resolveEffortTier({ mode, needsExtendedThinking, tier } = {}) {
-  if (mode === "analyze" || needsExtendedThinking) return EFFORT_TIERS.DEEP;
+export function resolveEffortTier({
+  mode,
+  needsExtendedThinking,
+  tier,
+  hasCampaignContext = false,
+} = {}) {
   if (tier === EFFORT_TIERS.DEEP) return EFFORT_TIERS.DEEP;
+  /**
+   * ⚠️ THE READ, NOT THE LABEL, AND THE PARAGRAPH ABOVE ALWAYS SAID SO. "The
+   * live-campaign read is the crown jewel" describes a turn with a campaign in
+   * front of it. This line read `mode` alone, which is classifyMode's GUESS about
+   * one message, so the crown-jewel treatment was bought by a word rather than by
+   * a campaign.
+   *
+   * ⚠️ IT WAS ALSO FIRST, WHICH MADE THE CALLER'S OWN VERDICT UNREACHABLE. runBlot
+   * resolves the tier once and forwards it, and the comment at that call site says
+   * this function "is idempotent on an explicit tier" — it was not, because a mode
+   * check sitting above the tier check re-raised every analyze turn no matter what
+   * the caller had decided. An explicit DEEP now wins outright, so the forwarded
+   * tier means what it says.
+   *
+   * Live 2026-09-11: one "yes", answering a question about ad pictures, was read
+   * as analyze. No campaign was in scope, so the prompt correctly withheld the
+   * analyst discipline and every campaign tool — and this line still bought Opus
+   * at max effort. 494,601 input tokens, 30,262 output, $2.08, 488 seconds, and
+   * the reply was a question.
+   */
+  if (mode === "analyze" && hasCampaignContext) return EFFORT_TIERS.DEEP;
   if (tier === EFFORT_TIERS.MID) return EFFORT_TIERS.MID;
+  // Unpriced by the caller: the classifier's judgment is the only signal there is.
+  if (needsExtendedThinking) return tier ? EFFORT_TIERS.MID : EFFORT_TIERS.DEEP;
   return EFFORT_TIERS.BASE;
 }
 
@@ -131,7 +176,8 @@ export function resolveEffortTier({ mode, needsExtendedThinking, tier } = {}) {
  * forces Opus on analyze turns, resolveChatModel picks on auto turns, and the
  * router can fall through to a different provider entirely.
  *
- * @param {{ mode?: string, needsExtendedThinking?: boolean, tier?: string }} turn
+ * @param {{ mode?: string, needsExtendedThinking?: boolean, tier?: string,
+ *   hasCampaignContext?: boolean }} turn
  * @returns {(modelKey: string) => object | null}
  */
 export function chatThinkingProviderOptions(turn = {}) {

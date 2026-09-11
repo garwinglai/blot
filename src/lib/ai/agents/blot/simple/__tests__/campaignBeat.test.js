@@ -2,10 +2,20 @@ import { describe, it, expect } from "vitest";
 import {
   BEATS,
   resolveCampaignBeat,
+  resolveCampaignIntent,
   beatEffort,
+  beatStatusLabel,
   renderBeatBlock,
 } from "../campaignBeat";
 import { EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
+
+/**
+ * Every rung above CREATIVE sequences a campaign build, so none of them opens until
+ * someone has asked for one. The ladder tests below are about the ORDER of those rungs,
+ * not about the entry condition — which has its own describe block — so they all run
+ * with the campaign already asked for.
+ */
+const onCampaignPath = (over = {}) => ({ campaignIntent: true, ...over });
 
 /**
  * The beat decides two things that are expensive to get wrong: which single
@@ -17,16 +27,69 @@ import { EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 const approved = (i) => ({ ad_index: i, scene: "a shot", approved_at: "2026-09-09T00:00:00Z" });
 const drafted = (i) => ({ ad_index: i, scene: "a shot", approved_at: null });
 
+/** A diagnosis the owner answered — the only shape that opens the angles. */
+const settled = (over = {}) => ({
+  product_id: "p1",
+  proposed_at: "2026-09-09T00:00:00Z",
+  user_turns_at_proposal: 3,
+  settled_at: "2026-09-09T00:01:00Z",
+  outcome: "approved",
+  ...over,
+});
+
 describe("resolveCampaignBeat", () => {
   it("walks the ladder as the conversation fills state in", () => {
-    expect(resolveCampaignBeat({})).toBe(BEATS.PRODUCT);
-    expect(resolveCampaignBeat({ activeProductId: "p1" })).toBe(BEATS.BUDGET);
-    expect(resolveCampaignBeat({ activeProductId: "p1", economicsPin: { product_id: "p1" } }))
-      .toBe(BEATS.ANGLES);
+    expect(resolveCampaignBeat(onCampaignPath())).toBe(BEATS.PRODUCT);
+    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1" }))).toBe(BEATS.BUDGET);
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", economicsPin: { product_id: "p1" },
+    }))).toBe(BEATS.DIAGNOSIS);
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", economicsPin: { product_id: "p1" }, diagnosis: settled(),
+    }))).toBe(BEATS.ANGLES);
+  });
+
+  /**
+   * ⚠️ THE PIN IS THE ENTRY CONDITION. Placed before the budget, this rung could open
+   * with no margin and no break-even — so it could not price the offer and could not
+   * write the money line, which are the two things that make it a strategist's read
+   * rather than a feasibility check.
+   */
+  it("cannot open the diagnosis before the budget is priced", () => {
+    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1", diagnosis: null })))
+      .toBe(BEATS.BUDGET);
+  });
+
+  it("ends the rung on any of the three outcomes, including a decline", () => {
+    const base = onCampaignPath({ activeProductId: "p1", economicsPin: { product_id: "p1" } });
+    for (const outcome of ["approved", "corrected", "skipped"]) {
+      expect(resolveCampaignBeat({ ...base, diagnosis: settled({ outcome }) }), outcome)
+        .toBe(BEATS.ANGLES);
+    }
+  });
+
+  /**
+   * ⚠️ NOT OPTIONAL. confirm_ad_scenes has a documented failure where Blot announces an
+   * approval in prose and never calls the tool. With no floor, the same failure here
+   * holds the owner on this rung forever, re-reading a diagnosis they already agreed to.
+   */
+  it("releases itself after two of the owner's turns when confirm never fires", () => {
+    const base = onCampaignPath({ activeProductId: "p1", economicsPin: { product_id: "p1" } });
+    const proposed = { product_id: "p1", proposed_at: "t", user_turns_at_proposal: 4 };
+    expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 5 })).toBe(BEATS.DIAGNOSIS);
+    expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 6 })).toBe(BEATS.ANGLES);
+  });
+
+  it("treats a bypass as the end of the rung too", () => {
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1",
+      economicsPin: { product_id: "p1" },
+      diagnosis: { product_id: "p1", proposed_at: "t", bypassed_at: "t2" },
+    }))).toBe(BEATS.ANGLES);
   });
 
   it("treats a drafted-but-unapproved set as the picture beat, and a fully approved one as the build", () => {
-    const base = { activeProductId: "p1", economicsPin: {} };
+    const base = onCampaignPath({ activeProductId: "p1", economicsPin: {} });
     expect(resolveCampaignBeat({ ...base, adScenes: [approved(0), drafted(1)] })).toBe(BEATS.PICTURES);
     expect(resolveCampaignBeat({ ...base, adScenes: [approved(0), approved(1)] })).toBe(BEATS.BUILD);
   });
@@ -44,9 +107,115 @@ describe("resolveCampaignBeat", () => {
     expect(resolveCampaignBeat({ adScenes: [approved(0)], activePlanId: "plan-1" })).toBe(BEATS.REVIEW);
   });
 
-  it("hands analyze and live-campaign turns to the managing beat", () => {
-    expect(resolveCampaignBeat({ mode: "analyze", activePlanId: "plan-1" })).toBe(BEATS.MANAGING);
+  it("hands live-campaign turns to the managing beat", () => {
     expect(resolveCampaignBeat({ hasCampaignContext: true, activeProductId: "p1" })).toBe(BEATS.MANAGING);
+  });
+
+  /**
+   * ⚠️ THE LADDER NO LONGER TAKES A `mode` AT ALL, and this is the guard for it. It
+   * used to read `mode === "analyze"` on the FIRST rung, which is the one thing this
+   * module's header forbids: mode is classifyMode's guess about a single message.
+   *
+   * ⚠️ THE DAMAGE WAS SUBTRACTION. MANAGING renders no guidance and prices at BASE,
+   * so a misread did not hand Blot wrong instructions — it removed the right ones,
+   * leaving the turn with no beat block against ~6,000 tokens of planning guidance.
+   *
+   * Live 2026-09-11: two approved scenes, one shot still to draft, the owner
+   * answering a question about those pictures with "yes". Read as analyze, the
+   * ladder returned MANAGING and skipped PICTURES. Opus, max effort, 30,262 output
+   * tokens, 488 seconds, and the reply was another question.
+   */
+  it("ignores a stray analyze label with no campaign in scope", () => {
+    const scenes = [approved(0), drafted(1)];
+    expect(resolveCampaignBeat({ mode: "analyze", adScenes: scenes, campaignIntent: true }))
+      .toBe(BEATS.PICTURES);
+    // And it never reaches MANAGING on the label alone, whatever else is set.
+    expect(resolveCampaignBeat({ mode: "analyze", activePlanId: "plan-1" })).toBe(BEATS.REVIEW);
+  });
+});
+
+/**
+ * ## ⚠️ THE REGRESSION THESE EXIST FOR — "create an ad" answered with a media plan
+ *
+ * Live 2026-09-11, six turns, the word "campaign" never typed by the owner until the
+ * fifth. "Generate an ad for @Switch" opened the picture gate correctly; "you make the
+ * call" came back with a $149.70 break-even and a projected cost per sale; and a second
+ * "create an ad for @Switch" came back with a landing page audit and "do not start any
+ * ads until this is fixed".
+ *
+ * Nothing in the ladder was consulted about whether a campaign had been asked for. One
+ * `@`-mention set active_product_id, which put every turn after it on BUDGET, whose own
+ * tool then wrote the economics pin, which opened DIAGNOSIS. The owner asked for a
+ * picture twice and never got one.
+ */
+describe("the campaign ladder's entry condition", () => {
+  it("treats an @-mentioned product as a PICTURE, not the start of a campaign", () => {
+    // THE BUG, in one line. This returned BEATS.BUDGET, so "generate an ad for @Switch"
+    // was answered with break-even arithmetic nobody asked for.
+    expect(resolveCampaignBeat({ activeProductId: "p1" })).toBe(BEATS.CREATIVE);
+  });
+
+  it("stays on the picture even after a budget tool has written a pin", () => {
+    // The second half of the same failure: the wrongly-opened BUDGET rung wrote the pin,
+    // and the pin is what opens DIAGNOSIS. Without an entry condition the ladder feeds
+    // itself, so the NEXT "create an ad" came back with a landing page audit.
+    expect(resolveCampaignBeat({
+      activeProductId: "p1",
+      economicsPin: { product_id: "p1" },
+    })).toBe(BEATS.CREATIVE);
+  });
+
+  it("says nothing at all when no campaign was asked for and no product is anchored", () => {
+    // BEATS.PRODUCT used to be the floor, and its guidance asks "which product is this
+    // CAMPAIGN for" — a campaign assumption put to someone who never mentioned one.
+    expect(resolveCampaignBeat({})).toBeNull();
+    expect(renderBeatBlock(resolveCampaignBeat({}))).toBe("");
+  });
+
+  it("opens the ladder the moment a campaign is genuinely asked for", () => {
+    expect(resolveCampaignBeat({ activeProductId: "p1", campaignIntent: true })).toBe(BEATS.BUDGET);
+    expect(resolveCampaignBeat({ campaignIntent: true })).toBe(BEATS.PRODUCT);
+  });
+
+  it("never lets a live campaign or an existing plan be mistaken for a picture", () => {
+    expect(resolveCampaignBeat({ hasCampaignContext: true, activeProductId: "p1" })).toBe(BEATS.MANAGING);
+    expect(resolveCampaignBeat({ activePlanId: "plan-1", activeProductId: "p1" })).toBe(BEATS.REVIEW);
+    expect(resolveCampaignBeat({ activeProductId: "p1", adScenes: [drafted(0)] })).toBe(BEATS.PICTURES);
+  });
+});
+
+describe("resolveCampaignIntent", () => {
+  /**
+   * ⚠️ ARTIFACTS ONLY, NEVER classifyMode. On the "you make the call" turn above the
+   * classifier said `plan`, so any intent derived from it would have latched exactly
+   * where the bug fired. Every signal here is something an owner clicked or built.
+   */
+  it("is false for a conversation where nobody has asked for a campaign", () => {
+    expect(resolveCampaignIntent({})).toBe(false);
+    expect(resolveCampaignIntent({ conversation: { metadata: {} } })).toBe(false);
+    // An anchored product and a priced budget are NOT a request for a campaign — those
+    // are the two artifacts the broken ladder mistook for one.
+    expect(resolveCampaignIntent({
+      conversation: { metadata: { active_product_id: "p1", economics_pin: { product_id: "p1" } } },
+    })).toBe(false);
+  });
+
+  it("is true once the build-method card has been put up or answered", () => {
+    // runBuildMethodChoiceTrigger runs INSTEAD of runBlot and writes asked_at before
+    // handing back, so a genuine "create a campaign for @X" is covered on turn one.
+    expect(resolveCampaignIntent({
+      conversation: { metadata: { build_method: { asked_at: "t", choice: null } } },
+    })).toBe(true);
+    expect(resolveCampaignIntent({
+      conversation: { metadata: { build_method: { choice: "blot" } } },
+    })).toBe(true);
+  });
+
+  it("is true for a campaign that already exists in any form", () => {
+    expect(resolveCampaignIntent({ activePlanId: "plan-1" })).toBe(true);
+    expect(resolveCampaignIntent({ hasCampaignContext: true })).toBe(true);
+    // propose_ad_scenes only ever runs on the campaign path.
+    expect(resolveCampaignIntent({ adScenes: [{ ad_index: 0, approved_at: null }] })).toBe(true);
   });
 });
 
@@ -60,6 +229,11 @@ describe("beatEffort", () => {
     expect(beatEffort(BEATS.ANGLES)).toBe(EFFORT_TIERS.MID);
     expect(beatEffort(BEATS.PICTURES)).toBe(EFFORT_TIERS.MID);
     expect(beatEffort(BEATS.ANGLES)).not.toBe(EFFORT_TIERS.DEEP);
+    // The diagnosis READS as the thinking beat, which is exactly why this is pinned:
+    // the tool does the reads and the arithmetic, leaving the model five lines to
+    // write. That is a MID job, and a multi-turn beat on max is what cost 35s a turn.
+    expect(beatEffort(BEATS.DIAGNOSIS)).toBe(EFFORT_TIERS.MID);
+    expect(beatEffort(BEATS.DIAGNOSIS)).not.toBe(EFFORT_TIERS.DEEP);
   });
 
   it("leaves the question-only beats on base", () => {
@@ -85,7 +259,7 @@ describe("renderBeatBlock", () => {
     // No hard blocks: an upper-funnel campaign never writes an economics pin, so the
     // ladder can sit on `budget` after the budget is long settled. The escape hatch
     // is what keeps a wrong read from becoming a stuck loop.
-    for (const beat of [BEATS.PRODUCT, BEATS.BUDGET, BEATS.ANGLES, BEATS.PICTURES, BEATS.BUILD, BEATS.REVIEW]) {
+    for (const beat of [BEATS.PRODUCT, BEATS.BUDGET, BEATS.DIAGNOSIS, BEATS.ANGLES, BEATS.PICTURES, BEATS.BUILD, BEATS.REVIEW]) {
       expect(renderBeatBlock(beat), beat).toContain("not a gate");
     }
   });
@@ -116,6 +290,126 @@ describe("renderBeatBlock", () => {
     }
   });
 
+  it("makes the diagnosis deliver a read, not collect an answer", () => {
+    const block = renderBeatBlock(BEATS.DIAGNOSIS);
+    expect(block).toMatch(/CALL diagnose_campaign FIRST/);
+    // The lede rule. Opening on the buyer is the failure this beat was designed against.
+    expect(block).toMatch(/LEAD WITH THE STRONGEST FINDING/);
+    expect(block).toMatch(/Never open with who you think their buyer is/);
+    // The two refusals that protect against known live defects: one branding row holds
+    // another company's pain points, and an owner with no Meta account was pointed at
+    // a pixel card that was never on screen.
+    expect(block).toMatch(/target_audience or pain_points/);
+    expect(block).toMatch(/unless map_pixel_events returned needs_mapping/);
+  });
+
+  it("asks for the number that would override its own estimate", () => {
+    // ⚠️ Both objectives ask for an input that REPLACES Blot's guess. A question that
+    // only collects a preference is a form field wearing a question mark.
+    expect(renderBeatBlock(BEATS.DIAGNOSIS, { objective: "LEADS" })).toMatch(/close rate/);
+    expect(renderBeatBlock(BEATS.DIAGNOSIS, { objective: "OUTCOME_LEADS" })).toMatch(/close rate/);
+    const sales = renderBeatBlock(BEATS.DIAGNOSIS, { objective: "SALES" });
+    expect(sales).toMatch(/actually cost them per sale/i);
+    expect(sales).toMatch(/actual_cpa_cents/);
+    expect(sales).not.toMatch(/close rate/);
+  });
+
+  it("switches to confirming once the read is on screen and unanswered", () => {
+    const proposed = { proposed_at: "t", user_turns_at_proposal: 1 };
+    const block = renderBeatBlock(BEATS.DIAGNOSIS, { diagnosis: proposed });
+    expect(block).toMatch(/Do not deliver it again/);
+    expect(block).toMatch(/confirm_campaign_diagnosis/);
+    // The +1-turn defence: stamping their answer is not a beat, so the angles open in
+    // the same message rather than costing a whole turn to record what they just said.
+    expect(block).toMatch(/OPEN THE ANGLES IN THE SAME MESSAGE/);
+  });
+
+  it("carries the agreed awareness into the angles without inventing an ad set per stage", () => {
+    const block = renderBeatBlock(BEATS.ANGLES, {
+      diagnosis: { awareness: "problem_aware", settled_at: "t", outcome: "approved" },
+    });
+    expect(block).toMatch(/problem_aware/);
+    expect(block).toMatch(/settled/);
+    // The arithmetic, not a preference: one ad set out of learning is all this budget
+    // funds, so a per-stage split makes every arm unreadable.
+    expect(block).toMatch(/not a filter and not an ad set/);
+  });
+
+  /**
+   * ⚠️ THE REASONING STEP, ASSERTED. The owner's complaint was that Blot repeats the same
+   * two angles and that they are weak. Feeding it more brand material stops the literal
+   * repetition; it does not make the angles reasoned. The thesis is the missing moment —
+   * a model that has already named what the buyer does today, believes, is stuck on and
+   * is triggered by cannot answer those from a value proposition, which is exactly what
+   * both shipped angles were paraphrases of on 2026-09-10.
+   */
+  it("derives the angles from the buyer thesis, not from the brand's self-description", () => {
+    const block = renderBeatBlock(BEATS.ANGLES, {
+      diagnosis: {
+        settled_at: "t",
+        outcome: "approved",
+        buyer_thesis: {
+          does_today: "pays an agency $3k a month and cannot see what they do",
+          believes: "that a retainer buys senior strategists rather than a junior on eight accounts",
+          friction: "handing account access to something that might spend badly",
+          trigger: "the monthly invoice lands and the results look the same as last month",
+        },
+      },
+    });
+    expect(block).toMatch(/\[THE BUYER/);
+    expect(block).toMatch(/pays an agency \$3k a month/);
+    expect(block).toMatch(/junior on eight accounts/);
+    // The generative rule: one angle per part, never two at the same part.
+    expect(block).toMatch(/Each angle attacks exactly ONE of them/);
+    expect(block).toMatch(/no two\s+angles attack the same one/);
+    // And the escape hatch, so a wrong thesis gets fixed instead of dutifully obeyed.
+    expect(block).toMatch(/If the thesis is wrong/);
+  });
+
+  it("will not let an unconfirmed thesis be called agreed", () => {
+    const block = renderBeatBlock(BEATS.ANGLES, {
+      diagnosis: { proposed_at: "t", buyer_thesis: { believes: "something they hold that is wrong" } },
+    });
+    expect(block).toMatch(/they never confirmed it/);
+    expect(block).toMatch(/do not say they agreed/);
+  });
+
+  it("says nothing about a buyer it has not worked out", () => {
+    // No thesis means no block — an empty scaffold would invite Blot to fill it in prose.
+    const block = renderBeatBlock(BEATS.ANGLES, { diagnosis: { settled_at: "t", outcome: "approved" } });
+    expect(block).not.toMatch(/\[THE BUYER/);
+  });
+
+  it("defines what makes two angles different, because it used to just demand it", () => {
+    // Live 2026-09-10 Blot shipped two agency-price angles and annotated the second
+    // "Harder on the number than the first agency angle" — it knew and shipped both.
+    const block = renderBeatBlock(BEATS.ANGLES);
+    expect(block).toMatch(/the REASON A PERSON BUYS, not the words used to say it/);
+    expect(block).toMatch(/ONE angle written twice/);
+    // And the anti-brochure rule, aimed at the actual root cause.
+    expect(block).toMatch(/value propositions are the company describing itself/);
+  });
+
+  it("refuses to call an unanswered awareness read agreed", () => {
+    // ⚠️ "We agreed to target problem-aware buyers" is a false sentence when nobody
+    // agreed, and it is the kind an owner notices immediately.
+    const block = renderBeatBlock(BEATS.ANGLES, {
+      diagnosis: { awareness: "problem_aware", proposed_at: "t" },
+    });
+    expect(block).toMatch(/never answered it/);
+    expect(block).toMatch(/do NOT say they agreed/i);
+  });
+
+  it("stops asking where leads go once the diagnosis settled it", () => {
+    const asked = renderBeatBlock(BEATS.ANGLES, { objective: "LEADS" });
+    expect(asked).toMatch(/BEFORE THE ANGLES/);
+    const settledDest = renderBeatBlock(BEATS.ANGLES, {
+      objective: "LEADS",
+      diagnosis: { lead_destination: "WEBSITE", settled_at: "t", outcome: "approved" },
+    });
+    expect(settledDest).not.toMatch(/BEFORE THE ANGLES/);
+  });
+
   it("stays silent where it has nothing to add", () => {
     // The managing path already carries CAMPAIGN_ANALYST_DISCIPLINE; a second voice
     // naming a topic there would be two prompts arguing about the same job.
@@ -123,9 +417,77 @@ describe("renderBeatBlock", () => {
     expect(renderBeatBlock("something-new")).toBe("");
   });
 
+  /**
+   * ⚠️ THIS BLOCK IS THE ONE THAT HAS TO WIN. [ONE PICTURE, OR A CAMPAIGN] in
+   * planningBlocks.js says the same thing and lost every turn, because it lives in the
+   * system prompt while the beat block is stapled to the user's own message under
+   * "trust it over anything said earlier". Asserting the content here pins the rule to
+   * the position that decides which of the two gets obeyed.
+   */
+  it("forbids, by name, every campaign topic that hijacked a request for a picture", () => {
+    const block = renderBeatBlock(BEATS.CREATIVE);
+    expect(block).toContain("[THIS TURN — creative]");
+    for (const banned of ["budget", "break-even", "cost per sale", "learning phase", "ad account", "landing page"]) {
+      expect(block, banned).toContain(banned);
+    }
+    expect(block).toContain("NOT THIS TURN");
+  });
+
+  it("names the angle and the words as the one open decision, and closes both gates", () => {
+    const block = renderBeatBlock(BEATS.CREATIVE);
+    // The two gates generate_ad refuses to render without.
+    expect(block).toContain("owner_said");
+    expect(block).toContain("text_owner_said");
+    // The turn the failure actually happens on: a short reply to Blot's own question.
+    expect(block).toContain("A REPLY TO YOUR OWN QUESTION IS NEVER A NEW JOB");
+    expect(block).toContain("You make the call");
+  });
+
   it("covers every beat the resolver can return", () => {
     // Adding a beat without guidance should fail here, not ship a silent turn.
     const covered = Object.values(BEATS).filter((b) => b !== BEATS.MANAGING);
     for (const beat of covered) expect(renderBeatBlock(beat), beat).not.toBe("");
+  });
+});
+
+/**
+ * ## ⚠️ THE STATUS LINE IS THE ONLY THING ON SCREEN DURING THE SLOWEST PART
+ *
+ * Tools yield their own labels and finish in seconds. The minutes go on the
+ * reasoning BETWEEN them, which had nothing to say — so the indicator fell back
+ * to a randomly cycling phrase pool. Measured 2026-09-11: median turn 42s, worst
+ * 488s, which is about 160 random phrases in front of somebody deciding whether
+ * this thing can think.
+ */
+describe("what the status line says while a beat is worked out", () => {
+  it("has a line for every beat that has guidance", () => {
+    // Same coverage rule as the block above, and for the same reason: a new beat
+    // must not silently fall back to "Wishwashing…".
+    const covered = Object.values(BEATS).filter((b) => b !== BEATS.MANAGING);
+    for (const beat of covered) {
+      expect(beatStatusLabel(beat), beat).toBeTruthy();
+    }
+  });
+
+  /**
+   * ⚠️ OUR WORDS, NOT THE MODEL'S. Streaming the model's own reasoning was built,
+   * shipped and removed because it named internal tools mid-sentence and read as
+   * plumbing. These say what is being decided, never how, so no tool name and no
+   * snake_case may appear in one.
+   */
+  it("never leaks an internal tool name", () => {
+    for (const beat of Object.values(BEATS)) {
+      const label = beatStatusLabel(beat);
+      if (!label) continue;
+      expect(label, beat).not.toMatch(/_/);
+      expect(label, beat).toMatch(/^[A-Z][^.]*\.\.\.$/);
+    }
+  });
+
+  // MANAGING has no guidance and no line, deliberately — nothing generic is true
+  // of it. Null leaves the existing fallback alone rather than inventing a claim.
+  it("says nothing for the beat that has nothing to say", () => {
+    expect(beatStatusLabel(BEATS.MANAGING)).toBeNull();
+    expect(beatStatusLabel(null)).toBeNull();
   });
 });

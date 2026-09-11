@@ -77,7 +77,10 @@ describe("chatThinkingProviderOptions", () => {
     const { chatThinkingProviderOptions } = await loadFresh();
     const effortFor = (turn) => chatThinkingProviderOptions(turn)("claude-sonnet").anthropic.effort;
 
-    expect(effortFor({ mode: "analyze" })).toBe("max");
+    expect(effortFor({ mode: "analyze", hasCampaignContext: true })).toBe("max");
+    // ⚠️ AND ONLY WITH A CAMPAIGN IN FRONT OF IT. `mode` is classifyMode's guess about
+    // one message; the campaign is the evidence. See resolveEffortTier.
+    expect(effortFor({ mode: "analyze" })).toBe("low");
     // The load-bearing case: the turn that calls build_campaign can still be
     // "converse", because effectiveMode only flips to "plan" once a working draft
     // exists. needsExtendedThinking is what catches it.
@@ -105,12 +108,39 @@ describe("chatThinkingProviderOptions", () => {
     expect(effortFor({ mode: "plan", tier: "enormous" })).toBe("low");
   });
 
-  it("lets analyze and the classifier override a lower tier, never the reverse", async () => {
+  /**
+   * ⚠️ THIS TEST ASSERTED THAT THE CLASSIFIER COULD FORCE max ONTO A BEAT-PRICED
+   * TURN, AND THAT WAS THE LATENCY BUG WRITTEN DOWN.
+   *
+   * Live on 2026-09-10 the owner typed "give me more angles to consider". The beat
+   * ladder priced that turn MID; the classifier raised it to DEEP; the turn spent
+   * 4,819 output tokens and 111.8 seconds of wall clock to produce a 379-token
+   * reply. Across this account's stamped turns, classifier-forced DEEP averages
+   * 4,328 output tokens against 1,977 for a beat-assigned MID, and turn duration
+   * tracks output tokens at r = 0.78.
+   *
+   * The classifier still earns a raise on a turn nobody priced — it is the only
+   * thing that catches a build turn still labelled "converse". It no longer
+   * overrules a caller that already said what the turn is.
+   */
+  it("lets analyze force the top tier, and lets the classifier raise but not overrule", async () => {
     const { chatThinkingProviderOptions, EFFORT_TIERS } = await loadFresh();
     const effortFor = (turn) => chatThinkingProviderOptions(turn)("claude-sonnet").anthropic.effort;
 
-    expect(effortFor({ mode: "analyze", tier: EFFORT_TIERS.BASE })).toBe("max");
-    expect(effortFor({ mode: "plan", needsExtendedThinking: true, tier: EFFORT_TIERS.BASE })).toBe("max");
+    // The live-campaign read is the crown jewel and stays expensive on purpose.
+    expect(effortFor({ mode: "analyze", tier: EFFORT_TIERS.BASE, hasCampaignContext: true })).toBe("max");
+    // The same label with no campaign in scope buys nothing.
+    expect(effortFor({ mode: "analyze", tier: EFFORT_TIERS.BASE })).toBe("low");
+
+    // Nobody priced this turn, so the classifier's judgment is the only signal.
+    expect(effortFor({ mode: "plan", needsExtendedThinking: true })).toBe("max");
+
+    // The caller priced it. The classifier may raise it one notch, never to max.
+    expect(effortFor({ mode: "plan", needsExtendedThinking: true, tier: EFFORT_TIERS.BASE })).toBe("medium");
+    expect(effortFor({ mode: "plan", needsExtendedThinking: true, tier: EFFORT_TIERS.MID })).toBe("medium");
+
+    // A caller that asked for the top tier by name still gets it.
+    expect(effortFor({ mode: "plan", needsExtendedThinking: true, tier: EFFORT_TIERS.DEEP })).toBe("max");
   });
 
   it("keeps effort inside the provider's enum", async () => {
@@ -131,7 +161,10 @@ describe("chatThinkingProviderOptions", () => {
     process.env.CHAT_EFFORT_DEEP = "high";
     const { chatThinkingProviderOptions } = await loadFresh();
     expect(chatThinkingProviderOptions({ mode: "converse" })("claude-sonnet").anthropic.effort).toBe("medium");
-    expect(chatThinkingProviderOptions({ mode: "analyze" })("claude-sonnet").anthropic.effort).toBe("high");
+    expect(
+      chatThinkingProviderOptions({ mode: "analyze", hasCampaignContext: true })("claude-sonnet")
+        .anthropic.effort,
+    ).toBe("high");
   });
 
   it("CHAT_THINKING=0 is a complete kill switch", async () => {
@@ -160,7 +193,8 @@ describe("chatThinkingProviderOptions", () => {
 describe("resolveEffortTier", () => {
   it("is total over the turn shapes the stream layer can hand it", async () => {
     const { resolveEffortTier, EFFORT_TIERS } = await loadFresh();
-    expect(resolveEffortTier({ mode: "analyze" })).toBe(EFFORT_TIERS.DEEP);
+    expect(resolveEffortTier({ mode: "analyze", hasCampaignContext: true })).toBe(EFFORT_TIERS.DEEP);
+    expect(resolveEffortTier({ mode: "analyze" })).toBe(EFFORT_TIERS.BASE);
     expect(resolveEffortTier({ needsExtendedThinking: true })).toBe(EFFORT_TIERS.DEEP);
     expect(resolveEffortTier({ mode: "converse" })).toBe(EFFORT_TIERS.BASE);
     expect(resolveEffortTier({})).toBe(EFFORT_TIERS.BASE);

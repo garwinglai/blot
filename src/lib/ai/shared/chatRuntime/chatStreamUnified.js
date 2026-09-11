@@ -39,6 +39,21 @@ export async function* chatStreamUnified({
   // reads it off the campaign beat — and it is forwarded rather than re-derived.
   // Omitted, the two signals below still decide it, which is the old behaviour.
   effortTier = undefined,
+  // Whether a campaign is actually in scope this turn. `mode` alone is
+  // classifyMode's guess about one message, so it no longer buys the deep tier on
+  // its own — see resolveEffortTier. Forwarded so a caller that omits `effortTier`
+  // still resolves the same way this one does.
+  hasCampaignContext = false,
+  /**
+   * What the status line says whenever no tool is running.
+   *
+   * ⚠️ IT COVERS THE PART OF THE TURN THAT ACTUALLY TAKES THE TIME. Tools yield
+   * their own labels and finish in seconds; the model's reasoning between them is
+   * where the minutes go, and it had nothing to say — so the indicator fell back
+   * to a randomly cycling phrase pool. Written by us, off the beat, never the
+   * model's own words. See beatStatusLabel.
+   */
+  restingStatus = null,
   // Client-disconnect signal. Forwarded to streamText so the model stops the
   // moment the browser drops the connection, and used to skip the token-spending
   // continuation fallbacks below once the client is gone.
@@ -69,7 +84,7 @@ export async function* chatStreamUnified({
   // tool call) and nowhere to put a thought after a tool_result. `adaptive` fixes
   // that, and the multi-step chain is the case it exists for.
   const providerOptionsFor = chatThinkingProviderOptions({
-    mode, needsExtendedThinking, tier: effortTier,
+    mode, needsExtendedThinking, tier: effortTier, hasCampaignContext,
   });
 
   // ── PROMPT CACHING ──
@@ -220,6 +235,12 @@ export async function* chatStreamUnified({
   let postToolReasoningChars = 0;
   let sawToolResult = false;
 
+  // ⚠️ BEFORE THE FIRST PART ARRIVES, WHICH IS THE GAP NOBODY WAS COVERING. The
+  // model can reason for a long time before it emits anything at all, and until
+  // it does there has never been a label — so the very first thing an owner sees
+  // on the slowest turns was a random phrase. Say what the turn is about first.
+  if (restingStatus) yield { thinking: restingStatus };
+
   for await (const part of result.fullStream) {
     if (!ttftLogged && (part.type === "reasoning-delta" || part.type === "text-delta" || part.type === "tool-call")) {
       dogfoodLog(`[perf] chat turn first-token ${Date.now() - turnStart}ms (${part.type})`);
@@ -261,6 +282,14 @@ export async function* chatStreamUnified({
       yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Processing your request..." };
     } else if (part.type === "tool-result") {
       sawToolResult = true;
+      /**
+       * ⚠️ THE LINE GOES BACK TO WHAT THE TURN IS ABOUT, rather than sitting on a
+       * tool that has already finished. What follows a tool result is the longest
+       * silent stretch in a turn — the model reading it — and leaving "Pulling
+       * performance data…" on screen for two minutes after the data arrived is a
+       * status line that has stopped being true. See restingStatus.
+       */
+      if (restingStatus) yield { thinking: restingStatus };
       const startedAt = toolStartAt.get(part.toolCallId);
       if (startedAt != null) {
         toolStepCount += 1;
@@ -309,7 +338,13 @@ export async function* chatStreamUnified({
         } else if (
           (part.toolName === "list_campaigns"
             || part.toolName === "consult_campaign_summary"
-            || part.toolName === "ask_campaign_for_action")
+            || part.toolName === "ask_campaign_for_action"
+            // ⚠️ THE PLANNING PATH NEEDS TO ASK TOO, and until 2026-09-10 nothing on it
+            // did. An owner with several ad accounts got a campaign planned against
+            // whichever account a query happened to return first — or, after the
+            // multi-row fix, against no history at all. This is the only tool on the
+            // build path that reads past performance, so it is the one that asks.
+            || part.toolName === "diagnose_campaign")
           && parsed.prompt_for_choice
         ) {
           promptForChoice = parsed.prompt_for_choice === "ad_account_selection"
@@ -317,6 +352,12 @@ export async function* chatStreamUnified({
                 type: parsed.prompt_for_choice,
                 accounts: parsed.accounts || [],
                 display_text: parsed.display_text || "Which ad account do you want to use?",
+                // ⚠️ WHAT TAPPING THE CARD SAYS BACK. It was hardcoded to "Show me
+                // campaigns in X", which is right for the analyst and derails a campaign
+                // being planned — the owner picks an account mid-plan and the next turn
+                // is a request for a campaign list. The asking tool knows what it was
+                // asking for, so it supplies the follow-up.
+                ...(parsed.reply_text && { reply_text: parsed.reply_text }),
               }
             : {
                 type: parsed.prompt_for_choice,

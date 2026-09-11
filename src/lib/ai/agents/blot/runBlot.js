@@ -44,7 +44,15 @@ import {
 } from "@/lib/ai/shared/chatRuntime/streamFailure";
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
-import { resolveCampaignBeat, beatEffort, renderBeatBlock } from "./simple/campaignBeat";
+import {
+  resolveCampaignBeat,
+  resolveCampaignIntent,
+  beatEffort,
+  beatStatusLabel,
+  renderBeatBlock,
+} from "./simple/campaignBeat";
+import { readCampaignDiagnosis, countUserTurns } from "@/lib/ads/business/campaignDiagnosis";
+import { renderDiagnosisStateBlock } from "@/lib/ads/business/renderDiagnosisState";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
@@ -563,23 +571,76 @@ async function runBlotImpl(args) {
   // asking which product — and left the budget verdict, the angle call and the
   // build itself on the base tier. The weight of those turns is in the STATE, so
   // that is where it has to be read from.
+  /**
+   * ⚠️ SCOPE THE PIN TO THIS PRODUCT. It used to be read raw, so a pin written while
+   * pricing product A still read as "the budget is done" after the owner switched to
+   * product B — the ladder skipped straight past BUDGET on a product nothing had been
+   * priced for. That was survivable while the pin only chose an effort tier. It is not
+   * survivable now that the pin is the entry condition for the diagnosis.
+   *
+   * Scoped inline rather than through readEconomicsPin, which also scopes on objective
+   * and would return null on every call here (nothing has resolved an objective yet at
+   * this point in the turn — the objective is read OFF the pin, four lines down).
+   */
+  const scopedPin = conversation?.metadata?.economics_pin?.product_id === activeProductId
+    ? conversation.metadata.economics_pin
+    : null;
+
+  // The strategist's read, if one has been delivered for THIS product. Scoped the same
+  // way the pin is: a page audit and an awareness call for another product say nothing
+  // about this one, and carrying them over would have Blot cite a landing page it never
+  // opened for the thing it is now selling.
+  const diagnosis = readCampaignDiagnosis(conversation, { productId: activeProductId });
+  const userTurnCount = countUserTurns(history);
+
+  /**
+   * ⚠️ ONE FACT, BOTH BLOCKS. This is the entry condition for the campaign ladder AND
+   * the fork [ONE PICTURE, OR A CAMPAIGN] renders on. They used to be derived
+   * separately — the prompt block from `plan || hasPlanState || hasCampaignContext`,
+   * the ladder from nothing at all — so a conversation could be told "NO CAMPAIGN IS
+   * IN PLAY, an ad they ask for is one picture" in the system prompt and "[THIS TURN —
+   * budget] the ONE open decision is the daily budget" in the same turn's tail. The
+   * tail wins by construction (see toMessages), so the picture always lost.
+   *
+   * Derived from artifacts only, never from classifyMode. See resolveCampaignIntent.
+   */
+  const campaignIntent = resolveCampaignIntent({
+    conversation,
+    activePlanId,
+    hasCampaignContext,
+    adScenes,
+  });
+
   const beat = resolveCampaignBeat({
-    mode,
     hasCampaignContext,
     activeProductId,
-    economicsPin: conversation?.metadata?.economics_pin || null,
+    economicsPin: scopedPin,
+    diagnosis,
+    userTurnCount,
     adScenes,
     activePlanId,
+    campaignIntent,
   });
   // The creative phase runs its own prompt and its own beats; leave it alone.
   // The objective comes off the economics pin, which is the only place it is
   // recorded before a plan exists — consult_budget_assessment writes it as soon as
   // the budget is grounded, which is exactly one beat before the angles need it.
+  /**
+   * ⚠️ THE DIAGNOSIS OUTRANKS THE PIN ON OBJECTIVE, because the pin is written by the
+   * budget tool and is a turn behind whenever the owner changes their mind. Live
+   * 2026-09-10 the owner switched to LEADS and the pin stayed SALES for eleven minutes,
+   * so `isLeads` was false on all three ANGLES turns and Blot never asked where leads
+   * are captured. confirm_campaign_diagnosis records a corrected objective; read it
+   * first, and fall back to the pin only when nothing has been settled.
+   */
+  const liveObjective = diagnosis?.objective || scopedPin?.objective || null;
   const beatBlock = simpleCreative
     ? ""
-    : renderBeatBlock(beat, {
-        objective: conversation?.metadata?.economics_pin?.objective || null,
-      });
+    : renderBeatBlock(beat, { objective: liveObjective, diagnosis });
+  // What was read and what was agreed, at the tail. Separate from the beat block
+  // because it OUTLIVES its beat: the refusals and the settled awareness matter most
+  // on the angles turn, two beats after the diagnosis closed.
+  const diagnosisBlock = simpleCreative ? "" : renderDiagnosisStateBlock(diagnosis);
   const beatTier = simpleCreative ? EFFORT_TIERS.BASE : beatEffort(beat);
 
   // Chat image prompts shown to the user and not yet approved. Same reason as above:
@@ -617,6 +678,14 @@ async function runBlotImpl(args) {
         allowProof: hasUsableProof(resolveProofInventory({
           adGuidance: brandKit.ad_guidance || null,
         })),
+        /**
+         * ⚠️ THE PARAMETER ALREADY EXISTED AND WAS NEVER PASSED. resolveShotMenu takes
+         * `awareness` and runs partitionShotsByAwareness on it, splitting the menu into
+         * shots that fit the stage and shots that stretch it — and every caller left it
+         * null, so the partition has never once run in production. Now that the
+         * diagnosis settles a stage, this is the entire cost of honouring it: one line.
+         */
+        awareness: diagnosis?.awareness || null,
       });
     } catch (err) {
       // Best-effort, like formatCoverage: no menu is a thinner prompt, never a failure.
@@ -679,6 +748,9 @@ async function runBlotImpl(args) {
         // Whether a live plan-state block is attached to this turn — buildSimplePrompt
         // renders the "trust the attached state, not the chat history" directive.
         hasPlanState: !!planStateBlock,
+        // The SAME fact the beat ladder gates on, so [ONE PICTURE, OR A CAMPAIGN] and
+        // the tail's [THIS TURN] block can never give opposite orders again.
+        campaignIntent,
         // Mid-plan turns analyze nothing — they plan. Otherwise pass the classified mode so the
         // analyst discipline fires on "analyze" turns over a live campaign.
         mode: state.hasWorkingDraft ? "plan" : mode,
@@ -860,6 +932,9 @@ async function runBlotImpl(args) {
     mode: effectiveMode,
     needsExtendedThinking,
     tier: beatTier,
+    // The evidence half of "analyze". See resolveEffortTier: the label alone no
+    // longer buys the deep tier, because the label is a guess about one message.
+    hasCampaignContext,
   });
   // Campaign analysis is the crown jewel: force the analyst's brain (Opus 4.8) on analyze turns
   // REGARDLESS of the user's chat-model pick or the Auto toggle, so the report and the follow-up
@@ -870,7 +945,13 @@ async function runBlotImpl(args) {
   // ⚠️ Forcing a model here is exactly why the thinking dialect is resolved PER CANDIDATE in the
   // router: Opus 4.8 400s on Sonnet's `enabled` dialect, so a single static providerOptions block
   // for the whole chain cannot be correct.
-  const resolvedModel = effectiveMode === "analyze"
+  // ⚠️ AND `hasCampaignContext`, WHICH IS THE HALF THAT WAS MISSING. Everything the
+  // paragraph above describes — the report, the analyst, the follow-up conversation —
+  // needs a campaign in front of it, and the prompt and every campaign tool already
+  // refuse to appear without one. This line asked only for the classifier's label, so
+  // a misread word bought Opus for a turn that had no campaign to analyse and no tool
+  // to analyse it with. Live 2026-09-11: one "yes" about ad pictures, $2.08, 488s.
+  const resolvedModel = effectiveMode === "analyze" && hasCampaignContext
     ? "claude-opus"
     : model === "auto"
       ? resolveChatModel({
@@ -916,13 +997,18 @@ async function runBlotImpl(args) {
       // The beat rides with it, and for the same reason: it is competing with ~6,000
       // tokens of "ask about X" read much earlier in the prompt, and recency is the
       // only advantage it has.
-      groundingBlock: [planStateBlock, beatBlock].filter(Boolean).join("\n\n"),
+      groundingBlock: [planStateBlock, diagnosisBlock, beatBlock].filter(Boolean).join("\n\n"),
       tools,
       model: resolvedModel,
       mode: effectiveMode,
       // Already resolved above, so chatStreamUnified forwards it rather than
       // deciding again. resolveEffortTier is idempotent on an explicit tier.
       effortTier,
+      hasCampaignContext,
+      // What the status line says between tool calls. The beat already names the
+      // one open decision, so it is the honest thing to show while Blot works it
+      // out. See beatStatusLabel.
+      restingStatus: beatStatusLabel(beat),
       abortSignal,
     });
 
@@ -1067,7 +1153,9 @@ async function runBlotImpl(args) {
         // version still split the same way.
         deep_think: effortTier === EFFORT_TIERS.DEEP,
         // WHICH signal raised the tier, so the two can be judged apart.
-        deep_source: effectiveMode === "analyze"
+        // Matches resolveEffortTier's own condition, so the stamp keeps naming the
+        // signal that actually raised the tier rather than the one that used to.
+        deep_source: effectiveMode === "analyze" && hasCampaignContext
           ? "analyze"
           : needsExtendedThinking
             ? "classifier"
