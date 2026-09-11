@@ -6,15 +6,14 @@ import {
   BellIcon,
   ChevronUpDownIcon,
   CreditCardIcon,
-  MoonIcon,
-  SunIcon,
+  PuzzlePieceIcon,
   UserIcon,
 } from "@heroicons/react/24/outline";
 import { useClickOutside, useUser } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { signOutUser } from "@/lib/auth/signOut";
 import { useRail, useRailMenu } from "./RailContext";
+import ThemeChoice from "./ThemeChoice";
 
 /**
  * The foot of the rail: who is signed in, and the menu that used to be a nav row.
@@ -26,9 +25,17 @@ import { useRail, useRailMenu } from "./RailContext";
  * for it. The panel itself is unchanged: these rows open the same
  * `?panel=settings&tab=…` deep links the row did.
  *
- * ⚠️ INTEGRATIONS LEFT THIS MENU. It is a rail row now (`?panel=integrations`),
- * because connecting Meta is the step every campaign waits on and it was sitting
- * two clicks deep behind an avatar. Nothing else here changed.
+ * ⚠️ INTEGRATIONS CAME BACK, 2026-09-10, OWNER'S CALL. It had a rail row for a
+ * while on the reasoning that connecting Meta is the step every campaign waits
+ * on. True, and still not a destination: it is a once-per-account job, and a
+ * permanent row for a thing you touch once is the row that makes the other five
+ * harder to scan. The one door it lost is the tutorial's rail glow, which is not
+ * the door that step actually uses — TutorialConnectCard opens this panel from
+ * the chat card itself.
+ *
+ * ⚠️ IT OPENS A PANEL, NOT A SETTINGS TAB, so it is NOT in SETTINGS_ITEMS. Those
+ * three all go to `?panel=settings&tab=…`; this one is `?panel=integrations` and
+ * folding it into that list would send it to a tab that no longer exists.
  *
  * ⚠️ USAGE ARRIVED HERE, AND IT DID NOT GET ITS OWN ROW. It used to be a rail
  * row with a popover of credit bars — the same bars the billing tab draws, one
@@ -59,7 +66,6 @@ export default function RailUserMenu() {
   const { expanded } = useRail();
   const { user, userName, email } = useUser();
   const { activePanel, openPanel } = useWorkspace();
-  const { isDark, mounted, setDark } = useTheme();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const ref = useRef(null);
@@ -73,6 +79,11 @@ export default function RailUserMenu() {
   const goToSettings = useCallback((tab) => {
     setOpen(false);
     openPanel("settings", { tab });
+  }, [openPanel]);
+
+  const goToIntegrations = useCallback(() => {
+    setOpen(false);
+    openPanel("integrations");
   }, [openPanel]);
 
   const handleSignOut = useCallback(async () => {
@@ -92,8 +103,13 @@ export default function RailUserMenu() {
         aria-haspopup="menu"
         aria-label={email ? `Account: ${email}` : "Account"}
         title={expanded ? undefined : email || "Account"}
+        // ⚠️ INTEGRATIONS COUNTS AS ACTIVE HERE TOO, or the rail says you are
+        // nowhere while the panel in front of you says otherwise — the same bug
+        // the Creatives row's `also` list exists to prevent.
         className={`flex w-full items-center gap-2.5 rounded-md px-[9px] py-1.5 text-left transition-colors ${
-          activePanel === "settings" ? "bg-slate/10" : "hover:bg-slate/5"
+          activePanel === "settings" || activePanel === "integrations"
+            ? "bg-slate/10"
+            : "hover:bg-slate/5"
         }`}
       >
         {/* ⚠️ A 22px FACE ON AN 18px COLUMN, CENTRED ON THE COLUMN'S AXIS. The
@@ -155,19 +171,24 @@ export default function RailUserMenu() {
             ))}
           </div>
 
-          {/* The theme switch is the one row that acts rather than navigates, so it
-              sits in its own group. It reads as the state it will move TO — a
-              button labelled "Dark mode" while already dark is a button that looks
-              like it does nothing. mounted gates it because the stored preference
-              is only known on the client, and a row that flips on hydration is a
-              row nobody trusts. */}
+          {/* ⚠️ ITS OWN GROUP, ABOVE THE THEME SWITCH. Integrations is the only
+              row here that opens a working surface rather than account admin, so
+              sitting it under Account/Billing/Notifications would read as a
+              fourth settings tab — which is exactly what it used to be, and
+              exactly the confusion it was moved out of. */}
           <div className="border-t border-slate/10 py-1">
             <MenuRow
-              icon={isDark ? SunIcon : MoonIcon}
-              label={isDark ? "Light mode" : "Dark mode"}
-              onClick={() => setDark(!isDark)}
-              disabled={!mounted}
+              icon={PuzzlePieceIcon}
+              label="Integrations"
+              onClick={goToIntegrations}
             />
+          </div>
+
+          {/* The theme switch is the one control that acts rather than navigates,
+              so it sits in its own group. It is three settings rather than a
+              toggle — see ThemeChoice. */}
+          <div className="border-t border-slate/10">
+            <ThemeChoice />
           </div>
 
           <div className="border-t border-slate/10 py-1">

@@ -1,6 +1,7 @@
 "use client";
 
 import { TUTORIAL_SCRIPT } from "@/lib/tutorial/tutorialScript";
+import { TUTORIAL_GUTTER } from "./TutorialSpeaker";
 
 /**
  * "Next up: Creatives" — the chapter heading under a section's closing divider.
@@ -39,7 +40,13 @@ export default function TutorialSectionHeader({ afterStepId }) {
     //
     // One <h3> rather than two <p>s so a screen reader announces it as the
     // heading it looks like, and reads it as "Next up, Creatives".
-    <h3>
+    // ⚠️ INDENTED TO THE SAME COLUMN AS BLOT'S WORDS, THOUGH IT IS NOT BLOT
+    // SPEAKING AND GETS NO MARK. Every block below it now sits 26px in behind an
+    // avatar, so a heading flush to the left edge would be the one line in the
+    // transcript hanging off the side of the text column. The rule above it still
+    // spans the full width, which is correct: a rule divides the column, a
+    // sentence belongs in it. See TUTORIAL_GUTTER.
+    <h3 className={TUTORIAL_GUTTER}>
       <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate">
         Next up
       </span>

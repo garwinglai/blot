@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { mutate as globalMutate } from "swr";
 import { useTutorial } from "@/contexts/TutorialContext";
-import { isPageAuditFresh } from "@/lib/tutorial/jobStatus";
+import { isPageAuditFresh, productScrapeOutcome } from "@/lib/tutorial/jobStatus";
 import { runLandingAudit } from "@/hooks/landingPage/useLandingAudits";
 
 /**
@@ -51,18 +51,40 @@ export function useTutorialJobs() {
     try {
       const res = await fetch("/api/tutorial/scrape-products", { method: "POST" });
       const body = await res.json().catch(() => ({}));
-      // A site with no readable products is a real answer, not an error. The row
-      // says so and points at the panel rather than blaming the network.
-      // Same reasoning as the landing audit below: the card stays plain-language,
-      // the console carries what actually happened.
-      if (!res.ok || body.count === 0) {
-        console.error("[tutorial] product scrape failed:", res.status, body);
-        noteJobFailure("products", body.error || "empty");
+      // See productScrapeOutcome for why a zero count is usually a success.
+      const outcome = productScrapeOutcome(res.ok, body);
+
+      /**
+       * ⚠️ "FOUND NOTHING" IS NOT AN ERROR AND MUST NOT BE LOGGED AS ONE. Plenty
+       * of real sites have no catalogue anything can read — nintendo.com answers
+       * no storefront API and links no crawlable product — and that is a correct
+       * answer, not a fault. Writing it to console.error put a red Console Error
+       * in front of the owner in dev for an outcome the walkthrough already
+       * explains in prose and has a next move for.
+       *
+       * ⚠️ A REQUEST THAT ACTUALLY FAILED STILL LEAVES A TRACE, because the owner
+       * is shown "that did not work" and cannot report a status they never saw.
+       * It warns rather than errors: this path is HANDLED — the state is
+       * recorded, the card explains it, the step offers a skip — and dressing a
+       * handled branch as an uncaught error is what made an ordinary empty
+       * catalogue look like a crash in the first place.
+       */
+      if (outcome === "failed") {
+        console.warn("[tutorial] product scrape did not run:", res.status, body);
       }
+      /**
+       * ⚠️ BOTH NON-OK OUTCOMES STILL RECORD, and `empty` especially. It is what
+       * moves the products step off "still working on it" and onto the add-one-by
+       * -hand instructions; without it that step waits forever on a scrape that
+       * already answered. See `scrapeRunning` in TutorialStepBlock.
+       */
+      if (outcome !== "ok") noteJobFailure("products", outcome === "empty" ? "empty" : body.error || "failed");
+
       // The Products panel keeps its list in SWR and stays mounted, so nothing
       // would revalidate it on its own.
       globalMutate("shopify-products");
-    } catch {
+    } catch (err) {
+      console.warn("[tutorial] product scrape request failed:", err?.message);
       noteJobFailure("products", "network");
     } finally {
       refresh();

@@ -66,13 +66,30 @@ describe("the order a step reveals itself in", () => {
    * then six bullets and two paragraphs at once. It must have all three parts, or
    * the bug being fixed here is not the bug being tested.
    */
-  it("still has prose on both sides of the menu list", () => {
-    const brand = TUTORIAL_SCRIPT.brand;
-    expect(brand.lines?.length, "an opening line").toBeGreaterThan(0);
-    expect(brand.bullets?.length, "the menu rows").toBeGreaterThan(0);
-    expect(
-      Boolean(brand.after?.length || brand.cta),
-      "closing prose, which is what used to arrive unannounced",
-    ).toBe(true);
+  /**
+   * ⚠️ ASKED OF EVERY STEP WITH A LIST, NOT OF ONE NAMED STEP. This used to pin
+   * the `brand` step by name, on the reasoning that its menu bullets were the
+   * case the bug was reported on. Then those bullets were cut as redundant and
+   * the test failed while describing nothing: the shape it guards had simply
+   * moved to other steps. The invariant was never about Brand.
+   *
+   * ⚠️ THE BUG IT GUARDS: a step whose opening is one short sentence and whose
+   * body is a list gave the owner forty characters of typewriter and then the
+   * entire rest of the block at once, which reads as the effect being broken
+   * rather than as Blot writing. Closing prose is what gives the list something
+   * to hand off to.
+   */
+  it("puts closing prose after every list", () => {
+    const withList = Object.entries(TUTORIAL_SCRIPT)
+      .filter(([, s]) => s.bullets?.length || s.ranked?.length);
+    // If this ever hits zero the test has stopped testing anything.
+    expect(withList.length, "some step has a list").toBeGreaterThan(0);
+    for (const [id, step] of withList) {
+      expect(step.lines?.length, `${id} opening line`).toBeGreaterThan(0);
+      expect(
+        Boolean(step.after?.length || step.cta),
+        `${id} closing prose, which is what used to arrive unannounced`,
+      ).toBe(true);
+    }
   });
 });

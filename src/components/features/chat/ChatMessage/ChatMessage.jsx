@@ -39,6 +39,8 @@ import OpenPageAnalysisCard from "../OpenPageAnalysisCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { choiceIdOf } from "@/lib/tutorial/choiceMessage";
+import TutorialChoiceMessage from "@/components/features/tutorial/TutorialChoiceMessage";
 
 // After an add_ad_set change is applied, if it carried an `ads` list, kick off
 // building those creatives for the freshly-added set (the last one).
@@ -472,6 +474,22 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     onRefetchMessages?.();
   };
 
+  /**
+   * ⚠️ A WALKTHROUGH ANSWER REPLACES THE PROSE, IT DOES NOT SIT BESIDE IT. The row
+   * stores one or two sentences as its text — the history the model reads, and the
+   * fallback for anything that does not know the marker — while the rendered block
+   * is built from the script. Rendering both would say the opening line twice.
+   * See lib/tutorial/choiceMessage.js.
+   */
+  const choiceId = choiceIdOf(message);
+  if (choiceId) {
+    return (
+      <div id={message.id ? `message-${message.id}` : undefined}>
+        <TutorialChoiceMessage choiceId={choiceId} messageId={message.id} />
+      </div>
+    );
+  }
+
   return (
     <div
       id={message.id ? `message-${message.id}` : undefined}
@@ -584,10 +602,17 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <AdAccountSelectionChoice
             accounts={message.metadata?.prompt_for_choice?.accounts || []}
             onSelect={({ id, name }) => {
-              // Scope the next turn's campaign list to the chosen account.
-              // selectedAdAccountId rides extraMetadata into the stream route,
-              // which points the AI back at list_campaigns for this account.
-              onSendMessage?.(`Show me campaigns in ${name}`, { selectedAdAccountId: id });
+              // Scope the next turn to the chosen account. selectedAdAccountId rides
+              // extraMetadata into the stream route, which stores it on the conversation.
+              //
+              // ⚠️ THE REPLY IS THE ASKING TOOL'S TO CHOOSE. This used to always send
+              // "Show me campaigns in X" — correct for the analyst, and a derailment
+              // when the question came from campaign planning, where the owner would
+              // pick an account and get a campaign list instead of their plan.
+              const replyText =
+                message.metadata?.prompt_for_choice?.reply_text?.replace("{name}", name)
+                || `Show me campaigns in ${name}`;
+              onSendMessage?.(replyText, { selectedAdAccountId: id });
               onChoiceSelected?.(message.id);
             }}
             disabled={!onSendMessage}

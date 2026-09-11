@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTutorial } from "@/contexts/TutorialContext";
-import { transcriptSettled, visibleTranscriptIds } from "@/lib/tutorial/tutorialSteps";
+import { heldForMetaModal, visibleTranscriptIds } from "@/lib/tutorial/tutorialSteps";
 import { Confetti } from "@/components/ui";
 import TutorialStepBlock from "./TutorialStepBlock";
 import TutorialSectionHeader from "./TutorialSectionHeader";
-import TutorialOutro from "./TutorialOutro";
+import TutorialCompleteOverlay from "./TutorialCompleteOverlay";
 
 /**
  * The scripted half of the Welcome tutorial chat.
@@ -31,8 +31,17 @@ import TutorialOutro from "./TutorialOutro";
  * there and Blot's next line simply appears below this.
  */
 export default function TutorialTranscript() {
-  const { enrolled, revealed, stepId, completed, isLoading, justUnlocked } = useTutorial();
+  const { enrolled, revealed: all, stepId, isLoading, justUnlocked, metaModalOpen, finaleShown } =
+    useTutorial();
   const endRef = useRef(null);
+
+  /**
+   * ⚠️ THE WALKTHROUGH STOPS TALKING WHILE META'S OWN DIALOGS ARE UP. Connecting
+   * flips `metaConnected` several clicks before the owner is finished, so the
+   * three-way question that follows used to type itself out behind a backdrop.
+   * See heldForMetaModal.
+   */
+  const revealed = heldForMetaModal(all, metaModalOpen);
 
   /**
    * How much of the script was already on screen when the owner arrived.
@@ -106,17 +115,18 @@ export default function TutorialTranscript() {
           />
         </div>
       ))}
-      {/* ⚠️ THE LAST RULE IS THE ONE THAT MATTERS MOST. Everything above it is the
-          walkthrough and everything below it is the real conversation, so this is
-          the seam where the owner stops being taught and starts being served. It
-          is also the only divider that separates two different kinds of thing
-          rather than two steps of the same thing. */}
-      {completed && transcriptSettled(revealed, busy, pastedThrough) && (
-        <>
-          <hr className="my-4 border-0 border-t border-slate/15" />
-          <TutorialOutro />
-        </>
-      )}
+      {/* ⚠️ THE ENDING IS NOT HERE ANY MORE, AND THAT IS THE FIX. It rendered
+          below this transcript, which draws ABOVE every message — so pressing
+          "Complete" after a real conversation wrote the congratulations at the
+          TOP of the thread, out of sight, and the button looked dead. It is a
+          message row now, like the answers to the three choices. Owner's report
+          2026-09-10. See lib/tutorial/choiceMessage.js. */}
+      {/* ⚠️ OUTSIDE THE SETTLED GATE, like the confetti above and for the same
+          reason: a celebration that waits for a typewriter can be eaten by a slow
+          render. It shows itself once and leaves. It belongs to the button rather
+          than to the third tick, so the congratulations and the banner are one
+          moment the owner chose rather than two that interrupt. */}
+      <TutorialCompleteOverlay show={finaleShown} />
       <div ref={endRef} />
     </div>
   );

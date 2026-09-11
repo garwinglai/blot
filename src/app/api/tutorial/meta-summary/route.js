@@ -63,30 +63,72 @@ export async function GET() {
     pixelName = (rows || []).map((r) => r.metadata?.pixel_name).find(Boolean) || null;
   }
 
+  /**
+   * ⚠️ EVERY CONNECTED AD ACCOUNT, NOT `integrations[0]`. There is ONE
+   * user_integrations ROW PER AD ACCOUNT (see the multi-account model), and
+   * getMetaIntegration returns the first row of an unordered query — so an owner
+   * who connected a business with several ad accounts had their campaigns counted
+   * on whichever one Postgres happened to return first. Connect Meta, have twelve
+   * live campaigns, and be told none were detected. The pixel lookup right above
+   * already works around exactly this; the count did not.
+   *
+   * ⚠️ THE ACCOUNTS ARE READ CONCURRENTLY AND A FAILURE IS PER ACCOUNT. One slow
+   * or rate-limited account must not erase the campaigns on the others, so each
+   * settles on its own and only a total absence of answers stays null.
+   */
+  const accounts = [];
+  if (supabase && user) {
+    const { data: rows } = await supabase
+      .from("user_integrations")
+      .select("access_token, ad_account_id, metadata")
+      .eq("user_id", user.id)
+      .eq("platform", "meta")
+      .eq("is_active", true);
+    for (const row of rows || []) {
+      if (!row.ad_account_id || row.metadata?.setup_required) continue;
+      if (accounts.some((a) => a.ad_account_id === row.ad_account_id)) continue;
+      accounts.push(row);
+    }
+  }
+  // The row we already hold is the fallback when the lookup is unavailable, so a
+  // missing client degrades to the old single-account behaviour rather than to
+  // "no campaigns".
+  if (!accounts.length) accounts.push(integration);
+
+  // ⚠️ CAPPED, BECAUSE THIS IS ONE CALL PER ACCOUNT ON A ROUTE THE WALKTHROUGH
+  // WAITS FOR. Past a handful the question is answered either way.
+  const ACCOUNT_LIMIT = 5;
+  const settled = await Promise.allSettled(
+    accounts.slice(0, ACCOUNT_LIMIT).map((a) =>
+      // The shared default status filter is the live account with archived and
+      // deleted left out, which is the honest answer to "what have you got".
+      getCampaigns(a.access_token || integration.access_token, a.ad_account_id)),
+  );
+
   let campaignCount = null;
   let named = [];
-  try {
-    // The shared default status filter (services/meta/statusFilters) is the live
-    // account with archived and deleted left out, which is the honest answer to
-    // "what have you got on Meta".
-    const campaigns = await getCampaigns(integration.access_token, integration.ad_account_id);
-    if (Array.isArray(campaigns)) {
-      campaignCount = campaigns.length;
-      // ⚠️ NAMES, NOT THE WHOLE CAMPAIGN. getCampaigns returns each campaign with its
-      // insights attached, and the tutorial step shows a name and a status. Sending
-      // the rest would put an account's spend history through a walkthrough that
-      // has no use for it.
-      named = campaigns.slice(0, NAME_LIMIT).map((c) => ({
+  for (const result of settled) {
+    if (result.status !== "fulfilled" || !Array.isArray(result.value)) {
+      // A count we could not get is null, never zero. "No campaigns yet" is a
+      // claim about their account, and making it because Meta timed out would be
+      // Blot confidently telling someone their work does not exist.
+      if (result.status === "rejected") {
+        console.warn("[tutorial] meta campaign count failed:", result.reason?.message);
+      }
+      continue;
+    }
+    campaignCount = (campaignCount || 0) + result.value.length;
+    // ⚠️ NAMES, NOT THE WHOLE CAMPAIGN. getCampaigns returns each campaign with
+    // its insights attached, and nothing here has a use for an account's spend
+    // history. The count above is always exact; this only caps what is named.
+    for (const c of result.value) {
+      if (named.length >= NAME_LIMIT) break;
+      named.push({
         id: c.id,
         name: c.name || "Untitled campaign",
         status: c.effective_status || c.status || null,
-      }));
+      });
     }
-  } catch (err) {
-    // A count we could not get is null, never zero. "No campaigns yet" is a
-    // claim about their account, and making it because Meta timed out would be
-    // Blot confidently telling someone their work does not exist.
-    console.warn("[tutorial] meta campaign count failed:", err?.message);
   }
 
   return NextResponse.json({ connected: true, pixelName, campaignCount, campaigns: named });

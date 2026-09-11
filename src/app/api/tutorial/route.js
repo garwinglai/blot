@@ -47,7 +47,14 @@ export async function GET() {
 
   const { data: profile } = await supabase
     .from("user_profiles")
-    .select("onboarding_completed, getting_started")
+    /**
+     * ⚠️ `f_name` IS FOR THE GREETING AND NOTHING ELSE. The walkthrough opens
+     * "Hi Austin", which is the one line in the product that has to sound like it
+     * knows who turned up. It is frequently null — email signups never supply a
+     * name and Google hands us one string that may be a single word — so every
+     * reader has to fall back rather than print a gap after "Hi".
+     */
+    .select("onboarding_completed, getting_started, f_name")
     .eq("user_id", user.id)
     .single();
 
@@ -168,6 +175,8 @@ export async function GET() {
       hasCampaigns: (value(campaigns) || []).length > 0 || (value(plans) || []).length > 0,
       siteUrl: value(business)?.source_url || null,
       businessName: value(business)?.business_name || null,
+      // The greeting, in order of preference. See the select above.
+      firstName: profile?.f_name || null,
       // Not through `value()` — this settled promise resolves to the URL itself
       // rather than to a Supabase { data } envelope.
       logoUrl: logoUrl.status === "fulfilled" ? logoUrl.value : null,

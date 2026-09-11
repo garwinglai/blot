@@ -63,6 +63,11 @@ export default function PlanTabs({ activeTab, onTabChange, tabs }) {
                 {tab.count}
               </span>
             )}
+            {/* ⚠️ THE WALKTHROUGH'S POINTER, WHEN A CALLER SUPPLIES ONE. The ring
+                is absolutely positioned and inherits its shape from this button,
+                which is already `relative`, so nothing here needs sizing. Only
+                CreativesTabs passes it. See TutorialTabGlow. */}
+            {tab.overlay}
           </button>
         );
       })}

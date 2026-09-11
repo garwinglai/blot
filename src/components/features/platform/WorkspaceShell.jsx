@@ -19,13 +19,18 @@ const MAX_PANEL_PCT = 80;
 // they see the app moving under them. The pairing argument that pinned landing
 // and brand kit together applies to all of them.
 //
-// 65 rather than the two thirds this was: chat is where the work is asked for,
-// and at 33% it was narrow enough that Blot's own paragraphs wrapped every few
-// words while a panel sat half empty beside them. Nudging it to 35% costs the
-// panel almost nothing — the widest content (dense tables, ad-card grids) still
-// clears its pixel floor below — and the splitter is right there for anyone who
-// wants otherwise.
-const DEFAULT_PANEL_PCT = 65;
+// ⚠️ AN EVEN SPLIT, OWNER'S CALL 2026-09-10. It was 65, on the reasoning that a
+// panel is the thing being looked at and chat is the thing being typed into. In
+// practice the panel is where the owner CHECKS Blot's work and the chat is where
+// they argue with it, and those deserve the same room: at 65/35 the chat column
+// was narrow enough to wrap Blot's paragraphs every few words, which is the
+// problem the 65 was itself introduced to soften. Half and half stops the app
+// having an opinion about which side matters, and the splitter is right there
+// for anyone who wants otherwise.
+//
+// The pixel floors below still apply, so a narrow window gives the panel its
+// minimum rather than a strict half.
+const DEFAULT_PANEL_PCT = 50;
 
 // Hard pixel floor for the panel, on top of the percent floor. Per-panel: the
 // dense table panels (campaign detail + plan brief carry multi-column financial

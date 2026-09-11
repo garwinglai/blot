@@ -49,6 +49,15 @@ export default function ActiveView({
    * column, at the same measure, scrolling as one thing.
    */
   prelude = null,
+  /**
+   * Rendered BELOW the message list, inside the same scroll container.
+   *
+   * ⚠️ THE BOTTOM OF THE THREAD IS A REAL PLACE AND `prelude` CANNOT REACH IT.
+   * The welcome tutorial speaks after the conversation has started — a picked
+   * suggestion, the closing word — and anything it wants to show WHILE that is
+   * arriving has to sit under the last message, where the answer itself will land.
+   */
+  coda = null,
 }) {
   // The input lives inside the scroll container as a sticky-bottom element (not
   // an overlay floating on top), so wheeling anywhere over it — including the
@@ -118,6 +127,8 @@ export default function ActiveView({
             assets={assets}
           />
             )}
+            {/* Under the last message, where whatever it is waiting for will land. */}
+            {coda}
             </div>
           </motion.div>
           {footer}

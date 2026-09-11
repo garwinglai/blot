@@ -1,4 +1,14 @@
-import { describe, it, expect } from "vitest";
+/**
+ * ⚠️ THE TWO LANDING-PAGE STEPS ONLY EXIST WHEN THE FEATURE IS ON, and it is OFF
+ * by default — see landingPageEnabled.js. This file describes the walkthrough at
+ * its full length, which is the contract that has to keep working for the day it
+ * comes back. The shortened shape is asserted in landingPageEnabled.test.js.
+ */
+vi.mock("@/lib/ads/landing/landingPageEnabled", () => ({
+  LANDING_PAGE_ENABLED: true,
+}));
+
+import { describe, it, expect, vi } from "vitest";
 import {
   ALWAYS_OPEN,
   FEATURE,
@@ -6,7 +16,9 @@ import {
   TUTORIAL_STEP_IDS,
   DONE_KEYS,
   SKIPPABLE_STEP_IDS,
+  STEP_CONTINUE,
   currentStepId,
+  filledStepCount,
   highlightFeatures,
   isStepDone,
   isTutorialActive,
@@ -17,6 +29,13 @@ import {
   visibleTranscriptIds,
 } from "../tutorialSteps";
 import { TUTORIAL_SCRIPT, TUTORIAL_TASKS, TUTORIAL_OUTRO } from "../tutorialScript";
+/**
+ * ⚠️ THE HEADINGS ARE CHECKED AGAINST THE REAL RAIL, not against a list inside
+ * the tutorial copy. They used to be validated against a bulleted description of
+ * the menu in the `brand` step, which worked until that list was cut as
+ * redundant and left the headings checked against an empty array.
+ */
+import { RAIL_ROW_LABELS } from "@/lib/workspace/railRows";
 
 const started = (over = {}) => ({ started_at: "2026-09-07T00:00:00Z", done: {}, skipped: {}, ...over });
 const done = (...keys) => started({ done: Object.fromEntries(keys.map((k) => [k, true])) });
@@ -31,10 +50,19 @@ const done = (...keys) => started({ done: Object.fromEntries(keys.map((k) => [k,
  * finished only alongside this. A test that asserts completion from clicks alone
  * is asserting a state no real account can be in.
  */
-const SATISFIED = { hasProducts: true, hasProductDetails: true, metaConnected: true };
+const SATISFIED = {
+  hasProducts: true, hasProductDetails: true, metaConnected: true,
+  /**
+   * ⚠️ THE LAST STEP IS ANSWERED BY A PICK, NOT A CLICK. `choose` finishes when
+   * one of the three activation tasks has been chosen, which writes to `tasks`
+   * rather than to a done key — so "every key in DONE_KEYS is recorded" is not a
+   * finished walkthrough on its own.
+   */
+  anyTaskChosen: true,
+};
 
 /** The same evidence, minus the Meta connection: everything done but the last step. */
-const SATISFIED_NO_META = { hasProducts: true, hasProductDetails: true };
+const SATISFIED_NO_META = { hasProducts: true, hasProductDetails: true, anyTaskChosen: true };
 
 describe("who the tutorial applies to", () => {
   /**
@@ -72,8 +100,15 @@ describe("who the tutorial applies to", () => {
     const set = unlockedFeatures(started());
     expect(set).toBeInstanceOf(Set);
     expect(set.has(FEATURE.BRANDKIT)).toBe(false);
-    expect(set.has(FEATURE.RAIL)).toBe(false);
-    expect([...set]).toEqual([...ALWAYS_OPEN]);
+    /**
+     * ⚠️ THE RAIL IS OPEN FROM THE FIRST STEP NOW, and that is not a hole. The
+     * `rail_hover` step that used to unlock it was cut as a waste of the owner's
+     * time, so `site_scan` carries FEATURE.RAIL instead — otherwise the menu
+     * never expands and every later "click it in the left menu" points at a bar
+     * that will not open. The ROWS are still locked one at a time.
+     */
+    expect(set.has(FEATURE.RAIL)).toBe(true);
+    expect([...set].sort()).toEqual([...ALWAYS_OPEN, FEATURE.RAIL].sort());
   });
 
   /**
@@ -99,7 +134,7 @@ describe("where the owner is", () => {
 
   it("advances one step at a time as evidence lands", () => {
     expect(currentStepId(done("site_scan"))).toBe("page_scan");
-    expect(currentStepId(done("site_scan", "page_scan"))).toBe("rail_hover");
+    expect(currentStepId(done("site_scan", "page_scan"))).toBe("brand");
   });
 
   /**
@@ -113,28 +148,31 @@ describe("where the owner is", () => {
     expect(currentStepId(skipped)).toBe("page_scan");
   });
 
-  /** The multi-row step is only finished when all of its rows are. */
-  it("holds on a partly-finished creatives step", () => {
-    const upto = done("site_scan", "page_scan", "rail_hover", "brand", "creatives_mine");
-    expect(currentStepId(upto)).toBe("creatives");
-    const all = done(
-      "site_scan", "page_scan", "rail_hover", "brand",
-      "creatives_mine", "creatives_templates", "creatives_competitors",
-    );
-    expect(currentStepId(all)).toBe("products");
-  });
+  /**
+   * The order, since it changed: site_scan, page_scan, rail_hover, products,
+   * brand, creatives, landing, meta, campaigns, unlock. Products moved from
+   * sixth to third and absorbed the old product_details step.
+   */
+  /**
+   * The order, since it changed again: site_scan, page_scan, brand, products,
+   * landing, meta, creatives, campaigns, unlock. The hover step is gone and the
+   * profile setup (brand, products, Meta) now runs before anything else.
+   */
+  const THROUGH_BRAND = ["site_scan", "page_scan", "brand", "brand_continue"];
+  const THROUGH_PRODUCTS = [...THROUGH_BRAND, "products"];
+  const PRODUCTS_SIGNALS = { hasProducts: true, hasProductDetails: true };
 
   /**
-   * ⚠️ THE PRODUCT-DETAILS STEP IS ANSWERED BY THE FIELDS, NOT BY A BUTTON. It
-   * used to end on "Done", which ticked just as readily for somebody who pressed
-   * it without opening the panel. The evidence is a product carrying both a
-   * margin and a type — see hasProductDetails in api/tutorial.
+   * ⚠️ THE FIELDS, NOT A BUTTON, AND THE PRODUCTS STEP OWNS THAT NOW. It used to
+   * be a second step (`product_details`) sitting right after this one, which sent
+   * the owner back into the panel they had just been debriefed about. Folding it
+   * in kept the part worth keeping: the step closes when a product actually
+   * carries a margin and a type, never on the panel opening.
    */
-  it("closes the product-details step on the fields, not on a click", () => {
-    const upto = done("site_scan", "page_scan", "rail_hover", "brand",
-      "creatives_mine", "creatives_templates", "creatives_competitors", "products");
-    expect(currentStepId(upto, { hasProducts: true })).toBe("product_details");
-    expect(currentStepId(upto, { hasProducts: true, hasProductDetails: true })).toBe("landing");
+  it("closes the products step on the fields, not on opening the panel", () => {
+    const upto = done(...THROUGH_PRODUCTS);
+    expect(currentStepId(upto, { hasProducts: true })).toBe("products");
+    expect(currentStepId(upto, PRODUCTS_SIGNALS)).toBe("landing");
   });
 
   /**
@@ -144,10 +182,33 @@ describe("where the owner is", () => {
    * panel opening would walk them into a campaign with nothing to advertise.
    */
   it("holds the products step until a product actually exists", () => {
-    const upto = done("site_scan", "page_scan", "rail_hover", "brand",
-      "creatives_mine", "creatives_templates", "creatives_competitors", "products");
-    expect(currentStepId(upto, { hasProducts: false })).toBe("products");
-    expect(currentStepId(upto, { hasProducts: true })).toBe("product_details");
+    const upto = done(...THROUGH_PRODUCTS);
+    expect(currentStepId(upto, { hasProducts: false, hasProductDetails: true })).toBe("products");
+    expect(currentStepId(upto, PRODUCTS_SIGNALS)).toBe("landing");
+  });
+
+  /**
+   * ⚠️ THE PAUSE HOLDS THE WALKTHROUGH, WHICH IS THE WHOLE POINT OF IT. Finishing
+   * Brand used to reveal the Creatives block in the same commit as the Brand
+   * debrief, so somebody reading their brand kit was doing it under a paragraph
+   * about a different panel. A continue key is NOT a step and takes no dot, but
+   * `currentStepId` has to respect it or the button is decoration.
+   */
+  it("stays on a step whose continue button has not been pressed", () => {
+    const upto = done("site_scan", "page_scan", "brand");
+    expect(currentStepId(upto, PRODUCTS_SIGNALS)).toBe("brand");
+    expect(currentStepId(done("site_scan", "page_scan", "brand", "brand_continue"), PRODUCTS_SIGNALS))
+      .toBe("products");
+  });
+
+  /**
+   * ⚠️ A SKIPPED STEP IS NEVER HELD BY ITS OWN PAUSE. A skip means the step was
+   * impossible, so waiting for a button under copy that never applied would be a
+   * dead end with no way past it.
+   */
+  it("does not hold a skipped step at its continue button", () => {
+    const upto = { ...done("site_scan", "page_scan"), skipped: { brand: true } };
+    expect(currentStepId(upto, PRODUCTS_SIGNALS)).toBe("products");
   });
 
   /**
@@ -159,7 +220,7 @@ describe("where the owner is", () => {
    */
   it("counts a live Meta connection without any recorded click", () => {
     const upto = done(...DONE_KEYS.filter((k) => k !== "meta"));
-    expect(currentStepId(upto, SATISFIED_NO_META)).toBe("meta");
+    expect(currentStepId(upto, { ...SATISFIED_NO_META, anyTaskChosen: false })).toBe("meta");
     expect(currentStepId(upto, SATISFIED)).toBeNull();
   });
 });
@@ -168,33 +229,18 @@ describe("what is reachable", () => {
   it("opens a step's own features when that step becomes current, not after", () => {
     // Standing ON the brand step, Brand must already be openable — the step is
     // "go and open it".
-    const atBrand = done("site_scan", "page_scan", "rail_hover");
+    const atBrand = done("site_scan", "page_scan");
     const set = unlockedFeatures(atBrand);
     expect(set.has(FEATURE.BRANDKIT)).toBe(true);
     expect(set.has(FEATURE.PRODUCTS)).toBe(false);
   });
 
   it("keeps everything unlocked behind them", () => {
-    const atProducts = done(
-      "site_scan", "page_scan", "rail_hover", "brand",
-      "creatives_mine", "creatives_templates", "creatives_competitors",
-    );
-    const set = unlockedFeatures(atProducts);
-    for (const f of [FEATURE.RAIL, FEATURE.BRANDKIT, FEATURE.ASSETS, FEATURE.RESEARCH, FEATURE.PRODUCTS]) {
+    const atMeta = done("site_scan", "page_scan", "brand", "brand_continue", "products", "landing");
+    const set = unlockedFeatures(atMeta, { hasProducts: true, hasProductDetails: true });
+    for (const f of [FEATURE.RAIL, FEATURE.BRANDKIT, FEATURE.PRODUCTS, FEATURE.INTEGRATIONS]) {
       expect(set.has(f)).toBe(true);
     }
-  });
-
-  /**
-   * ⚠️ CAMPAIGNS AND SETTINGS ARE NEVER A STEP, so they are unlocked only by the
-   * gate ending. Deriving the set purely from `unlocks` would leave a finished
-   * account permanently unable to open its own campaigns — the exact bug the
-   * completion branch in unlockedFeatures exists to prevent.
-   */
-  it("leaves the panels no step names locked until the gate is over", () => {
-    const atMeta = done(...DONE_KEYS.filter((k) => k !== "meta"));
-    expect(unlockedFeatures(atMeta, SATISFIED_NO_META).has(FEATURE.CAMPAIGNS)).toBe(false);
-    expect(unlockedFeatures(atMeta, SATISFIED)).toBeNull();
   });
 
   it("locks New chat and History for the whole walkthrough", () => {
@@ -220,28 +266,13 @@ describe("what is on screen", () => {
    * next".
    */
   it("highlights only the current step's own features", () => {
-    expect([...highlightFeatures(done("site_scan", "page_scan"))]).toEqual([FEATURE.RAIL]);
-    expect([...highlightFeatures(done("site_scan", "page_scan", "rail_hover"))]).toEqual([FEATURE.BRANDKIT]);
+    expect([...highlightFeatures(done("site_scan", "page_scan"))]).toEqual([FEATURE.BRANDKIT]);
+    expect([...highlightFeatures(done("site_scan", "page_scan", "brand", "brand_continue"))])
+      .toEqual([FEATURE.PRODUCTS]);
     // The two background scans have no feature of their own — their button is
     // in the chat, so nothing in the rail should be lit.
     expect(highlightFeatures(started()).size).toBe(0);
     expect(highlightFeatures(done(...DONE_KEYS), SATISFIED).size).toBe(0);
-  });
-
-  /**
-   * ⚠️ A STEP THAT SPANS TWO PANELS LIGHTS BOTH, WHICH IS WHY THIS IS A SET.
-   * Creatives is three rows over `assets` (My creatives, Ad templates) and
-   * `research` (Competitor ads). Taking `unlocks[0]` lit the first two and left
-   * the third dark, which reads as "not ready yet" rather than as one step with
-   * three parts.
-   */
-  it("lights every panel a single step spans", () => {
-    const atCreatives = done("site_scan", "page_scan", "rail_hover", "brand");
-    const lit = highlightFeatures(atCreatives);
-    expect(lit.has(FEATURE.ASSETS)).toBe(true);
-    expect(lit.has(FEATURE.RESEARCH)).toBe(true);
-    // Still only this step — the next step's panel stays dark.
-    expect(lit.has(FEATURE.PRODUCTS)).toBe(false);
   });
 
   /** Every id it lights must be reachable, or the glow points at a locked door. */
@@ -262,9 +293,21 @@ describe("the write allowlist the route enforces", () => {
    */
   it("derives one done key per single step and one per part", () => {
     expect(DONE_KEYS).toContain("brand");
-    expect(DONE_KEYS).toContain("creatives_mine");
-    expect(DONE_KEYS).not.toContain("creatives");
-    expect(DONE_KEYS).toHaveLength(TUTORIAL_STEPS.length - 1 + 3);
+    /**
+     * ⚠️ THE CONTINUE KEYS ARE IN HERE TOO, AND THEY HAVE TO BE. The route
+     * refuses any key not on this list, so a pause whose release cannot be
+     * written is a walkthrough that stops permanently at Brand. One key per
+     * single step, minus the one multi-part step, plus its three parts, plus one
+     * per pause.
+     */
+    for (const id of Object.keys(STEP_CONTINUE)) {
+      expect(DONE_KEYS, `${id} pause`).toContain(`${id}_continue`);
+      // A pause is not a step and must never take a dot in the progress row.
+      expect(TUTORIAL_STEP_IDS, `${id} is not its own step`).not.toContain(`${id}_continue`);
+    }
+    const pauses = Object.keys(STEP_CONTINUE).length;
+    // One key per step, plus one per pause. No step has `parts` any more.
+    expect(DONE_KEYS).toHaveLength(TUTORIAL_STEPS.length + pauses);
   });
 
   it("allows skipping only the steps that can genuinely fail", () => {
@@ -357,10 +400,17 @@ describe("which panel finishes which step", () => {
 
   /** Every key it can produce must be one the route will accept. */
   it("only produces keys the write allowlist accepts", () => {
-    for (const panel of ["brandkit", "products", "landing", "campaigns", "research", "assets"]) {
-      expect(DONE_KEYS).toContain(stepKeyForPanel(panel));
+    /**
+     * ⚠️ ONLY THE PANELS A STEP STILL NAMES. `stepKeyForPanel` still maps
+     * Campaigns, Creatives and its tabs, because those panels still exist and a
+     * stale deep link should resolve rather than throw — but the walkthrough no
+     * longer has steps for them, so their keys are correctly absent from the
+     * allowlist. Asserting the map and the step list agree on panels the tour
+     * does not visit is asserting a step that was deliberately removed.
+     */
+    for (const panel of ["brandkit", "products", "landing"]) {
+      expect(DONE_KEYS, panel).toContain(stepKeyForPanel(panel));
     }
-    expect(DONE_KEYS).toContain(stepKeyForPanel("assets", { tab: "templates" }));
   });
 });
 
@@ -458,25 +508,38 @@ describe("the script and the step list agree", () => {
    * ⚠️ THE LABEL IS THE MENU'S OWN ROW NAME, VERBATIM. The heading tells the
    * owner where they are going and they are about to look for that exact word in
    * the rail on the left, so "Landing page" cannot drift to "Landing" here.
+   *
+   * ⚠️ UNLESS THE NEXT BLOCK IS NOT A PLACE, AND EXACTLY ONE IS NOT. Meta hands
+   * to "what do you want to try first?", which is a section of the conversation
+   * rather than a panel — so its heading may not be a rail label. That carve-out
+   * is the whole bug this rule failed to catch: the heading said "Campaigns"
+   * because Meta used to hand into a tour of that panel, which made it a valid
+   * rail label and a promise the walkthrough no longer keeps. A heading like that
+   * must not merely be allowed through — it must be checked NOT to name a
+   * destination, or the next stale value passes for the same reason.
    */
+  const NOT_A_PLACE = new Set(["Try it out"]);
+
   it("names sections the way the menu does", () => {
-    const menuNames = TUTORIAL_SCRIPT.brand.bullets.map((b) => b.split(":")[0]);
     for (const id of TUTORIAL_STEP_IDS) {
       const label = TUTORIAL_SCRIPT[id].nextUp;
       if (!label) continue;
-      expect(menuNames, `${id} announces "${label}"`).toContain(label);
+      if (NOT_A_PLACE.has(label)) {
+        expect(RAIL_ROW_LABELS, `${id} announces "${label}" as if it were a panel`)
+          .not.toContain(label);
+        continue;
+      }
+      expect(RAIL_ROW_LABELS, `${id} announces "${label}"`).toContain(label);
     }
   });
 
   /**
-   * ⚠️ EVERY ROW OF THE CREATIVES STEP DEBRIEFS SEPARATELY. Three tabs open three
-   * different panels one click at a time, so a single debrief for the step would
-   * describe two screens the owner is not looking at.
+   * ⚠️ THE HEADING AFTER META IS NOT A PANEL AND MUST NOT BECOME ONE AGAIN. It
+   * opens the three-way choice, which is the last thing the walkthrough does.
    */
-  it("debriefs each Creatives tab on its own row", () => {
-    for (const row of TUTORIAL_SCRIPT.creatives.card.tasks) {
-      expect(row.debrief?.length, `${row.task} debrief`).toBeGreaterThan(0);
-    }
+  it("hands from Meta to the choice, not to a panel", () => {
+    expect(TUTORIAL_SCRIPT.meta.nextUp).toBe("Try it out");
+    expect(TUTORIAL_SCRIPT.meta.nextUp).not.toBe("Campaigns");
   });
 
   /**
@@ -519,29 +582,127 @@ describe("the script and the step list agree", () => {
     expect(offenders).toEqual([]);
   });
 
+  /** Every string the owner reads, with its path, for the two rules below. */
+  const everyLine = () => {
+    const out = [];
+    const walk = (node, path) => {
+      if (typeof node === "string") return out.push([path, node]);
+      if (node && typeof node === "object") {
+        for (const [k, v] of Object.entries(node)) walk(v, `${path}.${k}`);
+      }
+    };
+    walk(TUTORIAL_SCRIPT, "script");
+    walk(TUTORIAL_OUTRO, "outro");
+    walk(TUTORIAL_TASKS, "tasks");
+    // `formula` is a deliberate non-sentence ("reference ad + your photo"), and
+    // the campaigns overflow fragment is assembled with a number.
+    return out.filter(([p]) => !p.endsWith(".formula") && !p.includes(".found."));
+  };
+
   /**
-   * ⚠️ THE UNLOCK INSTRUCTION RETIRES AND THE LINES AROUND IT DO NOT, which only
-   * works while it lives on its own key. Folded back into `after` it would render
-   * forever — the transcript stays in the chat library, so a finished tutorial
-   * would sit there telling the owner to unlock something already open, directly
-   * above Blot congratulating them for having done it.
+   * ⚠️ THIRD GRADE READING LEVEL, MEASURED ON SENTENCE LENGTH. Owner's call
+   * 2026-09-10, the same rule the /start script now carries. Of the two things
+   * that set reading level, sentence length is the one worth guarding here: this
+   * reader's own vocabulary includes "pixel" and "margin", so a syllable count
+   * would fail on exactly the words that have to stay.
+   *
+   * ⚠️ THE CAP IS PER SENTENCE, NOT PER LINE. A step may say four short things.
+   * What it may not do is say one thing across a chain of clauses, which is the
+   * shape the Meta step and the site_scan opener were both rewritten out of.
    */
-  it("keeps the unlock instruction on its own key, out of the permanent lines", () => {
-    const step = TUTORIAL_SCRIPT.unlock;
-    expect(step.cta).toBeTruthy();
-    for (const line of [...step.lines, ...(step.after || []), ...(step.bullets || [])]) {
-      expect(line).not.toBe(step.cta);
+  const sentencesOf = (line) =>
+    line.split(/(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
+
+  it("says one thing per sentence, in about a dozen words or fewer", () => {
+    for (const [path, line] of everyLine()) {
+      for (const sentence of sentencesOf(line)) {
+        const words = sentence.split(/\s+/).length;
+        expect(words, `${path} (${words} words): ${sentence}`).toBeLessThanOrEqual(17);
+      }
     }
   });
 
   /**
-   * ⚠️ THE CAMPAIGNS STEP IS THE ONLY COPY WITH A PLACEHOLDER, and losing it
-   * fails silently: "and more" renders as a complete sentence, so the count of
-   * campaigns Blot did not name just disappears with nothing looking broken.
+   * ⚠️ A COMMA DOING A CONJUNCTION'S JOB IS THE EXACT SHAPE THAT WAS REMOVED.
+   * "I need the ad account to see spend and results, and the pixel to know which
+   * ads actually produce sales, and it's also how a campaign gets launched" is
+   * three reasons wearing one coat, and it is now three bullets.
    */
-  it("keeps the count placeholder in the campaigns overflow line", () => {
-    expect(TUTORIAL_SCRIPT.campaigns.found.more).toContain("%n");
+  it("never stacks more than two commas into one sentence", () => {
+    for (const [path, line] of everyLine()) {
+      for (const sentence of sentencesOf(line)) {
+        const commas = (sentence.match(/,/g) || []).length;
+        expect(commas, `${path} (${commas} commas): ${sentence}`).toBeLessThanOrEqual(2);
+      }
+    }
   });
+
+  /**
+   * ⚠️ BLOT SPEAKS AS "I", NEVER ABOUT "BLOT". Owner's call 2026-09-10. Two
+   * lines broke it and both were at the emotional peak of the walkthrough: the
+   * unlock button said "unlock your agent Blot" and the congratulations said
+   * "your agent Blot is unlocked" — me announcing myself by name, in the third
+   * person, on my own tour.
+   *
+   * The one legitimate use is the introduction, where naming myself IS the
+   * first person ("Hi, I'm Blot").
+   */
+  it("never refers to itself in the third person", () => {
+    for (const [path, line] of everyLine()) {
+      if (/I'm Blot|I am Blot/.test(line)) continue;
+      expect(line, `${path}: ${line}`).not.toMatch(/\bBlot\b/);
+    }
+  });
+});
+
+/**
+ * The row of dots in the title pill. One per step, filling as the owner goes.
+ * See TutorialStepDots.
+ */
+describe("how much of the step row is filled", () => {
+  const ids = ["a", "b", "c", "d"];
+
+  it("fills nothing on the first step", () => {
+    expect(filledStepCount("a", ids)).toBe(0);
+  });
+
+  it("fills everything behind the step in hand", () => {
+    expect(filledStepCount("c", ids)).toBe(2);
+  });
+
+  /**
+   * ⚠️ THE STATE BETWEEN THE LAST STEP TICKING AND THE GATE COMING OFF. `stepId`
+   * is null there, and reading that as zero would empty the entire row at the one
+   * moment it should read as complete — under a pill that still says the account
+   * is locked.
+   */
+  it("fills the whole row once every step is behind them", () => {
+    expect(filledStepCount(null, ids)).toBe(ids.length);
+    expect(filledStepCount(undefined, ids)).toBe(ids.length);
+  });
+
+  /**
+   * ⚠️ AN UNKNOWN ID CLAIMS NOTHING. `indexOf` returns -1, and a negative count
+   * would fill the row from the wrong end. It happens for real: the landing
+   * switch removes two ids from the list, so a client holding a stale step id
+   * asks this exact question.
+   */
+  it("claims no progress for a step id the list does not have", () => {
+    expect(filledStepCount("landing", ids)).toBe(0);
+  });
+
+  /**
+   * ⚠️ THE ROW IS AS LONG AS THE STEP LIST, WHICH THE LANDING SWITCH CHANGES.
+   * A hard-coded count here would draw dots for steps that are not in the
+   * walkthrough, and the last one could never fill.
+   */
+  it("counts against the live step list by default", () => {
+    expect(filledStepCount(TUTORIAL_STEP_IDS[0])).toBe(0);
+    expect(filledStepCount(null)).toBe(TUTORIAL_STEP_IDS.length);
+  });
+});
+
+describe("the script's own shape", () => {
 
   /**
    * ⚠️ A CARD THAT COLLAPSES NEEDS SOMETHING TO COLLAPSE INTO. The action and
@@ -561,11 +722,25 @@ describe("the script and the step list agree", () => {
    * Every card that records progress must name a key the route will accept, or
    * the click writes nothing and the step never completes.
    */
+  /**
+   * ⚠️ A SIGNAL-DRIVEN ROW WRITES NOTHING AND SO NEEDS NO KEY. It ticks off
+   * account state rather than off a click, and TutorialTaskRow deliberately never
+   * calls markDone for one — a recorded click is not evidence that a margin was
+   * filled in. Demanding a key for it would have forced a write the route should
+   * refuse. Every OTHER row records a click and would be a dead end without one.
+   */
   it("only names done keys the write allowlist accepts", () => {
     for (const id of TUTORIAL_STEP_IDS) {
       const { card } = TUTORIAL_SCRIPT[id];
-      if (card.task) expect(DONE_KEYS, `${id}`).toContain(card.task);
-      for (const t of card.tasks || []) expect(DONE_KEYS, `${id}`).toContain(t.task);
+      // The choice card has no task of its own: picking writes to `tasks`.
+      if (!card || card.kind === "choose") continue;
+      if (card.task && card.completedBy !== "signal") {
+        expect(DONE_KEYS, `${id}`).toContain(card.task);
+      }
+      for (const t of card.tasks || []) {
+        if (t.completedBy === "signal") continue;
+        expect(DONE_KEYS, `${id}`).toContain(t.task);
+      }
     }
   });
 
@@ -578,16 +753,24 @@ describe("the script and the step list agree", () => {
    * what tells stepKeyForPanel's structural test to skip it AND what puts the
    * row's tick on `hasProductDetails` instead of on a recorded click.
    */
-  it("finishes the product-details step on evidence, not on opening the panel", () => {
-    const { card } = TUTORIAL_SCRIPT.product_details;
-    expect(card.kind).toBe("task");
-    expect(card.completedBy).toBe("signal");
-    expect(card.feature).toBe(FEATURE.PRODUCTS);
-    // Opening Products finishes the step BEFORE this one, never this one.
-    expect(stepKeyForPanel(card.feature)).not.toBe(card.task);
-    expect(TUTORIAL_STEP_IDS.indexOf("product_details")).toBe(
-      TUTORIAL_STEP_IDS.indexOf("products") + 1,
-    );
+  it("makes the owner look at Products before asking them to fill it in", () => {
+    const { card } = TUTORIAL_SCRIPT.products;
+    expect(card.kind).toBe("tasks");
+    const [view, fill] = card.tasks;
+    /**
+     * ⚠️ LOOK FIRST, THEN FILL IN. It was one signal-driven row asking somebody to
+     * set fields on a panel they had never opened — and on an account whose
+     * products already carried those fields the row arrived pre-ticked, so the
+     * whole step completed without anyone seeing their own catalogue.
+     */
+    expect(view.task).toBe("products");
+    expect(view.completedBy).toBeUndefined();
+    expect(stepKeyForPanel(view.feature)).toBe(view.task);
+
+    // ⚠️ THE SECOND ROW CANNOT BE ANSWERED BY A CLICK. Only a product actually
+    // carrying a margin and a type finishes it. See isStepWorkDone.
+    expect(fill.completedBy).toBe("signal");
+    expect(fill.feature).toBe(FEATURE.PRODUCTS);
   });
 
   /**
@@ -598,7 +781,7 @@ describe("the script and the step list agree", () => {
    * See project_aov_vs_unit_price.
    */
   it("prices margin off the product, and keeps AOV optional", () => {
-    const bullets = TUTORIAL_SCRIPT.product_details.bullets.join(" ");
+    const bullets = TUTORIAL_SCRIPT.products.bullets.join(" ");
     /**
      * ⚠️ MATCHES THE CLAIM, NOT THE VOCABULARY, AND HAS BEEN LOOSENED TWICE FOR
      * EXACTLY THAT REASON. First it was /AOV, optional/, which broke on a comma.
@@ -689,37 +872,6 @@ describe("the transcript queue", () => {
 
 describe("the ending", () => {
   /**
-   * ⚠️ THE GATE MUST NOT COME OFF ON ITS OWN. Before the `unlock` step existed,
-   * finishing the last real step completed the tutorial instantly — so chat
-   * opened while the owner was looking at a panel, and the one moment the whole
-   * walkthrough builds toward happened off screen with no announcement. `unlock`
-   * exists to hold the gate for one deliberate click on the composer.
-   */
-  it("holds the gate for a final explicit step", () => {
-    expect(TUTORIAL_STEP_IDS.at(-1)).toBe("unlock");
-    const everythingButUnlock = done(...DONE_KEYS.filter((k) => k !== "unlock"));
-    expect(currentStepId(everythingButUnlock, SATISFIED)).toBe("unlock");
-    // Still gated: the composer is locked for as long as a step remains.
-    expect(unlockedFeatures(everythingButUnlock, SATISFIED)).toBeInstanceOf(Set);
-  });
-
-  it("opens everything once that click lands", () => {
-    const all = done(...DONE_KEYS);
-    expect(currentStepId(all, SATISFIED)).toBeNull();
-    expect(unlockedFeatures(all, SATISFIED)).toBeNull();
-  });
-
-  /**
-   * ⚠️ CAMPAIGNS COMES AFTER META AND THAT ORDER IS THE CONTENT. The step opens
-   * by naming the pixel and the campaign count Blot just found on the account it
-   * was given, which is the only payoff for connecting it. Ahead of Meta there is
-   * nothing to report.
-   */
-  it("reports on the account only after it has been connected", () => {
-    expect(TUTORIAL_STEP_IDS.indexOf("campaigns")).toBe(TUTORIAL_STEP_IDS.indexOf("meta") + 1);
-  });
-
-  /**
    * ⚠️ THE META SKIP STAYS ALLOWLISTED EVEN THOUGH THE CARD HIDES IT. The button
    * only appears after a connect actually fails, but the route has to keep
    * accepting the write, or the one person whose account will not connect is
@@ -727,7 +879,23 @@ describe("the ending", () => {
    */
   it("still allows skipping Meta on failure", () => {
     expect(SKIPPABLE_STEP_IDS).toContain("meta");
-    expect(SKIPPABLE_STEP_IDS).not.toContain("campaigns");
-    expect(SKIPPABLE_STEP_IDS).not.toContain("unlock");
+    expect(SKIPPABLE_STEP_IDS).not.toContain("choose");
+  });
+
+  /**
+   * ⚠️ CHOOSING IS WHAT ENDS THE WALKTHROUGH. The gate used to come off by
+   * clicking the composer on a step whose only job was saying so. The owner came
+   * here to make an ad, draft a campaign or read one they are running, so the
+   * last step asks which and the pick opens the chat.
+   */
+  it("ends on the three-way choice", () => {
+    expect(TUTORIAL_STEP_IDS[TUTORIAL_STEP_IDS.length - 1]).toBe("choose");
+    expect(TUTORIAL_SCRIPT.choose.card.kind).toBe("choose");
+  });
+
+  it("is not finished until something has been picked", () => {
+    const all = done(...DONE_KEYS);
+    expect(currentStepId(all, { ...SATISFIED, anyTaskChosen: false })).toBe("choose");
+    expect(currentStepId(all, SATISFIED)).toBeNull();
   });
 });

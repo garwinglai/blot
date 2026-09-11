@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import TutorialTabGlow from "@/components/features/tutorial/TutorialTabGlow";
 import PlanTabs from "./PlanTabs";
 
 /**
@@ -45,5 +46,15 @@ export default function CreativesTabs({ active }) {
     if (tab) openPanel(tab.panel, tab.data);
   }, [openPanel]);
 
-  return <PlanTabs tabs={TABS} activeTab={active} onTabChange={onTabChange} />;
+  /**
+   * ⚠️ THE WALKTHROUGH ASKS FOR THESE THREE TABS BY NAME, so the panel has to
+   * point at them. The chat rows say "My creatives", "Ad templates" and
+   * "Competitor ads" and the rail row glows, but the rail only gets the owner as
+   * far as the panel — once they are inside it, three unmarked tabs is where the
+   * instruction ran out. TutorialTabGlow renders nothing outside the Creatives
+   * step, so this costs an ordinary visit nothing.
+   */
+  const tabs = TABS.map((tab) => ({ ...tab, overlay: <TutorialTabGlow tab={tab.id} /> }));
+
+  return <PlanTabs tabs={tabs} activeTab={active} onTabChange={onTabChange} />;
 }

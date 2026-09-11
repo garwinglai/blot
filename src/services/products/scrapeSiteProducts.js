@@ -40,13 +40,25 @@
 import { scrapePage, scrapeMultiplePages } from "@/services/scraping/firecrawl";
 import { extractProductLinks, extractProductFromHtml } from "@/services/scraping/priceScraper";
 import { fetchStorefrontProducts } from "./storefrontApi";
+import { productUrlsFromSitemap } from "./sitemapProducts";
 
 const MAX_PRODUCTS = 10;
 
 /** Shopify parks a full catalogue at the first, WooCommerce at the second. */
 const CATALOGUE_PATHS = ["/collections/all", "/shop"];
 
-async function discover(url) {
+async function discover(url, want) {
+  /**
+   * ⚠️ THE SITE'S OWN SITEMAP FIRST, BECAUSE IT IS FREE AND NEARLY UNIVERSAL.
+   * Every platform worth selling on publishes one, so this answers for the stores
+   * neither branch above could read: custom builds, BigCommerce, Magento,
+   * Squarespace, and any grid rendered client-side where the markup names no
+   * product at all. It is an ordinary fetch, so when it works it also saves the
+   * homepage page charge underneath it.
+   */
+  const fromSitemap = await productUrlsFromSitemap(url, { limit: want });
+  if (fromSitemap.length) return fromSitemap;
+
   const home = await scrapePage(url, { screenshot: false, images: false, html: true });
   const fromHome = extractProductLinks(home?.html, url);
   if (fromHome.length) return fromHome;
@@ -111,7 +123,7 @@ export async function scrapeSiteProducts(url, { limit = MAX_PRODUCTS } = {}) {
   const fromApi = await fetchStorefrontProducts(origin, want);
   if (fromApi.length) return fromApi;
 
-  const links = await discover(url);
+  const links = await discover(url, want);
   if (!links.length) return [];
 
   const targets = links.slice(0, want);

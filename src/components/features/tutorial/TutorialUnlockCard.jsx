@@ -1,9 +1,9 @@
 "use client";
 
 import { motion } from "motion/react";
-import { TUTORIAL_TASKS_TITLE } from "@/lib/tutorial/tutorialScript";
+import { CheckCircleIcon } from "@heroicons/react/24/solid";
+import { TUTORIAL_TASKS, TUTORIAL_TASKS_TITLE } from "@/lib/tutorial/tutorialScript";
 import { useTutorial } from "@/contexts/TutorialContext";
-import { useTutorialTasks } from "./useTutorialTasks";
 import { TASKS_LAYOUT_ID } from "./TutorialTasksDock";
 
 /**
@@ -33,10 +33,18 @@ import { TASKS_LAYOUT_ID } from "./TutorialTasksDock";
  * nothing to travel between if the origin is still sitting there.
  */
 export default function TutorialUnlockCard() {
-  const { active } = useTutorial();
-  const visible = useTutorialTasks();
+  const { active, tasks, markTask } = useTutorial();
+  /**
+   * ⚠️ EVERY CHOICE IS OFFERED, EVEN ONE THE ACCOUNT CANNOT DO. `useTutorialTasks`
+   * filters "analyze a campaign" off an account with none, which is right for the
+   * checklist above the composer but wrong here: somebody who skipped Meta still
+   * has to be told why analysis is not available, and a silently missing third
+   * option leaves them wondering what it was. The guidance block answers it.
+   */
+  const all = TUTORIAL_TASKS;
 
-  // The dock has it now. See above.
+  // The dock has it now, and two elements sharing a layoutId must never both be
+  // mounted or the animation has nothing to travel between. See above.
   if (!active) return null;
 
   return (
@@ -51,19 +59,41 @@ export default function TutorialUnlockCard() {
       >
         {TUTORIAL_TASKS_TITLE}
       </motion.p>
-      <ol className="mt-2.5 flex flex-col gap-2.5">
-        {visible.map((task, i) => (
-          <li key={task.id} className="flex gap-2.5">
-            <span className="mt-px shrink-0 text-[12px] font-semibold tabular-nums text-plum">
-              {i + 1}.
-            </span>
-            <div className="min-w-0">
-              <p className="text-[13px] font-medium text-ink">{task.title}</p>
-              <p className="mt-0.5 text-[12px] leading-relaxed text-slate">{task.body}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
+      {/* ⚠️ BUTTONS, NOT A PREVIEW. This card used to be a read-only list beside a
+          glowing composer, because the gate came off by clicking the composer
+          itself. The gate now comes off by PICKING one of these, so each row has
+          to be pressable. Picking finishes the last step, which ends the
+          walkthrough, which opens the chat and fires the confetti. */}
+      <div className="mt-2.5 flex flex-col gap-1.5">
+        {all.map((task) => {
+          const picked = Boolean(tasks?.[task.signal]);
+          return (
+            <button
+              key={task.id}
+              type="button"
+              onClick={() => markTask(task.signal)}
+              aria-pressed={picked}
+              className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                picked
+                  ? "border-plum/30 bg-plum/5 text-slate"
+                  : "border-slate/25 bg-paper text-ink hover:border-plum/50"
+              }`}
+            >
+              {picked ? (
+                <CheckCircleIcon className="h-4.5 w-4.5 shrink-0 text-plum" />
+              ) : (
+                <span className="h-4.5 w-4.5 shrink-0 rounded-full border border-slate/40" />
+              )}
+              <span className="min-w-0">
+                <span className={`block text-sm font-medium ${picked ? "line-through" : ""}`}>
+                  {task.choice}
+                </span>
+                <span className="block text-[12px] text-slate">{task.body}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </motion.div>
   );
 }

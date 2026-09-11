@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   ChatBubbleOvalLeftIcon,
@@ -8,10 +8,10 @@ import {
   GlobeAltIcon,
   PaintBrushIcon,
   PhotoIcon,
-  PuzzlePieceIcon,
   RectangleStackIcon,
   ShoppingBagIcon,
 } from "@heroicons/react/24/outline";
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useTutorial } from "@/contexts/TutorialContext";
 import { FEATURE } from "@/lib/tutorial/tutorialSteps";
@@ -35,10 +35,17 @@ import RailUserMenu from "./RailUserMenu";
  * `research` panel id still exists and still deep-links; nothing points at it from
  * here.
  *
- * ⚠️ SETTINGS IS NOT MISSING EITHER. It lives behind the account row at the foot of
- * the rail — see RailUserMenu. Integrations used to live there too, as a settings
- * tab; it is a row of its own now because connecting Meta is not account admin,
- * it is the step the whole product waits on.
+ * ⚠️ SETTINGS IS NOT MISSING EITHER, AND NOR IS INTEGRATIONS. Both live behind
+ * the account row at the foot of the rail — see RailUserMenu. Integrations had a
+ * row of its own for a while, on the reasoning that connecting Meta is the step
+ * the whole product waits on; it is a once-per-account job rather than a place
+ * anyone returns to, so it is back in the account menu and the rail is a row
+ * shorter for it. Owner's call 2026-09-10.
+ *
+ * ⚠️ LANDING PAGE IS GONE FROM HERE ON A KILL SWITCH, NOT DELETED. The panel,
+ * its routes and its deep links all still work — this only stops it being a
+ * destination people can walk into. See landingPageEnabled.js, and note that the
+ * two welcome-tutorial steps pointing at this row are gated by the same flag.
  */
 const PANEL_ITEMS = [
   { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns" },
@@ -55,10 +62,11 @@ const PANEL_ITEMS = [
   // only round shape here, which is what makes the row findable without reading
   // it, and it says "a page on the web" rather than "a file". The usual globe
   // risk (locale, region) does not apply: nothing in this rail switches either.
-  { id: "landing", icon: GlobeAltIcon, label: "Landing page" },
+  ...(LANDING_PAGE_ENABLED
+    ? [{ id: "landing", icon: GlobeAltIcon, label: "Landing page" }]
+    : []),
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "brandkit", icon: PaintBrushIcon, label: "Brand" },
-  { id: "integrations", icon: PuzzlePieceIcon, label: "Integrations" },
 ];
 
 const EASE = [0.4, 0, 0.2, 1];
@@ -77,7 +85,7 @@ const EASE = [0.4, 0, 0.2, 1];
  * expanding never reflows the panel or the chat under it. See railMetrics.js.
  */
 export default function AppRail() {
-  const { activePanel, openPanel, closePanel, triggerNewChat, triggerLibrary } = useWorkspace();
+  const { activePanel, openPanel, closePanel, triggerNewChat, triggerLibrary, newChatSignal } = useWorkspace();
   /**
    * The welcome tutorial's third step is "hover the menu on the left", so the
    * rail is where the walkthrough first becomes physical.
@@ -88,7 +96,25 @@ export default function AppRail() {
    * distraction, and the "hover me" instruction lands better against a rail that
    * has never moved.
    */
-  const { active: tutorialActive, settling: tutorialSettling, isUnlocked, markDone, stepId } = useTutorial();
+  const { settling: tutorialSettling, isUnlocked, finaleShown, enrolled } = useTutorial();
+
+  /**
+   * The walkthrough's last instruction, and whether it has been followed.
+   *
+   * ⚠️ THE GLOW HAS TO STOP WHEN THEY DO THE THING. `finaleShown` is session
+   * state that never goes back down, so the ring sat on New chat for the rest of
+   * the visit — including inside the fresh chat it had just asked for, where it
+   * is a menu row lit for something already done. Owner's report 2026-09-10.
+   *
+   * ⚠️ THE SIGNAL AT THE MOMENT IT LIT, NOT A BOOLEAN. `newChatSignal` is a
+   * counter the workspace bumps on every new chat, so comparing against the value
+   * captured when the ending appeared answers "have they started one SINCE" — and
+   * it covers both doors, the row itself and the button in Blot's last message,
+   * because both go through triggerNewChat.
+   */
+  const litAtRef = useRef(null);
+  if (finaleShown && litAtRef.current === null) litAtRef.current = newChatSignal;
+  const askingForNewChat = enrolled && finaleShown && litAtRef.current === newChatSignal;
   /**
    * ⚠️ SETTLING COUNTS AS LOCKED, BECAUSE THE ALTERNATIVE IS THE WHOLE NAV
    * POPPING SHUT. `isUnlocked` fails open while nothing has answered — the right
@@ -124,38 +150,29 @@ export default function AppRail() {
   const expanded = (hovered || focused || openMenus.size > 0) && railUnlocked;
   const rail = useMemo(() => ({ expanded, setMenuOpen }), [expanded, setMenuOpen]);
 
-  // ⚠️ ON `expanded`, NOT ON `hovered`. The step is "you found the menu", and a
-  // rail that is still locked shut has not been found even if a pointer crossed
-  // it on the way to something else.
-  useEffect(() => {
-    if (expanded && stepId === "rail_hover") markDone("rail_hover");
-  }, [expanded, stepId, markDone]);
+  /**
+   * ⚠️ THE `rail_hover` STEP AND ITS markDone EFFECT WENT TOGETHER, 2026-09-10.
+   * The walkthrough used to spend a step teaching people to hover a menu, which
+   * is a gesture they already know, in the flow where they are deciding whether
+   * this thing respects their time. The rail now unlocks on the first step
+   * instead (see TUTORIAL_STEPS) and the tour gets on with the profile.
+   */
 
   const handlePanelClick = (panelId) => {
     if (activePanel === panelId) closePanel();
     else openPanel(panelId);
   };
 
-  // ⚠️ THE "HOVER ME" GLOW IS A SIBLING OF THE NAV, NOT A CHILD, AND IT HAS TO
-  // BE. The ring paints a blurred gradient across its whole box, so inside the
-  // nav it washes the entire column instead of haloing it — and the nav's own
-  // `bg-sand` cannot hide it, because `z-[80]` makes this element a stacking
-  // context and a negative-z child of one still paints above its background.
-  // Sitting one layer BEHIND the opaque nav means only the overhang shows, which
-  // is the same soft bloom a hovered row gets, drawn around the whole bar.
-  const railBeacon = tutorialActive && railUnlocked && stepId === "rail_hover" && (
-    <span
-      aria-hidden="true"
-      className="absolute inset-y-0 left-0 z-[79] rounded-r-xl"
-      style={{ width: RAIL_COLLAPSED_PX }}
-    >
-      <span className="tutorial-glow-ring tutorial-glow-ring--bar" />
-    </span>
-  );
+  /**
+   * ⚠️ THE "HOVER ME" BEACON WENT WITH THE STEP IT BELONGED TO. It was a blurred
+   * ring hung off the rail's outer edge for the one step that asked the owner to
+   * find the menu, and with that step gone it had no condition left that could
+   * ever be true. The rail's per-row TutorialGlow is untouched and is still how
+   * the walkthrough says "click this one".
+   */
 
   return (
     <RailProvider value={rail}>
-      {railBeacon}
       <motion.nav
         aria-label="Main"
         onMouseEnter={() => setHovered(true)}
@@ -207,11 +224,23 @@ export default function AppRail() {
             from that thread being open, so a fresh chat would strand the owner
             in an empty conversation with a composer they cannot type in. */}
         <div className="flex flex-col gap-0.5 px-1.5 pb-1.5">
+          {/* ⚠️ THE LAST THING THE WALKTHROUGH ASKS FOR IS A FRESH THREAD, and
+              this is the only pointer it gets. The step glows are driven by
+              `highlightFeatures`, which returns the CURRENT step's features and
+              is therefore empty once the tour is over — so the one instruction
+              that lands after the ending needs its own condition.
+
+              ⚠️ IT FOLLOWS THE CLOSING WORD, NOT THE THIRD TICK. Ticking the last
+              task no longer ends the tour by itself; the owner presses "Completed
+              tasks" in the dock and Blot's last line is "try starting a new chat
+              from the left menu". Glowing before that was a menu row lighting up
+              for an instruction nobody had been given. */}
           <RailRow
             icon={ChatBubbleOvalLeftIcon}
             label="New chat"
             onClick={triggerNewChat}
             locked={isLocked(FEATURE.NEW_CHAT)}
+            overlay={askingForNewChat ? <span className="tutorial-glow-ring" aria-hidden="true" /> : null}
           />
           <RailRow
             icon={ClockIcon}

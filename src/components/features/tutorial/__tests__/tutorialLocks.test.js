@@ -122,12 +122,6 @@ describe("actions the walkthrough is not ready for", () => {
    * question about any of them. Each of these spends real money or starts real
    * work; none of them is a step.
    */
-  /**
-   * ⚠️ CreativeStudioTab's Generate IS GATED TOO, AND IS DELIBERATELY NOT LISTED
-   * HERE. That panel is a separate feature still in progress, so it is not on
-   * master yet — naming its path would make this suite fail on a checkout that
-   * simply does not have the file. Add the row when the Studio lands.
-   */
   const GATED = [
     ["components/features/platform/panels/CampaignsPanel/CampaignsPanel.jsx", "building a campaign"],
     ["components/features/platform/panels/LandingPanel/LandingPanel.jsx", "re-analyzing the page"],

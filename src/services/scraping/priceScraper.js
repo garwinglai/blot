@@ -6,6 +6,56 @@
  */
 
 /**
+ * The path segments a storefront uses to mean "this is one product".
+ *
+ * ⚠️ SHOPIFY AND WOOCOMMERCE ARE THE FIRST TWO AND THE REST ARE THE LONG TAIL.
+ * Only `/product(s)/` was recognised before, so a store on any other platform, or
+ * a custom build using `/p/` or `/shop/<handle>`, was invisible even with its
+ * catalogue right there in the markup. These are cheap to add because the caller
+ * still has to find Product structured data on the page before anything is kept.
+ */
+const PRODUCT_SEGMENTS = new Set(["product", "products", "p", "item", "items", "shop", "store"]);
+
+/**
+ * Paths that look like a product URL and are a listing.
+ *
+ * ⚠️ `/shop` AND `/store` ARE A PRODUCT SEGMENT AND A CATALOGUE PAGE DEPENDING
+ * ONLY ON WHAT FOLLOWS THEM, which is why the handle is checked rather than the
+ * prefix. `/shop/all` is a grid and `/shop/blue-widget` is a product, and telling
+ * them apart by the last segment is the whole of the difference.
+ */
+const LISTING_HANDLES = new Set(["all", "shop", "store", "products", "collections", "catalog", "new", "sale"]);
+
+/**
+ * Is this path one product, rather than a grid of them?
+ *
+ * ⚠️ IT NO LONGER REJECTS ANYTHING CONTAINING `collections`, AND THAT WAS A REAL
+ * BUG RATHER THAN A COVERAGE GAP. Shopify links products from a collection grid
+ * as `/collections/<name>/products/<handle>`, so a blanket skip threw away every
+ * link on the `/collections/all` page the crawler falls back to — which is the
+ * platform that fallback was written for. The rule is "a product segment with a
+ * real handle after it", and a collection in front of that changes nothing.
+ *
+ * @param {string} pathname already stripped of origin, query and hash.
+ */
+export function isProductPath(pathname) {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length < 2) return false;
+  // The LAST product segment, so `/collections/x/products/y` reads as a product
+  // rather than stopping at a `shop` earlier in the path.
+  let at = -1;
+  for (let i = 0; i < segments.length - 1; i += 1) {
+    if (PRODUCT_SEGMENTS.has(segments[i].toLowerCase())) at = i;
+  }
+  if (at < 0) return false;
+  const handle = segments[at + 1].toLowerCase();
+  if (!handle || LISTING_HANDLES.has(handle)) return false;
+  // A handle that is only digits is usually a paginated grid (`/shop/2`).
+  if (/^\d+$/.test(handle)) return false;
+  return true;
+}
+
+/**
  * Extract individual product page URLs from HTML.
  * Covers Shopify (/products/handle), WooCommerce (/product/handle), and generic patterns.
  * @param {string} html - Raw HTML of a page
@@ -14,19 +64,26 @@
  */
 export function extractProductLinks(html, baseUrl) {
   if (!html) return [];
-  const linkRegex = /href=["']((?:https?:\/\/[^"']*)?\/products?\/[^"'#]+)/gi;
+  // Every href, then filtered by shape. The old regex hard-coded `/product(s)/`
+  // into the match itself, which is what made widening it a rewrite.
+  const linkRegex = /href=["']([^"'#\s]+)/gi;
   const links = new Set();
   let match;
   while ((match = linkRegex.exec(html)) !== null) {
-    const path = match[1].split("?")[0];
-    // Must have a slug after /product(s)/ — skip bare /products/ or /products
-    const segments = path.replace(/^https?:\/\/[^/]+/, "").split("/").filter(Boolean);
-    if (segments.length < 2) continue;
-    // Skip collection/category sub-paths
-    if (segments.includes("collections")) continue;
+    let resolved;
     try {
-      links.add(new URL(path, baseUrl).href);
-    } catch { /* skip invalid URLs */ }
+      resolved = new URL(match[1].split("?")[0], baseUrl);
+    } catch {
+      continue; // not a URL we can resolve
+    }
+    // Same site only: a link to a marketplace listing is not their product page.
+    try {
+      if (resolved.origin !== new URL(baseUrl).origin) continue;
+    } catch {
+      continue;
+    }
+    if (!isProductPath(resolved.pathname)) continue;
+    links.add(resolved.href);
   }
   return [...links];
 }

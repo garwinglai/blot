@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { isPageAuditFresh } from "../jobStatus";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { isPageAuditFresh, productScrapeOutcome } from "../jobStatus";
 
 /**
  * Reproduced from a live replay: the tutorial started at 18:36, the owner ran
@@ -40,5 +42,100 @@ describe("isPageAuditFresh", () => {
 
   it("stays running rather than guessing when the audit has no timestamp", () => {
     expect(isPageAuditFresh(STEP_RAN, { hasFullAudit: true, latestAuditAt: null })).toBe(false);
+  });
+});
+
+/**
+ * ⚠️ THE BUG THIS EXISTS FOR, SEEN LIVE: `[tutorial] product scrape failed: 200`.
+ * The route answers 200 with `count: 0` in two situations that are successes,
+ * and the client read every zero as a failure — so an owner whose products were
+ * already on file was told their site could not be read, and the step briefly
+ * switched to the "add one by hand" instructions over a full Products panel.
+ */
+describe("what the product scrape did", () => {
+  it("treats a refusal over an existing catalogue as a success", () => {
+    expect(productScrapeOutcome(true, { skipped: "already_have", count: 0 })).toBe("ok");
+  });
+
+  it("treats an all-duplicates run as a success", () => {
+    expect(productScrapeOutcome(true, { count: 0, duplicates: 4 })).toBe("ok");
+  });
+
+  /**
+   * ⚠️ EMPTY IS ITS OWN ANSWER AND IT HAS TO KEEP REPORTING. The walkthrough
+   * changes its instructions when the scrape finds nothing, asking for one
+   * product by hand, so swallowing this would strand somebody on a step that
+   * cannot complete — but it is NOT "failed", because nothing went wrong.
+   */
+  it("calls a run that found nothing empty, not failed", () => {
+    expect(productScrapeOutcome(true, { count: 0, duplicates: 0 })).toBe("empty");
+    expect(productScrapeOutcome(true, { count: 0 })).toBe("empty");
+  });
+
+  it("fails only on a request the server refused outright", () => {
+    expect(productScrapeOutcome(false, { error: "no_site", count: 0 })).toBe("failed");
+    expect(productScrapeOutcome(false, {})).toBe("failed");
+  });
+
+  it("counts a successful scrape as a success", () => {
+    expect(productScrapeOutcome(true, { count: 7, duplicates: 0 })).toBe("ok");
+  });
+
+  /**
+   * ⚠️ AN UNREADABLE BODY IS NOT EMPTY. The rows are written server-side
+   * regardless, and `hasProducts` is the truth about whether this worked. See the
+   * note at the top of useTutorialJobs about deriving done from the data.
+   */
+  it("does not invent an empty from a body it could not parse", () => {
+    expect(productScrapeOutcome(true, {})).toBe("ok");
+    expect(productScrapeOutcome(true, undefined)).toBe("ok");
+  });
+});
+
+/**
+ * ⚠️ THE REPORTED BUG: a site with no readable catalogue produced a red Console
+ * Error in the Next dev overlay — `[tutorial] product scrape failed: 200` — for
+ * an outcome that is correct, expected, and already answered in prose. nintendo.com
+ * answers no storefront API and links no crawlable product. Owner's call: it is
+ * fine that some sites cannot be read, and the owner-facing message is the whole
+ * report. Nothing about it belongs in the console.
+ */
+describe("how the empty result is reported", () => {
+  const hook = () =>
+    readFileSync(
+      join(process.cwd(), "src/components/features/tutorial/useTutorialJobs.js"),
+      "utf8",
+    );
+
+  it("logs no error anywhere on the product path", () => {
+    // The whole callback, from the scan down to the landing audit that follows it.
+    const scan = hook().split("const startPageScan")[0];
+    // ⚠️ THE CALL, NOT THE WORD. The comments here explain why console.error is
+    // the wrong tool for this branch, so matching the bare name fails on the
+    // prose that is making the very point being asserted.
+    expect(scan).not.toMatch(/console\.error\(/);
+  });
+
+  /**
+   * ⚠️ A REQUEST THAT ACTUALLY FAILED STILL LEAVES A TRACE. The owner is told
+   * "that did not work" and cannot report a status they never saw, so the reason
+   * has to survive somewhere — as a warning, because the branch is handled.
+   */
+  it("keeps the status for a request that genuinely did not run", () => {
+    expect(hook()).toMatch(/if \(outcome === "failed"\) \{\s*console\.warn\(/);
+  });
+
+  /**
+   * ⚠️ EMPTY STILL HAS TO BE RECORDED. It is what moves the products step off
+   * "still working on it"; see `scrapeRunning` in TutorialStepBlock, which holds
+   * the waiting copy until something has been noted.
+   */
+  it("still records the empty result so the step can move on", () => {
+    expect(hook()).toMatch(/outcome !== "ok"\) noteJobFailure\("products"/);
+    const block = readFileSync(
+      join(process.cwd(), "src/components/features/tutorial/TutorialStepBlock.jsx"),
+      "utf8",
+    );
+    expect(block).toContain("!jobFailures?.products");
   });
 });

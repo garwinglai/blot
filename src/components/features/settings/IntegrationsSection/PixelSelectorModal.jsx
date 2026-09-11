@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { ModalPortal } from "@/components/ui";
 import { useTutorial } from "@/contexts/TutorialContext";
+import { useMetaModalHold } from "@/components/features/tutorial/useMetaModalHold";
 import PixelStatusBadge from "./PixelStatusBadge";
 import MissingPixelHint from "./MissingPixelHint";
 
@@ -19,9 +20,14 @@ import MissingPixelHint from "./MissingPixelHint";
  * reintroduce the shortcut by passing the prop. SavedScreen already renders Done
  * full-width when there is nothing to go to, so withholding the callback is the
  * whole change.
+ *
+ * ⚠️ AND THE WALKTHROUGH WAITS FOR THIS TO CLOSE. `metaConnected` went true
+ * several clicks ago, back when the ad account landed, so Blot's next response
+ * used to type itself out behind this dialog. See useMetaModalHold.
  */
 export default function PixelSelectorModal({ integration, onSelect, onGoToCampaigns, onClose }) {
   const { active: tutorialActive } = useTutorial();
+  useMetaModalHold(Boolean(integration));
   const [pixels, setPixels] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);

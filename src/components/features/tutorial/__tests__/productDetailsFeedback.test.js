@@ -83,7 +83,15 @@ describe("noticing that a product was filled in", () => {
    * spinner there would be inventing a wait.
    */
   it("shows it only on the row settled by evidence", () => {
+    /**
+     * ⚠️ THE PROPS ARE BUILT IN ONE SHARED HELPER NOW, because the single-row and
+     * multi-row branches had drifted: only the single one honoured
+     * `completedBy`, and the moment Products grew a second row its signal-driven
+     * row would have gone back to ticking on a click.
+     */
     const block = read("components/features/tutorial/TutorialStepBlock.jsx");
-    expect(block).toMatch(/busy=\{card\.completedBy === "signal" && recheckingProducts\}/);
+    expect(block).toMatch(/busy: row\.completedBy === "signal" && recheckingProducts,/);
+    // Both branches go through it, so neither can quietly lose the behaviour.
+    expect((block.match(/\{\.\.\.rowProps\(/g) || []).length).toBe(2);
   });
 });

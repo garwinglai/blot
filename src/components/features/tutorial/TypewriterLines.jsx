@@ -35,15 +35,38 @@ const LINE_PAUSE_MS = 140;
  * ⚠️ REDUCED MOTION SKIPS STRAIGHT TO THE TEXT. The animation carries no
  * information the finished paragraph does not.
  */
-export default function TypewriterLines({ lines, animate, onDone, className = "" }) {
+export default function TypewriterLines({ lines, animate, onDone, onProgress, className = "" }) {
   const reduceMotion = useReducedMotion();
   const instant = !animate || reduceMotion;
 
   // How many characters of the whole block have been revealed.
   const [shown, setShown] = useState(() => (instant ? Infinity : 0));
   const doneRef = useRef(false);
+  /**
+   * ⚠️ A REF, NOT A DEPENDENCY, AND THAT IS NOT A SHORTCUT. Callers pass an inline
+   * arrow, so putting `onProgress` in the reveal effect's dependency list would
+   * clear the pending timeout on every parent render — the exact failure the
+   * content signature below exists to prevent, reintroduced through the back door.
+   */
+  const progressRef = useRef(onProgress);
+  progressRef.current = onProgress;
 
   const total = lines.reduce((n, l) => n + l.length, 0);
+  /**
+   * ⚠️ THE TIMER DEPENDS ON THE CONTENT, NEVER ON THE ARRAY. Callers build these
+   * lists inline — `tail` is spread together from `after` and `cta` on every
+   * render — so the array is a new reference each time even when the words have
+   * not changed. With the array in the dependency list, every parent re-render
+   * cleared the pending timeout and set a fresh one, and a block that re-rendered
+   * faster than a tick never advanced a character. It then never reported
+   * finished, and the card the caller holds back until then never appeared.
+   *
+   * ⚠️ THIS EXACT BUG HAS HAPPENED BEFORE, on /start, where SWR handing back a
+   * fresh array on each revalidation restarted the reveal and the typing beat
+   * never completed. The fix there was the same: memoise on content, not on
+   * reference. See project_onboarding_before_signup.
+   */
+  const signature = lines.join("\u0000");
 
   useEffect(() => {
     if (instant || shown >= total) return undefined;
@@ -55,6 +78,13 @@ export default function TypewriterLines({ lines, animate, onDone, className = ""
       consumed += line.length;
       if (shown === consumed) { atBoundary = true; break; }
     }
+    /**
+     * ⚠️ ONCE PER PARAGRAPH, NOT ONCE PER TICK. The caller uses this to keep the
+     * newest words in view, and a scroll every 14ms fights the reader's own wheel
+     * and reads as a shudder. A paragraph is the unit the reveal already pauses
+     * on, so it is the unit the view follows.
+     */
+    if (atBoundary) progressRef.current?.();
     const id = setTimeout(
       // One character exactly at a paragraph boundary, so the next tick lands
       // inside the new line rather than stepping over the boundary and skipping
@@ -63,7 +93,8 @@ export default function TypewriterLines({ lines, animate, onDone, className = ""
       atBoundary ? LINE_PAUSE_MS : TICK_MS,
     );
     return () => clearTimeout(id);
-  }, [instant, shown, total, lines]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instant, shown, total, signature]);
 
   useEffect(() => {
     if (doneRef.current) return;

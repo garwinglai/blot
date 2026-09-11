@@ -2,17 +2,17 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { TUTORIAL_SCRIPT } from "@/lib/tutorial/tutorialScript";
-import { TUTORIAL_STEPS, isStepDone, nextRevealStage } from "@/lib/tutorial/tutorialSteps";
+import { TUTORIAL_SCRIPT, TUTORIAL_TASKS } from "@/lib/tutorial/tutorialScript";
+import { TUTORIAL_STEPS, isStepWorkDone, nextRevealStage } from "@/lib/tutorial/tutorialSteps";
 import { useTutorial } from "@/contexts/TutorialContext";
 import TutorialActionCard from "./TutorialActionCard";
 import TutorialBullets from "./TutorialBullets";
-import TutorialCampaignList from "./TutorialCampaignList";
 import TutorialConnectCard from "./TutorialConnectCard";
+import TutorialContinueRow from "./TutorialContinueRow";
 import TutorialRankedList from "./TutorialRankedList";
+import TutorialSpeaker from "./TutorialSpeaker";
 import TutorialTaskRow from "./TutorialTaskRow";
 import TutorialUnlockCard from "./TutorialUnlockCard";
-import { useMetaSummary } from "./useMetaSummary";
 import TypewriterLines from "./TypewriterLines";
 
 const LINE = "mb-2.5 text-[15px] leading-relaxed text-ink last:mb-0";
@@ -48,9 +48,7 @@ function AdvanceOnMount({ onDone }) {
  * /start transcript follows.
  */
 export default function TutorialStepBlock({ stepId, animate = false, onBusyChange }) {
-  const { signals, active, progress, recheckingProducts } = useTutorial();
-  // Only the campaigns step asks, and only once it is on screen — see useMetaSummary.
-  const meta = useMetaSummary(stepId === "campaigns");
+  const { signals, active, progress, recheckingProducts, jobFailures } = useTutorial();
   /**
    * How far through its own reveal this block has got.
    *
@@ -81,9 +79,31 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
    * read live, because "was it done when I got here" stops being answerable the
    * moment it is done.
    */
+  /**
+   * ⚠️ ONCE THE WAITING LINE HAS BEEN SHOWN IT STAYS, which is the owner's
+   * explicit call and the same rule /start's transcript follows. Swapping it for
+   * the finished copy deletes a sentence the reader has already read, mid-scroll,
+   * the instant it stops being true. A record of what happened does not edit
+   * itself.
+   *
+   * ⚠️ A REF, NOT A WRITE. It only has to survive this mount: an owner who
+   * reloads after the products land never waited as far as this session is
+   * concerned, and showing them "still pulling" over a full panel would be the
+   * same lie in the other direction. Persisting it would cost a new done key and
+   * a round trip to remember something nobody needs remembered.
+   */
+  const sawWaitingRef = useRef(false);
   const doneAtMountRef = useRef(null);
+  /**
+   * ⚠️ WORK DONE, NOT STEP DONE, AND THE DIFFERENCE IS WHAT LETS THE PAUSE WORK.
+   * A step with a continue gate is not "done" until the button is pressed, but
+   * its debrief has to be on screen BEFORE that — the whole point of the pause is
+   * giving somebody time to read the thing the debrief is about. So everything
+   * this block renders keys off the work, and only the walkthrough's own sense of
+   * where the owner is keys off the release. See isStepWorkDone.
+   */
   const stepDone = step
-    ? isStepDone(TUTORIAL_STEPS.find((s) => s.id === stepId) || { id: stepId }, progress, signals)
+    ? isStepWorkDone(TUTORIAL_STEPS.find((s) => s.id === stepId) || { id: stepId }, progress, signals)
     : false;
   if (doneAtMountRef.current === null && progress) doneAtMountRef.current = stepDone;
   const debriefAnimates = doneAtMountRef.current === false;
@@ -129,9 +149,6 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
   useEffect(() => () => onBusyChange?.(stepId, false), [stepId, onBusyChange]);
 
   if (!step) return null;
-  // ⚠️ `after` AND `cta` ARE NOT HERE — they are read off `copy` further down and
-  // typed as the block's tail, because a branch may rewrite either.
-  const { bullets, ranked, card } = step;
 
   /**
    * ⚠️ TWO STEPS TELL A DIFFERENT TRUTH DEPENDING ON WHETHER THEIR BACKGROUND
@@ -146,67 +163,93 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
    * empty paragraph. Copy is edited far more often than this logic, so nothing
    * here may index into a shape the copy is free to change.
    */
+  /**
+   * The scrape started at step one and this step is third, so for most owners it
+   * is STILL RUNNING when they get here.
+   *
+   * ⚠️ "STILL WORKING" AND "FOUND NOTHING" ARE DIFFERENT ANSWERS AND LOOK
+   * IDENTICAL FROM `hasProducts` ALONE. Before this branch existed the waiting
+   * state borrowed the empty-scrape copy, so an owner whose read was thirty
+   * seconds from landing was told it had failed and sent off to type a product in
+   * by hand. The failure is recorded separately (jobFailures), so the honest test
+   * for "working" is: started, nothing yet, and nothing has gone wrong.
+   */
+  const scrapeRunning =
+    stepId === "products"
+    && !signals?.hasProducts
+    && Boolean(progress?.done?.site_scan)
+    && !progress?.skipped?.site_scan
+    && !jobFailures?.products;
+  if (scrapeRunning) sawWaitingRef.current = true;
+
+
   const copy =
-    stepId === "products" && !signals?.hasProducts
+    scrapeRunning
+      ? {
+          ...step,
+          // ⚠️ FROM THE SCRIPT, NOT INLINE. It is the only thing on screen for up
+          // to a minute on the step reached soonest, so it is product copy.
+          lines: step.waiting,
+          // Nothing to show and nothing to do while it runs. A row saying "Add
+          // price, margin and type" over an empty panel is an instruction nobody
+          // can follow, and the bullets explaining those fields are answering a
+          // question the owner has not been asked yet.
+          bullets: null,
+          after: null,
+          card: null,
+        }
+      // The wait happened and then ended, so the transcript carries both.
+      : stepId === "products" && sawWaitingRef.current && signals?.hasProducts
+      ? { ...step, lines: [...(step.waiting || []), ...step.lines] }
+      : stepId === "products" && !signals?.hasProducts
       ? {
           ...step,
           /**
            * ⚠️ THIS BRANCH HAS TO TEACH, NOT APOLOGISE. With nothing pulled the
            * owner is looking at an empty panel, and the step will not advance
-           * until a product exists (see isStepDone) — so telling them the scrape
-           * failed and leaving them there is a dead end. The three lines are the
-           * actual clicks.
+           * until a product exists (see isStepWorkDone) — so telling them the
+           * scrape failed and leaving them there is a dead end. Seen live on
+           * nintendo.com, which answers no storefront API and has no crawlable
+           * product links: a real site, a real empty result, not an error.
+           *
+           * ⚠️ IT ASKS FOR ONE, AND SAYS SO. "Add your products" in front of
+           * somebody who has just been told the automatic way failed reads as a
+           * chore of unknown size. One is enough to finish the walkthrough and
+           * enough to build an ad from.
+           *
+           * ⚠️ AND IT ASKS FOR AN IMAGE, which the scraped path supplies for free
+           * and the manual path does not. Every ad Blot generates is built from
+           * the product picture, so a hand-added product with no image is one the
+           * creative half of this product cannot do anything with.
            */
           lines: [
-            "Products. I couldn't pull any off your site, which happens with some storefronts. No problem, we'll add one by hand.",
-            "Open Products and click Add product. Give it a name, a price, and a link to its page on your site. That's enough for me to advertise it.",
-            "Add one to carry on. You can add the rest later.",
+            "I couldn't pull any products off your site. That happens with some stores.",
+            "No problem. Let's add one by hand for now, just to test.",
+            "Open Products and click Add product. Give it a name, a price and a link.",
+            "Add an image too. I use your product image to generate ads.",
           ],
+          /**
+           * ⚠️ THE FIRST ROW IS RELABELLED, AND THAT IS THE HALF THAT WAS
+           * ACTUALLY BROKEN. It says "View your products" — correct after a scrape
+           * that worked, and meaningless in front of an empty panel, which is why
+           * it read as a missing instruction rather than a wrong one. The rows
+           * themselves were always rendered.
+           */
+          card: {
+            ...step.card,
+            tasks: step.card.tasks.map((t, i) => (
+              i === 0 ? { ...t, label: "Open Products and add one" } : t
+            )),
+          },
         }
-      : stepId === "campaigns"
-        ? {
-            ...step,
-            /**
-             * ⚠️ EVERY SENTENCE HERE IS CONDITIONAL ON SOMETHING WE ACTUALLY
-             * KNOW. A null count means Meta did not answer, which is NOT "no
-             * campaigns" — telling someone their account is empty because a
-             * request timed out is Blot confidently erasing their work. Null
-             * simply says nothing about campaigns at all.
-             */
-            lines: [
-              [
-                step.lines[0],
-                /**
-                 * ⚠️ THE SAME RULE THE CAMPAIGN COUNT ALREADY FOLLOWS, APPLIED TO
-                 * THE PIXEL. `connected: false` is the shape returned while the
-                 * request is in flight and when it fails, so reading `pixelName`
-                 * straight off it made "No pixel detected on that account" the
-                 * LOADING state — a claim about somebody's account, asserted
-                 * before Meta had said anything. Say nothing until there is an
-                 * answer; the sentence appears when one arrives.
-                 */
-                !meta.connected
-                  ? null
-                  : meta.pixelName
-                    ? `${step.found.pixel} ${meta.pixelName}.`
-                    : step.found.noPixel,
-              ].filter(Boolean).join(" "),
-              ...(meta.campaignCount === null
-                ? []
-                : [meta.campaignCount > 0
-                    ? `Found ${meta.campaignCount} ${meta.campaignCount === 1 ? "campaign" : "campaigns"} ${step.found.campaignsSome}`
-                    : step.found.campaignsNone]),
-            ],
-            // The route caps how many it names; the count above is always exact,
-            // so anything past the cap is accounted for rather than dropped.
-            campaignItems: meta.campaigns,
-            moreLabel:
-              meta.campaignCount > (meta.campaigns?.length || 0)
-                ? step.found.more.replace("%n", meta.campaignCount - meta.campaigns.length)
-                : null,
-          }
-      // The gate is off, so the instruction for taking it off has nothing left
-      // to say. See the `cta` note in the script.
+      /**
+       * ⚠️ SKIPPING META IS A REAL OUTCOME WITH REAL CONSEQUENCES, and the copy
+       * has to name them rather than congratulate somebody for a connection they
+       * did not make. Ads and campaigns still work; managing live campaigns does
+       * not.
+       */
+      : stepId === "meta" && progress?.skipped?.meta
+        ? { ...step, debrief: step.skippedDebrief }
       : stepId === "unlock" && !active
         ? { ...step, cta: null }
       : stepId === "landing" && !signals?.hasFullAudit
@@ -215,8 +258,9 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
             // The row still opens the panel, so the copy points at running one
             // rather than treating the failure as the end of the road.
             lines: [
-              "I couldn't analyze your landing page.",
-              "You can run it yourself any time from Landing page: paste the URL and it'll rate the page and list what to fix. I'll also analyze the page automatically whenever you build a campaign, for that campaign's product and offer.",
+              "I couldn't read your landing page.",
+              "You can run it yourself from Landing page. Paste the URL and I'll rate it.",
+              "I also read the page on my own every time you build a campaign.",
             ],
             /**
              * ⚠️ THE DEBRIEF HAS TO BRANCH WITH THE LINES. The written one opens
@@ -228,8 +272,41 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
             debrief: ["One last thing: Integrations."],
           }
         : step;
-  // ⚠️ FROM `copy`, NOT `step` — see the landing branch above.
-  const { debrief } = copy;
+  /**
+   * ⚠️ EVERY ONE OF THESE COMES OFF `copy`, NEVER `step`, AND THAT USED TO BE
+   * ONLY HALF TRUE. `bullets`, `ranked` and `card` were destructured from the raw
+   * step ABOVE the branches, so a branch could rewrite the prose but was silently
+   * unable to touch the list or the card. The products step is where that
+   * mattered: while the scrape is still running it nulls its bullets, and reading
+   * them off `step` drew the price-and-margin list over an empty panel anyway.
+   */
+  /**
+   * ⚠️ THE GREETING IS ASSEMBLED HERE BECAUSE THE NAME IS ACCOUNT DATA. The copy
+   * file holds the rest of the sentence and this puts a name on the front of it:
+   * their first name, else the business name, else a plain hello. Email signups
+   * never supply a first name, so the nameless branch is a large minority rather
+   * than an edge case, and "Hi , welcome" would be the first thing they ever read.
+   */
+  const greeting = signals?.firstName || signals?.businessName;
+  const lines =
+    stepId === "site_scan" && copy.lines?.length
+      ? [
+        /**
+         * ⚠️ THE STORED LINE STARTS LOWERCASE BECAUSE IT IS THE BACK HALF OF A
+         * SENTENCE. With a name it reads "Hi Austin. without one the first letter has to be raised or the
+         * whole walkthrough opens on a lowercase w. An earlier version prefixed
+         * "Welcome, and " instead and produced "Welcome, and welcome to the new
+         * age of advertising" for every account with no first name on file,
+         * which is most of the ones that signed up by email.
+         */
+        greeting
+          ? `Hi ${greeting}, ${copy.lines[0]}`
+          : copy.lines[0].charAt(0).toUpperCase() + copy.lines[0].slice(1),
+        ...copy.lines.slice(1),
+      ]
+      : copy.lines;
+
+  const { bullets, ranked, card, debrief } = copy;
 
   /**
    * The prose that follows the list: the explanation, then the instruction.
@@ -242,9 +319,54 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
    * own cta once the gate is off.
    */
   const tail = [...(copy.after || []), ...(copy.cta ? [copy.cta] : [])];
-  const hasList = Boolean(bullets?.length || ranked?.length || copy.campaignItems?.length);
+  const hasList = Boolean(bullets?.length || ranked?.length || false);
   const advance = (from) =>
     setStage(nextRevealStage(from, { hasList, hasTail: tail.length > 0 }));
+
+  /**
+   * Everything a task row needs, whether it is the step's only row or one of
+   * several.
+   *
+   * ⚠️ THE TWO BRANCHES USED TO DISAGREE AND THAT IS WHY THIS EXISTS. The single
+   * row honoured `completedBy: "signal"`, the progress count and the recheck
+   * spinner; the multi-row branch honoured none of them, because when it was
+   * written the only multi-row step was Creatives and every one of its rows ticks
+   * on a click. The moment Products grew a second row, its signal-driven row
+   * would have silently gone back to ticking on the panel opening.
+   *
+   * @param {{task: string, label: string, feature?: string, completedBy?: string}} row
+   */
+  const rowProps = (row) => ({
+    task: row.task,
+    /**
+     * ⚠️ THE COUNT IS ON THE ROW BECAUSE THIS IS THE ONLY STEP THAT CAN BE PARTLY
+     * DONE. Two of three products configured looks identical to none from the
+     * outside, so the row said "Add price, margin and type to every product" and
+     * simply refused to tick, with nothing on screen saying how far off they were.
+     */
+    label:
+      row.completedBy === "signal" && signals?.productDetailsTotal > 1
+        ? `${row.label} (${signals.productDetailsDone || 0} of ${signals.productDetailsTotal} done)`
+        : row.label,
+    feature: row.feature,
+    // Signal-driven rows read their state from the same place isStepWorkDone
+    // does, so the row and the walkthrough agree.
+    done: row.completedBy === "signal" ? Boolean(signals?.hasProductDetails) : undefined,
+    // Only a signal-driven row can be waiting on something the owner has already
+    // done. See recheckingProducts.
+    busy: row.completedBy === "signal" && recheckingProducts,
+    /**
+     * ⚠️ THE AUDIT ID, SO THE ROW OPENS THE READ THAT JUST RAN. Without it the
+     * panel opens on whatever it was last showing, which for a brand-new account
+     * is an empty analyzer form. The Creatives rows carry their tab the same way.
+     */
+    panelData:
+      row.feature === "landing" && signals?.auditId
+        ? { auditId: signals.auditId }
+        : row.feature === "assets"
+          ? { tab: row.task.replace("creatives_", "") }
+          : undefined,
+  });
 
   const showList = stage !== "lines";
   const showTail = stage === "tail" || stage === "done";
@@ -256,8 +378,9 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
       transition={{ duration: 0.28, ease: [0.25, 0.1, 0.25, 1] }}
       className="py-2"
     >
+      <TutorialSpeaker>
       <TypewriterLines
-        lines={copy.lines}
+        lines={lines}
         animate={animate}
         onDone={() => advance("lines")}
         className={LINE}
@@ -275,12 +398,6 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
 
           {ranked && <TutorialRankedList items={ranked} />}
 
-          {/* Only the campaigns step sets these — their own campaign names, read
-              back to them. See TutorialCampaignList. */}
-          {copy.campaignItems && (
-            <TutorialCampaignList items={copy.campaignItems} moreLabel={copy.moreLabel} />
-          )}
-
           {/* A list with no bullets (ranked, or campaign names) has nothing to
               report its own arrival, so the chain would stop here. */}
           {!bullets && <AdvanceOnMount onDone={() => advance("bullets")} />}
@@ -296,40 +413,31 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
         />
       )}
 
+      {/* ⚠️ THE ONLY THING ON SCREEN WHILE THE SCRAPE RUNS, so it has to say the
+          work is happening rather than that the step is empty. It replaces the
+          card, which is why it sits outside the `typed` gate's card list: there
+          is no card to wait for. It disappears the moment products land, because
+          `scrapeRunning` stops being true and the real block renders. */}
+      {scrapeRunning && typed && (
+        <div className="mt-2 flex items-center gap-2 text-[13px] text-slate">
+          <span
+            aria-hidden="true"
+            className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-slate/40 border-t-transparent"
+          />
+          Reading your site
+        </div>
+      )}
+
       {typed && (
         <>
           {card?.kind === "action" && <TutorialActionCard stepId={stepId} card={card} />}
-          {card?.kind === "unlock" && <TutorialUnlockCard />}
+          {/* The three-way pick that ends the walkthrough. See TutorialUnlockCard.
+              The answers to it are NOT here — see the note below the speaker. */}
+          {card?.kind === "choose" && <TutorialUnlockCard />}
           {card?.kind === "connect" && <TutorialConnectCard card={card} />}
           {card?.kind === "task" && (
             <div className="mt-2">
-              <TutorialTaskRow
-                task={card.task}
-                /**
-                 * ⚠️ THE COUNT IS ON THE ROW BECAUSE THE STEP IS THE ONLY ONE
-                 * THAT CAN BE PARTLY DONE. Two of three products configured
-                 * looks identical to none from the outside, so the row said
-                 * "Add price, margin, and type to every product" and simply refused to
-                 * tick, with nothing on screen saying how far off they were.
-                 */
-                label={
-                  card.completedBy === "signal" && signals?.productDetailsTotal > 1
-                    ? `${card.label} (${signals.productDetailsDone || 0} of ${signals.productDetailsTotal} done)`
-                    : card.label
-                }
-                feature={card.feature}
-                // Signal-driven rows read their state from the same place
-                // isStepDone does, so the row and the walkthrough agree.
-                done={card.completedBy === "signal" ? Boolean(signals?.hasProductDetails) : undefined}
-                // Only the signal-driven row can be waiting on something the
-                // owner has already done. See recheckingProducts.
-                busy={card.completedBy === "signal" && recheckingProducts}
-                // ⚠️ THE AUDIT ID, SO THE ROW OPENS THE READ THAT JUST RAN. Without
-                // it the panel opens on whatever it was last showing, which for a
-                // brand-new account is an empty analyzer form — and the sentence
-                // above it says "here is my read".
-                panelData={card.feature === "landing" && signals?.auditId ? { auditId: signals.auditId } : undefined}
-              />
+              <TutorialTaskRow {...rowProps(card)} />
             </div>
           )}
           {/* The Creatives step. Three rows across two panels — Competitor ads is
@@ -347,12 +455,7 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
             <div className="mt-2 flex flex-col gap-1.5">
               {card.tasks.map((t) => (
                 <div key={t.task} className="flex flex-col">
-                  <TutorialTaskRow
-                    task={t.task}
-                    label={t.label}
-                    feature={t.feature}
-                    panelData={t.feature === "assets" ? { tab: t.task.replace("creatives_", "") } : undefined}
-                  />
+                  <TutorialTaskRow {...rowProps(t)} />
                   {t.debrief && progress?.done?.[t.task] && (
                     <div className="pl-1 pt-2.5">
                       <TypewriterLines
@@ -382,8 +485,23 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
               />
             </div>
           )}
+
+          {/* ⚠️ AFTER THE DEBRIEF AND GATED ON IT HAVING BEEN SAID. A door that
+              appears while Blot is still writing the sentence explaining what the
+              owner just opened is a door somebody presses before reading it,
+              which is the exact thing this pause was added to prevent. Renders
+              nothing on the steps that have no gate. */}
+          {stepDone && !busy && <TutorialContinueRow stepId={stepId} />}
         </>
       )}
+      </TutorialSpeaker>
+      {/* ⚠️ THE ANSWERS TO THE CHOICE ARE NOT HERE, AND THAT IS THE POINT. They
+          were rendered under this block, which put them at the TOP of the thread:
+          the transcript draws above every message, so picking the second choice
+          after twenty turns of real conversation inserted Blot's reply above the
+          conversation it was answering. Each answer is a real message row now, so
+          it lands at the bottom in its own place. Owner's call 2026-09-10. See
+          lib/tutorial/choiceMessage.js and TutorialChoiceMessage. */}
     </motion.div>
   );
 }

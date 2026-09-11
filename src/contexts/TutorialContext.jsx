@@ -15,11 +15,20 @@ import {
   revealedStepIds,
   unlockedFeatures,
 } from "@/lib/tutorial/tutorialSteps";
+import { TUTORIAL_TASKS } from "@/lib/tutorial/tutorialScript";
+import { FINALE_CHOICE_ID, taskForSignal } from "@/lib/tutorial/choiceMessage";
 
 const TutorialContext = createContext(null);
 
 /** How long the chat may be held waiting for the walkthrough. See `holdExpired`. */
 const HOLD_CEILING_MS = 8000;
+
+/**
+ * How long the suggestion dock takes to fly up to the composer on the first pick
+ * (a shared layoutId, 0.45s — see TutorialTasksDock). Blot's answer waits it out
+ * so two things are not moving at once, and the thinking row covers the gap.
+ */
+const HANDOFF_MS = 520;
 
 const fetchTutorial = async () => {
   const res = await fetch("/api/tutorial");
@@ -105,6 +114,33 @@ export function TutorialProvider({ children }) {
   const progress = data?.progress || null;
   const signals = useMemo(() => data?.signals || {}, [data?.signals]);
   const tasks = useMemo(() => data?.tasks || {}, [data?.tasks]);
+  /**
+   * ⚠️ ONE SIGNALS OBJECT, DERIVED ONCE, OR THE LAST STEP NEVER FINISHES. The
+   * `choose` step is answered by a task being picked rather than by a `done` key,
+   * and `currentStepId` is computed here from `signals` — so augmenting only the
+   * copy handed to consumers would leave the walkthrough's own sense of where the
+   * owner is blind to the one thing that ends it.
+   *
+   * ⚠️ AND IT RIDES IN SIGNALS RATHER THAN BEING A SECOND WRITE. Picking already
+   * writes to `tasks`, which is the store the to-do list above the composer
+   * reads. Recording a `done` key for the same click would be a duplicate that
+   * could disagree with it.
+   */
+  /**
+   * ⚠️ ALL THREE TRIED, WHICH IS A LATER MOMENT THAN THE GATE COMING OFF. It is
+   * what the ending in the transcript waits for and what makes the New chat row
+   * glow, because the last thing the walkthrough asks for is a fresh thread.
+   * Exposed here so the rail and the transcript agree without either counting
+   * tasks itself.
+   */
+  const allTasksTried = useMemo(
+    () => TUTORIAL_TASKS.every((t) => Boolean(tasks[t.signal])),
+    [tasks],
+  );
+  const stepSignals = useMemo(
+    () => ({ ...signals, anyTaskChosen: Object.values(tasks).some(Boolean) }),
+    [signals, tasks],
+  );
 
   const active = Boolean(data?.active) && isTutorialActive(progress) && !impersonating;
 
@@ -179,8 +215,8 @@ export function TutorialProvider({ children }) {
 
   const settling = wantsHold && !holdExpired;
 
-  const stepId = active ? currentStepId(progress, signals) : null;
-  const unlocked = active ? unlockedFeatures(progress, signals) : null;
+  const stepId = active ? currentStepId(progress, stepSignals) : null;
+  const unlocked = active ? unlockedFeatures(progress, stepSignals) : null;
   /**
    * ⚠️ MEMOISED ON ITS CONTENTS, NOT REBUILT PER RENDER. This is a Set now, and a
    * fresh Set every render is a fresh identity — it sits in the context value's
@@ -188,14 +224,14 @@ export function TutorialProvider({ children }) {
    * render and re-render every consumer of the tutorial context, forever. The
    * joined ids are the actual dependency.
    */
-  const highlightKey = active ? [...highlightFeatures(progress, signals)].sort().join(",") : "";
+  const highlightKey = active ? [...highlightFeatures(progress, stepSignals)].sort().join(",") : "";
   const highlight = useMemo(
     () => new Set(highlightKey ? highlightKey.split(",") : []),
     [highlightKey],
   );
   const revealed = useMemo(
-    () => (progress ? revealedStepIds(progress, signals) : []),
-    [progress, signals],
+    () => (progress ? revealedStepIds(progress, stepSignals) : []),
+    [progress, stepSignals],
   );
 
   /**
@@ -302,14 +338,123 @@ export function TutorialProvider({ children }) {
     [active, data, progress, write],
   );
 
-  /** The three activation items. Written even with no tutorial on the account. */
+  /**
+   * Which answers this session put in the thread.
+   *
+   * ⚠️ IT IS WHAT DECIDES WHETHER AN ANSWER TYPES. A walkthrough answer is a real
+   * message row now, so on a reload it arrives through the history like any other
+   * message and must paste; picked just now, under the button that was pressed, it
+   * has to write itself out. The id of the row we created is the only honest test
+   * — a timestamp comparison would be guessing against the server's clock.
+   */
+  const [freshChoiceIds, setFreshChoiceIds] = useState(() => new Set());
+
+  /**
+   * Is Blot about to say something in the thread?
+   *
+   * ⚠️ A COUNT, NOT A BOOLEAN, because two of these can overlap — pressing a
+   * second suggestion while the first is still writing, or Complete straight
+   * after one. With a flag the first to finish would clear the indicator out
+   * from under the second.
+   */
+  const [saying, setSaying] = useState(0);
+
+  /**
+   * Has the owner asked for the closing word?
+   *
+   * ⚠️ THE ENDING IS PRESSED FOR, NOT PUSHED. Finishing the third task used to
+   * drop the congratulations into the transcript by itself, on top of whatever the
+   * owner was reading, and take the dock with it. Now the dock stays put with all
+   * three ticked and offers a button; this is what that button sets. Owner's call
+   * 2026-09-10.
+   */
+  const [finaleShown, setFinaleShown] = useState(false);
+
+  /**
+   * Put one of Blot's walkthrough lines in the thread, as a real message.
+   *
+   * ⚠️ IT IS A MESSAGE SO IT LANDS AT THE BOTTOM. Everything the walkthrough says
+   * used to render inside the derived transcript, which draws ABOVE every message
+   * — so after a real conversation both the answers and the ending were written
+   * out of sight at the top of the thread. Owner's report 2026-09-10, twice.
+   *
+   * ⚠️ BEST EFFORT, ALWAYS. Whatever triggered it — a tick, a button — has
+   * already been recorded by the caller, so a failed write costs the line in the
+   * thread and nothing else. It must never take the click with it.
+   */
+  const sayInThread = useCallback(async (taskId) => {
+    /**
+     * ⚠️ THE INDICATOR GOES UP ON THE CLICK, BEFORE ANYTHING IS AWAITED. Between
+     * the press and the row landing there is a round trip and the dock's own
+     * flight, and for that second the chat showed nothing at all — so the press
+     * read as having missed. Blot is about to speak, so the chat says Blot is
+     * about to speak, using the same thinking row every real turn uses.
+     */
+    setSaying((n) => n + 1);
+    try {
+      /**
+       * ⚠️ THE DOCK'S FLIGHT RUNS ALONGSIDE THE WRITE, NOT AFTER IT. Picking the
+       * first choice ends the walkthrough, which sends the task list travelling up
+       * to the composer (a shared layoutId, 0.45s — see TutorialTasksDock), and an
+       * answer landing mid-flight means two things moving at once. Both clocks
+       * start at the click, so the wait is whichever is slower rather than the sum.
+       */
+      const [res] = await Promise.all([
+        fetch("/api/tutorial/choice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ task: taskId }),
+        }),
+        new Promise((r) => setTimeout(r, HANDOFF_MS)),
+      ]);
+      const body = await res.json().catch(() => ({}));
+      // Only a row THIS session created types; see freshChoiceIds.
+      if (body?.messageId) setFreshChoiceIds((prev) => new Set([...prev, body.messageId]));
+      /**
+       * ⚠️ THE PANEL OWNS THE MESSAGE LIST, NOT THIS CONTEXT. SWR is keyed on the
+       * conversation several trees away, so an event is how the new row gets on
+       * screen without threading a refetch through the dock, the card and the
+       * transcript. Same shape as `blot:products-saved`.
+       */
+      window.dispatchEvent(new CustomEvent("blot:tutorial-choice"));
+    } catch {
+      // Nothing the owner can act on, and the click is already recorded.
+    } finally {
+      // ⚠️ `finally`, SO A FAILED WRITE STILL TAKES THE INDICATOR DOWN. A spinner
+      // that outlives the thing it was waiting for is worse than no spinner.
+      setSaying((n) => Math.max(0, n - 1));
+    }
+  }, []);
+
+  /**
+   * The three activation items. Written even with no tutorial on the account.
+   *
+   * ⚠️ PICKING ALSO PUTS BLOT'S ANSWER IN THE THREAD. The tick is what the
+   * checklist and the gate read, so it is written first and independently.
+   */
   const markTask = useCallback(
     (signal) => {
       if (!signal || tasks[signal]) return;
       write({ task: signal }, { ...data, tasks: { ...tasks, [signal]: true } });
+      const task = taskForSignal(signal);
+      if (task) sayInThread(task.id);
     },
-    [data, tasks, write],
+    [data, tasks, write, sayInThread],
   );
+
+  /**
+   * The owner asked for the closing word.
+   *
+   * ⚠️ IT WRITES THE ENDING INTO THE THREAD RATHER THAN INTO THE TRANSCRIPT. That
+   * is the whole bug: pressing "Complete" after a conversation rendered the
+   * congratulations at the TOP of the thread, above everything, so the button
+   * looked like it did nothing. The flag still flips — the dock reads it to leave
+   * and the rail reads it to glow — but the words are a row now.
+   */
+  const showFinale = useCallback(() => {
+    setFinaleShown(true);
+    sayInThread(FINALE_CHOICE_ID);
+  }, [sayInThread]);
 
   /**
    * The moment the gate comes off.
@@ -376,6 +521,28 @@ export function TutorialProvider({ children }) {
   }, []);
 
   /**
+   * Is one of Meta's own connect dialogs on screen right now?
+   *
+   * ⚠️ THE WALKTHROUGH HAS TO WAIT FOR IT, AND HAD NO WAY OF KNOWING. `metaConnected`
+   * flips as soon as a spendable ad account lands, which is several clicks before
+   * the owner is done — the pixel picker and its Done screen are still in front of
+   * them. So the step after Meta typed itself out, buttons and all, behind a dimmed
+   * backdrop. See heldForMetaModal.
+   *
+   * ⚠️ A COUNT, NOT A BOOLEAN. Two dialogs hand over within the same flow (ad
+   * account, then pixel), and with a plain flag the first one unmounting would
+   * report "closed" while the second was opening.
+   *
+   * ⚠️ SESSION STATE AND DELIBERATELY NOT PERSISTED. It answers "is a dialog open",
+   * never "was one dismissed" — so a reload mid-flow releases the walkthrough
+   * rather than stranding it behind a dialog that is no longer there.
+   */
+  const [metaModals, setMetaModals] = useState(0);
+  const reportMetaModal = useCallback((open) => {
+    setMetaModals((n) => Math.max(0, n + (open ? 1 : -1)));
+  }, []);
+
+  /**
    * Did the gate come off during THIS session? The celebration is a one-off, and
    * it must not replay every time someone reopens the tutorial chat a week later.
    */
@@ -399,8 +566,11 @@ export function TutorialProvider({ children }) {
       highlight,
       isUnlocked,
       progress,
-      signals,
+      /**
+       * The same object the step logic above is derived from. See stepSignals. */
+      signals: stepSignals,
       tasks,
+      allTasksTried,
       conversationId: progress?.conversation_id || null,
       // Whether the tutorial has ever run on this account, finished or not. The
       // chat surface needs it to know the "Welcome tutorial" thread is special
@@ -412,6 +582,15 @@ export function TutorialProvider({ children }) {
       jobFailures,
       noteJobFailure,
       recheckingProducts,
+      // Meta's own connect dialogs, and the closing word they gate. See above.
+      metaModalOpen: metaModals > 0,
+      reportMetaModal,
+      finaleShown,
+      showFinale,
+      // Which answers THIS session wrote, so only those type. See markTask.
+      freshChoiceIds,
+      // Blot is about to speak in the thread. See sayInThread.
+      saying: saying > 0,
       markDone,
       skipStep,
       linkConversation,
@@ -419,8 +598,9 @@ export function TutorialProvider({ children }) {
       refresh: mutate,
     }),
     [
-      active, isLoading, settling, stepId, revealed, highlight, isUnlocked, progress, signals,
-      tasks, justUnlocked, jobFailures, noteJobFailure, recheckingProducts, markDone, skipStep,
+      active, isLoading, settling, stepId, revealed, highlight, isUnlocked, progress, stepSignals,
+      tasks, allTasksTried, justUnlocked, jobFailures, noteJobFailure, recheckingProducts, markDone, skipStep,
+      metaModals, reportMetaModal, finaleShown, showFinale, freshChoiceIds, saying,
       linkConversation, markTask, mutate,
     ],
   );
@@ -444,6 +624,7 @@ const OPEN = {
   progress: null,
   signals: {},
   tasks: {},
+  allTasksTried: false,
   conversationId: null,
   enrolled: false,
   completed: false,
@@ -452,6 +633,12 @@ const OPEN = {
   jobFailures: {},
   noteJobFailure: () => {},
   recheckingProducts: false,
+  metaModalOpen: false,
+  reportMetaModal: () => {},
+  finaleShown: false,
+  showFinale: () => {},
+  freshChoiceIds: new Set(),
+  saying: false,
   markDone: () => {},
   skipStep: () => {},
   linkConversation: () => {},

@@ -16,6 +16,8 @@
  * that would be wrong after a reset.
  */
 
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
+
 /**
  * The feature ids the tutorial gates. These ARE the panel ids from
  * WorkspaceContext.VALID_PANELS, plus the three chrome affordances that are not
@@ -53,51 +55,61 @@ export const FEATURE = {
  * nothing to fail — the panel is right there.
  */
 export const TUTORIAL_STEPS = [
-  { id: "site_scan", unlocks: [], skippable: true },
-  { id: "page_scan", unlocks: [], skippable: true },
-  { id: "rail_hover", unlocks: [FEATURE.RAIL] },
+  /**
+   * ⚠️ THE FIRST STEP OPENS THE RAIL, BECAUSE THERE IS NO LONGER A STEP THAT
+   * TEACHES IT. `rail_hover` was "hover the menu on the left" and it was removed
+   * as a waste of the owner's time (owner's call 2026-09-10): it taught a gesture
+   * people already know, in the one flow where they are deciding whether this
+   * thing respects their time. FEATURE.RAIL has to be unlocked by SOMETHING or
+   * AppRail never expands and every later step's "click it in the left menu"
+   * points at a bar that will not open.
+   *
+   * ⚠️ THE ROWS ARE STILL LOCKED INDIVIDUALLY. Opening the rail is not opening
+   * the panels: each row checks its own feature, so the menu expands from the
+   * first message while Brand, Products and the rest light up in turn.
+   */
+  { id: "site_scan", unlocks: [FEATURE.RAIL], skippable: true },
+  /**
+   * ⚠️ BOTH LANDING STEPS GO TOGETHER WITH THE RAIL ROW, AND THAT IS NOT
+   * OPTIONAL. `landing` is "click Landing page in the menu", which is
+   * uncompletable once that row is gone — and this walkthrough LOCKS the product
+   * until every step is done, so leaving it in would strand every new account
+   * behind an instruction it cannot follow. `page_scan` starts the read that
+   * `landing` exists to show, so it has nothing to hand over on its own.
+   */
+  ...(LANDING_PAGE_ENABLED ? [{ id: "page_scan", unlocks: [], skippable: true }] : []),
+  /**
+   * ⚠️ BRAND COMES BEFORE PRODUCTS AND THAT IS THE WHOLE POINT OF THE ORDER. The
+   * product scrape starts on the first step and takes about a minute, so this is
+   * the step that fills the wait: "while I grab your products, let's check your
+   * brand". Putting Products first would have parked the owner in front of a
+   * spinner on the second thing they ever saw.
+   */
   { id: "brand", unlocks: [FEATURE.BRANDKIT] },
-  {
-    id: "creatives",
-    unlocks: [FEATURE.ASSETS, FEATURE.RESEARCH],
-    parts: ["mine", "templates", "competitors"],
-  },
+  /**
+   * ⚠️ IT WAITS FOR THE SCRAPE ON PURPOSE, AND IT ABSORBED `product_details`.
+   * Price, AOV, margin and type are asked for here rather than in a second block
+   * that sent the owner back into the panel they had just been debriefed about.
+   * See isStepWorkDone: it still finishes on the FIELDS, never on the panel
+   * opening, which is the one thing worth keeping from the old split.
+   */
   { id: "products", unlocks: [FEATURE.PRODUCTS] },
-  /**
-   * ⚠️ THE ONLY STEP BLOT CANNOT SEE THE OWNER FINISH. Every other step is a
-   * panel opening or a connection appearing; this one is three fields edited
-   * inside a panel, on any of N products, possibly over several sittings. There
-   * is no honest signal for "they have set enough of them", so this step ends on
-   * a Done button and takes the owner's word for it. Watching for a non-null
-   * margin would tick on a product they were not thinking about.
-   *
-   * It re-declares PRODUCTS so the rail row keeps glowing while they are in
-   * there — `unlocks` is a union, so naming it twice costs nothing.
-   */
-  { id: "product_details", unlocks: [FEATURE.PRODUCTS] },
-  { id: "landing", unlocks: [FEATURE.LANDING] },
-  /**
-   * ⚠️ STILL `skippable`, EVEN THOUGH THE SKIP IS NOW ALMOST NEVER OFFERED. The
-   * card only shows it after a connect attempt actually fails — dangling an exit
-   * beside an untouched button teaches people to take it, and this is the step
-   * everything else waits on. But the route's allowlist has to keep accepting the
-   * skip, or the one person whose Meta account genuinely will not connect is
-   * trapped in a tutorial with no way past it.
-   */
+  // See the note on page_scan above — these two are one feature.
+  ...(LANDING_PAGE_ENABLED ? [{ id: "landing", unlocks: [FEATURE.LANDING] }] : []),
   { id: "meta", unlocks: [FEATURE.INTEGRATIONS], skippable: true },
-  { id: "campaigns", unlocks: [FEATURE.CAMPAIGNS] },
   /**
-   * ⚠️ THE GATE COMES OFF ON A DELIBERATE CLICK, NOT ON THE LAST STEP TICKING.
-   * Without this the tutorial simply stopped being active the instant `campaigns`
-   * was done, and the moment the whole walkthrough builds toward — chat opening —
-   * happened while the owner was looking at a panel, with no idea it had
-   * happened. Making it its own step buys the last message somewhere to live and
-   * turns the unlock into something they DO.
+   * ⚠️ THE LAST STEP IS A CHOICE, AND IT REPLACED THREE. `campaigns` walked the
+   * owner through the Campaigns panel, `creatives` through three Creatives tabs,
+   * and `unlock` sat at the end telling them to click the composer. All of it was
+   * touring rooms. The owner came here to make an ad, draft a campaign or read a
+   * campaign they are running, so the walkthrough now asks which and gets out of
+   * the way. Owner's call 2026-09-10.
    *
-   * It unlocks nothing itself: by here every panel is already open and only the
-   * composer, New chat and History are still held.
+   * ⚠️ IT UNLOCKS NOTHING, BECAUSE CHOOSING IS WHAT UNLOCKS. Picking any of the
+   * three finishes the step, which ends the walkthrough, which opens the chat and
+   * fires the confetti. The other two stay as a to-do list above the composer.
    */
-  { id: "unlock", unlocks: [] },
+  { id: "choose", unlocks: [] },
 ];
 
 export const TUTORIAL_STEP_IDS = TUTORIAL_STEPS.map((s) => s.id);
@@ -115,10 +127,51 @@ export const TUTORIAL_STEP_IDS = TUTORIAL_STEPS.map((s) => s.id);
  */
 export const ALWAYS_OPEN = new Set([FEATURE.SETTINGS]);
 
-/** Every key a client is allowed to mark done, so the route can allowlist writes. */
-export const DONE_KEYS = TUTORIAL_STEPS.flatMap((s) =>
-  s.parts ? s.parts.map((p) => `${s.id}_${p}`) : [s.id],
-);
+/**
+ * The steps that hold before handing over, and what their button says.
+ *
+ * ⚠️ A PAUSE, NOT A STEP, AND THE DIFFERENCE IS THE WHOLE FEATURE. Opening Brand
+ * used to reveal the Creatives block in the same commit as the Brand debrief, so
+ * an owner who wanted to actually READ their brand kit was doing it under a
+ * paragraph introducing the next panel. These two steps now finish their say and
+ * then wait to be released.
+ *
+ * ⚠️ IT IS NOT IN TUTORIAL_STEPS AND MUST NOT BE. It takes no dot in the progress
+ * row, adds nothing to the count, and unlocks nothing — owner's explicit call.
+ * The key is `<id>_continue` so DONE_KEYS picks it up and the route will accept
+ * the write, but nothing else in the walkthrough knows it exists.
+ *
+ * ⚠️ THE LABEL NAMES WHERE THEY ARE GOING, NOT "Next". A button that says Next
+ * beside a panel they are still reading is asking them to leave something for
+ * nothing. Naming the destination is what makes it a choice.
+ */
+export const STEP_CONTINUE = {
+  // ⚠️ "Next", NOT THE DESTINATION, ON THIS ONE. Every other pause names where it
+  // goes, on the reasoning that a bare Next asks somebody to give up what they
+  // are reading for nothing. The owner asked for Next here specifically, and the
+  // line above the button already says what happens: review your brand now or
+  // come back to it later.
+  brand: "Next",
+};
+
+/** The done-key a step's continue button writes, or null when it has none. */
+export function continueKeyFor(stepId) {
+  return STEP_CONTINUE[stepId] ? `${stepId}_continue` : null;
+}
+
+/**
+ * Every key a client is allowed to mark done, so the route can allowlist writes.
+ *
+ * ⚠️ THE CONTINUE KEYS HAVE TO BE IN HERE OR THE BUTTON IS A DEAD END. The route
+ * refuses any key not on this list, so a pause whose release cannot be written is
+ * a walkthrough that stops permanently at Brand. The keys are appended rather
+ * than folded into the map above because a continue is not a step and must not
+ * start behaving like one anywhere else.
+ */
+export const DONE_KEYS = [
+  ...TUTORIAL_STEPS.flatMap((s) => (s.parts ? s.parts.map((p) => `${s.id}_${p}`) : [s.id])),
+  ...Object.keys(STEP_CONTINUE).map((id) => `${id}_continue`),
+];
 
 /** The steps a client is allowed to skip. */
 export const SKIPPABLE_STEP_IDS = TUTORIAL_STEPS.filter((s) => s.skippable).map((s) => s.id);
@@ -140,7 +193,16 @@ function normalize(progress) {
  * just as connected, so the live signal counts on its own — the recorded flag is
  * only a cache of it. Everything else is a click this flow watched happen.
  */
-export function isStepDone(step, progress, signals = {}) {
+/**
+ * Has the owner done the WORK of this step, ignoring any continue gate?
+ *
+ * ⚠️ THE SPLIT EXISTS SO THE DEBRIEF CAN ARRIVE BEFORE THE BUTTON. The transcript
+ * shows a step's closing prose once it is finished, and gating that on the
+ * continue click would hide the very text the pause was added to give people time
+ * to read. Work done reveals the debrief and the button; the button reveals the
+ * next step.
+ */
+export function isStepWorkDone(step, progress, signals = {}) {
   const { done, skipped } = normalize(progress);
   if (skipped[step.id]) return true;
   if (step.id === "meta" && signals.metaConnected) return true;
@@ -152,18 +214,50 @@ export function isStepDone(step, progress, signals = {}) {
    * without going near the panel. Now the step closes when a product actually
    * carries a margin and a type. See hasProductDetails in api/tutorial.
    */
-  if (step.id === "product_details" && signals.hasProductDetails) return true;
   /**
-   * ⚠️ OPENING THE PANEL IS NOT ENOUGH WHEN THERE IS NOTHING IN IT. Normally the
-   * scrape has already filled Products and this is just "go and look", so the
-   * recorded click carries it. But when the scrape found nothing, the step's job
-   * changes: the walkthrough asks them to add one by hand, and ticking on the
-   * panel opening would walk them straight past it into a campaign with no
-   * product to advertise. Both conditions, so the ordinary path is unaffected.
+   * ⚠️ OPENING THE PANEL IS NOT ENOUGH, AND NEITHER IS FINDING PRODUCTS IN IT.
+   * This step absorbed the old `product_details` step, so it now carries both
+   * halves of that job: the owner has to have opened Products, the scrape has to
+   * have put something in it, and a product has to actually carry a margin and a
+   * type. The last of those is why the old split existed at all, and it is the
+   * part worth keeping — a step that ticks on the panel opening would walk
+   * someone into a campaign with no price to bid against.
+   *
+   * ⚠️ `hasProducts` IS SEPARATE FROM `hasProductDetails` AND BOTH ARE NEEDED.
+   * When the scrape finds nothing the step's job changes to "add one by hand",
+   * and details on zero products is vacuously true.
    */
-  if (step.id === "products") return Boolean(done.products) && Boolean(signals.hasProducts);
+  if (step.id === "products") {
+    return Boolean(done.products)
+      && Boolean(signals.hasProducts)
+      && Boolean(signals.hasProductDetails);
+  }
+  /**
+   * ⚠️ ANSWERED BY THE PICK, NOT BY A done KEY. Choosing writes to `tasks`, which
+   * is the same store the to-do list above the composer reads, so a second write
+   * recording the click would be a duplicate that could disagree with it. The
+   * context puts the answer in `signals` for exactly this.
+   */
+  if (step.id === "choose") return Boolean(signals.anyTaskChosen);
   if (step.parts) return step.parts.every((p) => Boolean(done[`${step.id}_${p}`]));
   return Boolean(done[step.id]);
+}
+
+/**
+ * Is this step finished AND released?
+ *
+ * ⚠️ EVERYTHING THAT DECIDES WHERE THE OWNER IS USES THIS, NOT THE WORK CHECK.
+ * `currentStepId` and `unlockedFeatures` both run through here, which is what
+ * makes the continue button actually hold the walkthrough rather than merely
+ * drawing a button next to a step that has already moved on.
+ */
+export function isStepDone(step, progress, signals = {}) {
+  if (!isStepWorkDone(step, progress, signals)) return false;
+  const key = continueKeyFor(step.id);
+  if (!key) return true;
+  const { done, skipped } = normalize(progress);
+  // A skipped step is behind them however it got there, so it is never held.
+  return Boolean(skipped[step.id]) || Boolean(done[key]);
 }
 
 /**
@@ -233,6 +327,33 @@ export function stepKeyForPanel(panel, data) {
 }
 
 /**
+ * How many step dots are filled, given the step the owner is on.
+ *
+ * ⚠️ EXTRACTED SO IT CAN BE TESTED, because the two states that matter are the
+ * two nobody clicks through by hand. There is no React testing library in this
+ * repo, so the alternative to a pure function here is a component whose edge
+ * cases are only ever exercised in production.
+ *
+ * ⚠️ A NULL `current` MEANS EVERY STEP IS BEHIND THEM, NOT NONE. That is the real
+ * state between the last step ticking and the gate coming off, and treating it as
+ * zero would empty the whole row at the one moment it should read as complete.
+ *
+ * ⚠️ AND IT COUNTS POSITION, NOT COMPLETIONS. A SKIPPED step has no `done` entry
+ * but is genuinely behind the owner, so counting `progress.done` would leave a
+ * permanent hole in the row for a step they can never go back and fill.
+ *
+ * @param {string|null} current the step id in hand, or null when all are done.
+ * @param {string[]} ids the step list, defaulting to the live one.
+ * @returns {number} how many dots are full. Never negative, never over the total.
+ */
+export function filledStepCount(current, ids = TUTORIAL_STEP_IDS) {
+  if (current === null || current === undefined) return ids.length;
+  const at = ids.indexOf(current);
+  // An id the list does not know places nobody, so nothing is claimed as done.
+  return at < 0 ? 0 : at;
+}
+
+/**
  * What should be blinking right now.
  *
  * ⚠️ THE CURRENT STEP'S FEATURES, NOT THE WHOLE UNLOCKED SET. Lighting up
@@ -254,7 +375,14 @@ export function highlightFeatures(progress, signals = {}) {
   const current = currentStepId(progress, signals);
   if (!current) return new Set();
   const step = TUTORIAL_STEPS.find((s) => s.id === current);
-  return new Set(step?.unlocks || []);
+  /**
+   * ⚠️ THE RAIL IS NEVER HIGHLIGHTED, BECAUSE IT IS NOT SOMEWHERE TO GO. The
+   * first step unlocks it so the menu can open at all, and `unlocks` doubles as
+   * the highlight set — so without this the opening step would be pointing the
+   * owner at the nav bar while its card asks them to pull their products.
+   * Nothing renders a ring for it either way; this keeps the SET honest.
+   */
+  return new Set((step?.unlocks || []).filter((f) => f !== FEATURE.RAIL));
 }
 
 /**
@@ -290,6 +418,31 @@ export function visibleTranscriptIds(revealed, busy = {}, pastedThrough = 0) {
     (id, i) => busy[id] === true || (busy[id] === undefined && i >= pastedThrough),
   );
   return firstBusy === -1 ? revealed : revealed.slice(0, firstBusy + 1);
+}
+
+/**
+ * Hold the transcript at Meta while Meta's own connect dialog is still open.
+ *
+ * ⚠️ THE STEP AFTER META USED TO TYPE ITSELF OUT BEHIND A MODAL. Connecting is a
+ * popup, an ad account picker and then a pixel dialog ending in Done — and
+ * `metaConnected` flips the moment the account lands, which is several clicks
+ * before the owner is looking at the chat again. So "what do you want to try
+ * first?" and its three buttons arrived, animated, and finished under a dimmed
+ * backdrop, and the owner closed the dialog onto a question already asked.
+ *
+ * ⚠️ IT IS A PAUSE, NOT A DISMISSAL, AND IT MUST NOT PERSIST. The condition is
+ * "a dialog is open right now", so closing it, reloading, or never opening one at
+ * all all release immediately. Remembering that a dialog was dismissed would mean
+ * an owner who reloads mid-flow never gets the rest of the walkthrough.
+ *
+ * @param {string[]} revealed Step ids, in order.
+ * @param {boolean} metaModalOpen Is a Meta connect dialog on screen?
+ * @returns {string[]} The prefix that may render.
+ */
+export function heldForMetaModal(revealed, metaModalOpen) {
+  if (!metaModalOpen) return revealed;
+  const at = revealed.indexOf("meta");
+  return at === -1 ? revealed : revealed.slice(0, at + 1);
 }
 
 /**

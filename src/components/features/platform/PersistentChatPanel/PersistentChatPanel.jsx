@@ -12,8 +12,8 @@ import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
 import OutOfCreditsModal from "@/components/features/billing/OutOfCreditsModal";
 import FreeLimitModal from "@/components/features/billing/FreeLimitModal";
 import TrialOverModal from "@/components/features/billing/TrialOverModal";
-import { TutorialTranscript, TutorialJobsCard, TutorialTasksDock, TutorialLoading } from "@/components/features/tutorial";
-import { useCallback } from "react";
+import { TutorialTranscript, TutorialJobsCard, TutorialTasksDock, TutorialLoading, TutorialSayingRow } from "@/components/features/tutorial";
+import { useCallback, useEffect } from "react";
 import { useTutorial } from "@/contexts/TutorialContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
@@ -28,7 +28,7 @@ import { useChatOrchestration } from "./useChatOrchestration";
  * is what turns ChatInput's `disabled` into an explained lock — see
  * ChatInputLockOverlay.
  */
-const LOCKED_LABEL = "Complete the welcome tutorial to unlock chat";
+const LOCKED_LABEL = "Complete Tutorial to Unlock Chat";
 // The last step, where the lock becomes the button that opens the product.
 const UNLOCK_LABEL = "Click to unlock chat";
 
@@ -250,6 +250,21 @@ export default function PersistentChatPanel() {
 }
 
 function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutorialThread, onFillComposer }) {
+  /**
+   * ⚠️ PICKING A WALKTHROUGH TASK WRITES A MESSAGE, AND THIS IS WHAT SHOWS IT.
+   * Blot's answer to a choice is a real row in the thread now, so it lands at the
+   * BOTTOM of the conversation instead of at the top of it — but the write happens
+   * in TutorialContext, several trees away from the SWR key that holds the message
+   * list. The event is how the two meet. Same shape as `blot:products-saved`.
+   */
+  const refetch = o.refetchMessages;
+  useEffect(() => {
+    if (!isTutorialThread || !refetch) return undefined;
+    const onChoice = () => refetch();
+    window.addEventListener("blot:tutorial-choice", onChoice);
+    return () => window.removeEventListener("blot:tutorial-choice", onChoice);
+  }, [isTutorialThread, refetch]);
+
   // The input region is rendered inside ActiveView's scroll container as a
   // sticky-bottom element so the conversation scrolls natively even when the
   // cursor is over the input or its image row.
@@ -320,7 +335,7 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
             // third unrelated band. See ChatInput's `aboveInput`.
             aboveInput={
               isTutorialThread && !composerLocked
-                ? <TutorialTasksDock onPrompt={onFillComposer} />
+                ? <TutorialTasksDock />
                 : null
             }
             // View Draft rides the image row above the composer so the pill and
@@ -365,6 +380,11 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
              Blot's first real reply lands underneath it. Renders nothing on an
              account that never had a tutorial. */
           prelude={isTutorialThread ? <TutorialTranscript /> : null}
+          /* ⚠️ UNDER THE MESSAGES, BECAUSE THAT IS WHERE THE ANSWER WILL LAND.
+             Picking a suggestion or pressing Complete writes a real row, and for
+             the second before it arrives the chat showed nothing — so the press
+             read as having missed. See TutorialSayingRow. */
+          coda={isTutorialThread ? <TutorialSayingRow /> : null}
           messages={o.msgs}
           isLoading={o.showLoading}
           isLoadingHistory={o.isLoadingHistory}

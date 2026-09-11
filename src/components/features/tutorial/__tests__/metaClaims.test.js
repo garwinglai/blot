@@ -12,25 +12,15 @@ const read = (f) =>
  * ever reaches the screen — one about not answering early, one about noticing
  * when the answer changes. Neither throws when it breaks.
  */
-
-describe("what the tutorial says about the pixel", () => {
+describe("what the tutorial asks Meta", () => {
   /**
-   * ⚠️ THE LOADING STATE IS NOT A NEGATIVE ANSWER. `useMetaSummary` returns
-   * `{ connected: false, pixelName: null }` while the request is in flight AND
-   * when it fails, so reading `pixelName` straight off it made "No pixel detected
-   * on that account" the thing every owner saw first — a claim about their
-   * account asserted before Meta had said anything at all. The campaign count
-   * beside it has always followed this rule; the pixel line did not.
+   * ⚠️ THE PIXEL CLAIM MOVED WITH THE STEP THAT MADE IT. The campaigns step read
+   * the pixel and the campaign names back to the owner, and it was cut with the
+   * rest of the panel tour. The hook survives because the to-do list still asks
+   * whether there is anything to analyze at all.
    */
-  it("says nothing about the pixel until Meta has answered", () => {
-    const src = read("TutorialStepBlock.jsx");
-    expect(src, "the pixel line must be gated on a real answer")
-      .toMatch(/!meta\.connected\s*\n?\s*\?\s*null/);
-    // The gate has to come before either claim, not alongside them.
-    const gate = src.indexOf("!meta.connected");
-    const noPixel = src.indexOf("step.found.noPixel");
-    expect(gate).toBeGreaterThan(-1);
-    expect(gate).toBeLessThan(noPixel);
+  it("still reports whether Meta actually answered", () => {
+    expect(read("useMetaSummary.js")).toContain("connected");
   });
 
   /**

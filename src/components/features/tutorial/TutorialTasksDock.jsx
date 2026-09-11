@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
-import { TUTORIAL_TASKS_TITLE } from "@/lib/tutorial/tutorialScript";
+import { TASKS_DONE_LABEL, TUTORIAL_TASKS_TITLE } from "@/lib/tutorial/tutorialScript";
 import { useTutorial } from "@/contexts/TutorialContext";
 import { useTutorialTasks } from "./useTutorialTasks";
 
@@ -27,8 +27,12 @@ export const TASKS_LAYOUT_ID = "tutorial-tasks-card";
  * A permanent to-do list over every chat would be the floating checklist again,
  * which is the thing this project deleted.
  *
- * ⚠️ THE WHOLE DOCK LEAVES WHEN THE LAST ONE TICKS. Three struck-through rows
- * that stay forever are clutter attached to work already finished.
+ * ⚠️ THE DOCK STAYS WHEN THE LAST ONE TICKS, AND USED TO LEAVE. It vanished on
+ * the third tick and dropped the congratulations into the transcript at the same
+ * moment — so the record of what the owner had just done disappeared underneath a
+ * summary of it, arriving on top of whatever they were reading. The heading turns
+ * into a button instead, and the closing word waits to be asked for. Owner's call
+ * 2026-09-10. See TASKS_DONE_LABEL.
  *
  * ⚠️ EVERY ACTION LIVES BEHIND THE ROW'S OWN CHEVRON. Expanded by default, three
  * rows of title, body, steps and buttons pushed the composer most of the way
@@ -41,30 +45,27 @@ export const TASKS_LAYOUT_ID = "tutorial-tasks-card";
  * suggestion is not consent to spend, and the owner should see the words before
  * they go. `stampOnSend` is what ticks the item afterwards — see the panel.
  */
-function TaskRow({ task, done, onPrompt }) {
-  const [open, setOpen] = useState(false);
-
-  /**
-   * ⚠️ FINISHING A TASK CLOSES IT. "Copy an ad" carries three steps, and leaving
-   * them open after it is done means the tallest row on screen is the one with
-   * nothing left to do in it. Reopening still works — the chevron does not go
-   * away when the task is finished, because "what did that involve again" is a
-   * fair question after the fact.
-   */
-  useEffect(() => {
-    if (done) setOpen(false);
-  }, [done]);
-
-  const hasBody = Boolean(task.steps || task.prompt);
-
+/**
+ * One suggestion, as a single press.
+ *
+ * ⚠️ IT USED TO EXPAND AND THAT WAS THE WRONG PLACE FOR THE ANSWER. Each row
+ * opened a drawer of steps and a prompt button, so the explanation lived in a
+ * strip above the composer, in 11px grey, competing with the chat it was telling
+ * people to use. Clicking now ticks the row and Blot answers IN THE CONVERSATION,
+ * where it can take the room it needs and stays in the transcript afterwards.
+ * Owner's call 2026-09-10. See TutorialChoiceMessage.
+ *
+ * ⚠️ NO CHEVRON, BECAUSE THERE IS NOTHING TO OPEN. A disclosure arrow on a row
+ * that navigates instead of expanding is a promise about what the click does,
+ * and it would be the wrong one.
+ */
+function TaskRow({ task, done, onPick }) {
   return (
     <div className="border-b border-slate/15 last:border-b-0">
       <button
         type="button"
-        onClick={() => hasBody && setOpen((o) => !o)}
-        aria-expanded={hasBody ? open : undefined}
-        disabled={!hasBody}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-slate/5 disabled:hover:bg-transparent"
+        onClick={() => onPick(task)}
+        className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-slate/5"
       >
         {done ? (
           <CheckCircleIcon className="h-4 w-4 shrink-0 text-plum" />
@@ -75,56 +76,19 @@ function TaskRow({ task, done, onPrompt }) {
           <p className={`text-[12px] font-medium ${done ? "text-slate line-through" : "text-ink"}`}>
             {task.title}
           </p>
-          {!done && !open && <p className="text-[11px] leading-snug text-slate">{task.body}</p>}
+          <p className="text-[11px] leading-snug text-slate">{task.body}</p>
         </div>
-        {hasBody && (
-          <ChevronDownIcon
-            className={`h-3.5 w-3.5 shrink-0 text-slate transition-transform ${open ? "rotate-180" : ""}`}
-          />
-        )}
       </button>
-
-      {open && hasBody && (
-        <div className="px-3 pb-2.5 pl-9">
-          {!done && <p className="text-[11px] leading-snug text-slate">{task.body}</p>}
-          {task.steps && (
-            <ol className="mt-1 text-[11px] leading-relaxed text-slate">
-              {task.steps.map((s, i) => (
-                <li key={s}>{i + 1}. {s}</li>
-              ))}
-            </ol>
-          )}
-          {task.prompt && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onPrompt(task.prompt)}
-                className="shrink-0 rounded-md border border-plum/40 px-2 py-1 text-[11px] font-medium text-plum hover:bg-plum/10 transition-colors"
-              >
-                {task.promptLabel}
-              </button>
-              {/* ⚠️ THE ACTUAL WORDS, NOT A DESCRIPTION OF THEM. The button writes
-                  into the composer on the owner's behalf, and a button that types
-                  something you have not read is the kind of thing people stop
-                  pressing. Showing it also makes the trailing "@" visible, so the
-                  product picker opening is expected rather than startling. */}
-              <span className="min-w-0 flex-1 truncate text-[11px] italic text-slate" title={task.prompt}>
-                {task.prompt}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }
 
-export default function TutorialTasksDock({ onPrompt }) {
+export default function TutorialTasksDock() {
   // ⚠️ `refresh`, NOT `mutate`. The context renames SWR's mutate on the way out
   // (`refresh: mutate`) and its no-provider fallback only defines `refresh` — so
   // destructuring `mutate` here silently yielded undefined and this poll threw a
   // TypeError every 15 seconds instead of revalidating anything.
-  const { tasks, refresh } = useTutorial();
+  const { tasks, refresh, markTask, finaleShown, showFinale } = useTutorial();
 
   // "Analyze a campaign you are running" is not advice for someone with no
   // campaigns. It appears when they have one, which is also when it becomes the
@@ -167,29 +131,85 @@ export default function TutorialTasksDock({ onPrompt }) {
 
   return (
     <AnimatePresence>
-      {!allDone && visible.length > 0 && (
+      {/* ⚠️ IT LEAVES ON THE PRESS, NOT ON THE THIRD TICK, AND THE DIFFERENCE IS
+          the whole reason it was made to stay. Vanishing when the last row ticked
+          took the record of what the owner had done out from under them at the
+          same moment the summary arrived. Vanishing when they ask for the ending
+          is the list getting out of the way of the thing they asked for — and the
+          closing word replaces it in the transcript below. Owner's call
+          2026-09-10. */}
+      {visible.length > 0 && !finaleShown && (
         <motion.div
           layoutId={TASKS_LAYOUT_ID}
           exit={{ opacity: 0, height: 0 }}
           transition={{ duration: 0.45, ease: [0.25, 0.1, 0.25, 1] }}
           className="mb-2 overflow-hidden rounded-lg border border-slate/20 bg-raised/70"
         >
-          <motion.button
-            layout="position"
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-slate/5"
-          >
-            <span className="flex-1 text-[11px] font-medium uppercase tracking-wide text-slate">
-              {open
-                ? TUTORIAL_TASKS_TITLE
-                : `${remaining} suggested ${remaining === 1 ? "thing" : "things"} to try`}
-            </span>
-            <ChevronDownIcon
-              className={`h-3.5 w-3.5 shrink-0 text-slate transition-transform ${open ? "rotate-180" : ""}`}
-            />
-          </motion.button>
+          {/* ⚠️ `pr-2.5` IS THE RING'S CLEARANCE, NOT A SPACING CHOICE. The dock is
+              `overflow-hidden` (the layout animation and the exit collapse both
+              need it), and the glow spills 3px and blurs 6 — so anything less
+              than 9px here clips the halo flat against the right edge. */}
+          <motion.div layout="position" className="flex items-center gap-2 pr-2.5">
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              className="flex flex-1 items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-slate/5"
+            >
+              <span className="flex-1 text-[11px] font-medium uppercase tracking-wide text-slate">
+                {open || allDone
+                  ? TUTORIAL_TASKS_TITLE
+                  : `${remaining} suggested ${remaining === 1 ? "thing" : "things"} to try`}
+              </span>
+              {/* ⚠️ FLIPPED. It pointed up when the menu was open, which is the
+                  convention for "press to collapse" and reads backwards on a strip
+                  that opens UPWARD out of the composer. Owner's call 2026-09-10. */}
+              <ChevronDownIcon
+                className={`h-3.5 w-3.5 shrink-0 text-slate transition-transform ${open ? "" : "rotate-180"}`}
+              />
+            </button>
+
+            {/* ⚠️ THE ONE THING LEFT TO PRESS, AND IT ONLY EXISTS ONCE THERE IS
+                NOTHING ELSE. It sits in the heading rather than under the rows
+                because it is about the list, not a fourth item in it. Pressed, it
+                stays as a ticked label: the tour is over and re-announcing it
+                would be the congratulations arriving twice.
+
+                ⚠️ `rounded-md` ON THE WRAPPER AS WELL AS ON THE BUTTON. The ring
+                is positioned against this box and takes `border-radius: inherit`,
+                so without a radius on the POSITIONED PARENT it paints a
+                sharp-cornered rectangle behind a rounded button. Same trap
+                RailRow documents. */}
+            {allDone && (
+              <div className="relative shrink-0 rounded-md">
+                {/* ⚠️ THE WALKTHROUGH'S OWN "GO HERE NEXT" SIGNAL, NOT A NEW ONE.
+                    The same ring lights every row the tour is waiting on, so a
+                    second kind of flash invented for this one button would be a
+                    new thing to learn at the very end of learning things. It
+                    carries the plum/apricot/grape gradient and survives reduced
+                    motion as a still glow. See tutorial-glow-ring in globals.css.
+
+                    ⚠️ IT ONLY READS BEHIND AN OPAQUE FILL. The ring paints across
+                    its whole box, so over a translucent button it washes the
+                    label instead of haloing it — which is why this is the solid
+                    plum rather than the plum/10 tint it started as. */}
+                {!finaleShown && <span className="tutorial-glow-ring" aria-hidden="true" />}
+                <button
+                  type="button"
+                  onClick={showFinale}
+                  disabled={finaleShown}
+                  className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    finaleShown
+                      ? "text-slate"
+                      : "bg-plum text-on-plum hover:bg-plum/90"
+                  }`}
+                >
+                  <CheckCircleIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {TASKS_DONE_LABEL}
+                </button>
+              </div>
+            )}
+          </motion.div>
 
           {open && (
             <div className="border-t border-slate/15">
@@ -198,7 +218,7 @@ export default function TutorialTasksDock({ onPrompt }) {
                   key={task.id}
                   task={task}
                   done={Boolean(tasks?.[task.signal])}
-                  onPrompt={onPrompt}
+                  onPick={markTask ? (t) => markTask(t.signal) : undefined}
                 />
               ))}
             </div>

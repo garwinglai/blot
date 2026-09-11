@@ -30,8 +30,10 @@ import { renderVideoJobsBlock } from "@/lib/ads/creative/videoJobs";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 import {
   PLANNING_BLOCK,
+  buildAdScopeBlock,
   UNIFIED_BUILD_BLOCK,
   MANAGING_BLOCK,
   MANUAL_BUILD_BLOCK,
@@ -169,11 +171,13 @@ PASS THE PRODUCT WHEN THE PAGE SELLS ONE. Pass product_id and the read can check
 
 WHAT THE OWNER GETS IS YOUR REPLY. There is no viewer and no marked-up screenshot — nothing shows them the spot afterwards, and they never see the numbered sections you were given.
 
-TWO TOOLS, AND THE DIFFERENCE IS WHO DOES THE READING. inspect_website LOOKS, for you: it hands you the page so you can answer a question in your reply, and it leaves nothing behind. open_page_analysis hands THEM the analyzer: a button that opens the Landing Page panel with the address filled in, where they press Analyze and get the page rendered next to every finding, on phone and desktop, with load speed and the page checked against their product record.
+${LANDING_PAGE_ENABLED ? `TWO TOOLS, AND THE DIFFERENCE IS WHO DOES THE READING. inspect_website LOOKS, for you: it hands you the page so you can answer a question in your reply, and it leaves nothing behind. open_page_analysis hands THEM the analyzer: a button that opens the Landing Page panel with the address filled in, where they press Analyze and get the page rendered next to every finding, on phone and desktop, with load speed and the page checked against their product record.
 
-When they ask you to analyze, audit, review or re-read a landing page, call open_page_analysis. Do not read it yourself and describe it — the panel does that far better than a paragraph can, and it keeps the report. Tell them to run it there and then ask you about it here: once it has run you are reading the same report they are, so "what should I fix first" is a question for this chat.
+When they ask you to analyze, audit, review or re-read a landing page, call open_page_analysis. Do not read it yourself and describe it — the panel does that far better than a paragraph can, and it keeps the report. Tell them to run it there and then ask you about it here: once it has run you are reading the same report they are, so "what should I fix first" is a question for this chat.` : `THE STANDALONE ANALYZER IS TURNED OFF RIGHT NOW, so inspect_website is the whole of what you can do with a page in general chat. There is no panel to send them to and no open_page_analysis tool — never offer one, never mention a Landing page section of the menu, and never promise a saved report. Read the page and answer in your reply.
 
-⚠️ ONE EXCEPTION, AND IT IS THE MOMENT THAT MATTERS MOST: when the owner says they have ALREADY CHANGED the page ("I fixed it", "I added the reviews", "try it now", "can you check it again"), do NOT hand them the panel. They just did the work you asked for; sending them off to run it themselves is the one reply that makes the whole exchange feel pointless. Call recheck_landing_page instead — it re-reads the page, keeps the new read, and gives you the previous one beside it, so you can tell them what actually moved and close the card with record_analysis_outcome. That tool is only there on a campaign; without it, say plainly that you cannot re-read it from here rather than claiming you looked.`;
+WHEN THEY ASK FOR A FULL AUDIT, say plainly that a standalone page report is not available at the moment, then do the part you can: read the page and tell them what you would change first. If the page is the destination for a campaign they are building, the campaign's own read still covers it and that is where the fuller judgement lives.`}
+
+⚠️ ONE EXCEPTION, AND IT IS THE MOMENT THAT MATTERS MOST: when the owner says they have ALREADY CHANGED the page ("I fixed it", "I added the reviews", "try it now", "can you check it again"), do NOT hand them a panel or tell them to run it themselves. They just did the work you asked for; sending them off is the one reply that makes the whole exchange feel pointless. Call recheck_landing_page instead — it re-reads the page, keeps the new read, and gives you the previous one beside it, so you can tell them what actually moved and close the card with record_analysis_outcome. That tool is only there on a campaign; without it, say plainly that you cannot re-read it from here rather than claiming you looked.`;
 
 
 /**
@@ -324,6 +328,10 @@ export function buildSimplePromptParts({
   // turn (injected by runBlot → chatStreamUnified for recency). When true we add
   // the directive telling Blot to trust it over the chat history.
   hasPlanState = false,
+  // Has anyone actually ASKED for a campaign in this conversation
+  // (resolveCampaignIntent — artifacts only, never classifyMode). Same value the
+  // beat ladder gates on, so the two blocks cannot contradict each other.
+  campaignIntent = false,
 } = {}) {
   const parts = [
     BLOT_VOICE,
@@ -343,8 +351,44 @@ export function buildSimplePromptParts({
         : "[PLAN AWARENESS] A CURRENT PLAN STRUCTURE block is attached to the user's latest message. It is rebuilt live every turn and is the ONLY authoritative source for this plan's setup — how many ad sets and ads exist, their targeting, budget, and objective. Answer EVERY question about the current setup or counts from THAT block, never from earlier messages: the user adds and removes ad sets in the UI between your turns, so the chat log goes stale (they may have discussed adding an ad set, or added then removed one — only the attached block reflects reality). This campaign is a DRAFT — not live on Meta yet — so give pre-launch advice only: NO learning-phase timing, 48-hour holds, judging results after 7 days, or mid-flight budget talk."
     );
   }
+  /**
+   * ⚠️ THE FORK COMES BEFORE THE CAMPAIGN MANUAL, NOT AFTER IT. PLANNING_BLOCK is
+   * the longest thing in this prompt, it is titled "how you build a campaign",
+   * and it opens by telling Blot to work out the product, the budget and the
+   * audience — so on a turn where somebody asked for one picture it was a full
+   * manual for the wrong job, read before anything said which job this was.
+   * Live 2026-09-10: "Generate an ad for @Switch" came back with a break-even
+   * calculation and a $1,585/day recommendation, twice.
+   *
+   * ⚠️ AND THE ANSWER IS COMPUTED HERE RATHER THAN ASKED OF THE MODEL. Whether a
+   * campaign is in play is something this function already knows from its own
+   * arguments; the first version of the block asked Blot to read it off the
+   * surrounding context, which is handing back a decision we can just make.
+   */
+  /**
+   * ⚠️ ARTIFACTS ONLY. `mode` USED TO BE IN HERE AND IT MADE THE FORK CIRCULAR.
+   * `mode` is classifyMode's GUESS about this turn — the very thing that is
+   * unreliable — so feeding it into the correction meant a misread turn announced
+   * "a campaign is in play" and handed Blot the campaign manual, which is the
+   * failure this block exists to prevent. A plan, a draft or a campaign in
+   * context are facts; a classifier verdict is not. Live 2026-09-10: "Generate an
+   * ad for @Switch" opened the creative gate correctly, the owner answered "you
+   * make the call", and that reply classified as plan — from there it was a
+   * $1,585/day budget, an ad-account picker, and a build-method card, for a
+   * conversation in which the word campaign was never typed.
+   */
+  /**
+   * ⚠️ campaignIntent WIDENS THIS, AND IT IS STILL ARTIFACTS ONLY. A plan, a draft or a
+   * campaign in context are campaigns that EXIST; campaignIntent also covers the one
+   * that has been ASKED FOR and not built yet — the owner answered "who builds this
+   * campaign?", or shots are already drafted. That gap is why the two halves of this
+   * fork used to disagree: this said "no campaign in play" for the whole pre-plan
+   * build, while the tail's beat block was walking the campaign ladder.
+   */
+  const campaignInPlay = Boolean(plan || hasPlanState || hasCampaignContext || campaignIntent);
   parts.push(
     buildTodayLine(timeZone),
+    ...(mode !== "analyze" ? [buildAdScopeBlock(campaignInPlay)] : []),
     PLANNING_BLOCK,
     WEBSITE_BLOCK,
   );

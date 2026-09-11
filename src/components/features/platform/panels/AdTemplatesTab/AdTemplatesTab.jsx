@@ -6,6 +6,7 @@ import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import AdFlightOverlay from "@/components/features/platform/AdFlightOverlay";
 import { COPY_LOCKED_NOTICE, useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
 import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
+import TemplateDemoModal from "@/components/features/tutorial/TemplateDemoModal";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { AD_TEMPLATES, templatesForIndustry, templateImageUrl } from "@/content/adTemplates";
 import IndustrySelect from "./IndustrySelect";
@@ -50,6 +51,9 @@ export default function AdTemplatesTab() {
   const [industry, setIndustry] = useState(null);
   // The clicked template, mid-flight to the composer. Purely visual.
   const [flight, setFlight] = useState(null);
+  // The scripted walkthrough of copying one, shown instead of a refusal while
+  // the tutorial holds the composer shut.
+  const [demoOpen, setDemoOpen] = useState(false);
   const clearFlight = useCallback(() => setFlight(null), []);
 
   const shown = useMemo(() => templatesForIndustry(industry), [industry]);
@@ -62,6 +66,22 @@ export default function AdTemplatesTab() {
    * the result without the picture of it.
    */
   const copyToChat = useCallback((template, rect) => {
+    /**
+     * ⚠️ THE WALKTHROUGH GETS A DEMO INSTEAD OF A REFUSAL, AND THAT IS THE WHOLE
+     * CHANGE HERE. The Ad templates step tells the owner this is the fastest way
+     * to a good ad, every card in front of them says "Copy this template", and
+     * the composer is locked until the tour ends — so the most persuasive thing
+     * in the panel answered with a notice about why it cannot happen yet. Showing
+     * them the flow costs nothing and is the argument for the feature.
+     *
+     * ⚠️ IT STILL RETURNS BEFORE THE ATTACH. The composer genuinely cannot take
+     * the template yet, so this is a different answer to the same refusal, not a
+     * way past it. See TemplateDemoModal.
+     */
+    if (gate.locked) {
+      setDemoOpen(true);
+      return;
+    }
     // ⚠️ BEFORE THE FLIGHT, NOT AFTER. Flying the template to a composer that
     // will refuse it is the confusing half of the bug on its own.
     if (gate.block(COPY_LOCKED_NOTICE)) return;
@@ -159,6 +179,8 @@ export default function AdTemplatesTab() {
 
       <AdFlightOverlay flight={flight} onDone={clearFlight} />
       <TutorialGateToast gate={gate} />
+      {/* Only ever raised by a click during the walkthrough. See copyToChat. */}
+      <TemplateDemoModal isOpen={demoOpen} onClose={() => setDemoOpen(false)} />
     </div>
   );
 }

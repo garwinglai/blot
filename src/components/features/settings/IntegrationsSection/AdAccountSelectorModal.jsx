@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { ModalPortal } from "@/components/ui";
+import { useMetaModalHold } from "@/components/features/tutorial/useMetaModalHold";
 
 const ACCOUNT_STATUS = {
   1: { label: "Active", color: "text-sage-deep" },
@@ -25,6 +26,13 @@ export default function AdAccountSelectorModal({
   const [selectedIds, setSelectedIds] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  /**
+   * ⚠️ THE FIRST OF THREE DIALOGS, AND THE HOLD HAS TO START HERE. Picking an
+   * account is what makes `metaConnected` true, so the walkthrough would start
+   * speaking the moment this one is answered and carry on behind the pixel dialog
+   * that follows it. Holding from here covers the whole chain. See useMetaModalHold.
+   */
+  useMetaModalHold(Boolean(integration && adAccounts?.length));
 
   // Reset internal state whenever the modal re-opens. The parent keeps this
   // component mounted (guarded via `if (!integration) return null`), so stale

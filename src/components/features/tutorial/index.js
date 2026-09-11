@@ -8,3 +8,4 @@ export { default as TutorialPanelWatcher } from "./TutorialPanelWatcher";
 export { default as TutorialTitlePill } from "./TutorialTitlePill";
 export { default as TutorialRailLock } from "./TutorialRailLock";
 export { useTutorialConversation } from "./useTutorialConversation";
+export { default as TutorialSayingRow } from "./TutorialSayingRow";

@@ -29,7 +29,7 @@ const classificationSchema = z.object({
   }).nullable().describe("Only extract when mode is plan. null for other modes."),
 });
 
-const CLASSIFIER_PROMPT = `Classify the user's message into exactly one mode:
+export const CLASSIFIER_PROMPT = `Classify the user's message into exactly one mode:
 
 - plan: User expresses intent to CREATE, START, SET UP, or RUN a new campaign. They want to take action, not just ask questions. This includes "push live", "launch", "run now", "go ahead and start". Examples: "run ads", "let's create a campaign", "I want to launch ads", "set up a campaign with $100", "let's get started with advertising", "I have $100, let's run some ads", "push it live", "run now". If the user mentions a budget AND expresses desire to start/run/create, this is plan.
 - analyze: User asks about existing campaign performance, metrics, ROAS, CPA, or wants to review/scale/kill campaigns.
@@ -46,6 +46,8 @@ THE TIE-BREAK, when a message says "ad" or "ads" and you genuinely cannot tell: 
 
 The plan/converse line is NOT "action intent vs question". A request to make a creative is action intent and is still converse. The line is CAMPAIGN vs everything else.
 "I have $100, let's run some ads" = plan (wants spend). "What's the best strategy for a $100 ad budget?" = converse (asking a question). "Generate an ad" = converse (wants artwork).
+
+A CONTINUATION IS NOT NEW INTENT. Some messages are only an ANSWER to the question the assistant just asked, and carry no intent of their own: "you make the call", "you pick", "sure", "sounds good", "looks ok", "go ahead", "whatever you think", "option 2", a bare number. Classify these as whatever the conversation was ALREADY doing — read the assistant's last message in the recent context and inherit its job. Never classify a continuation on its own words. "You make the call" after the assistant asked which ad angle to use is converse, because the thing being decided is a picture; the same words after the assistant asked what daily budget to run are plan. On its own it means nothing, and reading it as a fresh campaign request is how a request to draw one ad became a media plan two turns later.
 
 knowledge_topics: Pick relevant topics from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy, objective_budget_guidance, meta_platform_setup]. Empty array if none. Pick objective_budget_guidance when the user discusses which objective/goal to use, whether their budget is enough, Sales vs Traffic vs Leads, or campaign strategy tied to their business type. Pick meta_platform_setup when the user asks about Meta platform operations: Business Manager / Ads Manager setup, ad account, pixel install, Conversions API, page connection, domain verification, AEM, user roles or partner access, payment methods, billing, spend limits, or any "how do I set up / connect / configure / fix" question on the Meta side.
 needs_extended_thinking: true if the message requires deep strategic analysis or complex reasoning.

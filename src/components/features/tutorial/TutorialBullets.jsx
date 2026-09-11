@@ -46,6 +46,13 @@ export default function TutorialBullets({ items, animate = false, onDone }) {
   // typed — a reload replays the walkthrough, it does not perform it again.
   const [shown, setShown] = useState(() => (animate ? 0 : items.length));
 
+  /**
+   * ⚠️ THE COUNT, NOT THE ARRAY. Same rule as TypewriterLines: a caller that
+   * rebuilds its bullet list inline hands back a new reference every render, and
+   * with the array in the dependency list each one cleared the pending stagger
+   * timeout. The list would stop part-way and never report finished, which stalls
+   * the whole step.
+   */
   useEffect(() => {
     if (shown >= items.length) return undefined;
     const id = setTimeout(() => setShown((n) => n + 1), STAGGER_MS);

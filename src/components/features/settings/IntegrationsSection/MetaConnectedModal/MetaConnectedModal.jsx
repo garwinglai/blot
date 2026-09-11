@@ -2,6 +2,7 @@
 
 import { Modal } from "@/components/ui/Modal";
 import { useTutorial } from "@/contexts/TutorialContext";
+import { useMetaModalHold } from "@/components/features/tutorial/useMetaModalHold";
 
 /**
  * ⚠️ NO SHORTCUT TO CAMPAIGNS DURING THE WELCOME TUTORIAL. The walkthrough's very
@@ -9,9 +10,14 @@ import { useTutorial } from "@/contexts/TutorialContext";
  * the row in chat, and a button here skips the step it exists to teach. The modal
  * itself stays, because confirming the connection worked is the whole reason it
  * appears. Done is the only way out while the tutorial is running.
+ *
+ * ⚠️ AND THE WALKTHROUGH HOLDS ITS TONGUE WHILE THIS IS UP. Blot's next response
+ * is the three-way "what do you want to try first", which used to arrive and
+ * finish behind this dialog. See useMetaModalHold.
  */
 export default function MetaConnectedModal({ isOpen, onClose, onGoToCampaigns, account }) {
   const { active: tutorialActive } = useTutorial();
+  useMetaModalHold(isOpen);
   const businessName = account?.businessName;
 
   return (
