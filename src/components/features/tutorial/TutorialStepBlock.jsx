@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { TUTORIAL_SCRIPT, TUTORIAL_TASKS } from "@/lib/tutorial/tutorialScript";
-import { TUTORIAL_STEPS, isStepWorkDone, nextRevealStage } from "@/lib/tutorial/tutorialSteps";
+import { TUTORIAL_STEPS, advanceRevealStage, isStepWorkDone } from "@/lib/tutorial/tutorialSteps";
 import { useTutorial } from "@/contexts/TutorialContext";
 import TutorialActionCard from "./TutorialActionCard";
 import TutorialBullets from "./TutorialBullets";
@@ -49,6 +49,29 @@ function AdvanceOnMount({ onDone }) {
  */
 export default function TutorialStepBlock({ stepId, animate = false, onBusyChange }) {
   const { signals, active, progress, recheckingProducts, jobFailures } = useTutorial();
+
+  /**
+   * The scrape started at step one and this step is third, so for most owners it
+   * is STILL RUNNING when they get here.
+   *
+   * ⚠️ "STILL WORKING" AND "FOUND NOTHING" ARE DIFFERENT ANSWERS AND LOOK
+   * IDENTICAL FROM `hasProducts` ALONE. Before this branch existed the waiting
+   * state borrowed the empty-scrape copy, so an owner whose read was thirty
+   * seconds from landing was told it had failed and sent off to type a product in
+   * by hand. The failure is recorded separately (jobFailures), so the honest test
+   * for "working" is: started, nothing yet, and nothing has gone wrong.
+   *
+   * ⚠️ IT IS COMPUTED ABOVE THE STATE BECAUSE IT DECIDES WHICH BLOCK THIS IS, not
+   * merely what it says. The waiting block has no list, no closing line and no
+   * card; the answered one has all three. See the reveal reset below.
+   */
+  const scrapeRunning =
+    stepId === "products"
+    && !signals?.hasProducts
+    && Boolean(progress?.done?.site_scan)
+    && !progress?.skipped?.site_scan
+    && !jobFailures?.products;
+
   /**
    * How far through its own reveal this block has got.
    *
@@ -63,7 +86,22 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
    * have. Steps already on screen at mount start at "done": a reload replays the
    * walkthrough, it does not perform it again.
    */
-  const [stage, setStage] = useState(animate ? "lines" : "done");
+  /**
+   * ⚠️ IT CARRIES WHICH BLOCK IT IS MEASURING, BECAUSE ONE STEP CAN BE TWO. The
+   * products step is rewritten under the reader the moment the scrape answers: a
+   * waiting line and a spinner become four paragraphs, a list, a closing line and
+   * two rows. Carrying the old reveal into the new copy meant the card arrived
+   * FIRST, with three parts of the block typing themselves out underneath it —
+   * the exact pile-up the staged reveal exists to prevent. A rewritten block
+   * starts its reveal again.
+   */
+  const revealOf = scrapeRunning ? "waiting" : "answered";
+  const openingStage = animate ? "lines" : "done";
+  const [reveal, setReveal] = useState(() => ({ of: revealOf, stage: openingStage }));
+  // Set during render rather than in an effect: an effect runs after paint, so
+  // the card would flash on screen for a frame before the new reveal hid it.
+  if (reveal.of !== revealOf) setReveal({ of: revealOf, stage: openingStage });
+  const stage = reveal.of === revealOf ? reveal.stage : openingStage;
   // The card still waits for the whole block, which is the invariant this file
   // opens with — it just means more than the first paragraph now.
   const typed = stage === "done";
@@ -163,23 +201,6 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
    * empty paragraph. Copy is edited far more often than this logic, so nothing
    * here may index into a shape the copy is free to change.
    */
-  /**
-   * The scrape started at step one and this step is third, so for most owners it
-   * is STILL RUNNING when they get here.
-   *
-   * ⚠️ "STILL WORKING" AND "FOUND NOTHING" ARE DIFFERENT ANSWERS AND LOOK
-   * IDENTICAL FROM `hasProducts` ALONE. Before this branch existed the waiting
-   * state borrowed the empty-scrape copy, so an owner whose read was thirty
-   * seconds from landing was told it had failed and sent off to type a product in
-   * by hand. The failure is recorded separately (jobFailures), so the honest test
-   * for "working" is: started, nothing yet, and nothing has gone wrong.
-   */
-  const scrapeRunning =
-    stepId === "products"
-    && !signals?.hasProducts
-    && Boolean(progress?.done?.site_scan)
-    && !progress?.skipped?.site_scan
-    && !jobFailures?.products;
   if (scrapeRunning) sawWaitingRef.current = true;
 
 
@@ -320,8 +341,20 @@ export default function TutorialStepBlock({ stepId, animate = false, onBusyChang
    */
   const tail = [...(copy.after || []), ...(copy.cta ? [copy.cta] : [])];
   const hasList = Boolean(bullets?.length || ranked?.length || false);
+  /**
+   * ⚠️ FORWARD ONLY, AND IT READS THE STAGE IT IS MOVING FROM RATHER THAN CLOSING
+   * OVER IT. A late report from a part that mounted already-settled used to drag
+   * a finished block backwards and strand it there. See advanceRevealStage.
+   */
   const advance = (from) =>
-    setStage(nextRevealStage(from, { hasList, hasTail: tail.length > 0 }));
+    setReveal((prev) => ({
+      of: revealOf,
+      stage: advanceRevealStage(
+        prev.of === revealOf ? prev.stage : openingStage,
+        from,
+        { hasList, hasTail: tail.length > 0 },
+      ),
+    }));
 
   /**
    * Everything a task row needs, whether it is the step's only row or one of

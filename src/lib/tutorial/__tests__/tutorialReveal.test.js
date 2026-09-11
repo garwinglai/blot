@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { nextRevealStage } from "../tutorialSteps";
+import { advanceRevealStage, nextRevealStage } from "../tutorialSteps";
 import { TUTORIAL_SCRIPT } from "../tutorialScript";
 
 /**
@@ -91,5 +91,47 @@ describe("the order a step reveals itself in", () => {
         `${id} closing prose, which is what used to arrive unannounced`,
       ).toBe(true);
     }
+  });
+});
+
+/**
+ * ⚠️ THE PRODUCTS STEP IS TWO BLOCKS WEARING ONE NAME, and that is what broke it.
+ * While the scrape runs it has no list, no closing line and no card; the moment
+ * the scrape answers — with products, or with nothing, which is the
+ * add-one-by-hand path — it gains all four paragraphs, the list, the closing line
+ * and two task rows. The new parts mount already-settled and report at once.
+ *
+ * ⚠️ THE REPORTS ARRIVE OUT OF ORDER, WHICH IS THE POINT. The closing line is
+ * about 220ms of typing and the four bullets are about 360ms of stagger, so the
+ * list reports LAST — after the block has already reached "done". A chain that
+ * simply took the next stage went back to "tail" on that late report, and nothing
+ * was left to report "tail" a second time. The block stopped there forever, so
+ * the card never rendered and the step could not be completed.
+ */
+describe("a step that is rewritten mid-reveal", () => {
+  const PARTS = { hasList: true, hasTail: true };
+
+  it("does not go backwards when a late part reports", () => {
+    expect(advanceRevealStage("done", "bullets", PARTS)).toBe("done");
+    expect(advanceRevealStage("done", "lines", PARTS)).toBe("done");
+    expect(advanceRevealStage("tail", "lines", PARTS)).toBe("tail");
+  });
+
+  it("still moves forward when the report is the next one due", () => {
+    expect(advanceRevealStage("lines", "lines", PARTS)).toBe("bullets");
+    expect(advanceRevealStage("bullets", "bullets", PARTS)).toBe("tail");
+    expect(advanceRevealStage("tail", "tail", PARTS)).toBe("done");
+  });
+
+  /**
+   * The actual sequence the products step produced: it settled with no parts,
+   * grew them, and then heard from the tail and the list in that order.
+   */
+  it("reaches the card whatever order the new parts report in", () => {
+    let stage = advanceRevealStage("lines", "lines", { hasList: false, hasTail: false });
+    expect(stage, "the waiting block settles with nothing to reveal").toBe("done");
+    stage = advanceRevealStage(stage, "tail", PARTS);
+    stage = advanceRevealStage(stage, "bullets", PARTS);
+    expect(stage).toBe("done");
   });
 });

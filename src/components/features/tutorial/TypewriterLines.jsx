@@ -96,6 +96,18 @@ export default function TypewriterLines({ lines, animate, onDone, onProgress, cl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instant, shown, total, signature]);
 
+  /**
+   * ⚠️ NEW WORDS MEAN IT OWES THE CALLER A NEW REPORT. A block whose copy is
+   * rewritten under the reader — the products step, the moment the scrape answers
+   * — keeps this component mounted and swaps its lines. Without this the report
+   * it already made stood for the old words, so the caller's reveal chain had
+   * nothing left to move it on and the step stopped mid-way with no card. Ahead
+   * of the report below, so the two run in the right order on that one commit.
+   */
+  useEffect(() => {
+    doneRef.current = false;
+  }, [signature]);
+
   useEffect(() => {
     if (doneRef.current) return;
     if (instant || shown >= total) {

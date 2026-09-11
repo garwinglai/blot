@@ -510,6 +510,37 @@ export function nextRevealStage(from, { hasList, hasTail }) {
   return "done";
 }
 
+/** The order the stages are passed through. Only used to compare two of them. */
+const REVEAL_ORDER = ["lines", "bullets", "tail", "done"];
+
+/**
+ * The stage a block moves to when one of its parts reports that it finished.
+ *
+ * ⚠️ IT ONLY EVER MOVES FORWARD, AND THAT IS THE WHOLE REASON THIS EXISTS. A step
+ * whose copy is REWRITTEN mid-reveal grows parts it did not have a moment ago —
+ * the products step spends the wait with no list, no closing line and no card,
+ * and gains all three the instant the scrape answers. Those new parts mount
+ * already-settled and report at once, so a bare `nextRevealStage` took a block
+ * that had reached "done" and sent it BACK to "tail" on the late bullet report.
+ * Nothing was left to report "tail" a second time, so the block stopped there and
+ * the card never came back.
+ *
+ * ⚠️ THE SYMPTOM WAS AN UNFINISHABLE WALKTHROUGH, not a cosmetic one. That card
+ * carries the only two rows on the products step, and the step cannot complete
+ * without them — so every owner who reached the step before their scrape
+ * answered, which the script says is most of them, was left reading an
+ * instruction with nothing to click. Only a reload cleared it.
+ *
+ * @param {"lines"|"bullets"|"tail"|"done"} current where the block is now.
+ * @param {"lines"|"bullets"|"tail"} from the stage that just finished.
+ * @param {boolean} hasList bullets, a ranked list, or campaign names.
+ * @param {boolean} hasTail an `after` paragraph or a `cta`.
+ */
+export function advanceRevealStage(current, from, { hasList, hasTail }) {
+  const next = nextRevealStage(from, { hasList, hasTail });
+  return REVEAL_ORDER.indexOf(next) > REVEAL_ORDER.indexOf(current) ? next : current;
+}
+
 export function isTutorialSettling({ hinted, active, answered, conversationId }) {
   if (!hinted && !active) return false;
   return !answered || (active && !conversationId);

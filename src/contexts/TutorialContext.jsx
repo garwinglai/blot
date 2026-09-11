@@ -88,13 +88,20 @@ export function TutorialProvider({ children }) {
       const step = currentStepId(latest.progress, s);
       if (step === "meta") return 4000;
       /**
-       * ⚠️ AND THE PRODUCT-DETAILS STEP, FOR THE SAME REASON: it is finished
-       * somewhere this tree cannot hear. The owner sets margin and type inside
-       * the Products panel, which writes the row directly — there is no click
-       * here to hang a revalidate off, so without this the step would sit open
-       * while the evidence for closing it was already in the database.
+       * ⚠️ AND THE PRODUCTS STEP, FOR THE SAME REASON: it is finished somewhere
+       * this tree cannot hear. The owner sets margin and type inside the Products
+       * panel, which writes the row directly — there is no click here to hang a
+       * revalidate off, so without this the step would sit open while the
+       * evidence for closing it was already in the database.
+       *
+       * ⚠️ "products", NOT "product_details". That was a step of its own and the
+       * products step absorbed it, so this named an id `currentStepId` can no
+       * longer return and the poll it asks for never ran. The clause below only
+       * covers the half of the step that is waiting on the scrape, so an owner
+       * who added a product by hand — the whole empty-scrape path — filled in
+       * margin and type and watched the row sit unticked until they reloaded.
        */
-      if (step === "product_details") return 4000;
+      if (step === "products") return 4000;
       /**
        * ⚠️ FRESHNESS, NOT EXISTENCE, FOR THE PAGE READ — THE SAME RULE THE ROW
        * ABOVE THE COMPOSER USES, AND IT HAS TO BE THE SAME OR THE POLL SWITCHES
