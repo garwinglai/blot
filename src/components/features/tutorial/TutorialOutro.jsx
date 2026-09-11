@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { motion } from "motion/react";
 import { LightBulbIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { TUTORIAL_FINALE } from "@/lib/tutorial/tutorialScript";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { followChat } from "@/lib/tutorial/followChat";
 import TutorialSpeaker from "./TutorialSpeaker";
 import TypewriterLines from "./TypewriterLines";
 
@@ -49,11 +50,12 @@ export default function TutorialOutro() {
    * Keep the newest line in view, paragraph by paragraph. The transcript's own
    * scroll is keyed on the step changing, which stopped happening several beats
    * ago. See the same note in TutorialChoiceSection.
+   *
+   * ⚠️ THE PANEL DOES THE SCROLLING. Aiming at the container's bottom edge puts
+   * the words under the sticky composer, and a smooth one convinces the panel
+   * the reader has scrolled away. See followChat.
    */
-  const endRef = useRef(null);
-  const follow = useCallback(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, []);
+  const follow = useCallback(followChat, []);
 
   return (
     <motion.div
@@ -126,7 +128,6 @@ export default function TutorialOutro() {
             </button>
           </>
         )}
-        <div ref={endRef} />
       </TutorialSpeaker>
     </motion.div>
   );

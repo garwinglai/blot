@@ -213,7 +213,7 @@ describe("the ending", () => {
     expect(src).toMatch(/setStage\("rest"\)/);
     expect(src).toMatch(/setStage\("tail"\)/);
     // And it follows itself down the page, the same way a choice answer does.
-    expect(src).toMatch(/scrollIntoView\(\{ behavior: "smooth", block: "end" \}\)/);
+    expect(src).toMatch(/useCallback\(followChat, \[\]\)/);
   });
 
   /**
@@ -473,7 +473,7 @@ describe("the answer to a picked choice", () => {
     const src = section();
     expect(src).toMatch(/<TypewriterLines/);
     expect(src).toMatch(/onProgress=\{follow\}/);
-    expect(src).toMatch(/scrollIntoView\(\{ behavior: "smooth", block: "end" \}\)/);
+    expect(src).toMatch(/useCallback\(followChat, \[\]\)/);
   });
 
   /**
@@ -510,8 +510,9 @@ describe("the answer to a picked choice", () => {
    */
   it("says Blot is about to speak, from the click", () => {
     const ctx = read("contexts/TutorialContext.jsx");
-    // Up before anything is awaited.
-    expect(ctx).toMatch(/setSaying\(\(n\) => n \+ 1\);\n\s*try \{/);
+    // Up before anything is awaited. Nothing between it and the try block may
+    // await — the scroll dispatch that lives there is synchronous by design.
+    expect(ctx).toMatch(/setSaying\(\(n\) => n \+ 1\);(?:(?!await)[\s\S])*?\n\s*try \{/);
     // ⚠️ `finally`, or a failed write leaves a spinner up forever.
     expect(ctx).toMatch(/\} finally \{[\s\S]{0,220}?setSaying\(\(n\) => Math\.max\(0, n - 1\)\)/);
     // ⚠️ A COUNT, NOT A FLAG: two of these can overlap.
@@ -557,6 +558,44 @@ describe("the answer to a picked choice", () => {
       .toMatch(/new CustomEvent\("blot:tutorial-choice"\)/);
     expect(read("components/features/platform/PersistentChatPanel/PersistentChatPanel.jsx"))
       .toMatch(/addEventListener\("blot:tutorial-choice", onChoice\)/);
+  });
+
+  /**
+   * ⚠️ THE DOCK IS ON SCREEN WHEN THE BOTTOM OF THE THREAD IS NOT. Pressing a
+   * row while scrolled up wrote the thinking indicator and then the answer below
+   * the fold, so the only visible result of the click was the row ticking.
+   * Owner's report 2026-09-10.
+   */
+  it("scrolls the answer into view instead of writing it below the fold", () => {
+    // The click arms follow mode, before the round trip the answer waits on.
+    expect(read("contexts/TutorialContext.jsx")).toMatch(/followChat\(\)/);
+    expect(read("lib/tutorial/followChat.js"))
+      .toMatch(/new CustomEvent\("blot:tutorial-speaking"\)/);
+    const panel = read("components/features/platform/PersistentChatPanel/PersistentChatPanel.jsx");
+    expect(panel).toMatch(/addEventListener\("blot:tutorial-speaking", onSpeaking\)/);
+    expect(panel).toMatch(/followNow\?\.\(\)/);
+    // followNow has to actually leave the orchestration hook to be callable here.
+    expect(read("components/features/platform/PersistentChatPanel/useChatOrchestration.js"))
+      .toMatch(/^\s*followNow,$/m);
+  });
+
+  /**
+   * ⚠️ THE BUG THE OWNER SAW TWICE: the answer appears, then slides under the task
+   * dock and stays there. `scrollIntoView({ block: "end" })` aims at the scroll
+   * container's bottom edge — which is the one strip of it the sticky composer
+   * covers — and `behavior: "smooth"` fires enough intermediate scroll events for
+   * the panel to decide the reader has wandered off and stop following at all.
+   * Owner's report 2026-09-10. See followChat.
+   */
+  it("never scrolls the walkthrough's own typing with scrollIntoView", () => {
+    for (const f of [
+      "components/features/tutorial/TutorialChoiceSection.jsx",
+      "components/features/tutorial/TutorialOutro.jsx",
+      "components/features/tutorial/TutorialTranscript.jsx",
+    ]) {
+      expect(read(f)).not.toMatch(/\.scrollIntoView\(/);
+      expect(read(f)).toMatch(/followChat/);
+    }
   });
 });
 

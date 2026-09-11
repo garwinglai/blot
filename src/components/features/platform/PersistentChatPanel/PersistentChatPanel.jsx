@@ -257,13 +257,33 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
    * in TutorialContext, several trees away from the SWR key that holds the message
    * list. The event is how the two meet. Same shape as `blot:products-saved`.
    */
+  /**
+   * ⚠️ AND THE VIEW HAS TO FOLLOW IT DOWN. The dock is docked to the composer,
+   * so it is on screen whether or not the bottom of the conversation is — and a
+   * reader scrolled up to look at something earlier is exactly who presses it.
+   * Follow mode had turned itself off by then, so the indicator and the answer
+   * both grew the transcript somewhere they could not see, and the row ticking
+   * was the only evidence anything had happened. Owner's report 2026-09-10.
+   *
+   * Two moments, because there are two height changes: `blot:tutorial-speaking`
+   * at the click (the thinking row) and `blot:tutorial-choice` when the write
+   * comes back (the answer). Arming at the first is what makes the second
+   * scroll on its own — see useHomeScroll — but the explicit jump on both keeps
+   * it honest if the reader scrolls again in between.
+   */
   const refetch = o.refetchMessages;
+  const followNow = o.followNow;
   useEffect(() => {
-    if (!isTutorialThread || !refetch) return undefined;
-    const onChoice = () => refetch();
+    if (!isTutorialThread) return undefined;
+    const onSpeaking = () => followNow?.();
+    const onChoice = () => { followNow?.(); refetch?.(); };
+    window.addEventListener("blot:tutorial-speaking", onSpeaking);
     window.addEventListener("blot:tutorial-choice", onChoice);
-    return () => window.removeEventListener("blot:tutorial-choice", onChoice);
-  }, [isTutorialThread, refetch]);
+    return () => {
+      window.removeEventListener("blot:tutorial-speaking", onSpeaking);
+      window.removeEventListener("blot:tutorial-choice", onChoice);
+    };
+  }, [isTutorialThread, refetch, followNow]);
 
   // The input region is rendered inside ActiveView's scroll container as a
   // sticky-bottom element so the conversation scrolls natively even when the

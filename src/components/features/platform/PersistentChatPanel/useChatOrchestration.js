@@ -1126,6 +1126,10 @@ export function useChatOrchestration() {
     pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending,
     scrollContainerRef: setScrollContainerEl,
     innerContentRef: setInnerContentEl,
+    // Re-arm follow mode and jump to the bottom now. Anything that writes into
+    // the thread WITHOUT going through handleSend (the walkthrough's task rows)
+    // has to say so, or a scrolled-up reader never sees what their click did.
+    followNow,
     // Plan
     plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
     // Business profile derivations

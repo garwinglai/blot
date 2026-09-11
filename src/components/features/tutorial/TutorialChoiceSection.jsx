@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { CHOICE_CLOSING } from "@/lib/tutorial/tutorialScript";
+import { followChat } from "@/lib/tutorial/followChat";
 import { nextRevealStage } from "@/lib/tutorial/tutorialSteps";
 import TutorialRankedList from "./TutorialRankedList";
 import TutorialSpeaker from "./TutorialSpeaker";
@@ -45,11 +46,13 @@ export default function TutorialChoiceSection({ task, guidance: g, left, animate
    * ⚠️ PARAGRAPH BY PARAGRAPH, NOT CHARACTER BY CHARACTER. TypewriterLines only
    * reports at a line boundary; a smooth scroll every 14ms is a shudder, and it
    * fights the reader's own wheel. See its onProgress note.
+   *
+   * ⚠️ IT ASKS THE PANEL RATHER THAN SCROLLING A SENTINEL INTO VIEW, and the
+   * difference is the whole bug: `scrollIntoView({ block: "end" })` aims at the
+   * bottom edge of the scroll container, which is exactly where the sticky
+   * composer and its task dock sit. See followChat.
    */
-  const endRef = useRef(null);
-  const follow = useCallback(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, []);
+  const follow = useCallback(followChat, []);
 
   const opening = g.opening || [];
   const tail = [
@@ -113,9 +116,6 @@ export default function TutorialChoiceSection({ task, guidance: g, left, animate
             go and type something, under a sentence still being written, is a
             button offered before the question. */}
         {stage === "done" && <TutorialTryThis lines={g.tryThis} prompt={task.prompt} promptNote={task.promptNote} />}
-        {/* What `follow` scrolls to. Inside the speaker's column so it moves
-            with the text rather than with the section's outer padding. */}
-        <div ref={endRef} />
       </TutorialSpeaker>
     </motion.div>
   );

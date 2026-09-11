@@ -6,6 +6,7 @@ import {
 import useSWR from "swr";
 import { readVisitFromDocument } from "@/lib/admin/impersonation";
 import { isPageAuditFresh } from "@/lib/tutorial/jobStatus";
+import { followChat } from "@/lib/tutorial/followChat";
 import { readTutorialHint, writeTutorialHint } from "@/lib/tutorial/tutorialHint";
 import {
   currentStepId,
@@ -398,6 +399,16 @@ export function TutorialProvider({ children }) {
      * about to speak, using the same thinking row every real turn uses.
      */
     setSaying((n) => n + 1);
+    /**
+     * ⚠️ THE CHAT HAS TO BE LOOKING AT THE BOTTOM BEFORE ANY OF THIS LANDS.
+     * The dock sits above the composer, and pressing a row while scrolled up
+     * wrote the indicator and then the answer off the bottom of the viewport —
+     * so the press read as having done nothing at all. Owner's report
+     * 2026-09-10. This fires at the CLICK, before the round trip, because the
+     * indicator is already growing the transcript by then; the panel's
+     * follow-mode only scrolls for height changes it is armed for.
+     */
+    followChat();
     try {
       /**
        * ⚠️ THE DOCK'S FLIGHT RUNS ALONGSIDE THE WRITE, NOT AFTER IT. Picking the

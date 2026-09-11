@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTutorial } from "@/contexts/TutorialContext";
+import { followChat } from "@/lib/tutorial/followChat";
 import { heldForMetaModal, visibleTranscriptIds } from "@/lib/tutorial/tutorialSteps";
 import { Confetti } from "@/components/ui";
 import TutorialStepBlock from "./TutorialStepBlock";
@@ -33,7 +34,6 @@ import TutorialCompleteOverlay from "./TutorialCompleteOverlay";
 export default function TutorialTranscript() {
   const { enrolled, revealed: all, stepId, isLoading, justUnlocked, metaModalOpen, finaleShown } =
     useTutorial();
-  const endRef = useRef(null);
 
   /**
    * ⚠️ THE WALKTHROUGH STOPS TALKING WHILE META'S OWN DIALOGS ARE UP. Connecting
@@ -70,9 +70,13 @@ export default function TutorialTranscript() {
    * ⚠️ KEYED ON THE STEP, NOT ON EVERY RENDER. The jobs above the composer tick
    * over while the owner is reading, and scrolling on each of those would drag
    * the page out from under them mid-sentence.
+   *
+   * ⚠️ THROUGH THE PANEL, NOT THROUGH A SENTINEL. `block: "end"` lands on the
+   * scroll container's bottom edge, which is where the sticky composer lives —
+   * so the new step arrived underneath it. See followChat.
    */
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    followChat();
   }, [stepId]);
 
   // Which blocks are still typing. See the queue note below.
@@ -127,7 +131,6 @@ export default function TutorialTranscript() {
           than to the third tick, so the congratulations and the banner are one
           moment the owner chose rather than two that interrupt. */}
       <TutorialCompleteOverlay show={finaleShown} />
-      <div ref={endRef} />
     </div>
   );
 }
