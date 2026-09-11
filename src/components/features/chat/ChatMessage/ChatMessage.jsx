@@ -577,7 +577,17 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // an intent, open the campaign's Blot's Analysis panel and let the
               // user run the report from the Analyze/Reanalyze button.
               const intent = message.metadata?.prompt_for_choice?.intent;
-              if (intent) {
+              const replyText = message.metadata?.prompt_for_choice?.reply_text;
+              if (replyText) {
+                // The asking tool wrote the follow-up, so send that and stay put. Used
+                // by campaign planning, where the question is "which of your past
+                // campaigns is the fair comparison" — opening a panel or starting an
+                // analysis would abandon the plan they are in the middle of.
+                onSendMessage?.(replyText.replace("{name}", name), {
+                  selectedCampaignId: id,
+                  ...(intent ? { selectedIntent: intent } : {}),
+                });
+              } else if (intent) {
                 const verb = INTENT_MESSAGE_VERB[intent] || intent;
                 onSendMessage?.(`${verb} ${name}`, {
                   selectedCampaignId: id,

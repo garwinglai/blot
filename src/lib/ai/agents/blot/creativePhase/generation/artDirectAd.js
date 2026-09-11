@@ -33,6 +33,7 @@ import { FRAME_EXCLUSIONS } from "@/lib/ads/creative/brandIdentityTail";
 import { resolveBusinessType, subjectVocabularyFor } from "./businessTypeRegisters";
 import { figuresInPrompt } from "./renderCreativeChecked";
 import { markOnLosingHalf, moveMarkToProductHalf } from "@/lib/ads/creative/markOnLosingHalf";
+import { namesTextState, stripTextState } from "@/lib/ads/creative/textStateWords";
 import { FINISH_IDS } from "@/lib/ads/creative/finish";
 
 const TIMEOUT_MS = 30000;
@@ -40,6 +41,67 @@ const MAX_PRODUCT_IMAGES = 2;
 
 // One field. The art director's job is to write a prompt, not to fill in a form —
 // every extra required field is another thing it optimizes for instead of the shot.
+
+/**
+ * ⚠️⚠️ NO LENGTH CEILING AND NO ENUM LIVES IN THIS SCHEMA ANY MORE. READ THIS BEFORE
+ * ADDING ONE BACK.
+ *
+ * This file had already recorded the lesson three separate times — on `evidence` ("a
+ * hard cap does not produce a shorter answer, it fails the whole object and loses the
+ * ad with it"), on `image_prompt`, and on `type_setting` ("this file has twice lost a
+ * whole ad to a schema constraint that tripped") — and each time the response was to
+ * RAISE the ceiling rather than remove it. A raised ceiling is still a cliff.
+ *
+ * Live 2026-09-11, conversation fe21f5f8: the third of three shots came back
+ * `draft_failed`, the owner was told "Ad 3 failed to draft", and the campaign stalled
+ * there. The router already does everything a retry can do — it repairs malformed JSON,
+ * and on a schema miss it advances to the NEXT model in the chain for a genuine second
+ * opinion — and artDirectAd retries the whole call on top of that. None of it helps,
+ * because every attempt is sent the same impossible-to-satisfy contract.
+ *
+ * ⚠️ THE DIVISION: THE SCHEMA GETS STRUCTURE, CODE ENFORCES POLICY. "Is this a string"
+ * is structure and belongs here. "Is it under 400 characters" and "is it one of five
+ * known ids" are policy, and policy enforced in a schema turns a slightly-wrong answer
+ * into NO answer. Enforced in code, one character over is a trim and an off-menu value
+ * is a null — the ad still ships, written by the same model, with none of its judgment
+ * replaced.
+ *
+ * ⚠️ AND A TEMPLATE FALLBACK IS NOT THE FIX. It was considered and rejected: the
+ * template carries no palette and no brand, so the third ad would be visibly dumber
+ * than the first two. The answer is to stop losing the model's real output, not to
+ * paper over the loss with a worse one. The targets still live in each `.describe()`,
+ * where they steer the writing instead of failing it.
+ */
+const LIMITS = {
+  evidence: 400,
+  image_prompt: 1200,
+  direction_summary: 240,
+  type_setting: 60,
+  motion: 300,
+};
+
+/** Trim to the stated ceiling at a word boundary. Never fails, never returns "". */
+function clamp(value, limit) {
+  const s = typeof value === "string" ? value.trim() : "";
+  if (!s) return null;
+  if (s.length <= limit) return s;
+  const cut = s.slice(0, limit);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > limit * 0.6 ? cut.slice(0, lastSpace) : cut).trim();
+}
+
+/**
+ * The finish it named, if it named one on the menu.
+ *
+ * Off-menu records nothing, which is exactly what the enum's own comment said should
+ * happen ("an unrecognised value simply does not record") — it just said it in a place
+ * that lost the whole ad instead.
+ */
+function knownFinish(value) {
+  const s = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return FINISH_IDS.includes(s) ? s : null;
+}
+
 export const artDirectionSchema = z.object({
   /**
    * ⚠️⚠️ FIRST KEY, AND THE POSITION IS THE WHOLE MECHANISM. Schema key order decides what
@@ -78,7 +140,6 @@ export const artDirectionSchema = z.object({
      * the ad with it. The target belongs in the describe, where it steers; the ceiling exists
      * only to stop something pathological.
      */
-    .max(400)
     .describe(
       "FIRST, in a few words: the ONE concrete thing this advertiser could put in front of a "
       + "buyer that argues harder than any sentence — something real they make, do, or hand "
@@ -102,7 +163,6 @@ export const artDirectionSchema = z.object({
   // the brief grew to include the brand palette, the register menu and a CTA.
   image_prompt: z
     .string()
-    .min(40)
     // ⚠️ 1200, WAS 3000 — 2026-08-15. Nothing anywhere had ever told this pass how long
     // to write: the brief gave no target and the ceiling sat at 3,000 characters, so
     // scenes came back at ~412 words. Google's own templates for this model family run
@@ -114,7 +174,6 @@ export const artDirectionSchema = z.object({
     // cap that trips fails the whole object and loses the prompt with it (the lesson
     // already recorded on direction_summary below). The target is stated in the brief
     // and in this description, where it steers rather than truncates.
-    .max(1200)
     .describe(
       "The complete image-generation prompt for this ad, as ONE paragraph of concrete visual "
       + "description. Aim for 60-90 words: name the subject, the composition, the ground, the "
@@ -130,7 +189,6 @@ export const artDirectionSchema = z.object({
   // wrote 95 characters instead of 90.
   direction_summary: z
     .string()
-    .max(240)
     .optional()
     .describe(
       "This shot in one short line, naming the composition, the setting, the text treatment AND "
@@ -154,7 +212,7 @@ export const artDirectionSchema = z.object({
    * which is exactly the position the evidence log was added to end.
    */
   finish: z
-    .enum(FINISH_IDS)
+    .string()
     .optional()
     .describe(
       "Which of the lighting and styling options from [HOW THIS ONE IS LIT] this shot is "
@@ -178,7 +236,6 @@ export const artDirectionSchema = z.object({
    */
   type_setting: z
     .string()
-    .max(60)
     .optional()
     .describe(
       "Which setting from [HOW THE WORDS ARE SET] this scene uses. Name the one you actually "
@@ -199,7 +256,6 @@ export const artDirectionSchema = z.object({
    */
   motion: z
     .string()
-    .max(300)
     .optional()
     .describe(
       "VIDEO ADS ONLY (you are told when the frame is vertical). The ONE CONTINUOUS ACTION "
@@ -577,7 +633,8 @@ export async function artDirectAd({
       ({ object } = await askOnce());
     }
 
-    let written = typeof object?.image_prompt === "string" ? object.image_prompt.trim() : "";
+    // Policy, applied where a violation costs a trim instead of the whole ad. See LIMITS.
+    let written = clamp(object?.image_prompt, LIMITS.image_prompt) || "";
 
     /**
      * ⚠️ THE EVIDENCE IS THE ONE DECISION NOTHING DOWNSTREAM CAN SHOW YOU.
@@ -782,6 +839,55 @@ export async function artDirectAd({
       written = moveMarkToProductHalf(written);
       console.warn("[artDirectAd] moved the mark onto the product's half after retry");
     }
+    /**
+     * ⚠️ A SCENE THAT NAMES A TEXT STATE GETS THE STATE LETTERED INTO THE FRAME.
+     *
+     * The brief asked for type that is texture rather than content to be described
+     * as reading "illegible". The scene for ad 1 on 2026-09-10 said "a short
+     * illegible headline above it" and the render came back carrying the literal
+     * words "Ellegible headline with a coffee butrmu tare." — a shipped ad, for an
+     * ads product. Same family as "Progress bar" and "Campaign name" before it: the
+     * model cannot tell a word describing an area from a word to letter into it.
+     *
+     * The brief now describes the mark instead of naming the state, and this is the
+     * net under that, in the same detect → re-direct once → deterministic fix shape
+     * the mark chain above uses. Quoted strings are skipped, so a brand that
+     * genuinely wants the word on the frame still gets it.
+     */
+    if (namesTextState(written)) {
+      console.warn("[artDirectAd] scene named a text state — re-directing once");
+      try {
+        const retry = await Promise.race([
+          generateObjectWithFallback("chat", {
+            schema: artDirectionSchema,
+            messages: [{
+              role: "user",
+              content: [...content, {
+                type: "text",
+                // Positive and concrete. Naming the banned word here would put it
+                // back into the context that produced it.
+                text: "Write the shot again. Where a line of type is not meant to be read, "
+                  + "describe the MARK rather than the state: an even grey rule the width of "
+                  + "that line, a soft band of tone, a field of fine texture. Every word you "
+                  + "do quote is a word that gets drawn.",
+              }],
+            }],
+            temperature: 0.9,
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("art_director_timeout")), TIMEOUT_MS)),
+        ]);
+        const second = typeof retry?.object?.image_prompt === "string" ? retry.object.image_prompt.trim() : "";
+        if (second && !namesTextState(second)) written = second;
+      } catch (err) {
+        console.warn("[artDirectAd] text-state re-direction failed:", err?.message);
+      }
+    }
+    // Survived the retry, or the retry never ran. Safe to do deterministically: it
+    // deletes a modifier and appends what to draw, so the phrase stays grammatical.
+    if (namesTextState(written)) {
+      written = stripTextState(written);
+      console.warn("[artDirectAd] stripped the text-state word after retry");
+    }
     // Distinct from the catch below: the call SUCCEEDED and came back empty.
     // Both end in the template, so without saying which, the two are
     // indistinguishable after the fact.
@@ -824,18 +930,18 @@ export async function artDirectAd({
     parts.push(craftTail(frameShape));
     return {
       prompt: parts.join(" "),
-      summary: (object?.direction_summary || "").trim() || null,
+      summary: clamp(object?.direction_summary, LIMITS.direction_summary),
       // The shot, for a video ad. Null for a still, which has nothing to move.
-      motion: (object?.motion || "").trim() || null,
+      motion: clamp(object?.motion, LIMITS.motion),
       // ⚠️ RETURNED SO THE DECISION IS INSPECTABLE. The whole point of naming the evidence is
       // that it is a decision rather than an accident, and a decision nobody can read is one
       // nobody can grade. Callers may ignore it; what matters is that it is not swallowed.
-      evidence: (object?.evidence || "").trim() || null,
+      evidence: clamp(object?.evidence, LIMITS.evidence),
       // Which light it chose. Null when it named none or named something off-menu — the scene
       // is still written to whatever it used, so this records the decision rather than
       // steering the render.
-      finish: object?.finish || null,
-      typeSetting: object?.type_setting || null,
+      finish: knownFinish(object?.finish),
+      typeSetting: clamp(object?.type_setting, LIMITS.type_setting),
     };
   } catch (err) {
     console.warn("[artDirectAd] failed, falling back to template:", err?.message);

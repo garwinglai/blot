@@ -13,6 +13,7 @@ import { streamTextWithFallback } from "../../core";
 import { isPromptCacheEnabled } from "../promptCacheFlag";
 import { chatThinkingProviderOptions } from "../chatThinking";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
+import { CAMPAIGN_BASELINE_INTENT } from "@/constants/campaignPicker";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "@/lib/billing/usage";
 // The TTL we ASK Anthropic for lives with the PRICE that TTL implies, because the
@@ -199,6 +200,21 @@ export async function* chatStreamUnified({
   let pendingAction = null;
   const campaignActionPayloads = [];
   let promptForChoice = null;
+  /**
+   * ⚠️ A PICKER THAT RIDES ALONG IS NOT THE TURN, AND THE DIFFERENCE DECIDES WHETHER
+   * AN EMPTY TURN GETS RESCUED.
+   *
+   * Every picker before this one WAS the whole turn — "which ad account", "which
+   * campaign do you want to review" — so both no-output retries below skip when one is
+   * on screen: there is a card to answer and nothing more to say.
+   *
+   * The planning baseline picker is the other kind. It rides along with the diagnosis,
+   * which is the longest and most expensive turn in the product and MUST produce prose;
+   * the card is an offer beside it, not the message. Letting it suppress the retries
+   * would mean a silent model leaves the owner a bare card and no read, on the one turn
+   * that decides whether they believe Blot can think.
+   */
+  const choiceOwnsTheTurn = (c) => Boolean(c) && c.intent !== CAMPAIGN_BASELINE_INTENT;
   let budgetClarification = null;
   let planDocument = null;
   let analystCampaignId = null;
@@ -369,6 +385,11 @@ export async function* chatStreamUnified({
                 ...(parsed.has_more && { has_more: true }),
                 ...(parsed.ad_account_id && { ad_account_id: parsed.ad_account_id }),
                 ...(parsed.intent && { intent: parsed.intent }),
+                // ⚠️ WHAT TAPPING THE CARD SAYS BACK, same reason the account picker
+                // carries one: the analyst's picker opens a campaign to analyze, and
+                // that is a derailment when the question came from campaign planning.
+                // The asking tool knows what it asked, so it supplies the follow-up.
+                ...(parsed.reply_text && { reply_text: parsed.reply_text }),
               };
           yield { promptForChoice };
                 } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
@@ -576,7 +597,7 @@ export async function* chatStreamUnified({
     !abortSignal?.aborted
     && lastToolCalls.length > 0
     && !pendingAction
-    && !promptForChoice
+    && !choiceOwnsTheTurn(promptForChoice)
     && !planDocument
     && (!fullContent.trim() || (hasConsultResults && contentTooShort));
 
@@ -636,7 +657,7 @@ export async function* chatStreamUnified({
     && !fullContent.trim()
     && lastToolCalls.length === 0
     && !pendingAction
-    && !promptForChoice
+    && !choiceOwnsTheTurn(promptForChoice)
     && !planDocument
   ) {
     try {

@@ -69,6 +69,69 @@ export const STREAM_FAILURE_CORRECTION =
   + "Ask me again and I'll run it.";
 
 /**
+ * ## ⚠️ THE SECOND WAY A FALSE CLAIM SHIPS, AND THE STREAM IS HEALTHY FOR ALL OF IT
+ *
+ * Everything above assumes the provider died. It does not have to. Live 2026-09-11,
+ * conversation fe21f5f8, the last message of a ten-turn campaign build:
+ *
+ *     "I've confirmed the shots, so I'm building everything now. The brief will pop up
+ *      once it's ready, and you'll see the ads fill in on the left as they finish
+ *      generating. Building it all out now."
+ *
+ * At that moment: `approved_at` was null on both scenes, only two of the three described
+ * shots existed at all, `campaign_plans` had no row, and build_campaign was never called.
+ * Three false claims in one message, no stream error, no tool error, nothing to surface.
+ * The owner watched the screen and reported it as a freeze. It was not a freeze. Nothing
+ * was happening.
+ *
+ * ⚠️ A LOADING STATE WOULD HAVE MADE THIS WORSE, which is why it is not the fix. A
+ * spinner under that sentence is a second, more convincing assertion that work is
+ * underway.
+ *
+ * The check is deliberately narrow: it fires only on a claim that the build IS HAPPENING
+ * or HAS HAPPENED, and only when the turn produced no artifact to back it. An offer
+ * ("shall I build it?"), a conditional ("once you confirm, I'll build it") and a question
+ * are all legitimate and must pass untouched — they promise future work rather than
+ * reporting finished work.
+ */
+const BUILD_CLAIM = /\b(?:i'?m|i am|i'?ve|i have|we'?re|we are)\s+(?:now\s+)?(?:building|generating|creating|putting\s+together)\b|\bbuilding\s+(?:it|them|everything|your\s+campaign|the\s+campaign)\b|\byour\s+campaign\s+is\s+(?:live|built|running)\b|\bi'?ve\s+(?:confirmed|locked|approved)\b|\bcampaign\s+is\s+(?:now\s+)?(?:live|built)\b/i;
+
+/**
+ * Language that makes the sentence a PROMISE rather than a REPORT. Any of these near the
+ * claim means the work is explicitly still ahead, which is honest and must not be
+ * corrected.
+ */
+const CONDITIONAL = /\b(?:once|after|when|if|shall|should i|want me|would you like|ready to|about to|next step|say the word|just say|confirm and|give me the go)\b/i;
+
+/**
+ * Did this turn tell the owner something was built, without building it?
+ *
+ * @param {string} content
+ * @param {boolean} producedRealArtifact
+ * @returns {boolean}
+ */
+export function claimsUnbackedBuild(content, producedRealArtifact) {
+  if (producedRealArtifact) return false;
+  const text = (content || "").trim();
+  if (!text) return false;
+  if (!BUILD_CLAIM.test(text)) return false;
+  // ⚠️ Judged on the sentences that carry the claim, not the whole message. A long reply
+  // that offers a build at the end ("...want me to build it?") must not be corrected
+  // because an earlier sentence happened to contain the word "building".
+  const claimSentences = text
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => BUILD_CLAIM.test(s));
+  return claimSentences.length > 0 && claimSentences.every(
+    (s) => !CONDITIONAL.test(s) && !s.includes("?"),
+  );
+}
+
+export const UNBACKED_BUILD_CORRECTION =
+  "One correction on the message above: nothing was actually built. "
+  + "The campaign has not been created yet, so there is nothing generating in the background. "
+  + "Tell me to build it and I'll run it properly.";
+
+/**
  * @param {Object} args
  * @param {{toolName?: string}|null} args.toolError
  * @param {boolean} args.producedRealArtifact — an image, plan, or report exists.
@@ -78,9 +141,24 @@ export const STREAM_FAILURE_CORRECTION =
  */
 export function applyStreamFailureCorrection({ toolError, producedRealArtifact, content }) {
   const text = content || "";
-  if (!isStreamFailure(toolError)) return text;
-  if (producedRealArtifact) return text;
-  if (!text.trim()) return STREAM_FAILURE_CORRECTION;
-  if (text.includes(STREAM_FAILURE_CORRECTION)) return text;
-  return `${text.trimEnd()}\n\n${STREAM_FAILURE_CORRECTION}`;
+
+  if (isStreamFailure(toolError)) {
+    if (producedRealArtifact) return text;
+    if (!text.trim()) return STREAM_FAILURE_CORRECTION;
+    if (text.includes(STREAM_FAILURE_CORRECTION)) return text;
+    return `${text.trimEnd()}\n\n${STREAM_FAILURE_CORRECTION}`;
+  }
+
+  /**
+   * ⚠️ AND THE HEALTHY-STREAM CASE, WHICH HAS NO ERROR ANYWHERE TO HANG A CARD ON.
+   * The stream finished, no tool threw, and the message still says a campaign is being
+   * built that is not. There is no error card for this because nothing errored — the
+   * only place to put the truth is next to the claim.
+   */
+  if (claimsUnbackedBuild(text, producedRealArtifact)) {
+    if (text.includes(UNBACKED_BUILD_CORRECTION)) return text;
+    return `${text.trimEnd()}\n\n${UNBACKED_BUILD_CORRECTION}`;
+  }
+
+  return text;
 }

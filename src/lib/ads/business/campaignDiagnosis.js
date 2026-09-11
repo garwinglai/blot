@@ -124,7 +124,9 @@ export function diagnosisWasAgreed(diagnosis) {
  */
 async function mergeDiagnosis({ supabase, userId, conversationId, conversation, patch }) {
   if (!supabase || !userId || !conversationId) return { persisted: false, skipped: "missing_args" };
-  if (!patch || typeof patch !== "object") return { persisted: false, skipped: "no_patch" };
+  if (!patch || (typeof patch !== "object" && typeof patch !== "function")) {
+    return { persisted: false, skipped: "no_patch" };
+  }
 
   const { data: fresh, error: readErr } = await supabase
     .from("conversations")
@@ -138,7 +140,11 @@ async function mergeDiagnosis({ supabase, userId, conversationId, conversation, 
   const existing = (freshMeta[CAMPAIGN_DIAGNOSIS_KEY] && typeof freshMeta[CAMPAIGN_DIAGNOSIS_KEY] === "object")
     ? freshMeta[CAMPAIGN_DIAGNOSIS_KEY]
     : {};
-  const nextMeta = { ...freshMeta, [CAMPAIGN_DIAGNOSIS_KEY]: { ...existing, ...patch } };
+  // A patch may be a FUNCTION of what is already there — the bounded hold has to know
+  // whether a proposal is already open, and it can only learn that from the fresh row.
+  const resolved = typeof patch === "function" ? patch(existing) : patch;
+  if (!resolved || typeof resolved !== "object") return { persisted: false, skipped: "no_patch" };
+  const nextMeta = { ...freshMeta, [CAMPAIGN_DIAGNOSIS_KEY]: { ...existing, ...resolved } };
 
   const { error: writeErr } = await supabase
     .from("conversations")
@@ -146,6 +152,7 @@ async function mergeDiagnosis({ supabase, userId, conversationId, conversation, 
     .eq("id", conversationId)
     .eq("user_id", userId);
   if (writeErr) return { persisted: false, skipped: "write_failed" };
+
 
   // Mirror in memory so the rest of THIS turn sees what it just wrote.
   if (conversation && typeof conversation === "object") conversation.metadata = nextMeta;
@@ -166,18 +173,52 @@ export async function persistDiagnosisFacts({
   if (!productId) return { persisted: false, skipped: "no_product" };
   return mergeDiagnosis({
     supabase, userId, conversationId, conversation,
-    patch: {
-      product_id: productId,
-      proposed_at: proposedAtIso,
-      user_turns_at_proposal: Number.isFinite(Number(userTurnCount)) ? Number(userTurnCount) : null,
-      facts: facts || null,
-      must_not_claim: Array.isArray(mustNotClaim) ? mustNotClaim : [],
-      first_campaign: Boolean(firstCampaign),
-      // Explicitly cleared: a re-proposal reopens the rung. Leaving a previous
-      // settlement in place would let a stale yes approve a read it never saw.
-      settled_at: null,
-      outcome: null,
-      bypassed_at: null,
+    patch: (existing) => {
+      /**
+       * ⚠️ THE HOLD CLOCK MUST NOT RESET ON A RE-PROPOSAL, OR THE RUNG NEVER ENDS.
+       *
+       * The bounded hold exists because the confirm tool can fail to fire, and it
+       * measures TWO of the owner's turns from the proposal. But this function was
+       * re-stamping both `proposed_at` and `user_turns_at_proposal` on every call, and
+       * the beat guidance tells Blot to call diagnose_campaign first thing on a
+       * diagnosis turn. So the loop closed on itself: beat says diagnosis → tool runs →
+       * clock resets to now → next turn the beat still says diagnosis. Forever.
+       *
+       * Live 2026-09-11, conversation fe21f5f8: FOUR diagnosis deliveries in a row, and
+       * the surviving record claims it was proposed at user turn seven. The owner was
+       * told "I read your landing page and your pricing" four times and heard about
+       * Meta's fifty conversions in three consecutive messages.
+       *
+       * So an OPEN proposal keeps its original clock. The facts still replace — a fresh
+       * read must not leave a stale page verdict underneath it — but the countdown runs
+       * from when the owner FIRST saw a diagnosis, which is what it was always meant to
+       * measure.
+       *
+       * ⚠️ A DIFFERENT PRODUCT IS A DIFFERENT DIAGNOSIS. Switching products invalidates
+       * the read entirely, so that genuinely does start a new clock.
+       */
+      const sameProduct = existing?.product_id === productId;
+      const stillOpen = Boolean(existing?.proposed_at)
+        && !existing?.settled_at
+        && !existing?.bypassed_at;
+      const keepClock = sameProduct && stillOpen;
+      const turns = Number.isFinite(Number(userTurnCount)) ? Number(userTurnCount) : null;
+
+      return {
+        product_id: productId,
+        proposed_at: keepClock ? existing.proposed_at : proposedAtIso,
+        user_turns_at_proposal: keepClock ? existing.user_turns_at_proposal : turns,
+        facts: facts || null,
+        must_not_claim: Array.isArray(mustNotClaim) ? mustNotClaim : [],
+        first_campaign: Boolean(firstCampaign),
+        // Explicitly cleared: a re-proposal reopens the rung. Leaving a previous
+        // settlement in place would let a stale yes approve a read it never saw.
+        // ⚠️ These clear even when the clock is kept: the facts are new, so any
+        // settlement attached to the OLD facts no longer describes what is on screen.
+        settled_at: null,
+        outcome: null,
+        bypassed_at: null,
+      };
     },
   });
 }

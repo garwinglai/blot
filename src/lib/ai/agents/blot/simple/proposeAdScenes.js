@@ -44,9 +44,14 @@ import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/
 import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofInventory";
 import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { ownerWords, ownerReallySaid, ownerJustAffirmed } from "./ownerQuote";
+import {
+  readCampaignDiagnosis, diagnosisSettled, bypassCampaignDiagnosis,
+} from "@/lib/ads/business/campaignDiagnosis";
 import { resolvePictureWords } from "@/lib/ads/creative/ownerPictureWords";
 import { readExcusedImages, persistExcusedImages } from "@/lib/ads/creative/excusedSharedImages";
 import { adLabelList } from "@/lib/ads/creative/adNumbering";
+import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
+import { fieldValue } from "@/lib/ads/strategy/readStrategy";
 
 const MAX_ADS = 12;
 
@@ -101,7 +106,28 @@ const adSceneInputSchema = z.object({
       + "that says it differently is refused and the agreed one is set instead.",
     ),
   buyer_reason: z.string().optional().describe("The distinct reason THIS buyer acts."),
-  awareness: z.string().optional(),
+  /**
+   * ⚠️ THIS FIELD HAD NO `.describe()`, WHICH IS THE SAME AS NOT HAVING THE FIELD.
+   *
+   * angleProposalSchema records the identical bug one file over: it carried TWO awareness
+   * keys, one described and one silent, every model filled the described one, and every
+   * reader read the silent one — so the whole awareness mechanism ran in its default for
+   * months. Verified again on the live scenes of 2026-09-11: not one of them carried an
+   * awareness key, so the shot menu's awareness partition and AWARENESS_CHROME did
+   * nothing on any chat-drafted ad.
+   *
+   * Left a loose string rather than an enum on purpose — an enum that trips fails the
+   * WHOLE object and loses the shot (see artDirectAd's LIMITS). The value is matched
+   * leniently downstream and falls back to the campaign's settled stage.
+   */
+  awareness: z.string().optional()
+    .describe(
+      "What THIS ad's reader already knows: unaware / problem_aware / solution_aware / "
+      + "product_aware / most_aware. Per ad, not per set — SPREAD the set across stages "
+      + "rather than stacking one, because five ads all written for people at the finish "
+      + "line only ever talk to people already there. It decides how loud the layout is, "
+      + "so an ad with the wrong stage looks nothing like what its reader needs.",
+    ),
   // ⚠️ IS THIS AD A VIDEO? Dogfooded 2026-08-12: this tool had no idea, and drafted a
   // video ad's scene exactly like a still — "the pad caught mid-toss into an open
   // washing machine" with a handwritten annotation and an arrow. Two things went wrong
@@ -353,6 +379,26 @@ const adSceneInputSchema = z.object({
  * the angle prompt — so one shared awareness would be wrong for most of the ads in
  * any set worth building.
  */
+/**
+ * The awareness stage the owner and Blot settled for this campaign.
+ *
+ * Read through the strategy document, which folds in the diagnosis for conversations
+ * that predate it — so this works on an in-flight campaign with nothing backfilled.
+ * Null when nothing was ever settled, which is honest: the art direction then runs its
+ * no-awareness default rather than being handed a guess.
+ */
+function readSettledAwareness(conversation) {
+  try {
+    const productId = conversation?.metadata?.active_product_id || null;
+    if (!productId) return null;
+    const doc = readStrategyWithLegacy(conversation, { productId });
+    const value = fieldValue(doc, "awareness");
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 const optsForAd = (ad, opts) => ({
   ...opts,
   awareness: ad?.awareness || null,
@@ -1109,12 +1155,24 @@ export function createProposeAdScenesTool(context) {
 
       // ⚠️ ONE CALL PER AD. See the file header: a single call shown every angle
       // anchors and returns the same shot N times.
+      /**
+       * ⚠️ THE CAMPAIGN'S SETTLED STAGE IS THE FLOOR, NOT THE ANSWER.
+       *
+       * A set is meant to spread across stages, so one shared awareness would be wrong
+       * for most ads in any set worth building — which is why the model is asked per ad
+       * just above. But NO awareness is worse than the centre of gravity: it is what the
+       * diagnosis settled with the owner, and it is what the beat guidance tells the set
+       * to spread AROUND. A null here silently runs the art direction in its
+       * no-awareness default, which is what every chat-drafted ad did until now.
+       */
+      const settledAwareness = readSettledAwareness(context.conversation);
+
       const drafted = await Promise.all(targets.map(async (ad) => {
         const angle = {
           label: ad.angle_label,
           hook: ad.hook || null,
           buyer_reason: ad.buyer_reason || null,
-          awareness: ad.awareness || null,
+          awareness: ad.awareness || settledAwareness || null,
         };
         const mineRegister = registerByIndex.get(ad.ad_index)?.name;
         const peers = [...new Set(allIndexes.filter((i) => i !== ad.ad_index)
@@ -1367,6 +1425,25 @@ export function createProposeAdScenesTool(context) {
           // and the clip would come back as a camera move over a static scene — which is the
           // exact bug `motion` was added to fix.
           motion: isVideo ? (directed.motion || null) : null,
+          /**
+           * ⚠️ THE THREE DECISIONS THIS PATH USED TO THROW AWAY. artDirectAd returns
+           * `finish`, `typeSetting` and `evidence`, each added with a header comment
+           * arguing that "a decision nobody can read is one nobody can grade" — and
+           * this return dropped all three, so `approved_ad_scenes` carried `register`
+           * and `register_source` and nothing else.
+           *
+           * The cost is not cosmetic. The menus in this pipeline are large (15
+           * registers, 5 finishes, 15 overlay treatments, 10 type treatments) and the
+           * suspicion is that every one of them collapses onto its rotation's starting
+           * point. The only way anyone could check that was by reading the word
+           * "catalogue" out of six raw prompt strings by hand. Persisted here, the
+           * question is a query.
+           *
+           * jsonb blob, so no schema change.
+           */
+          finish: directed.finish || null,
+          type_setting: directed.typeSetting || null,
+          evidence: directed.evidence || null,
           is_video: isVideo,
         };
       }));
@@ -1411,6 +1488,27 @@ export function createProposeAdScenesTool(context) {
         // `s.on_image_text` rides along in the spread above: it is what the owner
         // approved as the words on this picture, and the build renders from it.
       });
+
+      /**
+       * ⚠️ IF WE GOT AS FAR AS DRAWING PICTURES, THE DIAGNOSIS RUNG IS OVER — SAY SO
+       * HONESTLY. A shot cannot exist before the angles, and the angles come after the
+       * diagnosis, so reaching here with an unanswered diagnosis means the conversation
+       * walked past it. Stamping `bypassed_at` (never `approved_at`) records that the
+       * beat ended without agreement, which is what stops the angles and the copy citing
+       * a stage "we agreed" when nobody agreed to anything.
+       *
+       * Fire-and-forget: a failed stamp costs an honest label, never the turn.
+       */
+      {
+        const productId = context.conversation?.metadata?.active_product_id || null;
+        const diagnosis = readCampaignDiagnosis(context.conversation, { productId });
+        if (diagnosis && !diagnosisSettled(diagnosis)) {
+          await bypassCampaignDiagnosis({
+            supabase, userId, conversationId, conversation: context.conversation,
+            bypassedAtIso: draftedAt,
+          }).catch(() => {});
+        }
+      }
 
       const copied = ok.filter((s) => s.reference_asset_id);
       return JSON.stringify({

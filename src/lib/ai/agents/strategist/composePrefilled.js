@@ -27,6 +27,7 @@ import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrde
 import { applyOfferToEconomics } from "@/lib/ads/business/applyOfferEconomics";
 import { calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { seedLivingState } from "@/lib/ads/plan/livingState";
+import { defaultOptimizationEvent } from "@/lib/ads/plan/resolveOptimization";
 import { toDailyCents } from "@/lib/utils/budget";
 
 /**
@@ -149,6 +150,8 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   });
   const audience = buildV5Audience({
     unified, dailyBudgetCents, durationDays,
+    // ⚠️ The ad sets used to be stamped PURCHASE whatever the campaign was for.
+    objective: seedObjective,
     productExpectedBands: hypothesis.expected_bands || [],
     constraintRegime: sac.regime,
     customerListChoice: ui.customer_list_choice,
@@ -375,7 +378,7 @@ function buildV5Audience({
   unified, dailyBudgetCents, durationDays,
   productExpectedBands = [],
   constraintRegime, customerListChoice, audiences, geo,
-  cohort, targetCpaCents,
+  cohort, targetCpaCents, objective = null,
 }) {
   // Mirror computeAdSetCount inputs from cohort + budget — same gate
   // prefillPlanFields uses for the bulk-intake path.
@@ -405,7 +408,13 @@ function buildV5Audience({
       dailyBudgetCents: dailyBudgetCents || 0,
       geo,
       customerListAudiences,
-      optimizationEvent: "PURCHASE",
+      /**
+       * ⚠️ THE EVENT FOLLOWS THE OBJECTIVE. This was the constant "PURCHASE", so every
+       * ad set on a Leads, Traffic, Awareness or Engagement plan was seeded to optimize
+       * for purchases. The one map lives in resolveOptimization.js; this reads it rather
+       * than keeping a copy.
+       */
+      optimizationEvent: defaultOptimizationEvent(objective),
       // Path C: per-ad-set bands derive from the same product-cached bands
       // the campaign hypothesis uses, with audience-role multipliers applied
       // per role. bandsFromUnified is legacy (old shape) — bandsFromProductForRole

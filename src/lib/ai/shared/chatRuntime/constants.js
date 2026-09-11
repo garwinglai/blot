@@ -1,3 +1,17 @@
+/**
+ * What the status line says while a tool runs.
+ *
+ * ⚠️ NAME THE DECISION, NOT THE FETCH. "Running budget analysis" describes our plumbing;
+ * "Working out what a sale can cost you" describes the thing the owner is waiting to
+ * learn. They are staring at this while deciding whether Blot can think, and a label
+ * that names an internal process reads as software doing chores.
+ *
+ * ⚠️ AND EVERY STRATEGY TOOL NEEDS AN ENTRY. The campaign path's own tools —
+ * diagnose_campaign, the scene pair, the build — had none at all, so the longest and
+ * most opaque stretches of a campaign build fell through to the random phrase pool.
+ * Measured 2026-09-11: the median turn is 42s and the worst was 488s, which is roughly
+ * 160 random phrases in a row. A tool with no entry here is a stretch of silence.
+ */
 export const TOOL_THINKING_STEPS = {
   ask_audience_type: "Asking audience type...",
   ask_budget_confirm: "Confirming budget...",
@@ -9,9 +23,33 @@ export const TOOL_THINKING_STEPS = {
   analyze_ad_performance: "Pulling performance data...",
   propose_plan_edit: "Evaluating your changes...",
   consult_product_catalog: "Loading your products...",
-  consult_budget_assessment: "Running budget analysis...",
+  consult_budget_assessment: "Working out what a sale can cost you...",
   consult_campaign_summary: "Pulling campaign overview...",
   consult_brand_context: "Loading your brand kit...",
+
+  // ── the campaign path: every one of these was silent ──────────────────────
+  // diagnose_campaign narrates its OWN phases as it runs (see its execute) because it
+  // is the longest tool in the product; this is only what shows before the first phase
+  // lands.
+  diagnose_campaign: "Reading your page and your numbers...",
+  confirm_campaign_diagnosis: "Noting what you decided...",
+  propose_ad_scenes: "Deciding what each ad should show...",
+  confirm_ad_scenes: "Locking the shots in...",
+  build_campaign: "Building your campaign...",
+  generate_remaining_creatives: "Finishing the ads that are still empty...",
+  add_ad: "Adding the ad...",
+  map_pixel_events: "Checking what your pixel records...",
+  research_competitor_ads: "Reading what competitors are running...",
+  inspect_website: "Opening your page...",
+  open_page_analysis: "Getting your page analysis ready...",
+  critique_creative: "Looking at your ad properly...",
+  get_industry_benchmarks: "Checking what your category normally pays...",
+  search_interests: "Finding those interests on Meta...",
+  create_lead_form: "Setting up your instant form...",
+  save_product_details: "Saving your numbers...",
+  request_business_address: "Working out where these ads should run...",
+  reevaluate_plan: "Rechecking the strategy against your edit...",
+  fill_campaign_draft: "Filling that in...",
   edit_image: "Editing your image...",
   remove_background: "Removing the background...",
   generate_ad: "Designing your ad...",

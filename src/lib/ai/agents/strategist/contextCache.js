@@ -16,7 +16,12 @@
 // Bumped to 2 (2026-05-12): past_ad_sets now carry `campaign_name` for the
 // intro-summary block. Old cached entries lack this field and would render
 // "campaign name unavailable" for every past campaign until they expired.
-const SCHEMA_VERSION = 2;
+//
+// Bumped to 3 (2026-09-11): past_ad_sets now carry `campaign_objective` and
+// `tagged_product_id`. An entry cached under v2 has neither, so every past campaign
+// would read as untagged with an unknown objective for up to six hours — which is
+// exactly the "absent tag" case that must not be mistaken for a negative.
+const SCHEMA_VERSION = 3;
 
 export const TTL = {
   business: 60 * 60 * 1000,                  // 1h — brand kit changes are user-driven

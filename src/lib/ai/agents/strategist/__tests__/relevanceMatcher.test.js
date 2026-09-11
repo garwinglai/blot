@@ -702,3 +702,77 @@ const matchUrl = "https://shop.example.com/products/snowboard-hydrogen";
     expect(result).toBeNull();
   });
 });
+
+/**
+ * ## The owner's own product tag
+ *
+ * ⚠️ `campaigns.product_id` — the tag behind the "Link a product" modal — was never
+ * readable here. This file's own doc comment claimed sameProduct matched "landing URL
+ * host or product_id", and `intentProductId` was computed and then compared to nothing,
+ * because no PastAdSet carried a product id: the loader only ever talked to Meta. The
+ * loader now joins it on, so both directions of the tag finally mean something.
+ *
+ * ⚠️ AND THE TWO DIRECTIONS ARE NOT SYMMETRIC. In production 16 of 17 Blot-built
+ * campaigns carry a tag and ONE of 94 imported ones does. Present is a human's answer;
+ * absent is worth nothing and must fall through to the URL.
+ */
+describe("relevanceMatcher — the owner's product tag", () => {
+  const taggedSegment = (tagged_product_id, over = {}) =>
+    Array.from({ length: 5 }, (_, i) => {
+      const a = buildAdset({ id: `as_${i}`, conversions: 60, spendCents: 100000, ...over });
+      a.audience_definition.type = "broad";
+      a.performance.event_type = "purchase";
+      a.tagged_product_id = tagged_product_id;
+      // Deliberately a URL that does NOT match the intent — the tag has to carry it.
+      a.top_ad.normalized_landing_url = "tracker.linkly.io/xyz";
+      return a;
+    });
+
+  it("matches on the tag when the landing URL cannot", () => {
+    const result = detectCleanSegmentRollup(taggedSegment("prod_42"), NEW_INTENT);
+    expect(result).not.toBeNull();
+    expect(result.matched_ad_sets.length).toBe(5);
+  });
+
+  it("does not match a campaign tagged to another product", () => {
+    expect(detectCleanSegmentRollup(taggedSegment("prod_other"), NEW_INTENT)).toBeNull();
+  });
+
+  it("drops ad sets the owner linked elsewhere, before any threshold applies", () => {
+    const mine = buildAdset({ id: "as_mine" });
+    mine.tagged_product_id = "prod_42";
+    const theirs = buildAdset({ id: "as_theirs", spendCents: 900000 });
+    theirs.tagged_product_id = "prod_other";
+    const { kept, excluded } = preFilterAdSets([mine, theirs], false, NEW_INTENT);
+    expect(kept.map((a) => a.ad_set_id)).toEqual(["as_mine"]);
+    expect(excluded[0].reason).toMatch(/linked this campaign to a different product/);
+  });
+
+  /** ⚠️ The case that would empty the pool on nearly every real account. */
+  it("keeps an untagged ad set, because almost every imported campaign is untagged", () => {
+    const untagged = buildAdset({ id: "as_untagged" });
+    const { kept } = preFilterAdSets([untagged], false, NEW_INTENT);
+    expect(kept.map((a) => a.ad_set_id)).toEqual(["as_untagged"]);
+  });
+
+  /**
+   * Rule 3 drops an ad set on a different domain running a different funnel. A campaign
+   * the owner LINKED to this product must survive it: trackers and renamed pages break
+   * URL comparison, and their word outranks our inference.
+   */
+  it("spares a linked campaign from the domain heuristic", () => {
+    const linked = buildAdset({
+      id: "as_linked",
+      landing_url: "https://tracker.linkly.io/abc",
+      optimization_event: "LEAD_GENERATION",
+    });
+    linked.performance.event_type = "lead";
+    linked.top_ad.normalized_landing_url = "tracker.linkly.io/abc";
+    linked.tagged_product_id = "prod_42";
+
+    const unlinked = { ...linked, ad_set_id: "as_unlinked", tagged_product_id: null };
+
+    const { kept } = preFilterAdSets([linked, unlinked], false, NEW_INTENT);
+    expect(kept.map((a) => a.ad_set_id)).toEqual(["as_linked"]);
+  });
+});

@@ -97,6 +97,106 @@ function pageLine(page, alreadyDelivered = false) {
   return out.join("\n");
 }
 
+function resultLine(r) {
+  const bits = [
+    // What the campaign ASKED Meta for, which is not always what it counted.
+    r.campaign_objective ? `ran as a ${String(r.campaign_objective).toLowerCase()} campaign` : null,
+    r.cost_per_result_display ? `${r.cost_per_result_display} per ${r.event_type || "result"}` : null,
+    r.spend_display ? `${r.spend_display} spent` : null,
+    r.conversions != null ? `${r.conversions} result${r.conversions === 1 ? "" : "s"}` : null,
+    r.killed_in_learning ? "died in the learning phase" : null,
+    r.days_active != null ? `${r.days_active} days live` : null,
+  ].filter(Boolean);
+  return `${r.campaign || r.ad_set_name || "an unnamed campaign"}: ${bits.join(", ")}.`;
+}
+
+/**
+ * Their own history — what is being used, and what is not.
+ *
+ * ## ⚠️ THE SET-ASIDE HALF IS NOT OPTIONAL, AND IT IS THE HALF THAT EARNS TRUST
+ *
+ * An owner knows what is in their own ad account. If Blot has looked at it and says
+ * nothing, the only two readings available to them are that it could not see the data
+ * or did not bother — and both are worse than the truth, which is usually that the
+ * campaign ran five days on $24 and cannot tell anyone anything. Naming the bar and
+ * the number behind it is a judgment they can check, which is the thing this product
+ * is supposed to sell.
+ *
+ * See pastEvidence.js for how used-versus-set-aside is decided.
+ */
+function pastLines(past) {
+  const out = [];
+  const total = past.total_spend_display ? `, ${past.total_spend_display} spent in total` : "";
+  out.push(
+    `THEIR OWN PAST META RESULTS — ${past.count} ad set${past.count === 1 ? "" : "s"} that actually delivered`
+    + ` on the account they chose${total}. Do NOT ask whether they have run ads before — you are`
+    + " looking at the answer.",
+  );
+
+  if (past.used_count > 0) {
+    out.push(
+      `Planning from ${past.used_count === 1 ? "this one" : `these ${Math.min(past.used_count, past.used.length)}`}`
+      + `${past.reliability === "strong"
+        ? " — enough results behind them to read as numbers"
+        : " — thin, so read them as a direction and say so"}.`
+      + " THEIR numbers from THEIR account: quotable, and they outrank every benchmark here.",
+    );
+    past.used.forEach((r) => {
+      out.push(`- ${resultLine(r)}`);
+      /**
+       * ⚠️ WHOSE ANSWER THIS IS. A campaign the owner linked to this product is THEIR
+       * statement about their own account and can be spoken as settled. One matched on
+       * where its ads pointed is OUR guess, and saying so is what lets them correct it
+       * before a whole plan is built on it.
+       */
+      if (r.product_match === "confirmed") {
+        out.push("  They linked this campaign to this product themselves, so it is the right comparison by their own word.");
+      }
+      if (r.role_limit) out.push(`  Only partly comparable: ${r.role_limit}.`);
+      (r.caveats || []).forEach((c) => out.push(`  Say this with it: ${c}.`));
+    });
+  }
+
+  if (past.set_aside_count > 0) {
+    /**
+     * ⚠️ SPOKEN, NOT FILTERED. This is the owner's explicit ask: if Blot found
+     * campaigns and is planning from none of them, it always says so.
+     */
+    out.push(
+      past.used_count === 0
+        ? `⚠️ YOU ARE PLANNING FROM NONE OF THEIR ${past.count} PAST CAMPAIGN${past.count === 1 ? "" : "S"}, AND YOU MUST SAY SO IN THIS MESSAGE.`
+          + " One sentence, their numbers, the reason, then what you are planning from instead."
+          + " Never let their own history go unmentioned — they know it is there, and silence"
+          + " reads as you not having looked."
+        : `Set aside, and worth one line so they know you looked (${past.set_aside_count} total):`,
+    );
+    /**
+     * ⚠️ THE NUMBERS RIDE ALONG WITH THE REASON. "Set aside: too few results" is a
+     * filter note the owner cannot check. "$345 for one lead over 21 days, too few to
+     * average" is a judgment they can argue with, which is the only version worth
+     * saying out loud.
+     */
+    past.set_aside.forEach((r) => {
+      out.push(`- ${resultLine(r).replace(/\.$/, "")} — set aside: ${r.why}.`);
+    });
+  }
+
+  if (past.ask_which) {
+    /**
+     * ⚠️ ASKED ONLY WHEN THE OWNER KNOWS SOMETHING WE CANNOT. Several usable campaigns
+     * measuring the SAME event get averaged silently; ones measuring different events
+     * are a real question, because only they can say which campaign this one follows.
+     */
+    out.push(
+      "⚠️ These measure different things, so which one this campaign should be read against"
+      + " is THEIR call, not yours. A picker is on screen. Ask in one line which is the fair"
+      + " comparison, say which you leaned toward and why, and carry on — do not stall the turn.",
+    );
+  }
+
+  return out;
+}
+
 /**
  * @param {Object|null} diagnosis  the record from readCampaignDiagnosis
  * @returns {string} the block, or "" when there is nothing worth saying
@@ -219,22 +319,7 @@ export function renderDiagnosisStateBlock(diagnosis) {
   const past = facts.past_performance;
   if (past?.count > 0) {
     lines.push("");
-    lines.push(
-      `THEIR OWN PAST META RESULTS — ${past.count} ad set${past.count === 1 ? "" : "s"} on the account they chose`
-      + `${past.total_spend_display ? `, ${past.total_spend_display} spent in total` : ""}. `
-      + "These are THEIR numbers from THEIR account, so they are quotable and they outrank every benchmark here. "
-      + "Do NOT ask whether they have run ads before — you are looking at the answer.",
-    );
-    past.worst_first.forEach((r) => {
-      const bits = [
-        r.cost_per_result_display ? `${r.cost_per_result_display} per ${r.event_type || "result"}` : null,
-        r.spend_display ? `${r.spend_display} spent` : null,
-        r.conversions != null ? `${r.conversions} result${r.conversions === 1 ? "" : "s"}` : null,
-        r.killed_in_learning ? "died in the learning phase" : null,
-        r.days_active != null ? `${r.days_active} days live` : null,
-      ].filter(Boolean);
-      lines.push(`- ${r.campaign || "an unnamed campaign"}: ${bits.join(", ")}.`);
-    });
+    lines.push(...pastLines(past));
   } else if (diagnosis.first_campaign) {
     lines.push(
       "No past results: nothing for this product in Blot, and nothing on their Meta account either. "

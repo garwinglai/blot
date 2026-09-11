@@ -85,6 +85,7 @@ import { computeBiasMultiplier, widenHighEndByMultiplier } from "./projectionCal
 import { projectCpaFromFunnel, projectCpaRangeFromFunnel, calculateBreakEvenCPA, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
+import { legalOptimizationEvent } from "@/lib/ads/plan/resolveOptimization";
 import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { relevanceMatcher } from "./relevanceMatcher";
 import { funnelEstimator } from "./funnelEstimator";
@@ -448,8 +449,32 @@ function buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin }) {
       plannedAudienceRole = "retention";
     }
   }
-  // Optimization event for SALES is PURCHASE in v5.
-  const plannedOptEvent = "PURCHASE";
+  /**
+   * ## ⚠️ THIS WAS THE CONSTANT `"PURCHASE"`, AND IT MIS-PRICED EVERY NON-SALES PLAN
+   *
+   * The comment read "Optimization event for SALES is PURCHASE in v5" — true, and the
+   * line ran for all five objectives. So a LEADS plan told relevanceMatcher it was
+   * optimizing for purchases: the pre-filter's event heuristic compared the owner's
+   * lead history against a purchase funnel, and the clean-segment fast path required
+   * `optimization_event === PURCHASE` on ad sets that were never going to have it.
+   * A leads campaign was priced off whatever purchase history happened to exist, or
+   * off no history at all.
+   *
+   * ⚠️ NOTHING IS HARDCODED HERE NOW, AND THE OBJECTIVE IS BLOT'S CALL. It comes off
+   * `objective_choice`, which the build tool writes from the objective Blot decided and
+   * stated to the owner (with `objective_origin` recording whether they asked for it).
+   * `legalOptimizationEvent` then honours an event the strategist explicitly chose when
+   * it is legal for that objective, and falls back to the objective's default when it
+   * is a leftover from a different one — the same guard the push translator uses, so a
+   * plan flipped from Sales to Leads cannot carry PURCHASE through to the projection.
+   *
+   * One map, in resolveOptimization.js. Not a sixth copy of it here.
+   */
+  const plannedObjective = workingDraft?.user_inputs?.objective_choice || null;
+  const plannedOptEvent = legalOptimizationEvent(
+    plannedObjective,
+    workingDraft?.blot_decisions?.optimization_event || null,
+  );
   // Stated daily cents (for context, not a projection input).
   const budgetIntent = workingDraft?.user_inputs?.budget_intent;
   const plannedDailyCents = budgetIntent?.period === "daily" && Number.isFinite(budgetIntent?.amount_cents)
@@ -1000,3 +1025,11 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     offer_economics: offerEcon.applied ? offerEcon : null,
   };
 }
+
+/**
+ * Exported for the test that guards the optimization event against ever going back to
+ * a constant. `buildCampaignIntent` is what tells relevanceMatcher which of the owner's
+ * past campaigns resemble this one, and for most of this file's life it told it
+ * "PURCHASE" no matter what was being built.
+ */
+export const __test__ = { buildCampaignIntent };

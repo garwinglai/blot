@@ -40,7 +40,24 @@ const MEDIA_FORMAT_RULE = VIDEO_ADS_ENABLED
  * Parallel items get a list. That is already the house format rule (BLOT_FORMAT);
  * this says it at the moment it is most often broken.
  */
-const ANGLE_LAYOUT_RULE = `LAY THE ANGLES OUT AS A LIST, NEVER AS PARAGRAPHS. One bullet per angle, in this shape: the angle's name in bold, then its hook line in quotes, then one short line on who it is for and why it earns a slot. Parallel choices are what bullets are for, and the owner is comparing them side by side — buried in prose, the differences between them stop being visible and they approve something they did not read. Keep each bullet to about two lines. Anything longer is you explaining rather than proposing.`;
+const ANGLE_LAYOUT_RULE = `LAY THE ANGLES OUT AS A MARKDOWN TABLE, NEVER AS PARAGRAPHS AND NEVER AS BULLETS.
+
+| Angle | Hook | Why it earns a slot |
+|---|---|---|
+| Name it in a few plain words | "The exact line the ad opens with" | The distinct buyer reason, in one short clause |
+
+ONE ROW PER ANGLE. Three angles is three rows.
+
+⚠️ THIS WAS A BULLET LIST AND IT READ AS TWICE AS MANY ANGLES AS THERE WERE. The rule
+asked for "one bullet per angle" carrying three parts, and the model reasonably split the
+reason onto its own bullet — so three angles rendered as six bullets and the owner counted
+six. A table makes the count unmistakable and puts the three angles side by side, which is
+the whole reason they are being shown together: they are parallel options being compared,
+and the differences between them stop being visible the moment they are buried in prose.
+
+Keep every cell to one short clause. Anything longer is you explaining rather than
+proposing, and it breaks the table on a phone.`;
+
 
 /**
  * ⚠️ WHILE THERE IS ONE FORMAT, THERE IS NO FORMAT CONVERSATION. Video and carousel

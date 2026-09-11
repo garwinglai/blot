@@ -45,6 +45,7 @@ import { diagnosisSettled, diagnosisHeldTooLong, diagnosisWasAgreed } from "@/li
 export const BEATS = Object.freeze({
   CREATIVE: "creative",
   PRODUCT: "product",
+  GOAL: "goal",
   BUDGET: "budget",
   DIAGNOSIS: "diagnosis",
   ANGLES: "angles",
@@ -129,6 +130,12 @@ export function resolveCampaignIntent({
  * @param {number} [s.userTurnCount]        countUserTurns(history), for the bounded hold
  * @param {Array} [s.adScenes]              readApprovedScenes(conversation)
  * @param {string|null} [s.activePlanId]
+ * @param {boolean} [s.anglesSettled]       has the owner agreed the angle set? Read off
+ *   the strategy document's `angles` field. Without it this rung has no terminal
+ *   artifact and the conversation circles back to the angles forever.
+ * @param {boolean} [s.goalSettled]         has the OWNER settled what this campaign is for?
+ *   Read off the strategy document's `objective` field, never off the economics pin —
+ *   the pin is written by the budget tool, so gating the budget on it would be circular.
  * @param {boolean} [s.campaignIntent]      resolveCampaignIntent(...) — has anyone
  *   actually asked for a campaign? Every rung below PRODUCT sequences a campaign
  *   build, so none of them may open until this is true.
@@ -143,6 +150,8 @@ export function resolveCampaignBeat({
   adScenes = [],
   activePlanId = null,
   campaignIntent = false,
+  goalSettled = false,
+  anglesSettled = false,
 } = {}) {
   /**
    * ⚠️ THE CAMPAIGN, NOT THE LABEL. This line read `mode === "analyze"` as well,
@@ -193,6 +202,26 @@ export function resolveCampaignBeat({
   if (!campaignIntent) return activeProductId ? BEATS.CREATIVE : null;
 
   if (!activeProductId) return BEATS.PRODUCT;
+
+  /**
+   * ⚠️ THE GOAL COMES BEFORE THE MONEY, AND IT USED TO NOT EXIST AT ALL.
+   *
+   * Every number in this product is priced FOR an objective: break-even is against a
+   * purchase or a lead, the learning floor is fifty of THAT event a week, the projection
+   * is a cost per THAT result. `consult_budget_assessment` defaults to SALES when nobody
+   * passes one, so the first "go ahead and build it" priced a purchase campaign nobody
+   * had asked for.
+   *
+   * Live 2026-09-11: four turns, three budget numbers and four cost-per-sale figures were
+   * quoted before the owner typed "yes leads campaign" — at which point every one of them
+   * had been for the wrong campaign. The owner asked for exactly this rung afterwards.
+   *
+   * ⚠️ SETTLED ON THE STRATEGY DOCUMENT, NOT THE PIN. The pin's objective is written BY
+   * the budget tool, so gating the budget on it would be circular — the rung could only
+   * close by doing the thing it is meant to come before.
+   */
+  if (!goalSettled) return BEATS.GOAL;
+
   if (!economicsPin) return BEATS.BUDGET;
 
   /**
@@ -219,7 +248,21 @@ export function resolveCampaignBeat({
   if (!diagnosisSettled(diagnosis) && !diagnosisHeldTooLong(diagnosis, { userTurnCount })) {
     return BEATS.DIAGNOSIS;
   }
-  return BEATS.ANGLES;
+  /**
+   * ⚠️ THE ANGLES RUNG HAD NO TERMINAL ARTIFACT, SO IT NEVER ENDED.
+   *
+   * Every other rung closes on something saved: the product anchors, the goal settles,
+   * the pin is written, the diagnosis stamps an outcome, a scene stamps an approval. This
+   * one opened when the diagnosis settled and closed only when a SCENE appeared — and
+   * drafting a scene is the NEXT beat's job, so between the two there was nothing to say
+   * the angles were done.
+   *
+   * Live 2026-09-11, conversation 261cf9f4: angles proposed at 22:14, 22:17 and 22:18
+   * with no angles field and no scenes on the record. The owner: "seems to be stuck in
+   * the angle loop now."
+   */
+  if (!anglesSettled) return BEATS.ANGLES;
+  return BEATS.PICTURES;
 }
 
 /**
@@ -250,6 +293,9 @@ const BEAT_EFFORT = {
   // does the reads and the arithmetic; what is left for the model is choosing which
   // finding leads and writing five lines. That is a MID job. DEEP stays reserved for
   // BUILD — the one beat that reasons hard, happens once, and spends money.
+  // MID: reading how a business actually converts and naming what the choice costs is
+  // real judgment, and its whole output is two sentences and a question.
+  [BEATS.GOAL]: EFFORT_TIERS.MID,
   [BEATS.DIAGNOSIS]: EFFORT_TIERS.MID,
   [BEATS.ANGLES]: EFFORT_TIERS.MID,
   [BEATS.PICTURES]: EFFORT_TIERS.MID,
@@ -285,6 +331,7 @@ const BEAT_EFFORT = {
 const BEAT_STATUS = {
   [BEATS.CREATIVE]: "Working out your picture...",
   [BEATS.PRODUCT]: "Checking which product...",
+  [BEATS.GOAL]: "Working out what this campaign should do...",
   [BEATS.BUDGET]: "Pricing your budget...",
   [BEATS.DIAGNOSIS]: "Reading your numbers...",
   [BEATS.ANGLES]: "Working out your angles...",
@@ -350,9 +397,28 @@ AFTER YOU HAND BACK THE PICTURE you may OFFER a campaign in a single closing lin
   [BEATS.PRODUCT]: `Nothing is anchored yet, so the ONE open question is which product this campaign is for. Ask that and only that. Put the ask on its own line with \`@\` in backticks so it renders as a tappable chip.
 NOT THIS TURN: budget, audience, angles, creative, geo, offer. Every one of them depends on this answer, so asking now means asking again.`,
 
-  [BEATS.BUDGET]: `The product is settled. The ONE open decision is the daily budget. Ground it first, then put a single thing to the user: your recommended number with the range quoted verbatim, what it buys, and a request to confirm it or name their own.
+  [BEATS.GOAL]: `The product is settled and nothing has been priced yet. The ONE open decision is what this campaign is FOR.
+
+RECOMMEND, DO NOT ASK COLD. "What do you want this campaign to do?" is a form field, and they are paying you for judgment. Read how this business actually makes money — what the page asks a visitor to do, whether money changes hands on the site, what their pixel already records, what they have run before — and name the objective you would run, in one sentence.
+
+THEN NAME WHAT IT COSTS THEM, in the same breath. That clause is the whole reason this is a beat and not a default: leads are cheaper to buy and worth nothing without a close rate; sales need a pixel that reports a purchase and enough budget to feed it; traffic buys visits and tells you nothing about who bought. Be specific to THIS business — "leads are cheaper" is true of everyone and says nothing.
+
+Then ask them to confirm it or name a different one, and STOP. Call set_campaign_goal on the turn they answer.
+
+⚠️ PRICE ABSOLUTELY NOTHING THIS TURN. No budget, no break-even, no cost per sale, no projection, no learning-phase arithmetic, and do NOT call consult_budget_assessment. Every one of those numbers is computed FOR an objective, so producing them now prices a campaign nobody has chosen. Live 2026-09-11 that is exactly what happened: three budget figures and four cost-per-sale figures were quoted before the owner said "yes leads campaign", and every one of them was for the wrong campaign.
+
+If they ALREADY told you what they want — "leads campaign", "I want sales" — this beat is finished. Record it with origin 'owner_stated' and move on. Do not put a recommendation to someone who has already decided.`,
+
+  [BEATS.BUDGET]: `The goal is settled. The ONE open decision is the daily budget.
+
+⚠️ ASK FOR THEIR NUMBER FIRST. Do NOT open with a recommendation, and do not run the arithmetic to produce one. "What are you comfortable spending a day?" is the whole message. A budget is the one input the owner already knows and you do not, and leading with a figure of your own turns their answer into a negotiation against your anchor. It also spends real time and money: the projection behind that figure is a multi-second grounded call, and on 2026-09-11 it ran four times in one conversation and produced a different answer each time.
+
+WHEN THEY NAME A NUMBER: ground it, then say in one line what it buys — how many results a week, and whether that clears what Meta needs to learn. If it does not clear, say so plainly and say what would. Do not refuse to run it; it is their money and their call.
+
+WHEN THEY ASK YOU TO PICK — "you decide", "what should I spend", "you pick" — THEN recommend: ground it, give one number, quote the range verbatim, say what it buys, ask them to confirm.
+
 NOT THIS TURN: angles, hooks, creative, formats, pictures, offers, geo.
-If they have ALREADY named a number or told you to pick, this beat is finished — say what it buys and move on. Do not re-open a budget you have already agreed; asking twice is what makes a user repeat themselves.`,
+If they have ALREADY named a number, this beat is finished — say what it buys and move on. Asking twice is what makes a user repeat themselves.`,
 
   /**
    * ⚠️ THE ONE BEAT THAT IS NOT A QUESTION. Every other rung asks the owner for
@@ -368,7 +434,9 @@ CALL diagnose_campaign FIRST, this turn, before you write a word of it. It opens
 
 1. SAY WHAT YOU JUST DID, in one sentence, BEFORE you say what you found. "I read your landing page and your pricing." They cannot see your tools and they did not watch them run. A finding that arrives with no account of where it came from reads as an assertion pulled out of the air — the last owner to read one said it "randomly says the page said this, the user had no idea it read the page."
 
-2. LEAD WITH THE STRONGEST FINDING, whatever it happens to be, in their numbers. If the diagnosis block carries THEIR OWN PAST META RESULTS, that is almost always the strongest thing you have and it leads — their money, their account, their ads, which beats every benchmark on the page because it is not a benchmark. Otherwise take the most expensive thing the page read turned up. Never open with who you think their buyer is: it is the weakest line available, it is the one most likely to be wrong, and it buries the only thing on screen they could not have checked themselves.
+2. LEAD WITH THE STRONGEST FINDING, whatever it happens to be, in their numbers. If the diagnosis block says you are PLANNING FROM one of their own past campaigns, that is almost always the strongest thing you have and it leads — their money, their account, their ads, which beats every benchmark on the page because it is not a benchmark. Otherwise take the most expensive thing the page read turned up. Never open with who you think their buyer is: it is the weakest line available, it is the one most likely to be wrong, and it buries the only thing on screen they could not have checked themselves.
+
+⚠️ PAST CAMPAIGNS YOU ARE NOT USING STILL GET A SENTENCE — and it is a sentence, not the lede. If the block says you are planning from none of them, say so plainly with their number and the reason: "your August leads campaign spent $345 and got one signup, which is too little to steer by, so I'm working from the page and the price instead." They know that history is in their account. Passing over it silently leaves them two conclusions, that you could not see it or did not bother, and both are worse than the truth. A judgment they can argue with is the thing they are paying for.
 
 ⚠️ AND NEVER ASK WHETHER THEY HAVE RUN ADS BEFORE. Either the block carries their past results, in which case you are looking at the answer and asking makes you look like you were not, or it says there are none, in which case the answer is no. On 2026-09-10 Blot asked that question over an account holding a campaign that had spent $345.47 for one lead and died in learning, accepted "i have not", and said "Good, first run. Benchmarks it is." The data was unreachable then and is loaded now.
 
@@ -418,6 +486,10 @@ NOT THIS TURN: what the ads LOOK like. Do not sketch scenes, layouts, background
   // (confirm on a go, revise on a change, neither on an unrelated message) and it
   // ships in the same prompt. Two blocks giving the same instruction in different
   // words is how one of them starts getting followed instead of the other.
+  pictures_undrafted: `The angles are agreed and recorded. The ONE open decision is what each ad actually SHOWS.
+Call propose_ad_scenes now, in this message, one entry per ad, carrying the angle and its awareness stage. Then say what each picture IS in plain language, one line per ad, and be clear that nothing has been generated yet.
+NOT THIS TURN: re-opening the angles. They are settled — going back over them now is the loop the owner already sat through.`,
+
   [BEATS.PICTURES]: `The angles are agreed and the shots are drafted and saved. The ONE open decision is whether these pictures are right, so the user is either reading them for the first time or has just answered. If they have not seen them yet, say what each one IS in plain language, one line per ad, be clear that nothing has been generated, and ask. If they have already answered, act on their answer rather than describing the shots a second time.
 NOT THIS TURN: re-opening the angles, the budget or the ad count.`,
 
@@ -484,7 +556,37 @@ If they have never run it, say that this is the first read and the estimate is w
  */
 function anglesThesisClause(diagnosis) {
   const t = diagnosis?.buyer_thesis;
-  if (!t) return "";
+  /**
+   * ⚠️ NO THESIS IS NOT A REASON TO SAY NOTHING ABOUT THE BUYER. This returned "" and the
+   * angles beat then ran with no guidance about the person at all.
+   *
+   * That is not hypothetical. The bounded hold releases this rung after two of the
+   * owner's turns whether or not confirm_campaign_diagnosis ever fired, and on
+   * 2026-09-11 it did not fire: `buyer_thesis` and `awareness` were both null, the
+   * clause went silent, and Blot proposed angles without a word about who they were for
+   * or what stage they were written to. The owner's note was "nowhere did blot ever
+   * mention about awareness, icp, and why angles are used for that specific audience".
+   *
+   * So the empty case gets the LOUDER instruction, not the quieter one: work it out and
+   * say it, in the same message as the angles. A read the owner can correct in one line
+   * beats silence, and it is the only way they ever get to correct it.
+   */
+  if (!t) {
+    return [
+      "[THE BUYER — you have not worked this out yet, and the angles cannot be written without it]",
+      "Nothing on record says who these ads are for. Before the angles, say in ONE short"
+      + " line who you are writing to and what they currently believe or do about this"
+      + " problem — derived from the page you read, the [ANGLE FEEDSTOCK] block and the"
+      + " product, never from the brand's value propositions, which are the company"
+      + " describing itself.",
+      "Say it as YOUR read and invite the correction: they have met these people and you"
+      + " have read a website. Then propose the angles off it, naming which part of that"
+      + " read each one attacks.",
+      "⚠️ ONE LINE, IN THE SAME MESSAGE. This is not a new beat and it does not get its own"
+      + " turn — making them wait a turn to hear who you think their customer is, then"
+      + " another for the angles, is the interrogation this whole ladder exists to stop.",
+    ].join("\n");
+  }
   const agreed = diagnosisWasAgreed(diagnosis);
   return [
     "[THE BUYER — what you worked out, and what every angle has to come from]",
@@ -505,7 +607,19 @@ function anglesThesisClause(diagnosis) {
 }
 
 function anglesAwarenessClause(diagnosis) {
-  if (!diagnosis?.awareness) return "";
+  /**
+   * ⚠️ SAME EMPTY CASE, SAME FIX. A campaign with no settled stage used to get no
+   * awareness guidance at all, so the angles were written for nobody in particular and
+   * the per-ad stage that drives the whole shot menu arrived null. Naming the stage is
+   * the one line that tells the owner why these angles and not others.
+   */
+  if (!diagnosis?.awareness) {
+    return "AWARENESS: nothing is settled, so say in the same breath what these ads assume"
+      + " the reader already knows — whether they have never heard of this, know the"
+      + " problem but not the options, are comparing options, or know you and have not"
+      + " bought. Use their words, not the label. It decides what every angle can even"
+      + " argue, so an unstated stage means the set is aimed at no one.";
+  }
   const agreed = diagnosisWasAgreed(diagnosis);
   return [
     `AWARENESS: these ads are written for someone who is ${diagnosis.awareness}.`,
@@ -541,7 +655,7 @@ function anglesAwarenessClause(diagnosis) {
  *   its own discipline block, and an unknown beat should stay silent rather than
  *   invent a topic).
  */
-export function renderBeatBlock(beat, { objective = null, diagnosis = null } = {}) {
+export function renderBeatBlock(beat, { objective = null, diagnosis = null, adScenes = [] } = {}) {
   const isLeads = typeof objective === "string"
     && objective.replace(/^OUTCOME_/, "").toUpperCase() === "LEADS";
 
@@ -558,6 +672,16 @@ export function renderBeatBlock(beat, { objective = null, diagnosis = null } = {
     if (thesis) extra.push(thesis);
     const clause = anglesAwarenessClause(diagnosis);
     if (clause) extra.push(clause);
+  }
+
+  /**
+   * ⚠️ THIS RUNG NOW OPENS BEFORE ANY SHOT EXISTS. It used to be reachable only once a
+   * scene had been drafted, so its guidance could safely assume there were pictures to
+   * talk about. Now that the angles have a terminal artifact, the beat advances the
+   * moment they settle — and the first thing to do is draft, not review.
+   */
+  if (beat === BEATS.PICTURES && (!Array.isArray(adScenes) || adScenes.length === 0)) {
+    key = "pictures_undrafted";
   }
 
   if (beat === BEATS.DIAGNOSIS) {

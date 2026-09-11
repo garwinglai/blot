@@ -1,0 +1,246 @@
+/**
+ * confirm_campaign_diagnosis — the owner's answer, recorded.
+ *
+ * ## ⚠️ A CORRECTION MUST COST ZERO EXTRA TURNS
+ *
+ * The overrides are optional parameters rather than a separate "revise" tool because
+ * people do not answer a diagnosis with "approved". They answer with "yeah but they're
+ * mostly repeat customers" — an agreement and a correction in one sentence. If taking
+ * the correction costs a whole extra round trip, the owner watches Blot spend a turn
+ * writing down what they just said, which is the difference between a colleague and a
+ * form.
+ *
+ * ## The quote gate, and why it has a second disjunct
+ *
+ * `ownerReallySaid` alone deadlocks on the most common answer in the product. Blot asks
+ * a question, the owner types "yes", and there is no eight-character quote to find — so
+ * the gate refuses forever and the beat never closes. `ownerJustAffirmed` covers exactly
+ * that shape: last message is the user's, short, affirmative, and the message before it
+ * was a question of ours.
+ *
+ * ## ⚠️ "skipped" IS A REAL OUTCOME AND IT STAMPS THE SAME TIMESTAMP
+ *
+ * Declining has to end the rung in STATE, not merely in prose. Without it the next turn
+ * reads an unsettled diagnosis and re-proposes the thing they just waved off, which is
+ * the single most irritating failure a conversational product can have.
+ */
+
+import { tool } from "ai";
+import { z } from "zod";
+
+// frameworks.js has zero imports of its own, so this costs nothing at load time —
+// same reason awarenessShots.js reaches for it rather than keeping a second list.
+import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
+import { ownerWords, ownerReallySaid, ownerJustAffirmed, ownerAnsweredAQuestion } from "./ownerQuote";
+import { settleCampaignDiagnosis, readCampaignDiagnosis } from "@/lib/ads/business/campaignDiagnosis";
+import { recordOfferDecision } from "@/lib/ads/strategy/recordOffer";
+import { tagCampaignsToProduct, inferredCampaignIds } from "@/lib/ads/business/tagCampaignProduct";
+
+export function createConfirmCampaignDiagnosisTool(context) {
+  const { supabase, userId, conversationId, conversation } = context;
+
+  return tool({
+    description:
+      "Record the user's answer to the diagnosis. Call this on the turn they reply to it, then open the "
+      + "angles in the SAME message — recording their answer is not a beat of its own. "
+      + "Pass outcome 'approved' when they agreed, 'corrected' with the fields they moved, or 'skipped' "
+      + "when they waved it off. A decline is a real answer and must be recorded, or you will propose it at them again.",
+    inputSchema: z.object({
+      outcome: z.enum(["approved", "corrected", "skipped"])
+        .describe("'approved' = they agreed. 'corrected' = they agreed but moved something; pass what they moved. 'skipped' = they declined to work through it or told you to get on with it."),
+      // ⚠️ OPTIONAL NOW. It was required at min(2), so a model with no clean quote to
+      // hand back — the owner answered the diagnosis's question rather than agreeing
+      // with it — had to either invent one and be refused, or not call the tool. Three
+      // live runs settled nothing. Pass it when there is a real quote; omit it when
+      // they simply answered, and the answer itself is the evidence.
+      owner_said: z.string().optional()
+        .describe("What the user actually typed, VERBATIM, in the reply you are acting on — never your paraphrase. This is checked against the transcript, so OMIT it rather than approximating when they answered your question instead of agreeing in words."),
+      awareness: z.enum(AWARENESS_STAGES).nullable().optional()
+        .describe("The awareness stage these ads are written for, as settled. Pass it on 'approved' to record your own call, or on 'corrected' with THEIR stage. Omit if it never came up."),
+      /**
+       * ⚠️ THE THINKING STEP. Filling these four fields IS the reasoning — a model that
+       * must name what the buyer does today, believes, and is stuck on cannot fall back
+       * on paraphrasing the brand's value propositions. See BUYER_THESIS_RULE in
+       * campaignBeat.js for the failure this was built to end.
+       */
+      buyer_thesis: z.object({
+        does_today: z.string().min(15)
+          .describe("What this person does about the problem RIGHT NOW, before your product exists to them. The real alternative — a competitor, a manual workaround, an agency, or nothing at all. Be specific enough that the owner could tell you you are wrong."),
+        believes: z.string().min(15)
+          .describe("Something they currently believe that is wrong, incomplete, or out of date, and that stands between them and buying. Not a slogan — a belief a real person holds. This is where the sharpest angles come from."),
+        friction: z.string().min(15)
+          .describe("What stops them even once they WANT it. Risk, switching cost, effort, fear of looking stupid, needing someone else's approval. The thing that makes them close the tab."),
+        trigger: z.string().min(15)
+          .describe("The moment the problem actually bites — the specific scene where they notice it and go looking. Concrete and time-bound, not a general state of dissatisfaction."),
+      }).optional()
+        .describe("Your read of the buyer, derived from the page you read, the brand feedstock, the product and what they told you. Pass it on 'approved' to record your own read, or on 'corrected' with THEIRS. Every angle you propose afterwards must attack one of these four."),
+      offer: z.string().nullable().optional()
+        .describe("The offer that will run, campaign-wide, in one short phrase. Pass null explicitly when they decided to run full price — that is a real decision and recording it stops you re-proposing one."),
+      objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).optional()
+        .describe("Only when they CORRECTED the objective you stated back to them. Omit otherwise."),
+      lead_destination: z.enum(["WEBSITE", "INSTANT_FORM"]).optional()
+        .describe("LEADS campaigns only. Where leads are captured, once they have chosen. Recording it here is what stops the angles beat asking again."),
+    }),
+    execute: async ({ outcome, owner_said, awareness, offer, objective, lead_destination, buyer_thesis }) => {
+      if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
+      if (!conversationId) return JSON.stringify({ error: "No conversation in scope." });
+
+      const productId = conversation?.metadata?.active_product_id || null;
+      const existing = readCampaignDiagnosis(conversation, { productId });
+      if (!existing?.proposed_at) {
+        return JSON.stringify({
+          error: "nothing_proposed",
+          say: "No diagnosis has been delivered for this product yet, so there is nothing for them to have answered. Call diagnose_campaign and deliver the read first.",
+        });
+      }
+
+      /**
+       * ⚠️ THE GATE IS ON THE TRANSCRIPT, NOT ON BLOT'S MEMORY OF IT. The failure this
+       * exists for is documented on confirm_ad_scenes: the model announces an approval
+       * in prose and the approval never happened. A quote it has to find in the user's
+       * own words cannot be produced by a model that is confusing its own summary for
+       * an answer.
+       */
+      /**
+       * ⚠️ TWO DIFFERENT QUESTIONS, AND CONFLATING THEM DEADLOCKED THE RUNG.
+       *
+       * (1) Is a quote the model attributes to the owner real? That is the laundering
+       *     guard and it is absolute.
+       * (2) Has the owner engaged with the read at all? That is what decides whether
+       *     the rung may close.
+       *
+       * The old gate answered both with "did they say yes", so a diagnosis that ends
+       * in a question — which the beat REQUIRES it to — could never be settled by the
+       * owner answering it. Three live runs stamped bypassed_at and recorded no buyer
+       * thesis. See ownerAnsweredAQuestion.
+       */
+      const said = ownerWords(context.history);
+      const claimsAQuote = typeof owner_said === "string" && owner_said.trim().length > 0;
+      if (claimsAQuote && !ownerReallySaid(said, owner_said)) {
+        return JSON.stringify({
+          error: "not_in_transcript",
+          quoted: owner_said,
+          say: "That quote is not in what the user actually typed. Do not record an answer they did not give — re-read their last message and pass their real words, or pass none.",
+        });
+      }
+      if (!claimsAQuote
+        && !ownerJustAffirmed(context.history)
+        && !ownerAnsweredAQuestion(context.history)) {
+        return JSON.stringify({
+          error: "no_answer_yet",
+          say: "The user has not responded to the read yet. Wait for them rather than recording an answer they have not given.",
+        });
+      }
+
+      const res = await settleCampaignDiagnosis({
+        supabase, userId, conversationId, conversation,
+        outcome,
+        // `undefined` means they said nothing about it and the existing value stands;
+        // an explicit null means they cleared it (no offer, full price).
+        awareness,
+        offer,
+        objective,
+        leadDestination: lead_destination,
+        buyerThesis: buyer_thesis,
+        ownerSaid: owner_said,
+        settledAtIso: new Date().toISOString(),
+      });
+
+      if (!res.persisted) {
+        return JSON.stringify({
+          error: "not_saved",
+          reason: res.skipped,
+          say: "Their answer could not be saved. Carry on with the angles from what they said, but do not claim it is on the record.",
+        });
+      }
+
+      /**
+       * ⚠️ THE OFFER ALSO GOES ON THE STRATEGY DOCUMENT, AND THAT IS WHAT MAKES THE
+       * MONEY HONEST. The diagnosis record holds the offer as a phrase and nothing
+       * downstream recomputes break-even from it, so an owner who agreed a budget at
+       * full price and then took a 20% discount kept a break-even that was no longer
+       * true — until build time, silently, in a number nobody pointed at.
+       *
+       * Writing the field cascades `economics` to stale and hands back the before and
+       * after, so Blot says it in the turn where changing their mind is still free.
+       *
+       * ⚠️ ONLY WHEN THEY ACTUALLY SETTLED ONE. `undefined` means the offer never came
+       * up, which is different from null ("full price, decided") — writing on undefined
+       * would record a decision out of a silence.
+       */
+      let offerOutcome = null;
+      if (offer !== undefined && productId) {
+        const { data: productRow } = await supabase
+          .from("products")
+          .select("id, price_cents, margin_percent, product_type")
+          .eq("id", productId)
+          .eq("user_id", userId)
+          .maybeSingle();
+
+        offerOutcome = await recordOfferDecision({
+          supabase, userId, conversationId, conversation,
+          productId, offer, outcome, ownerSaid: owner_said,
+          product: productRow || null,
+          // Scoped the same way every other pin read is: a projection for another
+          // product says nothing about whether THIS offer goes underwater.
+          projectedCpaCents:
+            conversation?.metadata?.economics_pin?.product_id === productId
+              ? conversation.metadata.economics_pin.projected_cpa_cents ?? null
+              : null,
+        }).catch(() => null);
+      }
+
+      /**
+       * ## ⚠️ AN INFERENCE THEY AGREED TO IS NOT AN INFERENCE ANY MORE, SO RECORD IT
+       *
+       * The diagnosis told them, in their own numbers, which past campaign it was
+       * reading this plan against — and said plainly when that match came from where
+       * the ads pointed rather than from a tag. Agreeing to the read is agreeing to
+       * that. Dropping it means the next campaign for the same product re-derives the
+       * same guess and the owner watches Blot work out something they already
+       * confirmed.
+       *
+       * ⚠️ NOT ON "skipped". Waving a read off is the one outcome that is explicitly
+       * NOT agreement with its contents, and a durable tag must never come out of
+       * someone telling us to get on with it.
+       *
+       * ⚠️ AND BLOT SAYS IT OUT LOUD. A silent write to the owner's own account is
+       * the kind of thing that is fine until the day they notice it and wonder what
+       * else happened without being mentioned. It is one clause, and it is also the
+       * affordance that tells them they can change it.
+       */
+      let linked = null;
+      if (outcome !== "skipped" && productId) {
+        const ids = inferredCampaignIds(existing.facts?.past_performance);
+        const res2 = ids.length
+          ? await tagCampaignsToProduct({ supabase, userId, productId, metaCampaignIds: ids })
+          : null;
+        if (res2?.tagged?.length) linked = res2.names;
+      }
+
+      return JSON.stringify({
+        recorded: true,
+        outcome,
+        ...(linked ? {
+          linked_campaigns: linked,
+          say_about_link: `Now that they have agreed, ${linked.length === 1 ? "that campaign is" : "those campaigns are"} linked to this product on their account (${linked.join(", ")}), so the next campaign for it starts from a fact instead of a guess. Mention it in ONE short clause, not a sentence of its own, and only if you are already talking about their past results. Tell them they can change it on the campaign if it is wrong.`,
+        } : {}),
+        awareness: res.record?.awareness || null,
+        offer: res.record?.offer ?? null,
+        lead_destination: res.record?.lead_destination || null,
+        ...(offerOutcome?.recorded
+          ? {
+            offer_impact: {
+              break_even_before_cents: offerOutcome.impact?.before?.break_even_cents ?? null,
+              break_even_after_cents: offerOutcome.impact?.after?.break_even_cents ?? null,
+              moved: (offerOutcome.stale || []).includes("economics"),
+              goes_underwater: offerOutcome.underwater?.now_underwater ?? null,
+            },
+            say_about_offer: offerOutcome.say,
+          }
+          : {}),
+        next: "Open the angles in THIS message. Do not spend a turn confirming that you wrote their answer down.",
+      });
+    },
+  });
+}

@@ -39,6 +39,10 @@ import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createProposeAdScenesTool } from "./proposeAdScenes";
 import { createConfirmAdScenesTool } from "./confirmAdScenes";
+import { createDiagnoseCampaignTool } from "./diagnoseCampaign";
+import { createSetCampaignGoalTool } from "./setCampaignGoal";
+import { createConfirmAnglesTool } from "./confirmAngles";
+import { createConfirmCampaignDiagnosisTool } from "./confirmCampaignDiagnosis";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
@@ -48,6 +52,7 @@ import { createSaveProofPointTool } from "./saveProofPoint";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
 import { createOpenPageAnalysisTool } from "./openPageAnalysis";
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
 
 // Math tools whose ANSWER consult_budget_assessment already returns, from the same
@@ -130,7 +135,18 @@ export function buildSimpleTools(ctx = {}) {
     // it arrives as a paragraph — the panel renders the page beside its findings, on both devices,
     // each one clickable to the part of the page it is about. Chat's job is to get them there with
     // the address filled in, then be where they ask about what it found.
-    open_page_analysis: createOpenPageAnalysisTool(ctx),
+    //
+    // ⚠️ GONE WITH THE PANEL'S RAIL ROW, AND IT HAS TO GO. This tool's entire output is a button
+    // that opens the Landing Page panel, so leaving it in while the panel is not a destination
+    // would have chat handing people a door to a room the menu no longer admits to having. The
+    // prompt block that teaches it is gated by the same flag — a tool removed from under a prompt
+    // still describing it is how a model ends up calling something that is not there. See
+    // landingPageEnabled.js.
+    //
+    // ⚠️ inspect_website IS NOT GATED, DELIBERATELY. It reads a page and answers in the reply; it
+    // opens no panel and leaves nothing behind, so "review my homepage" still works in chat. The
+    // analyst's recheck_landing_page and the campaign build's own read are untouched too.
+    ...(LANDING_PAGE_ENABLED ? { open_page_analysis: createOpenPageAnalysisTool(ctx) } : {}),
   };
   // Actually LOOK at a creative the owner shared and critique it. Ungated: they
   // can ask "what do you think of this ad?" from any thread, campaign or not.
@@ -214,6 +230,17 @@ export function buildSimpleTools(ctx = {}) {
     ...interestSearch,
     ...leadForm,
     ...restore,
+    // THE STRATEGIST'S READ, between the budget and the angles. diagnose_campaign does
+    // the reads itself and takes no "here is my read" parameter, so Blot cannot write a
+    // diagnosis it never grounded; confirm records the owner's answer, including a
+    // decline, which has to end the rung in state or it gets proposed at them again.
+    // WHAT THIS CAMPAIGN IS FOR, before a single number is priced. Every figure in the
+    // product — break-even, the learning floor, the projection — is computed FOR an
+    // objective, and the budget tool defaults to SALES when nobody passes one. See
+    // setCampaignGoal.js for the conversation that cost.
+    set_campaign_goal: createSetCampaignGoalTool(ctx),
+    diagnose_campaign: createDiagnoseCampaignTool(ctx),
+    confirm_campaign_diagnosis: createConfirmCampaignDiagnosisTool(ctx),
     // THE BUILD. One tool that emits the plan brief AND generates every creative
     // from a single yes — there is no separate "propose the plan" step and no
     // "Build the ads" button. generate_remaining_creatives is its partner: when a
@@ -225,6 +252,11 @@ export function buildSimpleTools(ctx = {}) {
     // spent credits on it. These two sit between: draft each picture, put it in chat,
     // and only record approval once the owner has actually said go. build_campaign
     // then renders from approved text and invents nothing.
+    // THE ANGLES' TERMINAL ARTIFACT. Nothing recorded that angles were agreed, so the
+    // rung never ended and the conversation looped back to them — live 2026-09-11, three
+    // times in four minutes. It also restores the cross-angle uniqueness guard that was
+    // deleted with the gated tool trio and never re-added.
+    confirm_angles: createConfirmAnglesTool(ctx),
     propose_ad_scenes: createProposeAdScenesTool(ctx),
     confirm_ad_scenes: createConfirmAdScenesTool(ctx),
     build_campaign: createBuildCampaignTool(ctx),

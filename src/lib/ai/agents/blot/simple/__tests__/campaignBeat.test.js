@@ -40,12 +40,19 @@ const settled = (over = {}) => ({
 describe("resolveCampaignBeat", () => {
   it("walks the ladder as the conversation fills state in", () => {
     expect(resolveCampaignBeat(onCampaignPath())).toBe(BEATS.PRODUCT);
-    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1" }))).toBe(BEATS.BUDGET);
+    // ⚠️ THE GOAL COMES BEFORE THE MONEY. Every number is priced FOR an objective, and
+    // the budget tool defaults to SALES when nobody chose one.
+    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1" }))).toBe(BEATS.GOAL);
     expect(resolveCampaignBeat(onCampaignPath({
-      activeProductId: "p1", economicsPin: { product_id: "p1" },
+      activeProductId: "p1", goalSettled: true,
+    }))).toBe(BEATS.BUDGET);
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", goalSettled: true, economicsPin: { product_id: "p1" },
     }))).toBe(BEATS.DIAGNOSIS);
     expect(resolveCampaignBeat(onCampaignPath({
-      activeProductId: "p1", economicsPin: { product_id: "p1" }, diagnosis: settled(),
+      activeProductId: "p1", goalSettled: true,
+      goalSettled: true,
+      economicsPin: { product_id: "p1" }, diagnosis: settled(),
     }))).toBe(BEATS.ANGLES);
   });
 
@@ -56,12 +63,45 @@ describe("resolveCampaignBeat", () => {
    * rather than a feasibility check.
    */
   it("cannot open the diagnosis before the budget is priced", () => {
-    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1", diagnosis: null })))
-      .toBe(BEATS.BUDGET);
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", goalSettled: true, diagnosis: null,
+    }))).toBe(BEATS.BUDGET);
+  });
+
+  it("cannot price a budget before the owner has said what the campaign is for", () => {
+    // ⚠️ Live 2026-09-11: three budget figures and four cost-per-sale figures were quoted
+    // before the owner typed "yes leads campaign". Every one was for the wrong campaign,
+    // because consult_budget_assessment defaults to SALES when nobody passes an objective.
+    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1" }))).toBe(BEATS.GOAL);
+    // A pinned budget does NOT release it — the pin is written by the very tool this rung
+    // exists to come before, so trusting it would make the gate circular.
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", economicsPin: { product_id: "p1" },
+    }))).toBe(BEATS.GOAL);
+  });
+
+  it("the goal rung is worth real reasoning but not the build tier", () => {
+    // Reading how a business converts and naming what the choice costs is judgment; its
+    // whole output is two sentences and a question.
+    expect(beatEffort(BEATS.GOAL)).toBe(beatEffort(BEATS.DIAGNOSIS));
+    expect(beatEffort(BEATS.GOAL)).not.toBe(beatEffort(BEATS.BUILD));
+  });
+
+  it("the goal rung forbids pricing, and the budget rung asks before it recommends", () => {
+    const goal = renderBeatBlock(BEATS.GOAL);
+    expect(goal).toMatch(/PRICE ABSOLUTELY NOTHING THIS TURN/);
+    expect(goal).toMatch(/consult_budget_assessment/);
+    // It recommends rather than asking cold — a form field is not what they are paying for.
+    expect(goal).toMatch(/RECOMMEND, DO NOT ASK COLD/);
+
+    const budget = renderBeatBlock(BEATS.BUDGET);
+    expect(budget).toMatch(/ASK FOR THEIR NUMBER FIRST/);
+    // ...and still recommends when they hand the call over.
+    expect(budget).toMatch(/WHEN THEY ASK YOU TO PICK/);
   });
 
   it("ends the rung on any of the three outcomes, including a decline", () => {
-    const base = onCampaignPath({ activeProductId: "p1", economicsPin: { product_id: "p1" } });
+    const base = onCampaignPath({ activeProductId: "p1", goalSettled: true, economicsPin: { product_id: "p1" } });
     for (const outcome of ["approved", "corrected", "skipped"]) {
       expect(resolveCampaignBeat({ ...base, diagnosis: settled({ outcome }) }), outcome)
         .toBe(BEATS.ANGLES);
@@ -74,7 +114,7 @@ describe("resolveCampaignBeat", () => {
    * holds the owner on this rung forever, re-reading a diagnosis they already agreed to.
    */
   it("releases itself after two of the owner's turns when confirm never fires", () => {
-    const base = onCampaignPath({ activeProductId: "p1", economicsPin: { product_id: "p1" } });
+    const base = onCampaignPath({ activeProductId: "p1", goalSettled: true, economicsPin: { product_id: "p1" } });
     const proposed = { product_id: "p1", proposed_at: "t", user_turns_at_proposal: 4 };
     expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 5 })).toBe(BEATS.DIAGNOSIS);
     expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 6 })).toBe(BEATS.ANGLES);
@@ -83,13 +123,14 @@ describe("resolveCampaignBeat", () => {
   it("treats a bypass as the end of the rung too", () => {
     expect(resolveCampaignBeat(onCampaignPath({
       activeProductId: "p1",
+      goalSettled: true,
       economicsPin: { product_id: "p1" },
       diagnosis: { product_id: "p1", proposed_at: "t", bypassed_at: "t2" },
     }))).toBe(BEATS.ANGLES);
   });
 
   it("treats a drafted-but-unapproved set as the picture beat, and a fully approved one as the build", () => {
-    const base = onCampaignPath({ activeProductId: "p1", economicsPin: {} });
+    const base = onCampaignPath({ activeProductId: "p1", goalSettled: true, economicsPin: {} });
     expect(resolveCampaignBeat({ ...base, adScenes: [approved(0), drafted(1)] })).toBe(BEATS.PICTURES);
     expect(resolveCampaignBeat({ ...base, adScenes: [approved(0), approved(1)] })).toBe(BEATS.BUILD);
   });
@@ -161,6 +202,7 @@ describe("the campaign ladder's entry condition", () => {
     // itself, so the NEXT "create an ad" came back with a landing page audit.
     expect(resolveCampaignBeat({
       activeProductId: "p1",
+      goalSettled: true,
       economicsPin: { product_id: "p1" },
     })).toBe(BEATS.CREATIVE);
   });
@@ -173,7 +215,7 @@ describe("the campaign ladder's entry condition", () => {
   });
 
   it("opens the ladder the moment a campaign is genuinely asked for", () => {
-    expect(resolveCampaignBeat({ activeProductId: "p1", campaignIntent: true })).toBe(BEATS.BUDGET);
+    expect(resolveCampaignBeat({ activeProductId: "p1", campaignIntent: true })).toBe(BEATS.GOAL);
     expect(resolveCampaignBeat({ campaignIntent: true })).toBe(BEATS.PRODUCT);
   });
 
@@ -374,10 +416,25 @@ describe("renderBeatBlock", () => {
     expect(block).toMatch(/do not say they agreed/);
   });
 
-  it("says nothing about a buyer it has not worked out", () => {
-    // No thesis means no block — an empty scaffold would invite Blot to fill it in prose.
+  it("never presents an empty scaffold as if it were a worked-out buyer", () => {
+    /**
+     * ⚠️ THIS TEST USED TO ASSERT SILENCE, AND SILENCE WAS THE BUG. Its instinct was
+     * right — an empty scaffold invites Blot to fill four labelled fields with prose —
+     * but the fix for that is not saying nothing about the buyer at all. On 2026-09-11
+     * the rung self-released with no thesis, the clause went quiet, and the owner got a
+     * set of angles with no word about who they were for: "nowhere did blot ever mention
+     * about awareness, icp, and why angles are used for that specific audience".
+     *
+     * So: no scaffold, and no silence. Ask for ONE line, as Blot's own read, open to
+     * correction.
+     */
     const block = renderBeatBlock(BEATS.ANGLES, { diagnosis: { settled_at: "t", outcome: "approved" } });
-    expect(block).not.toMatch(/\[THE BUYER/);
+    // Not the four-field scaffold — those labels only appear when there is a real thesis.
+    expect(block).not.toMatch(/Does today:/);
+    expect(block).not.toMatch(/Stuck on:/);
+    // But it does ask for a read, in one line, in the same message.
+    expect(block).toMatch(/who you are writing to/i);
+    expect(block).toMatch(/ONE LINE, IN THE SAME MESSAGE/);
   });
 
   it("defines what makes two angles different, because it used to just demand it", () => {
@@ -489,5 +546,61 @@ describe("what the status line says while a beat is worked out", () => {
   it("says nothing for the beat that has nothing to say", () => {
     expect(beatStatusLabel(BEATS.MANAGING)).toBeNull();
     expect(beatStatusLabel(null)).toBeNull();
+  });
+});
+
+/**
+ * ⚠️ THE OWNER'S COMPLAINT, AS A TEST: "nowhere did blot ever mention about awareness,
+ * icp, and why angles are used for that specific audience."
+ *
+ * The bounded hold releases the diagnosis rung after two of the owner's turns whether or
+ * not confirm_campaign_diagnosis ever fired. On 2026-09-11 it did not fire, so
+ * buyer_thesis and awareness were both null — and BOTH clauses returned "" on null,
+ * leaving the angles beat with no guidance about the person at all.
+ */
+describe("the angles beat always says who the ads are for", () => {
+  const anglesOn = (diagnosis) => renderBeatBlock(BEATS.ANGLES, { diagnosis });
+
+  it("tells Blot to work out the buyer when nothing was recorded", () => {
+    const block = anglesOn(settled());
+    expect(block).toMatch(/you have not worked this out yet/i);
+    expect(block).toMatch(/who you are writing to/i);
+    // ⚠️ In the SAME message. A separate turn for "here is your customer" is the
+    // interrogation the ladder exists to stop.
+    expect(block).toMatch(/ONE LINE, IN THE SAME MESSAGE/);
+  });
+
+  it("names the awareness question when no stage was settled", () => {
+    const block = anglesOn(settled());
+    expect(block).toMatch(/AWARENESS: nothing is settled/);
+    // Their words, not the jargon — the owner should never have to look a term up.
+    expect(block).toMatch(/Use their words, not the label/);
+  });
+
+  it("uses the real thesis when there is one, and never asks for it again", () => {
+    const block = anglesOn(settled({
+      buyer_thesis: {
+        does_today: "pays an agency 40% of spend",
+        believes: "it needs a specialist to run",
+        friction: "switching mid-quarter feels risky",
+        trigger: "the monthly invoice lands",
+      },
+      awareness: "solution_aware",
+    }));
+    expect(block).toMatch(/pays an agency 40% of spend/);
+    expect(block).toMatch(/solution_aware/);
+    expect(block).not.toMatch(/you have not worked this out yet/i);
+    expect(block).not.toMatch(/AWARENESS: nothing is settled/);
+  });
+
+  it("does not claim agreement for a read nobody answered", () => {
+    // ⚠️ "We agreed to target problem-aware buyers" is a false sentence when the rung
+    // self-released. The clause must say so.
+    const block = anglesOn({
+      product_id: "p1", proposed_at: "t", bypassed_at: "t2",
+      awareness: "problem_aware",
+      buyer_thesis: { does_today: "nothing", believes: "it is fine", friction: "cost", trigger: "a bad month" },
+    });
+    expect(block).toMatch(/never confirmed it|never answered it/i);
   });
 });

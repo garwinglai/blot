@@ -24,6 +24,7 @@
 import { deriveStatus } from "./cohortDraftShape";
 import { getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
 import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
+import { buildAdStrategyStamp } from "@/lib/ads/strategy/adStrategyStamp";
 
 /**
  * Group cohort creatives by angle and build the experiment + generated-ad
@@ -121,6 +122,16 @@ export function bridgeCohortToRows(creatives, planData = null) {
         // to the plan, then to the ad's own copy.
         text_placement: c.text_placement || null,
         angle_id: angleId,
+        /**
+         * ⚠️ WHAT THIS AD WAS BETTING. Carried here so persistBridge can put it on the
+         * row — without it a live ad can never be compared against the campaigns around
+         * it, and that loss is permanent once the spend happens. See adStrategyStamp.
+         */
+        strategy_stamp: buildAdStrategyStamp({
+          angle: angleObj,
+          creative: c,
+          offer: planData?.offer || null,
+        }),
       })),
     );
   }
@@ -291,6 +302,13 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           asset_variants: signVariantUrls(ad.asset_variants, assetById),
           text_placement: ad.text_placement || null,
           source: "cohort_bridge",
+          /**
+           * ⚠️ THE BET, SPREAD LAST SO IT CANNOT BE SHADOWED. angle_id already exists
+           * above and the stamp deliberately does not carry one — the stamp's own key is
+           * `angle_key`, which is stable, while `angle_id` is the paraphrase-sensitive
+           * slug kept for the existing join. Both, on purpose, until every reader moves.
+           */
+          ...(ad.strategy_stamp || {}),
         },
       });
     }

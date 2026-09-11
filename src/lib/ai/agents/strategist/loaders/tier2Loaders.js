@@ -21,6 +21,7 @@ import { fetchAdsetInsightsBatched } from "@/services/meta/adsets/insightsBatche
 import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
 import { standardEventVolumes, mappingState, eventsFromVolumes } from "@/lib/ads/pixel/pixelEventMap";
+import { resolveAdAccount } from "@/lib/ads/meta/resolveAdAccount";
 
 /**
  * Top products by recency. Returns up to N entries with name, price, margin,
@@ -408,20 +409,38 @@ export async function loadPastLearnings({ supabase, userId, productId = null, li
  *
  * Failures soft-degrade — partial success returns whatever resolved.
  */
-export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, cache, cacheUpdates } = {}) {
+export async function loadPastMetaAdSets({
+  supabase, userId, maxAgeDays = 365, cache, cacheUpdates, adAccountId: preferredAdAccountId = null,
+} = {}) {
   try {
-    const { data: integration } = await supabase
-      .from("user_integrations")
-      .select("access_token, ad_account_id")
-      .eq("user_id", userId)
-      .eq("platform", "meta")
-      .eq("is_active", true)
-      .not("ad_account_id", "is", null)
-      .maybeSingle();
-    if (!integration?.access_token || !integration?.ad_account_id) return null;
+    /**
+     * ⚠️ THIS USED TO BE `.maybeSingle()` AND IT KILLED THE WHOLE FEATURE SILENTLY.
+     *
+     * Meta integration is one row PER ad account. `.maybeSingle()` ERRORS on more than
+     * one row, and this destructured only `{ data }`, so the error vanished and a
+     * two-account owner read as "not connected". Live 2026-09-10 that was
+     * garwing@blot.dev — two active rows, both with tokens, 45 imported campaigns — so
+     * loadPastMetaAdSets returned null, relevanceMatcher never ran, and the past-campaign
+     * matching that feeds the budget projection was dead for the one account with enough
+     * history to use it. Nothing was logged.
+     *
+     * resolveAdAccount also refuses to GUESS between several accounts, which matters
+     * more than it looks: picking the first row means planning one business's campaign
+     * off another business's numbers, and those numbers look completely real.
+     */
+    const resolved = await resolveAdAccount({ supabase, userId, preferredAdAccountId });
+    if (!resolved.integration) {
+      if (resolved.needsChoice) {
+        console.warn(
+          `[loadPastMetaAdSets] ${resolved.accounts.length} ad accounts and no default (${resolved.reason}) — `
+          + "skipping past-campaign history rather than reading an arbitrary account.",
+        );
+      }
+      return null;
+    }
 
-    const accessToken = integration.access_token;
-    const adAccountId = integration.ad_account_id;
+    const accessToken = resolved.integration.access_token;
+    const adAccountId = resolved.integration.ad_account_id;
 
     // Four parallel fetches. allSettled — partial success is acceptable for
     // relevance matching (we can still match on adset metadata even when
@@ -468,17 +487,64 @@ export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, c
       console.warn("[strategist/loadPastMetaAdSets] landings fetch failed:", landingsResult.reason?.message);
     }
 
-    // Campaign-name lookup: each ad set carries a campaign_id, but the
-    // user-recognizable label lives on the parent campaign object. Soft-fail
-    // — if the campaigns fetch failed, we fall back to null campaign names
-    // and the intro renderer will degrade to ad set names.
-    const campaignNameById = new Map();
+    /**
+     * Campaign lookup: each ad set carries a campaign_id, but the things that say
+     * what the campaign WAS live on the parent — its name and its objective. Soft-fail
+     * — if the campaigns fetch failed we fall back to nulls and the renderers degrade
+     * to ad set names.
+     *
+     * ⚠️ THE OBJECTIVE WAS ALREADY IN HAND AND WAS BEING THROWN AWAY. `getCampaigns`
+     * asks Meta for it (CAMPAIGN_FIELDS), `transformCampaign` maps it, and this loop
+     * kept the name and dropped everything else — so every consumer of past performance
+     * had to guess a campaign's purpose from its ad set's optimization goal or from
+     * whatever happened to convert. Those are proxies. A campaign that ASKED Meta for
+     * leads cannot price a sales plan even if a stray purchase landed in it, and until
+     * now nothing downstream could tell the difference. `campaigns` has no objective
+     * column and syncToDb discards this value too, so reading it here is the only way
+     * it reaches anything without a migration.
+     */
+    const campaignById = new Map();
     if (campaignsResult.status === "fulfilled" && Array.isArray(campaignsResult.value)) {
       for (const c of campaignsResult.value) {
-        if (c?.id && c?.name) campaignNameById.set(c.id, c.name);
+        if (c?.id) campaignById.set(c.id, c);
       }
     } else if (campaignsResult.status === "rejected") {
       console.warn("[strategist/loadPastMetaAdSets] campaigns fetch failed:", campaignsResult.reason?.message);
+    }
+
+    /**
+     * ## ⚠️ WHICH PRODUCT THE OWNER SAID EACH CAMPAIGN WAS FOR
+     *
+     * `campaigns.product_id` is the tag behind the "Link a product" modal, and until
+     * now nothing on the planning path read it: this loader touched Supabase only to
+     * resolve the ad account, so every past campaign's product was inferred from its
+     * top ad's landing URL and nothing else. relevanceMatcher's own comment claims it
+     * matches "landing URL host or product_id" — it never had a product id to match.
+     *
+     * ⚠️ AND THE TAG IS ASYMMETRIC, WHICH IS THE WHOLE POINT. In production 16 of 17
+     * Blot-built campaigns carry one and 1 of 94 IMPORTED ones does, because the import
+     * path never sets it. So a tag PRESENT is strong evidence a human put it there, and
+     * a tag ABSENT is worth almost nothing. Readers must never treat untagged as "not
+     * this product" — see productVerdict in pastEvidence.js.
+     */
+    const taggedProductByMetaCampaignId = new Map();
+    try {
+      const ids = [...campaignById.keys()];
+      if (ids.length) {
+        const { data: tagged } = await supabase
+          .from("campaigns")
+          .select("meta_campaign_id, product_id")
+          .eq("user_id", userId)
+          .in("meta_campaign_id", ids)
+          .not("product_id", "is", null);
+        for (const row of tagged || []) {
+          if (row.meta_campaign_id) taggedProductByMetaCampaignId.set(row.meta_campaign_id, row.product_id);
+        }
+      }
+    } catch (err) {
+      // A missing tag degrades to landing-URL inference, which is where this path
+      // has been the whole time. It must never fail the load.
+      console.warn("[strategist/loadPastMetaAdSets] product tag read failed:", err?.message);
     }
 
     // Assemble per-adset slim summaries. Filter to within maxAgeDays based
@@ -497,8 +563,15 @@ export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, c
       const insights = insightsByAdsetId.get(adset.id) || null;
       const topAd = adsByAdsetId.get(adset.id) || null;
       const campaignId = adset.campaignId || adset.campaign_id || null;
-      const campaignName = campaignId ? campaignNameById.get(campaignId) || null : null;
-      enriched.push(await buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdates, campaignName }));
+      const parent = campaignId ? campaignById.get(campaignId) || null : null;
+      enriched.push(await buildPastAdSetSummary(adset, insights, topAd, {
+        cache,
+        cacheUpdates,
+        campaignName: parent?.name || null,
+        campaignObjective: parent?.objective || null,
+        campaignObjectiveRaw: parent?.objectiveRaw || null,
+        taggedProductId: campaignId ? taggedProductByMetaCampaignId.get(campaignId) || null : null,
+      }));
     }
 
     // Cap at 100 by lifetime spend; relevance matcher pre-filter will trim
@@ -556,7 +629,10 @@ export async function loadPastMetaAdSets({ supabase, userId, maxAgeDays = 365, c
  * to trackers (linkly.io, internal /r/, etc.) would never match the user's
  * actual product URLs.
  */
-async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdates, campaignName = null } = {}) {
+async function buildPastAdSetSummary(adset, insights, topAd, {
+  cache, cacheUpdates, campaignName = null,
+  campaignObjective = null, campaignObjectiveRaw = null, taggedProductId = null,
+} = {}) {
   const startTime = adset.startTime || adset.start_time || null;
   const endTime = adset.endTime || adset.end_time || null;
   const daysActive = computeDaysActive(startTime, endTime);
@@ -644,6 +720,21 @@ async function buildPastAdSetSummary(adset, insights, topAd, { cache, cacheUpdat
     ad_set_name: adset.name || null,
     campaign_id: adset.campaignId || adset.campaign_id || null,
     campaign_name: campaignName,
+    /**
+     * What the campaign ASKED META FOR — the declared purpose, as opposed to
+     * `optimization_event` (this ad set's goal) or `performance.event_type` (whatever
+     * actually converted). Those two are proxies and they disagree with the objective
+     * often enough to matter: a leads campaign that caught a stray purchase reads as
+     * event_type "purchase" and is still not a sales campaign.
+     */
+    campaign_objective: campaignObjective,
+    campaign_objective_raw: campaignObjectiveRaw,
+    /**
+     * The product the OWNER said this campaign was for, off `campaigns.product_id`.
+     * ⚠️ null means UNTAGGED, never "a different product" — 93 of 94 imported
+     * campaigns in production are untagged because the import path never sets it.
+     */
+    tagged_product_id: taggedProductId,
     effective_status: effectiveStatus,
     updated_time: updatedTime,
     dates_active: {

@@ -36,6 +36,7 @@ import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { ownerWords, ownerReallySaid } from "./ownerQuote";
 import { offerMatchesAngle } from "@/lib/ads/plan/offerMatchesAngle";
+import { recordBuiltPlan } from "@/lib/ads/strategy/recordBuiltPlan";
 import { adLabelList } from "@/lib/ads/creative/adNumbering";
 
 export function createBuildCampaignTool(context) {
@@ -501,6 +502,34 @@ export function createBuildCampaignTool(context) {
           `[buildCampaign] offer duplicates angle "${offerAngleMatch.label}" `
           + `(${Math.round(offerAngleMatch.overlap * 100)}% of its words) — every ad will argue it`,
         );
+      }
+
+      /**
+       * ⚠️ THE BUILD IS THE RECORD, SO IT WRITES THE STRATEGY DOCUMENT TOO.
+       *
+       * Without this the offer exists in two places that never reconcile: a phrase on
+       * the diagnosis, agreed in conversation, and a structured object in these args
+       * carrying the margin impact break-even actually depends on. The conversational
+       * one would keep claiming an offer with no economics long after the plan ran a
+       * different one.
+       *
+       * Runs AFTER the pin fix above so the recorded offer is the one that will really
+       * ship — a pin pointing at an ad that does not exist has already been dropped to
+       * campaign-wide by this line.
+       *
+       * Best-effort: the plan is persisted and the creatives are seeded by now, so a
+       * failed write costs the record, never the build the owner just paid for.
+       */
+      const strategyProductId = planArgs?.product_id || context.mentionScope?.activeProductId || null;
+      if (strategyProductId) {
+        await recordBuiltPlan({
+          supabase, userId,
+          conversationId: context.conversationId,
+          conversation: context.conversation,
+          productId: strategyProductId,
+          offer: planArgs?.offer ?? null,
+          planData,
+        }).catch(() => null);
       }
 
       const landingPageNote = buildDestinationCheckNote(planData);

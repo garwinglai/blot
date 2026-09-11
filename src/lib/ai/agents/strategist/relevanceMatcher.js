@@ -148,7 +148,16 @@ function optEventToEventType(optEvent) {
 function rootDomain(url) {
   if (!url || typeof url !== "string") return null;
   try {
-    const u = new URL(url);
+    /**
+     * ⚠️ THE SCHEME IS OPTIONAL BECAUSE THE FIELD THIS READS HAS NO SCHEME.
+     *
+     * The caller prefers `top_ad.normalized_landing_url`, and normalizeUrl stores
+     * "shop.example.com/products/x" — host and path, no protocol. `new URL` throws on
+     * that, this returned null, and the different-business rule below reads a null
+     * domain as "not different". So every ad set carrying a normalized URL (which in
+     * production is all of them) passed the check no matter whose site it pointed at.
+     */
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`);
     return u.hostname.replace(/^www\./, "").toLowerCase();
   } catch {
     return null;
@@ -184,9 +193,24 @@ export function preFilterAdSets(pastAdSets, forceUsePastData = false, newCampaig
   // ad sets whose data is unambiguously from a different business AND
   // a different funnel — nothing portable, AI would just confirm.
   const intentEventType = optEventToEventType(newCampaignIntent?.planned_optimization_event);
+  /**
+   * ⚠️ THREE KEYS, BECAUSE THIS RULE HAS NEVER ONCE FIRED IN PRODUCTION.
+   *
+   * It read `landing_page_url || product_url`. `detectCleanSegmentRollup`, forty lines
+   * down in the same file, reads `landing_url || landing_page_url`. And the only caller
+   * that builds an intent for either — buildCampaignIntent in computeBudgetRecommendation
+   * — sets `landing_url` and nothing else. So `intentProductDomain` was always null,
+   * `heuristicEnabled` was always false, and the whole different-business exclusion was
+   * dead code the entire time it has shipped.
+   *
+   * Reading all three is the fix. It turns the rule on for the first time, which is
+   * deliberate and narrow: it still only drops an ad set when the funnel AND the domain
+   * both differ, and a campaign the owner linked to this product is now spared above.
+   */
   const intentProductDomain = rootDomain(
     newCampaignIntent?.product?.landing_page_url
       || newCampaignIntent?.product?.product_url
+      || newCampaignIntent?.product?.landing_url
       || null,
   );
   const heuristicEnabled = !forceUsePastData
@@ -196,8 +220,29 @@ export function preFilterAdSets(pastAdSets, forceUsePastData = false, newCampaig
   const excluded = [];
   const filtered = [];
 
+  const intentProductId = newCampaignIntent?.product?.id || null;
+
   for (const adset of pastAdSets) {
     if (!adset?.ad_set_id) continue;
+    /**
+     * ⚠️ THE OWNER'S TAG DECIDES BEFORE ANY THRESHOLD DOES — in BOTH directions, and
+     * that is why it sits above the age cap and the spend floor.
+     *
+     * Tagged to a different product is a human saying this campaign sold something
+     * else, which no amount of spend or recency can outrank. Tagged to THIS product is
+     * the same human saying the opposite, so it must survive the heuristics below —
+     * rule 3 in particular would otherwise drop an owner's own linked campaign for
+     * pointing at a tracker domain.
+     *
+     * An ABSENT tag says nothing at all and changes nothing here: 93 of 94 imported
+     * campaigns in production have none, so treating it as a negative would empty the
+     * pool on essentially every account.
+     */
+    if (intentProductId && adset.tagged_product_id && adset.tagged_product_id !== intentProductId) {
+      excluded.push({ ad_set_id: adset.ad_set_id, reason: "the owner linked this campaign to a different product" });
+      continue;
+    }
+    const ownerLinked = Boolean(intentProductId) && adset.tagged_product_id === intentProductId;
     const recencyDays = recencyDaysFromAdset(adset);
     if (recencyDays > MAX_AGE_DAYS) {
       excluded.push({ ad_set_id: adset.ad_set_id, reason: "older than 365 days — stale data" });
@@ -216,7 +261,7 @@ export function preFilterAdSets(pastAdSets, forceUsePastData = false, newCampaig
     // Either signal alone could still be portable (e.g., snowboard-domain
     // lead-gen ad set could donate CPM/CTR to a snowboard PURCHASE campaign),
     // so we only drop when BOTH fire.
-    if (heuristicEnabled) {
+    if (heuristicEnabled && !ownerLinked) {
       const adEventType = adset.performance?.event_type;
       const wrongEventType = adEventType != null && adEventType !== "none" && adEventType !== intentEventType;
       const adDomain = rootDomain(
@@ -321,6 +366,8 @@ Match quality (overall):
 - none: nothing matches meaningfully — fall through to industry estimate.
 
 Hard rules:
+- THE OWNER'S OWN PRODUCT TAG OUTRANKS EVERY INFERENCE YOU CAN MAKE. Each past ad set carries \`tagged_product_id\`: the product a human linked its campaign to, or null. When it matches the new campaign's product id, that ad set IS for this product — do not demote it because its landing URL looks different (trackers, redirects and renamed pages all break URL comparison). When it is null, the tag says NOTHING: almost no imported campaign is tagged, so fall back to the landing URL and treat the result as an inference, never as a negative. Ad sets tagged to a DIFFERENT product have already been removed before you see them.
+- USE \`campaign_objective\` — what the campaign ASKED Meta for — over \`performance.event_type\`, which is only whatever happened to convert. A Leads campaign that caught one stray purchase is still a Leads campaign: Meta bought it a different audience, so its cost per result cannot price a Sales plan. Objective differs from the new campaign's → cpm_ctr_only at most, regardless of what the event_type says.
 - A retention/warm audience cannot project CVR for a cold campaign (and vice versa). Use cpm_only or exclude.
 - Event-type strictness for SALES projection: the ONLY ad sets that can be cpm_ctr_cvr for a PURCHASE-funnel campaign are ones whose performance.event_type === "purchase". Each ad set's slim shape includes event_type (one of "purchase" | "lead" | "complete_registration" | "subscribe" | "none"). Apply this rule:
     * event_type === "purchase" + product/audience match → cpm_ctr_cvr (full funnel portable)
@@ -379,7 +426,7 @@ function buildUserPrompt(filteredPastAdSets, newCampaignIntent) {
  * the deterministic spend-weighted CPA rollup and skip the AI call entirely.
  *
  * Conservative match conditions (ALL required, all on the FILTERED pool):
- *   - Landing URL host or product_id matches the new campaign's product
+ *   - The owner's own product tag matches, or the landing URL does
  *   - audience_definition.type matches the new campaign's planned_audience_role
  *     (cold ↔ broad, retention ↔ custom_audience, etc.)
  *   - optimization_event matches the new campaign's planned optimization
@@ -414,6 +461,24 @@ export function detectCleanSegmentRollup(filteredAdSets, newCampaignIntent) {
   };
   const sameOpt = (adset) => (adset?.optimization_event || "").toUpperCase() === intentOpt.toUpperCase();
   const sameProduct = (adset) => {
+    /**
+     * ⚠️ THE OWNER'S OWN TAG FIRST, AND UNTIL NOW THERE WAS NONE TO READ.
+     *
+     * This function's doc comment has always claimed it matches "landing URL host or
+     * product_id", and `intentProductId` is computed above — but it was only ever used
+     * to pass the gate at the top and was never compared to anything. There was no
+     * product id on a PastAdSet to compare it WITH: the loader never joined the
+     * campaigns table. So a chosen product with an id and no product_url passed the
+     * gate, sameProduct returned falsy for every ad set, and this whole fast path
+     * silently never fired.
+     *
+     * `tagged_product_id` now rides on every PastAdSet. A tag is a human's answer and
+     * beats a URL comparison; an ABSENT tag means nothing (93 of 94 imported campaigns
+     * have none) and falls through to the URL, which is where this has always been.
+     */
+    if (intentProductId && adset?.tagged_product_id) {
+      return adset.tagged_product_id === intentProductId;
+    }
     // Prefer pre-resolved normalized URL (set during context load with
     // redirect-following). Fall back to inline normalize for older cached
     // shapes that predate the field.

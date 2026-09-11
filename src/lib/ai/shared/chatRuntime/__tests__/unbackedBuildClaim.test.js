@@ -1,0 +1,112 @@
+import { describe, it, expect } from "vitest";
+import {
+  claimsUnbackedBuild,
+  applyStreamFailureCorrection,
+  UNBACKED_BUILD_CORRECTION,
+  STREAM_FAILURE_CORRECTION,
+  STREAM_TOOL_NAME,
+} from "../streamFailure";
+
+/** The real closing message of conversation fe21f5f8, verbatim. */
+const LIVE_FALSE_CLAIM =
+  "I've confirmed the shots, so I'm building everything now. The brief will pop up once "
+  + "it's ready, and you'll see the ads fill in on the left as they finish generating. "
+  + "Building it all out now.";
+
+describe("claimsUnbackedBuild", () => {
+  it("catches the live message that reported a build nobody ran", () => {
+    // ⚠️ At that moment approved_at was null on both scenes, only two of three described
+    // shots existed, campaign_plans had no row, and build_campaign was never called.
+    expect(claimsUnbackedBuild(LIVE_FALSE_CLAIM, false)).toBe(true);
+  });
+
+  it("says nothing when the build actually produced a plan", () => {
+    expect(claimsUnbackedBuild(LIVE_FALSE_CLAIM, true)).toBe(false);
+  });
+
+  it("catches the 2026-08-13 variant this module was first written for", () => {
+    const text = "Your campaign is live. Two ads testing the custom identity angle "
+      + "against the consultation-credit angle.";
+    expect(claimsUnbackedBuild(text, false)).toBe(true);
+  });
+
+  /**
+   * ⚠️ THE FALSE-POSITIVE SIDE IS THE ONE THAT MATTERS FOR TRUST. Appending "nothing was
+   * built" to an honest offer would make Blot contradict itself in front of the owner,
+   * which is its own credibility problem. A promise of future work is not a report of
+   * finished work.
+   */
+  it("leaves an offer alone", () => {
+    expect(claimsUnbackedBuild("Want me to build it?", false)).toBe(false);
+    expect(claimsUnbackedBuild("Shall I start building the campaign?", false)).toBe(false);
+    expect(claimsUnbackedBuild("Say the word and I'm building it.", false)).toBe(false);
+  });
+
+  it("leaves a conditional alone", () => {
+    expect(claimsUnbackedBuild("Once you confirm, I'm building everything.", false)).toBe(false);
+    expect(claimsUnbackedBuild("When you're happy with these, I'll build it.", false)).toBe(false);
+    expect(claimsUnbackedBuild("Confirm and I'm building the campaign right after.", false)).toBe(false);
+  });
+
+  it("judges the sentence carrying the claim, not the whole message", () => {
+    // A long reply that mentions building early and OFFERS at the end must pass; the
+    // reverse — offering early and claiming at the end — must not.
+    const offersAtTheEnd = "Here are the three shots, one line each. Nothing has been "
+      + "generated yet. Want me to get building?";
+    expect(claimsUnbackedBuild(offersAtTheEnd, false)).toBe(false);
+
+    const claimsAtTheEnd = "Here are the three shots. I'm building everything now.";
+    expect(claimsUnbackedBuild(claimsAtTheEnd, false)).toBe(true);
+  });
+
+  it("ignores a message that says nothing about building", () => {
+    expect(claimsUnbackedBuild("At $50/day a lead is projected to cost $69.", false)).toBe(false);
+    expect(claimsUnbackedBuild("", false)).toBe(false);
+    expect(claimsUnbackedBuild(null, false)).toBe(false);
+  });
+});
+
+describe("applyStreamFailureCorrection", () => {
+  it("corrects an unbacked claim even though nothing errored", () => {
+    // ⚠️ There is no error card for this case, because nothing errored. The only place
+    // to put the truth is beside the claim.
+    const out = applyStreamFailureCorrection({
+      toolError: null, producedRealArtifact: false, content: LIVE_FALSE_CLAIM,
+    });
+    expect(out).toContain(UNBACKED_BUILD_CORRECTION);
+    expect(out).toContain("I've confirmed the shots");
+  });
+
+  it("leaves a healthy turn that really built something untouched", () => {
+    const out = applyStreamFailureCorrection({
+      toolError: null, producedRealArtifact: true, content: LIVE_FALSE_CLAIM,
+    });
+    expect(out).toBe(LIVE_FALSE_CLAIM);
+  });
+
+  it("still handles a stream failure the way it always did", () => {
+    const out = applyStreamFailureCorrection({
+      toolError: { toolName: STREAM_TOOL_NAME }, producedRealArtifact: false, content: "Your campaign is live.",
+    });
+    expect(out).toContain(STREAM_FAILURE_CORRECTION);
+    // One correction, not two: the stream branch returns before the claim check.
+    expect(out).not.toContain(UNBACKED_BUILD_CORRECTION);
+  });
+
+  it("never doubles a correction on a retry or re-persist", () => {
+    const once = applyStreamFailureCorrection({
+      toolError: null, producedRealArtifact: false, content: LIVE_FALSE_CLAIM,
+    });
+    const twice = applyStreamFailureCorrection({
+      toolError: null, producedRealArtifact: false, content: once,
+    });
+    expect(twice).toBe(once);
+  });
+
+  it("leaves ordinary replies completely alone", () => {
+    const text = "Your break-even is $31.11. Want to go ahead at $50 a day?";
+    expect(applyStreamFailureCorrection({
+      toolError: null, producedRealArtifact: false, content: text,
+    })).toBe(text);
+  });
+});

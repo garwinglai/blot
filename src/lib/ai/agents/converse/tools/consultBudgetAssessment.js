@@ -172,6 +172,35 @@ async function buildFunnelProjection({
   };
 }
 
+/**
+ * ⚠️ THE PRODUCT IS RESOLVED SERVER-SIDE, NOT RETYPED BY THE MODEL.
+ *
+ * `product_id` is an optional parameter and the tool description asks the model to chain
+ * consult_product_catalog first and pass price, margin and the id back. When it does not
+ * — and on a bare "go ahead and build it" it frequently does not — two things break at
+ * once and they look like different bugs:
+ *
+ *   1. The economics fall back to category benchmarks, so the tool reports that the
+ *      product is missing its price and margin. Live 2026-09-11: it told the owner
+ *      exactly that about a product carrying $59 and 75% since August, and the owner
+ *      replied "you cant see my price and margin from yproduct?".
+ *   2. readEconomicsPin is scoped BY PRODUCT, so with no id it matches nothing and a
+ *      fresh projection is derived on every single call. That is why one conversation
+ *      quoted $395/day, then $740/day, then $170/day, and a cost per sale of $103, then
+ *      $132, then $103, then $69.
+ *
+ * This is the failure class this codebase has already removed twice by resolving
+ * server-side instead — resolveCreativeSeedImages and collectReferenceImageUrls both
+ * exist because making a model retype an opaque id is not a contract you can rely on.
+ * The id the model passes is a HINT; the product anchored on the conversation is a fact.
+ */
+function resolveProductForBudget({ passedId, context }) {
+  if (passedId && typeof passedId === "string" && passedId.trim()) return passedId.trim();
+  return context?.mentionScope?.activeProductId
+    || context?.conversation?.metadata?.active_product_id
+    || null;
+}
+
 export function createConsultBudgetAssessmentTool(context) {
   const { brandKit, supabase, userId, conversationId, conversation, adCurrency = "USD" } = context;
 
@@ -191,8 +220,18 @@ export function createConsultBudgetAssessmentTool(context) {
         .describe("The user's ONE-TIME TOTAL budget in cents when they give a lump sum with no recurrence (e.g. 200000 = '$2,000 to spend'). Returns budget_allocation: concrete pickable options (concentrate at the learning floor vs raise the budget) each tagged with whether it clears Meta's ~7-day learning phase. Use monthly_budget_cents instead when the budget recurs each month."),
       monthly_budget_cents: z.number().int().positive().optional()
         .describe("The user's RECURRING MONTHLY budget in cents (e.g. 200000 = '$2,000/month'). Returns budget_allocation: concrete pickable options — spread evenly if the natural daily clears the learning floor, otherwise the real tradeoff (concentrate to exit learning and get a clean read, spread thin and stay learning-limited, or raise the budget to sustain the floor all month). NEVER pre-divide a monthly by 30 yourself; pass it here and present the options."),
-      objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).default("SALES")
-        .describe("Campaign objective. Default SALES if user hasn't specified."),
+      /**
+       * ⚠️ NO DEFAULT, DELIBERATELY. This used to be `.default("SALES")`, which meant
+       * every conversation where the objective never came up still committed one to
+       * `economics_pin.objective` — a zod default nobody chose, nobody saw, and the
+       * diagnosis then read back as a decision. Requiring it forces the pick to be an
+       * actual pick, and `objective_origin` records which kind it was so the diagnosis
+       * can restate it and the owner can knock it down.
+       */
+      objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"])
+        .describe("Campaign objective. No default — decide it and say which, using objective_origin to record how you know."),
+      objective_origin: z.enum(["user_stated", "blot_inferred"])
+        .describe("Same vocabulary as build_campaign. 'user_stated' = they named this objective in this conversation. 'blot_inferred' = you picked it from how the business makes money. Be honest: this rides on the economics pin and the diagnosis states it back to them for correction."),
       margin_percent: z.number().min(0).max(100).optional()
         .describe("Profit margin %. Get from consult_product_catalog if available."),
       aov_cents: z.number().int().positive().optional()
@@ -217,17 +256,51 @@ export function createConsultBudgetAssessmentTool(context) {
       total_budget_cents,
       monthly_budget_cents,
       objective,
-      margin_percent,
-      aov_cents,
-      price_cents,
-      product_type,
+      objective_origin,
+      margin_percent: passedMargin,
+      aov_cents: passedAov,
+      price_cents: passedPrice,
+      product_type: passedType,
       product_name,
-      product_id,
+      product_id: passedProductId,
       audience_role,
       country,
       actual_cpa_cents,
     }) => {
       try {
+        // See resolveProductForBudget: the anchored product is a fact, the passed id a hint.
+        const product_id = resolveProductForBudget({ passedId: passedProductId, context });
+
+        /**
+         * ⚠️ AND THE ECONOMICS COME OFF THE ROW WHEN THE MODEL DID NOT CARRY THEM.
+         * Resolving the id alone fixes the pin but still leaves the projection running on
+         * category benchmarks, which is the half the owner actually sees ("the product is
+         * missing its price and margin"). One indexed read, only when something is absent.
+         *
+         * Anything the model DID pass wins: it may be relaying a correction the owner just
+         * typed, which is newer than the row.
+         */
+        let margin_percent = passedMargin;
+        let aov_cents = passedAov;
+        let price_cents = passedPrice;
+        let product_type = passedType;
+        const needsEconomics = product_id && supabase && userId
+          && (price_cents == null || margin_percent == null);
+        if (needsEconomics) {
+          const { data: prodRow } = await supabase
+            .from("products")
+            .select("price_cents, margin_percent, aov_cents, product_type")
+            .eq("id", product_id)
+            .eq("user_id", userId)
+            .maybeSingle();
+          if (prodRow) {
+            if (price_cents == null) price_cents = prodRow.price_cents ?? null;
+            if (margin_percent == null) margin_percent = prodRow.margin_percent ?? null;
+            if (aov_cents == null) aov_cents = prodRow.aov_cents ?? null;
+            if (product_type == null) product_type = prodRow.product_type ?? null;
+          }
+        }
+
         const industryCategory = brandKit?.industry || null;
         const metaObjective = OBJECTIVE_MAP[objective] || "OUTCOME_SALES";
 
@@ -429,6 +502,7 @@ export function createConsultBudgetAssessmentTool(context) {
             pin: buildEconomicsPin({
               productId: product_id,
               objective,
+              objectiveOrigin: objective_origin,
               projectedCpaCents: effectiveProjectedCpaCents,
               projectedRangeCents: effectiveRange,
               projectedSource: effectiveProjectionSource,

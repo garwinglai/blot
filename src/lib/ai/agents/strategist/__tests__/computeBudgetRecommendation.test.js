@@ -18,7 +18,7 @@ vi.mock("../funnelEstimatorGrounded", () => ({
   funnelEstimatorGrounded: (...args) => funnelEstimatorGroundedMock(...args),
 }));
 
-import { computeBudgetRecommendation } from "../computeBudgetRecommendation";
+import { computeBudgetRecommendation, __test__ } from "../computeBudgetRecommendation";
 
 // ── Fixtures ──────────────────────────────────────────────────────────────
 
@@ -563,5 +563,57 @@ describe("computeBudgetRecommendation — Partial projection (Commit 8)", () => 
     const r = await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
     // No cpm_ctr_only matches → Partial returns null → Call B fires.
     expect(r.projected_source).toBe("funnel_estimator_sourced");
+  });
+});
+
+/**
+ * ## The optimization event is Blot's call, not a constant
+ *
+ * ⚠️ THIS LINE READ `const plannedOptEvent = "PURCHASE";` FOR THE LIFE OF THE FILE.
+ * The comment beside it said "Optimization event for SALES is PURCHASE in v5" — true,
+ * and the line ran for all five objectives. So a LEADS plan told relevanceMatcher it
+ * was optimizing for purchases: the pre-filter compared the owner's lead history
+ * against a purchase funnel, and the clean-segment fast path required an
+ * optimization_event those ad sets could never have.
+ */
+describe("buildCampaignIntent — no hardcoded optimization event", () => {
+  const { buildCampaignIntent } = __test__;
+  const build = (objectiveChoice, blotDecisions = {}) => buildCampaignIntent({
+    workingDraft: {
+      user_inputs: { objective_choice: objectiveChoice },
+      blot_decisions: blotDecisions,
+    },
+    contextSnapshot: { business: { industry: "Sports & Fitness" } },
+    aov: { value: 7500 },
+    margin: { value: 30 },
+  });
+
+  it("asks for a lead on a leads plan and a purchase on a sales plan", () => {
+    expect(build("OUTCOME_LEADS").planned_optimization_event).toBe("LEAD");
+    expect(build("OUTCOME_SALES").planned_optimization_event).toBe("PURCHASE");
+  });
+
+  it("covers the upper-funnel objectives it used to mislabel as purchases", () => {
+    expect(build("OUTCOME_TRAFFIC").planned_optimization_event).toBe("LINK_CLICK");
+    expect(build("OUTCOME_AWARENESS").planned_optimization_event).toBe("REACH");
+    expect(build("OUTCOME_ENGAGEMENT").planned_optimization_event).toBe("POST_ENGAGEMENT");
+  });
+
+  it("honours an event the strategist deliberately chose", () => {
+    expect(build("OUTCOME_LEADS", { optimization_event: "COMPLETE_REGISTRATION" })
+      .planned_optimization_event).toBe("COMPLETE_REGISTRATION");
+  });
+
+  /**
+   * ⚠️ Flip a Sales plan to Leads and `optimization_event` can still read PURCHASE.
+   * Trusting it blindly would price a leads campaign off purchase history.
+   */
+  it("drops a leftover event from a different objective", () => {
+    expect(build("OUTCOME_LEADS", { optimization_event: "PURCHASE" })
+      .planned_optimization_event).toBe("LEAD");
+  });
+
+  it("accepts Blot short form as well as Meta form", () => {
+    expect(build("LEADS").planned_optimization_event).toBe("LEAD");
   });
 });

@@ -36,6 +36,7 @@ import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { buildMultiActionDirective } from "@/lib/ai/shared/multiActionDetector";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
+import { CAMPAIGN_BASELINE_INTENT } from "@/constants/campaignPicker";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { relativeTime } from "@/lib/utils/dateFormat";
 import { getLever } from "@/lib/ads/actions/registry";
@@ -867,6 +868,17 @@ export async function POST(request) {
       duplicate: "duplicate_campaign",
       archive: "archive_entity",
     };
+    /**
+     * The planning baseline pick — see diagnoseCampaign.js. Not an action on a campaign,
+     * so it gets its own directive and is kept out of every branch that treats a picked
+     * campaign as the subject of the turn.
+     */
+    if (
+      extraMetadata?.selectedCampaignId
+      && extraMetadata?.selectedIntent === CAMPAIGN_BASELINE_INTENT
+    ) {
+      knowledgeBlocksForUnified += `\n\n[BASELINE PICKED]\nThe user chose campaign ${extraMetadata.selectedCampaignId} as the past campaign this plan should be read against. Call diagnose_campaign again with baseline_campaign_id "${extraMetadata.selectedCampaignId}" and deliver the read off what comes back. Do NOT analyze that campaign, do not open its panel, and do not treat it as the subject of this turn — it is the comparison, and the plan is still the subject. If its numbers are thin, use them AND say they are thin in the same breath.`;
+    }
     if (
       extraMetadata?.selectedCampaignId
       && extraMetadata?.selectedIntent
@@ -1054,6 +1066,16 @@ export async function POST(request) {
             !hasCampaignContext
             && extraMetadata?.selectedCampaignId
             && extraMetadata?.selectedIntent
+            /**
+             * ⚠️ EXCEPT THE PLANNING BASELINE, WHICH IS NOT A CAMPAIGN IN SCOPE.
+             *
+             * That picker asks which of their PAST campaigns a plan should be read
+             * against. Assembling campaign context for it would set hasCampaignContext,
+             * which is the one switch that buys Opus and the deep tier and swings the
+             * turn onto the analyst path — so tapping "compare against this one" would
+             * abandon the plan and run a report on a dead campaign instead.
+             */
+            && extraMetadata.selectedIntent !== CAMPAIGN_BASELINE_INTENT
           ) {
             const pickedCid = /^[\w-]+$/.test(extraMetadata.selectedCampaignId)
               ? extraMetadata.selectedCampaignId

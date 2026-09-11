@@ -109,7 +109,14 @@ export default function CampaignSelectionChoice({
             >
               <span className="flex items-center gap-2 text-[13px] leading-snug text-slate">
                 <StatusDot status={campaign.status} />
-                {campaign.objective && <span>{campaign.objective}</span>}
+                {/*
+                  * `detail` is what the asking tool wants shown instead of the bare
+                  * objective — results, days live, cost each. "Which campaign is the
+                  * fair comparison" is unanswerable from a name and a status dot.
+                  */}
+                {campaign.detail
+                  ? <span>{campaign.detail}</span>
+                  : campaign.objective && <span>{campaign.objective}</span>}
               </span>
             </ChoiceRow>
           ))}

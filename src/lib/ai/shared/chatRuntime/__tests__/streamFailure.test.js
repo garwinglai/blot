@@ -4,6 +4,7 @@ import {
   shouldSurfaceToolError,
   applyStreamFailureCorrection,
   STREAM_FAILURE_CORRECTION,
+  UNBACKED_BUILD_CORRECTION,
 } from "../streamFailure";
 
 // The exact reply the live account got on 2026-08-13 after the provider 400'd
@@ -63,13 +64,30 @@ describe("applyStreamFailureCorrection", () => {
     expect(out).toBe(THE_LIE);
   });
 
-  it("leaves an ordinary tool error alone", () => {
+  it("does not give an ordinary tool error the STREAM correction", () => {
     const out = applyStreamFailureCorrection({
       toolError: { toolName: "edit_image", error: "422" },
       producedRealArtifact: false,
       content: THE_LIE,
     });
-    expect(out).toBe(THE_LIE);
+    // The stream did not fail, so the stream wording must not appear.
+    expect(out).not.toContain(STREAM_FAILURE_CORRECTION);
+    // ⚠️ BUT THE CLAIM IS STILL FALSE, AND THIS TEST USED TO ASSERT IT SHIPPED INTACT.
+    // "Your campaign is live" with no plan row is the failure this whole module exists
+    // for; which pipe broke on the way there does not make it any truer. See
+    // claimsUnbackedBuild — added after the same thing happened again on 2026-09-11
+    // with NO error at all.
+    expect(out).toContain(UNBACKED_BUILD_CORRECTION);
+    expect(out).toContain("Building your campaign now.");
+  });
+
+  it("leaves an ordinary tool error alone when the reply claims nothing", () => {
+    const honest = "That image edit did not take. Want me to try a different crop?";
+    expect(applyStreamFailureCorrection({
+      toolError: { toolName: "edit_image", error: "422" },
+      producedRealArtifact: false,
+      content: honest,
+    })).toBe(honest);
   });
 
   it("speaks for itself when the turn produced no text at all", () => {

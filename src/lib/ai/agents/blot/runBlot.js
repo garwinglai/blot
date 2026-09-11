@@ -53,6 +53,9 @@ import {
 } from "./simple/campaignBeat";
 import { readCampaignDiagnosis, countUserTurns } from "@/lib/ads/business/campaignDiagnosis";
 import { renderDiagnosisStateBlock } from "@/lib/ads/business/renderDiagnosisState";
+import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
+import { wasAgreed, fieldValue } from "@/lib/ads/strategy/readStrategy";
+import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
@@ -611,15 +614,41 @@ async function runBlotImpl(args) {
     adScenes,
   });
 
+  /**
+   * The strategy document, read THROUGH the legacy adapter so conversations that predate
+   * it still resolve. Defined here rather than beside its render block because the BEAT
+   * depends on it — the goal rung reads the objective field off this.
+   */
+  const strategyDoc = simpleCreative
+    ? null
+    : readStrategyWithLegacy(conversation, { productId: activeProductId });
+
+  /**
+   * Has the OWNER settled what this campaign is for?
+   *
+   * ⚠️ READ OFF THE STRATEGY DOCUMENT, NEVER THE ECONOMICS PIN. The pin carries an
+   * objective, but it is WRITTEN BY the budget tool — so gating the budget beat on it
+   * would be circular, and the pin's objective is a default (SALES) when nobody chose
+   * one. `wasAgreed` is the extra half that matters: a value Blot derived is not the
+   * owner having decided, and this rung exists precisely because a derived objective was
+   * being treated as a decision.
+   */
+  const goalSettled = wasAgreed(strategyDoc, "objective");
+  // The angles rung's terminal artifact. Without it the beat has no way to end and the
+  // conversation circles back to the angles forever — see recordAngles.js.
+  const anglesSettled = wasAgreed(strategyDoc, "angles");
+
   const beat = resolveCampaignBeat({
     hasCampaignContext,
     activeProductId,
+    goalSettled,
     economicsPin: scopedPin,
     diagnosis,
     userTurnCount,
     adScenes,
     activePlanId,
     campaignIntent,
+    anglesSettled,
   });
   // The creative phase runs its own prompt and its own beats; leave it alone.
   // The objective comes off the economics pin, which is the only place it is
@@ -633,14 +662,43 @@ async function runBlotImpl(args) {
    * are captured. confirm_campaign_diagnosis records a corrected objective; read it
    * first, and fall back to the pin only when nothing has been settled.
    */
-  const liveObjective = diagnosis?.objective || scopedPin?.objective || null;
+  /**
+   * ⚠️ THE SETTLED GOAL OUTRANKS BOTH, and that is the whole point of the goal rung.
+   *
+   * This used to read the diagnosis then the pin, because those were the only two places
+   * an objective lived and they disagreed — the pin is written by the budget tool and
+   * lags the conversation by a turn, so on 2026-09-10 `isLeads` was false on all three
+   * ANGLES turns and Blot never asked where leads are captured.
+   *
+   * The strategy document's field is now the one place the OWNER's answer is recorded,
+   * so it leads. The other two stay as the fallback for conversations that predate the
+   * rung — the legacy adapter already folds them in, so this is belt and braces for a
+   * document that failed to write.
+   */
+  const settledObjective = fieldValue(strategyDoc, "objective")?.objective || null;
+  const liveObjective = settledObjective || diagnosis?.objective || scopedPin?.objective || null;
   const beatBlock = simpleCreative
     ? ""
-    : renderBeatBlock(beat, { objective: liveObjective, diagnosis });
+    : renderBeatBlock(beat, { objective: liveObjective, diagnosis, adScenes });
   // What was read and what was agreed, at the tail. Separate from the beat block
   // because it OUTLIVES its beat: the refusals and the settled awareness matter most
   // on the angles turn, two beats after the diagnosis closed.
   const diagnosisBlock = simpleCreative ? "" : renderDiagnosisStateBlock(diagnosis);
+  /**
+   * What has come LOOSE under a decision the owner already made — the offer that moved
+   * break-even, the objective that changed what the budget buys.
+   *
+   * ⚠️ IT RENDERS STALENESS ONLY, AND THAT IS WHY IT CAN SIT BESIDE diagnosisBlock.
+   * That block already states the agreed awareness, offer and lead destination; a second
+   * block restating them in different words is precisely how one of two blocks starts
+   * getting obeyed instead of the other. See renderStrategyState's header.
+   *
+   * Reads THROUGH the legacy adapter, so it works on conversations that predate the
+   * strategy document: nothing has to be backfilled for a turn to be correct.
+   */
+  const strategyBlock = simpleCreative
+    ? ""
+    : renderStrategyStateBlock(strategyDoc, { currency: adCurrency });
   const beatTier = simpleCreative ? EFFORT_TIERS.BASE : beatEffort(beat);
 
   // Chat image prompts shown to the user and not yet approved. Same reason as above:
@@ -997,7 +1055,12 @@ async function runBlotImpl(args) {
       // The beat rides with it, and for the same reason: it is competing with ~6,000
       // tokens of "ask about X" read much earlier in the prompt, and recency is the
       // only advantage it has.
-      groundingBlock: [planStateBlock, diagnosisBlock, beatBlock].filter(Boolean).join("\n\n"),
+      // ⚠️ strategyBlock sits BEFORE the beat, not after. The beat block ends with the
+      // one open decision and "advance ONE beat, hand back"; anything printed after it
+      // reads as a second job for the same turn. A thing that came loose is context for
+      // the beat, not a competitor to it.
+      groundingBlock: [planStateBlock, diagnosisBlock, strategyBlock, beatBlock]
+        .filter(Boolean).join("\n\n"),
       tools,
       model: resolvedModel,
       mode: effectiveMode,
