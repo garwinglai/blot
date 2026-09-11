@@ -31,6 +31,10 @@ export const TOOL_THINKING_STEPS = {
   // diagnose_campaign narrates its OWN phases as it runs (see its execute) because it
   // is the longest tool in the product; this is only what shows before the first phase
   // lands.
+  // The goal beat's grounding read. Names the QUESTION it is answering rather than the
+  // tables it is reading — the owner is waiting to hear what this campaign should be for.
+  consult_business_model: "Reading how your business converts...",
+  set_campaign_goal: "Noting what this campaign is for...",
   diagnose_campaign: "Reading your page and your numbers...",
   confirm_campaign_diagnosis: "Noting what you decided...",
   propose_ad_scenes: "Deciding what each ad should show...",

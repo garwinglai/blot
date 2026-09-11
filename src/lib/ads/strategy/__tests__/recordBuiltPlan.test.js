@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { recordBuiltPlan, economicsFromPlan, narrativeFromPlan } from "../recordBuiltPlan";
+import { recordBuiltPlan, economicsFromPlan, narrativeFromPlan, structureFromPlan, geoFromPlan } from "../recordBuiltPlan";
 import { recordOfferDecision } from "../recordOffer";
 import { STATUS, SOURCE, CAMPAIGN_STRATEGY_KEY } from "../strategyShape";
 import { readStrategy, fieldValue, fieldStatus, wasAgreed, staleFields } from "../readStrategy";
@@ -257,5 +257,111 @@ describe("the strategy's reasoning is kept, not regenerated", () => {
     expect(res.wrote).not.toContain("reasoning");
     expect(narrativeFromPlan(PLAN).bet).toBeNull();
     expect(narrativeFromPlan(null).restraints).toEqual([]);
+  });
+});
+
+/**
+ * ## The last two fields that had no writer at all
+ *
+ * ⚠️ `structure` WAS NEVER EVEN PROJECTED. The legacy adapter covers the old metadata
+ * keys, and there was no old key holding the campaign's shape — so nothing downstream
+ * could tell a plan shaped two-ad-sets-75/25 from one nobody had shaped yet. `geo` was
+ * projected only from `campaign_geo_address`, the local-business street address, which
+ * says nothing about a plan targeting three countries.
+ */
+describe("structureFromPlan", () => {
+  const twoAdSets = {
+    budget_type: "CBO",
+    optimization_event: "PURCHASE",
+    campaigns: [{
+      ad_sets: [
+        { role: "prospecting", budget_split_pct: 75, ads_per_ad_set: 4, targeting: { geo_locations: { countries: ["US"] } } },
+        { role: "retention", budget_split_pct: 25, ads_per_ad_set: 4, targeting: { geo_locations: { countries: ["US", "CA"] } } },
+      ],
+    }],
+  };
+
+  it("records the shape the plan actually shipped with", () => {
+    const s = structureFromPlan(twoAdSets);
+    expect(s.ad_set_count).toBe(2);
+    expect(s.budget_split_pct).toEqual([75, 25]);
+    expect(s.roles).toEqual(["prospecting", "retention"]);
+    expect(s.budget_type).toBe("CBO");
+    expect(s.optimization_event).toBe("PURCHASE");
+  });
+
+  it("reads a flat ad_sets plan as well as a campaigns-nested one", () => {
+    expect(structureFromPlan({ ad_sets: [{ role: "prospecting" }] }).ad_set_count).toBe(1);
+  });
+
+  it("says nothing rather than inventing a shape from an empty plan", () => {
+    expect(structureFromPlan({})).toBeNull();
+    expect(structureFromPlan(null)).toBeNull();
+  });
+});
+
+describe("geoFromPlan", () => {
+  /** ⚠️ ONE campaign, one geo. Per-ad-set storage must not become two answers. */
+  it("unions the countries across ad sets instead of recording each one", () => {
+    const g = geoFromPlan({
+      campaigns: [{
+        ad_sets: [
+          { targeting: { geo_locations: { countries: ["US"] } } },
+          { targeting: { geo_locations: { countries: ["US", "CA"] } } },
+        ],
+      }],
+    });
+    expect(g.countries).toEqual(["CA", "US"]);
+  });
+
+  it("counts custom locations so a local campaign is not read as nationwide", () => {
+    const g = geoFromPlan({
+      ad_sets: [{ targeting: { geo_locations: { countries: [], custom_locations: [{ lat: 1, lng: 2 }] } } }],
+    });
+    expect(g.custom_location_count).toBe(1);
+  });
+
+  it("says nothing when the plan targets nowhere", () => {
+    expect(geoFromPlan({ ad_sets: [{ targeting: {} }] })).toBeNull();
+  });
+});
+
+describe("recordBuiltPlan writes the shape and the geo", () => {
+  it("settles both off the emitted plan", async () => {
+    const { api, state } = sb();
+    await recordBuiltPlan({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      offer: null,
+      planData: {
+        ...PLAN,
+        budget_type: "CBO",
+        campaigns: [{ ad_sets: [{ role: "prospecting", budget_split_pct: 100, targeting: { geo_locations: { countries: ["US"] } } }] }],
+      },
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldValue(doc, "structure").ad_set_count).toBe(1);
+    expect(fieldValue(doc, "geo").countries).toEqual(["US"]);
+    expect(fieldStatus(doc, "structure")).toBe(STATUS.SETTLED);
+    // Computed by the plan engine, so never put in the owner's mouth.
+    expect(wasAgreed(doc, "structure")).toBe(false);
+  });
+
+  /**
+   * ⚠️ `geo` INVALIDATES `structure`, and both are written here from the same plan. The
+   * structure was built FOR this geo, so flagging it would mark the freshest value in
+   * the document stale the instant it was written.
+   */
+  it("does not flag the structure it just wrote", async () => {
+    const { api, state } = sb();
+    await recordBuiltPlan({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      offer: null,
+      planData: {
+        ...PLAN,
+        campaigns: [{ ad_sets: [{ role: "prospecting", targeting: { geo_locations: { countries: ["US"] } } }] }],
+      },
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(staleFields(doc)).toEqual([]);
   });
 });

@@ -1,0 +1,132 @@
+import { describe, it, expect } from "vitest";
+import { buildConversionEvidence, pixelSignal, pastObjectives } from "../conversionEvidence";
+
+const PRODUCT = { title: "Ellie Pad", product_type: "physical", price_cents: 3495, product_url: "https://x.com/p" };
+
+/** The real cached shape from loadPastMetaAdSets, with the objective now riding on it. */
+const adSet = (over = {}) => ({
+  campaign_objective: over.campaign_objective ?? "Sales",
+  performance: {
+    spend_cents: over.spend_cents ?? 50000,
+    conversions: over.conversions ?? 20,
+  },
+});
+
+describe("pixelSignal", () => {
+  /**
+   * ⚠️ RESOLVED VOLUMES ONLY, NEVER RAW NAMES. A live pixel fires "Lead | Try Free"
+   * thirty times and not one is a lead — it fires on the click. These counts have
+   * already been through the owner's own mapping.
+   */
+  it("separates money changing hands from details being collected", () => {
+    expect(pixelSignal({ PURCHASE: 120, LEAD: 4 })).toEqual({
+      purchases_28d: 120, leads_28d: 4, records_nothing: false,
+    });
+  });
+
+  it("counts every signup-shaped event as a lead", () => {
+    const s = pixelSignal({ LEAD: 3, COMPLETE_REGISTRATION: 5, SUBSCRIBE: 2 });
+    expect(s.leads_28d).toBe(10);
+    expect(s.purchases_28d).toBe(0);
+  });
+
+  /** A pixel that fires plenty and converts nothing needs opposite advice to a quiet one. */
+  it("says plainly when nothing on the pixel is a conversion", () => {
+    expect(pixelSignal({ PAGE_VIEW: 900 }).records_nothing).toBe(true);
+  });
+
+  it("reads an unreadable pixel as unknown rather than empty", () => {
+    expect(pixelSignal(null)).toBeNull();
+    expect(pixelSignal(undefined)).toBeNull();
+  });
+});
+
+describe("pastObjectives", () => {
+  /**
+   * ⚠️ BY THE DECLARED OBJECTIVE, not by what happened to convert. A leads campaign that
+   * caught one stray purchase is still a leads campaign — that is what the owner asked
+   * Meta to go and find.
+   */
+  it("groups their history by what each campaign asked Meta for", () => {
+    const out = pastObjectives([
+      adSet({ campaign_objective: "Leads", spend_cents: 34547, conversions: 1 }),
+      adSet({ campaign_objective: "Leads", spend_cents: 2000, conversions: 3 }),
+      adSet({ campaign_objective: "Sales", spend_cents: 10000, conversions: 8 }),
+    ]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ objective: "LEADS", ad_sets: 2, results: 4, spend_display: "$365.47" });
+    expect(out[1].objective).toBe("SALES");
+  });
+
+  it("folds legacy Meta objective spellings into the Blot five", () => {
+    expect(pastObjectives([adSet({ campaign_objective: "LEAD_GENERATION" })])[0].objective).toBe("LEADS");
+    expect(pastObjectives([adSet({ campaign_objective: "OUTCOME_SALES" })])[0].objective).toBe("SALES");
+  });
+
+  it("ignores anything that never delivered", () => {
+    expect(pastObjectives([adSet({ spend_cents: 0 })])).toEqual([]);
+  });
+});
+
+/**
+ * ## What the goal beat may NOT claim
+ *
+ * ⚠️ ABSENCE IS A FIRST-CLASS ANSWER HERE. Most owners at this beat have no Meta
+ * connection and no history, and that is exactly when a model asked to "read how this
+ * business converts" invents a reading. Naming the gap is what turns a confident guess
+ * into "I can't see your pixel, so I'm going on what you sell".
+ */
+describe("buildConversionEvidence", () => {
+  it("hands over the pixel and the history when both are there", () => {
+    const e = buildConversionEvidence({
+      product: PRODUCT,
+      pixelVolumes: { PURCHASE: 80 },
+      metaConnected: true,
+      pastAdSets: [adSet()],
+    });
+    expect(e.pixel.purchases_28d).toBe(80);
+    expect(e.past_objectives[0].objective).toBe("SALES");
+    expect(e.product.price_display).toBe("$34.95");
+    expect(e.blind_to).toEqual([]);
+  });
+
+  it("refuses to imply it looked at an account that is not connected", () => {
+    const e = buildConversionEvidence({ product: PRODUCT, metaConnected: false });
+    expect(e.pixel).toBeNull();
+    expect(e.blind_to.join(" ")).toMatch(/no Meta account connected/);
+    expect(e.blind_to.join(" ")).toMatch(/Do not imply you looked/);
+  });
+
+  it("separates a pixel it could not read from one that records nothing", () => {
+    const unreadable = buildConversionEvidence({
+      product: PRODUCT, metaConnected: true, pixelVolumes: null, pastAdSets: [],
+    });
+    expect(unreadable.blind_to.join(" ")).toMatch(/could not be read/);
+
+    const quiet = buildConversionEvidence({
+      product: PRODUCT, metaConnected: true, pixelVolumes: { PAGE_VIEW: 40 }, pastAdSets: [],
+    });
+    expect(quiet.pixel.records_nothing).toBe(true);
+    expect(quiet.blind_to.join(" ")).not.toMatch(/pixel could not be read/);
+  });
+
+  it("says a connected account with no spend has no past objectives to reason from", () => {
+    const e = buildConversionEvidence({
+      product: PRODUCT, metaConnected: true, pixelVolumes: { PURCHASE: 3 }, pastAdSets: [],
+    });
+    expect(e.blind_to.join(" ")).toMatch(/no campaign that ever spent/);
+  });
+
+  it("names an unrecorded product type rather than guessing one", () => {
+    const e = buildConversionEvidence({
+      product: { ...PRODUCT, product_type: null }, metaConnected: true,
+      pixelVolumes: { PURCHASE: 1 }, pastAdSets: [adSet()],
+    });
+    expect(e.blind_to.join(" ")).toMatch(/What kind of thing this is/);
+  });
+
+  it("does not throw when it is handed nothing at all", () => {
+    expect(() => buildConversionEvidence({})).not.toThrow();
+    expect(buildConversionEvidence({}).product).toBeNull();
+  });
+});

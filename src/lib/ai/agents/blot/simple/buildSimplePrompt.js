@@ -32,7 +32,7 @@ import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelection
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
 import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 import {
-  PLANNING_BLOCK,
+  buildPlanningBlock,
   buildAdScopeBlock,
   UNIFIED_BUILD_BLOCK,
   MANAGING_BLOCK,
@@ -332,6 +332,16 @@ export function buildSimplePromptParts({
   // (resolveCampaignIntent — artifacts only, never classifyMode). Same value the
   // beat ladder gates on, so the two blocks cannot contradict each other.
   campaignIntent = false,
+  /**
+   * Which rung of the campaign ladder this turn is on (resolveCampaignBeat).
+   *
+   * ⚠️ IT SCOPES THE PLANNING MANUAL, which is the longest thing in this prompt and was
+   * shipping whole on every turn — the budget manual, the geo manual and the pixel
+   * manual all in front of the model on the turn it was meant to be drafting pictures.
+   * Null ships everything, which is exactly the behaviour this replaced, so a caller
+   * that does not know the beat is no worse off. See PLANNING_BEAT_SECTIONS.
+   */
+  beat = null,
 } = {}) {
   const parts = [
     BLOT_VOICE,
@@ -389,7 +399,7 @@ export function buildSimplePromptParts({
   parts.push(
     buildTodayLine(timeZone),
     ...(mode !== "analyze" ? [buildAdScopeBlock(campaignInPlay)] : []),
-    PLANNING_BLOCK,
+    buildPlanningBlock(beat),
     WEBSITE_BLOCK,
   );
 

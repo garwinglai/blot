@@ -14,7 +14,7 @@
  * owner gets asked to approve the thing they just approved.
  */
 
-import { CAMPAIGN_STRATEGY_KEY, STATUS, SOURCE, emptyStrategy } from "./strategyShape";
+import { CAMPAIGN_STRATEGY_KEY, STATUS, SOURCE, INVALIDATES, emptyStrategy } from "./strategyShape";
 import { applyStrategyPatch, reaffirmField } from "./applyStrategyPatch";
 
 async function mergeStrategy({ supabase, userId, conversationId, conversation, mutate }) {
@@ -86,6 +86,67 @@ export async function persistStrategyField({
       name, value, status, source, ownerSaid, productId, invalidates, staleDetail,
       nowIso: nowIso || new Date().toISOString(),
     }),
+  });
+}
+
+/**
+ * Order a batch so a field the owner just decided cannot be knocked stale by another
+ * field in the SAME batch.
+ *
+ * ## ⚠️ THE DIAGNOSIS SETTLES FOUR DECISIONS IN ONE BREATH, AND ONE INVALIDATES ANOTHER
+ *
+ * `objective` invalidates `lead_destination`. The owner corrects the objective to LEADS
+ * and names where leads are captured in the same sentence, so both arrive in one call.
+ * Applied naively in argument order, the objective's cascade lands on a lead destination
+ * that was written a moment earlier and marks it stale — and the next turn asks them
+ * again about the thing they just answered. That is precisely the repetition the whole
+ * beat overhaul exists to remove, reintroduced by the mechanism meant to prevent it.
+ *
+ * So anything invalidated by a sibling in this batch is written LAST. One hop is enough:
+ * the graph has no deeper chain, and cascadeStale is deliberately non-transitive.
+ */
+function orderPatches(patches) {
+  const names = new Set(patches.map((p) => p.name));
+  const invalidatedHere = new Set();
+  for (const p of patches) {
+    for (const dep of INVALIDATES[p.name] || []) {
+      if (names.has(dep)) invalidatedHere.add(dep);
+    }
+  }
+  return [...patches].sort(
+    (a, b) => (invalidatedHere.has(a.name) ? 1 : 0) - (invalidatedHere.has(b.name) ? 1 : 0),
+  );
+}
+
+/**
+ * Record several decisions in ONE write.
+ *
+ * ⚠️ NOT A LOOP OVER persistStrategyField, AND THE DIFFERENCE IS NOT ONLY SPEED. Each
+ * call does its own fresh-read-modify-write, so four sequential calls are four chances
+ * for a parallel write to land in between — and the later ones would then be building on
+ * a row the earlier ones have already replaced. One read, one fold, one write.
+ *
+ * @param {Array} patches  [{ name, value, status, source, ownerSaid, invalidates, staleDetail }]
+ */
+export async function persistStrategyFields({
+  supabase, userId, conversationId, conversation, productId, patches, nowIso = null,
+}) {
+  if (!productId) return { persisted: false, skipped: "no_product" };
+  const list = (patches || []).filter((p) => p && p.name);
+  if (!list.length) return { persisted: false, skipped: "no_patches" };
+  const at = nowIso || new Date().toISOString();
+  return mergeStrategy({
+    supabase, userId, conversationId, conversation,
+    mutate: (existing) => orderPatches(list).reduce(
+      (doc, p) => applyStrategyPatch(doc, {
+        status: STATUS.SETTLED,
+        source: SOURCE.BLOT_DERIVED,
+        ...p,
+        productId,
+        nowIso: at,
+      }),
+      existing,
+    ),
   });
 }
 

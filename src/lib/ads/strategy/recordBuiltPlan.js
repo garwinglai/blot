@@ -21,8 +21,61 @@
  * document would end up holding a stale flag on a value written microseconds later.
  */
 
-import { persistStrategyField, persistStrategyNarrative } from "./persistStrategy";
+import { persistStrategyFields, persistStrategyNarrative } from "./persistStrategy";
 import { SOURCE, STATUS, normalizeOffer, normalizeEconomics } from "./strategyShape";
+
+/** Every ad set on the plan, whichever shape it arrived in. */
+function adSetsOf(planData) {
+  const fromCampaigns = (planData?.campaigns || []).flatMap((c) => c?.ad_sets || []);
+  if (fromCampaigns.length) return fromCampaigns;
+  return Array.isArray(planData?.ad_sets) ? planData.ad_sets : [];
+}
+
+/**
+ * How the campaign is actually shaped — the decision the structure beat owns.
+ *
+ * ⚠️ READ OFF THE EMITTED PLAN, NOT THE INTENT THAT PRODUCED IT. The ad set count and
+ * the budget split are decided by the plan engine and then adjusted by the guardrails,
+ * so the only honest record of what this campaign IS comes from the plan that shipped.
+ */
+export function structureFromPlan(planData) {
+  const adSets = adSetsOf(planData);
+  if (!adSets.length) return null;
+  return {
+    ad_set_count: adSets.length,
+    budget_type: planData?.budget_type || null,
+    roles: adSets.map((a) => a?.role || null).filter(Boolean),
+    budget_split_pct: adSets.map((a) => (Number.isFinite(a?.budget_split_pct) ? a.budget_split_pct : null)),
+    ads_per_ad_set: Number.isFinite(adSets[0]?.ads_per_ad_set) ? adSets[0].ads_per_ad_set : null,
+    optimization_event: planData?.optimization_event || adSets[0]?.optimization_event || null,
+  };
+}
+
+/**
+ * Where the ads will run, unioned across the ad sets.
+ *
+ * ⚠️ THE UNION, BECAUSE GEO IS ONE DECISION AND THE PLAN STORES IT PER AD SET. A
+ * prospecting set and a retention set targeting the same country would otherwise record
+ * two geos for one campaign, and the field's whole job is to be the single answer to
+ * "where are we advertising".
+ */
+export function geoFromPlan(planData) {
+  const countries = new Set();
+  const regions = new Set();
+  let custom = 0;
+  for (const a of adSetsOf(planData)) {
+    const g = a?.targeting?.geo_locations || {};
+    for (const c of g.countries || []) countries.add(c);
+    for (const r of g.regions || []) regions.add(typeof r === "string" ? r : (r?.key || r?.name));
+    custom += (g.custom_locations || []).length;
+  }
+  if (!countries.size && !regions.size && !custom) return null;
+  return {
+    countries: [...countries].filter(Boolean).sort(),
+    regions: [...regions].filter(Boolean).sort(),
+    custom_location_count: custom,
+  };
+}
 
 /**
  * Map the emitted plan's economics into the field's one shape.
@@ -89,30 +142,80 @@ export async function recordBuiltPlan({
   const wrote = [];
 
   /**
+   * ⚠️ ONE WRITE, AND THE ORDER IS NOW STRUCTURAL RATHER THAN A COMMENT.
+   *
+   * These used to be separate sequential calls, each doing its own fresh-read-write, and
+   * the header above had to explain that economics must follow offer or the offer's
+   * cascade would knock over the value written microseconds later. persistStrategyFields
+   * orders a batch so nothing in it can invalidate anything else in it, so the rule is
+   * enforced by the writer instead of remembered by the reader — and four round trips
+   * become one, which also closes the window where a parallel write could land between
+   * them.
+   */
+  const patches = [];
+
+  /**
    * ⚠️ THE OFFER IS SETTLED BY THE BUILD ITSELF. "Build it" is the owner approving the
    * whole plan, the offer included — the picture gate already proved they read what was
    * in it. Recording it as merely proposed here would have the next conversation
    * re-propose an offer that is live on Meta.
    */
-  const offerRes = await persistStrategyField({
-    supabase, userId, conversationId, conversation,
-    productId, name: "offer", value: normalizeOffer(offer),
-    status: STATUS.SETTLED, source: SOURCE.OWNER_AGREED,
+  patches.push({
+    name: "offer",
+    value: normalizeOffer(offer),
+    status: STATUS.SETTLED,
+    source: SOURCE.OWNER_AGREED,
     // See the header: the plan's economics already carry this offer.
     invalidates: [],
-  }).catch(() => ({ persisted: false }));
-  if (offerRes.persisted) wrote.push("offer");
+  });
 
   const economics = economicsFromPlan(planData);
+  // Computed by the plan engine, so never put in the owner's mouth.
   if (economics) {
-    const econRes = await persistStrategyField({
-      supabase, userId, conversationId, conversation,
-      productId, name: "economics", value: economics,
-      // Computed by the plan engine, so never put in the owner's mouth.
+    patches.push({
+      name: "economics", value: economics,
       status: STATUS.SETTLED, source: SOURCE.BLOT_DERIVED,
-    }).catch(() => ({ persisted: false }));
-    if (econRes.persisted) wrote.push("economics");
+    });
   }
+
+  /**
+   * ⚠️ THE LAST TWO FIELDS THAT HAD NO WRITER AT ALL. `structure` was never projected by
+   * the legacy adapter either — there was no old key holding it — so it has simply never
+   * existed, and nothing downstream could tell a campaign shaped two-ad-sets-75/25 from
+   * one nobody had shaped yet. `geo` was projected only from `campaign_geo_address`,
+   * which is the local-business street address and says nothing about a plan targeting
+   * three countries.
+   *
+   * Both are settled by the build because the build is where they are actually decided:
+   * the plan engine picks the ad set count and the split, and the guardrails adjust
+   * them, so the emitted plan is the only honest record of what shipped.
+   */
+  const structure = structureFromPlan(planData);
+  if (structure) {
+    patches.push({
+      name: "structure", value: structure,
+      status: STATUS.SETTLED, source: SOURCE.BLOT_DERIVED,
+    });
+  }
+
+  const geo = geoFromPlan(planData);
+  if (geo) {
+    patches.push({
+      name: "geo", value: geo,
+      status: STATUS.SETTLED, source: SOURCE.BLOT_DERIVED,
+      /**
+       * ⚠️ NARROWED TO NOTHING, for the same reason the offer's edge is. `geo` invalidates
+       * `structure`, and the structure being written in this very batch was built FOR
+       * this geo — flagging it would mark the freshest value in the document stale.
+       */
+      invalidates: [],
+    });
+  }
+
+  const res = await persistStrategyFields({
+    supabase, userId, conversationId, conversation, productId, patches,
+  }).catch(() => ({ persisted: false }));
+  if (res.persisted) wrote.push(...patches.map((p) => p.name));
 
   // The reasoning, lifted from what the strategist already wrote. Document-level, so it
   // rides alongside the fields rather than pretending to be one of them.

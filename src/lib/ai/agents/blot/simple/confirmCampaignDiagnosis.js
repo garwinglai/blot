@@ -34,6 +34,7 @@ import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/
 import { ownerWords, ownerReallySaid, ownerJustAffirmed, ownerAnsweredAQuestion } from "./ownerQuote";
 import { settleCampaignDiagnosis, readCampaignDiagnosis } from "@/lib/ads/business/campaignDiagnosis";
 import { recordOfferDecision } from "@/lib/ads/strategy/recordOffer";
+import { recordDiagnosisDecisions } from "@/lib/ads/strategy/recordDiagnosis";
 import { tagCampaignsToProduct, inferredCampaignIds } from "@/lib/ads/business/tagCampaignProduct";
 
 export function createConfirmCampaignDiagnosisTool(context) {
@@ -168,6 +169,31 @@ export function createConfirmCampaignDiagnosisTool(context) {
        * up, which is different from null ("full price, decided") — writing on undefined
        * would record a decision out of a silence.
        */
+      /**
+       * ## ⚠️ ONTO THE STRATEGY DOCUMENT, WHICH IS WHAT TURNS THE CASCADE ON
+       *
+       * These four have only ever been PROJECTED from the diagnosis key by the temporary
+       * adapter, and a projection is rebuilt on every read — so it has no history and
+       * cannot invalidate anything. INVALIDATES says `awareness → angles, scenes` and
+       * `buyer_thesis → angles`, and both edges have been decorative: correcting the
+       * awareness stage after the angles were agreed marked nothing stale, and nobody
+       * was told the angles no longer followed from the buyer they were written for.
+       *
+       * Written BEFORE the offer, because the offer write has its own cascade to report
+       * and the owner should hear one set of consequences, not two interleaved.
+       */
+      const settledFields = await recordDiagnosisDecisions({
+        supabase, userId, conversationId, conversation,
+        productId, outcome,
+        // Passed through untouched: `undefined` means the subject never came up and the
+        // field must stay unset, which is different from a null they chose.
+        buyerThesis: buyer_thesis,
+        awareness,
+        leadDestination: lead_destination,
+        objective,
+        ownerSaid: owner_said,
+      }).catch(() => null);
+
       let offerOutcome = null;
       if (offer !== undefined && productId) {
         const { data: productRow } = await supabase
@@ -218,9 +244,28 @@ export function createConfirmCampaignDiagnosisTool(context) {
         if (res2?.tagged?.length) linked = res2.names;
       }
 
+      /**
+       * ⚠️ A CORRECTION THAT MOVES THE MONEY HAS TO BE SAID IN THE SAME BREATH.
+       *
+       * Correcting the objective at this beat invalidates the economics and the budget,
+       * because the pin was priced for a different campaign. Today diagnose_campaign
+       * REFUSES on that mismatch and sends Blot away to re-price; naming it here is the
+       * version that does not cost the owner a turn. The cascade already recorded it —
+       * this is only making sure Blot knows to speak it while changing their mind is
+       * still free.
+       */
+      const knockedOver = settledFields?.stale || [];
+
       return JSON.stringify({
         recorded: true,
         outcome,
+        ...(knockedOver.length ? {
+          now_stale: knockedOver,
+          say_about_stale:
+            `That answer moved ${knockedOver.join(" and ")}, which ${knockedOver.length === 1 ? "was" : "were"}`
+            + " settled against what you had said before. Say so in one clause and give them the new"
+            + " number if you have it. Do not make them find out at build time.",
+        } : {}),
         ...(linked ? {
           linked_campaigns: linked,
           say_about_link: `Now that they have agreed, ${linked.length === 1 ? "that campaign is" : "those campaigns are"} linked to this product on their account (${linked.join(", ")}), so the next campaign for it starts from a fact instead of a guess. Mention it in ONE short clause, not a sentence of its own, and only if you are already talking about their past results. Tell them they can change it on the campaign if it is wrong.`,

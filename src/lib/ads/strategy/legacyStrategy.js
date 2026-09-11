@@ -19,6 +19,34 @@
  * end: when every field in FIELDS has a real writer, this projection stops changing any
  * answer and becomes dead weight that quietly keeps the old keys alive. Delete it then,
  * in a release AFTER its last reader dies — never in the same one.
+ *
+ * ## STATUS 2026-09-11: every field now has a writer. DO NOT DELETE THIS YET.
+ *
+ * All thirteen are written for real:
+ *   product          runBlot, on a product change (the patch that scopes the document)
+ *   objective        set_campaign_goal, and confirm_campaign_diagnosis on a correction
+ *   budget           consult_budget_assessment, only when the owner names a number
+ *   economics        consult_budget_assessment, then the build reconciles it
+ *   diagnosis        diagnose_campaign
+ *   buyer_thesis     confirm_campaign_diagnosis
+ *   awareness        confirm_campaign_diagnosis
+ *   lead_destination confirm_campaign_diagnosis
+ *   offer            confirm_campaign_diagnosis, then the build
+ *   geo              the build
+ *   structure        the build
+ *   angles           confirm_angles
+ *   scenes           confirm_ad_scenes
+ *
+ * ⚠️ THE REMAINING CONDITION IS DATA, NOT CODE, AND IT IS THE WHOLE REASON THIS EXISTS.
+ * Every conversation ALREADY IN FLIGHT holds its strategy only in the old keys. Deleting
+ * the projection today blanks the budget, the diagnosis and the approved shots for every
+ * owner currently mid-build — they would watch Blot ask which product this campaign is
+ * for, halfway through building it. That is precisely the failure this adapter was
+ * written to prevent, and "all the writers exist now" does not change it.
+ *
+ * So it goes when those conversations have aged out, not when this list filled up.
+ * Until then it costs one read-time merge and changes no answer for any conversation
+ * that has written a field.
  */
 
 import {

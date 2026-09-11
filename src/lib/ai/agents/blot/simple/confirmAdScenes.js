@@ -24,6 +24,11 @@ import {
   redrawsThatNeverHappened,
   scenesDraftedAfterOwnerSpoke,
 } from "@/lib/ads/creative/directionAfterDraft";
+import { persistStrategyField } from "@/lib/ads/strategy/persistStrategy";
+import {
+  STATUS as STRATEGY_STATUS,
+  SOURCE as STRATEGY_SOURCE,
+} from "@/lib/ads/strategy/strategyShape";
 
 export function createConfirmAdScenesTool(context) {
   const { supabase, userId, conversationId, conversation, history } = context;
@@ -152,6 +157,30 @@ export function createConfirmAdScenesTool(context) {
       }
 
       const stillDraft = after.filter((s) => !s.approved_at).map((s) => s.ad_index);
+
+      /**
+       * ## ⚠️ ONTO THE STRATEGY DOCUMENT, AND ONLY FROM THE VERIFIED STATE
+       *
+       * Read back off `after`, never off what this call was asked to approve. The one
+       * time this broke, persist reported a benign "no_change" while `approved_at`
+       * stayed null — so the argument list said approved and the record said draft.
+       * Writing the document from the arguments would put that same lie somewhere new,
+       * and this one cascades: `scenes` is what build_campaign's picture gate reads.
+       *
+       * ⚠️ SETTLED ONLY WHEN EVERY SHOT HAS A STAMP. A cohort with ad 3 still in draft
+       * is not an approved set, and the build gate applies exactly this rule — so the
+       * field must agree with it rather than claim a partial yes.
+       */
+      const productId = conversation?.metadata?.active_product_id || null;
+      if (productId) {
+        const allApproved = after.length > 0 && after.every((s) => s.approved_at);
+        await persistStrategyField({
+          supabase, userId, conversationId, conversation,
+          productId, name: "scenes", value: after,
+          status: allApproved ? STRATEGY_STATUS.SETTLED : STRATEGY_STATUS.PROPOSED,
+          source: allApproved ? STRATEGY_SOURCE.OWNER_AGREED : STRATEGY_SOURCE.BLOT_PROPOSED,
+        }).catch(() => null);
+      }
 
       return JSON.stringify({
         approved_ad_indexes: targets.map((s) => s.ad_index).sort((a, b) => a - b),

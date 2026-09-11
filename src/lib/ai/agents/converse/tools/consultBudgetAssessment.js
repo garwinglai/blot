@@ -38,6 +38,12 @@ import { enrichSourcesWithUrls } from "@/lib/ads/business/benchmarkSourceUrls";
 import { loadPastLearnings } from "@/lib/ai/agents/strategist/loaders/tier2Loaders";
 import { buildPriorKnowledge } from "@/services/analysis/priorKnowledge";
 import { projectExpectedResultCost } from "@/lib/ai/agents/strategist/adaptiveStrategist/projectExpectedResultCost";
+import { persistStrategyFields } from "@/lib/ads/strategy/persistStrategy";
+import {
+  STATUS as STRATEGY_STATUS,
+  SOURCE as STRATEGY_SOURCE,
+  normalizeEconomics,
+} from "@/lib/ads/strategy/strategyShape";
 
 const OBJECTIVE_MAP = {
   SALES: "OUTCOME_SALES",
@@ -710,6 +716,60 @@ export function createConsultBudgetAssessmentTool(context) {
               total_display: formatDollars(o.total_cents),
             })),
           };
+        }
+
+        /**
+         * ## ⚠️ THE BUDGET BEAT'S TWO FIELDS, WRITTEN FOR THE FIRST TIME
+         *
+         * FIELDS says `budget` and `economics` belong to this beat, and neither has ever
+         * had a writer. The economics pin carries the projection, and the adapter in
+         * legacyStrategy.js projects it into `economics` at read time — but `budget`, the
+         * number the owner actually agreed to, was projected from nothing at all. It has
+         * simply never existed on the document, which is why nothing downstream could
+         * tell "they have not named a budget yet" from "we never wrote it down".
+         *
+         * ⚠️ ONLY WHEN THEY NAMED ONE. Blot must not offer a recommendation until the
+         * owner presents a number or asks for one, so an absent `daily_budget_cents` is
+         * the common and correct case here — and recording a recommendation as though it
+         * were their decision would be the same laundering the goal beat was built to
+         * end. OWNER_STATED, because this argument is their number.
+         *
+         * ⚠️ AND `budget → economics, structure` MEANS THIS CASCADES. Halving the daily
+         * budget after a structure was settled marks it stale, which is right: the ad set
+         * count and the learning-phase maths were decided against the old number.
+         */
+        const strategyPatches = [];
+        if (daily_budget_cents > 0) {
+          strategyPatches.push({
+            name: "budget",
+            value: { daily_cents: daily_budget_cents, currency: adCurrency || "USD" },
+            status: STRATEGY_STATUS.SETTLED,
+            source: STRATEGY_SOURCE.OWNER_STATED,
+          });
+        }
+        if (effectiveProjectedCpaCents != null || breakEvenCPA != null) {
+          strategyPatches.push({
+            name: "economics",
+            value: normalizeEconomics({
+              revenue_per_order_cents: breakEvenRevenueCents ?? null,
+              margin_pct: Number.isFinite(margin_percent) ? margin_percent : null,
+              break_even_cents: breakEvenCPA ?? null,
+              projected_cpa_cents: effectiveProjectedCpaCents ?? null,
+              projected_cpa_range_cents: effectiveRange ?? null,
+              projected_source: effectiveProjectionSource ?? null,
+              projected_confidence: effectiveProjectionConfidence ?? null,
+              engine: "chat",
+            }),
+            // Computed, never stated — firm, and never attributable to the owner.
+            status: STRATEGY_STATUS.SETTLED,
+            source: STRATEGY_SOURCE.BLOT_DERIVED,
+          });
+        }
+        if (strategyPatches.length && product_id) {
+          await persistStrategyFields({
+            supabase, userId, conversationId, conversation,
+            productId: product_id, patches: strategyPatches,
+          }).catch(() => null);
         }
 
         return JSON.stringify({

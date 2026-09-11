@@ -41,6 +41,7 @@ import { createProposeAdScenesTool } from "./proposeAdScenes";
 import { createConfirmAdScenesTool } from "./confirmAdScenes";
 import { createDiagnoseCampaignTool } from "./diagnoseCampaign";
 import { createSetCampaignGoalTool } from "./setCampaignGoal";
+import { createConsultBusinessModelTool } from "./consultBusinessModel";
 import { createConfirmAnglesTool } from "./confirmAngles";
 import { createConfirmCampaignDiagnosisTool } from "./confirmCampaignDiagnosis";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
@@ -238,6 +239,12 @@ export function buildSimpleTools(ctx = {}) {
     // product — break-even, the learning floor, the projection — is computed FOR an
     // objective, and the budget tool defaults to SALES when nobody passes one. See
     // setCampaignGoal.js for the conversation that cost.
+    // ⚠️ AND THE READ THAT COMES BEFORE IT. The goal beat's guidance tells Blot to
+    // ground the objective in what the pixel records and what they have run before, and
+    // both of those used to arrive two rungs later at the diagnosis. A prompt that asks
+    // a model to read something it was never given produces a confident guess in the
+    // shape of a reading — see consultBusinessModel.js.
+    consult_business_model: createConsultBusinessModelTool(ctx),
     set_campaign_goal: createSetCampaignGoalTool(ctx),
     diagnose_campaign: createDiagnoseCampaignTool(ctx),
     confirm_campaign_diagnosis: createConfirmCampaignDiagnosisTool(ctx),

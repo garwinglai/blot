@@ -40,10 +40,11 @@ import { normalizeWebUrl, isWebUrl } from "@/lib/utils/webUrl";
 import { meterForLLM } from "@/lib/billing/credits";
 import { buildDiagnosisFacts } from "@/lib/ads/business/diagnosisFacts";
 import { persistDiagnosisFacts, countUserTurns } from "@/lib/ads/business/campaignDiagnosis";
+import { recordDiagnosisFacts } from "@/lib/ads/strategy/recordDiagnosis";
 import { resolveAdAccount } from "@/lib/ads/meta/resolveAdAccount";
 import { loadPastMetaAdSets } from "@/lib/ai/agents/strategist/loaders/tier2Loaders";
 import { relevanceMatcher } from "@/lib/ai/agents/strategist/relevanceMatcher";
-import { persistCacheUpdates } from "@/lib/ai/agents/strategist/contextCache";
+import { persistCacheUpdates, loadSection, TTL } from "@/lib/ai/agents/strategist/contextCache";
 import { buildDiagnosisIntent } from "@/lib/ads/business/pastEvidence";
 import { tagCampaignsToProduct } from "@/lib/ads/business/tagCampaignProduct";
 import { CAMPAIGN_BASELINE_INTENT } from "@/constants/campaignPicker";
@@ -238,12 +239,28 @@ export function createDiagnoseCampaignTool(context) {
        * several businesses, and a diagnosis built on the wrong one is real, specific
        * and about somebody else.
        */
+      /**
+       * ⚠️ THROUGH THE SAME CACHED SECTION consult_business_model WRITES, so the four
+       * Meta calls are paid once per six hours rather than once per beat that wants
+       * history. The goal beat now reads this too, and it runs first — so on the normal
+       * path this is a cache hit and the longest turn in the product gets shorter.
+       */
+      // Declared here rather than beside the relevance read below, because the history
+      // load above is the first thing that can write to it.
+      const cacheUpdates = {};
+      const diagnosisCache = meta.strategist_cache || {};
       const pastAdSetsRead = resolvedAccount?.integration
-        ? loadPastMetaAdSets({
-          supabase,
-          userId,
-          adAccountId: resolvedAccount.integration.ad_account_id,
-        }).catch(() => null)
+        ? loadSection({
+          cache: diagnosisCache,
+          updates: cacheUpdates,
+          section: "past_meta_ad_sets",
+          ttlMs: TTL.past_meta_ad_sets,
+          loader: () => loadPastMetaAdSets({
+            supabase,
+            userId,
+            adAccountId: resolvedAccount.integration.ad_account_id,
+          }),
+        }).then((r) => r.data).catch(() => null)
         : Promise.resolve(null);
 
       step("Pulling your past results from Meta...");
@@ -288,7 +305,6 @@ export function createDiagnoseCampaignTool(context) {
        * turn the owner is already waiting through. It is also cached by content hash,
        * so the budget beat's earlier run is often a free hit.
        */
-      const cacheUpdates = {};
       const relevanceRead = Array.isArray(pastAdSets) && pastAdSets.length
         ? relevanceMatcher({
           pastAdSets,
@@ -298,7 +314,7 @@ export function createDiagnoseCampaignTool(context) {
             industry: context.brandKit?.industry || context.businessProfile?.industry || null,
             nowIso: new Date().toISOString(),
           }),
-          cache: meta.strategist_cache || null,
+          cache: diagnosisCache,
           cacheUpdates,
         }).catch((err) => {
           // A relevance miss must never fail the diagnosis. Without it the reliability
@@ -399,6 +415,24 @@ export function createDiagnoseCampaignTool(context) {
         proposedAtIso: nowIso,
         userTurnCount: countUserTurns(context.history),
       });
+
+      /**
+       * ⚠️ AND ONTO THE STRATEGY DOCUMENT, WHICH IS WHERE IT WILL EVENTUALLY LIVE ALONE.
+       *
+       * Both writes, for now. The legacy key still carries the rung's own clock — the
+       * bounded hold, `proposed_at`, `bypassed_at` — which is beat bookkeeping rather
+       * than strategy, and the document has no place for it. The document gets the
+       * DECISION; the key keeps the lifecycle until the beat machinery moves too.
+       *
+       * Sequential, never concurrent: both are fresh-read-merge-write over the whole
+       * metadata row touching different keys, so running them together means whichever
+       * lands second silently drops the other's key.
+       */
+      await recordDiagnosisFacts({
+        supabase, userId, conversationId, conversation,
+        productId, facts, mustNotClaim: must_not_claim, firstCampaign: first_campaign,
+        nowIso,
+      }).catch(() => null);
 
       /**
        * ⚠️ AFTER the diagnosis write, never beside it. Both do fresh-read-merge-write

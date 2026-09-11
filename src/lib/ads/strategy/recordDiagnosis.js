@@ -1,0 +1,125 @@
+/**
+ * The diagnosis beat's four decisions, written to the strategy document.
+ *
+ * ## ⚠️ THESE FIELDS HAVE BEEN PROJECTED, NOT WRITTEN, AND A PROJECTION CANNOT CASCADE
+ *
+ * `diagnosis`, `buyer_thesis`, `awareness` and `lead_destination` have lived only on the
+ * `campaign_diagnosis` metadata key, reached through the temporary adapter in
+ * legacyStrategy.js. That adapter is a READ-TIME view — it never persists — so the
+ * fields it invents have no history and, critically, cannot participate in the
+ * invalidation graph. INVALIDATES says `awareness → angles, scenes` and
+ * `buyer_thesis → angles`, and both edges have been decorative: a projected field is
+ * rebuilt from scratch on every read, so changing the awareness stage after the angles
+ * were agreed marked nothing stale and nobody was told the angles no longer followed
+ * from the buyer.
+ *
+ * Writing them for real is what turns that graph on. It is also four of the nine fields
+ * still standing between this repo and deleting the adapter.
+ *
+ * ## ⚠️ THE STANDING COMES FROM THE OUTCOME, AND "skipped" IS NOT AGREEMENT
+ *
+ * Mirrors diagnosisWasAgreed rather than re-deciding it, because the difference is
+ * load-bearing: a value Blot proposed and the owner waved away may be USED and may not
+ * be ATTRIBUTED. "We agreed to target problem-aware buyers" is a false sentence when
+ * nobody agreed, and it is the kind of false sentence that costs an owner's trust the
+ * moment they notice it.
+ */
+
+import { persistStrategyField, persistStrategyFields } from "./persistStrategy";
+import { STATUS, SOURCE, normalizeObjective } from "./strategyShape";
+
+/**
+ * How firmly the diagnosis holds what it settled.
+ *
+ * @returns {[string, string]} [status, source]
+ */
+export function standingFor(outcome) {
+  if (outcome === "approved") return [STATUS.SETTLED, SOURCE.OWNER_AGREED];
+  if (outcome === "corrected") return [STATUS.SETTLED, SOURCE.OWNER_CORRECTED];
+  // skipped, or anything unrecognised. The rung ended; its contents were not endorsed.
+  return [STATUS.PROPOSED, SOURCE.BLOT_PROPOSED];
+}
+
+/**
+ * The facts half — what the tools actually returned, stamped before the owner has read
+ * a word of it.
+ *
+ * ⚠️ SETTLED BUT NEVER ATTRIBUTABLE. It is a record of what the page read, the pixel
+ * check and the arithmetic produced, so it is firm; and nobody agrees to a fact sheet,
+ * so its source is derived. `diagnosis` invalidates nothing, which is why re-running the
+ * read on a later turn is free.
+ */
+export async function recordDiagnosisFacts({
+  supabase, userId, conversationId, conversation,
+  productId, facts, mustNotClaim, firstCampaign, nowIso = null,
+}) {
+  return persistStrategyField({
+    supabase, userId, conversationId, conversation,
+    productId,
+    name: "diagnosis",
+    value: {
+      facts: facts ?? null,
+      must_not_claim: Array.isArray(mustNotClaim) ? mustNotClaim : [],
+      first_campaign: Boolean(firstCampaign),
+    },
+    status: STATUS.SETTLED,
+    source: SOURCE.BLOT_DERIVED,
+    nowIso,
+  });
+}
+
+/**
+ * The owner's answer — everything the diagnosis settled about who the ads are for.
+ *
+ * ⚠️ `undefined` AND `null` ARE DIFFERENT ANSWERS AND THE DISTINCTION IS THE WHOLE
+ * CONTRACT. `undefined` means the subject never came up, and writing it would record a
+ * decision out of a silence — the field must stay unset so the beat that owns it stays
+ * open. `null` means they cleared it, which is a real decision. settleCampaignDiagnosis
+ * already draws this line; this keeps it.
+ *
+ * ⚠️ A CORRECTED OBJECTIVE IS WRITTEN HERE EVEN THOUGH THE GOAL BEAT OWNS THE FIELD.
+ * That is not two writers for one field, it is the owner correcting a decision, which is
+ * exactly what OWNER_CORRECTED exists for — and it is the one case where the cascade
+ * genuinely has to fire. `objective` invalidates the economics and the budget, so an
+ * owner who moves from Sales to Leads at this beat must be told their number was priced
+ * for a different campaign, in the turn where changing their mind is still free. Today
+ * diagnose_campaign REFUSES on that mismatch; the edge is what makes the refusal
+ * unnecessary.
+ *
+ * @returns {Promise<{persisted:boolean, stale?:string[], skipped?:string}>}
+ */
+export async function recordDiagnosisDecisions({
+  supabase, userId, conversationId, conversation,
+  productId, outcome, buyerThesis, awareness, leadDestination, objective,
+  ownerSaid = null, nowIso = null,
+}) {
+  const [status, source] = standingFor(outcome);
+  const base = { status, source, ownerSaid };
+  const patches = [];
+
+  if (buyerThesis !== undefined) patches.push({ ...base, name: "buyer_thesis", value: buyerThesis ?? null });
+  if (awareness !== undefined) patches.push({ ...base, name: "awareness", value: awareness ?? null });
+  if (leadDestination !== undefined) patches.push({ ...base, name: "lead_destination", value: leadDestination ?? null });
+  /**
+   * Only when they actually moved it. An objective echoed back unchanged is not a
+   * correction, and writing it would hand the cascade a reason to mark the budget stale
+   * over a value nobody touched — the false alarm `sameValue` guards one level down, but
+   * cheaper to simply not claim it.
+   */
+  if (objective !== undefined && objective !== null) {
+    patches.push({
+      ...base,
+      name: "objective",
+      value: normalizeObjective(objective),
+      // Their word, so never merely proposed, whatever the outcome label says.
+      status: STATUS.SETTLED,
+      source: SOURCE.OWNER_CORRECTED,
+    });
+  }
+
+  if (!patches.length) return { persisted: false, skipped: "nothing_settled" };
+
+  return persistStrategyFields({
+    supabase, userId, conversationId, conversation, productId, patches, nowIso,
+  });
+}

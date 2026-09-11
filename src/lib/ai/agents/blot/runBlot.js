@@ -56,6 +56,12 @@ import { renderDiagnosisStateBlock } from "@/lib/ads/business/renderDiagnosisSta
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
 import { wasAgreed, fieldValue } from "@/lib/ads/strategy/readStrategy";
 import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
+import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
+import {
+  CAMPAIGN_STRATEGY_KEY,
+  STATUS as STRATEGY_STATUS,
+  SOURCE as STRATEGY_SOURCE,
+} from "@/lib/ads/strategy/strategyShape";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
@@ -757,6 +763,14 @@ async function runBlotImpl(args) {
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePromptParts({
+        /**
+         * ⚠️ THE SAME BEAT THE TAIL BLOCK USES, so the manual and the rung cannot
+         * disagree about which decision is open. Until now the planning manual shipped
+         * whole on every turn and the beat block at the tail won only because it was
+         * last — the small block fighting the large one for attention. Scoping the
+         * manual means they point the same way instead.
+         */
+        beat,
         businessContext,
         // Where this business advertises and in what currency, plus the two
         // market answers Blot has to ask for rather than assume. Renders
@@ -1542,6 +1556,29 @@ async function runBlotImpl(args) {
     }
     if (activeProductChanged) {
       nextMeta.active_product_id = mentionScope.activeProductId;
+      /**
+       * ## ⚠️ AND THE SAME FACT ONTO THE STRATEGY DOCUMENT, WHICH IS WHAT SCOPES IT
+       *
+       * `product` is the only field marked `scopes: true`: the document belongs to one
+       * product, and applyStrategyPatch rebuilds it from scratch when the product being
+       * written differs from the one on the record. So writing it here is not
+       * bookkeeping, it is the mechanism by which switching products discards a whole
+       * campaign's worth of decisions — which is the correct behaviour, because a page
+       * audit, an awareness call and an offer for product A say nothing about product B.
+       *
+       * ⚠️ THE PURE PATCH, NOT persistStrategyField, AND ONLY HERE. That helper is a
+       * fresh-read plus this same patch plus a write; this block has already done the
+       * fresh read and is about to do the write. Calling it would add a round trip and,
+       * worse, open a lost-update window between the two writes in the same turn. Same
+       * function, same contract, one write.
+       */
+      nextMeta[CAMPAIGN_STRATEGY_KEY] = applyStrategyPatch(nextMeta[CAMPAIGN_STRATEGY_KEY], {
+        name: "product",
+        value: mentionScope.activeProductId,
+        status: STRATEGY_STATUS.SETTLED,
+        source: STRATEGY_SOURCE.OWNER_STATED,
+        productId: mentionScope.activeProductId,
+      });
     }
     convUpdates.metadata = nextMeta;
   }

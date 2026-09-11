@@ -15,9 +15,23 @@
  *
  * A rule cannot fix that; only removing the competition can. This is the first half
  * of doing so: derive where the conversation actually IS, and put one short block at
- * the tail naming the single open decision. The second half — scoping PLANNING_BLOCK
- * itself down to the live beat — waits until the beat LIST is settled, because the
- * strategy work will add beats (funnel diagnosis, awareness) and reorder these.
+ * the tail naming the single open decision.
+ *
+ * ## ✅ THE SECOND HALF IS DONE (2026-09-11): the manual is scoped to the beat
+ *
+ * It waited on the beat LIST settling, and it has — GOAL and DIAGNOSIS were the last
+ * rungs added. `PLANNING_BEAT_SECTIONS` in planningBlocks.js now ships only the
+ * sections the live beat needs, so the manual is 6,580 tokens whole and 372 to 3,649
+ * per beat. The goal beat gets no budget manual at all, which is what stops it
+ * recommending a number nobody asked for; the pictures beat gets no geo manual.
+ *
+ * ⚠️ SO THE TAIL BLOCK NO LONGER WINS ONLY BY BEING LAST. It and the manual now name
+ * the same open decision, which is the whole point — a block that had to out-shout
+ * 6,000 tokens of competing imperatives was never a reliable mechanism.
+ *
+ * ⚠️ ADDING A BEAT MEANS ADDING IT TO PLANNING_BEAT_SECTIONS. A test asserts every
+ * value of BEATS has an entry and every section is reachable from one, so forgetting
+ * fails the build rather than silently shipping the whole manual again.
  *
  * ## The ladder is real state, not a new machine
  *
@@ -399,7 +413,11 @@ NOT THIS TURN: budget, audience, angles, creative, geo, offer. Every one of them
 
   [BEATS.GOAL]: `The product is settled and nothing has been priced yet. The ONE open decision is what this campaign is FOR.
 
-RECOMMEND, DO NOT ASK COLD. "What do you want this campaign to do?" is a form field, and they are paying you for judgment. Read how this business actually makes money — what the page asks a visitor to do, whether money changes hands on the site, what their pixel already records, what they have run before — and name the objective you would run, in one sentence.
+CALL consult_business_model FIRST, this turn, before you write a word of the recommendation. It reads what their pixel actually recorded in the last 28 days, which objectives they have already run and what those cost, and the product's own shape. You have not seen any of that — it arrives two rungs later otherwise, which is why this beat used to guess. Everything factual you then say about their account must trace to a key it handed back.
+
+⚠️ AND SAY WHAT IT COULD NOT SEE. If it returns blind_to entries, name them plainly in one clause rather than reasoning around them: "I can't see your pixel, so I'm going on what you sell" is a better sentence than a confident read of an account you never opened. Most owners at this point have no Meta connection and no history, and pretending otherwise is the fastest way to lose one.
+
+RECOMMEND, DO NOT ASK COLD. "What do you want this campaign to do?" is a form field, and they are paying you for judgment. Read what came back — whether money changes hands on their site, what the pixel counts, what they have run before — and name the objective you would run, in one sentence.
 
 THEN NAME WHAT IT COSTS THEM, in the same breath. That clause is the whole reason this is a beat and not a default: leads are cheaper to buy and worth nothing without a close rate; sales need a pixel that reports a purchase and enough budget to feed it; traffic buys visits and tells you nothing about who bought. Be specific to THIS business — "leads are cheaper" is true of everyone and says nothing.
 

@@ -1,0 +1,241 @@
+import { describe, it, expect } from "vitest";
+import { recordDiagnosisFacts, recordDiagnosisDecisions, standingFor } from "../recordDiagnosis";
+import { persistStrategyField, persistStrategyFields } from "../persistStrategy";
+import { readStrategy, fieldValue, fieldStatus, wasAgreed, isStale } from "../readStrategy";
+import { STATUS, SOURCE } from "../strategyShape";
+
+const P = "p1";
+const ARGS = { userId: "u1", conversationId: "c1" };
+
+function sb(initialMeta = {}) {
+  const state = { metadata: { ...initialMeta }, writes: 0 };
+  const api = {
+    from() { return api; },
+    select() { return api; },
+    eq() { return api; },
+    maybeSingle() { return Promise.resolve({ data: { metadata: state.metadata }, error: null }); },
+    update(patch) {
+      state.metadata = patch.metadata;
+      state.writes += 1;
+      return { eq: () => ({ eq: () => Promise.resolve({ error: null }) }) };
+    },
+  };
+  return { api, state };
+}
+
+const THESIS = {
+  does_today: "pays an agency 40% of spend",
+  believes: "that more creative always beats better targeting",
+  friction: "nobody internally can judge whether the ads are good",
+  trigger: "the monthly invoice lands next to flat revenue",
+};
+
+describe("standingFor", () => {
+  /**
+   * ⚠️ MIRRORS diagnosisWasAgreed RATHER THAN RE-DECIDING IT. A value the owner waved
+   * away may be USED and may not be ATTRIBUTED — "we agreed to target problem-aware
+   * buyers" is a false sentence when nobody agreed.
+   */
+  it("separates agreement from merely ending the rung", () => {
+    expect(standingFor("approved")).toEqual([STATUS.SETTLED, SOURCE.OWNER_AGREED]);
+    expect(standingFor("corrected")).toEqual([STATUS.SETTLED, SOURCE.OWNER_CORRECTED]);
+    expect(standingFor("skipped")).toEqual([STATUS.PROPOSED, SOURCE.BLOT_PROPOSED]);
+    expect(standingFor(undefined)).toEqual([STATUS.PROPOSED, SOURCE.BLOT_PROPOSED]);
+  });
+});
+
+describe("recordDiagnosisFacts", () => {
+  it("records the read as firm but never as something they agreed to", async () => {
+    const { api, state } = sb();
+    await recordDiagnosisFacts({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      facts: { objective: "LEADS" }, mustNotClaim: ["no reviews"], firstCampaign: false,
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldValue(doc, "diagnosis").facts).toEqual({ objective: "LEADS" });
+    expect(fieldStatus(doc, "diagnosis")).toBe(STATUS.SETTLED);
+    // Nobody agrees to a fact sheet.
+    expect(wasAgreed(doc, "diagnosis")).toBe(false);
+  });
+
+  it("re-running the read on a later turn costs nothing", async () => {
+    const { api, state } = sb();
+    const run = () => recordDiagnosisFacts({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      facts: { objective: "LEADS" }, mustNotClaim: [], firstCampaign: false,
+    });
+    await run();
+    const res = await run();
+    // `diagnosis` invalidates nothing, so a second read knocks nothing over.
+    expect(res.stale).toEqual([]);
+  });
+});
+
+describe("recordDiagnosisDecisions", () => {
+  it("settles the buyer, the awareness stage and where leads land, in one write", async () => {
+    const { api, state } = sb();
+    const res = await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      outcome: "approved",
+      buyerThesis: THESIS, awareness: "solution_aware", leadDestination: "WEBSITE",
+      ownerSaid: "yes that's them",
+    });
+    expect(res.persisted).toBe(true);
+    // ⚠️ ONE write, not three — see the note on persistStrategyFields.
+    expect(state.writes).toBe(1);
+
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldValue(doc, "buyer_thesis")).toEqual(THESIS);
+    expect(fieldValue(doc, "awareness")).toBe("solution_aware");
+    expect(fieldValue(doc, "lead_destination")).toBe("WEBSITE");
+    expect(wasAgreed(doc, "awareness")).toBe(true);
+  });
+
+  /**
+   * ⚠️ `undefined` MEANS THE SUBJECT NEVER CAME UP. Writing it would record a decision
+   * out of a silence, and the beat that owns the field would close on nothing.
+   */
+  it("leaves a field they never discussed unset", async () => {
+    const { api, state } = sb();
+    await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      outcome: "approved", awareness: "problem_aware",
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldStatus(doc, "awareness")).toBe(STATUS.SETTLED);
+    expect(fieldStatus(doc, "lead_destination")).toBe(STATUS.UNSET);
+    expect(fieldStatus(doc, "buyer_thesis")).toBe(STATUS.UNSET);
+  });
+
+  it("records an explicit null, because clearing something is a real decision", async () => {
+    const { api, state } = sb();
+    await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      outcome: "approved", leadDestination: null,
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldStatus(doc, "lead_destination")).toBe(STATUS.SETTLED);
+    expect(fieldValue(doc, "lead_destination")).toBeNull();
+  });
+
+  it("writes a skipped read as proposed, so nothing can claim they agreed", async () => {
+    const { api, state } = sb();
+    await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      outcome: "skipped", awareness: "product_aware",
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldStatus(doc, "awareness")).toBe(STATUS.PROPOSED);
+    expect(wasAgreed(doc, "awareness")).toBe(false);
+  });
+
+  it("does nothing at all when they settled nothing", async () => {
+    const { api, state } = sb();
+    const res = await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation: {}, productId: P, outcome: "approved",
+    });
+    expect(res.persisted).toBe(false);
+    expect(res.skipped).toBe("nothing_settled");
+    expect(state.writes).toBe(0);
+  });
+});
+
+/**
+ * ## The cascade these fields exist to turn on
+ *
+ * ⚠️ THE EDGES WERE DECORATIVE UNTIL NOW. `awareness → angles, scenes` and
+ * `buyer_thesis → angles` are in INVALIDATES, and the legacy adapter rebuilds a
+ * projected field on every read — so it has no prior value to differ from and could
+ * never invalidate anything. Changing the awareness stage after the angles were agreed
+ * marked nothing stale, and nobody was told the angles no longer followed from the
+ * buyer they were written for.
+ */
+describe("what a correction knocks over", () => {
+  async function withSettledAngles() {
+    const { api, state } = sb();
+    const conversation = { metadata: state.metadata };
+    await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation, productId: P,
+      outcome: "approved", awareness: "problem_aware", buyerThesis: THESIS,
+    });
+    await persistStrategyField({
+      supabase: api, ...ARGS, conversation, productId: P,
+      name: "angles", value: [{ label: "Stop re-briefing" }],
+      status: STATUS.SETTLED, source: SOURCE.OWNER_AGREED,
+    });
+    return { api, state, conversation };
+  }
+
+  it("marks the angles stale when the awareness stage moves under them", async () => {
+    const { api, state, conversation } = await withSettledAngles();
+    const res = await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation, productId: P,
+      outcome: "corrected", awareness: "most_aware",
+    });
+    expect(res.stale).toContain("angles");
+    expect(isStale(readStrategy({ metadata: state.metadata }, { productId: P }), "angles")).toBe(true);
+  });
+
+  it("leaves them alone when the owner restates the same stage", async () => {
+    const { api, state, conversation } = await withSettledAngles();
+    const res = await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation, productId: P,
+      outcome: "approved", awareness: "problem_aware",
+    });
+    // Re-stating a decision is not changing it — otherwise the owner is told their
+    // angles moved every time they say yes twice.
+    expect(res.stale).toEqual([]);
+    expect(isStale(readStrategy({ metadata: state.metadata }, { productId: P }), "angles")).toBe(false);
+  });
+
+  it("tells the caller the money moved when they correct the objective", async () => {
+    const { api, state } = sb();
+    const conversation = { metadata: state.metadata };
+    await persistStrategyField({
+      supabase: api, ...ARGS, conversation, productId: P,
+      name: "economics", value: { break_even_cents: 4000 },
+      status: STATUS.SETTLED, source: SOURCE.BLOT_DERIVED,
+    });
+    const res = await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation, productId: P,
+      outcome: "corrected", objective: "LEADS",
+    });
+    expect(res.stale).toContain("economics");
+  });
+});
+
+/**
+ * ⚠️ THE ORDERING TRAP, MADE A TEST. `objective` invalidates `lead_destination`, and the
+ * owner names both in one sentence ("make it leads, they fill in the form on the page").
+ * Applied in argument order the objective's cascade lands on the lead destination
+ * written a moment earlier — and the next turn asks them again about the thing they just
+ * answered.
+ */
+describe("persistStrategyFields ordering", () => {
+  it("does not let one answer in a batch knock over another", async () => {
+    const { api, state } = sb();
+    const conversation = { metadata: state.metadata };
+    await persistStrategyField({
+      supabase: api, ...ARGS, conversation, productId: P,
+      name: "lead_destination", value: "WEBSITE",
+      status: STATUS.SETTLED, source: SOURCE.OWNER_AGREED,
+    });
+    await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation, productId: P,
+      outcome: "corrected", objective: "LEADS", leadDestination: "INSTANT_FORM",
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldValue(doc, "lead_destination")).toBe("INSTANT_FORM");
+    expect(fieldStatus(doc, "lead_destination")).toBe(STATUS.SETTLED);
+    expect(isStale(doc, "lead_destination")).toBe(false);
+  });
+
+  it("refuses a batch with nothing in it rather than writing an empty document", async () => {
+    const { api, state } = sb();
+    const res = await persistStrategyFields({
+      supabase: api, ...ARGS, conversation: {}, productId: P, patches: [],
+    });
+    expect(res.persisted).toBe(false);
+    expect(state.writes).toBe(0);
+  });
+});
