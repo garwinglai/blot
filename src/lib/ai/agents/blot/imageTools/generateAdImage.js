@@ -382,6 +382,12 @@ export async function generateAdImage(context, {
     // Nothing checked for it, so "no text images" could be honoured in the brief and
     // then undone by any tail that mentioned text, with no gate downstream to notice.
     textless,
+    // ⚠️ ONE IMAGE, BECAUSE SOMEBODY IS WAITING ON IT. A reroll here costs a
+    // vision call and a second full render on the slowest step in the product,
+    // and the measurement says it was buying nothing: 13 rerolls in 30 days, none
+    // of them carrying a correction. The campaign build still checks — no one is
+    // watching that. Owner's call 2026-09-11, see renderCreativeChecked's header.
+    enabled: false,
     meter: context?.meter,
     // Already running, and already showing this ad's row. renderCreativeChecked appends
     // its inspection (and a redraw, if one is needed) to THIS list.

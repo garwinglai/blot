@@ -54,6 +54,9 @@ export function createComposeImagesTool(context) {
       const result = await renderCreativeChecked({
         advertiser: context?.brandKit?.business_name || null,
         headline: headline || null,
+        // One image: somebody is waiting. See renderCreativeChecked's header
+        // for the measurement and generateAdImage for the same call.
+        enabled: false,
         meter: context?.meter,
         progressLabels: ["Combining your images"],
         renderArgs: {

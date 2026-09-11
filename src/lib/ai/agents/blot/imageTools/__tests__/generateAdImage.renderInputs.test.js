@@ -77,6 +77,24 @@ describe("one call, one picture", () => {
     expect(artDirectAd).toHaveBeenCalledOnce();
   });
 
+  /**
+   * ⚠️ ONE IMAGE, BECAUSE SOMEBODY IS WAITING ON IT. Owner's call 2026-09-11. The
+   * defect screen costs a vision call and then a whole second render on the
+   * slowest step in the product, and it was not earning that: measured over 30
+   * days and 225 renders, 13 rerolls, and ZERO of them carried a correction. Every
+   * one re-sent a byte-identical prompt to the same model, which renderCreative
+   * Checked's own notes record as measured and rejected.
+   *
+   * ⚠️ THE FLAG, NOT THE CALL COUNT, IS WHAT THIS PINS. renderCreativeChecked is
+   * mocked in this file, so a reroll happening inside it is invisible here — which
+   * is exactly how the old behaviour survived every test in this suite. The only
+   * thing observable from outside is what we ask it for.
+   */
+  it("asks for one image and no defect screen", async () => {
+    await generateAdImage(CTX, BASE);
+    expect(renderCreativeChecked.mock.calls[0][0].enabled).toBe(false);
+  });
+
   it("renders the shot the art director wrote", async () => {
     await generateAdImage(CTX, BASE);
     expect(renderArgs().approvedPrompt).toBe("a directed prompt");

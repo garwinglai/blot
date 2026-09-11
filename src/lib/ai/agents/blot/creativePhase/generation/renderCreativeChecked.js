@@ -28,6 +28,32 @@
  *
  * ⚠️ IT FAILS OPEN, inherited from inspectAdImage: an inspection that errors or
  * times out returns "usable", so a check that breaks costs nothing but the call.
+ *
+ * ## ⚠️ OFF ON THE CHAT PATH — OWNER'S CALL 2026-09-11
+ *
+ * The three chat image tools pass `enabled: false`. The campaign build still
+ * checks, because nobody is sitting watching it. What decided it:
+ *
+ * A person waiting on a chat render pays for the gate twice — the vision call,
+ * then a whole second image — and the render is the slowest thing in the product.
+ * A build has no one watching, so the same spend costs nothing anybody feels.
+ *
+ * ⚠️ AND THE GATE WAS NOT EARNING IT. Measured over 30 days and 225 renders:
+ * 13 rerolls, and ZERO of them carried a correction. Every one re-sent a
+ * byte-identical prompt to the same model, which is the exact thing the note
+ * below records as measured and rejected. `headline_missing` is the only defect
+ * with no entry in CORRECTIONS, so all 13 were that one finding — and the comment
+ * above `headline_present` in inspectAdImage records that it has already been
+ * caught answering FALSE on ads that were fine.
+ *
+ * ⚠️ SO THE HOLE IS STILL OPEN, and turning the chat path off did not close it.
+ * If this is ever switched back on, `headline_missing` needs a correction or it
+ * needs to stop triggering a reroll. It currently does neither.
+ *
+ * ⚠️ EXPLICIT AT EACH CALL SITE RATHER THAN INFERRED HERE. The tempting version
+ * reads "a checklist is being driven, so somebody is watching, so skip it" — true
+ * today at all five call sites, and a trap: it would silently disarm the build's
+ * quality gate the day anyone gave the build a progress list.
  */
 
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
