@@ -31,10 +31,29 @@ export const CONNECT_META_LINK = "/panel/integrations";
  *                          owner can explain. The ONLY state that shows a card.
  */
 export async function resolvePixelMappingNeed({ supabase, userId, accessToken }) {
-  if (!accessToken || !supabase || !userId) return { state: "meta_not_connected" };
+  if (!supabase || !userId) return { state: "meta_not_connected" };
 
+  /**
+   * ## ⚠️ THE ROWS DECIDE WHETHER META IS CONNECTED. THE TOKEN DOES NOT.
+   *
+   * This used to return "meta_not_connected" whenever the CALLER had no access token,
+   * before looking at anything. But a caller has no token in a case that is the opposite
+   * of disconnected: an owner with SEVERAL ad accounts, where `resolveAdAccount` rightly
+   * refuses to guess which one and therefore hands back no integration and no token.
+   *
+   * Live 2026-09-12 an owner with two connected accounts was told "your Meta account
+   * isn't connected yet" with a link to connect it, in the middle of a budget
+   * conversation. The same false sentence the goal beat had already been fixed for, by a
+   * different route — ambiguity read as absence.
+   *
+   * With rows present and no token there is simply nothing to ask about yet: the account
+   * question is answered elsewhere, and the pixel card belongs to a specific account.
+   * "nothing_to_map" is the honest state, and it is the one state that says nothing at
+   * all — which is exactly right for a question that is not Blot's to raise here.
+   */
   const { data: rows } = await rowsForUser(supabase, userId, "id, access_token, metadata");
   if (!rows?.length) return { state: "meta_not_connected" };
+  if (!accessToken && !rows.some((r) => r?.access_token)) return { state: "meta_not_connected" };
 
   const pixelId = pickPixelId(rows);
   const owning = owningRow(rows, pixelId);

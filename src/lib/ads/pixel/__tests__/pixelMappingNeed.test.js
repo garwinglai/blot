@@ -36,8 +36,25 @@ beforeEach(() => {
  * again every turn. He stopped replying and never launched a campaign.
  */
 describe("no Meta connection", () => {
-  it("reports meta_not_connected when there is no token", async () => {
+  /**
+   * ⚠️ THIS TEST USED TO ASSERT THE OPPOSITE, AND THE OLD EXPECTATION WAS THE BUG.
+   *
+   * A row with a live token IS a connection, whatever the caller happened to pass. The
+   * caller has no token in a case that is the opposite of disconnected: several ad
+   * accounts, where resolveAdAccount rightly refuses to guess which one — and live
+   * 2026-09-12 an owner with two connected accounts was told "your Meta account isn't
+   * connected yet" in the middle of a budget conversation.
+   *
+   * The regression this file exists for is the NEXT test: an owner with NO rows. That one
+   * is unchanged and still the thing to protect.
+   */
+  it("does not call a live connection missing just because the caller had no token", async () => {
     const out = await call([row({ pixel_id: PIXEL })], { accessToken: null });
+    expect(out.state).not.toBe("meta_not_connected");
+  });
+
+  it("reports meta_not_connected when every row is missing its token", async () => {
+    const out = await call([{ id: "int1", access_token: null, metadata: {} }], { accessToken: null });
     expect(out.state).toBe("meta_not_connected");
   });
 
@@ -123,5 +140,43 @@ describe("which pixel it asks about", () => {
       }),
     ];
     expect((await call(rows)).pixel_id).toBe("px_live");
+  });
+});
+
+/**
+ * ## ⚠️ AMBIGUITY IS NOT ABSENCE, AND THIS SAID IT WAS
+ *
+ * The first line returned "meta_not_connected" whenever the CALLER had no access token,
+ * before looking at anything. A caller has no token in a case that is the opposite of
+ * disconnected: several ad accounts, where resolveAdAccount rightly refuses to guess.
+ *
+ * Live 2026-09-12 an owner with two connected accounts was told "your Meta account isn't
+ * connected yet", with a link to connect it, in the middle of a budget conversation.
+ */
+describe("an owner whose account is connected but not yet chosen", () => {
+  const connectedRows = [
+    { id: "r1", access_token: "t1", metadata: {} },
+    { id: "r2", access_token: "t2", metadata: {} },
+  ];
+
+  it("is never told to connect Meta", async () => {
+    const out = await call(connectedRows, { accessToken: null });
+    expect(out.state).not.toBe("meta_not_connected");
+  });
+
+  /** The pixel card belongs to a specific account, so with none chosen there is nothing to ask. */
+  it("says nothing at all rather than raising a question that is not its own", async () => {
+    expect((await call(connectedRows, { accessToken: null })).state).toBe("nothing_to_map");
+  });
+
+  it("still says not connected when there really are no rows", async () => {
+    expect((await call([], { accessToken: null })).state).toBe("meta_not_connected");
+    expect((await call(null, { accessToken: "t" })).state).toBe("meta_not_connected");
+  });
+
+  /** Rows that exist but carry no usable token are a broken connection, not a live one. */
+  it("treats rows with no token at all as not connected", async () => {
+    const out = await call([{ id: "r1", access_token: null, metadata: {} }], { accessToken: null });
+    expect(out.state).toBe("meta_not_connected");
   });
 });
