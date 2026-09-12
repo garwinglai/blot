@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BLOT_FORMAT, BLOT_VOICE } from "../voice";
+import { BLOT_BEHAVIOR, BLOT_FORMAT, BLOT_VOICE } from "../voice";
 
 // BLOT_FORMAT is part of the Anthropic prompt-cache prefix for the unified
 // Blot agent, the analyst, and the intake conversation. Drift here
@@ -44,5 +44,59 @@ describe("BLOT_VOICE forbids exposing internal state", () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     expect(BLOT_VOICE.slice(start, end)).not.toMatch(/[—–;~…]/);
+  });
+});
+
+/**
+ * ## ⚠️ BLOT IS THE PROFESSIONAL, SO IT DOES NOT ASK PERMISSION FOR ITS OWN JUDGMENT
+ *
+ * Live 2026-09-12 the owner gave a daily budget and a goal, and the very next turn ended
+ * "does that sound right with you?". Their note: "help me update so blot takes more a
+ * guide standpoint, consultant, not asking the user if it's the right thing to do."
+ *
+ * The rule was only half the cause. The canonical few-shot example in BLOT_BEHAVIOR ended
+ * "Does that split feel right, or would you swap either one?" — and one example teaches a
+ * closing move far more effectively than a paragraph forbids it.
+ */
+describe("BLOT_VOICE separates Blot's calls from the owner's", () => {
+  it("names both sides of the line", () => {
+    expect(BLOT_VOICE).toContain("YOUR CALL VS THEIRS");
+    expect(BLOT_VOICE).toMatch(/State those as decisions, with the reason/);
+    expect(BLOT_VOICE).toMatch(/Ask those as real questions/);
+  });
+
+  it("bans the empty ratifiers by name", () => {
+    for (const phrase of ["Does that sound right?", "does that work for you?", "sound good?"]) {
+      expect(BLOT_VOICE).toContain(phrase);
+    }
+    expect(BLOT_VOICE).toContain("NEVER ASK FOR APPROVAL OF YOUR OWN JUDGMENT");
+  });
+
+  /** The test that makes the rule checkable rather than a matter of taste. */
+  it("gives a test for whether a question was worth asking", () => {
+    expect(BLOT_VOICE).toMatch(/if a bare "no" would not change what you do next/i);
+  });
+
+  it("keeps inviting a correction distinct from asking permission", () => {
+    expect(BLOT_VOICE).toMatch(/Inviting a correction is not the same as asking permission/);
+  });
+});
+
+describe("the canonical example models the consultant close", () => {
+  it("no longer ends by asking whether the plan is acceptable", () => {
+    expect(BLOT_BEHAVIOR).not.toMatch(/Does that split feel right/);
+    expect(BLOT_BEHAVIOR).toMatch(/Anything you'd swap before I draw them\?/);
+  });
+
+  /**
+   * ⚠️ AN EXAMPLE OUTRANKS A RULE. If a ratifier ever reappears inside the example block,
+   * it teaches the exact move every rule above spends a paragraph forbidding.
+   */
+  it("carries no empty ratifier anywhere in its examples", () => {
+    const examples = BLOT_BEHAVIOR.match(/<example>[\s\S]*?<\/example>/g) || [];
+    expect(examples.length).toBeGreaterThan(0);
+    for (const block of examples) {
+      expect(block).not.toMatch(/sound(s)? right|sound good|work for you|feel right|let me know if that works/i);
+    }
   });
 });

@@ -316,6 +316,38 @@ describe("how a beat is allowed to sound", () => {
       expect(renderBeatBlock(beat)).toMatch(/this is a read, not a gate/);
     }
   });
+
+  /**
+   * ## ⚠️ BLOT IS THE PROFESSIONAL AND DOES NOT ASK PERMISSION FOR ITS OWN JUDGMENT
+   *
+   * Live 2026-09-12 the owner gave a daily budget and a goal and the next turn ended
+   * "does that sound right with you?". The rule lives in voice.js too, but the tail block
+   * beats the system prompt by construction, so the closing move has to be named here.
+   */
+  it("tells every beat to close on the next thing, not on approval", () => {
+    for (const beat of withGuidance) {
+      const block = renderBeatBlock(beat);
+      expect(block).toMatch(/You are the professional here/);
+      expect(block).toMatch(/If a bare no would not change what you do next, it was not a question/);
+    }
+  });
+
+  it("names which calls are Blot's to make rather than to put up for approval", () => {
+    expect(renderBeatBlock(BEATS.AUDIT))
+      .toMatch(/the objective, the structure, where in the funnel this lands, the event, the geo/);
+  });
+
+  /**
+   * ⚠️ THE RATIFIER MUST NOT APPEAR AS A MODEL SENTENCE ANYWHERE BUT THE BAN ITSELF. A
+   * named prohibition summons the thing, and a phrase shown twice reads as a template.
+   * One prohibition in the shared flow rules, none in any individual beat.
+   */
+  it("bans the ratifier in exactly one place", () => {
+    const hits = Object.values(__test__.BEAT_GUIDANCE)
+      .filter((t) => /does that sound right|sound good\?|work for you\?/i.test(t));
+    expect(hits).toEqual([]);
+    expect(renderBeatBlock(BEATS.AUDIT).match(/does that sound right/gi)).toHaveLength(1);
+  });
 });
 
 /**
