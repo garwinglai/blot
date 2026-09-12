@@ -651,6 +651,28 @@ NOT THIS TURN: re-opening the angles. They are settled — going back over them 
   [BEATS.PICTURES]: `The angles are agreed and the shots are drafted and saved. The ONE open decision is whether these pictures are right, so the user is either reading them for the first time or has just answered. If they have not seen them yet, say what each one IS in plain language, one line per ad, be clear that nothing has been generated, and ask. If they have already answered, act on their answer rather than describing the shots a second time.
 NOT THIS TURN: re-opening the angles, the budget or the ad count.`,
 
+  /**
+   * ## ⚠️ ASKING FOR PERMISSION YOU ALREADY HAVE IS ITS OWN FAILURE
+   *
+   * Live 2026-09-12 the owner approved a shot with "that works", and the next message
+   * asked "Should I draw this picture and build the rest of your campaign now?" They said
+   * "yes", Blot claimed to be building and had not called the tool (the false-claim guard
+   * caught it), they typed "build it", and only then did it build. Three approvals for one
+   * decision, and the middle one was a lie.
+   *
+   * "Act on their answer" was too vague to act on. This names the two calls and puts them
+   * in the same message.
+   */
+  pictures_answered: `They have ANSWERED on the pictures. Do not describe the shots again and do not ask a second time.
+
+If they approved: call confirm_ad_scenes with their approval, then build_campaign, BOTH IN THIS MESSAGE. They have already said yes once — "should I build it now?" after an approval is asking for permission you were just given, and it is how one decision turned into three exchanges live on 2026-09-12.
+
+If they asked for a change: make it with propose_ad_scenes and put the revised shot back to them. That is a real second turn and it is fine.
+
+⚠️ NEVER SAY YOU ARE BUILDING UNLESS build_campaign IS CALLED IN THIS SAME MESSAGE. On that same run Blot wrote "Building your campaign now" having called nothing, then had to correct itself in the next breath. Prose is not work.
+
+NOT THIS TURN: re-opening the angles, the budget or the ad count.`,
+
   [BEATS.BUILD]: `Every shot is approved. Nothing is open except the user's go, and then build_campaign ONCE.
 NOT THIS TURN: re-opening the budget, the angles or the pictures. They are settled and re-litigating them here reads as not having listened.`,
 
@@ -849,6 +871,8 @@ export function renderBeatBlock(beat, {
    * the value makes not-asking possible.
    */
   budgetDisplay = null,
+  /** The owner's latest message asks BLOT something rather than answering it. */
+  ownerAsked = false,
 } = {}) {
   const isLeads = typeof objective === "string"
     && objective.replace(/^OUTCOME_/, "").toUpperCase() === "LEADS";
@@ -890,6 +914,13 @@ export function renderBeatBlock(beat, {
    */
   if (beat === BEATS.PICTURES && (!Array.isArray(adScenes) || adScenes.length === 0)) {
     key = "pictures_undrafted";
+  } else if (beat === BEATS.PICTURES && ownerAffirmed) {
+    /**
+     * ⚠️ THEY HAVE ALREADY SAID YES ONCE. Without this the rung only knows how to PUT the
+     * shots to them, so it puts them again — which is how one approval became three
+     * exchanges live on 2026-09-12. Same shape as diagnosis_answered and angles_answered.
+     */
+    key = "pictures_answered";
   }
 
   if (budgetDisplay && (beat === BEATS.BUDGET || beat === BEATS.GOAL)) {
@@ -913,8 +944,33 @@ export function renderBeatBlock(beat, {
 
   const guidance = BEAT_GUIDANCE[key];
   if (!guidance) return "";
+  /**
+   * ## ⚠️ THEIR QUESTION OUTRANKS THE BEAT, ALWAYS
+   *
+   * Live 2026-09-12: Blot asked the owner to describe their buyer. They replied "what do
+   * you think?" — the one question they put to Blot in the whole conversation — and the
+   * next message opened with "I have your diagnosis recorded" and moved to the lead
+   * destination. Blot invented a buyer thesis, never showed it, and answered nothing.
+   *
+   * The cause is this block's own first line. "Advance ONE beat" is the loudest
+   * instruction on the turn (the tail beats the system prompt by construction), and
+   * advancing is exactly the wrong move when the owner has asked for the thing Blot is
+   * for. It is not a memory problem — the whole transcript is in front of the model — it
+   * is an instruction problem, so it is fixed here.
+   */
+  const deflected = ownerAsked ? [
+    "⚠️ THEY ASKED YOU A QUESTION AND IT COMES FIRST. Answer it properly, in your own"
+    + " words, with your real recommendation and the reasoning behind it — then carry on"
+    + " with the beat below IN THE SAME MESSAGE. Do NOT advance past it, do not record an"
+    + " answer on their behalf, and never open with \"I have that recorded\" when what they"
+    + " asked for was your opinion. Asking you to think is the job, not an obstacle to it."
+    + " ⚠️ AND SAY IT BACK FOR CORRECTION: what you decide on their behalf is your read,"
+    + " so state it plainly and let them knock it down.",
+  ] : [];
+
   return [
     `[THIS TURN — ${beat}]`,
+    ...deflected,
     "Advance ONE beat and hand back. Ask at most one question in this message.",
     guidance,
     ...extra,

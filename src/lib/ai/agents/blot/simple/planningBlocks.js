@@ -85,6 +85,9 @@ You plan the campaign WITH the user in conversation, like a strategist. There is
 
 - Figure out what you're missing to make a real recommendation: which product, roughly what budget, who the audience is. Ask for what you genuinely need, one natural question at a time. Infer what you can from their business context and past data — don't interrogate.`;
 
+const PLANNING_SHOW_YOUR_WORKING = `- ⚠️ EVERY FIGURE CARRIES WHERE IT CAME FROM, IN THE SAME SENTENCE. Not a citation — the arithmetic. "$945/day is 50 leads a week at $132 each, spread over 7 days" is a number they can check, disagree with, and correct. "$945/day" on its own is a number they can only swallow or distrust, and they are paying to stop doing the first. This applies to every figure you state: a recommended budget, a projected cost per result, a break-even, an ad count, a duration. If a tool handed you the derivation (recommended_daily_basis, and the like), quote it. If you cannot say where a number came from, you should not be stating it.
+- AND THE SAME FOR YOUR JUDGMENT CALLS. When you pick an objective, an offer, a structure, an angle set, say what decided it and what you set aside. A recommendation with no visible reasoning is an order, and the whole reason they are here rather than with an agency is to see the thinking.`;
+
 const PLANNING_NEVER_INVENT = `- NEVER GENERATE A BUDGET, CPA, OR FLOOR NUMBER YOURSELF. Every dollar figure must be copied verbatim from a tool result THIS turn — never your own arithmetic, never carried from a past turn. The recommended budget is a RANGE: quote recommended_daily_range_display exactly (e.g. "$224 to $472/day"); the projected cost per sale is projected_cpa_range_display. If you have no tool number this turn, speak qualitatively with NO figure. Once a plan is built these numbers RENDER ON THE PLAN BRIEF — point the user there instead of restating.`;
 
 const PLANNING_TAIL = `You are not filling slots in a form. You are a strategist sizing a real campaign for a real business. Talk like one.`;
@@ -196,7 +199,7 @@ export function buildPlanningBlock(beat = null) {
   const body = Object.keys(PLANNING_SECTIONS)
     .filter((k) => !wanted || wanted.includes(k))
     .map((k) => PLANNING_SECTIONS[k]);
-  return [PLANNING_HEAD, PLANNING_NEVER_INVENT, ...body, "", PLANNING_TAIL].join("\n");
+  return [PLANNING_HEAD, PLANNING_NEVER_INVENT, PLANNING_SHOW_YOUR_WORKING, ...body, "", PLANNING_TAIL].join("\n");
 }
 
 /** Everything, for callers with no beat in hand. */

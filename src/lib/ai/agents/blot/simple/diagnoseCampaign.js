@@ -512,6 +512,31 @@ export function createDiagnoseCampaignTool(context) {
             ? "Use one of these as the comparison anyway?"
             : "Which campaign should this one be read against?",
           reply_text: "Read this plan against {name}.",
+          /**
+           * ## ⚠️ A CARD THAT APPEARS WITH NO INVITATION READS AS A BUG
+           *
+           * The picker rides along with the read, correctly — the page has already been
+           * paid for and stopping the turn to ask would waste it. But nothing told Blot to
+           * INTRODUCE it, so live 2026-09-12 two campaign rows appeared under a paragraph
+           * that never mentioned them. The owner's note: "in the screenshot it shows a
+           * campaign picker... why is it showing that right there?"
+           *
+           * ⚠️ AND THE REASON IS DIFFERENT IN THE TWO CASES. `found_but_unused` means Blot
+           * looked at their history and deliberately used NONE of it, which is exactly the
+           * thing the owner asked to always be told about. `ask_which` means it genuinely
+           * cannot tell which one is comparable. Saying the wrong one is worse than saying
+           * nothing.
+           */
+          say_about_picker: past.found_but_unused
+            ? "ONE LINE INTRODUCING THE CARD BELOW YOUR READ, and it is the honest half of"
+              + " what you just said: you found campaigns on their account and used none of"
+              + " them in this plan, because they are too thin to steer by. Name why in a"
+              + " clause, then say they can pick one to be read against anyway if they"
+              + " disagree. Never let the card appear unannounced."
+            : "ONE LINE INTRODUCING THE CARD BELOW YOUR READ: you cannot tell which of these"
+              + " past campaigns this plan should be compared against, and picking the wrong"
+              + " one would make every number after it about a different product. Ask them to"
+              + " choose. Never let the card appear unannounced.",
         } : {}),
         // The owner's own site, for the awareness read. NOT for describing their buyer:
         // the only honest inference here is about what their COPY assumes, and that is

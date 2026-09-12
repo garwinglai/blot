@@ -42,6 +42,7 @@ import { relativeTime } from "@/lib/utils/dateFormat";
 import { getLever } from "@/lib/ads/actions/registry";
 import { buildLinkedStepsDirective, collectGroupSteps } from "./linkedSteps";
 import { parseFocusIntent, focusIntentLine } from "./focusIntent";
+import { rememberDefaultAdAccount } from "@/lib/ads/meta/resolveAdAccount";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -321,6 +322,15 @@ export async function POST(request) {
       extraMetadata?.selectedAdAccountId && /^[\w-]+$/.test(extraMetadata.selectedAdAccountId)
         ? extraMetadata.selectedAdAccountId
         : null;
+    /**
+     * ⚠️ AND IT BECOMES THEIR DEFAULT, so the picker is a question asked once rather than
+     * once per campaign. Fire and forget: a failed write costs one more picker, never the
+     * turn. See rememberDefaultAdAccount.
+     */
+    if (pickedAdAccountId) {
+      rememberDefaultAdAccount({ supabase, userId: user.id, adAccountId: pickedAdAccountId })
+        .catch(() => null);
+    }
     if (
       pickedAdAccountId
       && conversation

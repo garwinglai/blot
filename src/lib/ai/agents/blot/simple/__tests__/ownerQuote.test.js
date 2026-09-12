@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   withCurrentUserMessage, ownerAnsweredAQuestion, ownerJustAffirmed,
-  ownerReallySaid, ownerWords, lastUserText,
+  ownerReallySaid, ownerWords, lastUserText, ownerAskedAQuestion,
 } from "../ownerQuote";
 
 /**
@@ -70,5 +70,48 @@ describe("lastUserText", () => {
   it("is null when the owner has not spoken", () => {
     expect(lastUserText([{ role: "assistant", content: "hi" }])).toBeNull();
     expect(lastUserText([])).toBeNull();
+  });
+});
+
+/**
+ * ## ⚠️ A QUESTION IS NOT AN ANSWER
+ *
+ * Live 2026-09-12: Blot asked the owner to describe their buyer. They replied "what do
+ * you think?". The rung closed, Blot recorded a buyer thesis it had invented, never showed
+ * it, and moved to the next beat. The owner asked for advice and got none — the only
+ * question they put to Blot in the whole conversation went unanswered.
+ */
+describe("the owner asking Blot something", () => {
+  const asked = (text) => [
+    { role: "assistant", content: "What do they do today instead, and what stops them?" },
+    { role: "user", content: text },
+  ];
+
+  it("does not let a request for advice close a rung", () => {
+    for (const q of ["what do you think?", "what would you do?", "you decide", "not sure, you tell me", "no idea", "up to you"]) {
+      expect(ownerAnsweredAQuestion(asked(q)), q).toBe(false);
+    }
+  });
+
+  it("still closes on a real answer", () => {
+    for (const a of ["website", "they use an agency today and think more creative is the fix", "1 in 10"]) {
+      expect(ownerAnsweredAQuestion(asked(a)), a).toBe(true);
+    }
+  });
+
+  /**
+   * ⚠️ A REPLY THAT ANSWERS AND THEN ASKS HAS STILL ANSWERED. Refusing that would reopen a
+   * rung the owner genuinely closed, which is the opposite failure.
+   */
+  it("counts an answer that also carries a question", () => {
+    expect(ownerAnsweredAQuestion(asked(
+      "they use an agency and believe more creative is the fix, but do you think that holds at this budget?",
+    ))).toBe(true);
+  });
+
+  it("reads a bare short question as a question", () => {
+    expect(ownerAskedAQuestion("which one?")).toBe(true);
+    expect(ownerAskedAQuestion("thats right")).toBe(false);
+    expect(ownerAskedAQuestion("")).toBe(false);
   });
 });

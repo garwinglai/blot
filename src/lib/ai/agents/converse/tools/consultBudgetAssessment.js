@@ -846,6 +846,31 @@ export function createConsultBudgetAssessmentTool(context) {
         const recommendedDailyLowCents = dailyRecommendationCents;
         const recommended_daily_range_display = daily_recommendation_display;
 
+        /**
+         * ## ⚠️ THE NUMBER WITHOUT ITS ARITHMETIC IS A NUMBER NOBODY CAN ARGUE WITH
+         *
+         * Live 2026-09-12 Blot told the owner "the floor to exit learning is around
+         * $945/day" and said nothing about where $945 came from. The owner's note: "blot
+         * just threw out a random number without any explanation of how it came up with
+         * that number."
+         *
+         * It is not random — it is cost per result × 50 events ÷ 7 days, rounded to $5 —
+         * and every input is already on screen. A figure whose derivation is shown is one
+         * the owner can check, disagree with, and correct ("my cost per lead is really
+         * $40"). A figure that arrives bare is something to either swallow or distrust,
+         * and this owner is paying precisely to stop doing the first.
+         *
+         * ⚠️ HANDED OVER AS A SENTENCE, NOT ASSEMBLED BY THE MODEL. Every figure in it is
+         * one the tool computed, so Blot cannot get the arithmetic wrong by restating it.
+         */
+        const recommended_daily_basis = (dailyRecommendationCents > 0 && effectiveProjectedCpaCents > 0)
+          ? `${daily_recommendation_display}/day is ${LEARNING_EVENTS} results a week — what Meta needs `
+            + `to finish learning — at ${projected_cpa_display} each, spread over ${LEARNING_DAYS} days. `
+            + "SHOW THIS ARITHMETIC whenever you quote the figure. A number with no derivation is one "
+            + "they can only swallow or distrust, and if their real cost per result is different from "
+            + `${projected_cpa_display} they can only tell you so when they can see it is the input.`
+          : null;
+
         // ── Budget allocation (envelope → pickable options) ───────────────
         // When the user gives an envelope — a recurring MONTHLY budget or a
         // ONE-TIME total — turn it into concrete options tied to the learning
@@ -980,6 +1005,8 @@ export function createConsultBudgetAssessmentTool(context) {
         return JSON.stringify({
           daily_recommendation_cents: dailyRecommendationCents,
           daily_recommendation_display,
+          // Where that figure comes from, in words. See the note above.
+          recommended_daily_basis,
           recommended_daily_low_cents: recommendedDailyLowCents,
           recommended_daily_range_display,
           precision,

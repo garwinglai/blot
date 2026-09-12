@@ -873,3 +873,78 @@ describe("the pricing rung leaves the objective alone", () => {
     expect(b()).toMatch(/All three keep the campaign they agreed to/);
   });
 });
+
+/**
+ * ## ⚠️ THEIR QUESTION OUTRANKS THE BEAT
+ *
+ * Live 2026-09-12: Blot asked the owner to describe their buyer, they replied "what do you
+ * think?", and the next message opened with "I have your diagnosis recorded" and moved on.
+ * Blot invented a buyer thesis, never showed it, and answered nothing. That is not a
+ * memory problem — the whole transcript is in front of the model — it is this block's own
+ * first line, "Advance ONE beat", winning over the one thing Blot is actually for.
+ */
+describe("when the owner asks Blot a question", () => {
+  it("puts answering it above advancing the beat", () => {
+    const b = renderBeatBlock(BEATS.DIAGNOSIS, { ownerAsked: true });
+    expect(b).toMatch(/THEY ASKED YOU A QUESTION AND IT COMES FIRST/);
+    expect(b).toMatch(/Do NOT advance past it/);
+    expect(b).toMatch(/never open with "I have that recorded"/);
+  });
+
+  /** Deciding for them is fine. Deciding silently is not. */
+  it("requires the answer to be stated back for correction", () => {
+    expect(renderBeatBlock(BEATS.DIAGNOSIS, { ownerAsked: true }))
+      .toMatch(/SAY IT BACK FOR CORRECTION/);
+  });
+
+  it("says nothing extra on an ordinary turn", () => {
+    expect(renderBeatBlock(BEATS.DIAGNOSIS, {})).not.toMatch(/THEY ASKED YOU A QUESTION/);
+  });
+
+  it("rides on every beat, not just the read", () => {
+    for (const beat of [BEATS.BUDGET, BEATS.GOAL, BEATS.OFFER, BEATS.ANGLES, BEATS.PICTURES]) {
+      expect(renderBeatBlock(beat, { ownerAsked: true }), beat)
+        .toMatch(/THEY ASKED YOU A QUESTION AND IT COMES FIRST/);
+    }
+  });
+});
+
+/**
+ * ## ⚠️ ASKING FOR PERMISSION YOU ALREADY HAVE
+ *
+ * Live 2026-09-12 the owner approved a shot with "that works". The next message asked
+ * "Should I draw this picture and build the rest of your campaign now?" They said "yes",
+ * Blot claimed to be building without calling the tool, they typed "build it", and only
+ * then did it build. Three approvals for one decision, and the middle one was false.
+ */
+describe("the pictures rung once they have answered", () => {
+  const scene = { id: "s1", ad_index: 0 };
+
+  it("names the two calls instead of saying act on their answer", () => {
+    const b = renderBeatBlock(BEATS.PICTURES, { adScenes: [scene], ownerAffirmed: true });
+    expect(b).toMatch(/call confirm_ad_scenes with their approval, then build_campaign, BOTH IN THIS MESSAGE/);
+    expect(b).toMatch(/do not ask a second time/);
+  });
+
+  it("refuses to let prose stand in for the build", () => {
+    expect(renderBeatBlock(BEATS.PICTURES, { adScenes: [scene], ownerAffirmed: true }))
+      .toMatch(/NEVER SAY YOU ARE BUILDING UNLESS build_campaign IS CALLED IN THIS SAME MESSAGE/);
+  });
+
+  it("still just puts the shots to them the first time", () => {
+    const b = renderBeatBlock(BEATS.PICTURES, { adScenes: [scene], ownerAffirmed: false });
+    expect(b).not.toMatch(/BOTH IN THIS MESSAGE/);
+    expect(b).toMatch(/reading them for the first time/);
+  });
+
+  /** A change request is a real second turn and must not be waved through as approval. */
+  it("keeps a revision path open", () => {
+    expect(renderBeatBlock(BEATS.PICTURES, { adScenes: [scene], ownerAffirmed: true }))
+      .toMatch(/If they asked for a change/);
+  });
+
+  it("drafts first when no shot exists yet", () => {
+    expect(renderBeatBlock(BEATS.PICTURES, { adScenes: [], ownerAffirmed: true }))
+      .toMatch(/The ONE open decision is what each ad actually SHOWS/);
+  });
+});

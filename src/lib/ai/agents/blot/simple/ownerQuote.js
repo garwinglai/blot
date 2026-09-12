@@ -150,8 +150,47 @@ export function ownerAnsweredAQuestion(history) {
   const before = msgs[msgs.length - 2];
   if (last?.role !== "user" || before?.role !== "assistant") return false;
   if (!before.content.includes("?")) return false;
+  /**
+   * ## ⚠️ A QUESTION IS NOT AN ANSWER, AND TREATING IT AS ONE SKIPS THE SUBSTANCE
+   *
+   * Live 2026-09-12: Blot asked the owner to describe their buyer — what they do today,
+   * what they wrongly believe, what stops them. The owner replied "what do you think?".
+   * This returned true, the diagnosis rung closed, Blot recorded a buyer thesis it had
+   * invented, never showed it, and opened the next beat. The owner asked for advice and
+   * got none; the one question they put to Blot in the whole conversation went unanswered.
+   *
+   * Engaging with a read is what closes this rung. Asking Blot to do the thinking is the
+   * opposite of engaging with it — it is the owner saying "I do not know, you tell me",
+   * which is a request for work, not a decision.
+   */
+  if (ownerAskedAQuestion(last.content)) return false;
   // Something was actually said. A bare "?" or an empty turn is not an answer.
   return normalizeSaid(last.content).length >= 2;
+}
+
+/**
+ * Is the owner's message asking BLOT something, rather than telling it something?
+ *
+ * ⚠️ NOT JUST A QUESTION MARK. "Leads, but what would you do?" both answers and asks, and
+ * the answer in it is real. What this catches is a message whose whole content is a
+ * request for Blot's opinion: "what do you think?", "you decide", "what would you do?",
+ * "not sure, you pick". Those must never close a rung.
+ */
+const ASKS_BLOT = /^(what|which|who|how|why|when|where|do you|can you|could you|would you|should i|any (thoughts|ideas|advice)|you (decide|pick|choose|tell me)|not sure|no idea|i don'?t know|idk|up to you|your call)\b/;
+
+export function ownerAskedAQuestion(content) {
+  const text = String(content || "").trim();
+  if (!text) return false;
+  const said = normalizeSaid(text);
+  if (!said) return false;
+  /**
+   * ⚠️ SHORT MESSAGES ONLY. A long reply that happens to end in a question has usually
+   * answered the thing first — "website, and do you think the form converts better?"
+   * carries a real decision, and refusing to record it would reopen a rung the owner has
+   * genuinely closed. The pure deflections this exists for are all brief.
+   */
+  if (said.length > 60) return false;
+  return ASKS_BLOT.test(said) || (text.endsWith("?") && said.split(" ").length <= 8);
 }
 
 /**

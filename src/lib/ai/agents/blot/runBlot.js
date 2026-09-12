@@ -57,7 +57,9 @@ import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
 import { wasAgreed, fieldValue, isDecided } from "@/lib/ads/strategy/readStrategy";
 import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
 import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
-import { ownerJustAffirmed, lastUserText, withCurrentUserMessage } from "./simple/ownerQuote";
+import {
+  ownerJustAffirmed, lastUserText, withCurrentUserMessage, ownerAskedAQuestion,
+} from "./simple/ownerQuote";
 import { formatMoney } from "@/lib/utils/money";
 import { settleAffirmedProposal } from "@/lib/ads/strategy/settleOnAffirm";
 import {
@@ -762,6 +764,8 @@ async function runBlotImpl(args) {
        * same helper every confirm tool already gates on answers it.
        */
       ownerAffirmed: ownerJustAffirmed(transcript),
+      // Their question outranks the beat — see the note in renderBeatBlock.
+      ownerAsked: ownerAskedAQuestion(userMessageContent),
       budgetNamed,
       // The figure itself, so "they already named it" is an instruction Blot can follow.
       budgetDisplay: (() => {
