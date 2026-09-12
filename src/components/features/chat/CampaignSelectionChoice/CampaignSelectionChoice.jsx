@@ -33,6 +33,17 @@ export default function CampaignSelectionChoice({
   adAccountId,
   onSelect,
   disabled,
+  /**
+   * ⚠️ THE CARD HAS TO SAY WHAT IT IS FOR. `ChoiceList`'s `label` is an `aria-label` and
+   * nothing else, so this list rendered with no visible explanation at all — two campaign
+   * rows appearing under a paragraph about page speed. The owner's note: "randomly shows
+   * the picker without asking or telling the user why."
+   *
+   * The asking tool already writes that sentence (`display_text`); it was only ever used
+   * as the text of the message SENT when a row is clicked, so nobody ever read it before
+   * deciding. A label on the card cannot be forgotten the way a line of prose can.
+   */
+  prompt,
 }) {
   const [query, setQuery] = useState("");
   const { rows, limit, loading, error, hasUnloaded, loadRest, revealMore } = useCampaignRows({
@@ -78,7 +89,10 @@ export default function CampaignSelectionChoice({
 
   return (
     <div className="flex flex-col gap-2 items-start">
-      <ChoiceList label="Choose a campaign" className="w-full">
+      {prompt && (
+        <p className="text-sm text-silver">{prompt}</p>
+      )}
+      <ChoiceList label={prompt || "Choose a campaign"} className="w-full">
         {isLongList && (
           <CampaignSearchField
             value={query}

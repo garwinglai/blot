@@ -508,9 +508,17 @@ export function createDiagnoseCampaignTool(context) {
           campaigns: past.candidates,
           total_count: past.candidates.length,
           intent: CAMPAIGN_BASELINE_INTENT,
+          /**
+           * ⚠️ THE LABEL SAYS WHAT PICKING DOES, because the owner asked exactly that:
+           * "if the user clicks one of these, does it actually change anything?" It does —
+           * a pick overrides the reliability floor and forces that campaign to be the
+           * baseline this plan is read against (see selectPastEvidence's isPick). A card
+           * whose rows change the plan and whose label does not say so is a card nobody
+           * can decide about.
+           */
           display_text: past.found_but_unused
-            ? "Use one of these as the comparison anyway?"
-            : "Which campaign should this one be read against?",
+            ? "None of these had enough spend to steer by, so this plan is not using them. Pick one to use as the comparison anyway."
+            : "Which of these should this plan be read against? The one you pick sets the cost per result everything else is measured from.",
           reply_text: "Read this plan against {name}.",
           /**
            * ## ⚠️ A CARD THAT APPEARS WITH NO INVITATION READS AS A BUG

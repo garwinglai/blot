@@ -106,3 +106,36 @@ describe("the beats that must not reach for money", () => {
     expect(buildPlanningBlock(BEATS.ANGLES)).toMatch(/AN ANGLE IS NOT AN OFFER/);
   });
 });
+
+/**
+ * ## ⚠️ ASKING FOR A PRODUCT THAT IS ALREADY ANCHORED
+ *
+ * The product-picker section tells Blot how to ask the owner to type `@`. That is useful
+ * when nothing is in scope and an instruction to ask for something it already has when
+ * one is. Live 2026-09-12 the owner opened with "Create a campaign for @Blot", answered
+ * the budget question, and was then told "Type `@` to pick the product from your
+ * catalog". Their note: "seems to have lost track of the product i mentioned and asked me
+ * again."
+ */
+describe("the product picker section", () => {
+  it("ships on the beats that need it when nothing is anchored", () => {
+    expect(buildPlanningBlock(BEATS.GOAL, { hasProduct: false })).toMatch(/`@` picker is HOW they do it/);
+    expect(buildPlanningBlock(BEATS.PRODUCT, { hasProduct: false })).toMatch(/`@` picker is HOW they do it/);
+  });
+
+  it("disappears the moment a product is in scope", () => {
+    expect(buildPlanningBlock(BEATS.GOAL, { hasProduct: true })).not.toMatch(/`@` picker is HOW they do it/);
+    expect(buildPlanningBlock(BEATS.PRODUCT, { hasProduct: true })).not.toMatch(/`@` picker is HOW they do it/);
+  });
+
+  it("leaves every other section alone", () => {
+    const withProduct = buildPlanningBlock(BEATS.GOAL, { hasProduct: true });
+    expect(withProduct).toMatch(/OBJECTIVE — every Meta objective is buildable/);
+    expect(withProduct).toMatch(/NEVER GENERATE A BUDGET, CPA, OR FLOOR NUMBER YOURSELF/);
+  });
+
+  /** The default is unchanged, so no caller is silently altered. */
+  it("defaults to shipping it", () => {
+    expect(buildPlanningBlock(BEATS.GOAL)).toMatch(/`@` picker is HOW they do it/);
+  });
+});

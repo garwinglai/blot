@@ -30,7 +30,9 @@ import { z } from "zod";
 
 import { buildOfferOptions, offerCanBeTheVariable } from "@/lib/ads/business/offerLadder";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { fieldValue, readField, wasAgreed } from "@/lib/ads/strategy/readStrategy";
+import { fieldValue, readField, wasAgreed, fieldStatus } from "@/lib/ads/strategy/readStrategy";
+import { persistStrategyField } from "@/lib/ads/strategy/persistStrategy";
+import { STATUS, SOURCE } from "@/lib/ads/strategy/strategyShape";
 import { ownerWords, ownerReallySaid } from "./ownerQuote";
 
 /**
@@ -54,6 +56,11 @@ export function createConsultOfferOptionsTool(context) {
     description:
       "Price every offer worth considering for this campaign against the same break-even, including "
       + "full price. Call it once at the start of the offer beat, BEFORE you recommend anything. "
+      + "⚠️ AN OFFER IS A PROMOTION THAT COSTS MARGIN: a discount, free shipping, a bundle, a "
+      + "guarantee with a refund cost. A free trial, a demo, a consultation, a free quote — the "
+      + "standard way this business already converts and already on their page — is NOT an offer. "
+      + "It is the conversion mechanism, it belongs in the ad copy either way, and proposing it as "
+      + "an offer is proposing nothing. "
       + "Returns what their own landing page already advertises, what each option does to break-even, "
       + "how much room is left to pay for a sale, and which costs are confirmed rather than estimated. "
       + "Quote its figures — never compute what a discount costs yourself, which is the habit this "
@@ -146,7 +153,42 @@ export function createConsultOfferOptionsTool(context) {
 
       const variable = offerCanBeTheVariable({ anglesAreVarying: true });
 
+      /**
+       * ## ⚠️ THE RUNG HAD NO WAY TO CLOSE WITHOUT THE MODEL REMEMBERING A TOOL
+       *
+       * `confirm_offer` is a pure recorder, and pure recorders do not get called — this
+       * repo has written that down twice and I built one anyway. Live 2026-09-12 Blot
+       * recommended full price SIX times across seven turns, the owner said yes five
+       * times, and the offer field was never written at all.
+       *
+       * The pattern that works is the one the objective now uses: the tool that ALWAYS
+       * runs records a PROPOSAL, and the owner's answer settles it deterministically
+       * (settleOnAffirm). This tool always runs, because Blot wants its numbers.
+       *
+       * ⚠️ IT ONLY PROPOSES THE STATUS QUO, AND ONLY WHEN THERE IS NO OTHER CANDIDATE.
+       * With no promotion on their page and nothing Blot is weighing, "full price" is not
+       * a decision invented on their behalf — it is what a visitor sees today, written
+       * down. The moment Blot is considering something else, guessing which one they
+       * agreed to would be a real misrecord, so this stays silent and confirm_offer owns
+       * it.
+       */
+      let proposedFullPrice = false;
+      if (!fromTheirPage && priced.length === 0 && fieldStatus(doc, "offer") === STATUS.UNSET) {
+        const res = await persistStrategyField({
+          supabase, userId, conversationId: context.conversationId, conversation,
+          productId,
+          name: "offer",
+          value: null,
+          status: STATUS.PROPOSED,
+          source: SOURCE.BLOT_PROPOSED,
+          // A proposal moves no money; only a decision to RUN one touches the economics.
+          invalidates: [],
+        }).catch(() => null);
+        proposedFullPrice = Boolean(res?.persisted);
+      }
+
       return JSON.stringify({
+        full_price_on_the_record: proposedFullPrice,
         product: product ? {
           title: product.title,
           price_cents: product.price_cents ?? null,
@@ -175,9 +217,16 @@ export function createConsultOfferOptionsTool(context) {
         next:
           "Pick ONE and say which you set aside and why, quoting the break-even figures above rather"
           + " than computing your own. Full price is a real answer and often the right one. If"
-          + " any_unconfirmed is true, ask what that offer actually costs them in the same message —"
-          + " a break-even resting on a margin nobody stated is a confident number resting on nothing."
-          + " Then stop. Call confirm_offer on the turn they answer.",
+          + " any_unconfirmed is true it means one OFFER's cost is unknown — ask what that DISCOUNT"
+          + " would cost them, never what their product margin is. ⚠️ THE PRODUCT'S MARGIN IS ALREADY"
+          + " ON RECORD and is printed above: asking for it is asking them to repeat themselves, and"
+          + " live 2026-09-12 Blot asked for it, was told 30%, and then correctly went on using the"
+          + " 75% already on file — a question that cost a turn and changed nothing."
+          + " Then stop. Call confirm_offer on the turn they answer."
+          + " ⚠️ IF full_price_on_the_record IS TRUE, full price is already written down as your"
+          + " proposal. Say it in ONE line and move on the moment they agree. Do not put it to them"
+          + " a second time: that is six identical recommendations in seven turns, which is what"
+          + " happened the day this was written.",
       });
     },
   });

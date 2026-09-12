@@ -117,7 +117,7 @@ describe("resolveCampaignBeat", () => {
 
     // Before a number exists the rung ASKS and nothing else.
     const ask = renderBeatBlock(BEATS.BUDGET, { budgetNamed: false });
-    expect(ask).toMatch(/ASK THE NUMBER AND NOTHING ELSE/);
+    expect(ask).toMatch(/THE NUMBER IS STILL THE ONLY THING YOU ASK FOR/);
     // It asks and stops: no recommendation, no range, no arithmetic.
     expect(ask).not.toMatch(/WHEN THEY ASK YOU TO PICK/);
     // Once it is on record the same beat name prices it, and must not ask again.
@@ -713,7 +713,7 @@ describe("the budget rung comes before the objective", () => {
 
   /** Same beat name, two jobs. Handing the pricing guidance to the ask is what recommended before anyone spoke. */
   it("asks on the way in and prices on the way back", () => {
-    expect(renderBeatBlock(BEATS.BUDGET, { budgetNamed: false })).toMatch(/ASK THE NUMBER AND NOTHING ELSE/);
+    expect(renderBeatBlock(BEATS.BUDGET, { budgetNamed: false })).toMatch(/THE NUMBER IS STILL THE ONLY THING YOU ASK FOR/);
     expect(renderBeatBlock(BEATS.BUDGET, { budgetNamed: true })).toMatch(/THEY HAVE ALREADY NAMED IT/);
   });
 
@@ -783,7 +783,7 @@ describe("the offer gets its own rung", () => {
 describe("how long a checkpoint may be", () => {
   it("ships the limit on every beat that has guidance", () => {
     for (const beat of [BEATS.PRODUCT, BEATS.BUDGET, BEATS.GOAL, BEATS.OFFER, BEATS.ANGLES, BEATS.PICTURES]) {
-      expect(renderBeatBlock(beat, {}), beat).toMatch(/LENGTH: 10-40 words for this whole reply/);
+      expect(renderBeatBlock(beat, {}), beat).toMatch(/LENGTH: 25-60 words for this whole reply/);
     }
   });
 
@@ -795,7 +795,7 @@ describe("how long a checkpoint may be", () => {
    */
   it("names the only two beats that may run long, and closes the loophole", () => {
     const b = renderBeatBlock(BEATS.BUDGET, {});
-    expect(b).toMatch(/Only the diagnosis and the build may run longer/);
+    expect(b).toMatch(/Only the diagnosis and the build may run\s+longer/);
     expect(b).toMatch(/nothing else qualifies however much you have to say/);
     expect(b).toMatch(/no bulleted menu of paths/);
   });
@@ -839,7 +839,7 @@ describe("the budget number reaches the prompt", () => {
   it("says nothing when no number is on record", () => {
     const b = renderBeatBlock(BEATS.BUDGET, { budgetNamed: false });
     expect(b).not.toMatch(/ALREADY ON RECORD/);
-    expect(b).toMatch(/ASK THE NUMBER AND NOTHING ELSE/);
+    expect(b).toMatch(/THE NUMBER IS STILL THE ONLY THING YOU ASK FOR/);
   });
 
   it("stays off beats that are not about money", () => {
@@ -957,5 +957,116 @@ describe("the pictures rung once they have answered", () => {
   it("drafts first when no shot exists yet", () => {
     expect(renderBeatBlock(BEATS.PICTURES, { adScenes: [], ownerAffirmed: true }))
       .toMatch(/The ONE open decision is what each ad actually SHOWS/);
+  });
+});
+
+/**
+ * ## ⚠️ SEVEN IDENTICAL RECOMMENDATIONS IN SEVEN MESSAGES
+ *
+ * Live 2026-09-12 Blot recommended "full price, no offer" in every message from turn 16
+ * to turn 28 while the owner said yes five times. Nothing new was said after the first
+ * one, and the offer field was never written at all.
+ */
+describe("the offer rung says it once", () => {
+  const b = () => renderBeatBlock(BEATS.OFFER, {});
+
+  it("defines an offer as something that costs margin", () => {
+    expect(b()).toMatch(/AN OFFER IS A PROMOTION THAT COSTS MARGIN/);
+  });
+
+  /** The owner's own question: is a free trial the offer? No — it is how they convert. */
+  it("says plainly that a free trial is not an offer", () => {
+    expect(b()).toMatch(/A FREE TRIAL, a demo, a consultation or a free quote is NOT an offer/);
+    expect(b()).toMatch(/proposing it here is proposing nothing/);
+  });
+
+  it("caps full price at one sentence", () => {
+    expect(b()).toMatch(/SAY IT ONCE/);
+    expect(b()).toMatch(/SEVEN CONSECUTIVE MESSAGES/);
+  });
+
+  it("ends the beat on agreement rather than restating it", () => {
+    expect(b()).toMatch(/IF THEY HAVE ALREADY AGREED, THE BEAT IS OVER/);
+    expect(b()).toMatch(/reads as not having heard them/);
+  });
+});
+
+/**
+ * ## ⚠️ SHORT IS THE CEILING, SAYING WHAT YOU ARE DOING IS THE FLOOR
+ *
+ * Both are the owner's own words, three days apart. "Brevity is a requirement, not a style
+ * note... 10-40 words per checkpoint." Then, after a run of bare questions: "i want blot to
+ * surface its thinking and be more conversational and a guide... so the user doesn't have
+ * to figure out what blot just did in each of blot's responses."
+ *
+ * They do not conflict. What made "What are you spending per day on this?" bad was never
+ * its length, it was that it arrived with no frame.
+ */
+describe("every checkpoint carries its frame", () => {
+  it("forbids opening with a bare question or a bare verdict", () => {
+    for (const beat of [BEATS.BUDGET, BEATS.GOAL, BEATS.OFFER, BEATS.ANGLES, BEATS.PICTURES]) {
+      const b = renderBeatBlock(beat, {});
+      expect(b, beat).toMatch(/NEVER OPEN WITH A BARE QUESTION OR A BARE VERDICT/);
+      expect(b, beat).toMatch(/Name the step you are on and what it is for/);
+    }
+  });
+
+  /** The frame costs words, so the ceiling moved with it rather than fighting it. */
+  it("leaves room for the frame inside the limit", () => {
+    expect(renderBeatBlock(BEATS.GOAL, {})).toMatch(/25-60 words for this whole reply, frame included/);
+  });
+
+  it("gives the very first question they ever see its reason", () => {
+    const ask = renderBeatBlock(BEATS.BUDGET, { budgetNamed: false });
+    expect(ask).toMatch(/FRAME IT, THEN ASK/);
+    expect(ask).toMatch(/decides which campaigns are even reachable/);
+  });
+
+  /** Framing is not an invitation to ask for more than one thing. */
+  it("still asks for exactly one thing", () => {
+    expect(renderBeatBlock(BEATS.BUDGET, { budgetNamed: false }))
+      .toMatch(/THE NUMBER IS STILL THE ONLY THING YOU ASK FOR/);
+  });
+});
+
+/**
+ * ## ⚠️ A REFERENCE TO REASONING THE OWNER CANNOT SEE
+ *
+ * Live 2026-09-12 Blot opened the angles with "based on the buyer thesis we just aligned
+ * on", and nothing about the buyer had been said out loud at any point in that
+ * conversation. The owner's note: "it didnt talk about buyer at all." That sentence
+ * asserts an agreement that never happened and hides the one thing they could correct.
+ */
+describe("the buyer gets said out loud", () => {
+  const withThesis = {
+    product_id: "p1", proposed_at: "t", settled_at: "t", outcome: "skipped",
+    buyer_thesis: {
+      does_today: "pays an agency 40% of spend",
+      believes: "more creative always beats better targeting",
+      friction: "nobody can judge whether the ads are good",
+      trigger: "the invoice lands next to flat revenue",
+    },
+  };
+
+  it("requires the thesis stated, not referred to", () => {
+    const b = renderBeatBlock(BEATS.ANGLES, { diagnosis: withThesis });
+    expect(b).toMatch(/SAY THE BUYER OUT LOUD IN ONE LINE BEFORE THE ANGLES/);
+    expect(b).toMatch(/NEVER refer to it without stating it/);
+  });
+
+  it("names the exact sentence that went wrong", () => {
+    expect(renderBeatBlock(BEATS.ANGLES, { diagnosis: withThesis }))
+      .toMatch(/based on the buyer thesis we aligned on/);
+  });
+
+  it("forbids claiming alignment they never gave", () => {
+    expect(renderBeatBlock(BEATS.ANGLES, { diagnosis: withThesis }))
+      .toMatch(/do not say you ALIGNED on it unless they actually answered/);
+  });
+
+  /** With no thesis at all the rung already demanded it be worked out and said. */
+  it("still demands a read when nothing is on record", () => {
+    expect(renderBeatBlock(BEATS.ANGLES, { diagnosis: null }))
+      .toMatch(/Nothing on record says who these ads are for/);
   });
 });

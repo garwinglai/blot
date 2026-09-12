@@ -194,9 +194,19 @@ export const PLANNING_BEAT_SECTIONS = Object.freeze({
  * them in, because the manual reads as a sequence and a beat that shuffled it would make
  * two turns disagree about what the manual says.
  */
-export function buildPlanningBlock(beat = null) {
+export function buildPlanningBlock(beat = null, { hasProduct = false } = {}) {
   const wanted = PLANNING_BEAT_SECTIONS[beat] || null;
   const body = Object.keys(PLANNING_SECTIONS)
+    /**
+     * ⚠️ NEVER SHIP THE PRODUCT PICKER WHEN A PRODUCT IS ALREADY ANCHORED. The section
+     * tells Blot how to ask them to type `@` — useful when nothing is in scope, and an
+     * instruction to ask for something it already has when one is. Live 2026-09-12 the
+     * owner opened with "Create a campaign for @Blot", answered the budget question, and
+     * was then told "Type `@` to pick the product from your catalog" — with the product
+     * anchored on the conversation the whole time. Their note: "seems to have lost track
+     * of the product i mentioned and asked me again."
+     */
+    .filter((k) => !(k === "product_picker" && hasProduct))
     .filter((k) => !wanted || wanted.includes(k))
     .map((k) => PLANNING_SECTIONS[k]);
   return [PLANNING_HEAD, PLANNING_NEVER_INVENT, PLANNING_SHOW_YOUR_WORKING, ...body, "", PLANNING_TAIL].join("\n");

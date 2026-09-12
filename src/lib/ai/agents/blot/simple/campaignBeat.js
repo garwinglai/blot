@@ -504,7 +504,9 @@ If they ALREADY told you what they want — "leads campaign", "I want sales" —
    */
   budget_ask: `Nothing has been priced and no objective is settled. The ONE open decision is what they are spending a day.
 
-⚠️ ASK THE NUMBER AND NOTHING ELSE. "What are you spending a day on this?" is the whole message. No recommendation, no range, no break-even, no cost per result, and do NOT reach for the objective in the same breath — every figure in this product is computed FOR an objective, so there is nothing honest to say about money until you have both, and their number is the half that decides which objectives are even reachable.
+⚠️ FRAME IT, THEN ASK. One clause on why the number comes first — it decides which campaigns are even reachable, and every figure after it is sized to it — then the question. "Before I pick what this campaign should do, I need the one number that decides it: what are you spending a day?" Live 2026-09-12 this went out as a bare "What are you spending per day on this?" as the first real thing Blot ever said, and the owner asked for the reasoning to be visible throughout.
+
+⚠️ THE NUMBER IS STILL THE ONLY THING YOU ASK FOR. No recommendation, no range, no break-even, no cost per result, and do NOT reach for the objective in the same breath — every figure in this product is computed FOR an objective, so there is nothing honest to say about money until you have both, and their number is the half that decides which objectives are even reachable.
 
 ⚠️ WHY THIS IS FIRST. At $50/day a Sales campaign cannot get near the ~50 purchases a week Meta needs to learn, so recommending Sales to someone spending $50 is advice that cannot work. Live 2026-09-12 that is exactly what happened and the owner had to correct it themselves: "i wanted to run $50/day so i think leads is best."
 
@@ -599,6 +601,12 @@ THEN, IN ONE SHORT MESSAGE: your pick, the option you rejected and why, and what
 ⚠️ IF THEIR PAGE ALREADY RUNS ONE, START THERE. The tool reports what it read off their own page. Say you saw it — that is a fact about their business, not a guess — and ask whether the ads should carry the same thing.
 
 WHEN THEY ANSWER: call confirm_offer with what they chose, the alternative you set aside, and their words. That is what ends this beat.
+
+⚠️ AN OFFER IS A PROMOTION THAT COSTS MARGIN — a discount, free shipping, a bundle, a guarantee with a refund cost. A FREE TRIAL, a demo, a consultation or a free quote is NOT an offer: it is how this business already converts, it is already on their page, it goes in the ad copy either way, and proposing it here is proposing nothing. If that is all they have, the answer to this beat is "no promotion, full price" and you can say so in one line.
+
+⚠️ SAY IT ONCE. If the answer is full price, that is ONE sentence and then you move on the moment they agree — not a paragraph, not a second framing of the same recommendation, not "does that sound right?" after they already said it does. Live 2026-09-12 Blot recommended full price in SEVEN CONSECUTIVE MESSAGES while the owner said yes five times. Nothing new was said after the first one.
+
+⚠️ AND IF THEY HAVE ALREADY AGREED, THE BEAT IS OVER. Record it and open the angles in the same message. Re-stating a decision they have accepted is not diligence, it reads as not having heard them.
 
 NOT THIS TURN: angles, hooks, creative, pictures, geo, structure. The offer is campaign-wide and has to be settled before the ads can vary against it.`,
 
@@ -777,6 +785,20 @@ function anglesThesisClause(diagnosis) {
     agreed
       ? "The owner has seen this and it stands."
       : "⚠️ This was your read and they never confirmed it — use it, but do not say they agreed.",
+    /**
+     * ⚠️ STATE IT, NEVER REFER TO IT. Live 2026-09-12 Blot opened the angles with "based
+     * on the buyer thesis we just aligned on" — and nothing about the buyer had been said
+     * out loud at any point in that conversation. The owner's note: "if you see the
+     * conversation, it didnt talk about buyer at all."
+     *
+     * A reference to reasoning the owner cannot see is worse than silence: it asserts an
+     * agreement that never happened AND hides the one thing they could have corrected.
+     */
+    "⚠️ SAY THE BUYER OUT LOUD IN ONE LINE BEFORE THE ANGLES, in their terms, every time —"
+    + " who this is and what they currently do or believe about the problem. NEVER refer to"
+    + " it without stating it: \"based on the buyer thesis we aligned on\" is a sentence about"
+    + " reasoning the owner has never been shown, and they cannot correct what they cannot"
+    + " read. And do not say you ALIGNED on it unless they actually answered.",
     "DERIVE THE ANGLES FROM THESE FOUR. Each angle attacks exactly ONE of them, and no two"
     + " angles attack the same one: the belief they hold, the alternative they use today,"
     + " the thing that stops them, or the moment it bites. Name which one each angle is"
@@ -831,13 +853,33 @@ function anglesAwarenessClause(diagnosis) {
  * paragraph, and a build reply carries what was built. What must stay short is the part
  * where Blot states a call and asks them to confirm it — which is most turns.
  */
-const BEAT_LENGTH = "⚠️ LENGTH: 10-40 words for this whole reply. Only the diagnosis and the build may run longer, "
-  + "and nothing else qualifies however much you have to say — a budget verdict, an objective recommendation, "
-  + "an offer choice and an angle set are all 10-40 words. State the call, name the ONE tradeoff that decides "
-  + "it, ask the ONE question, stop. No preamble, no recap of what they just said, no restating decisions "
-  + "already on record, no bulleted menu of paths. If you are reaching for a second paragraph you are "
-  + "explaining rather than deciding: the arithmetic belongs in the tool that produced it and the detail "
-  + "belongs on the plan brief.";
+/**
+ * ## ⚠️ SHORT IS THE CEILING. SAYING WHAT YOU ARE DOING IS THE FLOOR.
+ *
+ * These pull in opposite directions and both are the owner's own words, three days apart.
+ * First: "brevity is a requirement, not a style note... 10-40 words per checkpoint."
+ * Then, after a run of bare questions: "i want blot to surface its thinking and be more
+ * conversational and a guide. Not randomly say the next thing... so the user doesn't have
+ * to figure out what blot just did in each of blot's responses."
+ *
+ * They are not in conflict. What made "What are you spending per day on this?" bad was
+ * never its length — it was that it arrived with no frame, so the owner had to work out
+ * why they were being asked. Their own example is barely longer: "I'll need to audit your
+ * brand and find the best strategy. First, what budget do you plan on spending?"
+ *
+ * So the rule is a floor AND a ceiling. One clause of frame, then the substance. Never a
+ * bare question, never a bare verdict, and never a paragraph either.
+ */
+const BEAT_LENGTH = "⚠️ NEVER OPEN WITH A BARE QUESTION OR A BARE VERDICT. Start with one short clause saying "
+  + "what you just did or what this decides — \"I read your page to work out what kind of campaign fits, and…\", "
+  + "\"before I can size this I need…\" — THEN the substance. A question with no frame makes them work out why "
+  + "they are being asked, and a finding with no frame makes them work out where it came from. Name the step "
+  + "you are on and what it is for. "
+  + "⚠️ LENGTH: 25-60 words for this whole reply, frame included. Only the diagnosis and the build may run "
+  + "longer, and nothing else qualifies however much you have to say — a budget verdict, an objective "
+  + "recommendation, an offer choice and an angle set all fit in that. Frame, the call, the ONE tradeoff that "
+  + "decides it, the ONE question, stop. No recap of what they just said, no restating decisions already on "
+  + "record, no bulleted menu of paths, no second paragraph.";
 
 /**
  * Render the beat as a block for the TAIL of the turn, beside the plan structure.

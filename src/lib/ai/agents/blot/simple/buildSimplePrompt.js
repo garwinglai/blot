@@ -399,7 +399,10 @@ export function buildSimplePromptParts({
   parts.push(
     buildTodayLine(timeZone),
     ...(mode !== "analyze" ? [buildAdScopeBlock(campaignInPlay)] : []),
-    buildPlanningBlock(beat),
+    // ⚠️ The product picker section is dropped once a product is anchored — see
+    // buildPlanningBlock. Asking them to type `@` for something already in scope is
+    // how Blot 'lost' a product the owner named in their first message.
+    buildPlanningBlock(beat, { hasProduct: Boolean(activeProduct) }),
     WEBSITE_BLOCK,
   );
 

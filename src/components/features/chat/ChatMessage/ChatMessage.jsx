@@ -565,6 +565,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         )}
         {shouldShowCampaignSelection && (
           <CampaignSelectionChoice
+            // The asking tool's own question. Without it the card renders unlabelled —
+            // ChoiceList's `label` is an aria-label and nothing more.
+            prompt={message.metadata?.prompt_for_choice?.display_text}
             campaigns={message.metadata?.prompt_for_choice?.campaigns || []}
             totalCount={message.metadata?.prompt_for_choice?.total_count}
             hasMore={message.metadata?.prompt_for_choice?.has_more}
