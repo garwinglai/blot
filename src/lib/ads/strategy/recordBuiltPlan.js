@@ -246,5 +246,18 @@ export async function recordBuiltPlan({
     if (narrRes.persisted) wrote.push("reasoning");
   }
 
-  return { recorded: wrote.length > 0, wrote };
+  /**
+   * ## ⚠️ RETURNED, NOT JUST STORED — WHICH WAS THE WHOLE POINT AND WAS MISSING
+   *
+   * Recording the bet fixed half the problem. The owner's words were "all this
+   * information that blot is thinking behind the scenes is necessary to surface to the
+   * user", and a row in a jsonb column surfaces nothing. `restraint_reasons` already
+   * reaches the plan brief; `bet` reached nothing anybody could read.
+   *
+   * ⚠️ HANDED TO THE TOOL RESULT RATHER THAN A NEW PROMPT BLOCK. A block would be a
+   * second voice beside renderDiagnosisStateBlock, and two blocks stating one fact is
+   * how one of them starts getting obeyed instead of the other. The build is a tool Blot
+   * always calls and always reads, so its result is where this belongs.
+   */
+  return { recorded: wrote.length > 0, wrote, narrative };
 }

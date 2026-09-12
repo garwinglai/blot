@@ -772,3 +772,27 @@ describe("the offer gets its own rung", () => {
     expect(angles).toMatch(/do not re-propose it/);
   });
 });
+
+/**
+ * ## ⚠️ BREVITY IS A REQUIREMENT, AND THE BEAT BLOCK IS THE ONLY PLACE IT WINS
+ *
+ * The owner asked for 10 to 40 words per checkpoint. The tail beat block is the last
+ * thing the model reads and beats the system prompt by construction, so a length rule
+ * written up there loses to whatever this block says, every time.
+ */
+describe("how long a checkpoint may be", () => {
+  it("ships the limit on every beat that has guidance", () => {
+    for (const beat of [BEATS.PRODUCT, BEATS.BUDGET, BEATS.GOAL, BEATS.OFFER, BEATS.ANGLES, BEATS.PICTURES]) {
+      expect(renderBeatBlock(beat, {}), beat).toMatch(/LENGTH: this whole reply is 10-40 words/);
+    }
+  });
+
+  it("exempts the two turns that genuinely carry content", () => {
+    expect(renderBeatBlock(BEATS.BUDGET, {})).toMatch(/unless it is delivering a read or a build/);
+  });
+
+  /** MANAGING renders no guidance at all, so it must not grow a length rule of its own. */
+  it("stays silent on a beat with nothing to say", () => {
+    expect(renderBeatBlock(BEATS.MANAGING, {})).toBe("");
+  });
+});

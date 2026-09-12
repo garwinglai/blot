@@ -521,8 +521,9 @@ export function createBuildCampaignTool(context) {
        * failed write costs the record, never the build the owner just paid for.
        */
       const strategyProductId = planArgs?.product_id || context.mentionScope?.activeProductId || null;
+      let strategyNarrative = null;
       if (strategyProductId) {
-        await recordBuiltPlan({
+        const recorded = await recordBuiltPlan({
           supabase, userId,
           conversationId: context.conversationId,
           conversation: context.conversation,
@@ -530,7 +531,33 @@ export function createBuildCampaignTool(context) {
           offer: planArgs?.offer ?? null,
           planData,
         }).catch(() => null);
+        strategyNarrative = recorded?.narrative || null;
       }
+
+      /**
+       * ## ⚠️ THE REASONING THE OWNER PAID FOR AND HAS NEVER READ
+       *
+       * `choice.bet` is the strategist's own plain-language thesis for why this campaign
+       * is shaped the way it is. It is written on EVERY build and its only readers were
+       * restrategizeDiff and restrategizeOnEdit — the owner has never seen a word of it.
+       * The owner's note: "all this information that blot is thinking behind the scenes is
+       * necessary to surface to the user... and the tradeoffs".
+       *
+       * ⚠️ LIFTED, NEVER REGENERATED. Asking a second model to explain the first one's
+       * decision produces a different answer wearing the same face. Blot says the bet it
+       * actually made, in the strategist's words, or says nothing.
+       */
+      const betNote = strategyNarrative?.bet
+        ? "SAY THE BET IN ONE LINE, in your own voice, before anything else about the build: "
+          + `"${strategyNarrative.bet}". This is the reasoning behind the whole campaign and the owner `
+          + "has never been shown it. Do not pad it, do not restate the plan around it, and do not "
+          + "invent a different one — say this, briefly, then let the brief carry the numbers."
+        : null;
+      const restraintNote = strategyNarrative?.restraints?.length
+        ? "AND ONE LINE ON WHAT YOU DELIBERATELY DID NOT DO, from: "
+          + strategyNarrative.restraints.map((r) => `not ${r.not_doing} (${r.reason})`).join("; ")
+          + ". Naming the road not taken is what separates a recommendation from an order taken."
+        : null;
 
       const landingPageNote = buildDestinationCheckNote(planData);
 
@@ -721,6 +748,9 @@ export function createBuildCampaignTool(context) {
           }),
           ...(leadFormNote && { lead_form_note: leadFormNote }),
           ...(landingPageNote && { landing_page_note: landingPageNote }),
+          // The reasoning the owner paid for and has never read. See betNote above.
+          ...(betNote && { say_the_bet: betNote }),
+          ...(restraintNote && { say_what_you_did_not_do: restraintNote }),
           // ⚠️ AN ANGLE PASSED AS AN OFFER SILENTLY ENDS THE TEST. The offer lands
           // in EVERY ad's copy, correctly, because a promotion applies to every ad.
           // An angle is the opposite: it is the one thing that makes ONE ad differ.
@@ -757,6 +787,8 @@ export function createBuildCampaignTool(context) {
           note: "Plan built; creative build didn't start — open the plan to build the ads.",
           ...(leadFormNote && { lead_form_note: leadFormNote }),
           ...(landingPageNote && { landing_page_note: landingPageNote }),
+          ...(betNote && { say_the_bet: betNote }),
+          ...(restraintNote && { say_what_you_did_not_do: restraintNote }),
         });
       }
     },

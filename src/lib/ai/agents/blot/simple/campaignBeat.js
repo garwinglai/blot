@@ -787,6 +787,29 @@ function anglesAwarenessClause(diagnosis) {
   ].join("\n");
 }
 
+
+/**
+ * ## ⚠️ BREVITY IS A REQUIREMENT HERE, NOT A STYLE NOTE
+ *
+ * The owner said so directly: "10-40 words per checkpoint." It is a requirement because
+ * this reader is time-poor and already running their own ads — they are paying to stop
+ * reading media-plan prose, and a rung that answers a one-line question with six
+ * paragraphs is the agency deck they left.
+ *
+ * ⚠️ IT LIVES IN THE BEAT BLOCK, WHICH IS THE ONLY PLACE IT CAN WIN. The tail beat block
+ * is the last thing the model reads and it beats the system prompt by construction (see
+ * toMessages), so a length rule written up there loses to whatever this block says every
+ * time. This file's own header records that lesson.
+ *
+ * ⚠️ AND IT IS ABOUT THE CHECKPOINT, NOT EVERY MESSAGE. A diagnosis genuinely needs its
+ * paragraph, and a build reply carries what was built. What must stay short is the part
+ * where Blot states a call and asks them to confirm it — which is most turns.
+ */
+const BEAT_LENGTH = "⚠️ LENGTH: this whole reply is 10-40 words unless it is delivering a read or a build. "
+  + "State the call, name the one tradeoff, ask the one question, stop. No preamble, no recap of what "
+  + "they just said, no restating decisions already on record. If you are tempted to add a paragraph "
+  + "of context, the context belongs in the tool that produced it or on the plan brief, not here.";
+
 /**
  * Render the beat as a block for the TAIL of the turn, beside the plan structure.
  *
@@ -872,6 +895,7 @@ export function renderBeatBlock(beat, {
     "Advance ONE beat and hand back. Ask at most one question in this message.",
     guidance,
     ...extra,
+    BEAT_LENGTH,
     "This is where the saved state says you are. If the conversation has already moved past it, follow the conversation — this is a read, not a gate.",
   ].join("\n");
 }
