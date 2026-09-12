@@ -38,6 +38,8 @@ import { loadSection, TTL, persistCacheUpdates } from "@/lib/ai/agents/strategis
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
 import { standardEventVolumes, eventsFromVolumes } from "@/lib/ads/pixel/pixelEventMap";
 import { buildConversionEvidence } from "@/lib/ads/business/conversionEvidence";
+import { resolvePixelChoiceForUser, PIXEL_STATE } from "@/lib/ads/pixel/resolvePixelChoice";
+import { getPixelsForAdAccount } from "@/services/meta/pixel";
 
 /**
  * The owner's own pixel counts, resolved through THEIR mapping.
@@ -46,21 +48,37 @@ import { buildConversionEvidence } from "@/lib/ads/business/conversionEvidence";
  * one is a lead — it fires on the click. Counting a name into a conversion bucket is how
  * button clicks got reported as signups, so anything the owner has not mapped counts
  * toward nothing.
+ *
+ * ## ⚠️ IT USED TO READ ONE PLACE AND CALL EVERY OTHER OUTCOME "I CAN'T SEE YOUR PIXEL"
+ *
+ * That one place was `integration.metadata.pixel_id` — the pixel a finished BUILD pins.
+ * An owner who has never completed a build has no pinned pixel, so an account with three
+ * live pixels on it returned null and Blot told them it could not see their pixel. It is
+ * the single worst sentence available on this turn and the owner reported it twice.
+ *
+ * The resolution now has four outcomes and only one of them is blindness. See
+ * resolvePixelChoice; the tool reports which, and the copy follows the fact.
  */
-async function readPixel({ supabase, integration }) {
-  if (!integration?.access_token) return null;
+async function readPixel({ supabase, userId, integration }) {
+  const choice = await resolvePixelChoiceForUser({
+    supabase, userId, integration, listPixels: getPixelsForAdAccount,
+  }).catch(() => ({ state: PIXEL_STATE.NONE, unreadable: true }));
+
+  if (choice.state !== PIXEL_STATE.READ) return { volumes: null, choice };
+
   const md = integration.metadata || {};
-  const pixelId = md.pixel_id || null;
-  if (!pixelId) return null;
   const raw = await getPixelVolumes({
     supabase,
     integrationId: integration.id,
     accessToken: integration.access_token,
-    pixelId,
+    pixelId: choice.pixelId,
     metadata: md,
-  });
-  if (!raw) return null;
-  return standardEventVolumes(eventsFromVolumes(raw), md.pixel_event_map || null, pixelId);
+  }).catch(() => null);
+  if (!raw) return { volumes: null, choice: { ...choice, unreadable: true } };
+  return {
+    volumes: standardEventVolumes(eventsFromVolumes(raw), md.pixel_event_map || null, choice.pixelId),
+    choice,
+  };
 }
 
 export function createConsultBusinessModelTool(context) {
@@ -140,8 +158,8 @@ export function createConsultBusinessModelTool(context) {
       const cache = meta.strategist_cache || {};
       const cacheUpdates = {};
 
-      const [pixelVolumes, pastAdSets] = await Promise.all([
-        readPixel({ supabase, integration }).catch(() => null),
+      const [pixelRead, pastAdSets] = await Promise.all([
+        readPixel({ supabase, userId, integration }).catch(() => null),
         integration
           /**
            * ⚠️ CACHED UNDER THE SAME SECTION THE DIAGNOSIS READS, which is what stops
@@ -163,7 +181,8 @@ export function createConsultBusinessModelTool(context) {
 
       const evidence = buildConversionEvidence({
         product,
-        pixelVolumes,
+        pixelVolumes: pixelRead?.volumes || null,
+        pixelChoice: pixelRead?.choice || null,
         metaConnected: Boolean(integration),
         accountsPendingChoice,
         pastAdSets,
@@ -178,7 +197,10 @@ export function createConsultBusinessModelTool(context) {
           + "and STOP. Do not price anything. Call set_campaign_goal on the turn they answer. "
           + "⚠️ If blind_to has entries, say plainly what you could not see rather than reasoning around it: "
           + "\"I can't see your pixel, so I'm going on what you sell\" is a better sentence than a confident "
-          + "read of an account you never opened.",
+          + "read of an account you never opened. "
+          + "⚠️ If ask_which_pixel is present it is NOT blindness — you found SEVERAL readable pixels. "
+          + "Name them with when each last fired, ask which to read from, and still recommend the objective "
+          + "from everything else in the same message. Never say you cannot see their pixel when this is set.",
       });
     },
   });

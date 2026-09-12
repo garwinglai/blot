@@ -101,16 +101,18 @@ export function pastObjectives(adSets, currency = "USD") {
  * @param {Object} p
  * @param {Object|null} p.product      the products row
  * @param {Object|null} p.pixelVolumes resolved standard-event volumes, or null
+ * @param {Object|null} p.pixelChoice   resolvePixelChoice's verdict, or null
  * @param {boolean} p.metaConnected
  * @param {Array|null} p.pastAdSets    loadPastMetaAdSets output, or null
  * @param {string} p.currency
  */
 export function buildConversionEvidence({
-  product = null, pixelVolumes = null, metaConnected = false,
+  product = null, pixelVolumes = null, pixelChoice = null, metaConnected = false,
   accountsPendingChoice = 0, pastAdSets = null, currency = "USD",
 }) {
   const pixel = metaConnected ? pixelSignal(pixelVolumes) : null;
   const past = Array.isArray(pastAdSets) ? pastObjectives(pastAdSets, currency) : null;
+  let askWhichPixel = null;
 
   /**
    * ⚠️ EACH ENTRY NAMES THE SIGNAL AND THE CONSEQUENCE, because "no pixel" reads as a
@@ -140,7 +142,41 @@ export function buildConversionEvidence({
       + " there is no Meta account connected. Do not imply you looked at their account.",
     );
   } else {
-    if (!pixel) {
+    /**
+     * ## ⚠️ "I CAN'T SEE YOUR PIXEL" IS FOUR DIFFERENT FACTS AND THREE OF THEM ARE FALSE
+     *
+     * This branch used to fire on a null pixel and say one thing: the pixel could not be
+     * read. For an owner who has simply never finished a build — so nothing pinned a
+     * pixel — that is a false statement about their own account, made on the turn that
+     * decides whether they believe this thing can look anything up. The owner reported it
+     * twice. See resolvePixelChoice for the four states and why they need four sentences.
+     *
+     * ⚠️ THE ASK IS NOT A BLINDNESS. Several readable pixels is Blot having found MORE
+     * than it needed, not less, and filing it under "what I could not see" is what turned
+     * a one-line question into an apology.
+     */
+    if (pixelChoice?.state === "choose") {
+      askWhichPixel = {
+        say:
+          `Found ${pixelChoice.pixels.length} pixels on their ad account and nothing says which`
+          + " one this campaign is about. Name them with when each last fired and ask which to read"
+          + " from. Do NOT say you cannot see their pixel — you can see all of them.",
+        pixels: pixelChoice.pixels.map((p) => ({
+          id: p.id, name: p.name || null, recency: p.recency, status: p.status,
+        })),
+      };
+    } else if (pixelChoice?.unreadable) {
+      blindTo.push(
+        "What their site records as a conversion — the pixel list could not be read at all."
+        + " Say the lookup failed, not that they have no pixel.",
+      );
+    } else if (pixelChoice?.state === "none") {
+      blindTo.push(
+        "What their site records as a conversion — their ad account has NO pixel assigned to"
+        + " it. A pixel their business owns but has never assigned to this account is invisible"
+        + " to us permanently, so say no pixel is assigned rather than that none exists.",
+      );
+    } else if (!pixel) {
       blindTo.push(
         "What their site records as a conversion — the pixel could not be read. Say you"
         + " could not see it rather than describing what it does.",
@@ -171,6 +207,12 @@ export function buildConversionEvidence({
     // >1 means connected but ambiguous — see the blind_to branch above.
     accounts_pending_choice: accountsPendingChoice || 0,
     past_objectives: past,
+    /**
+     * ⚠️ ITS OWN KEY, NOT A blind_to LINE. A choice is an action Blot takes this turn;
+     * blind_to is a list of things it must NOT claim. Folding one into the other is how
+     * "which of these three pixels" came out as "I can't see your pixel".
+     */
+    ask_which_pixel: askWhichPixel,
     blind_to: blindTo,
   };
 }

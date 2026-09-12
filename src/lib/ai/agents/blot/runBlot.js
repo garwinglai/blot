@@ -57,7 +57,8 @@ import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
 import { wasAgreed, fieldValue, isDecided } from "@/lib/ads/strategy/readStrategy";
 import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
 import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
-import { ownerJustAffirmed } from "./simple/ownerQuote";
+import { ownerJustAffirmed, lastUserText } from "./simple/ownerQuote";
+import { settleAffirmedProposal } from "@/lib/ads/strategy/settleOnAffirm";
 import {
   CAMPAIGN_STRATEGY_KEY,
   STATUS as STRATEGY_STATUS,
@@ -640,32 +641,72 @@ async function runBlotImpl(args) {
    * owner having decided, and this rung exists precisely because a derived objective was
    * being treated as a decision.
    */
-  const goalSettled = wasAgreed(strategyDoc, "objective");
-  // The angles rung's terminal artifact. Without it the beat has no way to end and the
-  // conversation circles back to the angles forever — see recordAngles.js.
-  const anglesSettled = wasAgreed(strategyDoc, "angles");
   /**
-   * ⚠️ DECIDED, NOT AGREED. `wasAgreed` is the right test for a decision Blot PROPOSED
-   * and the owner accepted; a daily budget is one the owner names outright, and the
-   * budget rung's only job is to find out whether a number exists yet. Requiring
-   * agreement here would leave the rung open on a number they had already typed, which
-   * is the defect this rung was split out to fix.
+   * ## ⚠️ THE OWNER'S "YES" CLOSES THE RUNG, BEFORE THE LADDER IS ASKED ANYTHING
+   *
+   * A proposal Blot made and the owner agreed to is settled whether or not the recorder
+   * tool fired — and three live runs say it does not fire. Without this the objective
+   * sits PROPOSED, `wasAgreed` reads false, the goal rung reopens, and Blot recommends
+   * the same objective it just got a yes for. The owner reported that loop twice more
+   * after the recording half shipped.
+   *
+   * ⚠️ RESOLVED TWICE ON PURPOSE, AND THE FIRST ONE IS NOT WASTED. Which field a "yes"
+   * may settle depends on WHICH RUNG IS OPEN, so the ladder has to run before the
+   * question can even be asked. Settling then changes the answer, so it runs again. One
+   * iteration, never a loop: the second pass reads a document that can no longer have an
+   * un-answered proposal on the beat the first pass named.
    */
-  const budgetNamed = isDecided(strategyDoc, "budget");
-
-  const beat = resolveCampaignBeat({
-    hasCampaignContext,
-    activeProductId,
-    goalSettled,
-    economicsPin: scopedPin,
-    diagnosis,
-    userTurnCount,
-    adScenes,
-    activePlanId,
-    campaignIntent,
-    anglesSettled,
-    budgetNamed,
+  const affirmed = !simpleCreative && ownerJustAffirmed(history);
+  const ladder = (doc) => ({
+    goalSettled: wasAgreed(doc, "objective"),
+    // The angles rung's terminal artifact. Without it the beat has no way to end and the
+    // conversation circles back to the angles forever — see recordAngles.js.
+    anglesSettled: wasAgreed(doc, "angles"),
+    /**
+     * ⚠️ DECIDED, NOT AGREED. `wasAgreed` is the right test for a decision Blot PROPOSED
+     * and the owner accepted; a daily budget is one the owner names outright, and the
+     * budget rung's only job is to find out whether a number exists yet. Requiring
+     * agreement here would leave the rung open on a number they had already typed, which
+     * is the defect this rung was split out to fix.
+     */
+    budgetNamed: isDecided(doc, "budget"),
   });
+  const resolve = (doc) => {
+    const rungs = ladder(doc);
+    return {
+      ...rungs,
+      beat: resolveCampaignBeat({
+        hasCampaignContext,
+        activeProductId,
+        economicsPin: scopedPin,
+        diagnosis,
+        userTurnCount,
+        adScenes,
+        activePlanId,
+        campaignIntent,
+        ...rungs,
+      }),
+    };
+  };
+
+  let resolved = resolve(strategyDoc);
+  let liveStrategyDoc = strategyDoc;
+  if (affirmed) {
+    const { settled } = await settleAffirmedProposal({
+      supabase, userId, conversationId, conversation,
+      productId: activeProductId,
+      doc: liveStrategyDoc,
+      beat: resolved.beat,
+      affirmed,
+      ownerSaid: lastUserText(history),
+    });
+    // Only a write that really landed may move the ladder — persistStrategy's contract.
+    if (settled) {
+      liveStrategyDoc = readStrategyWithLegacy(conversation, { productId: activeProductId });
+      resolved = resolve(liveStrategyDoc);
+    }
+  }
+  const { beat, goalSettled, anglesSettled, budgetNamed } = resolved;
   // The creative phase runs its own prompt and its own beats; leave it alone.
   // The objective comes off the economics pin, which is the only place it is
   // recorded before a plan exists — consult_budget_assessment writes it as soon as
@@ -691,7 +732,7 @@ async function runBlotImpl(args) {
    * rung — the legacy adapter already folds them in, so this is belt and braces for a
    * document that failed to write.
    */
-  const settledObjective = fieldValue(strategyDoc, "objective")?.objective || null;
+  const settledObjective = fieldValue(liveStrategyDoc, "objective")?.objective || null;
   const liveObjective = settledObjective || diagnosis?.objective || scopedPin?.objective || null;
   const beatBlock = simpleCreative
     ? ""
@@ -726,7 +767,7 @@ async function runBlotImpl(args) {
    */
   const strategyBlock = simpleCreative
     ? ""
-    : renderStrategyStateBlock(strategyDoc, { currency: adCurrency });
+    : renderStrategyStateBlock(liveStrategyDoc, { currency: adCurrency });
   const beatTier = simpleCreative ? EFFORT_TIERS.BASE : beatEffort(beat);
 
   // Chat image prompts shown to the user and not yet approved. Same reason as above:

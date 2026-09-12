@@ -115,6 +115,20 @@ export function ownerAnsweredAQuestion(history) {
   return normalizeSaid(last.content).length >= 2;
 }
 
+/**
+ * The owner's most recent message, verbatim.
+ *
+ * For `owner_said` on a strategy field, which exists so a later turn can quote the
+ * agreement back in THEIR words rather than Blot's paraphrase of them. Verbatim is the
+ * whole point — see this file's header on why a paraphrase is not evidence.
+ */
+export function lastUserText(history) {
+  const last = (history || []).filter(
+    (m) => m?.role === "user" && typeof m?.content === "string",
+  ).pop();
+  return last?.content?.trim() || null;
+}
+
 export function ownerJustAffirmed(history) {
   const msgs = (history || []).filter(
     (m) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string",

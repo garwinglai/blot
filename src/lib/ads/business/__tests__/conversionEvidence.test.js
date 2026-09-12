@@ -167,3 +167,68 @@ describe("an owner with more than one ad account", () => {
     expect(e.blind_to.join(" ")).toMatch(/there is no Meta account connected/);
   });
 });
+
+/**
+ * ## ⚠️ SEVERAL PIXELS IS NOT BLINDNESS
+ *
+ * The old branch fired on a null pixel and said one thing: "the pixel could not be read".
+ * Nothing pins a pixel until a BUILD finishes, so an owner who has never completed one
+ * was told that about an account carrying three live pixels. Reported twice by the owner:
+ * "blot keeps saying it can't read the pixel - when in fact there are pixels."
+ */
+describe("which pixel to read from", () => {
+  const withChoice = (choice, over = {}) => buildConversionEvidence({
+    product: PRODUCT, metaConnected: true, pastAdSets: [adSet()], pixelChoice: choice, ...over,
+  });
+
+  it("asks which one, and never calls it blindness", () => {
+    const e = withChoice({
+      state: "choose",
+      pixels: [
+        { id: "1", name: "Main Site", recency: "fired today", status: "active" },
+        { id: "2", name: "Old Store", recency: "last fired 6 months ago", status: "cold_start" },
+      ],
+    });
+    expect(e.ask_which_pixel.pixels).toHaveLength(2);
+    expect(e.ask_which_pixel.say).toMatch(/Found 2 pixels/);
+    expect(e.ask_which_pixel.say).toMatch(/Do NOT say you cannot see their pixel/);
+    expect(e.blind_to.join(" ")).not.toMatch(/pixel/);
+  });
+
+  /** The recency is what makes it answerable. A bare list of names is a form field. */
+  it("carries when each one last fired", () => {
+    const e = withChoice({
+      state: "choose",
+      pixels: [{ id: "1", name: "Main Site", recency: "fired today", status: "active" },
+        { id: "2", name: "Old", recency: "never fired", status: "cold_start" }],
+    });
+    expect(e.ask_which_pixel.pixels.map((p) => p.recency)).toEqual(["fired today", "never fired"]);
+  });
+
+  it("says no pixel is ASSIGNED rather than that none exists", () => {
+    const e = withChoice({ state: "none", pixels: [] });
+    expect(e.ask_which_pixel).toBeNull();
+    expect(e.blind_to.join(" ")).toMatch(/NO pixel assigned/);
+    expect(e.blind_to.join(" ")).toMatch(/invisible to us permanently/);
+  });
+
+  /** A lookup that threw is not an empty account, and must not be reported as one. */
+  it("separates a failed lookup from an account with no pixels", () => {
+    const e = withChoice({ state: "none", unreadable: true, pixels: [] });
+    expect(e.blind_to.join(" ")).toMatch(/could not be read at all/);
+    expect(e.blind_to.join(" ")).toMatch(/not that they have no pixel/);
+  });
+
+  it("says nothing about choosing when one pixel was read", () => {
+    const e = withChoice({ state: "read", pixelId: "1", pinned: true }, { pixelVolumes: { PURCHASE: 12 } });
+    expect(e.ask_which_pixel).toBeNull();
+    expect(e.pixel.purchases_28d).toBe(12);
+    expect(e.blind_to.join(" ")).not.toMatch(/pixel/);
+  });
+
+  /** No resolver verdict at all keeps the old sentence — old callers must not change behaviour. */
+  it("falls back to the original wording when no verdict was passed", () => {
+    const e = buildConversionEvidence({ product: PRODUCT, metaConnected: true, pastAdSets: [adSet()] });
+    expect(e.blind_to.join(" ")).toMatch(/pixel could not be read/);
+  });
+});
