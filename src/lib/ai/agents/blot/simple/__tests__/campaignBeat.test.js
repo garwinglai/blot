@@ -258,8 +258,27 @@ describe("every campaign turn knows where it sits", () => {
 
   it("puts it in the rendered block", () => {
     expect(renderBeatBlock(BEATS.ICP)).toMatch(/Step 4 of 9 — who we're targeting\./);
-    expect(renderBeatBlock(BEATS.ICP)).toMatch(/Just settled: the audit\./);
+    expect(renderBeatBlock(BEATS.ICP))
+      .toMatch(/Just settled: your past campaigns and your product's landing page\./);
     expect(renderBeatBlock(BEATS.ICP)).toMatch(/After this: where in the funnel\./);
+  });
+
+  /**
+   * ⚠️ THE LABEL IS WHAT BLOT REPEATS BACK. Live 2026-09-12 the brief closed "I'll run the
+   * economics and audit the page" and the owner had to guess which page. A category noun
+   * in this list becomes a vague promise in the reply.
+   */
+  it("names the audit by what it actually opens", () => {
+    expect(renderBeatBlock(BEATS.BRIEF))
+      .toMatch(/After this: your past campaigns and your product's landing page\./);
+  });
+
+  it("tells every beat to name the thing rather than gesture at it", () => {
+    for (const beat of __test__.PATH.map(([b]) => b)) {
+      const block = renderBeatBlock(beat);
+      expect(block).toMatch(/Name things, do not gesture at them/);
+      expect(block).toMatch(/their product's landing page rather than "the page"/);
+    }
   });
 });
 

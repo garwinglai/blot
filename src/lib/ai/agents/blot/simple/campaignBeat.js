@@ -85,7 +85,14 @@ export const BEATS = Object.freeze({
 const PATH = Object.freeze([
   [BEATS.PRODUCT, "which product"],
   [BEATS.BRIEF, "budget and goal"],
-  [BEATS.AUDIT, "the audit"],
+  /**
+   * ⚠️ NAMED BY WHAT IT ACTUALLY OPENS, NOT BY THE WORD "AUDIT". The label is what Blot
+   * repeats back when it says where it is going, so a category noun becomes a vague
+   * promise: live 2026-09-12 the brief closed "I'll run the economics and audit the page"
+   * and the owner had to guess which page that meant. Their note: "make it more specific,
+   * say audit your product's landing page."
+   */
+  [BEATS.AUDIT, "your past campaigns and your product's landing page"],
   [BEATS.ICP, "who we're targeting"],
   [BEATS.AWARENESS, "where in the funnel"],
   [BEATS.OFFER, "the offer"],
@@ -676,6 +683,8 @@ function anglesClauses(diagnosis) {
 const BEAT_FLOW = `Talk like a person who has been in this conversation the whole time. Open by picking up what they just decided, in a clause and in your own words, then get on with this step. Close by saying what comes next so they always know where they are.
 
 Vary it. If your last message opened with an acknowledgement, open this one differently. Never reuse a stock phrase like "got it" or "perfect" two turns running, and do not label the parts of your reply.
+
+Name things, do not gesture at them. When you say what you are about to do, say which thing you are doing it to: their product's landing page rather than "the page", the campaigns already on their ad account rather than "your history", the product by its name rather than "the product". A bare "the page" makes them work out which page you mean, and they have several.
 
 Keep it short. A few sentences for most steps. Take more room when you are genuinely delivering findings — the audit, the buyer, the angles, the final read — and less everywhere else. Say a thing once. Do not re-argue a decision they have already made, and do not list the paths you are not taking.
 
