@@ -306,3 +306,69 @@ describe("proposeOfferFromPage", () => {
     expect((await run("   ")).res.persisted).toBe(false);
   });
 });
+
+/**
+ * ## ⚠️ THE DESTINATION IS THE OWNER'S PICK, NOT PART OF THE READ THEY WAVED OFF
+ *
+ * Every other field here shares one standing, which is right for them: the buyer thesis
+ * and the awareness stage are Blot's READ. The lead destination is a two-way choice the
+ * owner makes out loud. Live 2026-09-12 the owner typed "website" and it landed as
+ * PROPOSED / blot_proposed — their own decision filed as Blot's guess — because the
+ * surrounding diagnosis had been skipped. A later turn cannot tell that from something
+ * invented, so it gets asked again.
+ */
+describe("who decided the lead destination", () => {
+  const said = (text) => [
+    { role: "assistant", content: "Website or a Meta instant form?" },
+    { role: "user", content: text },
+  ];
+
+  const record = async (leadDestination, transcript, outcome = "skipped") => {
+    const { api, state } = sb();
+    await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      outcome, leadDestination, transcript,
+    });
+    return readStrategy({ metadata: state.metadata }, { productId: P });
+  };
+
+  it("credits the owner when they named it themselves", async () => {
+    const doc = await record("WEBSITE", said("website"));
+    expect(fieldStatus(doc, "lead_destination")).toBe(STATUS.SETTLED);
+    expect(wasAgreed(doc, "lead_destination")).toBe(true);
+  });
+
+  it("recognises the other option by its plain name too", async () => {
+    const doc = await record("INSTANT_FORM", said("lets use the instant form"));
+    expect(fieldStatus(doc, "lead_destination")).toBe(STATUS.SETTLED);
+  });
+
+  /**
+   * ⚠️ BLOT OFFERING BOTH OPTIONS IS NOT THE OWNER CHOOSING ONE. `ownerWords` excludes
+   * assistant turns for exactly this reason.
+   */
+  it("does not read Blot's own offer of the options as their answer", async () => {
+    const doc = await record("WEBSITE", [
+      { role: "assistant", content: "Website or instant form?" },
+      { role: "user", content: "whichever you think" },
+    ]);
+    expect(fieldStatus(doc, "lead_destination")).toBe(STATUS.PROPOSED);
+  });
+
+  it("leaves the read's own fields as proposals when the read was skipped", async () => {
+    const { api, state } = sb();
+    await recordDiagnosisDecisions({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      outcome: "skipped", buyerThesis: THESIS, awareness: "problem_aware",
+      leadDestination: "WEBSITE", transcript: said("website"),
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldStatus(doc, "buyer_thesis")).toBe(STATUS.PROPOSED);
+    expect(fieldStatus(doc, "awareness")).toBe(STATUS.PROPOSED);
+    expect(fieldStatus(doc, "lead_destination")).toBe(STATUS.SETTLED);
+  });
+
+  it("is unchanged with no transcript to check", async () => {
+    expect(fieldStatus(await record("WEBSITE", null), "lead_destination")).toBe(STATUS.PROPOSED);
+  });
+});

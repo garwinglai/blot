@@ -26,6 +26,7 @@
  */
 
 import { persistStrategyField, persistStrategyFields } from "./persistStrategy";
+import { ownerWords } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { STATUS, SOURCE, normalizeObjective } from "./strategyShape";
 
 /**
@@ -68,6 +69,25 @@ export async function recordDiagnosisFacts({
   });
 }
 
+
+/**
+ * Did the owner themselves name this destination?
+ *
+ * ⚠️ MATCHED ON THEIR WORDS, NOT ON BLOT'S. Both options have a plain name the owner uses
+ * — "website", "instant form" — and either appearing in what THEY typed is the decision.
+ * `ownerWords` excludes assistant turns for exactly this reason: Blot offering both
+ * options must never count as the owner choosing one.
+ */
+export function destinationNamedByOwner(destination, transcript) {
+  if (!destination || !transcript) return false;
+  const said = ownerWords(transcript);
+  if (!said) return false;
+  const value = String(destination).toUpperCase();
+  if (value === "WEBSITE") return /\bweb ?site\b|\bmy site\b|\blanding page\b/.test(said);
+  if (value === "INSTANT_FORM") return /\binstant form\b|\bnative form\b|\bmeta form\b|\bin ?ad form\b/.test(said);
+  return false;
+}
+
 /**
  * The owner's answer — everything the diagnosis settled about who the ads are for.
  *
@@ -92,6 +112,8 @@ export async function recordDiagnosisDecisions({
   supabase, userId, conversationId, conversation,
   productId, outcome, buyerThesis, awareness, leadDestination, objective,
   ownerSaid = null, nowIso = null,
+  /** The conversation so far, for the destination's own evidence check. */
+  transcript = null,
 }) {
   const [status, source] = standingFor(outcome);
   const base = { status, source, ownerSaid };
@@ -99,7 +121,32 @@ export async function recordDiagnosisDecisions({
 
   if (buyerThesis !== undefined) patches.push({ ...base, name: "buyer_thesis", value: buyerThesis ?? null });
   if (awareness !== undefined) patches.push({ ...base, name: "awareness", value: awareness ?? null });
-  if (leadDestination !== undefined) patches.push({ ...base, name: "lead_destination", value: leadDestination ?? null });
+  /**
+   * ## ⚠️ THE DESTINATION IS THE OWNER'S PICK, NOT PART OF THE READ THEY WAVED OFF
+   *
+   * Every other field here shares one standing, from `standingFor(outcome)`, and that is
+   * right for them: the buyer thesis and the awareness stage are Blot's READ, so if the
+   * owner skipped past it they are proposals nobody endorsed.
+   *
+   * The lead destination is not a read. It is a two-way choice the owner makes out loud,
+   * and the planning manual refuses to build without them choosing explicitly. Live
+   * 2026-09-12 the owner typed "website" and it was recorded PROPOSED / blot_proposed —
+   * their own decision filed as Blot's guess — because the surrounding diagnosis had been
+   * skipped. A later turn reading that field cannot tell it from something invented, so
+   * it gets asked again.
+   *
+   * ⚠️ EVIDENCE, NOT ASSERTION. It only outranks the shared standing when the owner's own
+   * words actually name it, checked against the transcript like every other quote gate.
+   */
+  if (leadDestination !== undefined) {
+    const named = destinationNamedByOwner(leadDestination, transcript);
+    patches.push({
+      ...base,
+      ...(named ? { status: STATUS.SETTLED, source: SOURCE.OWNER_STATED } : {}),
+      name: "lead_destination",
+      value: leadDestination ?? null,
+    });
+  }
   /**
    * Only when they actually moved it. An objective echoed back unchanged is not a
    * correction, and writing it would hand the cascade a reason to mark the budget stale

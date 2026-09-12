@@ -960,12 +960,16 @@ export function renderBeatBlock(beat, {
    */
   const deflected = ownerAsked ? [
     "⚠️ THEY ASKED YOU A QUESTION AND IT COMES FIRST. Answer it properly, in your own"
-    + " words, with your real recommendation and the reasoning behind it — then carry on"
-    + " with the beat below IN THE SAME MESSAGE. Do NOT advance past it, do not record an"
-    + " answer on their behalf, and never open with \"I have that recorded\" when what they"
-    + " asked for was your opinion. Asking you to think is the job, not an obstacle to it."
-    + " ⚠️ AND SAY IT BACK FOR CORRECTION: what you decide on their behalf is your read,"
-    + " so state it plainly and let them knock it down.",
+    + " words, with your real recommendation and the reasoning behind it — then finish THE"
+    + " BEAT NAMED ABOVE in the same message, and stop there. Do not record an answer on"
+    + " their behalf, and never open with \"I have that recorded\" when what they asked for"
+    + " was your opinion. Asking you to think is the job, not an obstacle to it."
+    + " ⚠️ SAY IT BACK FOR CORRECTION: what you decide on their behalf is your read, so"
+    + " state it plainly and let them knock it down."
+    + " ⚠️ AND ANSWERING IS NOT A LICENCE TO RUN AHEAD. Finish this beat and hand back."
+    + " Live 2026-09-12 an answer to \"what do you think?\" carried straight past the offer"
+    + " decision into the angles, and the offer checkpoint never happened at all — a rung"
+    + " skipped in prose is a decision the owner never got to make.",
   ] : [];
 
   return [

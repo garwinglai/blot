@@ -887,7 +887,7 @@ describe("when the owner asks Blot a question", () => {
   it("puts answering it above advancing the beat", () => {
     const b = renderBeatBlock(BEATS.DIAGNOSIS, { ownerAsked: true });
     expect(b).toMatch(/THEY ASKED YOU A QUESTION AND IT COMES FIRST/);
-    expect(b).toMatch(/Do NOT advance past it/);
+    expect(b).toMatch(/finish THE BEAT NAMED ABOVE in the same message, and stop there/);
     expect(b).toMatch(/never open with "I have that recorded"/);
   });
 
@@ -895,6 +895,17 @@ describe("when the owner asks Blot a question", () => {
   it("requires the answer to be stated back for correction", () => {
     expect(renderBeatBlock(BEATS.DIAGNOSIS, { ownerAsked: true }))
       .toMatch(/SAY IT BACK FOR CORRECTION/);
+  });
+
+  /**
+   * ⚠️ ANSWERING IS NOT A LICENCE TO RUN AHEAD. Live 2026-09-12 an answer to "what do you
+   * think?" carried straight past the offer decision into the angles, and the offer
+   * checkpoint never happened — a rung skipped in prose is a decision the owner never got
+   * to make.
+   */
+  it("does not let answering turn into skipping the rungs after it", () => {
+    expect(renderBeatBlock(BEATS.DIAGNOSIS, { ownerAsked: true }))
+      .toMatch(/ANSWERING IS NOT A LICENCE TO RUN AHEAD/);
   });
 
   it("says nothing extra on an ordinary turn", () => {

@@ -192,6 +192,8 @@ export function createConfirmCampaignDiagnosisTool(context) {
         leadDestination: lead_destination,
         objective,
         ownerSaid: owner_said,
+        // The destination is the owner's own pick and carries its own evidence check.
+        transcript: context.history,
       }).catch(() => null);
 
       let offerOutcome = null;
