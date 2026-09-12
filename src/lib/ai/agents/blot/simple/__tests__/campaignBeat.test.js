@@ -287,11 +287,18 @@ describe("how a beat is allowed to sound", () => {
     expect(renderBeatBlock(BEATS.AUDIT)).toMatch(/Vary it\./);
   });
 
-  it("keeps the one-question limit and the brevity floor", () => {
+  /**
+   * ⚠️ NOT "ONE QUESTION", WHICH CONTRADICTED THE BRIEF. The brief asks for the budget and
+   * the goal in one message by design, and a flow rule capping every turn at one question
+   * would have made the model drop half of it. The failure was never two halves of one
+   * question; it was a turn asking about the budget, the pixel and the geo at once.
+   */
+  it("scopes the ask to this step rather than capping it at one question", () => {
     for (const beat of withGuidance) {
       const block = renderBeatBlock(beat);
-      expect(block).toMatch(/ask one question, not two/);
+      expect(block).toMatch(/Ask only what this step is for, and nothing from a later one/);
       expect(block).toMatch(/Keep it short/);
+      expect(block).not.toMatch(/ask one question, not two/);
     }
   });
 
@@ -349,11 +356,12 @@ describe("the brief asks before it recommends", () => {
   /** Both halves in one message, because "what are you spending and what do you want"
    * is one question a person asks once. */
   it("asks for the money and the goal together", () => {
-    expect(block).toMatch(/what they can spend a day, and what they want more of/);
+    expect(block).toMatch(/What can they spend a day, and what do they want more of/);
+    expect(block).toMatch(/Both in one message/);
   });
 
   it("makes the ask impossible to skim past", () => {
-    expect(block).toMatch(/Put that question in bold/);
+    expect(block).toMatch(/put the question itself in bold/);
   });
 
   /**
@@ -361,18 +369,52 @@ describe("the brief asks before it recommends", () => {
    * should ask the user what they want, and also ask if they want a recommendation."
    */
   it("offers the recommendation rather than leading with it", () => {
-    expect(block).toMatch(/Offer the recommendation rather than leading with it/);
-    expect(block).toMatch(/If they ask you to recommend, do it properly/);
+    expect(block).toMatch(/offering to pick for them if they would rather/);
+    expect(block).toMatch(/leading with the recommendation instead is talking at them/);
+  });
+
+  /** The recommendation itself belongs to the turn AFTER they answer. */
+  it("recommends properly once they ask for one", () => {
+    expect(renderBeatBlock(BEATS.BRIEF, { budgetNamed: true }))
+      .toMatch(/If they ask you to recommend, do it properly/);
   });
 
   it("keeps the goal in the owner's words, not Meta's", () => {
     expect(block).toMatch(/sales, signups, traffic, people knowing they exist/);
   });
 
+  /**
+   * ⚠️ THE DEFECT THIS CLOSES. Live 2026-09-12 the owner said "go ahead and build it" and
+   * got "let me pull the product economics and check how the business converts before I
+   * size the budget", then a priced read of a $59 subscription. Nobody was asked anything.
+   */
+  it("calls no tools and narrates nothing on the turn it asks", () => {
+    expect(block).toMatch(/CALL NO TOOLS THIS TURN/);
+    expect(block).toMatch(/No "let me pull"/);
+    expect(block).toMatch(/Say nothing about what you are fetching, checking or pricing/);
+  });
+
+  it("keeps the page and the pixel out of the asking turn", () => {
+    expect(block).toMatch(/Leave out: .*their pixel, their page/);
+  });
+
   it("switches to the half-done register once a number is on record", () => {
     const half = renderBeatBlock(BEATS.BRIEF, { budgetNamed: true });
     expect(half).toMatch(/They have named a number/);
-    expect(half).not.toMatch(/Put that question in bold/);
+    expect(half).not.toMatch(/CALL NO TOOLS THIS TURN/);
+  });
+
+  /** Both halves settled and no pin yet means this visit exists only to price them. */
+  it("prices once both halves are settled, without reopening the goal", () => {
+    const priced = renderBeatBlock(BEATS.BRIEF, { budgetNamed: true, goalSettled: true });
+    expect(priced).toMatch(/The number and the goal are both settled/);
+    expect(priced).toMatch(/Do not re-open the goal/);
+    expect(priced).not.toMatch(/what do they want more of/i);
+  });
+
+  it("says the learning-phase shortfall once rather than on every later turn", () => {
+    expect(renderBeatBlock(BEATS.BRIEF, { budgetNamed: true, goalSettled: true }))
+      .toMatch(/say so once.*Do not raise it again on later turns/s);
   });
 
   it("names the figure itself so it cannot ask for it again", () => {

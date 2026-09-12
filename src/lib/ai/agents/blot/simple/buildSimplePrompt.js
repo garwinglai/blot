@@ -342,6 +342,13 @@ export function buildSimplePromptParts({
    * that does not know the beat is no worse off. See PLANNING_BEAT_SECTIONS.
    */
   beat = null,
+  /**
+   * Is a daily number already on the strategy document? Only the brief reads it, to pick
+   * between its asking and its pricing manual. Defaulting false is the safe side: a
+   * caller that does not know ships the asking turn's manual, which asks rather than
+   * inventing a number.
+   */
+  budgetNamed = false,
 } = {}) {
   const parts = [
     BLOT_VOICE,
@@ -402,7 +409,9 @@ export function buildSimplePromptParts({
     // ⚠️ The product picker section is dropped once a product is anchored — see
     // buildPlanningBlock. Asking them to type `@` for something already in scope is
     // how Blot 'lost' a product the owner named in their first message.
-    buildPlanningBlock(beat, { hasProduct: Boolean(activeProduct) }),
+    // ⚠️ budgetNamed picks the brief's register: asking turns get no pricing manual at
+    // all, because every section of it says to price and decide rather than ask.
+    buildPlanningBlock(beat, { hasProduct: Boolean(activeProduct), budgetNamed }),
     WEBSITE_BLOCK,
   );
 

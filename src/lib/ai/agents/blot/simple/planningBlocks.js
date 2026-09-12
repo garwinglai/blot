@@ -174,6 +174,25 @@ export const PLANNING_BEAT_SECTIONS = Object.freeze({
    * that should ask two questions asked four.
    */
   brief: ["objective", "product_picker", "grounding", "budget", "budget_shape", "duration", "real_numbers", "conversion_event"],
+  /**
+   * ## ⚠️ THE ASK TURN SHIPS NO MONEY MANUAL AT ALL, AND THAT IS THE WHOLE FIX
+   *
+   * The brief manifest above is right for the turn where Blot RECOMMENDS. It is exactly
+   * wrong for the turn where it ASKS, and shipping it there produced the defect live on
+   * 2026-09-12: the owner said "go ahead and build it" and Blot replied "let me pull the
+   * product economics and check how the business converts before I size the budget",
+   * then priced a $59 subscription — without ever asking what they wanted to spend.
+   *
+   * Every section it reached for said to do that. `grounding` opens "GROUND EVERY NUMBER
+   * with tools before you state it". `budget` opens "Make the call. Recommend a specific
+   * budget". `objective` says "Decide it, never ask it as a question". Three imperatives
+   * to price and decide, against one tail block asking it to hold and ask first.
+   *
+   * The tail block would probably have won on recency, and that is not a mechanism worth
+   * relying on — this file's whole premise is removing the competition rather than
+   * out-shouting it. So the asking turn carries the picker and nothing else.
+   */
+  brief_ask: ["product_picker"],
   // The read. Where leads land and what the pixel records are both settled here.
   audit: ["lead_destination", "pixel", "real_numbers"],
   /**
@@ -207,8 +226,14 @@ export const PLANNING_BEAT_SECTIONS = Object.freeze({
  * them in, because the manual reads as a sequence and a beat that shuffled it would make
  * two turns disagree about what the manual says.
  */
-export function buildPlanningBlock(beat = null, { hasProduct = false } = {}) {
-  const wanted = PLANNING_BEAT_SECTIONS[beat] || null;
+export function buildPlanningBlock(beat = null, { hasProduct = false, budgetNamed = false } = {}) {
+  /**
+   * ⚠️ THE BRIEF IS TWO JOBS UNDER ONE BEAT NAME: ask, then price. They need opposite
+   * manuals, so the register is resolved here rather than shipping the pricing one to
+   * both. See the brief_ask entry above for the live defect this closes.
+   */
+  const key = beat === "brief" && !budgetNamed ? "brief_ask" : beat;
+  const wanted = PLANNING_BEAT_SECTIONS[key] || null;
   const body = Object.keys(PLANNING_SECTIONS)
     /**
      * ⚠️ NEVER SHIP THE PRODUCT PICKER WHEN A PRODUCT IS ALREADY ANCHORED. The section

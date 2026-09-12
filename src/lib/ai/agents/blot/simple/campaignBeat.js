@@ -375,22 +375,46 @@ Put the ask on its own line with \`@\` in backticks so it renders as a tappable 
    * display, and it costs one clause. What it avoids is Blot deciding the goal before
    * anyone has said what they want out of this.
    */
-  [BEATS.BRIEF]: `Two things from them, in one message: what they can spend a day, and what they want more of — sales, signups, traffic, people knowing they exist. Put that question in bold so it cannot be skimmed past.
+  /**
+   * ⚠️ THE FIRST REAL THING BLOT EVER SAYS, AND IT MUST NOT BE A TOOL CALL.
+   *
+   * Live 2026-09-12 the owner said "go ahead and build it" and got "let me pull the
+   * product economics and check how the business converts before I size the budget",
+   * followed by a priced read of a $59 subscription. Nobody had been asked anything. The
+   * planning manual is the other half of that fix — the asking turn now ships none of it
+   * (see brief_ask in planningBlocks) — and this is the half the model reads last.
+   */
+  [BEATS.BRIEF]: `Ask two things and stop. This turn is a question, not work.
 
-Offer the recommendation rather than leading with it. One clause: if they would rather you pick, say so and you will size both to their product. Then stop.
+**What can they spend a day, and what do they want more of** — sales, signups, traffic, people knowing they exist. Both in one message, and put the question itself in bold so it cannot be skimmed past.
 
-If they ask you to recommend, do it properly. One daily number and one goal, each with the reason in plain words, both sized to what this product costs and how it sells. If their budget rules an objective out, say that rather than recommending it and warning about it afterwards.
+⚠️ CALL NO TOOLS THIS TURN. Not the product catalog, not the budget assessment, not the business model, not the page. You are not sizing anything yet, so there is nothing to ground and nothing to look up. A turn that opens with "let me pull your economics" has already failed: they asked for a campaign and got a status report.
 
-If they name their own, take it without re-arguing.
+Say nothing about what you are fetching, checking or pricing. No "let me pull", no "let me price this properly", no narration of your own process.
 
-The moment you have both, call consult_budget_assessment with the daily amount and the objective, and set_campaign_goal with what they chose. Then tell them what you are about to go and do.
+Add one clause offering to pick for them if they would rather, then stop. That offer is the expertise; leading with the recommendation instead is talking at them.
 
-Leave out: break-even, cost per result, the learning phase, angles, geo, the offer, ad accounts.`,
+Leave out: break-even, cost per result, margin, the learning phase, their pixel, their page, angles, geo, the offer, ad accounts. Every one of those is either priced for a goal nobody has named or belongs to a later step.`,
 
   /** They gave a number but no goal yet, so there is nothing honest to price against. */
-  brief_half: `They have named a number. You still need the goal before anything can be priced, because every figure in this product is computed for an objective.
+  brief_half: `They have named a number. You still need the goal before anything can be priced, because every figure here is computed for one.
 
-Acknowledge the number, ask what they want more of, and offer to recommend if they would rather you picked. Nothing else this turn.`,
+Pick their number up in a clause, ask what they want more of, and offer to recommend if they would rather you picked. Nothing else this turn.
+
+If they ask you to recommend, do it properly: one goal, sized to the number they just gave, with the reason in plain words. At a small daily budget a sales campaign cannot reach the roughly fifty purchases a week Meta needs before it stops guessing, so say that plainly rather than recommending it and warning about it afterwards. If they name their own, take it without re-arguing.
+
+When they answer, call set_campaign_goal with what they chose and consult_budget_assessment with the daily amount and that objective.`,
+
+  /**
+   * Both halves are on record and the pin is still missing, so this turn exists only to
+   * price what they already told you. It should almost never render: the pricing call
+   * belongs on the turn they answer.
+   */
+  brief_price: `The number and the goal are both settled. Price them — call consult_budget_assessment with the daily amount and the objective — and say in one or two lines what that spend actually buys: how many results a week, and whether it clears what Meta needs to learn.
+
+If it falls short, say so once, say what would clear it, and leave the choice with them. It is their money. Do not raise it again on later turns.
+
+Do not re-open the goal. If the budget cannot fund what they chose, the honest options are about the money: spend more, run it knowing it stays limited, or wait.`,
 
   /**
    * ⚠️ THE AUDIT IS A READOUT, NOT AN INTERROGATION. It is the one beat that gives before
@@ -645,7 +669,9 @@ const BEAT_FLOW = `Talk like a person who has been in this conversation the whol
 
 Vary it. If your last message opened with an acknowledgement, open this one differently. Never reuse a stock phrase like "got it" or "perfect" two turns running, and do not label the parts of your reply.
 
-Keep it short. A few sentences for most steps. Take more room when you are genuinely delivering findings — the audit, the buyer, the angles, the final read — and less everywhere else. Say a thing once. Do not re-argue a decision they have already made, do not list the paths you are not taking, and ask one question, not two.
+Keep it short. A few sentences for most steps. Take more room when you are genuinely delivering findings — the audit, the buyer, the angles, the final read — and less everywhere else. Say a thing once. Do not re-argue a decision they have already made, and do not list the paths you are not taking.
+
+Ask only what this step is for, and nothing from a later one. The damage is never two halves of the same question, it is a turn that asks about the budget and the pixel and the geo at once.
 
 If they ask you something, answer it properly first, in your own words, with your real recommendation and the reasoning. Then finish this step. Their question always outranks the step you are on, and being asked to think is the job rather than an obstacle to it.`;
 
@@ -688,6 +714,8 @@ function continuityLine(beat) {
 export function renderBeatBlock(beat, {
   objective = null, diagnosis = null, adScenes = [], ownerAffirmed = false,
   budgetNamed = false,
+  /** Both halves of the brief are on record, so this visit is the pricing one. */
+  goalSettled = false,
   /**
    * ⚠️ THE NUMBER, NOT JUST THE FACT THAT THERE IS ONE. "They have already named it" with
    * no figure leaves Blot nothing to restate, and live 2026-09-12 it asked for the budget
@@ -701,9 +729,12 @@ export function renderBeatBlock(beat, {
   let key = beat;
   const extra = [];
 
-  // They gave a number but not a goal, so the full brief guidance would ask for the
-  // number they already named.
-  if (beat === BEATS.BRIEF && budgetNamed) key = "brief_half";
+  /**
+   * The brief is reached three ways and they are different turns: nothing named, a
+   * number but no goal, or both with no pin yet. Handing the asking guidance to a turn
+   * that already has the number is what asked for it twice.
+   */
+  if (beat === BEATS.BRIEF && budgetNamed) key = goalSettled ? "brief_price" : "brief_half";
 
   if (beat === BEATS.AUDIT) {
     // Proposed but unanswered means they are reading it right now. Anything else means

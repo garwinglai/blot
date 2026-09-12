@@ -69,15 +69,44 @@ describe("the manual actually got smaller", () => {
   });
 
   /**
-   * The brief carries both manuals because it is the only turn where the objective and
-   * the money are both open. It is the heaviest manifest in the ladder and should be.
+   * The brief carries both manuals ONCE A NUMBER EXISTS, because that is the only turn
+   * where the objective and the money are both open and both need pricing.
    */
-  it("keeps the brief heavy, because that is where the manual earns its length", () => {
-    const brief = buildPlanningBlock(BEATS.BRIEF);
+  it("keeps the pricing brief heavy, because that is where the manual earns its length", () => {
+    const brief = buildPlanningBlock(BEATS.BRIEF, { budgetNamed: true });
     expect(brief).toMatch(/BUDGET — ADVISOR, NOT ORDER-TAKER/);
     expect(brief).toMatch(/BUDGET SHAPE/);
     expect(brief).toMatch(/DURATION/);
     expect(brief).toMatch(/OBJECTIVE — every Meta objective is buildable/);
+  });
+
+  /**
+   * ## ⚠️ THE ASKING TURN SHIPS NO MONEY MANUAL AT ALL
+   *
+   * Live 2026-09-12 the owner said "go ahead and build it" and Blot replied "let me pull
+   * the product economics... before I size the budget", then priced a $59 subscription
+   * without asking anything. Every section it reached for told it to: `grounding` says
+   * ground every number with tools, `budget` says recommend a specific budget,
+   * `objective` says decide it and never ask. Three imperatives against one tail block.
+   */
+  it("hands the asking turn no manual that tells it to price or decide", () => {
+    const ask = buildPlanningBlock(BEATS.BRIEF, { budgetNamed: false });
+    expect(ask).not.toMatch(/BUDGET — ADVISOR, NOT ORDER-TAKER/);
+    expect(ask).not.toMatch(/BUDGET SHAPE/);
+    expect(ask).not.toMatch(/GROUND EVERY NUMBER/);
+    expect(ask).not.toMatch(/OBJECTIVE — every Meta objective is buildable/);
+    expect(ask).not.toMatch(/DURATION/);
+  });
+
+  it("makes the asking turn far lighter than the pricing one", () => {
+    expect(buildPlanningBlock(BEATS.BRIEF, { budgetNamed: false }).length)
+      .toBeLessThan(buildPlanningBlock(BEATS.BRIEF, { budgetNamed: true }).length * 0.5);
+  });
+
+  /** ⚠️ THE SAFE DEFAULT IS ASKING. A caller that does not know must not invent a number. */
+  it("defaults the brief to the asking manual", () => {
+    expect(buildPlanningBlock(BEATS.BRIEF))
+      .toBe(buildPlanningBlock(BEATS.BRIEF, { budgetNamed: false }));
   });
 
   /** An unknown beat is no worse off than before the split. */
@@ -147,7 +176,7 @@ describe("the product picker section", () => {
   });
 
   it("leaves every other section alone", () => {
-    const withProduct = buildPlanningBlock(BEATS.BRIEF, { hasProduct: true });
+    const withProduct = buildPlanningBlock(BEATS.BRIEF, { hasProduct: true, budgetNamed: true });
     expect(withProduct).toMatch(/OBJECTIVE — every Meta objective is buildable/);
     expect(withProduct).toMatch(/NEVER GENERATE A BUDGET, CPA, OR FLOOR NUMBER YOURSELF/);
   });

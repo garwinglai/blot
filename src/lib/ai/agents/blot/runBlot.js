@@ -781,6 +781,7 @@ async function runBlotImpl(args) {
        */
       ownerAffirmed: ownerJustAffirmed(transcript),
       budgetNamed,
+      goalSettled,
       // The figure itself, so "they already named it" is an instruction Blot can follow.
       budgetDisplay: (() => {
         const b = fieldValue(liveStrategyDoc, "budget");
@@ -874,6 +875,8 @@ async function runBlotImpl(args) {
          * manual means they point the same way instead.
          */
         beat,
+        // Picks the brief's register: ask first, price only once a number exists.
+        budgetNamed,
         businessContext,
         // Where this business advertises and in what currency, plus the two
         // market answers Blot has to ask for rather than assume. Renders
