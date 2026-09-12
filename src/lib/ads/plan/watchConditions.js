@@ -22,6 +22,7 @@
  */
 
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
+import { formatMoney } from "@/lib/utils/money";
 
 const UPPER_FUNNEL = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
 
@@ -60,10 +61,16 @@ export const PLAN_BASIS_TRIGGERS = new Set(["deadline_approaching"]);
 // Plain-money for a watch string / message. Break-even is usually double digits
 // (whole dollars read cleaner); a cost-per-result can be sub-dollar (a 45¢ click),
 // so keep cents there. Never renders "$0" for a real sub-dollar cost.
+/**
+ * ⚠️ EXACT, NOT ROUNDED. This used to round to whole dollars above $10, so an $11.06
+ * break-even printed as "$11" — beside a strategy page rendering the same number as
+ * $11.06, which reads as two different bars for one thing. Rounding a THRESHOLD is
+ * also how "raise the budget under $7.37" becomes "under $7". formatMoney drops
+ * trailing zeros on its own, so a whole amount still reads as "$84", not "$84.00".
+ */
 function money(cents) {
   if (cents == null || !Number.isFinite(cents)) return null;
-  const d = cents / 100;
-  return d >= 10 ? `$${Math.round(d)}` : `$${d.toFixed(2)}`;
+  return formatMoney(cents);
 }
 
 // A universal alarm on every plan: the campaign stops delivering. Catches a
@@ -82,15 +89,21 @@ function dormantCondition() {
 // and decide". Same heuristic the old check-campaign-deadlines cron carried,
 // folded in so the deadline is one more thing the living plan watches. Static
 // from plan economics — the live perf-aware call still happens in Analyze.
+/**
+ * ⚠️ A BARE VERB PHRASE, LIKE EVERY OTHER `decision`. Two of these branches used to
+ * open with "Blot leans toward", and the strategy page renders every decision as
+ * "Blot will {decision}" — so the deadline row read "Blot will Blot leans toward
+ * extending". The contract is that `decision` completes that sentence.
+ */
 function deadlineDecision({ projectedCpaCents, breakEvenCpaCents }) {
   if (!projectedCpaCents || !breakEvenCpaCents) {
     return "open the campaign to review performance and decide whether to extend, refresh creatives, or let it end";
   }
   if (projectedCpaCents <= breakEvenCpaCents * 0.8) {
-    return "Blot leans toward extending — the CPA is pacing well under break-even; open the campaign to confirm and set a new end date";
+    return "lean toward extending, because the cost per result is pacing well under break-even. Open the campaign to confirm and set a new end date";
   }
   if (projectedCpaCents >= breakEvenCpaCents * 1.2) {
-    return "Blot leans toward letting it run out and iterating on creative or audience; open the campaign to plan the next test";
+    return "lean toward letting it run out and iterating on creative or audience. Open the campaign to plan the next test";
   }
   return "open the campaign to review performance and decide whether to extend or let it end";
 }
@@ -121,7 +134,7 @@ function universalConditions({ endDate, projectedCpaCents, breakEvenCpaCents, da
     conditions.push({
       key: "budget_pace",
       watch: "Spend runs ahead of the planned pace and the budget exhausts early",
-      decision: "check whether the daily budget was raised; lower it or extend the end date to hold the plan",
+      decision: "check whether the daily budget was raised, then lower it or extend the end date to hold the plan",
       trigger: { type: "pace_over_budget", daily_budget_cents: dailyBudgetCents, duration_days: durationDays, ratio: 1.25 },
     });
 
@@ -145,7 +158,8 @@ function universalConditions({ endDate, projectedCpaCents, breakEvenCpaCents, da
   conditions.push({
     key: "metric_anomaly",
     watch: "Cost per result spikes well above the campaign's recent baseline",
-    decision: "open the campaign — a sudden jump usually means auction, audience, or creative shifted",
+    // No em dash: every `decision` renders in the UI, and CLAUDE.md bars them there.
+    decision: "open the campaign, because a sudden jump usually means the auction, the audience, or the creative shifted",
     trigger: { type: "metric_anomaly", ratio: 1.5 },
   });
 
@@ -154,14 +168,15 @@ function universalConditions({ endDate, projectedCpaCents, breakEvenCpaCents, da
 }
 
 function conversionConditions(input) {
-  const { breakEvenCpaCents } = input;
+  const { breakEvenCpaCents, resultNoun = "sale" } = input;
   const conditions = [];
   const be = money(breakEvenCpaCents);
   if (be) {
     conditions.push({
       key: "break_even",
-      watch: `Cost per sale settles above the ${be} break-even for 2+ days once there are enough sales to trust the read`,
-      decision: "reassess — the economics aren't clearing; fix the funnel or kill it",
+      watch: `Cost per ${resultNoun} settles above the ${be} break-even for 2+ days, once there are enough ${resultNoun}s to trust the read`,
+      // No em dash: this string renders in the UI, and CLAUDE.md bars them there.
+      decision: "reassess, because the economics are not clearing. Fix the funnel or kill it",
       // Above break-even = losing money. Gated on conversion volume (~10) so early
       // noise can't trip it — the significance gate stands in for "past learning".
       trigger: { type: "cost_per_result_above", value: breakEvenCpaCents, require_significance: true },
@@ -169,7 +184,7 @@ function conversionConditions(input) {
   }
   conditions.push({
     key: "no_conversions",
-    watch: "Spend keeps adding up with no conversions",
+    watch: `Spend keeps adding up with no ${resultNoun}s`,
     decision: "check the pixel is firing and the landing page converts before spending more",
     // Zero results after ~3 break-even CPAs of spend (min $50) is a real breakage
     // signal, not just early noise.
@@ -187,14 +202,14 @@ function upperFunnelConditions(input) {
     ? {
         key: "cost_per_result",
         watch: `Cost per result settles above ${cpr} once delivery stabilizes`,
-        decision: "reassess targeting or creative — the reach is getting expensive",
+        decision: "reassess targeting or creative, because the reach is getting expensive",
         // No learning phase on upper-funnel; no conversion-volume gate either.
         trigger: { type: "cost_per_result_above", value: expectedCostPerResultCents, require_significance: false },
       }
     : {
         key: "cost_per_result",
         watch: "Cost per result settles higher than the launch estimate once delivery stabilizes",
-        decision: "reassess targeting or creative — this run sets the baseline",
+        decision: "reassess targeting or creative, because this run sets the baseline",
         // No grounded estimate yet → prose-only, nothing for the monitor to fire on.
         trigger: null,
       });
@@ -243,6 +258,12 @@ export function deriveWatchConditions({
   const input = {
     breakEvenCpaCents, expectedCostPerResultCents, projectedWeeklyResults,
     endDate, projectedCpaCents, dailyBudgetCents, durationDays,
+    // ⚠️ WHAT ONE RESULT IS CALLED. conversionConditions said "cost per sale" and
+    // "enough sales" on every conversion objective, so a LEADS plan read its per-LEAD
+    // break-even under sale wording — the per-sale/per-lead confusion this codebase
+    // has fixed three times elsewhere. The prose reaches the owner twice, on the
+    // strategy page and in living_state.watching_for, so it has to say the right noun.
+    resultNoun: blot === "LEADS" ? "lead" : blot === "APP_PROMOTION" ? "install" : "sale",
   };
   return UPPER_FUNNEL.has(blot)
     ? upperFunnelConditions(input)

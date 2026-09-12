@@ -38,6 +38,8 @@ export default function DraftBuilder({
   renderAdSet,
   renderAd,
   renderReview,
+  // The Campaign Plan — Blot's reasoning, above the tree rather than in it.
+  renderStrategy,
   // Footer wiring, all of it the existing launch machinery.
   onLaunch,
   onViewCampaign,
@@ -122,7 +124,8 @@ export default function DraftBuilder({
     node.kind === "adset" ? renderAdSet(node.index)
       : node.kind === "ad" ? renderAd(node.adIndex)
         : node.kind === "review" ? renderReview()
-          : renderCampaign();
+          : node.kind === "strategy" ? renderStrategy?.()
+            : renderCampaign();
 
   return (
     <div className="h-full min-h-0 flex flex-col">

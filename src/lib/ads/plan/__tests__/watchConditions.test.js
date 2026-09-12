@@ -38,6 +38,38 @@ describe("deriveWatchConditions", () => {
     }
   });
 
+  /**
+   * ⚠️ EVERY `watch` AND `decision` REACHES A USER, so CLAUDE.md's ban on em dashes
+   * and semicolons in UI copy covers all of them. They render on the campaign
+   * strategy page and again in living_state.watching_for. Four of these strings
+   * carried an em dash and three a semicolon before this test existed, and the page
+   * inherited them without any component being at fault.
+   *
+   * ⚠️ AND `decision` MUST BE A BARE VERB PHRASE. The page renders it as
+   * "Blot will {decision}", so a decision opening with "Blot" read "Blot will Blot
+   * leans toward extending".
+   */
+  it("keeps every prose half free of em dashes, semicolons, and a doubled subject", () => {
+    const inputs = [
+      { objective: "OUTCOME_SALES", breakEvenCpaCents: 5000, endDate: "2026-07-20", projectedCpaCents: 3000, dailyBudgetCents: 10000, durationDays: 14 },
+      { objective: "OUTCOME_SALES", breakEvenCpaCents: 5000, endDate: "2026-07-20", projectedCpaCents: 9000, dailyBudgetCents: 10000, durationDays: 14 },
+      { objective: "OUTCOME_LEADS", breakEvenCpaCents: 1106, endDate: "2026-07-20", projectedCpaCents: 1200, dailyBudgetCents: 5000, durationDays: 30 },
+      { objective: "OUTCOME_TRAFFIC", expectedCostPerResultCents: 45, projectedWeeklyResults: 7000, endDate: "2026-07-20" },
+      { objective: "OUTCOME_AWARENESS", endDate: "2026-07-20" },
+    ];
+    for (const input of inputs) {
+      const conditions = deriveWatchConditions(input);
+      expect(conditions.length).toBeGreaterThan(0);
+      for (const c of conditions) {
+        for (const half of [c.watch, c.decision]) {
+          expect(half).not.toContain("—");
+          expect(half).not.toContain(";");
+        }
+        expect(c.decision).not.toMatch(/^Blot\b/);
+      }
+    }
+  });
+
   it("adds deadline + budget_pace conditions when the plan carries an end date + budget", () => {
     const c = deriveWatchConditions({
       objective: "OUTCOME_SALES", breakEvenCpaCents: 5000,
@@ -91,7 +123,10 @@ describe("evaluateWatchTriggers", () => {
     const tripped = evaluateWatchTriggers(conversion, snap);
     const be = tripped.find((t) => t.key === "break_even");
     expect(be).toBeTruthy();
-    expect(be.message).toContain("$63"); // 6250¢ rounds to $63
+    // ⚠️ EXACT, NOT ROUNDED. This asserted "$63" for 6,250 cents. Rounding a threshold
+    // is how an $11.06 break-even prints as "$11" beside a page showing $11.06, and how
+    // "raise the budget under $7.37" would become "under $7".
+    expect(be.message).toContain("$62.50");
     expect(be.message).toContain("$50 bar");
     expect(be.decision).toMatch(/reassess/i);
   });

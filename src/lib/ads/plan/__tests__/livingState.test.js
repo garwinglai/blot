@@ -148,8 +148,10 @@ describe("seedLivingState", () => {
     expect(s.decided).toEqual([]);
     expect(s.analysis_count).toBe(0);
     const watches = s.watching_for.map((w) => w.watch).join(" | ");
-    expect(watches).toContain("$50 break-even"); // 4950¢ → whole dollars
-    expect(watches).toMatch(/no conversions/i);
+    // Exact, not rounded: 4,950¢ is $49.50 and a threshold is not a place to round.
+    expect(watches).toContain("$49.50 break-even");
+    // The noun follows the objective now, so a SALES plan says "sales".
+    expect(watches).toMatch(/no sales/i);
   });
 
   it("omits the break-even watch-for when no break-even is known", () => {

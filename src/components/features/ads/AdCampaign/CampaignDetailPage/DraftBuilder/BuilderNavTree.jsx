@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon } from "@heroicons/react/24/outline";
+import { PlusIcon, DocumentTextIcon } from "@heroicons/react/24/outline";
 import Tooltip from "@/components/ui/Tooltip";
 import { adSetNavLabel } from "@/lib/ads/plan/naming";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
@@ -44,6 +44,26 @@ export default function BuilderNavTree({
 
   return (
     <nav className="self-start sticky top-0 py-1 w-full min-w-0" aria-label="Campaign structure">
+      {/* ⚠️ ABOVE THE TREE AND DELIBERATELY NOT OF IT. Campaign / Ad set / Ad are
+          Meta's own objects, each with a completeness marker because each is a form
+          with fields that can be missing. The plan is Blot's reasoning about them —
+          nothing to fill in, so no marker, and a rule under it rather than a fourth
+          indent level. Given a dot it would read as a fifth thing to complete. */}
+      <button
+        type="button"
+        onClick={() => onSelect({ kind: "strategy" })}
+        aria-current={node.kind === "strategy" ? "page" : undefined}
+        className={`w-full min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-[12px] transition-colors ${
+          node.kind === "strategy"
+            ? "bg-plum/10 text-plum font-medium"
+            : "text-slate hover:text-plum hover:bg-plum/5"
+        }`}
+      >
+        <DocumentTextIcon className="w-3.5 h-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">Campaign strategy</span>
+      </button>
+      <div className="my-2 mx-2 border-t border-slate/15" />
+
       <ul className="space-y-0.5">
         <li>
           <NodeButton

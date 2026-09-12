@@ -27,6 +27,7 @@ import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import PlanAdSetsTab from "./PlanAdSetsTab";
 import DraftBuilder from "./DraftBuilder";
+import CampaignPlanView from "./CampaignPlanView";
 import GeneratingBanner from "./GeneratingBanner";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
@@ -57,7 +58,9 @@ const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
 // "adsets" is only navigable when the Ad Sets flow is on, but it stays a valid
 // step key here so a deep-linked ?step=adsets resolves instead of 404-ing to a
 // blank; the render + footer gate it behind the flag.
-const VALID_STEPS = ["plan", "adsets", "creative", "launch"];
+// "strategy" is the Campaign Plan — Blot's reasoning about the campaign, which
+// sits above the Meta tree rather than in it. See CampaignPlanView.
+const VALID_STEPS = ["strategy", "plan", "adsets", "creative", "launch"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Wizard collapse (§4.5): the locked 4-state ladder is gone. A draft plan is a
@@ -1191,6 +1194,17 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
                 isDraft={isDraft}
                 showComplianceAck={showComplianceAck}
                 onComplianceAck={() => setComplianceAck(true)}
+              />
+            )}
+            renderStrategy={() => (
+              <CampaignPlanView
+                plan={plan}
+                loading={isPlanLoading || readinessCohortLoading}
+                // The angles the strategy is actually testing live on the cohort, not
+                // on the plan — plan_data records the structure, the cohort records
+                // the argument each ad makes.
+                creatives={readinessCohort?.creatives || []}
+                product={linkedProduct}
               />
             )}
             renderAdSet={(index) => <PlanAdSetsTab campaign={campaign} selectedIndex={index} hideRail />}
