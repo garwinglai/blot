@@ -4,6 +4,8 @@
  * that push.js will serialize directly.
  */
 
+import { websiteAudienceSentinel } from "@/lib/ads/business/retentionAudience";
+
 /**
  * @typedef {Object} CustomerListAudiences
  * @property {string|null} past_customers_audience_id
@@ -60,19 +62,43 @@ export function buildProspectingTargeting({ geo, audiences }) {
  * @param {CustomerListAudiences} params.audiences
  * @returns {Object} partial targeting
  */
-export function buildRetentionTargeting({ geo, audiences }) {
-  if (!audiences?.past_customers_audience_id) {
-    throw new Error("Retention ad set requires past_customers_audience_id");
+export function buildRetentionTargeting({ geo, audiences, pixelId = null }) {
+  if (audiences?.past_customers_audience_id) {
+    return {
+      geo_locations: requireGeo(geo),
+      custom_audiences: [{
+        id: audiences.past_customers_audience_id,
+        name: `${audiences.list_name || "Customers"} — Past Customers`,
+        role: "past_customers",
+      }],
+      excluded_custom_audiences: [],
+    };
   }
-  return {
-    geo_locations: requireGeo(geo),
-    custom_audiences: [{
-      id: audiences.past_customers_audience_id,
-      name: `${audiences.list_name || "Customers"} — Past Customers`,
-      role: "past_customers",
-    }],
-    excluded_custom_audiences: [],
-  };
+
+  /**
+   * ## ⚠️ THE PEOPLE WHO VISITED, WHEN NOBODY UPLOADED A LIST
+   *
+   * This used to throw, so the only retention audience Blot could build was an uploaded
+   * customer list — and Meta wants ~1,000 rows at a ~40% match before one is usable.
+   * Almost nobody has that, so `buildAudienceAdSets` never added its second ad set and
+   * Blot had no retargeting at all, while `getOrCreateWebsiteAudience` sat in the Meta
+   * services with zero callers and every one of these owners had a pixel with traffic.
+   *
+   * ⚠️ A SENTINEL, NOT AN ID, BECAUSE CREATING IT WRITES TO THEIR AD ACCOUNT. The plan
+   * declares what it wants, the owner approves the plan, and the PUSH creates the
+   * audience. See retentionAudience.js and resolveUnresolvedAudiences.
+   */
+  if (pixelId) {
+    return {
+      geo_locations: requireGeo(geo),
+      custom_audiences: [websiteAudienceSentinel({ pixelId })],
+      excluded_custom_audiences: [],
+    };
+  }
+
+  // ⚠️ STILL THROWS WITH NEITHER. A retention ad set with nobody in it is not a degraded
+  // campaign, it is an ad set that cannot deliver — the caller must not have asked.
+  throw new Error("Retention ad set requires past_customers_audience_id or a pixel");
 }
 
 /**

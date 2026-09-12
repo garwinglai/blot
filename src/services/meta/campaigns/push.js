@@ -34,6 +34,8 @@ import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
 import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
+import { isUnresolvedAudience } from "@/lib/ads/business/retentionAudience";
+import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
 // The optimization resolver lives in lib so the REVIEW step can run the very
 // same function. See resolveOptimization.js for why a second, mirrored copy is
 // the thing that broke a launch.
@@ -305,6 +307,34 @@ async function pushSingleCampaign({
   }
 }
 
+
+/**
+ * Turn every declared-but-uncreated audience in a targeting list into a real one.
+ *
+ * See the call site for why creation happens here and not at plan time.
+ */
+async function resolveUnresolvedAudiences(entries, { accessToken, adAccountId }) {
+  if (!entries.some(isUnresolvedAudience)) return entries;
+
+  const out = [];
+  for (const entry of entries) {
+    if (!isUnresolvedAudience(entry)) {
+      out.push(entry);
+      continue;
+    }
+    try {
+      const { audienceId } = await getOrCreateWebsiteAudience(accessToken, adAccountId, {
+        pixelId: entry.pixel_id,
+        retentionDays: entry.retention_days || 30,
+      });
+      out.push({ id: audienceId, name: entry.label, role: "website_visitors" });
+    } catch (err) {
+      console.warn("[push] website audience could not be created, dropping it:", err?.message || err);
+    }
+  }
+  return out;
+}
+
 async function pushAdSetsAndAds({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
   pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
@@ -445,9 +475,24 @@ async function pushAdSetsAndAds({
 
     // Custom audiences to INCLUDE (target) — lookalikes for prospecting, the
     // customer list itself for retargeting. Push mirror of the exclude path.
-    const includedAudiences = Array.isArray(adSet.targeting?.custom_audiences)
-      ? adSet.targeting.custom_audiences
-      : [];
+    /**
+     * ## ⚠️ AN AUDIENCE THE PLAN ASKED FOR AND NOBODY HAS CREATED YET
+     *
+     * A retention ad set with no uploaded customer list carries a SENTINEL naming the
+     * pixel to build a website audience from, not an id. The timing is the point:
+     * creating a custom audience writes to the owner's ad account, and this product does
+     * not make changes like that before approval. The plan declares the intent, the owner
+     * approves the plan, and this — the push, which is the approved action — creates it.
+     *
+     * ⚠️ A FAILURE HERE DROPS THE AUDIENCE, IT DOES NOT FAIL THE PUSH. An ad set that
+     * cannot resolve its retargeting audience would otherwise take the whole campaign
+     * down at the last step, after the creative is paid for. Dropping it leaves an
+     * unfiltered ad set, which is why the entry is removed rather than left empty.
+     */
+    const includedAudiences = await resolveUnresolvedAudiences(
+      Array.isArray(adSet.targeting?.custom_audiences) ? adSet.targeting.custom_audiences : [],
+      { accessToken, adAccountId },
+    );
     const includeIdSet = new Set(includedAudiences.map((a) => a?.id || a));
 
     // Defensive auto-injection of past-customer exclusion. If the user picked

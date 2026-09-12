@@ -42,9 +42,11 @@ import {
  * @param {Object} params.geo — Intake geo
  * @returns {Object} targeting fragment (geo + custom_audiences + excluded)
  */
-export function buildAudienceArchitecture({ adSetRole, customerListAudiences, geo }) {
+export function buildAudienceArchitecture({ adSetRole, customerListAudiences, geo, pixelId = null }) {
   if (adSetRole === "retention") {
-    return buildRetentionTargeting({ geo, audiences: customerListAudiences });
+    // pixelId is the fallback audience: the people who visited, when nobody uploaded a
+    // customer list. See buildRetentionTargeting.
+    return buildRetentionTargeting({ geo, audiences: customerListAudiences, pixelId });
   }
   return buildProspectingTargeting({ geo, audiences: customerListAudiences });
 }

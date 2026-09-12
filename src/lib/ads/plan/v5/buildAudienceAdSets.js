@@ -58,6 +58,13 @@ export function buildAudienceAdSets({
   dailyBudgetCents = 0,
   geo = null,
   customerListAudiences = null,
+  /**
+   * ⚠️ THE RETENTION AUDIENCE MOST OF THESE OWNERS ACTUALLY HAVE. The arm below used to
+   * require an uploaded customer list, which Meta wants ~1,000 matched rows for — so it
+   * silently never appeared and Blot had no retargeting at all. A pixel with traffic is
+   * the audience they do have. See retentionAudience.js for when it is worth the split.
+   */
+  pixelId = null,
   optimizationEvent = "PURCHASE",
   expectedBands = [],
   buildBandsForRole = null,
@@ -74,12 +81,13 @@ export function buildAudienceAdSets({
     advantageAudience: true,
   })];
 
-  if (adSetCount === 2 && customerListAudiences?.past_customers_audience_id) {
+  const canRetarget = Boolean(customerListAudiences?.past_customers_audience_id) || Boolean(pixelId);
+  if (adSetCount === 2 && canRetarget) {
     adSets.push(v5AdSet({
       role: "retention",
       dailySpendCents: split.retention,
       dailyBudgetCents,
-      targeting: buildAudienceArchitecture({ adSetRole: "retention", customerListAudiences, geo }),
+      targeting: buildAudienceArchitecture({ adSetRole: "retention", customerListAudiences, geo, pixelId }),
       optimizationEvent,
       expectedBands: bandsFor("retargeting", buildBandsForRole, expectedBands),
       advantageAudience: false,
