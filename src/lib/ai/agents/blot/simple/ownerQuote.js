@@ -176,7 +176,19 @@ export function ownerAnsweredAQuestion(history) {
  * request for Blot's opinion: "what do you think?", "you decide", "what would you do?",
  * "not sure, you pick". Those must never close a rung.
  */
-const ASKS_BLOT = /^(what|which|who|how|why|when|where|do you|can you|could you|would you|should i|any (thoughts|ideas|advice)|you (decide|pick|choose|tell me)|not sure|no idea|i don'?t know|idk|up to you|your call)\b/;
+/**
+ * Handing the decision back, with or without a question mark. People rarely punctuate
+ * these, and every one of them is "I do not know, you tell me".
+ */
+const HANDS_IT_BACK = /^(you (decide|pick|choose|tell me|choose)|not sure|no idea|i don'?t know|idk|up to you|your call|whatever you (think|recommend)|any (thoughts|ideas|advice))\b/;
+
+/**
+ * Interrogatives. ⚠️ THESE NEED THE QUESTION MARK and the earlier version did not require
+ * it, which made "how about $50/day" — a real answer, and a common way to give one — read
+ * as a deflection. The rung would then refuse to record the number they had just named,
+ * which is the exact failure this whole file exists to stop, arriving from the other side.
+ */
+const INTERROGATIVE = /^(what|which|who|how|why|when|where|do you|can you|could you|would you|should i)\b/;
 
 export function ownerAskedAQuestion(content) {
   const text = String(content || "").trim();
@@ -190,7 +202,9 @@ export function ownerAskedAQuestion(content) {
    * genuinely closed. The pure deflections this exists for are all brief.
    */
   if (said.length > 60) return false;
-  return ASKS_BLOT.test(said) || (text.endsWith("?") && said.split(" ").length <= 8);
+  if (HANDS_IT_BACK.test(said)) return true;
+  if (!text.endsWith("?")) return false;
+  return INTERROGATIVE.test(said) || said.split(" ").length <= 8;
 }
 
 /**

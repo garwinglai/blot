@@ -115,3 +115,45 @@ describe("the owner asking Blot something", () => {
     expect(ownerAskedAQuestion("")).toBe(false);
   });
 });
+
+/**
+ * ## ⚠️ THE DEFLECTION DETECTOR MUST NOT EAT REAL ANSWERS
+ *
+ * The first version matched any wh-word at the start of a short message, with or without a
+ * question mark. So "how about $50/day" — a real answer, and a common way to give one —
+ * read as a deflection, and the rung would refuse to record the number they had just
+ * named. That is the failure this whole file exists to stop, arriving from the other side.
+ */
+describe("telling a deflection from an answer", () => {
+  it("catches the handover whether or not it is punctuated", () => {
+    for (const q of ["you decide", "not sure", "up to you", "no idea", "your call", "whatever you think"]) {
+      expect(ownerAskedAQuestion(q), q).toBe(true);
+    }
+  });
+
+  it("catches a real question", () => {
+    for (const q of ["what do you think?", "which one?", "should i go higher?"]) {
+      expect(ownerAskedAQuestion(q), q).toBe(true);
+    }
+  });
+
+  /** A wh-word with no question mark is almost always an answer in this product. */
+  it("does not eat an answer that opens with a wh-word", () => {
+    for (const a of ["how about $50/day", "what i want is leads", "when we launch it's leads"]) {
+      expect(ownerAskedAQuestion(a), a).toBe(false);
+    }
+  });
+
+  it("leaves plain answers alone", () => {
+    for (const a of ["$50/day", "website", "leads works", "that works", "1 in 10"]) {
+      expect(ownerAskedAQuestion(a), a).toBe(false);
+    }
+  });
+
+  /** A long reply that ends in a question has usually answered the thing first. */
+  it("treats an answer that also asks as an answer", () => {
+    expect(ownerAskedAQuestion(
+      "website, and do you think the instant form would convert better for this?",
+    )).toBe(false);
+  });
+});

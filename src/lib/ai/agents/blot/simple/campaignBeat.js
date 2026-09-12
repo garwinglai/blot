@@ -905,6 +905,21 @@ const BEAT_LENGTH = "⚠️ NEVER OPEN WITH A BARE QUESTION OR A BARE VERDICT. S
   + "decides it, the ONE question, stop. No recap of what they just said, no restating decisions already on "
   + "record, no bulleted menu of paths, no second paragraph.";
 
+
+/**
+ * Everything the angles need to be written from, in reading order.
+ *
+ * The thesis leads, because it is what the angles are DERIVED from. Awareness follows,
+ * because it shapes how they are SAID.
+ *
+ * ⚠️ SHARED, BECAUSE TWO RUNGS WRITE ANGLES. The angles rung is the obvious one; the
+ * collapsed offer rung also instructs Blot to open them in the same message, and before
+ * this existed that turn got none of this.
+ */
+function anglesClauses(diagnosis) {
+  return [anglesThesisClause(diagnosis), anglesAwarenessClause(diagnosis)].filter(Boolean);
+}
+
 /**
  * Render the beat as a block for the TAIL of the turn, beside the plan structure.
  *
@@ -966,12 +981,7 @@ export function renderBeatBlock(beat, {
      * question at that moment is what makes the rung feel like it looped.
      */
     if (ownerAffirmed) key = "angles_answered";
-    // The thesis leads, because it is what the angles are DERIVED from. Awareness
-    // follows, because it shapes how they are SAID.
-    const thesis = anglesThesisClause(diagnosis);
-    if (thesis) extra.push(thesis);
-    const clause = anglesAwarenessClause(diagnosis);
-    if (clause) extra.push(clause);
+    extra.push(...anglesClauses(diagnosis));
   }
 
   /**
@@ -991,8 +1001,24 @@ export function renderBeatBlock(beat, {
     key = "pictures_answered";
   }
 
-  // Nothing to weigh: one clause, not a checkpoint. See offer_nothing_to_weigh.
-  if (beat === BEATS.OFFER && nothingOnOffer) key = "offer_nothing_to_weigh";
+  /**
+   * ## ⚠️ A RUNG THAT TELLS BLOT TO DO THE NEXT ONE HAS TO HAND OVER ITS GUIDANCE
+   *
+   * The collapsed offer block ends with "THEN OPEN THE ANGLES in the same message" — and
+   * `BEAT_GUIDANCE[key]` returns exactly ONE block, so the angles were being written with
+   * no angles guidance at all: no buyer thesis, no distinctness rule, no awareness clause.
+   * The one turn that writes the angles was the one turn that knew nothing about how to.
+   *
+   * Caught reading the code back rather than from a transcript, because the output still
+   * looked plausible — which is what makes a missing register worse than a wrong one.
+   */
+  if (beat === BEATS.OFFER && nothingOnOffer) {
+    key = "offer_nothing_to_weigh";
+    // The same variant the angles rung would pick for itself: a LEADS campaign with no
+    // destination on record still has to settle that before the ads can argue anything.
+    const anglesKey = isLeads && !diagnosis?.lead_destination ? "angles_leads" : BEATS.ANGLES;
+    extra.push(BEAT_GUIDANCE[anglesKey], ...anglesClauses(diagnosis));
+  }
 
   if (budgetDisplay && (beat === BEATS.BUDGET || beat === BEATS.GOAL)) {
     extra.push(

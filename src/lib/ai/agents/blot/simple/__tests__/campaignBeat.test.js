@@ -1137,3 +1137,41 @@ describe("the offer rung when there is nothing to weigh", () => {
     expect(b).not.toMatch(/This is NOT a turn of its own/);
   });
 });
+
+/**
+ * ## ⚠️ A RUNG THAT TELLS BLOT TO DO THE NEXT ONE HAS TO HAND OVER ITS GUIDANCE
+ *
+ * The collapsed offer block ends with "THEN OPEN THE ANGLES in the same message", and
+ * BEAT_GUIDANCE returns exactly one block — so the angles were being written with no
+ * angles guidance at all: no buyer thesis, no distinctness rule, no awareness clause. The
+ * one turn that writes the angles was the one turn that knew nothing about how to.
+ *
+ * Caught reading the code back, not from a transcript: the output still looked plausible,
+ * which is what makes a missing register worse than a wrong one.
+ */
+describe("the collapsed offer rung carries the angles with it", () => {
+  const collapsed = (diagnosis = null, objective = null) =>
+    renderBeatBlock(BEATS.OFFER, { nothingOnOffer: true, diagnosis, objective });
+
+  it("ships the angles guidance, not just the instruction to write them", () => {
+    expect(collapsed()).toMatch(/what the ads ARGUE/);
+  });
+
+  it("ships the buyer clause the angles are derived from", () => {
+    expect(collapsed()).toMatch(/Nothing on record says who these ads are for/);
+  });
+
+  it("ships the awareness clause", () => {
+    expect(collapsed()).toMatch(/AWARENESS:/);
+  });
+
+  /** A LEADS campaign with no destination still has to settle that before the ads argue. */
+  it("picks the same angles variant the angles rung would", () => {
+    const leadsNoDestination = { product_id: "p1", proposed_at: "t", settled_at: "t" };
+    expect(collapsed(leadsNoDestination, "OUTCOME_LEADS")).toMatch(/WHERE LEADS ARE CAPTURED/);
+  });
+
+  it("still leads with the one clause about full price", () => {
+    expect(collapsed()).toMatch(/SAY IT IN ONE CLAUSE AND KEEP GOING/);
+  });
+});

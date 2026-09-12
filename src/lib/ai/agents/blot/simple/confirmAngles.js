@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import { recordAngles, THESIS_SLOTS } from "@/lib/ads/strategy/recordAngles";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { fieldValue, fieldStatus } from "@/lib/ads/strategy/readStrategy";
+import { fieldValue, readField } from "@/lib/ads/strategy/readStrategy";
 import { persistStrategyField } from "@/lib/ads/strategy/persistStrategy";
 import { STATUS, SOURCE } from "@/lib/ads/strategy/strategyShape";
 import { ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
@@ -144,8 +144,24 @@ export function createConfirmAnglesTool(context) {
        * ⚠️ AND NEVER OVER AN ANSWER. A real offer decision, or a promotion read off their
        * page awaiting one, both leave the field non-UNSET and this does nothing.
        */
+      /**
+       * ⚠️ UNSET *OR* BLOT'S OWN FULL-PRICE PROPOSAL, AND THE SECOND CASE IS A DEADLOCK
+       * THIS WOULD OTHERWISE LEAVE. `consult_offer_options` writes `offer: null` as a
+       * PROPOSAL when their page advertises nothing. If the owner then answers the angles
+       * with anything other than a bare yes — "these look good but swap the second one" —
+       * `settleAffirmedProposal` does not fire, this would not fire either, and the offer
+       * stays PROPOSED forever. The rung never closes and the pictures beat is unreachable.
+       *
+       * ⚠️ NEVER OVER A PROMOTION READ OFF THEIR PAGE. A proposal carrying a description is
+       * a real offer awaiting a real decision; settling THAT here would record a discount
+       * they were never asked about. Only the null one — full price, which is what every
+       * figure in the plan was already computed at — rides out on this.
+       */
+      const offerNow = readField(doc, "offer");
+      const offerIsOpen = offerNow.status === STATUS.UNSET
+        || (offerNow.status === STATUS.PROPOSED && offerNow.value == null);
       let fullPriceRecorded = false;
-      if (fieldStatus(doc, "offer") === STATUS.UNSET) {
+      if (offerIsOpen) {
         const offerRes = await persistStrategyField({
           supabase, userId, conversationId, conversation,
           productId,
