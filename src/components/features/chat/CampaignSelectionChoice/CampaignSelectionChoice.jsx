@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { ChoiceList, ChoiceRow, StatusDot } from "@/components/features/chat/ChoiceList";
-import PanelLinkButton from "@/components/features/chat/ChatMessage/PanelLinkButton";
 import CampaignSearchField from "./CampaignSearchField";
 import CampaignListFooter from "./CampaignListFooter";
 import useCampaignRows from "./useCampaignRows";
@@ -89,8 +88,16 @@ export default function CampaignSelectionChoice({
 
   return (
     <div className="flex flex-col gap-2 items-start">
+      {/*
+        * ⚠️ NOT `text-silver`. silver is a BORDER token and globals.css says so in
+        * capitals: it is exempt from the AA floor and measures 1.38 on the chat ground,
+        * which is a divider, not something anybody can read. This line is the only
+        * explanation of what the card is for, so rendering it invisible undid the whole
+        * fix it was added for. The owner, looking at it live: "you see how the text fades
+        * away that's above the picker."
+        */}
       {prompt && (
-        <p className="text-sm text-silver">{prompt}</p>
+        <p className="text-sm text-ink">{prompt}</p>
       )}
       <ChoiceList label={prompt || "Choose a campaign"} className="w-full">
         {isLongList && (
@@ -149,9 +156,6 @@ export default function CampaignSelectionChoice({
           )}
         </div>
       </ChoiceList>
-      <PanelLinkButton panel="campaigns" panelData={{}}>
-        See all campaigns
-      </PanelLinkButton>
     </div>
   );
 }

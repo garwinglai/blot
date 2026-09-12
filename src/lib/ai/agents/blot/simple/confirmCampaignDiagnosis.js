@@ -41,11 +41,27 @@ export function createConfirmCampaignDiagnosisTool(context) {
   const { supabase, userId, conversationId, conversation } = context;
 
   return tool({
+    /**
+     * ## ⚠️ THIS TOOL SERVES THREE BEATS AND MUST NOT SETTLE ALL THREE AT ONCE
+     *
+     * It used to say "record their answer, then open the angles in the same message", and
+     * its `awareness` and `buyer_thesis` fields both said "pass it on approved to record
+     * your own call". That was right when the diagnosis owned four fields. It is now the
+     * bug that would kill the two beats split out of it: one call at the audit carrying a
+     * buyer and a stage settles both, `icpSettled` and `awarenessSettled` read true, and
+     * the ladder walks past two checkpoints the owner never saw. Identical in shape to the
+     * offer defect directly below, which cost a whole rung.
+     *
+     * So each beat passes ONLY its own field, and the description says which is which.
+     */
     description:
-      "Record the user's answer to the diagnosis. Call this on the turn they reply to it, then open the "
-      + "angles in the SAME message — recording their answer is not a beat of its own. "
-      + "Pass outcome 'approved' when they agreed, 'corrected' with the fields they moved, or 'skipped' "
-      + "when they waved it off. A decline is a real answer and must be recorded, or you will propose it at them again.",
+      "Record what the user settled, one decision at a time. This serves three steps and you pass only the field "
+      + "that step is on: at the AUDIT pass outcome (and lead_destination if they chose one); at the BUYER step pass "
+      + "buyer_thesis once they have picked one; at the FUNNEL step pass awareness once they have picked one. "
+      + "Never pass buyer_thesis or awareness before the user has actually chosen it — each has its own step, and "
+      + "recording your own read early skips the checkpoint they were meant to see. "
+      + "Pass outcome 'approved' when they agreed, 'corrected' with the fields they moved, or 'skipped' when they "
+      + "waved it off. A decline is a real answer and must be recorded, or you will propose it at them again.",
     inputSchema: z.object({
       outcome: z.enum(["approved", "corrected", "skipped"])
         .describe("'approved' = they agreed. 'corrected' = they agreed but moved something; pass what they moved. 'skipped' = they declined to work through it or told you to get on with it."),
@@ -57,7 +73,7 @@ export function createConfirmCampaignDiagnosisTool(context) {
       owner_said: z.string().optional()
         .describe("What the user actually typed, VERBATIM, in the reply you are acting on — never your paraphrase. This is checked against the transcript, so OMIT it rather than approximating when they answered your question instead of agreeing in words."),
       awareness: z.enum(AWARENESS_STAGES).nullable().optional()
-        .describe("The awareness stage these ads are written for, as settled. Pass it on 'approved' to record your own call, or on 'corrected' with THEIR stage. Omit if it never came up."),
+        .describe("THE FUNNEL STEP ONLY, and only once the user has picked a stage after seeing the tradeoff. Pass the stage they chose. ⚠️ Do NOT pass your own read during the audit: the funnel has its own step, and recording it early skips the moment they were meant to weigh reach against cost."),
       /**
        * ⚠️ THE THINKING STEP. Filling these four fields IS the reasoning — a model that
        * must name what the buyer does today, believes, and is stuck on cannot fall back
@@ -74,7 +90,7 @@ export function createConfirmCampaignDiagnosisTool(context) {
         trigger: z.string().min(15)
           .describe("The moment the problem actually bites — the specific scene where they notice it and go looking. Concrete and time-bound, not a general state of dissatisfaction."),
       }).optional()
-        .describe("Your read of the buyer, derived from the page you read, the brand feedstock, the product and what they told you. Pass it on 'approved' to record your own read, or on 'corrected' with THEIRS. Every angle you propose afterwards must attack one of these four."),
+        .describe("THE BUYER STEP ONLY, and only once the user has picked one of the buyers you put to them, or described their own. Pass the one they chose, in their terms where they gave you words. ⚠️ Do NOT pass your own read during the audit: the buyer has its own step, and recording it early means they never got to choose. Every angle you propose afterwards must attack one of these four."),
       /**
        * ## ⚠️ THE OFFER IS ITS OWN BEAT NOW, AND THIS TOOL SETTLING IT SKIPPED THAT BEAT
        *

@@ -81,13 +81,25 @@ export const SOURCE = Object.freeze({
  */
 export const FIELDS = Object.freeze({
   product: { beat: "product", scopes: true },
-  objective: { beat: "goal" },
-  budget: { beat: "budget" },
-  economics: { beat: "budget" },
-  diagnosis: { beat: "diagnosis" },
-  buyer_thesis: { beat: "diagnosis" },
-  awareness: { beat: "diagnosis" },
-  lead_destination: { beat: "diagnosis" },
+  /**
+   * ⚠️ THREE FIELDS ON ONE BEAT, AND THAT IS THE POINT OF THE BEAT. "What are you
+   * spending and what do you want out of it" is one question a person asks once. Split
+   * across a goal rung and two budget rungs, it asked twice about the same thing on
+   * consecutive turns. The pricing needs both, so the economics settle here too.
+   */
+  objective: { beat: "brief" },
+  budget: { beat: "brief" },
+  economics: { beat: "brief" },
+  diagnosis: { beat: "audit" },
+  lead_destination: { beat: "audit" },
+  /**
+   * ⚠️ THESE TWO USED TO LIVE ON THE DIAGNOSIS, RECORDED SILENTLY ALONGSIDE IT. So the
+   * owner never saw either one put to them, and every angle derived from a buyer nobody
+   * had agreed. They are separate beats now because they are separate questions and the
+   * second depends on the first.
+   */
+  buyer_thesis: { beat: "icp" },
+  awareness: { beat: "awareness" },
   offer: { beat: "offer" },
   geo: { beat: "structure" },
   structure: { beat: "structure" },

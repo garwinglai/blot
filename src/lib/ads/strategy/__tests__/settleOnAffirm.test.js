@@ -20,13 +20,22 @@ const proposedObjective = () => docWith([{
 }]);
 
 describe("which fields a beat owns", () => {
-  it("maps the goal beat to the objective alone", () => {
-    expect(fieldsForBeat("goal")).toEqual(["objective"]);
+  it("gives the brief the money and the goal together", () => {
+    expect(fieldsForBeat("brief").sort()).toEqual(["budget", "economics", "objective"]);
   });
 
-  it("gives the diagnosis beat its four", () => {
-    expect(fieldsForBeat("diagnosis").sort())
-      .toEqual(["awareness", "buyer_thesis", "diagnosis", "lead_destination"]);
+  /**
+   * ⚠️ THE BUYER AND THE AWARENESS STAGE USED TO LIVE HERE TOO, which made a bare "yes"
+   * on this beat ambiguous four ways and therefore worth nothing. Splitting them into
+   * their own rungs is what lets an affirmation settle either one.
+   */
+  it("leaves the audit only what the read itself decides", () => {
+    expect(fieldsForBeat("audit").sort()).toEqual(["diagnosis", "lead_destination"]);
+  });
+
+  it("gives the buyer and the funnel position a rung each", () => {
+    expect(fieldsForBeat("icp")).toEqual(["buyer_thesis"]);
+    expect(fieldsForBeat("awareness")).toEqual(["awareness"]);
   });
 
   it("returns nothing for a beat that owns no decision", () => {
@@ -37,33 +46,47 @@ describe("which fields a beat owns", () => {
 
 describe("what a bare yes is allowed to settle", () => {
   it("settles the one proposal standing on the beat", () => {
-    expect(fieldAnAffirmationSettles(proposedObjective(), "goal")).toBe("objective");
-  });
-
-  it("settles nothing when nothing was proposed", () => {
-    expect(fieldAnAffirmationSettles(null, "goal")).toBeNull();
-    expect(fieldAnAffirmationSettles(docWith([{
-      name: "objective", value: { objective: "LEADS" },
-      status: STATUS.SETTLED, source: SOURCE.OWNER_STATED,
-    }]), "goal")).toBeNull();
+    expect(fieldAnAffirmationSettles(proposedObjective(), "brief")).toBe("objective");
   });
 
   /**
-   * ⚠️ THE AMBIGUITY GUARD. The diagnosis rung carries four fields. A "yes" after a read
-   * that proposed a buyer AND an awareness stage answers one of them at most, and
-   * recording both as agreed puts a decision in the owner's mouth they never saw stated.
+   * The whole reason the buyer got its own rung: one field, so "yes, that's them" is
+   * unambiguous and closes it without the confirm tool having to fire.
+   */
+  it("settles the buyer on a bare yes, because that rung owns one field", () => {
+    const doc = docWith([{
+      name: "buyer_thesis",
+      value: { does_today: "spreadsheets", believes: "agencies are the only option" },
+      status: STATUS.PROPOSED,
+      source: SOURCE.BLOT_PROPOSED,
+    }]);
+    expect(fieldAnAffirmationSettles(doc, "icp")).toBe("buyer_thesis");
+  });
+
+  it("settles nothing when nothing was proposed", () => {
+    expect(fieldAnAffirmationSettles(null, "brief")).toBeNull();
+    expect(fieldAnAffirmationSettles(docWith([{
+      name: "objective", value: { objective: "LEADS" },
+      status: STATUS.SETTLED, source: SOURCE.OWNER_STATED,
+    }]), "brief")).toBeNull();
+  });
+
+  /**
+   * ⚠️ THE AMBIGUITY GUARD. The brief rung carries three fields. A "yes" after a message
+   * that proposed a budget AND an objective answers one of them at most, and recording
+   * both as agreed puts a decision in the owner's mouth they never saw stated.
    */
   it("refuses when two proposals are open on the same beat", () => {
     const doc = docWith([
-      { name: "buyer_thesis", value: "busy clinic owners", status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED },
-      { name: "awareness", value: "problem_aware", status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED },
+      { name: "objective", value: { objective: "LEADS" }, status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED },
+      { name: "budget", value: { daily_cents: 5000, currency: "USD" }, status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED },
     ]);
-    expect(proposalsOnBeat(doc, "diagnosis")).toHaveLength(2);
-    expect(fieldAnAffirmationSettles(doc, "diagnosis")).toBeNull();
+    expect(proposalsOnBeat(doc, "brief")).toHaveLength(2);
+    expect(fieldAnAffirmationSettles(doc, "brief")).toBeNull();
   });
 
   it("ignores a proposal belonging to some other beat", () => {
-    expect(fieldAnAffirmationSettles(proposedObjective(), "budget")).toBeNull();
+    expect(fieldAnAffirmationSettles(proposedObjective(), "audit")).toBeNull();
   });
 });
 
@@ -82,7 +105,7 @@ describe("settling it", () => {
   const call = (over = {}) => settleAffirmedProposal({
     supabase, userId: "u1", conversationId: "c1",
     conversation: { metadata: rows?.metadata },
-    productId: PRODUCT, doc: proposedObjective(), beat: "goal", affirmed: true,
+    productId: PRODUCT, doc: proposedObjective(), beat: "brief", affirmed: true,
     ownerSaid: "yes thats right", ...over,
   });
 
@@ -113,10 +136,10 @@ describe("settling it", () => {
 
   it("says why it declined when the beat is ambiguous", async () => {
     const doc = docWith([
-      { name: "buyer_thesis", value: "x", status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED },
-      { name: "awareness", value: "problem_aware", status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED },
+      { name: "objective", value: { objective: "LEADS" }, status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED },
+      { name: "budget", value: { daily_cents: 5000, currency: "USD" }, status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED },
     ]);
-    expect(await call({ doc, beat: "diagnosis" })).toEqual({ settled: null, reason: "ambiguous" });
+    expect(await call({ doc, beat: "brief" })).toEqual({ settled: null, reason: "ambiguous" });
   });
 
   /**

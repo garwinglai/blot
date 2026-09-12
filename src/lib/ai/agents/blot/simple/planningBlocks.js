@@ -164,17 +164,30 @@ ${OPTIMIZATION_EVENT_POSTURE}
 export const PLANNING_BEAT_SECTIONS = Object.freeze({
   // Which product this is for. Nothing about money has happened yet.
   product: ["product_picker", "product_data", "product_image"],
-  // ⚠️ PRICES NOTHING. The goal beat decides the objective and must not reach for the
-  // budget manual — recommending a budget before they have named one is the exact
-  // behaviour the owner asked to remove.
-  goal: ["objective", "product_picker"],
-  budget: ["grounding", "budget", "budget_shape", "duration", "real_numbers", "pixel", "conversion_event", "geo"],
-  // The read. Where leads land is settled here; the offer has its own beat now.
-  diagnosis: ["lead_destination", "pixel", "real_numbers"],
+  /**
+   * Budget and goal together, so this rung carries both manuals. It is the largest
+   * manifest here and that is correct: it is the only turn where the objective and the
+   * money are both open, and pricing one without the other is what this merge fixed.
+   *
+   * ⚠️ NO `pixel` AND NO `geo`. The pixel is settled at the audit, where the account is
+   * actually being read; geo is a build-time call. Shipping either here is how a rung
+   * that should ask two questions asked four.
+   */
+  brief: ["objective", "product_picker", "grounding", "budget", "budget_shape", "duration", "real_numbers", "conversion_event"],
+  // The read. Where leads land and what the pixel records are both settled here.
+  audit: ["lead_destination", "pixel", "real_numbers"],
+  /**
+   * Who the ads talk to. `product_data` because the buyer is derived from what the thing
+   * is and who buys it, and nothing about money or placement belongs on this turn.
+   */
+  icp: ["product_data"],
+  // Where in the funnel. The tradeoff is about reach against cost, so it needs the
+  // grounding manual and nothing that would reopen the budget.
+  awareness: ["grounding", "real_numbers"],
   // The offer, priced. `real_numbers` because every option is quoted from the tool.
   offer: ["offer", "real_numbers"],
   // What the ads argue. The offer is here ONLY so Blot remembers an angle is not one.
-  angles: ["offer"],
+  angles: ["offer", "test_size"],
   pictures: ["people", "product_image"],
   build: ["geo", "budget_shape", "duration", "offer", "conversion_event", "test_size", "build_handshake"],
   review: ["build_handshake"],

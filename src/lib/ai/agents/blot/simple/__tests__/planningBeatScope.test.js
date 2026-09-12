@@ -68,11 +68,16 @@ describe("the manual actually got smaller", () => {
     expect(buildPlanningBlock(BEATS.MANAGING).length).toBeLessThan(PLANNING_BLOCK.length * 0.2);
   });
 
-  it("keeps the budget beat heavy, because that is where the manual earns its length", () => {
-    const budget = buildPlanningBlock(BEATS.BUDGET);
-    expect(budget).toMatch(/BUDGET — ADVISOR, NOT ORDER-TAKER/);
-    expect(budget).toMatch(/BUDGET SHAPE/);
-    expect(budget).toMatch(/DURATION/);
+  /**
+   * The brief carries both manuals because it is the only turn where the objective and
+   * the money are both open. It is the heaviest manifest in the ladder and should be.
+   */
+  it("keeps the brief heavy, because that is where the manual earns its length", () => {
+    const brief = buildPlanningBlock(BEATS.BRIEF);
+    expect(brief).toMatch(/BUDGET — ADVISOR, NOT ORDER-TAKER/);
+    expect(brief).toMatch(/BUDGET SHAPE/);
+    expect(brief).toMatch(/DURATION/);
+    expect(brief).toMatch(/OBJECTIVE — every Meta objective is buildable/);
   });
 
   /** An unknown beat is no worse off than before the split. */
@@ -83,16 +88,23 @@ describe("the manual actually got smaller", () => {
 });
 
 /**
- * ⚠️ THE GOAL BEAT PRICES NOTHING. Recommending a budget before the owner has named one
- * is the behaviour the owner asked to remove, and the surest way to reintroduce it is to
- * leave the budget manual in front of the model on the turn it decides the objective.
+ * ⚠️ THE BEATS AFTER THE MONEY MUST NOT REOPEN IT. Once the brief is agreed, a rung that
+ * still carries the budget advisor will re-argue a number the owner already named — which
+ * is what made the old ladder ask about spending on four consecutive turns.
  */
 describe("the beats that must not reach for money", () => {
-  it("hands the goal beat no budget manual", () => {
-    const goal = buildPlanningBlock(BEATS.GOAL);
-    expect(goal).toMatch(/OBJECTIVE — every Meta objective is buildable/);
-    expect(goal).not.toMatch(/BUDGET — ADVISOR, NOT ORDER-TAKER/);
-    expect(goal).not.toMatch(/BUDGET SHAPE/);
+  it("hands the buyer beat nothing about money or placement", () => {
+    const icp = buildPlanningBlock(BEATS.ICP);
+    expect(icp).toMatch(/SAVE MISSING PRODUCT DATA/);
+    expect(icp).not.toMatch(/BUDGET — ADVISOR, NOT ORDER-TAKER/);
+    expect(icp).not.toMatch(/BUDGET SHAPE/);
+    expect(icp).not.toMatch(/GEO — YOU decide/);
+  });
+
+  it("hands the funnel beat no budget advisor to re-argue with", () => {
+    const awareness = buildPlanningBlock(BEATS.AWARENESS);
+    expect(awareness).not.toMatch(/BUDGET — ADVISOR, NOT ORDER-TAKER/);
+    expect(awareness).not.toMatch(/BUDGET SHAPE/);
   });
 
   it("hands the pictures beat no budget or geo manual", () => {
@@ -100,6 +112,12 @@ describe("the beats that must not reach for money", () => {
     expect(pictures).toMatch(/A PERSON IN THE PICTURE/);
     expect(pictures).not.toMatch(/BUDGET — ADVISOR/);
     expect(pictures).not.toMatch(/GEO — YOU decide/);
+  });
+
+  /** The pixel belongs to the audit. Shipping it at the brief is how two questions became four. */
+  it("keeps the pixel manual off the brief and on the audit", () => {
+    expect(buildPlanningBlock(BEATS.BRIEF)).not.toMatch(/WHAT THEIR PIXEL MEASURES/);
+    expect(buildPlanningBlock(BEATS.AUDIT)).toMatch(/WHAT THEIR PIXEL MEASURES/);
   });
 
   it("still tells the angles beat that an angle is not an offer", () => {
@@ -119,23 +137,23 @@ describe("the beats that must not reach for money", () => {
  */
 describe("the product picker section", () => {
   it("ships on the beats that need it when nothing is anchored", () => {
-    expect(buildPlanningBlock(BEATS.GOAL, { hasProduct: false })).toMatch(/`@` picker is HOW they do it/);
+    expect(buildPlanningBlock(BEATS.BRIEF, { hasProduct: false })).toMatch(/`@` picker is HOW they do it/);
     expect(buildPlanningBlock(BEATS.PRODUCT, { hasProduct: false })).toMatch(/`@` picker is HOW they do it/);
   });
 
   it("disappears the moment a product is in scope", () => {
-    expect(buildPlanningBlock(BEATS.GOAL, { hasProduct: true })).not.toMatch(/`@` picker is HOW they do it/);
+    expect(buildPlanningBlock(BEATS.BRIEF, { hasProduct: true })).not.toMatch(/`@` picker is HOW they do it/);
     expect(buildPlanningBlock(BEATS.PRODUCT, { hasProduct: true })).not.toMatch(/`@` picker is HOW they do it/);
   });
 
   it("leaves every other section alone", () => {
-    const withProduct = buildPlanningBlock(BEATS.GOAL, { hasProduct: true });
+    const withProduct = buildPlanningBlock(BEATS.BRIEF, { hasProduct: true });
     expect(withProduct).toMatch(/OBJECTIVE — every Meta objective is buildable/);
     expect(withProduct).toMatch(/NEVER GENERATE A BUDGET, CPA, OR FLOOR NUMBER YOURSELF/);
   });
 
   /** The default is unchanged, so no caller is silently altered. */
   it("defaults to shipping it", () => {
-    expect(buildPlanningBlock(BEATS.GOAL)).toMatch(/`@` picker is HOW they do it/);
+    expect(buildPlanningBlock(BEATS.BRIEF)).toMatch(/`@` picker is HOW they do it/);
   });
 });

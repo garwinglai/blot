@@ -45,7 +45,6 @@ import {
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import {
-  BEATS,
   resolveCampaignBeat,
   resolveCampaignIntent,
   beatEffort,
@@ -55,11 +54,18 @@ import {
 import { readCampaignDiagnosis, countUserTurns } from "@/lib/ads/business/campaignDiagnosis";
 import { renderDiagnosisStateBlock } from "@/lib/ads/business/renderDiagnosisState";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { wasAgreed, fieldValue, isDecided, fieldStatus } from "@/lib/ads/strategy/readStrategy";
+import { wasAgreed, fieldValue, isDecided } from "@/lib/ads/strategy/readStrategy";
 import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
 import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
+/**
+ * ⚠️ `ownerAskedAQuestion` IS NO LONGER READ HERE. It used to gate a "their question comes
+ * first" overlay on the beat block, which meant a regex decided whether Blot was allowed to
+ * answer the owner. That instruction is unconditional now (BEAT_FLOW), so the gate bought
+ * nothing and its false negatives — "how about $50/day" reading as a deflection — cost real
+ * turns. The helper still guards ownerAnsweredAQuestion, which is where it belongs.
+ */
 import {
-  ownerJustAffirmed, lastUserText, withCurrentUserMessage, ownerAskedAQuestion,
+  ownerJustAffirmed, lastUserText, withCurrentUserMessage,
 } from "./simple/ownerQuote";
 import { formatMoney } from "@/lib/utils/money";
 import { settleAffirmedProposal } from "@/lib/ads/strategy/settleOnAffirm";
@@ -688,6 +694,15 @@ async function runBlotImpl(args) {
      * went. See the rung's own note in campaignBeat.
      */
     offerSettled: isDecided(doc, "offer"),
+    /**
+     * ⚠️ AGREED, NOT MERELY DECIDED, FOR BOTH OF THESE. They are Blot's READ of the buyer
+     * and of how much that buyer already knows, so a value nobody answered is a proposal
+     * and the rung it belongs to is still open. That is the whole reason they were split
+     * out of the diagnosis: recorded silently there, they were never put to the owner at
+     * all, and every angle then derived from a buyer nobody had agreed.
+     */
+    icpSettled: wasAgreed(doc, "buyer_thesis"),
+    awarenessSettled: wasAgreed(doc, "awareness"),
   });
   const resolve = (doc) => {
     const rungs = ladder(doc);
@@ -765,16 +780,6 @@ async function runBlotImpl(args) {
        * same helper every confirm tool already gates on answers it.
        */
       ownerAffirmed: ownerJustAffirmed(transcript),
-      // Their question outranks the beat — see the note in renderBeatBlock.
-      ownerAsked: ownerAskedAQuestion(userMessageContent),
-      /**
-       * ⚠️ THE OFFER FIELD IS UNSET ONLY WHEN THEIR PAGE ADVERTISED NOTHING. The page read
-       * writes whatever promotion it found as a proposal (proposeOfferFromPage), so an
-       * unset field at this rung means there is genuinely nothing to weigh — and a
-       * checkpoint about nothing is the padding this ladder exists to remove.
-       */
-      nothingOnOffer: beat === BEATS.OFFER
-        && fieldStatus(liveStrategyDoc, "offer") === STRATEGY_STATUS.UNSET,
       budgetNamed,
       // The figure itself, so "they already named it" is an instruction Blot can follow.
       budgetDisplay: (() => {
