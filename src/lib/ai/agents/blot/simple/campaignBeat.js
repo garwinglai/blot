@@ -62,6 +62,7 @@ export const BEATS = Object.freeze({
   GOAL: "goal",
   BUDGET: "budget",
   DIAGNOSIS: "diagnosis",
+  OFFER: "offer",
   ANGLES: "angles",
   PICTURES: "pictures",
   BUILD: "build",
@@ -168,6 +169,8 @@ export function resolveCampaignBeat({
   anglesSettled = false,
   /** The owner has named a daily number and it is on the strategy document. */
   budgetNamed = false,
+  /** The offer question has an answer on record — including "full price, no offer". */
+  offerSettled = false,
 } = {}) {
   /**
    * ⚠️ THE CAMPAIGN, NOT THE LABEL. This line read `mode === "analyze"` as well,
@@ -297,6 +300,31 @@ export function resolveCampaignBeat({
     return BEATS.DIAGNOSIS;
   }
   /**
+   * ## ⚠️ THE OFFER, WHICH NOTHING HAS EVER ASKED ABOUT
+   *
+   * Until this rung existed the offer was DERIVED — one line inside the angles message,
+   * carrying a `margin_impact_pct_points` the model estimated and nobody confirmed, which
+   * `applyOfferToEconomics` then fed into break-even in both resolution points. A number
+   * the owner never saw set the ceiling on what a sale was allowed to cost.
+   *
+   * ⚠️ BEFORE THE ANGLES, AND THE ORDER IS THE ARGUMENT. The offer is campaign-WIDE: it
+   * is the constant the angles vary against. Decided after them it becomes one of them,
+   * which is how three live ads ended up all carrying the same refund line — a variable
+   * turned into a constant by accident. It also moves break-even, and break-even is what
+   * the angles and the creative are chosen against.
+   *
+   * ⚠️ AFTER THE DIAGNOSIS, because the page read is where the offer is DISCOVERED. Asking
+   * an owner cold what promotion they run is the interrogation the beat machine exists to
+   * avoid; reading it off their own promo bar and stating it back is not.
+   *
+   * ⚠️ `isDecided`, NOT `wasAgreed`, AND FULL PRICE IS A REAL ANSWER. The offer field's
+   * settled value is legitimately `null` — no offer, full price — so a rung gated on the
+   * value being truthy could never close for the majority of businesses, which is most of
+   * them. What closes it is the DECISION being on record, whatever it decided.
+   */
+  if (!offerSettled) return BEATS.OFFER;
+
+  /**
    * ⚠️ THE ANGLES RUNG HAD NO TERMINAL ARTIFACT, SO IT NEVER ENDED.
    *
    * Every other rung closes on something saved: the product anchors, the goal settles,
@@ -345,6 +373,9 @@ const BEAT_EFFORT = {
   // real judgment, and its whole output is two sentences and a question.
   [BEATS.GOAL]: EFFORT_TIERS.MID,
   [BEATS.DIAGNOSIS]: EFFORT_TIERS.MID,
+  // MID for the same reason as the diagnosis: the tool does the arithmetic on every
+  // option, and what is left for the model is picking one and saying what it costs.
+  [BEATS.OFFER]: EFFORT_TIERS.MID,
   [BEATS.ANGLES]: EFFORT_TIERS.MID,
   [BEATS.PICTURES]: EFFORT_TIERS.MID,
   [BEATS.BUILD]: EFFORT_TIERS.DEEP,
@@ -382,6 +413,7 @@ const BEAT_STATUS = {
   [BEATS.GOAL]: "Working out what this campaign should do...",
   [BEATS.BUDGET]: "Pricing your budget...",
   [BEATS.DIAGNOSIS]: "Reading your numbers...",
+  [BEATS.OFFER]: "Working out what an offer would cost you...",
   [BEATS.ANGLES]: "Working out your angles...",
   [BEATS.PICTURES]: "Working out your shots...",
   [BEATS.BUILD]: "Building your campaign...",
@@ -539,9 +571,36 @@ THEN OPEN THE ANGLES IN THE SAME MESSAGE. Stamping what they just told you is no
 
 NOT THIS TURN: re-opening the budget, or re-proposing a diagnosis they have now answered.`,
 
+  /**
+   * ## ⚠️ ONE DECISION, PRICED, WITH FULL PRICE ALWAYS ON THE TABLE
+   *
+   * This rung exists because the offer used to be a line Blot wrote inside the angles
+   * message, carrying a margin cost it had estimated. The owner never saw the number and
+   * never agreed to it, and it set break-even for the whole campaign.
+   *
+   * The guidance's whole job is to make the decision LOOK like a decision: the options
+   * priced the same way, the one Blot would pick, the one it would not and why, and what
+   * each does to break-even. `consult_offer_options` does the arithmetic.
+   */
+  [BEATS.OFFER]: `The read is settled. The ONE open decision is whether this campaign runs an offer, and what it costs.
+
+⚠️ CALL consult_offer_options FIRST. It prices every option against the same break-even, including full price, and it knows what their own page already advertises. Do not estimate what a discount costs — that estimate is the thing this beat exists to stop.
+
+THEN, IN ONE SHORT MESSAGE: your pick, the option you rejected and why, and what break-even becomes. Quote the figures the tool returned, never your own arithmetic. Then ask them to confirm or pick a different one, and STOP.
+
+⚠️ FULL PRICE IS A REAL ANSWER AND OFTEN THE RIGHT ONE. It costs nothing, most of these businesses should take it, and recommending a discount because a discount is expected is the padding this beat removes. If the numbers say full price, say full price.
+
+⚠️ IF THE TOOL SAYS A COST IS UNCONFIRMED, ASK FOR IT. A break-even resting on a margin nobody stated is a confident number resting on nothing, and it flows into every later decision. One question, in the same message.
+
+⚠️ IF THEIR PAGE ALREADY RUNS ONE, START THERE. The tool reports what it read off their own page. Say you saw it — that is a fact about their business, not a guess — and ask whether the ads should carry the same thing.
+
+WHEN THEY ANSWER: call confirm_offer with what they chose, the alternative you set aside, and their words. That is what ends this beat.
+
+NOT THIS TURN: angles, hooks, creative, pictures, geo, structure. The offer is campaign-wide and has to be settled before the ads can vary against it.`,
+
   [BEATS.ANGLES]: `Product and budget are settled. The ONE open decision is what the ads ARGUE — the distinct buyer reasons worth testing and the specific hook line for each. Propose them, say why each earns its place, then stop for the user's read.
 ${ANGLE_DISTINCTNESS_RULE}
-THE OFFER RIDES HERE, IN ONE LINE, AND ONLY WHEN ONE GENUINELY FITS. It moved off the diagnosis turn because it was the fifth topic in a message that already had four, and it belongs with the angles anyway: it changes what the ads argue, not just what they cost. It is OPTIONAL — plenty of campaigns run full price, "no offer, full price, here is why" is a real answer and a good one, and padding a recommendation into existence is worse than staying quiet. PROPOSE, never impose, and never fabricate: reason from THIS business and THIS margin — a first-order discount, free shipping over a threshold, a bundle, a money-back guarantee, a lead magnet — there is no house playbook. Name the tradeoff in the same clause ("15% off first order lifts conversion but trims margin"), because an offer costs margin and margin sets break-even. If they already named one, honor it as the starting point.
+⚠️ THE OFFER IS ALREADY DECIDED AND IT IS A CONSTANT. It was settled on its own beat, it applies to EVERY ad in this campaign, and it is not one of the things you are varying. Carry it into each angle's copy if it is there; do not re-propose it, do not give one angle a discount another does not have, and do not offer a "bonus" or "guarantee" on a single ad. An offer that differs per ad stops being the offer and becomes a second variable, which is how three live ads once all carried one refund line nobody agreed to.
 NOT THIS TURN: what the ads LOOK like. Do not sketch scenes, layouts, backgrounds or compositions — that is the next beat, it runs through a tool, and a picture you narrate here is not the one that gets drawn.`,
 
   /**

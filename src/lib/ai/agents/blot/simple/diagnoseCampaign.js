@@ -40,7 +40,10 @@ import { normalizeWebUrl, isWebUrl } from "@/lib/utils/webUrl";
 import { meterForLLM } from "@/lib/billing/credits";
 import { buildDiagnosisFacts } from "@/lib/ads/business/diagnosisFacts";
 import { persistDiagnosisFacts, countUserTurns } from "@/lib/ads/business/campaignDiagnosis";
-import { recordDiagnosisFacts } from "@/lib/ads/strategy/recordDiagnosis";
+import { recordDiagnosisFacts, proposeOfferFromPage } from "@/lib/ads/strategy/recordDiagnosis";
+import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
+import { fieldStatus } from "@/lib/ads/strategy/readStrategy";
+import { STATUS as STRATEGY_STATUS } from "@/lib/ads/strategy/strategyShape";
 import { resolveAdAccount } from "@/lib/ads/meta/resolveAdAccount";
 import { loadPastMetaAdSets } from "@/lib/ai/agents/strategist/loaders/tier2Loaders";
 import { relevanceMatcher } from "@/lib/ai/agents/strategist/relevanceMatcher";
@@ -433,6 +436,28 @@ export function createDiagnoseCampaignTool(context) {
         productId, facts, mustNotClaim: must_not_claim, firstCampaign: first_campaign,
         nowIso,
       }).catch(() => null);
+
+      /**
+       * ## ⚠️ THE OFFER THE PAGE ALREADY ADVERTISES, PUT ON THE RECORD
+       *
+       * The offer beat needs something real to open on. Asking an owner cold what
+       * promotions they run is a form; reading it off their own promo bar and stating it
+       * back is a fact about their business. See proposeOfferFromPage.
+       *
+       * ⚠️ ONLY WHILE NOTHING HAS ANSWERED IT. A re-diagnosis must not knock a settled
+       * offer back to a proposal — the owner's decision outranks the page every time.
+       *
+       * ⚠️ SEQUENTIAL, like every other write on this row: fresh-read-merge-write over
+       * the whole metadata object, so two of them in flight lose one key.
+       */
+      if (audit?.promotion && fieldStatus(
+        readStrategyWithLegacy(conversation, { productId }), "offer",
+      ) === STRATEGY_STATUS.UNSET) {
+        await proposeOfferFromPage({
+          supabase, userId, conversationId, conversation,
+          productId, promotion: audit.promotion, nowIso,
+        }).catch(() => null);
+      }
 
       /**
        * ⚠️ AFTER the diagnosis write, never beside it. Both do fresh-read-merge-write

@@ -670,6 +670,13 @@ async function runBlotImpl(args) {
      * is the defect this rung was split out to fix.
      */
     budgetNamed: isDecided(doc, "budget"),
+    /**
+     * ⚠️ `isDecided`, NOT `wasAgreed`, AND FULL PRICE IS THE REASON. The offer field's
+     * settled value is legitimately null — no offer — so the rung cannot close on the
+     * value being truthy. What closes it is a decision being on record, whichever way it
+     * went. See the rung's own note in campaignBeat.
+     */
+    offerSettled: isDecided(doc, "offer"),
   });
   const resolve = (doc) => {
     const rungs = ladder(doc);

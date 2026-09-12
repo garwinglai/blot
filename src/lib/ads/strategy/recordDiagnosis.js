@@ -123,3 +123,57 @@ export async function recordDiagnosisDecisions({
     supabase, userId, conversationId, conversation, productId, patches, nowIso,
   });
 }
+
+/**
+ * What their own landing page already advertises, recorded as a proposal.
+ *
+ * ## ⚠️ DISCOVERY, NOT AN ASK — AND THE OFFER BEAT DEPENDS ON IT
+ *
+ * Nothing in the product has ever asked what promotion the owner already runs, so Blot
+ * invented one inside the angles message and priced break-even against a discount nobody
+ * confirmed. The honest place to find out is the page read we are already paying for: a
+ * promo bar, a popup, a struck-through price are all right there.
+ *
+ * ⚠️ PROPOSED / BLOT_DERIVED, NEVER SETTLED. Seeing an offer on their site is not the
+ * owner deciding this campaign should carry it — plenty of promotions are sitewide, or
+ * stale, or deliberately not for cold traffic. It opens the offer rung with something
+ * real to react to; the DECISION is still theirs and `confirm_offer` records it.
+ *
+ * ⚠️ AND IT NEVER OVERWRITES AN ANSWER. A second diagnosis on a campaign whose offer the
+ * owner already settled must not knock it back to a proposal, which is why the caller
+ * checks the status first and this refuses without that check being possible.
+ */
+export async function proposeOfferFromPage({
+  supabase, userId, conversationId, conversation, productId, promotion, nowIso = null,
+}) {
+  const description = typeof promotion === "string" ? promotion.trim() : "";
+  if (!description) return { persisted: false, skipped: "no_promotion" };
+
+  return persistStrategyField({
+    supabase, userId, conversationId, conversation,
+    productId,
+    name: "offer",
+    value: {
+      type: null,
+      description,
+      /**
+       * ⚠️ NULL, AND NEVER A GUESS AT WHAT IT COSTS. The page says what the offer IS; it
+       * does not say what it does to their margin. Filling this in from the wording ("20%
+       * off, so 20 points") is the estimate-as-fact this whole beat exists to remove —
+       * offerLadder marks a null cost as needing confirmation, which is the truth.
+       */
+      margin_impact_pct_points: null,
+      aov_impact_pct: null,
+      new_customers_only: null,
+      applies_to_ad_index: null,
+    },
+    status: STATUS.PROPOSED,
+    source: SOURCE.BLOT_DERIVED,
+    /**
+     * A proposal moves nothing downstream. The economics only go stale once somebody
+     * DECIDES to run this, which is confirm_offer's write, not this one.
+     */
+    invalidates: [],
+    nowIso,
+  });
+}

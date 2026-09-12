@@ -43,6 +43,8 @@ import { createDiagnoseCampaignTool } from "./diagnoseCampaign";
 import { createSetCampaignGoalTool } from "./setCampaignGoal";
 import { createConsultBusinessModelTool } from "./consultBusinessModel";
 import { createConfirmAnglesTool } from "./confirmAngles";
+import { createConsultOfferOptionsTool } from "./consultOfferOptions";
+import { createConfirmOfferTool } from "./confirmOffer";
 import { createConfirmCampaignDiagnosisTool } from "./confirmCampaignDiagnosis";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
@@ -263,6 +265,14 @@ export function buildSimpleTools(ctx = {}) {
     // rung never ended and the conversation looped back to them — live 2026-09-11, three
     // times in four minutes. It also restores the cross-angle uniqueness guard that was
     // deleted with the gated tool trio and never re-added.
+    /**
+     * THE OFFER'S OWN BEAT. Nothing in the product ever asked what promotion the owner
+     * already runs: Blot derived one inside the angles message carrying a margin cost it
+     * had estimated, and that estimate set break-even for the whole campaign. The pair
+     * mirrors the angles rung — one tool prices the options, one records what was chosen.
+     */
+    consult_offer_options: createConsultOfferOptionsTool(ctx),
+    confirm_offer: createConfirmOfferTool(ctx),
     confirm_angles: createConfirmAnglesTool(ctx),
     propose_ad_scenes: createProposeAdScenesTool(ctx),
     confirm_ad_scenes: createConfirmAdScenesTool(ctx),

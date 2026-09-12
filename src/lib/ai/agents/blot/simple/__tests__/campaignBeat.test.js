@@ -59,9 +59,19 @@ describe("resolveCampaignBeat", () => {
     expect(resolveCampaignBeat(onCampaignPath({
       activeProductId: "p1", budgetNamed: true, goalSettled: true, economicsPin: { product_id: "p1" },
     }))).toBe(BEATS.DIAGNOSIS);
+    /**
+     * ⚠️ THE OFFER, WHICH NOTHING EVER ASKED ABOUT. It used to be a line inside the
+     * angles message carrying a margin cost the model estimated, and that estimate set
+     * break-even for the whole campaign. It comes BEFORE the angles because it is the
+     * constant they vary against — decided after them it becomes one of them.
+     */
     expect(resolveCampaignBeat(onCampaignPath({
       activeProductId: "p1", budgetNamed: true, goalSettled: true,
       economicsPin: { product_id: "p1" }, diagnosis: settled(),
+    }))).toBe(BEATS.OFFER);
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", budgetNamed: true, goalSettled: true,
+      economicsPin: { product_id: "p1" }, diagnosis: settled(), offerSettled: true,
     }))).toBe(BEATS.ANGLES);
   });
 
@@ -120,7 +130,7 @@ describe("resolveCampaignBeat", () => {
     const base = onCampaignPath({ activeProductId: "p1", budgetNamed: true, goalSettled: true, economicsPin: { product_id: "p1" } });
     for (const outcome of ["approved", "corrected", "skipped"]) {
       expect(resolveCampaignBeat({ ...base, diagnosis: settled({ outcome }) }), outcome)
-        .toBe(BEATS.ANGLES);
+        .toBe(BEATS.OFFER);
     }
   });
 
@@ -133,7 +143,7 @@ describe("resolveCampaignBeat", () => {
     const base = onCampaignPath({ activeProductId: "p1", budgetNamed: true, goalSettled: true, economicsPin: { product_id: "p1" } });
     const proposed = { product_id: "p1", proposed_at: "t", user_turns_at_proposal: 4 };
     expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 5 })).toBe(BEATS.DIAGNOSIS);
-    expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 6 })).toBe(BEATS.ANGLES);
+    expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 6 })).toBe(BEATS.OFFER);
   });
 
   it("treats a bypass as the end of the rung too", () => {
@@ -143,7 +153,7 @@ describe("resolveCampaignBeat", () => {
       goalSettled: true,
       economicsPin: { product_id: "p1" },
       diagnosis: { product_id: "p1", proposed_at: "t", bypassed_at: "t2" },
-    }))).toBe(BEATS.ANGLES);
+    }))).toBe(BEATS.OFFER);
   });
 
   it("treats a drafted-but-unapproved set as the picture beat, and a fully approved one as the build", () => {
@@ -711,5 +721,54 @@ describe("the budget rung comes before the objective", () => {
     const ask = renderBeatBlock(BEATS.BUDGET, { budgetNamed: false });
     expect(ask).toMatch(/NOT THIS TURN: the objective/);
     expect(ask).toMatch(/consult_budget_assessment with their daily_budget_cents and NO objective/);
+  });
+});
+
+/**
+ * ## ⚠️ THE OFFER IS A DECISION, NOT A LINE IN THE ANGLES MESSAGE
+ *
+ * It used to arrive as one clause inside the angles turn, carrying a
+ * `margin_impact_pct_points` the model estimated, which `applyOfferToEconomics` fed into
+ * break-even in both resolution points. A number the owner never saw set the ceiling on
+ * what a sale was allowed to cost.
+ */
+describe("the offer gets its own rung", () => {
+  const afterTheRead = (over) => resolveCampaignBeat(onCampaignPath({
+    activeProductId: "p1", budgetNamed: true, goalSettled: true,
+    economicsPin: { product_id: "p1" },
+    diagnosis: { product_id: "p1", proposed_at: "t", settled_at: "t", outcome: "approved" },
+    ...over,
+  }));
+
+  it("opens once the read is settled and closes when the offer is decided", () => {
+    expect(afterTheRead({})).toBe(BEATS.OFFER);
+    expect(afterTheRead({ offerSettled: true })).toBe(BEATS.ANGLES);
+  });
+
+  /**
+   * ⚠️ IT CANNOT OPEN BEFORE THE READ. Discovery comes from the page audit — asking an
+   * owner cold what promotion they run is the interrogation the beat machine exists to
+   * avoid, and the page is read at the diagnosis.
+   */
+  it("waits for the page read rather than asking them cold", () => {
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", budgetNamed: true, goalSettled: true,
+      economicsPin: { product_id: "p1" }, diagnosis: null,
+    }))).toBe(BEATS.DIAGNOSIS);
+  });
+
+  it("tells Blot to price before it recommends, and to name what it set aside", () => {
+    const b = renderBeatBlock(BEATS.OFFER, {});
+    expect(b).toMatch(/CALL consult_offer_options FIRST/);
+    expect(b).toMatch(/the option you rejected and why/);
+    expect(b).toMatch(/FULL PRICE IS A REAL ANSWER/);
+    expect(b).toMatch(/call confirm_offer/);
+  });
+
+  /** Its own beat is only half the fix. The angles rung must stop re-proposing one. */
+  it("stops the angles rung proposing an offer of its own", () => {
+    const angles = renderBeatBlock(BEATS.ANGLES, {});
+    expect(angles).toMatch(/THE OFFER IS ALREADY DECIDED AND IT IS A CONSTANT/);
+    expect(angles).toMatch(/do not re-propose it/);
   });
 });

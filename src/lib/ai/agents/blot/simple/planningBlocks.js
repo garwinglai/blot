@@ -166,8 +166,10 @@ export const PLANNING_BEAT_SECTIONS = Object.freeze({
   // behaviour the owner asked to remove.
   goal: ["objective", "product_picker"],
   budget: ["grounding", "budget", "budget_shape", "duration", "real_numbers", "pixel", "conversion_event", "geo"],
-  // The read. Where leads land and whether an offer runs are settled here.
-  diagnosis: ["lead_destination", "offer", "pixel", "real_numbers"],
+  // The read. Where leads land is settled here; the offer has its own beat now.
+  diagnosis: ["lead_destination", "pixel", "real_numbers"],
+  // The offer, priced. `real_numbers` because every option is quoted from the tool.
+  offer: ["offer", "real_numbers"],
   // What the ads argue. The offer is here ONLY so Blot remembers an angle is not one.
   angles: ["offer"],
   pictures: ["people", "product_image"],

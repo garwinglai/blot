@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { recordDiagnosisFacts, recordDiagnosisDecisions, standingFor } from "../recordDiagnosis";
+import {
+  recordDiagnosisFacts, recordDiagnosisDecisions, standingFor, proposeOfferFromPage,
+} from "../recordDiagnosis";
 import { persistStrategyField, persistStrategyFields } from "../persistStrategy";
 import { readStrategy, fieldValue, fieldStatus, wasAgreed, isStale } from "../readStrategy";
 import { STATUS, SOURCE } from "../strategyShape";
@@ -237,5 +239,70 @@ describe("persistStrategyFields ordering", () => {
     });
     expect(res.persisted).toBe(false);
     expect(state.writes).toBe(0);
+  });
+});
+
+/**
+ * ## ⚠️ THE OFFER THEIR OWN PAGE ALREADY ADVERTISES
+ *
+ * Nothing in the product has ever asked what promotion an owner runs, so Blot invented
+ * one inside the angles message and priced break-even against a discount nobody
+ * confirmed. The page read is already paid for and the promo bar is right there.
+ */
+describe("proposeOfferFromPage", () => {
+  const run = async (promotion, meta = {}) => {
+    const { api, state } = sb(meta);
+    const res = await proposeOfferFromPage({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata },
+      productId: P, promotion,
+    });
+    return { res, doc: readStrategy({ metadata: state.metadata }, { productId: P }) };
+  };
+
+  it("puts what the page says on the record", async () => {
+    const { doc } = await run("20% off your first order");
+    expect(fieldValue(doc, "offer").description).toBe("20% off your first order");
+  });
+
+  /**
+   * ⚠️ PROPOSED, NEVER SETTLED. Seeing a promotion on their site is not the owner
+   * deciding this campaign should carry it — plenty are sitewide, stale, or deliberately
+   * not for cold traffic.
+   */
+  it("proposes it rather than deciding it for them", async () => {
+    const { doc } = await run("Free shipping over $50");
+    expect(fieldStatus(doc, "offer")).toBe(STATUS.PROPOSED);
+    expect(wasAgreed(doc, "offer")).toBe(false);
+  });
+
+  /**
+   * ⚠️ NO GUESS AT WHAT IT COSTS. The page says what the offer IS, never what it does to
+   * margin. Deriving "20% off, so 20 points" is the estimate-as-fact this beat removes.
+   */
+  it("records no margin impact at all", async () => {
+    const { doc } = await run("20% off your first order");
+    expect(fieldValue(doc, "offer").margin_impact_pct_points).toBeNull();
+    expect(fieldValue(doc, "offer").aov_impact_pct).toBeNull();
+  });
+
+  /** A proposal moves no money, so nothing downstream may be flagged stale by it. */
+  it("does not knock the economics over", async () => {
+    const { api, state } = sb();
+    await persistStrategyField({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      name: "economics", value: { break_even_cents: 4130 },
+      status: STATUS.SETTLED, source: SOURCE.OWNER_AGREED,
+    });
+    await proposeOfferFromPage({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata },
+      productId: P, promotion: "20% off",
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(isStale(doc, "economics")).toBe(false);
+  });
+
+  it("does nothing when the page advertises nothing", async () => {
+    expect((await run(null)).res.persisted).toBe(false);
+    expect((await run("   ")).res.persisted).toBe(false);
   });
 });

@@ -62,6 +62,24 @@ const AuditSchema = z.object({
   page_type: z
     .string()
     .describe("What this page is actually FOR, in your own words and under 40 characters: a checkout, a free trial signup, a demo request, a call to book, a quote form, an app install, a newsletter signup, something else. Decide it from the business and the page itself, never from the campaign objective — the objective is what Meta optimizes, not what this page does."),
+  /**
+   * ⚠️ DISCOVERY, NOT AN ASK. Nothing in the product has ever asked what promotion the owner
+   * already runs, so Blot DERIVES one inside the angles message and prices break-even against a
+   * discount nobody confirmed. The page is the honest place to find out: a promo bar, a popup, a
+   * strikethrough price are all right there in a read we are already paying for. Asking the owner
+   * cold is the interrogation the beats exist to avoid; reporting what their own page says is not.
+   *
+   * ⚠️ QUOTED, NEVER INFERRED. An offer invented from the industry ("stores like this usually run
+   * 10% off") would flow straight into break-even as though it were real. Null is the common
+   * answer and a good one.
+   *
+   * ⚠️ NULLABLE, NOT OPTIONAL — one optional property 400s the whole structured call. See the
+   * note on the schema above.
+   */
+  promotion: z
+    .string()
+    .nullable()
+    .describe("Any promotion, discount, bundle, or incentive the page ITSELF advertises, quoted in its own words and under 80 characters: '20% off your first order', 'Free shipping over $50', 'Buy 2 get 1 free', a banner, a popup, a struck-through price. Null when the page sells at full price with no incentive, which is the common case and a perfectly good answer. Only what you actually SAW on the page — never one you would expect this kind of business to run."),
   findings: z.array(
     z.object({
       // Order within a finding is reasoning order too: see it, decide what to do, THEN distil the
@@ -139,6 +157,8 @@ const EFFORTS = new Set(["quick", "moderate", "project"]);
 const ACTION_CHARS = 96;
 /** A short noun phrase, not a sentence. 'A free trial signup for a SaaS product' fits. */
 const PAGE_TYPE_CHARS = 48;
+/** A quoted promo line, not a paragraph. 'Free shipping on orders over $50' fits twice over. */
+const PROMOTION_CHARS = 120;
 
 /**
  * Coerce one finding into the shape the UI and the DB agree on.
@@ -382,6 +402,7 @@ export async function auditLandingPage({
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
   const verdict = VERDICTS.has(object?.verdict) ? object.verdict : deriveVerdict(findings);
   const pageType = clampSentence(object?.page_type, PAGE_TYPE_CHARS);
+  const promotion = clampSentence(object?.promotion, PROMOTION_CHARS) || null;
 
   dogfoodLog(
     `[BLOT DOGFOOD] landing page audit: read ${target} — ${scraped.markdown?.length || 0} chars,`
@@ -396,6 +417,14 @@ export async function auditLandingPage({
     verdict,
     // What Blot took this page to BE. Shown to the owner, so a wrong frame is caught in a glance.
     page_type: pageType || null,
+    /**
+     * ⚠️ NOT PERSISTED, AND THAT IS DELIBERATE. `landing_page_audits` has no column for it and
+     * migrations do not reliably reach prod — `storeAudit` names its columns, so inserting one
+     * that does not exist fails the whole write and loses a read already paid for. The DECISION
+     * belongs on the strategy document anyway (see recordOffer); this is only the discovery that
+     * seeds it, and once the offer field is written the audit never needs to be asked again.
+     */
+    promotion,
     summary: clampSentence(object?.summary, SUMMARY_CHARS),
     working: (object?.working || []).map((w) => clampSentence(w, ISSUE_CHARS)).filter(Boolean),
     findings,
@@ -445,6 +474,7 @@ function fail(url, status, message, extra = {}) {
     url,
     verdict: null,
     page_type: null,
+    promotion: null,
     summary: null,
     working: [],
     findings: [],
