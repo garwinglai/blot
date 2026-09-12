@@ -846,3 +846,30 @@ describe("the budget number reaches the prompt", () => {
     expect(renderBeatBlock(BEATS.ANGLES, { budgetDisplay: "$50" })).not.toMatch(/ALREADY ON RECORD/);
   });
 });
+
+/**
+ * ## ⚠️ PRICING THE BUDGET IS NOT REOPENING THE CAMPAIGN
+ *
+ * Live 2026-09-12: Blot recommended Leads, the owner agreed, the objective settled — and
+ * the pricing turn then offered "run Leads anyway, or switch to Traffic". Taking back
+ * advice somebody just accepted is the circularity the beat machine exists to remove, and
+ * it reads worse than the original mistake.
+ */
+describe("the pricing rung leaves the objective alone", () => {
+  const b = () => renderBeatBlock(BEATS.BUDGET, { budgetNamed: true });
+
+  it("refuses to put a different objective back on the table", () => {
+    expect(b()).toMatch(/THE OBJECTIVE IS SETTLED AND IT IS NOT BACK ON THE TABLE/);
+    expect(b()).toMatch(/do not re-argue the campaign type/);
+  });
+
+  it("names the objective in what may not happen this turn", () => {
+    expect(b()).toMatch(/NOT THIS TURN: the objective, angles/);
+  });
+
+  /** A tight budget is a money problem, and its options have to stay money options. */
+  it("keeps the honest options about the money", () => {
+    expect(b()).toMatch(/spend more, run it knowing it stays learning-limited, or wait/);
+    expect(b()).toMatch(/All three keep the campaign they agreed to/);
+  });
+});
