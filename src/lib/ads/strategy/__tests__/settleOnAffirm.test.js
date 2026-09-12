@@ -134,3 +134,51 @@ describe("settling it", () => {
     expect(await call({ productId: null })).toEqual({ settled: null, reason: "no_product" });
   });
 });
+
+/**
+ * ## ⚠️ A BUDGET RE-PRICED IS A BUDGET NO LONGER STALE
+ *
+ * Settling the objective marks the budget stale, correctly: what it BUYS changed. Clearing
+ * that flag is a WRITE, and on the turn that settles an objective the model is confirming
+ * a goal, not restating a number — so nothing cleared it and a finished plan ended with
+ * budget and economics both stale. The strategy audit calls that a critical failure.
+ */
+describe("a write clears the stale flag it was asked for", () => {
+  it("clears stale when the same value is written again", () => {
+    const settled = applyStrategyPatch(null, {
+      productId: PRODUCT, name: "budget", value: { daily_cents: 30000, currency: "USD" },
+      status: STATUS.SETTLED, source: SOURCE.OWNER_STATED,
+    });
+    const staled = applyStrategyPatch(settled, {
+      productId: PRODUCT, name: "objective", value: { objective: "LEADS" },
+      status: STATUS.SETTLED, source: SOURCE.OWNER_AGREED,
+    });
+    expect(staled.fields.budget.status).toBe(STATUS.STALE);
+
+    const repriced = applyStrategyPatch(staled, {
+      productId: PRODUCT, name: "budget", value: { daily_cents: 30000, currency: "USD" },
+      status: STATUS.SETTLED, source: SOURCE.OWNER_STATED,
+    });
+    expect(repriced.fields.budget.status).toBe(STATUS.SETTLED);
+    expect(repriced.fields.budget.stale_since).toBeNull();
+  });
+
+  /** Re-pricing is not a new decision, so it must not knock anything else over. */
+  it("does not cascade off a value that did not change", () => {
+    const doc = applyStrategyPatch(
+      applyStrategyPatch(null, {
+        productId: PRODUCT, name: "budget", value: { daily_cents: 30000, currency: "USD" },
+        status: STATUS.SETTLED, source: SOURCE.OWNER_STATED,
+      }),
+      {
+        productId: PRODUCT, name: "economics", value: { break_even_cents: 4425 },
+        status: STATUS.SETTLED, source: SOURCE.BLOT_DERIVED,
+      },
+    );
+    const again = applyStrategyPatch(doc, {
+      productId: PRODUCT, name: "budget", value: { daily_cents: 30000, currency: "USD" },
+      status: STATUS.SETTLED, source: SOURCE.OWNER_STATED,
+    });
+    expect(again.fields.economics.status).toBe(STATUS.SETTLED);
+  });
+});

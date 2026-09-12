@@ -40,7 +40,7 @@ import { buildPriorKnowledge } from "@/services/analysis/priorKnowledge";
 import { projectExpectedResultCost } from "@/lib/ai/agents/strategist/adaptiveStrategist/projectExpectedResultCost";
 import { persistStrategyFields } from "@/lib/ads/strategy/persistStrategy";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { fieldStatus } from "@/lib/ads/strategy/readStrategy";
+import { fieldStatus, fieldValue } from "@/lib/ads/strategy/readStrategy";
 import {
   ownerWords, ownerReallySaid, ownerAnsweredAQuestion, lastUserText,
 } from "@/lib/ai/agents/blot/simple/ownerQuote";
@@ -969,10 +969,35 @@ export function createConsultBudgetAssessmentTool(context) {
             });
           }
         }
-        if (daily_budget_cents > 0) {
+        /**
+         * ## ⚠️ A BUDGET RE-PRICED IS A BUDGET NO LONGER STALE, AND NOTHING SAID SO
+         *
+         * Settling the objective marks the budget stale, correctly — what it BUYS changed.
+         * Clearing that flag is a WRITE, and the only writer is this block, which fired
+         * only when the model happened to pass `daily_budget_cents` again. On the turn
+         * that settles an objective it usually does not: it is confirming a goal, not
+         * restating a number.
+         *
+         * So the budget stayed flagged for the rest of the conversation. Live 2026-09-12
+         * a finished plan ended with budget and economics both stale — the strategy audit
+         * calls that a critical failure, and the staleness block nags about a number
+         * nobody has changed.
+         *
+         * ⚠️ THE VALUE COMES OFF THE DOCUMENT WHEN THE MODEL DID NOT CARRY IT. Re-writing
+         * the SAME number is exactly what "I have re-priced this" means, and it is not a
+         * new decision: the source stays owner_stated because it is still their number.
+         * Never invents one — with nothing on record and nothing passed, this stays quiet.
+         */
+        const knownDailyCents = daily_budget_cents > 0
+          ? daily_budget_cents
+          : fieldValue(readStrategyWithLegacy(conversation, { productId: product_id }), "budget")?.daily_cents ?? null;
+        if (knownDailyCents > 0) {
           strategyPatches.push({
             name: "budget",
-            value: { daily_cents: daily_budget_cents, currency: adCurrency || "USD" },
+            value: {
+              daily_cents: knownDailyCents,
+              currency: adCurrency || "USD",
+            },
             status: STRATEGY_STATUS.SETTLED,
             source: STRATEGY_SOURCE.OWNER_STATED,
           });
