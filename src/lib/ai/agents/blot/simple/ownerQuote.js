@@ -82,6 +82,39 @@ const AFFIRMATIVE = /^(y|ya|yes|yep|yeah|yup|sure|ok|okay|correct|right|confirme
  * @param {Array} history — the conversation so far, oldest first
  * @returns {boolean} the owner's last message is an affirmative answering a question
  */
+/**
+ * Blot asked something and the owner answered it with content.
+ *
+ * ## ⚠️ THE DIAGNOSIS ENDS IN A QUESTION, SO AGREEMENT IS THE WRONG TEST
+ *
+ * `confirm_campaign_diagnosis` was gated on `ownerReallySaid` OR `ownerJustAffirmed`,
+ * and both look for assent. But the diagnosis beat is instructed to close with
+ * exactly one question, so the normal reply is an ANSWER, not a yes. Three live runs
+ * in a row settled nothing: on 2026-09-10 Blot asked what the past leads were
+ * tracking, the owner replied "trial signup - do you see my other campaign?", and the
+ * gate refused because that is 44 characters and not affirmative. `settled_at` stayed
+ * null every time, `bypassed_at` got stamped, and no buyer thesis was ever recorded.
+ *
+ * Answering the question IS engaging with the read. What outcome that engagement
+ * represents — approved, corrected, skipped — is the model's call and is recorded
+ * honestly; what this decides is only whether the rung may close at all.
+ *
+ * ⚠️ IT DOES NOT WEAKEN THE LAUNDERING GUARD. A quote the model claims the owner
+ * said is still checked against the transcript. This only covers the case where no
+ * quote is claimed.
+ */
+export function ownerAnsweredAQuestion(history) {
+  const msgs = (history || []).filter(
+    (m) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string",
+  );
+  const last = msgs[msgs.length - 1];
+  const before = msgs[msgs.length - 2];
+  if (last?.role !== "user" || before?.role !== "assistant") return false;
+  if (!before.content.includes("?")) return false;
+  // Something was actually said. A bare "?" or an empty turn is not an answer.
+  return normalizeSaid(last.content).length >= 2;
+}
+
 export function ownerJustAffirmed(history) {
   const msgs = (history || []).filter(
     (m) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string",
