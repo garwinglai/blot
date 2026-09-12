@@ -39,8 +39,11 @@ import { loadPastLearnings } from "@/lib/ai/agents/strategist/loaders/tier2Loade
 import { buildPriorKnowledge } from "@/services/analysis/priorKnowledge";
 import { projectExpectedResultCost } from "@/lib/ai/agents/strategist/adaptiveStrategist/projectExpectedResultCost";
 import { persistStrategyFields } from "@/lib/ads/strategy/persistStrategy";
+import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
+import { fieldStatus } from "@/lib/ads/strategy/readStrategy";
 import {
   STATUS as STRATEGY_STATUS,
+  normalizeObjective,
   SOURCE as STRATEGY_SOURCE,
   normalizeEconomics,
 } from "@/lib/ads/strategy/strategyShape";
@@ -227,17 +230,27 @@ export function createConsultBudgetAssessmentTool(context) {
       monthly_budget_cents: z.number().int().positive().optional()
         .describe("The user's RECURRING MONTHLY budget in cents (e.g. 200000 = '$2,000/month'). Returns budget_allocation: concrete pickable options — spread evenly if the natural daily clears the learning floor, otherwise the real tradeoff (concentrate to exit learning and get a clean read, spread thin and stay learning-limited, or raise the budget to sustain the floor all month). NEVER pre-divide a monthly by 30 yourself; pass it here and present the options."),
       /**
-       * ⚠️ NO DEFAULT, DELIBERATELY. This used to be `.default("SALES")`, which meant
-       * every conversation where the objective never came up still committed one to
-       * `economics_pin.objective` — a zod default nobody chose, nobody saw, and the
-       * diagnosis then read back as a decision. Requiring it forces the pick to be an
-       * actual pick, and `objective_origin` records which kind it was so the diagnosis
-       * can restate it and the owner can knock it down.
+       * ⚠️ OPTIONAL, BUT STILL NEVER DEFAULTED — the two are different things and the
+       * distinction is the whole design of this field.
+       *
+       * It used to be `.default("SALES")`, so every conversation where the objective
+       * never came up still committed one to `economics_pin.objective`: a zod default
+       * nobody chose, nobody saw, and the diagnosis then read back as a decision. Then it
+       * was required, which forced the pick to be an actual pick — right, but it made the
+       * order circular. The budget rung comes FIRST, because the owner's daily number
+       * decides which objectives are even viable, and nothing could store that number
+       * before an objective existed. Live 2026-09-12 the owner typed "$50/day" at
+       * 00:31:18, nothing recorded it, and four turns later Blot asked what amount they
+       * were comfortable spending per day. They had already answered.
+       *
+       * So omitted is now a real answer meaning "no objective yet": record the number,
+       * price NOTHING, and say so. It is never silently filled in. See the early return
+       * in execute.
        */
-      objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"])
-        .describe("Campaign objective. No default — decide it and say which, using objective_origin to record how you know."),
-      objective_origin: z.enum(["user_stated", "blot_inferred"])
-        .describe("Same vocabulary as build_campaign. 'user_stated' = they named this objective in this conversation. 'blot_inferred' = you picked it from how the business makes money. Be honest: this rides on the economics pin and the diagnosis states it back to them for correction."),
+      objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).optional()
+        .describe("Campaign objective. OMIT IT at the budget beat, when the user has named a daily number but no objective is settled yet — the tool then records the budget and prices nothing, because every figure it would produce is computed FOR an objective. Pass it once the goal is decided, with objective_origin."),
+      objective_origin: z.enum(["user_stated", "blot_inferred"]).optional()
+        .describe("Required whenever objective is passed. 'user_stated' = they named this objective in this conversation. 'blot_inferred' = you picked it from how the business makes money. Be honest: this rides on the economics pin and the diagnosis states it back to them for correction."),
       margin_percent: z.number().min(0).max(100).optional()
         .describe("Profit margin %. Get from consult_product_catalog if available."),
       aov_cents: z.number().int().positive().optional()
@@ -276,6 +289,86 @@ export function createConsultBudgetAssessmentTool(context) {
       try {
         // See resolveProductForBudget: the anchored product is a fact, the passed id a hint.
         const product_id = resolveProductForBudget({ passedId: passedProductId, context });
+
+        /**
+         * Pre-format every dollar value the LLM might quote, so it never has to divide
+         * cents itself. The recurring "$168/day for a $1,684/day recommendation" bug came
+         * from the LLM mis-converting cents on this exact tool — the *_display strings
+         * close the same gap we already closed in consult_product_catalog.
+         *
+         * ⚠️ DECLARED AT THE TOP OF execute, NOT BESIDE THE PROJECTION THAT USES IT MOST.
+         * These are `const`, so every path above the declaration sits in its temporal dead
+         * zone and dies on "Cannot access 'formatDollars' before initialization" — caught
+         * by a test the day the budget-beat early return started quoting a number several
+         * hundred lines above where these used to live.
+         */
+        const formatDollars = (cents) =>
+          typeof cents === "number" ? formatMoney(cents, adCurrency, { precision: "whole" }) : null;
+        const formatDollarsPrecise = (cents) =>
+          typeof cents === "number" ? formatMoney(cents, adCurrency, { precision: "exact" }) : null;
+
+        /**
+         * ## ⚠️ THE BUDGET BEAT: RECORD THE NUMBER, PRICE NOTHING
+         *
+         * Every figure below this point is computed FOR an objective — break-even against
+         * a purchase or a lead, the learning floor at fifty of THAT event a week, a cost
+         * per THAT result. So with no objective there is nothing honest to compute, and
+         * the tool's whole job is to make sure the owner's number survives the turn.
+         *
+         * ⚠️ THAT IT DID NOT SURVIVE IS THE BUG THIS EXISTS FOR. Live 2026-09-12 the owner
+         * typed "$50/day" and nothing on the planning path could store it: the budget
+         * field is written here, and here required an objective. Four turns later Blot
+         * asked what they were comfortable spending per day. They had already said.
+         */
+        if (!objective) {
+          if (!(daily_budget_cents > 0)) {
+            return JSON.stringify({
+              error: "nothing_to_record",
+              say: "No objective and no daily number, so there is nothing here to work with. Ask what they are spending a day.",
+            });
+          }
+          /**
+           * ⚠️ THE WRITE IS THE POINT, SO IT IS REPORTED HONESTLY.
+           *
+           * The strategy document is keyed to a product and refuses a write without one
+           * ("no_product"), and the whole reason to call this with no objective is to get
+           * the owner's number onto that document. So a `budget_recorded: true` that no
+           * write backs would be the precise lie this rung exists to stop — Blot would
+           * say the number was on the record, the rung would stay open on the next turn,
+           * and the owner would be asked for it again.
+           *
+           * The ladder puts the product rung ahead of this one, so in practice there is
+           * always a product here. Reporting what happened rather than what was intended
+           * is what keeps that true if the ladder ever changes.
+           */
+          const saved = product_id
+            ? await persistStrategyFields({
+              supabase, userId, conversationId, conversation,
+              productId: product_id,
+              patches: [{
+                name: "budget",
+                value: { daily_cents: daily_budget_cents, currency: adCurrency || "USD" },
+                status: STRATEGY_STATUS.SETTLED,
+                source: STRATEGY_SOURCE.OWNER_STATED,
+              }],
+            }).catch(() => null)
+            : null;
+          const recorded = Boolean(saved?.persisted);
+          return JSON.stringify({
+            budget_recorded: recorded,
+            daily_budget_cents,
+            daily_budget_display: formatDollars(daily_budget_cents),
+            next: recorded
+              ? "Their number is on the record and nothing has been priced, which is correct — every figure "
+                + "this tool produces is computed FOR an objective. Now decide the objective and SIZE IT TO "
+                + "THIS NUMBER: say plainly when the budget rules one out rather than recommending it and "
+                + "warning about it afterwards. Call set_campaign_goal when they settle it, then call this "
+                + "again WITH the objective to get the real numbers."
+              : "The number could NOT be saved, so nothing is on the record and you must not say it is. "
+                + "Carry it in what you say this turn, decide the objective sized to it, and pass the same "
+                + "daily_budget_cents again WITH the objective — that call is what makes it stick.",
+          });
+        }
 
         /**
          * ⚠️ AND THE ECONOMICS COME OFF THE ROW WHEN THE MODEL DID NOT CARRY THEM.
@@ -637,15 +730,6 @@ export function createConsultBudgetAssessmentTool(context) {
           delivery_outcome: viability?.deliveryOutcome || null,
         });
 
-        // Pre-format every dollar/percent value the LLM might quote, so it
-        // never has to divide cents itself. The recurring "$168/day for a
-        // $1,684/day recommendation" bug came from the LLM mis-converting
-        // cents on this exact tool — adding *_display strings here closes
-        // the same gap we already closed in consult_product_catalog.
-        const formatDollars = (cents) =>
-          typeof cents === "number" ? formatMoney(cents, adCurrency, { precision: "whole" }) : null;
-        const formatDollarsPrecise = (cents) =>
-          typeof cents === "number" ? formatMoney(cents, adCurrency, { precision: "exact" }) : null;
         const daily_recommendation_display = formatDollars(dailyRecommendationCents);
         // Projected cost-per-sale = the committed midpoint; the range shows the
         // honest low–high spread around it so the user sees the uncertainty
@@ -739,6 +823,38 @@ export function createConsultBudgetAssessmentTool(context) {
          * count and the learning-phase maths were decided against the old number.
          */
         const strategyPatches = [];
+        /**
+         * ## ⚠️ THE OBJECTIVE THIS TOOL WAS HANDED, RECORDED IF NOBODY ELSE DID
+         *
+         * `set_campaign_goal` is the goal rung's terminal artifact, and three live runs
+         * now show the same thing: Blot recommends an objective, the owner agrees, the
+         * tool is not called, the rung does not close, and the recommendation is made
+         * again. On 2026-09-12 it went round four times — "yes thats right" at 00:31:45
+         * answered by the same recommendation three seconds later — and the objective was
+         * not on record until 00:32:14.
+         *
+         * More instruction has failed three times. What has never failed is a tool that
+         * produces something the owner can SEE: this one always gets called, because Blot
+         * wants the budget numbers. So it records what it was handed.
+         *
+         * ⚠️ PROPOSED UNLESS THEY SAID IT, AND NEVER OVER AN EXISTING ANSWER.
+         * `objective_origin` already carries the honest distinction and this keeps it: a
+         * backfill can close the loop without claiming an agreement nobody gave. If
+         * set_campaign_goal DID fire, its record is settled with the owner's own words
+         * and must not be overwritten by a weaker one microseconds later.
+         */
+        if (product_id) {
+          const doc = readStrategyWithLegacy(conversation, { productId: product_id });
+          if (fieldStatus(doc, "objective") === STRATEGY_STATUS.UNSET) {
+            const stated = objective_origin === "user_stated";
+            strategyPatches.push({
+              name: "objective",
+              value: normalizeObjective({ objective, why: null }),
+              status: stated ? STRATEGY_STATUS.SETTLED : STRATEGY_STATUS.PROPOSED,
+              source: stated ? STRATEGY_SOURCE.OWNER_STATED : STRATEGY_SOURCE.BLOT_PROPOSED,
+            });
+          }
+        }
         if (daily_budget_cents > 0) {
           strategyPatches.push({
             name: "budget",

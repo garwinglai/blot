@@ -54,7 +54,7 @@ import {
 import { readCampaignDiagnosis, countUserTurns } from "@/lib/ads/business/campaignDiagnosis";
 import { renderDiagnosisStateBlock } from "@/lib/ads/business/renderDiagnosisState";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { wasAgreed, fieldValue } from "@/lib/ads/strategy/readStrategy";
+import { wasAgreed, fieldValue, isDecided } from "@/lib/ads/strategy/readStrategy";
 import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
 import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
 import { ownerJustAffirmed } from "./simple/ownerQuote";
@@ -644,6 +644,14 @@ async function runBlotImpl(args) {
   // The angles rung's terminal artifact. Without it the beat has no way to end and the
   // conversation circles back to the angles forever — see recordAngles.js.
   const anglesSettled = wasAgreed(strategyDoc, "angles");
+  /**
+   * ⚠️ DECIDED, NOT AGREED. `wasAgreed` is the right test for a decision Blot PROPOSED
+   * and the owner accepted; a daily budget is one the owner names outright, and the
+   * budget rung's only job is to find out whether a number exists yet. Requiring
+   * agreement here would leave the rung open on a number they had already typed, which
+   * is the defect this rung was split out to fix.
+   */
+  const budgetNamed = isDecided(strategyDoc, "budget");
 
   const beat = resolveCampaignBeat({
     hasCampaignContext,
@@ -656,6 +664,7 @@ async function runBlotImpl(args) {
     activePlanId,
     campaignIntent,
     anglesSettled,
+    budgetNamed,
   });
   // The creative phase runs its own prompt and its own beats; leave it alone.
   // The objective comes off the economics pin, which is the only place it is
@@ -697,6 +706,7 @@ async function runBlotImpl(args) {
        * same helper every confirm tool already gates on answers it.
        */
       ownerAffirmed: ownerJustAffirmed(history),
+      budgetNamed,
     });
   // What was read and what was agreed, at the tail. Separate from the beat block
   // because it OUTLIVES its beat: the refusals and the settled awareness matter most

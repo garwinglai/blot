@@ -166,6 +166,8 @@ export function resolveCampaignBeat({
   campaignIntent = false,
   goalSettled = false,
   anglesSettled = false,
+  /** The owner has named a daily number and it is on the strategy document. */
+  budgetNamed = false,
 } = {}) {
   /**
    * ⚠️ THE CAMPAIGN, NOT THE LABEL. This line read `mode === "analyze"` as well,
@@ -234,8 +236,40 @@ export function resolveCampaignBeat({
    * the budget tool, so gating the budget on it would be circular — the rung could only
    * close by doing the thing it is meant to come before.
    */
+  /**
+   * ## ⚠️ THE MONEY COMES FIRST NOW, AND IT USED TO COME SECOND FOR A REASON THAT WAS
+   * ONLY HALF RIGHT
+   *
+   * The old order was goal then budget, because every FIGURE is priced for an objective.
+   * That is true of the pricing and false of the NUMBER. The owner's daily spend is a
+   * plain fact they already know, and it decides which objectives are even reachable: at
+   * $50/day a sales campaign cannot get near the ~50 purchases a week Meta needs to
+   * learn, so recommending Sales to someone spending $50 is advice that cannot work.
+   *
+   * Live 2026-09-12, twice. First run: Sales recommended, owner replied "i wanted to run
+   * $50/day so i think leads is best" — they were right and they had to say it. Second
+   * run: the owner typed "$50/day", nothing could store it (the budget field is written
+   * by the budget tool, and that tool required an objective), and four turns later Blot
+   * asked what they were comfortable spending per day.
+   *
+   * So the rung splits in two and only the second half needs an objective:
+   *   BUDGET  — ask the number. Recorded by consult_budget_assessment with NO objective,
+   *             which prices nothing. This rung.
+   *   GOAL    — recommend the objective, sized to that number.
+   *   then    — the same tool again WITH the objective, which writes the pin.
+   *
+   * ⚠️ THE PIN STAYS THE DIAGNOSIS'S ENTRY CONDITION, not this rung's. Gating here on
+   * the pin is what made the order circular: the pin is written by the pricing, the
+   * pricing needs the objective, and the objective was meant to come after the money.
+   */
+  if (!budgetNamed) return BEATS.BUDGET;
+
   if (!goalSettled) return BEATS.GOAL;
 
+  /**
+   * The pricing half. The number is on record and the objective is settled, so the pin
+   * is the one thing still missing before a diagnosis has anything to say.
+   */
   if (!economicsPin) return BEATS.BUDGET;
 
   /**
@@ -429,16 +463,33 @@ Then ask them to confirm it or name a different one, and STOP. Call set_campaign
 
 If they ALREADY told you what they want — "leads campaign", "I want sales" — this beat is finished. Record it with origin 'owner_stated' and move on. Do not put a recommendation to someone who has already decided.`,
 
-  [BEATS.BUDGET]: `The goal is settled. The ONE open decision is the daily budget.
+  /**
+   * ⚠️ TWO RUNGS SHARE THIS KEY AND THEY ARE DIFFERENT JOBS. Before the goal it is "what
+   * are you spending"; after it is "here is what that buys". The resolver picks the
+   * variant — see budget_ask below.
+   */
+  budget_ask: `Nothing has been priced and no objective is settled. The ONE open decision is what they are spending a day.
 
-⚠️ ASK FOR THEIR NUMBER FIRST. Do NOT open with a recommendation, and do not run the arithmetic to produce one. "What are you comfortable spending a day?" is the whole message. A budget is the one input the owner already knows and you do not, and leading with a figure of your own turns their answer into a negotiation against your anchor. It also spends real time and money: the projection behind that figure is a multi-second grounded call, and on 2026-09-11 it ran four times in one conversation and produced a different answer each time.
+⚠️ ASK THE NUMBER AND NOTHING ELSE. "What are you spending a day on this?" is the whole message. No recommendation, no range, no break-even, no cost per result, and do NOT reach for the objective in the same breath — every figure in this product is computed FOR an objective, so there is nothing honest to say about money until you have both, and their number is the half that decides which objectives are even reachable.
 
-WHEN THEY NAME A NUMBER: ground it, then say in one line what it buys — how many results a week, and whether that clears what Meta needs to learn. If it does not clear, say so plainly and say what would. Do not refuse to run it; it is their money and their call.
+⚠️ WHY THIS IS FIRST. At $50/day a Sales campaign cannot get near the ~50 purchases a week Meta needs to learn, so recommending Sales to someone spending $50 is advice that cannot work. Live 2026-09-12 that is exactly what happened and the owner had to correct it themselves: "i wanted to run $50/day so i think leads is best."
 
-WHEN THEY ASK YOU TO PICK — "you decide", "what should I spend", "you pick" — THEN recommend: ground it, give one number, quote the range verbatim, say what it buys, ask them to confirm.
+WHEN THEY ANSWER: call consult_budget_assessment with their daily_budget_cents and NO objective. That records the number and prices nothing, which is the point. Then move to the objective in the SAME message, sized to what they just told you. Do not make them say it twice — on 2026-09-12 the owner typed "$50/day" and was asked again four turns later.
+
+NOT THIS TURN: the objective, break-even, cost per result, the learning phase, angles, geo, the offer, which ad account. Every one of them is either priced FOR an objective or decided after it, and reaching for any of them here is what turns a one-line question into the interrogation this rung exists to avoid.
+
+If they ask YOU to pick a budget, say plainly that you would rather hear what they are comfortable with first, because the number changes which campaign is worth running. If they insist, the next rung prices it.`,
+
+  [BEATS.BUDGET]: `The goal is settled and their daily number is on record. The ONE open decision is whether that number works.
+
+⚠️ THEY HAVE ALREADY NAMED IT. Do not ask again. Ground it with consult_budget_assessment — this time WITH the objective — and say in one line what it buys: how many results a week, and whether that clears what Meta needs to learn.
+
+If it does not clear the floor, say so plainly and say what would. Do not refuse to run it; it is their money and their call.
+
+WHEN THEY ASK YOU TO PICK A DIFFERENT NUMBER — "you decide", "what should I spend" — recommend: one number, the range quoted verbatim, what it buys, then ask them to confirm.
 
 NOT THIS TURN: angles, hooks, creative, formats, pictures, offers, geo.
-If they have ALREADY named a number, this beat is finished — say what it buys and move on. Asking twice is what makes a user repeat themselves.
+This beat is one message. Say what their number buys and move on to the read.
 
 ⚠️ SAY "LEARNING LIMITED" ONCE, EVER. A sub-floor budget is worth one honest sentence at the moment they choose it, and it is nagging every time after. Live 2026-09-12 an owner agreed $50/day and was told the same thing in four consecutive messages — at 00:03, 00:06, 00:06 again and 00:07 — twice on turns that were about angles and geo. They chose it, they heard you, and repeating it does not change the number; it just makes the rest of what you say worth less. Once it is agreed, the only time to raise it again is when a NEW number changes the answer.`,
 
@@ -701,12 +752,21 @@ function anglesAwarenessClause(diagnosis) {
  */
 export function renderBeatBlock(beat, {
   objective = null, diagnosis = null, adScenes = [], ownerAffirmed = false,
+  budgetNamed = false,
 } = {}) {
   const isLeads = typeof objective === "string"
     && objective.replace(/^OUTCOME_/, "").toUpperCase() === "LEADS";
 
   let key = beat;
   const extra = [];
+
+  /**
+   * ⚠️ TWO RUNGS, ONE BEAT NAME. Before the objective this rung asks what they spend;
+   * after it, what that spend buys. The ladder reaches BUDGET twice on purpose — see the
+   * note on the pricing half — and handing the second rung's guidance to the first is
+   * what produced a recommendation before anyone had said a number.
+   */
+  if (beat === BEATS.BUDGET && !budgetNamed) key = "budget_ask";
 
   if (beat === BEATS.ANGLES) {
     // The destination precondition only fires when the diagnosis did NOT already

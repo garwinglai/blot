@@ -40,18 +40,27 @@ const settled = (over = {}) => ({
 describe("resolveCampaignBeat", () => {
   it("walks the ladder as the conversation fills state in", () => {
     expect(resolveCampaignBeat(onCampaignPath())).toBe(BEATS.PRODUCT);
-    // ⚠️ THE GOAL COMES BEFORE THE MONEY. Every number is priced FOR an objective, and
-    // the budget tool defaults to SALES when nobody chose one.
-    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1" }))).toBe(BEATS.GOAL);
+    /**
+     * ⚠️ THE MONEY COMES FIRST, AND THIS TEST USED TO ASSERT THE OPPOSITE.
+     *
+     * The old order was goal then budget, on the grounds that every FIGURE is priced for
+     * an objective. True of the pricing, false of the NUMBER — and the number decides
+     * which objectives are reachable at all. Live 2026-09-12 Sales was recommended to an
+     * owner who then had to say "i wanted to run $50/day so i think leads is best".
+     */
+    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1" }))).toBe(BEATS.BUDGET);
     expect(resolveCampaignBeat(onCampaignPath({
-      activeProductId: "p1", goalSettled: true,
+      activeProductId: "p1", budgetNamed: true,
+    }))).toBe(BEATS.GOAL);
+    // Then BUDGET again — the pricing half, which is the part that needs the objective.
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", budgetNamed: true, goalSettled: true,
     }))).toBe(BEATS.BUDGET);
     expect(resolveCampaignBeat(onCampaignPath({
-      activeProductId: "p1", goalSettled: true, economicsPin: { product_id: "p1" },
+      activeProductId: "p1", budgetNamed: true, goalSettled: true, economicsPin: { product_id: "p1" },
     }))).toBe(BEATS.DIAGNOSIS);
     expect(resolveCampaignBeat(onCampaignPath({
-      activeProductId: "p1", goalSettled: true,
-      goalSettled: true,
+      activeProductId: "p1", budgetNamed: true, goalSettled: true,
       economicsPin: { product_id: "p1" }, diagnosis: settled(),
     }))).toBe(BEATS.ANGLES);
   });
@@ -72,11 +81,13 @@ describe("resolveCampaignBeat", () => {
     // ⚠️ Live 2026-09-11: three budget figures and four cost-per-sale figures were quoted
     // before the owner typed "yes leads campaign". Every one was for the wrong campaign,
     // because consult_budget_assessment defaults to SALES when nobody passes an objective.
-    expect(resolveCampaignBeat(onCampaignPath({ activeProductId: "p1" }))).toBe(BEATS.GOAL);
+    expect(resolveCampaignBeat(onCampaignPath({
+      activeProductId: "p1", budgetNamed: true,
+    }))).toBe(BEATS.GOAL);
     // A pinned budget does NOT release it — the pin is written by the very tool this rung
     // exists to come before, so trusting it would make the gate circular.
     expect(resolveCampaignBeat(onCampaignPath({
-      activeProductId: "p1", economicsPin: { product_id: "p1" },
+      activeProductId: "p1", budgetNamed: true, economicsPin: { product_id: "p1" },
     }))).toBe(BEATS.GOAL);
   });
 
@@ -94,14 +105,19 @@ describe("resolveCampaignBeat", () => {
     // It recommends rather than asking cold — a form field is not what they are paying for.
     expect(goal).toMatch(/RECOMMEND, DO NOT ASK COLD/);
 
-    const budget = renderBeatBlock(BEATS.BUDGET);
-    expect(budget).toMatch(/ASK FOR THEIR NUMBER FIRST/);
-    // ...and still recommends when they hand the call over.
-    expect(budget).toMatch(/WHEN THEY ASK YOU TO PICK/);
+    // Before a number exists the rung ASKS and nothing else.
+    const ask = renderBeatBlock(BEATS.BUDGET, { budgetNamed: false });
+    expect(ask).toMatch(/ASK THE NUMBER AND NOTHING ELSE/);
+    // It asks and stops: no recommendation, no range, no arithmetic.
+    expect(ask).not.toMatch(/WHEN THEY ASK YOU TO PICK/);
+    // Once it is on record the same beat name prices it, and must not ask again.
+    const price = renderBeatBlock(BEATS.BUDGET, { budgetNamed: true });
+    expect(price).toMatch(/THEY HAVE ALREADY NAMED IT/);
+    expect(price).toMatch(/WHEN THEY ASK YOU TO PICK/);
   });
 
   it("ends the rung on any of the three outcomes, including a decline", () => {
-    const base = onCampaignPath({ activeProductId: "p1", goalSettled: true, economicsPin: { product_id: "p1" } });
+    const base = onCampaignPath({ activeProductId: "p1", budgetNamed: true, goalSettled: true, economicsPin: { product_id: "p1" } });
     for (const outcome of ["approved", "corrected", "skipped"]) {
       expect(resolveCampaignBeat({ ...base, diagnosis: settled({ outcome }) }), outcome)
         .toBe(BEATS.ANGLES);
@@ -114,7 +130,7 @@ describe("resolveCampaignBeat", () => {
    * holds the owner on this rung forever, re-reading a diagnosis they already agreed to.
    */
   it("releases itself after two of the owner's turns when confirm never fires", () => {
-    const base = onCampaignPath({ activeProductId: "p1", goalSettled: true, economicsPin: { product_id: "p1" } });
+    const base = onCampaignPath({ activeProductId: "p1", budgetNamed: true, goalSettled: true, economicsPin: { product_id: "p1" } });
     const proposed = { product_id: "p1", proposed_at: "t", user_turns_at_proposal: 4 };
     expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 5 })).toBe(BEATS.DIAGNOSIS);
     expect(resolveCampaignBeat({ ...base, diagnosis: proposed, userTurnCount: 6 })).toBe(BEATS.ANGLES);
@@ -123,6 +139,7 @@ describe("resolveCampaignBeat", () => {
   it("treats a bypass as the end of the rung too", () => {
     expect(resolveCampaignBeat(onCampaignPath({
       activeProductId: "p1",
+      budgetNamed: true,
       goalSettled: true,
       economicsPin: { product_id: "p1" },
       diagnosis: { product_id: "p1", proposed_at: "t", bypassed_at: "t2" },
@@ -130,7 +147,7 @@ describe("resolveCampaignBeat", () => {
   });
 
   it("treats a drafted-but-unapproved set as the picture beat, and a fully approved one as the build", () => {
-    const base = onCampaignPath({ activeProductId: "p1", goalSettled: true, economicsPin: {} });
+    const base = onCampaignPath({ activeProductId: "p1", budgetNamed: true, goalSettled: true, economicsPin: {} });
     expect(resolveCampaignBeat({ ...base, adScenes: [approved(0), drafted(1)] })).toBe(BEATS.PICTURES);
     expect(resolveCampaignBeat({ ...base, adScenes: [approved(0), approved(1)] })).toBe(BEATS.BUILD);
   });
@@ -215,7 +232,8 @@ describe("the campaign ladder's entry condition", () => {
   });
 
   it("opens the ladder the moment a campaign is genuinely asked for", () => {
-    expect(resolveCampaignBeat({ activeProductId: "p1", campaignIntent: true })).toBe(BEATS.GOAL);
+    // The first rung of the ladder is now the money — see the ladder-walk test above.
+    expect(resolveCampaignBeat({ activeProductId: "p1", campaignIntent: true })).toBe(BEATS.BUDGET);
     expect(resolveCampaignBeat({ campaignIntent: true })).toBe(BEATS.PRODUCT);
   });
 
@@ -647,5 +665,51 @@ describe("the angles beat when they have already answered", () => {
   /** Recording is not a beat — it must carry straight on or it trades a loop for a turn. */
   it("tells it to draft the pictures in the same message", () => {
     expect(block({ ownerAffirmed: true })).toMatch(/propose_ad_scenes/);
+  });
+});
+
+/**
+ * ## ⚠️ THE MONEY IS ITS OWN RUNG AND IT COMES FIRST
+ *
+ * Three live runs in a row put the objective before the number, and twice the owner had
+ * to correct it themselves. The reason the old order looked right is that every FIGURE
+ * is priced for an objective — true of the pricing, false of the number. Their daily
+ * spend is a plain fact they already know, and it decides which objectives are even
+ * reachable: at $50/day a Sales campaign cannot approach the ~50 purchases a week Meta
+ * needs to learn.
+ */
+describe("the budget rung comes before the objective", () => {
+  const at = (over) => resolveCampaignBeat(onCampaignPath({ activeProductId: "p1", ...over }));
+
+  it("asks the number before it will recommend anything", () => {
+    expect(at({})).toBe(BEATS.BUDGET);
+    expect(at({ budgetNamed: true })).toBe(BEATS.GOAL);
+  });
+
+  /**
+   * ⚠️ THE PIN MUST NOT RELEASE THE ASK, or the order goes circular again: the pin is
+   * written by the pricing, the pricing needs the objective, and the objective is meant
+   * to come after the money.
+   */
+  it("is not released by a pin written for some other reason", () => {
+    expect(at({ economicsPin: { product_id: "p1" } })).toBe(BEATS.BUDGET);
+  });
+
+  it("comes back for the pricing once the objective is settled", () => {
+    expect(at({ budgetNamed: true, goalSettled: true })).toBe(BEATS.BUDGET);
+    expect(at({ budgetNamed: true, goalSettled: true, economicsPin: { product_id: "p1" } }))
+      .toBe(BEATS.DIAGNOSIS);
+  });
+
+  /** Same beat name, two jobs. Handing the pricing guidance to the ask is what recommended before anyone spoke. */
+  it("asks on the way in and prices on the way back", () => {
+    expect(renderBeatBlock(BEATS.BUDGET, { budgetNamed: false })).toMatch(/ASK THE NUMBER AND NOTHING ELSE/);
+    expect(renderBeatBlock(BEATS.BUDGET, { budgetNamed: true })).toMatch(/THEY HAVE ALREADY NAMED IT/);
+  });
+
+  it("keeps the objective off the asking turn entirely", () => {
+    const ask = renderBeatBlock(BEATS.BUDGET, { budgetNamed: false });
+    expect(ask).toMatch(/NOT THIS TURN: the objective/);
+    expect(ask).toMatch(/consult_budget_assessment with their daily_budget_cents and NO objective/);
   });
 });
