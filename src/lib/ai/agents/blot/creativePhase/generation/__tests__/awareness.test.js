@@ -118,6 +118,68 @@ describe("art director sees awareness", () => {
     expect(() => buildArtDirectorPrompt({ angle: box })).not.toThrow();
   });
 
+  /**
+   * ⚠️ THE ASSERTION THE AWARENESS LADDER SPENT V1 FAILING SILENTLY.
+   *
+   * The map at the top of frameworks.js described this routing from the beginning, and
+   * frameworkForAwareness returned HPPA for all five stages behind a TODO because the
+   * other three shipped with `slots: []`. So a campaign could agree a stage, store it,
+   * print it on the brief and hand it to the art director, and the WORDS came out
+   * identical — a decision that looked made and changed nothing downstream.
+   *
+   * Copy that does not vary by stage is the failure. This is what proves it varies.
+   */
+  it("gives each awareness stage its own copy structure, not one framework wearing five labels", () => {
+    const byStage = Object.fromEntries(
+      AWARENESS_STAGES.map((s) => [s, frameworkForAwareness(s)]),
+    );
+
+    // The documented ladder, asserted rather than described.
+    expect(byStage.unaware.id).toBe("HPPA");
+    expect(byStage.problem_aware.id).toBe("HPPA");
+    expect(byStage.solution_aware.id).toBe("BAB");
+    expect(byStage.product_aware.id).toBe("PROOF_REVERSAL");
+    expect(byStage.most_aware.id).toBe("OFFER_URGENCY");
+
+    // Four distinct structures across five stages. HPPA covering the top two is
+    // deliberate: both need the scroll stopped first, and what differs is the hook's
+    // CONTENT, which the angle supplies, not the SHAPE of the argument.
+    const distinct = new Set(Object.values(byStage).map((f) => f.id));
+    expect(distinct.size).toBe(4);
+
+    for (const [stage, fw] of Object.entries(byStage)) {
+      // A stage routed to an empty stub would generate with no structure at all.
+      expect(fw.slots.length, `${stage} → ${fw.id} has no slots`).toBeGreaterThan(0);
+      // ⚠️ SLOT 1 IS "HOOK" EVERYWHERE, and it is load-bearing, not cosmetic:
+      // renderHookMoves and the HOOK_WARN_MAX length check both key on that literal
+      // string, and Meta's ~125-char cut is physics rather than a preference.
+      expect(fw.slots[0].name, `${stage} → ${fw.id}`).toBe("HOOK");
+      // Every framework has to make one slot carry a citation, or nothing is grounded.
+      expect(fw.slots.some((s) => s.requires_citation), `${stage} → ${fw.id}`).toBe(true);
+    }
+
+    // And the middle of the ad genuinely differs — that is where the ladder lives.
+    expect(byStage.solution_aware.slots.map((s) => s.name)).toEqual(["HOOK", "AFTER", "BRIDGE", "ASK"]);
+    expect(byStage.product_aware.slots.map((s) => s.name)).toEqual(["HOOK", "PROOF", "OBJECTION", "ASK"]);
+    expect(byStage.most_aware.slots.map((s) => s.name)).toEqual(["HOOK", "STACK", "REASON", "ASK"]);
+  });
+
+  it("routes an unknown stage to HPPA rather than to nothing", () => {
+    expect(frameworkForAwareness(null).id).toBe("HPPA");
+    expect(frameworkForAwareness("wildly_aware").id).toBe("HPPA");
+  });
+
+  /**
+   * ⚠️ THE MOST-AWARE RUNG IS THE ONE THAT CAN LIE. A fake deadline is the fastest way
+   * to lose a warm buyer, so the slot that asks for urgency has to forbid inventing it.
+   */
+  it("forbids manufacturing urgency on the most-aware rung", () => {
+    const fw = frameworkForAwareness("most_aware");
+    const reason = fw.slots.find((s) => s.name === "REASON");
+    expect(reason.purpose).toMatch(/NEVER a countdown you made up/);
+    expect(fw.slots[0].purpose).toMatch(/do NOT invent one/);
+  });
+
   it("offers all three text menus whenever the ad carries text", () => {
     // ⚠️ THREE AXES SINCE 2026-09-09, NOT TWO. The header changed because a menu of
     // containers was answering the question "how is this set" by default — 214 ads in

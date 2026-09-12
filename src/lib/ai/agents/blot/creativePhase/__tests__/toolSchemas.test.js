@@ -14,17 +14,24 @@ describe("singleAdCreativeSchema (slot-architecture v1)", () => {
   const validAd = {
     strategy_reasoning:
       "Audience is problem-aware. Using PAS framework. Headline strategy: contradiction. Slots: PROBLEM cites review:r1, AGITATE generic consequence, MECHANISM cites brand_fact:pima, STAKE generic guarantee.",
+    /**
+     * ⚠️ THE FIXTURE BODY WAS 190 CHARACTERS AND IS NOW 111. It was not changed to
+     * suit a stricter schema — it was changed because it was never a shippable ad.
+     * Meta cuts the feed at 125, so the old fixture's mechanism and its offer both
+     * sat behind "...See more", which is exactly the defect the owner reported
+     * against live copy running 185-267 chars.
+     */
     primary_text_breakdown: [
-      { slot: "PROBLEM", text: "Most basic tees feel like cardboard after three washes.", source: "review:r1" },
-      { slot: "AGITATE", text: "The collar stretches, the seams pucker.", source: null },
-      { slot: "MECHANISM", text: "Long-staple Pima cotton gets softer with every wash.", source: "brand_fact:pima_cotton" },
-      { slot: "STAKE", text: "Try a color for thirty days, free returns.", source: null },
+      { slot: "PROBLEM", text: "Basic tees feel like cardboard by wash 3.", source: "review:r1" },
+      { slot: "AGITATE", text: "Collars stretch. Seams pucker.", source: null },
+      { slot: "MECHANISM", text: "Pima softens every wash.", source: "brand_fact:pima_cotton" },
+      { slot: "STAKE", text: "30 days, free returns.", source: null },
     ],
     primary_text:
-      "Most basic tees feel like cardboard after three washes. The collar stretches, the seams pucker. Long-staple Pima cotton gets softer with every wash. Try a color for thirty days, free returns.",
+      "Basic tees feel like cardboard by wash 3. Collars stretch. Seams pucker. Pima softens every wash. 30 days, free returns.",
     primary_text_alternates: [
-      "Three washes in, most basic tees feel like cardboard. Long-staple Pima goes the other way and gets softer every time. Thirty days to try a color, free returns.",
-      "Your tee shouldn't be worse than the day you bought it. Pima cotton softens with each wash instead of stiffening. Free returns for thirty days.",
+      "Wash three and most tees are cardboard. Pima goes the other way. 30 days to try, free returns.",
+      "Your tee shouldn't get worse. Pima softens instead of stiffening. Free returns, 30 days.",
     ],
     headline: "Tees that get softer with washes",
     headline_alternates: ["The tee that outlasts the drawer", "Why is your basic tee stiff?"],
@@ -108,14 +115,39 @@ describe("singleAdCreativeSchema (slot-architecture v1)", () => {
     ).toThrow();
   });
 
-  // Display-threshold tolerance: schema only rejects unshippable copy.
-  // Going into the yellow zone (over display, under api) is allowed and
-  // flagged by validateGeneratedAd as a warning instead.
-  it("accepts a primary_text in the yellow zone (over 125 display, under 2200 api)", () => {
-    const yellowZone = "x".repeat(500);
+  /**
+   * ⚠️ THIS TEST ASSERTED THE OPPOSITE AND WAS THE BUG, WRITTEN DOWN.
+   *
+   * It was named "accepts a primary_text in the yellow zone (over 125 display,
+   * under 2200 api)" and it passed a 500-character body, on the reasoning that the
+   * schema "only rejects unshippable copy" and validateGeneratedAd would warn.
+   * validateGeneratedAd has no production caller — it is imported by this file and
+   * nowhere else — so the warning was never raised to anyone, and the tolerance
+   * this test protected is why all eight bodies on live plan 6dfaf726 shipped at
+   * 185-267 characters against a 125-character cut.
+   *
+   * Copy a reader never sees is not a warning, it is a defect. The schema is the
+   * only layer that can force a retry, so the cap lives there now.
+   */
+  it("rejects a primary_text that would truncate on the feed", () => {
+    const overDisplay = "x".repeat(META_LIMITS.primary_text.display_max + 1);
     expect(() =>
-      singleAdCreativeSchema.parse({ ...validAd, primary_text: yellowZone }),
+      singleAdCreativeSchema.parse({ ...validAd, primary_text: overDisplay }),
+    ).toThrow();
+  });
+
+  it("accepts a primary_text that lands exactly on the display cut", () => {
+    const exact = "x".repeat(META_LIMITS.primary_text.display_max);
+    expect(() =>
+      singleAdCreativeSchema.parse({ ...validAd, primary_text: exact }),
     ).not.toThrow();
+  });
+
+  it("rejects a headline that would truncate on mobile feed", () => {
+    const overDisplay = "x".repeat(META_LIMITS.headline.display_max + 1);
+    expect(() =>
+      singleAdCreativeSchema.parse({ ...validAd, headline: overDisplay }),
+    ).toThrow();
   });
 });
 

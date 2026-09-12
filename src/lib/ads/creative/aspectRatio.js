@@ -24,13 +24,23 @@ export const CREATIVE_ASPECTS = ["1:1", "4:5", "9:16"];
  * layout the art director just composed. Square and portrait are the two Meta
  * serves a still at, so those are the two we render.
  *
- * Portrait is the taller of the two and gets more of the screen; square is the
- * safe universal and is what the campaign build renders (generateOneCreative
- * defaults to it), so a chat ad and a campaign ad come back the same shape
- * unless someone asks otherwise.
+ * ⚠️ PORTRAIT IS THE DEFAULT NOW, AND SQUARE IS THE FALLBACK.
+ *
+ * It was the other way round on the reasoning that square is the "safe universal".
+ * Safe is not the same as good: 4:5 occupies the largest vertical footprint Meta
+ * gives a still in the feed, which is where conversion campaigns actually deliver,
+ * and a 4:5 crops down to 1:1 far better than a 1:1 stretches up.
+ *
+ * The cost of the old default was concrete. Every campaign ad shipped 1:1 and
+ * nothing generated the other crops — the reframe is an on-demand route no build
+ * path calls — so a square went into every placement, including the ones that
+ * wanted portrait, and Meta cropped or padded it.
+ *
+ * 9:16 stays off this list. Stories and Reels take a static 9:16, but a still
+ * generally loses to video there, and we are not chasing those placements yet.
  */
-export const AD_IMAGE_ASPECTS = ["1:1", "4:5"];
-export const DEFAULT_AD_IMAGE_ASPECT = "1:1";
+export const AD_IMAGE_ASPECTS = ["4:5", "1:1"];
+export const DEFAULT_AD_IMAGE_ASPECT = "4:5";
 
 /**
  * The composition the art director writes for, from the ratio the render will

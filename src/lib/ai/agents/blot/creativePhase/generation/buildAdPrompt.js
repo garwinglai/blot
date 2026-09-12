@@ -36,7 +36,7 @@ import {
 } from "./frameworks.js";
 import { creativeObjectivePosture } from "./creativeObjectivePosture.js";
 import { META_LIMITS } from "./metaLimits.js";
-import { HPPA_BODY_EXAMPLES, pickContrastingExample } from "./fewShotExamples.js";
+import { BODY_EXAMPLES_BY_FRAMEWORK, pickContrastingExample } from "./fewShotExamples.js";
 
 export const GLOBAL_SLOP_BLOCKLIST = [
   "unlock", "transform", "elevate", "discover", "journey",
@@ -91,7 +91,7 @@ Never fabricate quotes, stats, or claims not present in this context.
 export const DEFAULT_TONE = `## Default tone
 Write like a smart founder texting a friend who asked about this product — direct, concrete, second person, contractions, real speech. Never agency-creative or "premium" brochure voice; if a line reads like a brochure, rewrite it.`;
 
-export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null, cardArgument = null }) {
+export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null, cardArgument = null, hookIsOnImage = true }) {
   const business = ctx.business || {};
   const brand = ctx.brand || {};
   const product = ctx.product || null;
@@ -155,11 +155,31 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
         + "can do.",
       ].join("\n")
     : null;
+  /**
+   * ## ⚠️ THIS BLOCK USED TO ORDER THE DUPLICATION THE SCHEMA FORBIDS
+   *
+   * It said "Open the ad with this exact hook as the HOOK slot", and `renderAlternates`
+   * said every alternate "must still open on" it. But `directedHook` is the cohort
+   * brief's hook, which is ALSO the line burned into the picture — so the body was
+   * ordered to open by repeating the image, and all four rotating variants were
+   * ordered to open identically.
+   *
+   * Live 2026-09-10, all four bodies began "$3k/month for someone to run your Meta
+   * ads. Or $59." — the exact words stacked centre-frame in the image. Of 125 visible
+   * characters, 50 were a sentence the reader was already looking at, and the four
+   * variants Meta rotates between were interchangeable for their first third.
+   *
+   * The hook still binds: its argument is the ad's argument and the model may not
+   * swap it. What it no longer does is bind the first sentence.
+   */
   const hookBlock = leadHook
     ? [
-        "## The HOOK to lead with — this is the approved creative; DELIVER it, do not invent a new one",
-        `Open the ad with this exact hook as the HOOK slot: "${leadHook}"`,
-        "Keep its idea, specificity, and angle — tighten only for length or rhythm. Do NOT swap it for a different hook move. Every slot after it pays this hook off.",
+        "## The HOOK this ad argues — this is the approved creative; DELIVER its argument, do not invent a new one",
+        `The approved hook is: "${leadHook}"`,
+        hookIsOnImage
+          ? "⚠️ THAT LINE IS ALREADY ON THE PICTURE. Do NOT open the body by repeating it. The reader is looking at it, and repeating it spends a third of the only space you have saying something they have just read. START WHERE IT LEAVES OFF: the body's first line takes the hook as given and moves to what it means, what changes, or the proof."
+          : "Open the body on this hook.",
+        "Keep its idea, specificity, and angle. Do NOT swap it for a different hook move or a different argument. Every slot pays this hook off.",
       ].join("\n")
     : (beat ? null : renderHookMoves(framework));
 
@@ -264,7 +284,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
     `Forbidden: hollow benefit claims like "Premium quality" or "Best in class".`,
     gapBlock,
     "",
-    renderAlternates(leadHook, angle?.label || null),
+    renderAlternates(leadHook, angle?.label || null, hookIsOnImage),
     "",
     "Write now. Strategy reasoning FIRST, then the slot breakdown, then the other fields.",
   ].filter(Boolean).join("\n");
@@ -285,7 +305,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
  * The reason is stated, not just the rule: a model told WHY variants exist writes
  * better ones than a model handed a quota.
  */
-export function renderAlternates(leadHook, angleLabel) {
+export function renderAlternates(leadHook, angleLabel, hookIsOnImage = true) {
   return [
     "## Then write the OTHER wordings (primary_text_alternates, headline_alternates)",
     "Meta accepts up to 5 primary texts and 5 headlines on one ad and chooses between them for "
@@ -308,8 +328,13 @@ export function renderAlternates(leadHook, angleLabel) {
     + "in the copy above. An alternate that introduces one is thrown away before it reaches Meta.",
     "Never hand back the same line with a word swapped. Two wordings that share nearly every word "
     + "teach Meta nothing, and one of them is thrown away.",
+    // ⚠️ WAS "must still open on <hook>", which made all four variants identical for
+    // their first sentence AND made every one of them repeat the picture. See the
+    // hookBlock header. What must survive is the ARGUMENT, not the opening words.
     leadHook
-      ? `The approved hook stays. Every primary_text alternate must still open on "${leadHook}" — vary everything after it, not the line itself.`
+      ? (hookIsOnImage
+        ? `Every alternate argues the same hook ("${leadHook}") without reprinting it — that line is on the picture, so an alternate that opens on it is spending its best space twice. Open each one somewhere different.`
+        : `The approved hook stays. Every primary_text alternate must still open on "${leadHook}" — vary everything after it, not the line itself.`)
       : null,
   ].filter(Boolean).join("\n");
 }
@@ -377,10 +402,23 @@ export function renderFrameworkSlots(framework) {
  * even very long instruction-only prompts for structured output.
  */
 export function renderFewShot(framework, brandIndustry) {
-  if (framework?.id !== "HPPA") return ""; // v2 will add per-framework few-shots
-  const ex = pickContrastingExample(HPPA_BODY_EXAMPLES, brandIndustry);
+  /**
+   * ⚠️ THIS USED TO RETURN "" FOR EVERY FRAMEWORK BUT HPPA, which was correct only while
+   * HPPA was the only framework that could be selected. Now that the awareness ladder
+   * actually routes to BAB / PROOF_REVERSAL / OFFER_URGENCY, an early return here would
+   * mean the three new rungs generate with no worked example at all — and the header
+   * above says plainly that one to three few-shots beat even very long instruction-only
+   * prompts. That would have made every solution-aware ad worse than the HPPA ad it
+   * replaced, while looking like an upgrade.
+   *
+   * A framework with no example set still returns "" — that is the honest fallback, and
+   * getFrameworkExamples returning null is what a stub (PAS, AIDA) should do.
+   */
+  const examples = BODY_EXAMPLES_BY_FRAMEWORK[framework?.id];
+  if (!examples?.length) return "";
+  const ex = pickContrastingExample(examples, brandIndustry);
   const lines = [
-    `## Worked example (HPPA — a ${ex.category}, a DIFFERENT product in an UNRELATED category)`,
+    `## Worked example (${framework.id} — a ${ex.category}, a DIFFERENT product in an UNRELATED category)`,
     `Shows STRUCTURE, length, and citation format ONLY. Never mention a ${ex.category} or any detail from this example in your output. Write exclusively about the product in the '## Product' section below.`,
     "",
     "primary_text_breakdown:",
@@ -477,14 +515,35 @@ export function renderOfferDirective({ offer, posture, angleStrategy = null, adI
  * cut) so the scroll-stopper and the promise show above the fold; PROOF + ASK
  * are the reward for expanding. Returns an array of lines.
  */
+/**
+ * ## ⚠️ THIS FUNCTION USED TO INSTRUCT THE MODEL TO OVERRUN, IN ITS OWN ARITHMETIC
+ *
+ * It said HOOK + PAYOFF must both land inside 125 chars, then set per-beat targets
+ * of HOOK ≤60 and PAYOFF ≤80. Sixty plus eighty is a hundred and forty. The next
+ * line then said the whole body "lands around 200 chars" against that same 125-char
+ * cut, and named 2,200 as the cap. A model obeying every number here still shipped
+ * copy that truncated, which is what happened: all eight bodies on live plan
+ * 6dfaf726 ran 185-267 chars.
+ *
+ * The whole body now fits on screen. The budget is real and it adds up.
+ *
+ * ⚠️ AND THE BODY MAY NOT REPEAT THE IMAGE. The angle's hook was being written into
+ * the picture AND used verbatim as the opening sentence of every body, so on ad 1
+ * sixty-seven of the hundred and twenty-five visible characters were a sentence the
+ * reader was already looking at. Removing that duplication recovers half the visible
+ * window without compressing the argument at all, which is why the budget below is
+ * tight but not cramped.
+ */
 export function renderLengthGuidance() {
+  const cap = META_LIMITS.primary_text.display_max;
   return [
-    "## Length guidance — tight beats, hook hardest of all",
-    `Meta cuts the feed at ~${META_LIMITS.primary_text.display_max} chars with "...See more". Your HOOK + PAYOFF must BOTH land inside that first ${META_LIMITS.primary_text.display_max} chars — that's the scroll-stopper and the promise, above the fold. PROOF + ASK are the reward for tapping "See more".`,
-    `Per-beat targets: HOOK ≤60 chars, PAYOFF ≤80, PROOF ≤90, ASK ≤50. Whole body lands around 200 chars. Hard cap ${META_LIMITS.primary_text.api_max}.`,
-    `- headline: aim for ≤${META_LIMITS.headline.display_max} chars. Hard cap ${META_LIMITS.headline.api_max}.`,
-    `- description: ALWAYS write one — a short, concrete support line under the headline (offer, guarantee, specific proof), not a restatement of it. Aim for ≤${META_LIMITS.description.display_max} chars. Hard cap ${META_LIMITS.description.api_max}.`,
-    `Ruthlessly cut filler. One concrete line beats two vague ones. If a beat needs one more word to land, fine — but never pad.`,
+    "## Length — the whole body has to fit on screen",
+    `Meta cuts the feed at ${cap} characters with "...See more", and almost nobody taps it. So ${cap} characters is not the point your copy gets cut off, it is the whole space you have. Write the complete argument inside it: hook, what changes, and the ask.`,
+    `Per-beat budget, and it adds up: 40 + 36 + 26 + 19 is 121, plus the spaces between them, inside ${cap}. Four beats is not a requirement — three that land beat four that are each a word short of making sense.`,
+    "Do NOT open the body by repeating the sentence that appears on the image. The reader is looking at it. Repeating it spends a third of everything you have saying something they have already read. Start where that sentence leaves off.",
+    `- headline: hard limit ${META_LIMITS.headline.display_max} chars. It has to argue THIS ad's angle. A headline that would fit any product ("You ship. That's it.") sells nothing and will be rejected.`,
+    `- description: ALWAYS write one — a short, concrete support line under the headline (offer, guarantee, specific proof), not a restatement of it. ≤${META_LIMITS.description.display_max} chars.`,
+    "Ruthlessly cut filler. One concrete line beats two vague ones. Never pad to fill the budget: coming in under it is a win, not a gap.",
   ];
 }
 

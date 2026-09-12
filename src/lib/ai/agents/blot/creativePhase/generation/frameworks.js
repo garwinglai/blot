@@ -26,15 +26,27 @@
  *   product_aware → PROOF_REVERSAL (knows you, needs proof + risk reversal)
  *   most_aware    → OFFER_URGENCY (ready to buy, needs reason now)
  *
- * v1 ships HPPA (Hook-Payoff-Proof-Ask) as the single production framework
- * for every awareness level. The earlier PAS structure produced accurate but
- * *soft* openers (its first slot was "name the pain in review language" —
- * relatable, not arresting) and bodies that ran ~300 chars with no real value
- * beat. HPPA fixes both: the first slot is a named-move HOOK built to stop the
- * scroll in 2 seconds, the second slot is an explicit PAYOFF (the result, not
- * a feature), and proof/ask follow. PAS is kept in the registry for historical
- * data + the bridge tests but is no longer auto-selected. BAB / PROOF_REVERSAL
- * / OFFER_URGENCY remain stubbed for the v2 extension step.
+ * That mapping is now LIVE. It was documentation for a long time and nothing else:
+ * BAB, PROOF_REVERSAL and OFFER_URGENCY shipped with `slots: []` and
+ * frameworkForAwareness routed all five stages to HPPA behind a TODO. A campaign could
+ * agree an awareness stage, store it, print it on the brief and hand it to the art
+ * director, and the WORDS in the ad came out identical either way — a decision that
+ * looked made and changed nothing.
+ *
+ * HPPA (Hook-Payoff-Proof-Ask) remains the default and covers the top two rungs. It
+ * replaced PAS, which produced accurate but *soft* openers (its first slot was "name
+ * the pain in review language" — relatable, not arresting) and ~300-char bodies with no
+ * real value beat. HPPA's first slot is a named-move HOOK built to stop the scroll in
+ * two seconds and its second is an explicit PAYOFF (the result, not a feature). PAS is
+ * kept in the registry for historical data and the bridge tests, and is never
+ * auto-selected.
+ *
+ * ⚠️ EVERY FRAMEWORK'S FIRST SLOT IS NAMED "HOOK", AND CHANGING THAT BREAKS TWO THINGS.
+ * renderHookMoves only emits the hook-moves block for a framework with a slot by that
+ * name, and singleAdSchema's HOOK_WARN_MAX length check only fires on one. Meta cutting
+ * the primary text at ~125 characters is physics rather than a framework preference, so
+ * every rung needs its scroll-stopper sized for it. Slots 2-4 are where the frameworks
+ * actually diverge.
  */
 
 /**
@@ -101,28 +113,28 @@ export const HPPA = {
     {
       name: "HOOK",
       purpose:
-        "Stop the scroll in under 2 seconds. Put the charged idea in the FIRST 5-7 words — no windup, no scene-setting. Pick exactly ONE move and lead with it: CONTRAST, INDICTMENT, NUMBER, QUESTION, or CONFESSION (see the Hook moves list). Often a fragment, not a full sentence. Keep it under ~60 chars. BANNED: scene-setting openers (\"You spent hours getting your place right...\") and category leads (\"Stylish shoppers everywhere...\") — the punch must be at the START, not buried at the end. Only set source if the move is NUMBER and cites a real stat.",
+        "Stop the scroll in under 2 seconds. Put the charged idea in the FIRST 5-7 words — no windup, no scene-setting. Pick exactly ONE move and lead with it: CONTRAST, INDICTMENT, NUMBER, QUESTION, or CONFESSION (see the Hook moves list). Often a fragment, not a full sentence. Keep it under 40 chars. BANNED: scene-setting openers (\"You spent hours getting your place right...\") and category leads (\"Stylish shoppers everywhere...\") — the punch must be at the START, not buried at the end. Only set source if the move is NUMBER and cites a real stat.",
       requires_citation: false,
       example: "You packed it with ice. Lukewarm by lunch.",
     },
     {
       name: "PAYOFF",
       purpose:
-        "State what CHANGES for the reader — the result, the after-state — NOT a feature. The version of their life once the hook's tension is gone. Lead with the result. One short sentence, under ~80 chars. Match the angle's strategy: pain / identity / status angles → the emotional payoff (the after-state they want to feel); cost_value / time_saving / effort_saving angles → the practical payoff (\"you stop rebuying it every month\", \"you get your evening back\").",
+        "State what CHANGES for the reader — the result, the after-state — NOT a feature. The version of their life once the hook's tension is gone. Lead with the result. One short sentence, under 36 chars. Match the angle's strategy: pain / identity / status angles → the emotional payoff (the after-state they want to feel); cost_value / time_saving / effort_saving angles → the practical payoff (\"you stop rebuying it every month\", \"you get your evening back\").",
       requires_citation: false,
       example: "It's still cold at dinner.",
     },
     {
       name: "PROOF",
       purpose:
-        "Make the payoff believable with ONE concrete proof point — not a list. Name the SINGLE most convincing specific (a number, a material, or the mechanism) and cash it into WHY the payoff is real (feature → so-what). A string of stacked adjectives (\"ultra-absorbent, leak-proof, machine-washable, reusable\") is NOT proof, it's a spec sheet — pick the one that matters and make the reader believe it. Fold in speed or ease only when that IS the proof. One sentence, under ~90 chars. Cite the brand fact, product spec, or review that documents the claim.",
+        "Make the payoff believable with ONE concrete proof point — not a list. Name the SINGLE most convincing specific (a number, a material, or the mechanism) and cash it into WHY the payoff is real (feature → so-what). A string of stacked adjectives (\"ultra-absorbent, leak-proof, machine-washable, reusable\") is NOT proof, it's a spec sheet — pick the one that matters and make the reader believe it. Fold in speed or ease only when that IS the proof. One sentence, under 26 chars. Cite the brand fact, product spec, or review that documents the claim.",
       requires_citation: true,
       example: "Double-wall vacuum steel holds the cold a full 24 hours.",
     },
     {
       name: "ASK",
       purpose:
-        "One low-friction next step. If the brand offers a guarantee, free returns, or a trial, put it here — it kills purchase fear. Keep it short, under ~50 chars.",
+        "One low-friction next step. If the brand offers a guarantee, free returns, or a trial, put it here — it kills purchase fear. Keep it short, under 19 chars.",
       requires_citation: false,
       example: "Try it 30 days, refund if it ever goes warm.",
     },
@@ -179,11 +191,56 @@ export const PAS = {
 // Kept as exports with TODO so the registry shape is locked and downstream
 // imports compile. Switch the awareness mapping over as each one ships.
 
+/**
+ * Before-After-Bridge — the SOLUTION-AWARE rung.
+ *
+ * This reader already knows solutions like yours exist. They are shopping, comparing,
+ * and the thing they have not decided is whether the change is worth making. So the
+ * argument is not "here is a problem you did not know you had" (they know) and not
+ * "here is proof we are the best" (they are not that far along). It is the gap between
+ * where they are and where they could be, with your product as the crossing.
+ *
+ * ⚠️ SLOT 1 IS STILL CALLED HOOK, IN EVERY FRAMEWORK, AND IT IS NOT COSMETIC. Two
+ * pieces of machinery key on that exact string: renderHookMoves emits the hook-moves
+ * block only for a framework that has a slot named HOOK, and the HOOK_WARN_MAX length
+ * check in singleAdSchema only fires on one. Meta cutting the primary text at ~125
+ * characters is physics, not a framework preference, so every rung needs its
+ * scroll-stopper sized to survive it. What changes between frameworks is slots 2-4.
+ */
 export const BAB = {
   id: "BAB",
   name: "Before-After-Bridge",
   description: "Solution-aware audience. Paint the current state, the transformed state, then the product as the bridge.",
-  slots: [], // TODO(slot-arch v2): define before/after/bridge slots
+  slots: [
+    {
+      name: "HOOK",
+      purpose:
+        "Stop the scroll by naming the CURRENT STATE with uncomfortable precision — the reader is already shopping for a fix, so the win is showing you know exactly what they put up with. Pick ONE move and lead with it: CONTRAST, INDICTMENT, NUMBER, QUESTION, or CONFESSION (see the Hook moves list). Put the charged idea in the FIRST 5-7 words. Under ~60 chars, often a fragment. BANNED: naming the product here, and any \"tired of X?\" construction — it is the most-used opener on the platform and it reads as an ad instantly.",
+      requires_citation: false,
+      example: "Three tabs open, comparing the same four brands. Again.",
+    },
+    {
+      name: "AFTER",
+      purpose:
+        "The transformed state, concrete and small enough to picture. NOT the product and NOT a feature — a specific moment in their life once this is settled. Solution-aware readers discount vague upside, so pick ONE scene over a list of benefits. Lead with the result. One sentence, under 36 chars.",
+      requires_citation: false,
+      example: "One box arrives, it fits, you stop thinking about it.",
+    },
+    {
+      name: "BRIDGE",
+      purpose:
+        "How the product actually gets them from the first slot to the second — the MECHANISM, in plain words. This is the slot that separates you from the other tabs they have open, so name the specific thing you do differently rather than restating the outcome. Cite the spec, brand fact or review that documents it. One sentence, under 26 chars.",
+      requires_citation: true,
+      example: "We size it from your own measurements before it ships, so there is no guessing.",
+    },
+    {
+      name: "ASK",
+      purpose:
+        "One low-friction next step, and for this reader the friction that matters is the fear of choosing wrong. If there is a guarantee, free returns, or a trial, this is where it goes. Under ~50 chars.",
+      requires_citation: false,
+      example: "Wrong fit? Send it back free.",
+    },
+  ],
 };
 
 export const AIDA = {
@@ -193,18 +250,96 @@ export const AIDA = {
   slots: [], // TODO(slot-arch v2)
 };
 
+/**
+ * Proof + Risk Reversal — the PRODUCT-AWARE rung.
+ *
+ * This reader knows YOU. They have seen the page, maybe the ad, and did not buy. So
+ * every slot spent explaining what it is, is a slot spent telling them what they
+ * already know — and re-explaining reads as not recognising them. What stopped them was
+ * belief or risk, and those are the only two things worth arguing here.
+ */
 export const PROOF_REVERSAL = {
   id: "PROOF_REVERSAL",
   name: "Proof + Risk Reversal",
   description: "Product-aware audience. Lead with social proof, end with the guarantee.",
-  slots: [], // TODO(slot-arch v2)
+  slots: [
+    {
+      name: "HOOK",
+      purpose:
+        "Stop the scroll with the single most credible SPECIFIC you have — a number, a named result, a quantity. This reader already knows what the product is, so lead with evidence rather than description. Favour the NUMBER move (see the Hook moves list); it is the one that earns attention from someone who has already decided they are interested and not convinced. FIRST 5-7 words carry it. Under ~60 chars. Set source when you cite a real stat. BANNED: explaining what the product is, and superlatives with nothing behind them (\"the best\", \"loved by everyone\").",
+      requires_citation: false,
+      example: "11,000 people switched last year. Here is the part they mention.",
+    },
+    {
+      name: "PROOF",
+      purpose:
+        "Cash the hook into ONE concrete piece of evidence and say what it means. A review, a named result, a test, a material fact — not a stack of adjectives, which is a spec sheet and not proof. Pick the single most convincing item and make the reader believe it. Cite the review, brand fact or product spec that documents it. One sentence, under 36 chars.",
+      requires_citation: true,
+      example: "Reviewers keep saying the same thing: it survived a winter outside.",
+    },
+    {
+      name: "OBJECTION",
+      purpose:
+        "Name the reason THIS reader did not buy last time, and answer it in the same breath. They have already seen the offer and passed, so pretending there is no hesitation wastes the slot. Price, fit, switching cost, whether it works for someone like them — pick the ONE most likely and meet it head on. Never invent a complaint the brand has not seen. One sentence, under 26 chars.",
+      requires_citation: false,
+      example: "Yes, it costs more than the supermarket one. It also outlasts four of them.",
+    },
+    {
+      name: "ASK",
+      purpose:
+        "Remove the remaining risk and ask. This reader's blocker is downside, not curiosity, so the guarantee, free return or trial IS the ask. Concrete terms beat reassuring adjectives. Under ~50 chars.",
+      requires_citation: false,
+      example: "60 nights. Send it back if it is not right.",
+    },
+  ],
 };
 
+/**
+ * Offer + Urgency — the MOST-AWARE rung.
+ *
+ * This reader wants it. They are on your list, they have it in a cart, they have read
+ * the reviews. Persuasion is finished, and continuing to persuade actively annoys them.
+ * The only open question is why today rather than eventually.
+ *
+ * ⚠️ THE ONE FRAMEWORK THAT CAN FAIL BY HAVING NOTHING TO SAY. If no real offer and no
+ * real deadline exist, this rung has no argument — and the correct behaviour is to fall
+ * back to proof rather than to manufacture scarcity. A fake deadline is the single
+ * fastest way to lose a warm buyer, and it is the thing this slot list must not invite.
+ */
 export const OFFER_URGENCY = {
   id: "OFFER_URGENCY",
   name: "Offer + Urgency",
   description: "Most-aware audience. Lead with the specific offer, stack value, justify acting now.",
-  slots: [], // TODO(slot-arch v2)
+  slots: [
+    {
+      name: "HOOK",
+      purpose:
+        "Lead with the actual TERMS, not with persuasion. This reader is already sold, so the fastest thing you can do is tell them exactly what they get. Concrete and specific in the FIRST 5-7 words. Under ~60 chars. ⚠️ If there is no real offer running, do NOT invent one and do NOT manufacture a deadline — lead with the single strongest proof point instead and let the rest of the ad carry it. A deadline that is not real is the fastest way to lose a warm buyer.",
+      requires_citation: false,
+      example: "Free shipping over $49. Ends Sunday.",
+    },
+    {
+      name: "STACK",
+      purpose:
+        "What comes with it that they may not have counted. One or two concrete inclusions, in plain words — the extras that change the arithmetic of deciding now. Only real ones: an invented inclusion is a promise the fulfilment side has to keep. One sentence, under 36 chars.",
+      requires_citation: true,
+      example: "Includes the stand and the second filter, which are $30 on their own.",
+    },
+    {
+      name: "REASON",
+      purpose:
+        "Why NOW, and it must be a true reason. A real end date, a real stock limit, a real seasonal window, or the honest cost of waiting (\"the price goes back up\", \"you miss this season\"). If none of those is true, say what they lose by continuing to think about it — that is still honest. NEVER a countdown you made up. One sentence, under 26 chars.",
+      requires_citation: false,
+      example: "This is the last run before the winter batch, which prices higher.",
+    },
+    {
+      name: "ASK",
+      purpose:
+        "The shortest possible instruction. This reader needs a door, not an argument. Under ~40 chars.",
+      requires_citation: false,
+      example: "Grab it before Sunday.",
+    },
+  ],
 };
 
 export const FRAMEWORKS = {
@@ -533,23 +668,42 @@ export function frameworkForAngle(angle) {
 }
 
 /**
- * Pick the framework for an angle based ONLY on awareness_level.
+ * Pick the framework for an angle from its awareness stage.
  *
- * In v1 every awareness routes to HPPA — it's the single fully-built
- * framework and works on any audience (the scroll-stopping hook + payoff
- * structure is awareness-agnostic). Kept exported for use by
- * frameworkForAngle as the fallback path.
+ * ## ⚠️ THIS USED TO RETURN HPPA FOR ALL FIVE STAGES, AND THAT MADE THE STAGE DECORATIVE
+ *
+ * The map at the top of this file has described this ladder since v1, and the code
+ * under it routed every stage to HPPA behind a `TODO(slot-arch v2)` because BAB,
+ * PROOF_REVERSAL and OFFER_URGENCY shipped with `slots: []`. So a campaign could agree
+ * an awareness stage, store it, render it in the brief, pass it to the art director —
+ * and the words in the ad were identical either way. The strategy decided a thing that
+ * changed nothing, which is worse than not deciding it, because it looks decided.
+ *
+ * The slot lists exist now, so the ladder is real:
+ *
+ *   unaware        → HPPA           they do not know the problem: stop them, then teach
+ *   problem_aware  → HPPA           they feel it, have not gone looking: same shape
+ *   solution_aware → BAB            shopping and comparing: show the gap and the crossing
+ *   product_aware  → PROOF_REVERSAL they know you and passed: belief and risk, nothing else
+ *   most_aware     → OFFER_URGENCY  already sold: terms and a true reason to act today
+ *
+ * HPPA covers the top two on purpose rather than by omission. An unaware and a
+ * problem-aware reader both need the scroll stopped before anything else can happen;
+ * what differs between them is the CONTENT of the hook, which the angle supplies, not
+ * the SHAPE of the argument.
+ *
+ * Still the universal safety net: anything unrecognised routes to HPPA.
  */
 export function frameworkForAwareness(awarenessLevel) {
-  // TODO(slot-arch v2): route solution_aware → BAB, product_aware →
-  // PROOF_REVERSAL, most_aware → OFFER_URGENCY once those slot lists +
-  // few-shots exist. Until then HPPA is the universal default.
   switch (awarenessLevel) {
+    case "solution_aware":
+      return BAB;
+    case "product_aware":
+      return PROOF_REVERSAL;
+    case "most_aware":
+      return OFFER_URGENCY;
     case "unaware":
     case "problem_aware":
-    case "solution_aware":
-    case "product_aware":
-    case "most_aware":
     default:
       return HPPA;
   }

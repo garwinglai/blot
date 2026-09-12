@@ -89,8 +89,17 @@ export const singleAdCreativeSchema = z.object({
   // explicitly so we can hard-cap on Meta's API limit and so downstream
   // (bridge + push) can read a single string. runBatch validates that
   // derived === breakdown-joined to catch drift.
-  primary_text: z.string().min(20).max(META_LIMITS.primary_text.api_max)
-    .describe("REQUIRED — must equal primary_text_breakdown.map(s => s.text).join(' '). The HOOK + PAYOFF must fit inside the first 125 chars (Meta's 'See more' cut) so the scroll-stopper and the promise show above the fold. Whole body typically ~200 chars; schema hard cap is Meta's API limit (2200)."),
+  /**
+   * ⚠️ CAPPED AT display_max, NOT api_max, AND THE SCHEMA IS WHERE IT BINDS.
+   *
+   * This was `.max(2200)` with a describe() asking for "~200 chars" against a
+   * 125-char cut, so the only enforceable rule was Meta's rejection threshold.
+   * Every one of the eight bodies on live plan 6dfaf726 ran 185-267 chars and
+   * truncated. A zod cap makes the AI SDK retry, which is the difference between
+   * a constraint and a suggestion — the prompt had been asking nicely for months.
+   */
+  primary_text: z.string().min(20).max(META_LIMITS.primary_text.display_max)
+    .describe(`REQUIRED — must equal primary_text_breakdown.map(s => s.text).join(' '). HARD LIMIT ${META_LIMITS.primary_text.display_max} characters, the point Meta cuts the feed with "...See more". The WHOLE body must land inside it, not just the opening: copy past that point is not read, so it is not written. Do NOT open by repeating the sentence that appears on the image — the reader is already looking at it, and repeating it spends half the visible space saying nothing new.`),
 
   description: z.string().min(0).max(META_LIMITS.description.api_max).optional()
     .describe("Description (Meta descriptions[0]) — the support line under the headline on placements that render it. ALWAYS write one: a short, concrete reinforcement (offer, guarantee, specific proof), not a restatement of the headline. Aim for under 27 chars so it survives hard truncation."),
@@ -113,8 +122,8 @@ export const singleAdCreativeSchema = z.object({
   primary_text_alternates: z.array(z.string()).min(2).max(4)
     .describe("2-4 OTHER ways to say the SAME body, for Meta to rotate (bodies[1..]). Same angle, same promise, same facts — a different opening move, a different rhythm, a different emotional temperature. One may be markedly shorter. Do NOT introduce a claim, number, price or offer that is not already in primary_text, and do NOT hand back a lightly-edited copy of it: a variant that shares almost every word is discarded and wastes the slot."),
 
-  headline: z.string().min(3).max(META_LIMITS.headline.api_max)
-    .describe("The lead headline (Meta titles[0]) — the one shown on the approval card and the one the owner signs off. Aim for under 40 chars (the mobile feed truncation point). Use a specific strategy: number anchor, contradiction, question, identity, or counterintuitive — not generic benefit phrases. No identity-claim patterns like 'Transform your X'."),
+  headline: z.string().min(3).max(META_LIMITS.headline.display_max)
+    .describe(`The lead headline (Meta titles[0]) — the one shown on the approval card and the one the owner signs off. HARD LIMIT ${META_LIMITS.headline.display_max} characters, the mobile feed truncation point. Use a specific strategy: number anchor, contradiction, question, identity, or counterintuitive — not generic benefit phrases. It must SELL: a headline that could sit on any ad for any product ("You ship. That's it.") argues nothing and is rejected. No identity-claim patterns like 'Transform your X'.`),
 
   headline_alternates: z.array(z.string()).min(2).max(4)
     .describe("2-4 OTHER headlines for the SAME ad (titles[1..]). Every one of them argues THIS ad's angle — the same tension, the same promise — in different words. Aim under 40 chars each. A headline that would fit equally well on a different ad in this campaign is the wrong headline: it means you reached for the brand's general pitch instead of this ad's argument. No new claim, number or price that is not already in the copy above."),

@@ -480,10 +480,23 @@ export function buildArtDirectorPrompt({
       // ⚠️ NO LINE COUNT. on_image_text lost its 60-character cap 2026-08-19, so a
       // headline can now be a full sentence with its condition attached, and "two or
       // three lines" would have squeezed exactly the lines the cap used to reject.
-      ? "The headline is a full phrase, so give it room and let it break across as many lines "
-        + "as it needs. Anything that can hold multiple lines works — staggered highlight blocks, a "
-        + "floating plate, a caption, bare type on negative space, a bar. Avoid only the "
-        + "treatments built for 1-3 word punches: a burst or a small badge."
+      /**
+       * ⚠️ "AS MANY LINES AS IT NEEDS" REWARDED LENGTH AND ATE THE PICTURE. Both
+       * headlines in the 2026-09-10 run were 12 to 13 words, so both took this
+       * branch, and ad 1 came back as eight lines in a narrow left column all at one
+       * size: "You / approve / every ad / before it / goes live. / It's still / your
+       * / brand." A headline set at one size across eight lines is not a headline,
+       * it is a paragraph in a big font, and it pushed the picture into whatever was
+       * left. The answer to a long phrase is TWO SIZES, not more lines — which also
+       * makes `scale contrast` reachable in TYPE_TREATMENTS for the first time, a
+       * menu entry sitting at about 1% usage across 214 measured ads.
+       */
+      ? "The headline is a full phrase. Set it as TWO SIZES, not one: the three or four words "
+        + "carrying the claim at display size, the rest at a fraction of it beneath, so the frame "
+        + "gets a headline and a subhead rather than one block of type. Anything that holds two "
+        + "sizes works — staggered highlight blocks, a floating plate, a caption, bare type on "
+        + "negative space. At least half the frame stays picture. Avoid only the treatments built "
+        + "for 1-3 word punches: a burst or a small badge."
       : "The headline is short, so the punchy treatments are all on the table — a burst, a "
         + "stat set enormous, a corner tag — as well as anything above.";
     parts.push(
@@ -576,9 +589,26 @@ export function buildArtDirectorPrompt({
       "Write those words out. Any lettering a reader could make out is quoted in the scene exactly "
       + "as it will appear, so the words in the picture are the ones you chose. The quotation marks "
       + "show where a string starts and ends, and what gets drawn is the words between them. "
-      + "Where lettering is "
-      + "texture rather than content — a page held at an angle, type too small to read, a screen "
-      + "seen from across a room — the scene says it reads as illegible, and it stays that way.",
+      /**
+       * ⚠️ THIS SENTENCE COMMISSIONED THE WORD IT WAS TRYING TO PREVENT.
+       *
+       * It used to end "the scene says it reads as illegible, and it stays that
+       * way." The art director did exactly that: the approved scene for ad 1 on
+       * 2026-09-10 contains "a short illegible headline above it", and the finished
+       * image renders the literal words "Ellegible headline with a coffee butrmu
+       * tare." — in a shipped ad, for an ads product.
+       *
+       * This file already documents the failure class four separate times: asking
+       * for a "Progress bar" drew the words "Progress bar", asking for a "Campaign
+       * name" drew the form label. An image model has no way to distinguish a word
+       * describing an area from a word to letter into it, so the fix is never a
+       * better prohibition — it is to describe the MARK instead of naming the state.
+       */
+      + "Where lettering is texture rather than content — a page held at an angle, type too "
+      + "small to read, a screen seen from across a room — do NOT name the state. Describe the "
+      + "mark: even grey rules where lines of type would be, a soft band of tone, a field of fine "
+      + "texture. Words like illegible, unreadable, placeholder or lorem ipsum get drawn as "
+      + "themselves, because the model letters what it is given.",
       lengthNote,
       "",
       /**
@@ -877,12 +907,37 @@ export function buildArtDirectorPrompt({
     // the accent, letter in the ground. Stating which one the ad SITS ON is what makes
     // the accent an accent. Still not a lock — a shot the scene genuinely needs on a
     // dark or coloured field is a real choice, just no longer the effortless one.
+    /**
+     * ## ⚠️ THE BRAND'S WEB GROUND IS NOT THE AD'S GROUND, AND SAYING IT WAS MADE
+     * EVERY AD WHITE
+     *
+     * This line used to read "This is the surface this ad sits on unless the shot
+     * genuinely needs another". For this account `brand_colors.neutral` is
+     * [{"hex":"#FFFFFF"}], GROUND_ROLES contains "neutral", so the sentence
+     * rendered as "Ground the brand's own pages sit on: #FFFFFF / This is the
+     * surface this ad sits on". Both ads in the 2026-09-10 run came back white on
+     * white: ad0 an #F7F7F8 headline band over a grey and white split, ad1 a white
+     * column against an off-white field. The square-divide rule had asked the art
+     * director to name the colour on each side and it named the same colour twice.
+     *
+     * The block's own closing line already said "Choose the ground this ad sits on
+     * ... two ads for one business should not open on the same field", 170 lines
+     * below. The sentence with the hex in it won, because a named default always
+     * beats an invitation.
+     *
+     * ⚠️ AND THE MISSING FACT IS THE ONE THAT DECIDES IT: the feed this ad competes
+     * in is white. A white frame has no edge against it. That was never stated
+     * anywhere in 5,409 words of brief.
+     */
     brandGround.length
-      ? `Ground the brand's own pages sit on: ${brandGround.join(", ")}\nThis is the surface `
-        + `this ad sits on unless the shot genuinely needs another, and it is also what type `
-        + `takes when it sits ON an accent — white words on a coloured pill are this pair `
-        + `working normally. An ad built on it looks like the same company without spending `
-        + `an accent to prove it.`
+      ? `Ground the brand's own pages sit on: ${brandGround.join(", ")}\nThat is what a reader `
+        + `lands on after the click, so the ad has to read as the same company. It is NOT `
+        + `automatically this ad's ground. The feed this ad competes in is white, so a white or `
+        + `near-white frame has no edge against it and the scroll goes straight past. Choose THIS `
+        + `ad's ground for THIS shot — a deep field, a saturated one, a real surface — and let the `
+        + `brand's own colours carry the type, the plates and the mark, so the two still read as `
+        + `one company. It is also what type takes when it sits ON an accent — white words on a `
+        + `coloured pill are that pair working normally.`
       : null,
     line("Typography", (brand?.typography || []).filter((t) => t && t !== "styles").join(", ")),
     line("Photography style", brand?.photography_style),
@@ -1374,9 +1429,13 @@ export function buildArtDirectorPrompt({
      * must not.
      */
     ...(businessType === "saas" || businessType === "app"
-      ? ["An interface is already full of its own type, so the headline needs a ground of its "
-        + "own. Decide how the square DIVIDES before you place anything in it, and name the "
-        + "colour on each side:\n"
+      // ⚠️ "the square" WAS LITERAL AND THE FRAME IS NO LONGER ONE. Campaign stills now
+      // render 4:5, and a divide rule naming a shape the render does not produce is the
+      // exact drift frameShape exists to stop — a scene written for "the square frame"
+      // that came back tall with the subject floating in dead space.
+      ? [`An interface is already full of its own type, so the headline needs a ground of its `
+        + `own. Decide how the ${frameShape === "square" ? "square" : "frame"} DIVIDES before `
+        + "you place anything in it, and name the colour on each side:\n"
         + "- a flat field of one colour holding the type down one side, the interface filling "
         + "the other\n"
         + "- a band of flat colour holding the type along the top or the bottom, the interface "

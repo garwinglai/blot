@@ -46,8 +46,19 @@ const TIMEOUT_MS = 25000;
  * a regeneration targeted rather than a reroll in the dark.
  */
 export const adImageInspectionSchema = z.object({
+  /**
+   * ⚠️ THE CARVE-OUT WAS THE HOLE. It read "ignore text that is deliberately blurred
+   * or too small to resolve", and a model deciding whether lettering was MEANT to be
+   * unreadable is guessing at intent rather than reporting what it sees. Live
+   * 2026-09-10, a shipped ad for an ads product carried the words "Ellegible headline
+   * with a coffee butrmu tare." in a nested card. Every one of those is a misspelling
+   * this field exists to catch, and the gate waved them through as background texture.
+   *
+   * The test is now legibility, not supposed intent: if you can make out the letters
+   * well enough to say what they are, they are in scope.
+   */
   garbled_text: z.boolean()
-    .describe("TRUE if any visible word is misspelled, nonsensical, or made of letter-like shapes that do not form a real word. This includes small background lettering on browser tabs, spreadsheets, signs and packaging. Judge only what you can actually read; ignore text that is deliberately blurred or too small to resolve."),
+    .describe("TRUE if any visible word is misspelled, nonsensical, or made of letter-like shapes that do not form a real word. This includes small background lettering on browser tabs, spreadsheets, signs and packaging. THE TEST IS WHETHER YOU CAN READ IT, NOT WHETHER IT LOOKS INTENTIONAL: if you can make out the letters well enough to transcribe them, judge them, however small or incidental the lettering is and however much it looks like filler. Only ignore marks you genuinely cannot resolve into letters at all — a grey rule, a band of tone, a blur with no letterforms in it."),
   // ⚠️ IT ANSWERED TRUE WHILE EXPLAINING WHY IT WAS FALSE. Live 2026-08-15 on a
   // Lolliday ad: "the HAPPY BIRTHDAY banner is cut off at the right edge, but this
   // is part of the depicted scene, not the ad's own designed copy — however, the

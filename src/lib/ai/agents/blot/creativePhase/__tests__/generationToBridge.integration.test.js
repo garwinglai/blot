@@ -21,16 +21,19 @@ import { copyFromGeneratedAd } from "../generation/buildCreativeContext";
 const validGeneratedAd = {
   strategy_reasoning:
     "Problem-aware audience. PAS framework. Headline strategy: contradiction. PROBLEM cites review:r_tee_1, MECHANISM cites brand_fact:pima_cotton, AGITATE and STAKE are generic supports.",
+  // Body trimmed from 170 chars to 118 so the fixture is an ad that could
+  // actually ship: Meta cuts the feed at 125 and the old one lost its whole
+  // offer behind "...See more".
   primary_text_breakdown: [
-    { slot: "PROBLEM", text: "Most basics feel like cardboard after three washes.", source: "review:r_tee_1" },
-    { slot: "MECHANISM", text: "Long-staple Pima cotton gets softer over time.", source: "brand_fact:pima_cotton" },
-    { slot: "STAKE", text: "Try it for thirty days, free returns if it doesn't become your favorite.", source: null },
+    { slot: "PROBLEM", text: "Most basics feel like cardboard by wash 3.", source: "review:r_tee_1" },
+    { slot: "MECHANISM", text: "Long-staple Pima softens over time.", source: "brand_fact:pima_cotton" },
+    { slot: "STAKE", text: "30 days, free returns.", source: null },
   ],
   primary_text:
-    "Most basics feel like cardboard after three washes. Long-staple Pima cotton gets softer over time. Try it for thirty days, free returns if it doesn't become your favorite.",
+    "Most basics feel like cardboard by wash 3. Long-staple Pima softens over time. 30 days, free returns.",
   primary_text_alternates: [
-    "Three washes and most basics are cardboard. Pima cotton goes the other way and softens instead. Thirty days to decide, free returns.",
-    "The tee you reach for should get better, not worse. Long-staple Pima does exactly that. Free returns for a month.",
+    "Three washes and most basics are cardboard. Pima goes the other way. 30 days, free returns.",
+    "Your tee should get better, not worse. Long-staple Pima does that. Free returns for a month.",
   ],
   headline: "Soft, fitted, lasting",
   headline_alternates: ["The tee that survives the dryer", "Why do basics go stiff?"],

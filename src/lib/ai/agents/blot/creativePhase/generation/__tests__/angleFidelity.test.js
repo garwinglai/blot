@@ -33,15 +33,28 @@ describe("assessAngleFidelity", () => {
     expect(r.gaps.some((g) => g.field === "hook")).toBe(true);
   });
 
-  it("flags a chosen framework that v1 doesn't build (falls back to HPPA)", () => {
-    const r = assessAngleFidelity({ ...FULL_ANGLE, body_framework: "OFFER_URGENCY" });
+  /**
+   * ⚠️ OFFER_URGENCY USED TO BE THE SUBJECT HERE and it is a real framework now — the
+   * awareness ladder routes most_aware to it, so picking it resolves to itself. AIDA is
+   * the remaining stub, which is what this gap is actually for.
+   */
+  it("flags a chosen framework with no slots built (it silently falls back)", () => {
+    const r = assessAngleFidelity({ ...FULL_ANGLE, body_framework: "AIDA" });
     const fw = r.gaps.find((g) => g.field === "body_framework");
     expect(fw.severity).toBe("medium");
     expect(fw.effect).toMatch(/falls back to HPPA/i);
   });
 
-  it("does NOT flag HPPA (the built framework) or the retired PAS default", () => {
-    expect(assessAngleFidelity({ ...FULL_ANGLE, body_framework: "HPPA" }).gaps.some((g) => g.field === "body_framework")).toBe(false);
+  it("does NOT flag a framework the awareness ladder can actually select", () => {
+    // These three were stubs for the whole of v1 and the ladder routed past them. They
+    // ship slot lists and worked examples now, so choosing one is honoured, not swapped.
+    for (const id of ["HPPA", "BAB", "PROOF_REVERSAL", "OFFER_URGENCY"]) {
+      expect(
+        assessAngleFidelity({ ...FULL_ANGLE, body_framework: id }).gaps.some((g) => g.field === "body_framework"),
+        id,
+      ).toBe(false);
+    }
+    // The retired default is deliberately never flagged either.
     expect(assessAngleFidelity({ ...FULL_ANGLE, body_framework: "PAS" }).gaps.some((g) => g.field === "body_framework")).toBe(false);
   });
 

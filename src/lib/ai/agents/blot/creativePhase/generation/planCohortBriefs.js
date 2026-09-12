@@ -73,13 +73,31 @@ export const cohortBriefsSchema = z.object({
           .string()
           .max(28)
           .optional()
+          /**
+           * ## ⚠️ THE EXAMPLES WERE BEING SHIPPED AS CLAIMS
+           *
+           * This used to list "7-day free trial", "No credit card required", "Free
+           * returns", "30% off your first order", "Cancel anytime" as illustrations of
+           * SHAPE. The model read them as a menu and picked one. Live 2026-09-10 an ad
+           * shipped reading "Free trial. No credit card." for a business that had
+           * removed the no-card offer from its landing page, so Blot advertised terms
+           * the owner does not offer — the same failure as the word "illegible" being
+           * drawn because the brief said it.
+           *
+           * A concrete example inside a describe() is indistinguishable from an
+           * instruction. So the examples are gone and the requirement is sourcing:
+           * name where the fact came from or omit the field.
+           */
           .describe(
-            'OPTIONAL. The small line of fine print that removes the last objection before someone acts '
-            + '— 2-5 words, a FACT rather than an instruction ("7-day free trial", "No credit card '
-            + 'required", "Free returns", "30% off your first order", "Cancel anytime"). Only when '
-            + "this ad carries on-image text at all, and only when the business genuinely offers it — "
-            + "never promise a trial, guarantee or discount that is not actually running. Meta draws "
-            + "this ad's real call-to-action beneath the picture, so the image never asks a second time.",
+            "OPTIONAL. The small line of fine print that removes the last objection before someone acts "
+            + "— 2-5 words, and it must be a FACT about THIS business that you can point to in the "
+            + "product record, the landing page read, the offer on this plan, or something the owner "
+            + "typed in this conversation. If you cannot name where it came from, OMIT THIS FIELD. "
+            + "Never carry over a term from another brand and never invent a trial, guarantee, "
+            + "refund, discount or payment condition — an ad promising terms the business does not "
+            + "offer is worse than an ad with no fine print. Only when this ad carries on-image text "
+            + "at all. Meta draws this ad's real call-to-action beneath the picture, so the image "
+            + "never asks a second time.",
           ),
         callouts: z
           .array(z.string().min(2).max(24))

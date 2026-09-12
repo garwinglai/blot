@@ -269,8 +269,18 @@ describe("a run of several ads", () => {
  * or portrait on the way into the feed, eating the layout that was just composed.
  */
 describe("the frame is square or portrait, never anything else", () => {
-  it("renders square when nothing was asked for", async () => {
+  // ⚠️ THE DEFAULT MOVED FROM 1:1 TO 4:5. Square was chosen as the "safe universal",
+  // but the campaign build only ever produced that one crop (the reframe is an
+  // on-demand route no build path calls), so a square shipped into placements that
+  // wanted portrait. 4:5 is the largest still footprint Meta gives in the feed and
+  // crops down to square far better than a square stretches up.
+  it("renders portrait when nothing was asked for", async () => {
     await run({ owner_said: "just make it" });
+    expect(generateAdImage.mock.calls[0][1].aspectRatio).toBe("4:5");
+  });
+
+  it("still renders square when the owner asks for it", async () => {
+    await run({ owner_said: "make it square", aspect_ratio: "1:1" });
     expect(generateAdImage.mock.calls[0][1].aspectRatio).toBe("1:1");
   });
 
@@ -279,11 +289,11 @@ describe("the frame is square or portrait, never anything else", () => {
     expect(generateAdImage.mock.calls[0][1].aspectRatio).toBe("4:5");
   });
 
-  it("falls back to square rather than passing a shape Meta would crop", async () => {
+  it("falls back to the default rather than passing a shape Meta would crop", async () => {
     // The enum rejects it upstream; this is the belt to that braces, because a bad
     // ratio reaching the model is a silently wrong picture rather than an error.
     await run({ owner_said: "go", aspect_ratio: "16:9" });
-    expect(generateAdImage.mock.calls[0][1].aspectRatio).toBe("1:1");
+    expect(generateAdImage.mock.calls[0][1].aspectRatio).toBe("4:5");
   });
 });
 

@@ -58,6 +58,130 @@ export const HPPA_BODY_EXAMPLES = [
 ];
 
 /**
+ * Before-After-Bridge, for the SOLUTION-AWARE reader.
+ *
+ * ⚠️ EVERY FRAMEWORK NEEDS ITS OWN EXAMPLES OR IT SHIPS WORSE THAN THE ONE IT REPLACED.
+ * renderFewShot used to early-return "" for anything that was not HPPA, and this
+ * module's own header records why that matters: one to three worked examples reliably
+ * beat even very long instruction-only prompts for structured output. Routing
+ * solution_aware to BAB while handing the model no BAB example would have swapped a
+ * framework with a worked example for one without — a measurable downgrade dressed as
+ * a feature.
+ *
+ * @type {HppaExample[]}
+ */
+export const BAB_BODY_EXAMPLES = [
+  {
+    category: "merino wool socks",
+    collidesWith: ["apparel", "clothing", "fashion", "wool", "sock", "textile", "outdoor"],
+    breakdown: [
+      { slot: "HOOK", text: "Four brands open in four tabs. Same six adjectives.", source: null },
+      { slot: "AFTER", text: "One pair you reach for first, every single week.", source: null },
+      { slot: "BRIDGE", text: "We knit the heel twice as dense, which is where every other pair goes first.", source: "brand_fact:reinforced_heel" },
+      { slot: "ASK", text: "Wear them a month. Holes? We replace them.", source: null },
+    ],
+    headline: { text: "The pair that outlasts the drawer", strategy: "contrast", chars: 33 },
+    cta: "SHOP_NOW",
+    notice: "the HOOK names the CURRENT state (comparison fatigue), not the product. AFTER is one picturable moment, not a benefit list. BRIDGE is the MECHANISM that separates you from the other tabs, and it is cited. ASK removes the fear of choosing wrong.",
+  },
+  {
+    category: "meal kit subscription",
+    collidesWith: ["food", "meal", "grocery", "cooking", "recipe", "kitchen", "nutrition"],
+    breakdown: [
+      { slot: "HOOK", text: "6pm. Fridge open. Nothing in it agrees with anything else.", source: null },
+      { slot: "AFTER", text: "Dinner decided before you walk in the door.", source: null },
+      { slot: "BRIDGE", text: "You pick three meals on Sunday and the exact amounts arrive Thursday.", source: "product:delivery_schedule" },
+      { slot: "ASK", text: "Skip any week, cancel anytime.", source: null },
+    ],
+    headline: { text: "Thursday dinner, already decided", strategy: "benefit-specific", chars: 32 },
+    cta: "SIGN_UP",
+    notice: "the HOOK is a scene from BEFORE, sharp enough to recognise. AFTER is the same moment transformed. BRIDGE explains the mechanism plainly and cites it. ASK kills the commitment objection, which is what actually stops this reader.",
+  },
+];
+
+/**
+ * Proof + Risk Reversal, for the PRODUCT-AWARE reader — someone who has already seen
+ * you and did not buy. Every line explaining what it is, is a line wasted.
+ *
+ * @type {HppaExample[]}
+ */
+export const PROOF_REVERSAL_BODY_EXAMPLES = [
+  {
+    category: "cast iron pan",
+    collidesWith: ["cookware", "kitchen", "pan", "cooking", "food", "home goods"],
+    breakdown: [
+      { slot: "HOOK", text: "9,400 of these are older than the people cooking on them.", source: "brand_fact:units_lifetime" },
+      { slot: "PROOF", text: "Reviewers keep mentioning the same thing: it was their grandmother's.", source: "review:inherited_pan" },
+      { slot: "OBJECTION", text: "Yes, it is heavier. That mass is the reason the heat holds.", source: null },
+      { slot: "ASK", text: "Lifetime guarantee. Not a marketing one.", source: null },
+    ],
+    headline: { text: "Outlives the people who buy it", strategy: "proof-lead", chars: 30 },
+    cta: "SHOP_NOW",
+    notice: "the HOOK is EVIDENCE, not description — this reader already knows what a pan is. PROOF cashes it into one specific and cites it. OBJECTION names the real reason they hesitated and answers it in the same breath. ASK removes downside, because downside is the blocker.",
+  },
+  {
+    category: "project management software",
+    collidesWith: ["software", "saas", "tech", "app", "productivity", "b2b", "tool"],
+    breakdown: [
+      { slot: "HOOK", text: "Teams that switch cut status meetings by half in month one.", source: "brand_fact:meeting_reduction" },
+      { slot: "PROOF", text: "Every task carries its own thread, so nobody asks where things stand.", source: "product:threaded_tasks" },
+      { slot: "OBJECTION", text: "Migrating sounds like a week. It imports your board in an afternoon.", source: null },
+      { slot: "ASK", text: "Free for 14 days. No card.", source: null },
+    ],
+    headline: { text: "Half the status meetings", strategy: "number-anchor", chars: 24 },
+    cta: "SIGN_UP",
+    notice: "the HOOK leads with a result, not a category. PROOF names the mechanism behind it and cites it. OBJECTION meets the switching cost head on, which is what stops this exact reader. ASK is friction removal, not persuasion.",
+  },
+];
+
+/**
+ * Offer + Urgency, for the MOST-AWARE reader. Persuasion is over; only terms remain.
+ *
+ * ⚠️ BOTH EXAMPLES CARRY A REAL REASON TO ACT — a genuine end date and a genuine stock
+ * limit. Neither invents a countdown, because a fake deadline is the fastest way to
+ * lose a warm buyer, and few-shots teach behaviour far more strongly than the slot's
+ * own prohibition does.
+ *
+ * @type {HppaExample[]}
+ */
+export const OFFER_URGENCY_BODY_EXAMPLES = [
+  {
+    category: "running shoes",
+    collidesWith: ["footwear", "shoe", "apparel", "sport", "fitness", "athletic", "running"],
+    breakdown: [
+      { slot: "HOOK", text: "$40 off the pair you already have in your cart.", source: null },
+      { slot: "STACK", text: "Comes with the second set of laces and the bag, normally $18.", source: "product:bundle_contents" },
+      { slot: "REASON", text: "This colourway ends with the spring run. It does not come back.", source: null },
+      { slot: "ASK", text: "Checkout takes a minute.", source: null },
+    ],
+    headline: { text: "$40 off, until the run ends", strategy: "offer-lead", chars: 27 },
+    cta: "SHOP_NOW",
+    notice: "the HOOK is the TERMS, not persuasion — this reader is already sold. STACK adds real inclusions and cites them. REASON is a true limit (a discontinued run), never an invented countdown. ASK is a door, not an argument.",
+  },
+  {
+    category: "online photography course",
+    collidesWith: ["course", "education", "training", "learning", "photo", "creative", "class"],
+    breakdown: [
+      { slot: "HOOK", text: "Enrolment closes Friday. $120 off until it does.", source: null },
+      { slot: "STACK", text: "Includes the live critique sessions, which are not sold separately.", source: "product:includes_critiques" },
+      { slot: "REASON", text: "The group starts together, so the next one is not until March.", source: null },
+      { slot: "ASK", text: "Take your seat.", source: null },
+    ],
+    headline: { text: "Doors close Friday", strategy: "deadline", chars: 18 },
+    cta: "SIGN_UP",
+    notice: "the HOOK states the deadline and the discount plainly. STACK names one real inclusion and cites it. REASON is structural (a cohort start), which is why it is honest. ASK is four words.",
+  },
+];
+
+/** Every framework's example set, keyed by framework id. */
+export const BODY_EXAMPLES_BY_FRAMEWORK = {
+  HPPA: HPPA_BODY_EXAMPLES,
+  BAB: BAB_BODY_EXAMPLES,
+  PROOF_REVERSAL: PROOF_REVERSAL_BODY_EXAMPLES,
+  OFFER_URGENCY: OFFER_URGENCY_BODY_EXAMPLES,
+};
+
+/**
  * Pick the first example whose category doesn't collide with the brand's
  * industry. Falls back to the first example when every example collides
  * (extremely unlikely given the categories are mutually distinct).

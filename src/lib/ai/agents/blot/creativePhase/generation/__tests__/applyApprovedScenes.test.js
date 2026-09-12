@@ -43,6 +43,14 @@ describe("applyApprovedScenes", () => {
       fidelity: null,
       register: null,
       register_source: null,
+      // ⚠️ THE THIRD WHITELIST THESE DIED IN. finish, type_setting and evidence were
+      // added to proposeAdScenes' return and to normalizeScene, and this rebuild ate
+      // them anyway — the live row came back carrying none of the three. Asserted
+      // exhaustively here on purpose: toEqual is what catches the next field someone
+      // adds upstream and forgets to carry through this function.
+      finish: null,
+      type_setting: null,
+      evidence: null,
       // Whose the words are. Blot's own line gets re-checked against the agreed
       // hook at build; the owner's never does.
       words_are_the_owners: false,

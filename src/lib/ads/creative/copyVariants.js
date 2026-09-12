@@ -128,7 +128,8 @@ export function inventsAFigure(candidate, approvedTexts) {
  * @param {Object}   args
  * @param {string}   args.primary        — the approved line. Always index 0, never dropped.
  * @param {string[]} [args.alternates]   — candidate rewordings, in the writer's own order.
- * @param {number}   args.maxChars       — Meta's api_max for this field.
+ * @param {number}   args.maxChars       — Meta's display_max for this field: the point
+ *   the feed truncates, not the point Meta rejects. Copy past it is not read.
  * @param {boolean}  [args.ownerStated]  — the advertiser wrote the primary themselves.
  * @param {string[]} [args.approvedTexts]— everything already approved for this ad, for the figure check.
  * @param {string}   [args.mustContain]  — a line every variant has to keep (the agreed hook).
@@ -204,7 +205,17 @@ export function copyWithVariants({ generated, limits, ownerStated = {}, agreedHo
     const { texts, dropped } = resolveTextVariants({
       primary,
       alternates,
-      maxChars: limits?.[key]?.api_max,
+      /**
+       * ⚠️ display_max, NOT api_max. This gate measured against Meta's REJECTION
+       * threshold (2,200 chars for a body), so the only variant it could ever drop
+       * was one Meta would have refused outright — seventeen times past the point a
+       * human stops reading. All eight bodies on live plan 6dfaf726 ran 185-267
+       * chars against a 125-char cut and every one of them sailed through here.
+       *
+       * The lead is capped by the schema and is never dropped, so this only ever
+       * costs an over-long alternate, which is exactly what it should cost.
+       */
+      maxChars: limits?.[key]?.display_max,
       ownerStated: Boolean(ownerStated[key]),
       approvedTexts: approved,
       // The hook is an OPENING line, so it binds the body. A headline is its own

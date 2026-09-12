@@ -59,6 +59,7 @@ import { generateSingleAd } from "./generateSingleAd";
 import { generateReplicationConcept } from "./generateReplicationConcept";
 import { logEvent } from "@/lib/utils/eventLog";
 import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
+import { DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
 
 // fetchProductGrounding lives in @/lib/ai/shared/productImages (imported above)
 // — shared with the generate_ad image tool instead of duplicated here.
@@ -128,7 +129,11 @@ async function generateOneCreativeImpl({
   styleNote = null, // the USER's own "keep this look" ask, carried across a batch.
                     // Never Blot's invented aesthetic — it lands verbatim in the
                     // image prompt, which is exactly how a set flattens.
-  aspectRatio = "1:1", // the preview's shape; square is the reused 1:1 variant
+  // ⚠️ 4:5, NOT 1:1. The campaign build shipped square into every placement and never
+  // produced another crop, because the reframe is an on-demand route no build path
+  // calls. Portrait is the largest still footprint Meta gives in the feed and crops
+  // down to square cleanly. See DEFAULT_AD_IMAGE_ASPECT.
+  aspectRatio = DEFAULT_AD_IMAGE_ASPECT,
   suppressOverlayText = false, // force NO on-image text (the video path: model-
                                // rendered text warps/crops when animated, so the
                                // clip is clean and the message rides in the copy)

@@ -294,6 +294,18 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
         // conversation knew Blot had CHOSEN its shots and the creatives — the rows any
         // learning pass reads — recorded null. Half an instrument is not an instrument.
         register_source: match.register_source || null,
+        /**
+         * ⚠️ THE THIRD WHITELIST IN A ROW TO EAT THESE. proposeAdScenes' return and
+         * normalizeScene both dropped `finish`, `type_setting` and `evidence` until
+         * they were added there; this rebuilds the object field by field, so it ate
+         * them anyway and the live row came back with none of the three. The two
+         * comments directly above document the identical bug happening twice before.
+         * Any field added to a scene has to be added in all three places or it dies
+         * silently somewhere in the middle.
+         */
+        finish: match.finish || null,
+        type_setting: match.type_setting || null,
+        evidence: match.evidence || null,
         // ⚠️ THESE TWO USED TO BE DROPPED HERE, AND DROPPING THEM BROKE THE ADS.
         // They record WHICH image the owner approved this shot to copy. Losing them
         // left the box's picture-to-image binding to `asset_mapping` alone — a

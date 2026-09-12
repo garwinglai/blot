@@ -42,16 +42,20 @@ export function assessAngleFidelity(angle) {
     });
   }
 
-  // A framework the user's angle chose but that v1 doesn't build yet is silently
-  // swapped for HPPA. Flag only a MEANINGFUL mismatch (ignore the retired PAS
-  // default and an angle that already resolves to its choice).
+  // A framework the angle chose but that has no slot list is silently swapped for the
+  // one its awareness stage resolves to. Flag only a MEANINGFUL mismatch (ignore the
+  // retired PAS default and an angle that already resolves to its own choice).
+  //
+  // ⚠️ THE SET THIS CATCHES SHRANK. BAB, PROOF_REVERSAL and OFFER_URGENCY are built now
+  // and the awareness ladder routes to all three, so choosing one resolves to itself and
+  // raises nothing. AIDA is what is left unbuilt.
   const chosen = has(a.body_framework) ? a.body_framework : null;
   const resolvedId = frameworkForAngle(a)?.id || null;
   if (chosen && chosen !== "PAS" && resolvedId && chosen !== resolvedId) {
     gaps.push({
       field: "body_framework",
       severity: "medium",
-      effect: `chosen copy structure "${chosen}" isn't built in v1 — the ad falls back to ${resolvedId}`,
+      effect: `chosen copy structure "${chosen}" has no slots built — the ad falls back to ${resolvedId}`,
     });
   }
 

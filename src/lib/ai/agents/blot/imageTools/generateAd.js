@@ -132,12 +132,16 @@ export function createGenerateAdTool(context) {
       // ⚠️ WAS `cta` UNTIL 2026-09-09 AND IT RENDERED A DEAD BUTTON, which Meta's
       // Nonexistent Functionality policy prohibits. Meta draws the real call-to-action
       // beneath the picture from `call_to_action_type`; this fills the same space with a fact.
+      // ⚠️ THE EXAMPLES CAME OUT because the model was picking from them. Its twin in
+      // planCohortBriefs listed "No credit card required" and an ad shipped saying
+      // exactly that for a business that had removed the offer. See that file's header.
       reassurance: z.string().max(28).optional().describe(
-        "Optional line of fine print that removes the last objection — 2-5 words, a FACT rather "
-        + "than an instruction ('7-day free trial', 'No credit card required', 'Free returns', "
-        + "'Cancel anytime'). Only when the ad carries on-image text at all, and only for "
-        + "something the business actually offers. Like overlay_text, this is shown to the owner "
-        + "before it is rendered — pass the exact words they saw.",
+        "Optional line of fine print that removes the last objection — 2-5 words, and it must be "
+        + "a FACT about THIS business you can point to in the product record, the landing page, "
+        + "the offer on this plan, or something the owner typed. If you cannot name where it came "
+        + "from, OMIT THIS FIELD. Never invent a trial, guarantee, refund, discount or payment "
+        + "condition. Only when the ad carries on-image text at all. Like overlay_text, this is "
+        + "shown to the owner before it is rendered — pass the exact words they saw.",
       ),
       offer: z.string().max(120).optional().describe(
         // ⚠️ THIS RULE USED TO PRINT THE OVER-PROMISE IT BANNED, and its twin in

@@ -32,10 +32,18 @@ const PER_REGEN_TIMEOUT_MS = 30_000;
 // to the text. Callers that persist this value clear
 // creative.primary_text_breakdown alongside it; a full cohort build
 // (generateSingleAd) is what produces a fresh slot structure.
+/**
+ * ⚠️ CAPPED AT display_max, THE SAME AS generateSingleAd. This is the SECOND
+ * producer of the same three fields, and it had the api_max caps the build path
+ * has now dropped. Left alone, "rewrite the primary text" would have quietly
+ * handed back a 260-character body that truncates on the feed, on a creative whose
+ * original copy was constrained to fit — a fix that holds on the way in and leaks
+ * on every edit afterwards.
+ */
 const FIELD_SCHEMAS = {
-  headline: z.string().min(3).max(META_LIMITS.headline.api_max),
-  primary_text: z.string().min(20).max(META_LIMITS.primary_text.api_max),
-  description: z.string().min(0).max(META_LIMITS.description.api_max),
+  headline: z.string().min(3).max(META_LIMITS.headline.display_max),
+  primary_text: z.string().min(20).max(META_LIMITS.primary_text.display_max),
+  description: z.string().min(0).max(META_LIMITS.description.display_max),
   cta: z.enum(META_CTAS),
 };
 
