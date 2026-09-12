@@ -75,8 +75,22 @@ export function createConfirmCampaignDiagnosisTool(context) {
           .describe("The moment the problem actually bites — the specific scene where they notice it and go looking. Concrete and time-bound, not a general state of dissatisfaction."),
       }).optional()
         .describe("Your read of the buyer, derived from the page you read, the brand feedstock, the product and what they told you. Pass it on 'approved' to record your own read, or on 'corrected' with THEIRS. Every angle you propose afterwards must attack one of these four."),
+      /**
+       * ## ⚠️ THE OFFER IS ITS OWN BEAT NOW, AND THIS TOOL SETTLING IT SKIPPED THAT BEAT
+       *
+       * This field predates the offer rung. It settled the offer field with the
+       * diagnosis's own outcome — so a diagnosis the owner approved recorded the offer as
+       * `owner_agreed` too, `isDecided` read true, and the ladder walked straight past the
+       * rung. Live 2026-09-12 the offer was recorded as agreed in a conversation where the
+       * owner was never shown a single option, never saw what was set aside, and never
+       * said a word about it. A false attribution AND a skipped checkpoint from one write.
+       *
+       * ⚠️ IT STILL ACCEPTS AN OFFER THE OWNER THEMSELVES NAMED, because refusing that
+       * would make them repeat it. What it no longer does is settle one they never
+       * discussed — see offerStandingFromDiagnosis.
+       */
       offer: z.string().nullable().optional()
-        .describe("The offer that will run, campaign-wide, in one short phrase. Pass null explicitly when they decided to run full price — that is a real decision and recording it stops you re-proposing one."),
+        .describe("ONLY when the USER themselves named a promotion during the read — \"we run 20% off first orders\". One short phrase. ⚠️ DO NOT pass null to mean full price and do not pass your own recommendation: the offer has its own beat right after this one, where every option gets priced and put to them. Passing anything here that they did not say skips that beat entirely."),
       objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).optional()
         .describe("Only when they CORRECTED the objective you stated back to them. Omit otherwise."),
       lead_destination: z.enum(["WEBSITE", "INSTANT_FORM"]).optional()
@@ -196,8 +210,16 @@ export function createConfirmCampaignDiagnosisTool(context) {
         transcript: context.history,
       }).catch(() => null);
 
+      /**
+       * ⚠️ ONLY WHAT THEY SAID, AND ONLY AS THEIR OWN STATEMENT. Anything else belongs to
+       * the offer beat, which prices the options and shows them the one it set aside. A
+       * value recorded here with the diagnosis's outcome closes that beat before it opens.
+       */
+      const offerIsTheirs = offer !== undefined
+        && offer !== null
+        && ownerReallySaid(ownerWords(context.history), offer);
       let offerOutcome = null;
-      if (offer !== undefined && productId) {
+      if (offerIsTheirs && productId) {
         const { data: productRow } = await supabase
           .from("products")
           .select("id, price_cents, margin_percent, product_type")
@@ -207,7 +229,7 @@ export function createConfirmCampaignDiagnosisTool(context) {
 
         offerOutcome = await recordOfferDecision({
           supabase, userId, conversationId, conversation,
-          productId, offer, outcome, ownerSaid: owner_said,
+          productId, offer, outcome: "owner_stated", ownerSaid: owner_said,
           product: productRow || null,
           // Scoped the same way every other pin read is: a projection for another
           // product says nothing about whether THIS offer goes underwater.

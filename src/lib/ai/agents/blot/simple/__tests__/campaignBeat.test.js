@@ -1070,3 +1070,29 @@ describe("the buyer gets said out loud", () => {
       .toMatch(/Nothing on record says who these ads are for/);
   });
 });
+
+/**
+ * ## ⚠️ A BEAT THAT IS SETTLED BEFORE IT OPENS NEVER HAPPENS
+ *
+ * `confirm_campaign_diagnosis` predates the offer rung and settled the offer field with
+ * the diagnosis's own outcome. So a diagnosis the owner approved recorded the offer as
+ * agreed too, `isDecided` read true, and the ladder walked straight past the rung. Live
+ * 2026-09-12 the offer was "owner_agreed" in a conversation where the owner was never
+ * shown an option, never saw what was set aside, and never said a word about it.
+ */
+describe("the offer rung actually opens", () => {
+  const afterRead = (over) => resolveCampaignBeat(onCampaignPath({
+    activeProductId: "p1", budgetNamed: true, goalSettled: true,
+    economicsPin: { product_id: "p1" },
+    diagnosis: { product_id: "p1", proposed_at: "t", settled_at: "t", outcome: "approved" },
+    ...over,
+  }));
+
+  it("opens after an approved diagnosis rather than being closed by it", () => {
+    expect(afterRead({ offerSettled: false })).toBe(BEATS.OFFER);
+  });
+
+  it("closes only on a real offer decision", () => {
+    expect(afterRead({ offerSettled: true })).toBe(BEATS.ANGLES);
+  });
+});
