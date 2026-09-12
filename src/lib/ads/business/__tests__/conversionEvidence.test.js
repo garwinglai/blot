@@ -130,3 +130,40 @@ describe("buildConversionEvidence", () => {
     expect(buildConversionEvidence({}).product).toBeNull();
   });
 });
+
+/**
+ * ## ⚠️ CONNECTED TWICE IS NOT DISCONNECTED
+ *
+ * resolveAdAccount refuses to GUESS between several accounts, which is right — planning
+ * one business's campaign off another's numbers produces a read that is real, specific
+ * and about somebody else. The first version of the goal-beat tool turned that refusal
+ * into "no Meta account connected". Live 2026-09-12 an owner with TWO accounts and 45
+ * imported campaigns was told "I can't see your Meta account or pixel" in the first
+ * message and again in the second, and eight minutes later the same conversation asked
+ * which of their two accounts to use.
+ */
+describe("an owner with more than one ad account", () => {
+  it("is never told their account is not connected", () => {
+    const e = buildConversionEvidence({
+      product: PRODUCT, metaConnected: false, accountsPendingChoice: 2,
+    });
+    const said = e.blind_to.join(" ");
+    expect(said).toMatch(/2 ad accounts connected/);
+    expect(said).toMatch(/NOT that you cannot see their account/);
+    expect(said).not.toMatch(/there is no Meta account connected/);
+  });
+
+  it("still says plainly that nothing is connected when nothing is", () => {
+    const e = buildConversionEvidence({ product: PRODUCT, metaConnected: false });
+    expect(e.blind_to.join(" ")).toMatch(/there is no Meta account connected/);
+    expect(e.accounts_pending_choice).toBe(0);
+  });
+
+  /** One account that simply failed to resolve is the disconnected case, not the ambiguous one. */
+  it("does not treat a single unresolved account as ambiguous", () => {
+    const e = buildConversionEvidence({
+      product: PRODUCT, metaConnected: false, accountsPendingChoice: 1,
+    });
+    expect(e.blind_to.join(" ")).toMatch(/there is no Meta account connected/);
+  });
+});

@@ -365,3 +365,53 @@ describe("recordBuiltPlan writes the shape and the geo", () => {
     expect(staleFields(doc)).toEqual([]);
   });
 });
+
+/**
+ * ## ⚠️ THE SHAPE THE DOCS DESCRIBE IS NOT THE SHAPE THE BUILD EMITS
+ *
+ * geoFromPlan was written against planDataSchema's example, which nests geo under
+ * `targeting.geo_locations`. A real build emits it FLAT — `targeting.countries`. So on
+ * 2026-09-12 a national US campaign recorded no geo at all while `structure`, written
+ * from the same plan in the same breath, came out fine. This fixture is the targeting
+ * object lifted verbatim from that plan.
+ */
+describe("geoFromPlan reads the shape a real build produces", () => {
+  const REAL_FLAT = {
+    campaigns: [{
+      ad_sets: [{
+        role: "prospecting",
+        targeting: {
+          cities: [], age_max: 65, age_min: 18, regions: [], countries: ["US"],
+          interests: [], custom_audiences: [], custom_locations: [],
+          advantage_audience: true, excluded_custom_audiences: [],
+        },
+      }],
+    }],
+  };
+
+  it("reads the flat keys the build actually writes", () => {
+    expect(geoFromPlan(REAL_FLAT)).toMatchObject({ countries: ["US"], regions: [], cities: [] });
+  });
+
+  it("still reads the nested form, because both exist depending on the path", () => {
+    const nested = { ad_sets: [{ targeting: { geo_locations: { countries: ["CA"], regions: [] } } }] };
+    expect(geoFromPlan(nested).countries).toEqual(["CA"]);
+  });
+
+  it("records a local campaign's cities rather than reading it as nationwide", () => {
+    const local = { ad_sets: [{ targeting: { countries: [], cities: [{ name: "Atlanta" }], custom_locations: [{ lat: 1 }] } }] };
+    const g = geoFromPlan(local);
+    expect(g.cities).toEqual(["Atlanta"]);
+    expect(g.custom_location_count).toBe(1);
+  });
+
+  it("records the geo end to end off a real-shaped plan", async () => {
+    const { api, state } = sb();
+    await recordBuiltPlan({
+      supabase: api, ...ARGS, conversation: { metadata: state.metadata }, productId: P,
+      offer: null, planData: { ...PLAN, ...REAL_FLAT },
+    });
+    const doc = readStrategy({ metadata: state.metadata }, { productId: P });
+    expect(fieldValue(doc, "geo").countries).toEqual(["US"]);
+  });
+});

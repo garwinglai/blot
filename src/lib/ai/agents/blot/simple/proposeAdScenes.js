@@ -51,7 +51,12 @@ import { resolvePictureWords } from "@/lib/ads/creative/ownerPictureWords";
 import { readExcusedImages, persistExcusedImages } from "@/lib/ads/creative/excusedSharedImages";
 import { adLabelList } from "@/lib/ads/creative/adNumbering";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { fieldValue } from "@/lib/ads/strategy/readStrategy";
+import { fieldValue, fieldStatus } from "@/lib/ads/strategy/readStrategy";
+import { persistStrategyField } from "@/lib/ads/strategy/persistStrategy";
+import {
+  STATUS as STRATEGY_STATUS,
+  SOURCE as STRATEGY_SOURCE,
+} from "@/lib/ads/strategy/strategyShape";
 
 const MAX_ADS = 12;
 
@@ -1507,6 +1512,51 @@ export function createProposeAdScenesTool(context) {
             supabase, userId, conversationId, conversation: context.conversation,
             bypassedAtIso: draftedAt,
           }).catch(() => {});
+        }
+
+        /**
+         * ## ⚠️ THE ANGLES THIS TOOL IS DRAWING FOR WERE BEING THROWN AWAY
+         *
+         * Live 2026-09-12: a campaign was built with three angles, and the strategy
+         * document recorded none of them. `confirm_angles` never fired — Blot wrote
+         * "I've finalized the diagnosis and the angle set" in prose and called nothing —
+         * so the only record of what that campaign argued was the ad copy itself.
+         *
+         * That is the failure class documented on confirm_ad_scenes, and the fix that
+         * works for it is not more instruction. It is putting the write on a tool the
+         * model actually calls. This one it always calls, because it produces something
+         * the owner can see, and it ALREADY carries everything the field needs:
+         * angle_label, hook, buyer_reason and awareness, per ad.
+         *
+         * ⚠️ RECORDED AS PROPOSED, NEVER AGREED. `confirm_angles` holds the transcript
+         * gate, and it is the only thing that can honestly claim the owner signed off. A
+         * backfill knows what was DRAWN, not what was AGREED, and recording the stronger
+         * status would launder a guess into an approval — which is the same defect one
+         * layer down.
+         *
+         * ⚠️ AND IT NEVER OVERWRITES A REAL CONFIRMATION. If confirm_angles did fire,
+         * that record is settled and carries the owner's words; this must not replace it
+         * with a weaker one written microseconds later.
+         */
+        const existingAngles = readStrategyWithLegacy(context.conversation, { productId });
+        if (productId && fieldStatus(existingAngles, "angles") === STRATEGY_STATUS.UNSET) {
+          const drawn = ok
+            .map((s) => ({
+              label: s.angle_label || null,
+              buyer_reason: s.buyer_reason || null,
+              hook: s.hook || null,
+              awareness: s.awareness || null,
+              angle_strategy: null,
+              thesis_slot: null,
+            }))
+            .filter((a) => a.label);
+          if (drawn.length) {
+            await persistStrategyField({
+              supabase, userId, conversationId, conversation: context.conversation,
+              productId, name: "angles", value: drawn,
+              status: STRATEGY_STATUS.PROPOSED, source: STRATEGY_SOURCE.BLOT_PROPOSED,
+            }).catch(() => {});
+          }
         }
       }
 

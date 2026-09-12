@@ -107,7 +107,7 @@ export function pastObjectives(adSets, currency = "USD") {
  */
 export function buildConversionEvidence({
   product = null, pixelVolumes = null, metaConnected = false,
-  pastAdSets = null, currency = "USD",
+  accountsPendingChoice = 0, pastAdSets = null, currency = "USD",
 }) {
   const pixel = metaConnected ? pixelSignal(pixelVolumes) : null;
   const past = Array.isArray(pastAdSets) ? pastObjectives(pastAdSets, currency) : null;
@@ -118,7 +118,23 @@ export function buildConversionEvidence({
    * instruction it is. Same construction as the diagnosis's must_not_claim.
    */
   const blindTo = [];
-  if (!metaConnected) {
+  if (!metaConnected && accountsPendingChoice > 1) {
+    /**
+     * ⚠️ CONNECTED TWICE IS NOT DISCONNECTED, AND SAYING SO WAS A LIE ABOUT THEIR OWN
+     * ACCOUNT. Live 2026-09-12 an owner with two accounts and 45 imported campaigns was
+     * told "I can't see your Meta account or pixel" twice in the first two messages, and
+     * eight minutes later the same conversation asked which of their two accounts to
+     * use. The resolver was right to refuse to guess; the sentence built on that refusal
+     * was wrong.
+     */
+    blindTo.push(
+      `What their pixel records and what they have run before — they have ${accountsPendingChoice}`
+      + " ad accounts connected and nothing here says which one this campaign is for, so"
+      + " reading either would risk quoting another business's numbers. Say the history is"
+      + " there and you will pick it up once you know which account, NOT that you cannot"
+      + " see their account — they can see it is connected.",
+    );
+  } else if (!metaConnected) {
     blindTo.push(
       "What their pixel records, what they have run before, and what any of it cost —"
       + " there is no Meta account connected. Do not imply you looked at their account.",
@@ -152,6 +168,8 @@ export function buildConversionEvidence({
     } : null,
     pixel,
     meta_connected: metaConnected,
+    // >1 means connected but ambiguous — see the blind_to branch above.
+    accounts_pending_choice: accountsPendingChoice || 0,
     past_objectives: past,
     blind_to: blindTo,
   };

@@ -104,19 +104,37 @@ export function createConsultBusinessModelTool(context) {
         .maybeSingle();
 
       /**
-       * ⚠️ NO AD-ACCOUNT PICKER HERE, DELIBERATELY. An owner with several accounts gets
-       * asked which one at the diagnosis, where the answer decides whose NUMBERS get
-       * quoted. Asking it at the goal beat would front-load a question onto the turn that
-       * is supposed to give them something, and the objective is not account-specific
-       * enough to be worth it. resolveAdAccount refuses to guess, so a multi-account
-       * owner simply reads as "history unavailable" here and is told so.
+       * ## ⚠️ "NOT CONNECTED" AND "CONNECTED TWICE" ARE OPPOSITE FACTS AND THIS TOLD
+       * THE OWNER THE WRONG ONE
+       *
+       * resolveAdAccount refuses to GUESS between several accounts — correctly, because
+       * planning one business's campaign off another's numbers produces a read that is
+       * real, specific, and about somebody else. The first version of this treated that
+       * refusal as "no Meta account", which I wrote down as a deliberate simplification.
+       *
+       * It was wrong. Live 2026-09-12, an owner with TWO connected accounts and 45
+       * imported campaigns was told "I can't see your Meta account or pixel" in the first
+       * message and again in the second — and eight minutes later the same conversation
+       * asked which of their two ad accounts to use. A false statement about their own
+       * account, twice, on the turn that decides whether they think this thing can look
+       * anything up.
+       *
+       * So the two are now distinguished. Neither one asks the picker here: the account
+       * question belongs at the diagnosis, where the answer decides whose NUMBERS get
+       * quoted, and front-loading it onto the turn that is supposed to GIVE them
+       * something is the interrogation this beat exists to avoid. What changes is that
+       * Blot is told the truth about which situation it is in.
        */
       let integration = null;
+      let accountsPendingChoice = 0;
       try {
         const resolved = await resolveAdAccount({
           supabase, userId, preferredAdAccountId: context.selectedAdAccountId || null,
         });
         integration = resolved.integration || null;
+        if (!integration && resolved.needsChoice) {
+          accountsPendingChoice = (resolved.accounts || []).length;
+        }
       } catch { /* treated as not connected */ }
 
       const cache = meta.strategist_cache || {};
@@ -147,6 +165,7 @@ export function createConsultBusinessModelTool(context) {
         product,
         pixelVolumes,
         metaConnected: Boolean(integration),
+        accountsPendingChoice,
         pastAdSets,
         currency: context.adCurrency || "USD",
       });

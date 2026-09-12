@@ -62,17 +62,36 @@ export function structureFromPlan(planData) {
 export function geoFromPlan(planData) {
   const countries = new Set();
   const regions = new Set();
+  const cities = new Set();
   let custom = 0;
   for (const a of adSetsOf(planData)) {
-    const g = a?.targeting?.geo_locations || {};
+    /**
+     * ⚠️ FLAT FIRST, NESTED SECOND, AND READING ONLY THE NESTED ONE MEANT READING
+     * NOTHING.
+     *
+     * adSetEditTransforms says the plan carries "BOTH the flat keys and the nested
+     * geo_locations so the display readers + push" both work — but which one is present
+     * depends on the path that wrote it. The BUILD emits flat: `targeting.countries`.
+     * The schema doc's example shows the nested form, this was written against that
+     * example, and so on 2026-09-12 a national US campaign recorded no geo at all while
+     * `structure` written in the same breath came out fine.
+     *
+     * `completeness.js` already had the right idiom — `t.geo_locations || t` — and this
+     * is the same union. Tested against the shape a real build produced, not the one the
+     * docs describe.
+     */
+    const t = a?.targeting || {};
+    const g = t.geo_locations || t;
     for (const c of g.countries || []) countries.add(c);
     for (const r of g.regions || []) regions.add(typeof r === "string" ? r : (r?.key || r?.name));
+    for (const c of g.cities || []) cities.add(typeof c === "string" ? c : (c?.name || c?.key));
     custom += (g.custom_locations || []).length;
   }
-  if (!countries.size && !regions.size && !custom) return null;
+  if (!countries.size && !regions.size && !cities.size && !custom) return null;
   return {
     countries: [...countries].filter(Boolean).sort(),
     regions: [...regions].filter(Boolean).sort(),
+    cities: [...cities].filter(Boolean).sort(),
     custom_location_count: custom,
   };
 }

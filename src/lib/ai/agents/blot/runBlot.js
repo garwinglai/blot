@@ -57,6 +57,7 @@ import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
 import { wasAgreed, fieldValue } from "@/lib/ads/strategy/readStrategy";
 import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
 import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
+import { ownerJustAffirmed } from "./simple/ownerQuote";
 import {
   CAMPAIGN_STRATEGY_KEY,
   STATUS as STRATEGY_STATUS,
@@ -685,7 +686,18 @@ async function runBlotImpl(args) {
   const liveObjective = settledObjective || diagnosis?.objective || scopedPin?.objective || null;
   const beatBlock = simpleCreative
     ? ""
-    : renderBeatBlock(beat, { objective: liveObjective, diagnosis, adScenes });
+    : renderBeatBlock(beat, {
+      objective: liveObjective,
+      diagnosis,
+      adScenes,
+      /**
+       * ⚠️ "THEY JUST SAID YES" IS A FACT THIS BLOCK CANNOT DERIVE FROM STATE, because
+       * the thing it would have to read — that the angles were proposed — is precisely
+       * what has no artifact until they are recorded. The transcript has it, and the
+       * same helper every confirm tool already gates on answers it.
+       */
+      ownerAffirmed: ownerJustAffirmed(history),
+    });
   // What was read and what was agreed, at the tail. Separate from the beat block
   // because it OUTLIVES its beat: the refusals and the settled awareness matter most
   // on the angles turn, two beats after the diagnosis closed.

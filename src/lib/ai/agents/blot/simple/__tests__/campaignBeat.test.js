@@ -604,3 +604,48 @@ describe("the angles beat always says who the ads are for", () => {
     expect(block).toMatch(/never confirmed it|never answered it/i);
   });
 });
+
+/**
+ * ## ⚠️ THE RUNG THAT COULD ONLY PROPOSE
+ *
+ * `diagnosis_answered` exists because guidance that only knows how to PROPOSE will
+ * propose again when the owner answers. The angles rung had no such variant, so it did
+ * exactly that. Live 2026-09-12: angles put to the owner, "looks good", the same angles
+ * put to them again four minutes later, and the campaign built with no angles on the
+ * record at all — because the only thing that ends this rung is a tool that never fired.
+ */
+describe("the angles beat when they have already answered", () => {
+  const block = (opts) => renderBeatBlock(BEATS.ANGLES, opts);
+
+  it("stops proposing and records instead", () => {
+    const b = block({ ownerAffirmed: true });
+    expect(b).toMatch(/DO NOT PROPOSE THEM AGAIN/);
+    expect(b).toMatch(/Call confirm_angles NOW/);
+  });
+
+  it("still proposes when they have not answered yet", () => {
+    const b = block({ ownerAffirmed: false });
+    expect(b).not.toMatch(/DO NOT PROPOSE THEM AGAIN/);
+    expect(b).toMatch(/what the ads ARGUE/);
+  });
+
+  /**
+   * ⚠️ AN AFFIRMATION OUTRANKS THE DESTINATION ASK. Going back to "website or instant
+   * form?" at the moment they said yes to the angles is what makes the rung feel looped.
+   */
+  it("records rather than re-asking the lead destination", () => {
+    const b = block({ ownerAffirmed: true, objective: "LEADS", diagnosis: null });
+    expect(b).toMatch(/Call confirm_angles NOW/);
+    expect(b).not.toMatch(/WHERE LEADS ARE CAPTURED/);
+  });
+
+  it("asks the destination first when they have NOT just answered", () => {
+    const b = block({ ownerAffirmed: false, objective: "LEADS", diagnosis: null });
+    expect(b).toMatch(/WHERE LEADS ARE CAPTURED/);
+  });
+
+  /** Recording is not a beat — it must carry straight on or it trades a loop for a turn. */
+  it("tells it to draft the pictures in the same message", () => {
+    expect(block({ ownerAffirmed: true })).toMatch(/propose_ad_scenes/);
+  });
+});

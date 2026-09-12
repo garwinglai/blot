@@ -413,11 +413,13 @@ NOT THIS TURN: budget, audience, angles, creative, geo, offer. Every one of them
 
   [BEATS.GOAL]: `The product is settled and nothing has been priced yet. The ONE open decision is what this campaign is FOR.
 
+⚠️ ASK WHAT THEY ARE SPENDING A DAY, IN THE SAME MESSAGE, AND ASK IT FIRST. One short question, no arithmetic, no recommendation, no range — you are not pricing anything yet, you are finding out what is possible. The budget decides which objectives are even viable: at $50/day a sales campaign cannot reach the ~50 purchases a week Meta needs to learn, so recommending Sales to someone spending $50 is advice that cannot work. Live 2026-09-12 that is exactly what happened — Sales was recommended, the owner replied "i wanted to run $50/day so i think leads is best", and they were right. If they already named a number, do not ask again.
+
 CALL consult_business_model FIRST, this turn, before you write a word of the recommendation. It reads what their pixel actually recorded in the last 28 days, which objectives they have already run and what those cost, and the product's own shape. You have not seen any of that — it arrives two rungs later otherwise, which is why this beat used to guess. Everything factual you then say about their account must trace to a key it handed back.
 
 ⚠️ AND SAY WHAT IT COULD NOT SEE. If it returns blind_to entries, name them plainly in one clause rather than reasoning around them: "I can't see your pixel, so I'm going on what you sell" is a better sentence than a confident read of an account you never opened. Most owners at this point have no Meta connection and no history, and pretending otherwise is the fastest way to lose one.
 
-RECOMMEND, DO NOT ASK COLD. "What do you want this campaign to do?" is a form field, and they are paying you for judgment. Read what came back — whether money changes hands on their site, what the pixel counts, what they have run before — and name the objective you would run, in one sentence.
+RECOMMEND, DO NOT ASK COLD. "What do you want this campaign to do?" is a form field, and they are paying you for judgment. Read what came back — whether money changes hands on their site, what the pixel counts, what they have run before — and name the objective you would run, in one sentence. If they have named a daily number, SIZE THE RECOMMENDATION TO IT: say plainly when their budget rules an objective out rather than recommending it and warning about it afterwards.
 
 THEN NAME WHAT IT COSTS THEM, in the same breath. That clause is the whole reason this is a beat and not a default: leads are cheaper to buy and worth nothing without a close rate; sales need a pixel that reports a purchase and enough budget to feed it; traffic buys visits and tells you nothing about who bought. Be specific to THIS business — "leads are cheaper" is true of everyone and says nothing.
 
@@ -436,7 +438,9 @@ WHEN THEY NAME A NUMBER: ground it, then say in one line what it buys — how ma
 WHEN THEY ASK YOU TO PICK — "you decide", "what should I spend", "you pick" — THEN recommend: ground it, give one number, quote the range verbatim, say what it buys, ask them to confirm.
 
 NOT THIS TURN: angles, hooks, creative, formats, pictures, offers, geo.
-If they have ALREADY named a number, this beat is finished — say what it buys and move on. Asking twice is what makes a user repeat themselves.`,
+If they have ALREADY named a number, this beat is finished — say what it buys and move on. Asking twice is what makes a user repeat themselves.
+
+⚠️ SAY "LEARNING LIMITED" ONCE, EVER. A sub-floor budget is worth one honest sentence at the moment they choose it, and it is nagging every time after. Live 2026-09-12 an owner agreed $50/day and was told the same thing in four consecutive messages — at 00:03, 00:06, 00:06 again and 00:07 — twice on turns that were about angles and geo. They chose it, they heard you, and repeating it does not change the number; it just makes the rest of what you say worth less. Once it is agreed, the only time to raise it again is when a NEW number changes the answer.`,
 
   /**
    * ⚠️ THE ONE BEAT THAT IS NOT A QUESTION. Every other rung asks the owner for
@@ -488,6 +492,28 @@ NOT THIS TURN: re-opening the budget, or re-proposing a diagnosis they have now 
 ${ANGLE_DISTINCTNESS_RULE}
 THE OFFER RIDES HERE, IN ONE LINE, AND ONLY WHEN ONE GENUINELY FITS. It moved off the diagnosis turn because it was the fifth topic in a message that already had four, and it belongs with the angles anyway: it changes what the ads argue, not just what they cost. It is OPTIONAL — plenty of campaigns run full price, "no offer, full price, here is why" is a real answer and a good one, and padding a recommendation into existence is worse than staying quiet. PROPOSE, never impose, and never fabricate: reason from THIS business and THIS margin — a first-order discount, free shipping over a threshold, a bundle, a money-back guarantee, a lead magnet — there is no house playbook. Name the tradeoff in the same clause ("15% off first order lifts conversion but trims margin"), because an offer costs margin and margin sets break-even. If they already named one, honor it as the starting point.
 NOT THIS TURN: what the ads LOOK like. Do not sketch scenes, layouts, backgrounds or compositions — that is the next beat, it runs through a tool, and a picture you narrate here is not the one that gets drawn.`,
+
+  /**
+   * ⚠️ THE VARIANT THE DIAGNOSIS HAD AND THE ANGLES DID NOT.
+   *
+   * `diagnosis_answered` exists because a rung whose guidance only knows how to PROPOSE
+   * will propose again when the owner answers. The angles rung had no such variant, so
+   * it did exactly that. Live 2026-09-12: angles put to the owner, "looks good", angles
+   * put to them again four minutes later, and the campaign built with no angles field
+   * on the record at all — because the only thing that ends this rung is a tool that
+   * never fired.
+   *
+   * ⚠️ RECORDING IS NOT A BEAT. Whatever this says about calling the tool, it must also
+   * say to carry straight on in the same message, or the fix trades a loop for a turn
+   * spent watching Blot write something down.
+   */
+  angles_answered: `You already put the angles to the user and they have answered. DO NOT PROPOSE THEM AGAIN — they have read them once, and showing the same table twice reads as not having listened.
+
+Call confirm_angles NOW, in this message, with the angles exactly as you put them to the user: the label, the distinct buyer reason, the hook line they read, and which motivation each one attacks. If they changed one, pass their version. If they asked for a swap, pass the set AFTER the swap.
+
+⚠️ IT WILL REFUSE IF NO BUYER THESIS IS ON RECORD, and that refusal is correct: angles written before anyone decided who the buyer is have nothing to be derived from. If it bounces for that reason, call confirm_campaign_diagnosis with the buyer_thesis first and then call confirm_angles again — both in THIS message, not across two turns.
+
+THEN DRAFT THE PICTURES IN THE SAME MESSAGE with propose_ad_scenes. Until the angles are recorded, nothing downstream knows they are settled and this rung reopens on the next turn, which is the loop the user has already sat through twice.`,
 
   // Same beat, plus the one plan input that keeps arriving too late. See
   // LEADS_DESTINATION_FIRST below.
@@ -673,7 +699,9 @@ function anglesAwarenessClause(diagnosis) {
  *   its own discipline block, and an unknown beat should stay silent rather than
  *   invent a topic).
  */
-export function renderBeatBlock(beat, { objective = null, diagnosis = null, adScenes = [] } = {}) {
+export function renderBeatBlock(beat, {
+  objective = null, diagnosis = null, adScenes = [], ownerAffirmed = false,
+} = {}) {
   const isLeads = typeof objective === "string"
     && objective.replace(/^OUTCOME_/, "").toUpperCase() === "LEADS";
 
@@ -684,6 +712,12 @@ export function renderBeatBlock(beat, { objective = null, diagnosis = null, adSc
     // The destination precondition only fires when the diagnosis did NOT already
     // settle it. Asking a second time is the double-ask this variant exists to kill.
     if (isLeads && !diagnosis?.lead_destination) key = "angles_leads";
+    /**
+     * ⚠️ AN AFFIRMATION OUTRANKS THE DESTINATION ASK. If they just said yes to the
+     * angles, the thing to do is record them — going back to the lead-destination
+     * question at that moment is what makes the rung feel like it looped.
+     */
+    if (ownerAffirmed) key = "angles_answered";
     // The thesis leads, because it is what the angles are DERIVED from. Awareness
     // follows, because it shapes how they are SAID.
     const thesis = anglesThesisClause(diagnosis);
