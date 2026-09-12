@@ -42,6 +42,9 @@ import { persistStrategyFields } from "@/lib/ads/strategy/persistStrategy";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
 import { fieldStatus } from "@/lib/ads/strategy/readStrategy";
 import {
+  ownerWords, ownerReallySaid, ownerAnsweredAQuestion, lastUserText,
+} from "@/lib/ai/agents/blot/simple/ownerQuote";
+import {
   STATUS as STRATEGY_STATUS,
   normalizeObjective,
   SOURCE as STRATEGY_SOURCE,
@@ -71,6 +74,73 @@ const LEARNING_DAYS = 7;
 // they can react to. Paired with a generic_fallback precision label so the
 // LLM knows to soften the narration and the missing-inputs card surfaces.
 const GENERIC_FALLBACK_CPA_CENTS = 3500;
+
+
+/**
+ * How firmly the objective this tool was handed should be recorded.
+ *
+ * ## ⚠️ WHO THOUGHT OF IT AND WHETHER THEY AGREED ARE DIFFERENT FACTS
+ *
+ * `objective_origin` answers only the first, and the two came apart live on 2026-09-12:
+ * Blot recommended Leads, the owner replied "leads sounds right", and the tool was
+ * honestly told `blot_inferred` — because Blot DID infer it. So the objective was
+ * recorded as a PROPOSAL, `wasAgreed` read false, the goal rung stayed open, and the very
+ * next message asked them to pick an objective again. They had just picked one.
+ *
+ * Three standings, and the middle one used to be unreachable:
+ *   they named it            → SETTLED / owner_stated
+ *   they agreed to your pick → SETTLED / owner_agreed
+ *   nobody has answered yet  → PROPOSED / blot_proposed
+ *
+ * ⚠️ THE QUOTE IS CHECKED AGAINST THE TRANSCRIPT. An unverifiable one falls back to a
+ * proposal rather than closing a rung on words nobody said — without that the model can
+ * settle any beat by asserting an agreement that never happened.
+ *
+ * Exported for its own test: the path that reaches it runs the whole projection engine.
+ */
+export function objectiveStanding({ objectiveOrigin, ownerSaid, transcript }) {
+  const stated = objectiveOrigin === "user_stated";
+  if (stated) {
+    return { status: STRATEGY_STATUS.SETTLED, source: STRATEGY_SOURCE.OWNER_STATED, ownerSaid: null };
+  }
+
+  const quoted = typeof ownerSaid === "string"
+    && ownerSaid.trim().length > 0
+    && ownerReallySaid(ownerWords(transcript), ownerSaid);
+  if (quoted) {
+    return { status: STRATEGY_STATUS.SETTLED, source: STRATEGY_SOURCE.OWNER_AGREED, ownerSaid };
+  }
+
+  /**
+   * ## ⚠️ THE QUOTE IS PREFERRED, NOT REQUIRED, BECAUSE ASKING FOR IT DID NOT WORK
+   *
+   * Adding `objective_owner_said` was the obvious fix and it failed on the very next
+   * dogfood: Blot recommended Leads, the owner answered "leads sounds right", and the
+   * parameter was simply not passed. This is the same lesson as
+   * [[project_recorders_ride_on_visible_tools]] one level down — a field the model has to
+   * remember is a field the model will forget, and no amount of instruction has moved it.
+   *
+   * So the fallback is DERIVED FROM THE TRANSCRIPT. `ownerAnsweredAQuestion` is true only
+   * when Blot's previous message ended in a question and the owner replied with content,
+   * which is exactly the shape of this rung: Blot recommends an objective, asks them to
+   * confirm or name another, and they reply. `confirm_campaign_diagnosis` already reasons
+   * this way for the same reason — answering the question IS engaging with it.
+   *
+   * ⚠️ ONLY SAFE BECAUSE THE CALLER CHECKS THE FIELD IS UNSET. The beat machine guarantees
+   * one open decision at a time, so an unset objective plus an answered question means the
+   * question they answered was this one. With the field already written this branch never
+   * runs, so a later "yes" about geo or pictures can never reach back and re-attribute it.
+   */
+  if (ownerAnsweredAQuestion(transcript)) {
+    return {
+      status: STRATEGY_STATUS.SETTLED,
+      source: STRATEGY_SOURCE.OWNER_AGREED,
+      ownerSaid: lastUserText(transcript),
+    };
+  }
+
+  return { status: STRATEGY_STATUS.PROPOSED, source: STRATEGY_SOURCE.BLOT_PROPOSED, ownerSaid: null };
+}
 
 async function buildFunnelProjection({
   industry,
@@ -251,6 +321,22 @@ export function createConsultBudgetAssessmentTool(context) {
         .describe("Campaign objective. OMIT IT at the budget beat, when the user has named a daily number but no objective is settled yet — the tool then records the budget and prices nothing, because every figure it would produce is computed FOR an objective. Pass it once the goal is decided, with objective_origin."),
       objective_origin: z.enum(["user_stated", "blot_inferred"]).optional()
         .describe("Required whenever objective is passed. 'user_stated' = they named this objective in this conversation. 'blot_inferred' = you picked it from how the business makes money. Be honest: this rides on the economics pin and the diagnosis states it back to them for correction."),
+      /**
+       * ## ⚠️ WHO THOUGHT OF IT AND WHETHER THEY AGREED ARE DIFFERENT FACTS
+       *
+       * `objective_origin` answers the first. It has no way to say the second, and the
+       * two came apart live on 2026-09-12: Blot recommended Leads, the owner replied
+       * "leads sounds right", and the tool was honestly told `blot_inferred` — because
+       * Blot DID infer it. So the objective was recorded as a PROPOSAL, `wasAgreed` read
+       * false, the goal rung stayed open, and the very next message asked them to pick an
+       * objective again. They had just picked one.
+       *
+       * ⚠️ QUOTE-GATED, LIKE EVERY OTHER APPROVAL ON THIS PATH. Checked against what the
+       * owner really typed, so the model cannot close the rung by asserting an agreement
+       * that never happened.
+       */
+      objective_owner_said: z.string().optional()
+        .describe("If the USER has agreed to this objective — including a short 'yes' or 'leads sounds right' answering your recommendation — their words VERBATIM. Checked against the transcript, so omit rather than approximate. THIS IS WHAT CLOSES THE GOAL BEAT: without it the objective stays a proposal and you will be asked to recommend one all over again."),
       margin_percent: z.number().min(0).max(100).optional()
         .describe("Profit margin %. Get from consult_product_catalog if available."),
       aov_cents: z.number().int().positive().optional()
@@ -276,6 +362,7 @@ export function createConsultBudgetAssessmentTool(context) {
       monthly_budget_cents,
       objective,
       objective_origin,
+      objective_owner_said,
       margin_percent: passedMargin,
       aov_cents: passedAov,
       price_cents: passedPrice,
@@ -846,12 +933,14 @@ export function createConsultBudgetAssessmentTool(context) {
         if (product_id) {
           const doc = readStrategyWithLegacy(conversation, { productId: product_id });
           if (fieldStatus(doc, "objective") === STRATEGY_STATUS.UNSET) {
-            const stated = objective_origin === "user_stated";
             strategyPatches.push({
               name: "objective",
               value: normalizeObjective({ objective, why: null }),
-              status: stated ? STRATEGY_STATUS.SETTLED : STRATEGY_STATUS.PROPOSED,
-              source: stated ? STRATEGY_SOURCE.OWNER_STATED : STRATEGY_SOURCE.BLOT_PROPOSED,
+              ...objectiveStanding({
+                objectiveOrigin: objective_origin,
+                ownerSaid: objective_owner_said,
+                transcript: context.history,
+              }),
             });
           }
         }

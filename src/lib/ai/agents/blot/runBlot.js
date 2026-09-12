@@ -57,7 +57,8 @@ import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
 import { wasAgreed, fieldValue, isDecided } from "@/lib/ads/strategy/readStrategy";
 import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
 import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
-import { ownerJustAffirmed, lastUserText } from "./simple/ownerQuote";
+import { ownerJustAffirmed, lastUserText, withCurrentUserMessage } from "./simple/ownerQuote";
+import { formatMoney } from "@/lib/utils/money";
 import { settleAffirmedProposal } from "@/lib/ads/strategy/settleOnAffirm";
 import {
   CAMPAIGN_STRATEGY_KEY,
@@ -656,7 +657,14 @@ async function runBlotImpl(args) {
    * iteration, never a loop: the second pass reads a document that can no longer have an
    * un-answered proposal on the beat the first pass named.
    */
-  const affirmed = !simpleCreative && ownerJustAffirmed(history);
+  /**
+   * ⚠️ history STOPS AT BLOT'S LAST REPLY — the route inserts the user's new row after it
+   * fetches the old ones. Every owner-evidence gate in this product reasons about the
+   * POSITION of the latest message, so they were all reading a transcript that ended with
+   * Blot talking to itself. See withCurrentUserMessage.
+   */
+  const transcript = withCurrentUserMessage(history, userMessageContent);
+  const affirmed = !simpleCreative && ownerJustAffirmed(transcript);
   const ladder = (doc) => ({
     goalSettled: wasAgreed(doc, "objective"),
     // The angles rung's terminal artifact. Without it the beat has no way to end and the
@@ -705,7 +713,7 @@ async function runBlotImpl(args) {
       doc: liveStrategyDoc,
       beat: resolved.beat,
       affirmed,
-      ownerSaid: lastUserText(history),
+      ownerSaid: lastUserText(transcript),
     });
     // Only a write that really landed may move the ladder — persistStrategy's contract.
     if (settled) {
@@ -753,8 +761,15 @@ async function runBlotImpl(args) {
        * what has no artifact until they are recorded. The transcript has it, and the
        * same helper every confirm tool already gates on answers it.
        */
-      ownerAffirmed: ownerJustAffirmed(history),
+      ownerAffirmed: ownerJustAffirmed(transcript),
       budgetNamed,
+      // The figure itself, so "they already named it" is an instruction Blot can follow.
+      budgetDisplay: (() => {
+        const b = fieldValue(liveStrategyDoc, "budget");
+        return b?.daily_cents > 0
+          ? formatMoney(b.daily_cents, b.currency || adCurrency, { precision: "whole" })
+          : null;
+      })(),
     });
   // What was read and what was agreed, at the tail. Separate from the beat block
   // because it OUTLIVES its beat: the refusals and the settled awareness matter most
@@ -940,7 +955,13 @@ async function runBlotImpl(args) {
     // that ad". referenceImageUrls is the composer's flag for "this one is a
     // competitor ad" — the only reliable way to tell it apart from the user's
     // own product once both are just urls sitting in history.
-    history,
+    /**
+     * ⚠️ THE TRANSCRIPT, NOT THE RAW history — it includes what the owner just typed.
+     * Every confirm tool gates on owner evidence drawn from this, and the raw array stops
+     * at Blot's previous reply, so those gates were checking the wrong last message and
+     * could not see the quote they were being handed.
+     */
+    history: transcript,
     // Read by research_competitor_ads to short-circuit a repeat of a search this
     // conversation already ran (no second paid pull, no duplicate research card).
     priorResearch,

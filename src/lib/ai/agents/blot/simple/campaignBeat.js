@@ -493,7 +493,9 @@ Then ask them to confirm it or name a different one, and STOP. Call set_campaign
 
 ⚠️ PRICE ABSOLUTELY NOTHING THIS TURN. No budget, no break-even, no cost per sale, no projection, no learning-phase arithmetic, and do NOT call consult_budget_assessment. Every one of those numbers is computed FOR an objective, so producing them now prices a campaign nobody has chosen. Live 2026-09-11 that is exactly what happened: three budget figures and four cost-per-sale figures were quoted before the owner said "yes leads campaign", and every one of them was for the wrong campaign.
 
-If they ALREADY told you what they want — "leads campaign", "I want sales" — this beat is finished. Record it with origin 'owner_stated' and move on. Do not put a recommendation to someone who has already decided.`,
+If they ALREADY told you what they want — "leads campaign", "I want sales" — this beat is finished. Record it with origin 'owner_stated' and move on. Do not put a recommendation to someone who has already decided.
+
+⚠️ WHEN THEY ANSWER YOUR RECOMMENDATION, PASS THEIR WORDS. "leads sounds right", "yes", "go with that" — any of these ends this beat, and the ONLY thing that records it is passing them VERBATIM as objective_owner_said on consult_budget_assessment (alongside the objective), or calling set_campaign_goal. Live 2026-09-12 the owner said "leads sounds right" and was asked to choose an objective again in the very next message, because agreement with no quote reads as a proposal nobody has answered.`,
 
   /**
    * ⚠️ TWO RUNGS SHARE THIS KEY AND THEY ARE DIFFERENT JOBS. Before the goal it is "what
@@ -805,10 +807,13 @@ function anglesAwarenessClause(diagnosis) {
  * paragraph, and a build reply carries what was built. What must stay short is the part
  * where Blot states a call and asks them to confirm it — which is most turns.
  */
-const BEAT_LENGTH = "⚠️ LENGTH: this whole reply is 10-40 words unless it is delivering a read or a build. "
-  + "State the call, name the one tradeoff, ask the one question, stop. No preamble, no recap of what "
-  + "they just said, no restating decisions already on record. If you are tempted to add a paragraph "
-  + "of context, the context belongs in the tool that produced it or on the plan brief, not here.";
+const BEAT_LENGTH = "⚠️ LENGTH: 10-40 words for this whole reply. Only the diagnosis and the build may run longer, "
+  + "and nothing else qualifies however much you have to say — a budget verdict, an objective recommendation, "
+  + "an offer choice and an angle set are all 10-40 words. State the call, name the ONE tradeoff that decides "
+  + "it, ask the ONE question, stop. No preamble, no recap of what they just said, no restating decisions "
+  + "already on record, no bulleted menu of paths. If you are reaching for a second paragraph you are "
+  + "explaining rather than deciding: the arithmetic belongs in the tool that produced it and the detail "
+  + "belongs on the plan brief.";
 
 /**
  * Render the beat as a block for the TAIL of the turn, beside the plan structure.
@@ -835,6 +840,13 @@ const BEAT_LENGTH = "⚠️ LENGTH: this whole reply is 10-40 words unless it is
 export function renderBeatBlock(beat, {
   objective = null, diagnosis = null, adScenes = [], ownerAffirmed = false,
   budgetNamed = false,
+  /**
+   * ⚠️ THE NUMBER, NOT JUST THE FACT THAT THERE IS ONE. "They have already named it" with
+   * no figure leaves Blot nothing to restate, and live 2026-09-12 it asked for the budget
+   * again one sentence after the owner agreed an objective. A flag says do not ask; only
+   * the value makes not-asking possible.
+   */
+  budgetDisplay = null,
 } = {}) {
   const isLeads = typeof objective === "string"
     && objective.replace(/^OUTCOME_/, "").toUpperCase() === "LEADS";
@@ -876,6 +888,15 @@ export function renderBeatBlock(beat, {
    */
   if (beat === BEATS.PICTURES && (!Array.isArray(adScenes) || adScenes.length === 0)) {
     key = "pictures_undrafted";
+  }
+
+  if (budgetDisplay && (beat === BEATS.BUDGET || beat === BEATS.GOAL)) {
+    extra.push(
+      `⚠️ THEIR BUDGET IS ${budgetDisplay} A DAY AND IT IS ALREADY ON RECORD. Use that number.`
+      + " Do not ask for it, do not ask them to confirm it, and do not ask what they are"
+      + " comfortable spending. If it needs re-pricing because something moved, re-price it"
+      + " silently and say what it now buys.",
+    );
   }
 
   if (beat === BEATS.DIAGNOSIS) {

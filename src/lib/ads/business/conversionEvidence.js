@@ -38,6 +38,10 @@
 
 import { formatMoney } from "@/lib/utils/money";
 import { normalizeToBlotObjective } from "./objectiveMapping";
+import { recommendedLearningDailyCents } from "./mathHelpers";
+
+/** What Meta needs each week before an ad set stops guessing. */
+const LEARNING_EVENTS_PER_WEEK = 50;
 
 /** Meta conversion events that mean money changed hands on the site. */
 const PURCHASE_EVENTS = ["PURCHASE"];
@@ -73,7 +77,39 @@ export function pixelSignal(volumes) {
  * owner asked Meta to go and find, and it is the honest answer to "what have you run
  * before". `campaign_objective` rides on every past ad set for exactly this.
  */
-export function pastObjectives(adSets, currency = "USD") {
+/**
+ * Can this budget buy enough of THIS result each week for Meta to learn?
+ *
+ * ## ⚠️ THE GOAL BEAT RECOMMENDED AN OBJECTIVE AND THEN ARGUED AGAINST IT
+ *
+ * Live 2026-09-12, with the budget rung now correctly ahead of the goal rung: Blot
+ * recommended Leads at $50/day, the owner agreed, and the very next message said "$50/day
+ * is below what this campaign needs to work properly... the recommended floor is
+ * $945/day". Both statements are true. Delivered in that order they read as a reversal,
+ * and the owner has just agreed to something Blot no longer seems to believe.
+ *
+ * The cause is that the goal rung is told to price NOTHING — for a good reason, since the
+ * projection is a multi-second grounded call that once ran four times in one conversation
+ * with four different answers. But "run no projection" became "know nothing about the
+ * money", and the one arithmetic fact this decision actually needs is nearly free: what
+ * their own past campaigns cost per result, against the budget they just named.
+ *
+ * ⚠️ THEIR OWN NUMBERS OR NONE. This never estimates a cost per result — it divides spend
+ * they really spent by results they really got. An objective they have never run reports
+ * `null`, which is the honest answer and reads as "I cannot price this yet" rather than a
+ * category guess dressed as their history.
+ */
+export function reachAtBudget({ costPerResultCents, dailyBudgetCents }) {
+  if (!(costPerResultCents > 0) || !(dailyBudgetCents > 0)) return null;
+  const weekly = (dailyBudgetCents * 7) / costPerResultCents;
+  return {
+    weekly_results: Math.round(weekly * 10) / 10,
+    clears_learning: weekly >= LEARNING_EVENTS_PER_WEEK,
+    daily_to_clear_cents: recommendedLearningDailyCents(costPerResultCents, LEARNING_EVENTS_PER_WEEK),
+  };
+}
+
+export function pastObjectives(adSets, currency = "USD", dailyBudgetCents = null) {
   const byObjective = new Map();
   for (const r of adSets || []) {
     const spend = Number(r?.performance?.spend_cents);
@@ -87,12 +123,24 @@ export function pastObjectives(adSets, currency = "USD") {
   }
   return [...byObjective.values()]
     .sort((a, b) => b.spend_cents - a.spend_cents)
-    .map((o) => ({
-      objective: o.objective,
-      ad_sets: o.ad_sets,
-      results: o.results,
-      spend_display: formatMoney(o.spend_cents, currency),
-    }));
+    .map((o) => {
+      // Their real cost, not a category estimate. Null when nothing converted.
+      const cpr = o.results > 0 ? Math.round(o.spend_cents / o.results) : null;
+      const reach = reachAtBudget({ costPerResultCents: cpr, dailyBudgetCents });
+      return {
+        objective: o.objective,
+        ad_sets: o.ad_sets,
+        results: o.results,
+        spend_display: formatMoney(o.spend_cents, currency),
+        cost_per_result_display: cpr ? formatMoney(cpr, currency) : null,
+        ...(reach ? {
+          weekly_results_at_this_budget: reach.weekly_results,
+          clears_learning: reach.clears_learning,
+          daily_to_clear_learning_display: reach.daily_to_clear_cents
+            ? formatMoney(reach.daily_to_clear_cents, currency) : null,
+        } : {}),
+      };
+    });
 }
 
 /**
@@ -109,9 +157,10 @@ export function pastObjectives(adSets, currency = "USD") {
 export function buildConversionEvidence({
   product = null, pixelVolumes = null, pixelChoice = null, metaConnected = false,
   accountsPendingChoice = 0, pastAdSets = null, currency = "USD",
+  dailyBudgetCents = null,
 }) {
   const pixel = metaConnected ? pixelSignal(pixelVolumes) : null;
-  const past = Array.isArray(pastAdSets) ? pastObjectives(pastAdSets, currency) : null;
+  const past = Array.isArray(pastAdSets) ? pastObjectives(pastAdSets, currency, dailyBudgetCents) : null;
   let askWhichPixel = null;
 
   /**
@@ -193,6 +242,25 @@ export function buildConversionEvidence({
   }
   if (!product?.product_type) {
     blindTo.push("What kind of thing this is (physical, digital, service, subscription) — it is not recorded.");
+  }
+
+  /**
+   * ⚠️ NAMING THIS IS WHAT STOPS THE REVERSAL. With no past cost per result there is no
+   * honest way to say whether their budget reaches the learning floor for ANY objective,
+   * and the projection that could say it runs two rungs later. Blot must recommend on the
+   * shape of the business and say that the budget is still unpriced — in the same breath,
+   * once. Recommending confidently and discovering the problem on the next turn is what
+   * reads as changing its mind.
+   */
+  if (dailyBudgetCents > 0 && !(past || []).some((o) => o.cost_per_result_display)) {
+    blindTo.push(
+      "What a result actually costs them — nothing they have run has converted, so whether"
+      + " this budget reaches Meta's ~50-a-week learning threshold cannot be answered yet."
+      + " Recommend from how the business makes money and say IN THE SAME MESSAGE that the"
+      + " budget is not priced yet. Do NOT recommend an objective confidently and then"
+      + " reverse it once the numbers land — that reads as changing your mind about advice"
+      + " they have already agreed to.",
+    );
   }
 
   return {

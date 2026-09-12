@@ -783,16 +783,66 @@ describe("the offer gets its own rung", () => {
 describe("how long a checkpoint may be", () => {
   it("ships the limit on every beat that has guidance", () => {
     for (const beat of [BEATS.PRODUCT, BEATS.BUDGET, BEATS.GOAL, BEATS.OFFER, BEATS.ANGLES, BEATS.PICTURES]) {
-      expect(renderBeatBlock(beat, {}), beat).toMatch(/LENGTH: this whole reply is 10-40 words/);
+      expect(renderBeatBlock(beat, {}), beat).toMatch(/LENGTH: 10-40 words for this whole reply/);
     }
   });
 
-  it("exempts the two turns that genuinely carry content", () => {
-    expect(renderBeatBlock(BEATS.BUDGET, {})).toMatch(/unless it is delivering a read or a build/);
+  /**
+   * ⚠️ NAMED, NOT DESCRIBED. The first wording said "unless it is delivering a read or a
+   * build", and live on 2026-09-12 a budget verdict read itself into that exemption and
+   * came back as five paragraphs with a bulleted menu of paths. An exemption the model
+   * gets to interpret is not an exemption, it is a loophole.
+   */
+  it("names the only two beats that may run long, and closes the loophole", () => {
+    const b = renderBeatBlock(BEATS.BUDGET, {});
+    expect(b).toMatch(/Only the diagnosis and the build may run longer/);
+    expect(b).toMatch(/nothing else qualifies however much you have to say/);
+    expect(b).toMatch(/no bulleted menu of paths/);
+  });
+
+  /** The goal rung has to say what actually ends it, or agreement reads as a proposal. */
+  it("tells the goal rung that a quote is what closes it", () => {
+    const g = renderBeatBlock(BEATS.GOAL, {});
+    expect(g).toMatch(/objective_owner_said/);
+    expect(g).toMatch(/leads sounds right/);
   });
 
   /** MANAGING renders no guidance at all, so it must not grow a length rule of its own. */
   it("stays silent on a beat with nothing to say", () => {
     expect(renderBeatBlock(BEATS.MANAGING, {})).toBe("");
+  });
+});
+
+/**
+ * ## ⚠️ STALE IS NOT UNKNOWN, AND A FLAG WITHOUT THE FIGURE IS NOT AN INSTRUCTION
+ *
+ * Live 2026-09-12: the owner named $50/day, agreed an objective, and the very next
+ * sentence was "Now let's price it. What's your daily budget?" Settling the objective
+ * correctly marks the budget stale, because what it BUYS changed. But the number did not
+ * change, and nothing in the entire prompt ever stated it — so "they have already named
+ * it" left Blot with nothing to restate and it asked again.
+ */
+describe("the budget number reaches the prompt", () => {
+  it("names the figure on the rung that has to price it", () => {
+    const b = renderBeatBlock(BEATS.BUDGET, { budgetNamed: true, budgetDisplay: "$50" });
+    expect(b).toMatch(/THEIR BUDGET IS \$50 A DAY AND IT IS ALREADY ON RECORD/);
+    expect(b).toMatch(/Do not ask for it/);
+  });
+
+  /** The goal rung follows the budget rung, so it must not re-open the money either. */
+  it("names it on the goal rung too", () => {
+    expect(renderBeatBlock(BEATS.GOAL, { budgetNamed: true, budgetDisplay: "$50" }))
+      .toMatch(/THEIR BUDGET IS \$50 A DAY/);
+  });
+
+  /** Before they have said a number there is nothing to state, and asking is the job. */
+  it("says nothing when no number is on record", () => {
+    const b = renderBeatBlock(BEATS.BUDGET, { budgetNamed: false });
+    expect(b).not.toMatch(/ALREADY ON RECORD/);
+    expect(b).toMatch(/ASK THE NUMBER AND NOTHING ELSE/);
+  });
+
+  it("stays off beats that are not about money", () => {
+    expect(renderBeatBlock(BEATS.ANGLES, { budgetDisplay: "$50" })).not.toMatch(/ALREADY ON RECORD/);
   });
 });

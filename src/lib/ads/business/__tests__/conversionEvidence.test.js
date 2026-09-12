@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildConversionEvidence, pixelSignal, pastObjectives } from "../conversionEvidence";
+import {
+  buildConversionEvidence, pixelSignal, pastObjectives, reachAtBudget,
+} from "../conversionEvidence";
 
 const PRODUCT = { title: "Ellie Pad", product_type: "physical", price_cents: 3495, product_url: "https://x.com/p" };
 
@@ -230,5 +232,97 @@ describe("which pixel to read from", () => {
   it("falls back to the original wording when no verdict was passed", () => {
     const e = buildConversionEvidence({ product: PRODUCT, metaConnected: true, pastAdSets: [adSet()] });
     expect(e.blind_to.join(" ")).toMatch(/pixel could not be read/);
+  });
+});
+
+/**
+ * ## ⚠️ THE GOAL BEAT RECOMMENDED AN OBJECTIVE AND THEN ARGUED AGAINST IT
+ *
+ * Live 2026-09-12, with the budget rung correctly ahead of the goal rung: Blot
+ * recommended Leads at $50/day, the owner agreed, and the very next message said "$50/day
+ * is below what this campaign needs to work properly... the recommended floor is
+ * $945/day". Both true. In that order it reads as a reversal, and the owner has just
+ * agreed to something Blot no longer seems to believe.
+ */
+describe("sizing the objective to the budget they already named", () => {
+  it("says how many results a week this budget buys at their own cost", () => {
+    // $50/day × 7 = $350 a week. At $35 a lead that is 10 a week.
+    expect(reachAtBudget({ costPerResultCents: 3500, dailyBudgetCents: 5000 }))
+      .toMatchObject({ weekly_results: 10, clears_learning: false });
+  });
+
+  it("clears the threshold once the volume is really there", () => {
+    expect(reachAtBudget({ costPerResultCents: 500, dailyBudgetCents: 5000 }).clears_learning).toBe(true);
+  });
+
+  it("says what it would take to clear it", () => {
+    expect(reachAtBudget({ costPerResultCents: 3500, dailyBudgetCents: 5000 }).daily_to_clear_cents)
+      .toBeGreaterThan(5000);
+  });
+
+  it("answers nothing when either half is unknown", () => {
+    expect(reachAtBudget({ costPerResultCents: null, dailyBudgetCents: 5000 })).toBeNull();
+    expect(reachAtBudget({ costPerResultCents: 3500, dailyBudgetCents: null })).toBeNull();
+  });
+
+  /** ⚠️ THEIR OWN NUMBERS OR NONE. Never a category estimate wearing their history. */
+  it("prices each past objective from what it really cost them", () => {
+    const out = pastObjectives(
+      [adSet({ campaign_objective: "Leads", spend_cents: 35000, conversions: 10 })],
+      "USD", 5000,
+    );
+    expect(out[0].cost_per_result_display).toBe("$35");
+    expect(out[0].weekly_results_at_this_budget).toBe(10);
+    expect(out[0].clears_learning).toBe(false);
+  });
+
+  it("reports no cost at all for an objective that never converted", () => {
+    const out = pastObjectives(
+      [adSet({ campaign_objective: "Traffic", spend_cents: 9000, conversions: 0 })],
+      "USD", 5000,
+    );
+    expect(out[0].cost_per_result_display).toBeNull();
+    expect(out[0]).not.toHaveProperty("clears_learning");
+  });
+
+  it("says nothing about reach when no budget is on record yet", () => {
+    const out = pastObjectives(
+      [adSet({ campaign_objective: "Leads", spend_cents: 35000, conversions: 10 })], "USD",
+    );
+    expect(out[0].cost_per_result_display).toBe("$35");
+    expect(out[0]).not.toHaveProperty("weekly_results_at_this_budget");
+  });
+
+  /**
+   * ⚠️ NAMING THE GAP IS WHAT STOPS THE REVERSAL. With no past cost per result there is
+   * no honest way to say whether the budget reaches the learning floor, and the
+   * projection that could say it runs two rungs later.
+   */
+  it("tells Blot to say the budget is unpriced rather than reverse itself later", () => {
+    const e = buildConversionEvidence({
+      product: PRODUCT, metaConnected: true, dailyBudgetCents: 5000,
+      pixelVolumes: { PURCHASE: 2 },
+      pastAdSets: [adSet({ campaign_objective: "Traffic", spend_cents: 9000, conversions: 0 })],
+    });
+    const said = e.blind_to.join(" ");
+    expect(said).toMatch(/whether this budget reaches Meta's ~50-a-week learning threshold cannot be answered yet/);
+    expect(said).toMatch(/reads as changing your mind/);
+  });
+
+  it("stays quiet about pricing when their history already answers it", () => {
+    const e = buildConversionEvidence({
+      product: PRODUCT, metaConnected: true, dailyBudgetCents: 5000,
+      pixelVolumes: { PURCHASE: 2 },
+      pastAdSets: [adSet({ campaign_objective: "Leads", spend_cents: 35000, conversions: 10 })],
+    });
+    expect(e.blind_to.join(" ")).not.toMatch(/cannot be answered yet/);
+  });
+
+  /** No budget on record is the old behaviour, and must not grow a new warning. */
+  it("says nothing about the budget before one is named", () => {
+    const e = buildConversionEvidence({
+      product: PRODUCT, metaConnected: true, pixelVolumes: { PURCHASE: 2 }, pastAdSets: [],
+    });
+    expect(e.blind_to.join(" ")).not.toMatch(/learning threshold/);
   });
 });

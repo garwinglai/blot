@@ -26,6 +26,45 @@ export function normalizeSaid(s) {
   return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+
+/**
+ * The conversation INCLUDING what the owner just typed.
+ *
+ * ## ⚠️ EVERY GATE IN THIS FILE WAS READING A TRANSCRIPT THAT ENDED WITH BLOT
+ *
+ * `/api/chat/stream` fetches `chat_messages` in parallel with the credit check and
+ * inserts the user's new row several hundred lines later, so the `history` every tool
+ * receives STOPS AT BLOT'S PREVIOUS REPLY. The current message rides separately as
+ * `userMessage`.
+ *
+ * That quietly broke every position-sensitive check here. `ownerJustAffirmed` and
+ * `ownerAnsweredAQuestion` both require `last.role === "user"` — with the current message
+ * missing, the last entry is the ASSISTANT, so both returned false on precisely the turn
+ * they exist to recognise. And `ownerWords` built its haystack from every user message
+ * EXCEPT the one a quote is almost always drawn from, so `ownerReallySaid` rejected real
+ * quotes from the current turn.
+ *
+ * That is the shape of several separate symptoms: confirm tools refusing with "they have
+ * not agreed yet" on the turn the owner agreed, and rungs re-proposing what was just
+ * answered. Live 2026-09-12 the owner replied "leads sounds right" to a direct question
+ * and the objective was still recorded as an unanswered proposal.
+ *
+ * ⚠️ IDEMPOTENT ON PURPOSE. A caller whose history already ends with this message must
+ * not get it twice — a doubled last turn would make "yes" look like "yes yes" and shift
+ * every position this file reasons about.
+ */
+export function withCurrentUserMessage(history, content) {
+  const text = typeof content === "string" ? content : "";
+  if (!text.trim()) return history || [];
+  const list = history || [];
+  const last = list[list.length - 1];
+  if (last?.role === "user" && typeof last.content === "string"
+    && normalizeSaid(last.content) === normalizeSaid(text)) {
+    return list;
+  }
+  return [...list, { role: "user", content: text }];
+}
+
 /**
  * Everything the OWNER typed this conversation, normalized into one haystack.
  * Assistant turns are excluded on purpose: the model quoting itself is exactly

@@ -22,7 +22,7 @@ vi.mock("@/lib/ads/strategy/persistStrategy", () => ({
   reaffirmStrategyField: vi.fn(),
 }));
 
-const { createConsultBudgetAssessmentTool } = await import("../consultBudgetAssessment");
+const { createConsultBudgetAssessmentTool, objectiveStanding } = await import("../consultBudgetAssessment");
 const { STATUS, SOURCE } = await import("@/lib/ads/strategy/strategyShape");
 
 const ctx = (over = {}) => ({
@@ -113,5 +113,117 @@ describe("called with a daily number and no objective", () => {
   it("writes the account's own currency, not dollars by assumption", async () => {
     await run({ daily_budget_cents: 5000 }, { adCurrency: "GBP" });
     expect(persistStrategyFields.mock.calls[0][0].patches[0].value.currency).toBe("GBP");
+  });
+});
+
+/**
+ * ## ⚠️ WHO THOUGHT OF IT AND WHETHER THEY AGREED ARE DIFFERENT FACTS
+ *
+ * `objective_origin` answers only the first. Live 2026-09-12 Blot recommended Leads, the
+ * owner replied "leads sounds right", and the tool was honestly told `blot_inferred` —
+ * because Blot DID infer it. The objective was recorded as a proposal, `wasAgreed` read
+ * false, the goal rung stayed open, and the next message asked them to pick an objective
+ * again. They had just picked one.
+ */
+describe("how firmly the objective gets recorded", () => {
+  const transcript = [
+    { role: "assistant", content: "At $50/day a Sales campaign can't get enough signal. Leads or subscriptions?" },
+    { role: "user", content: "leads sounds right" },
+  ];
+
+  it("settles it as AGREED when their words are really in the transcript", () => {
+    expect(objectiveStanding({
+      objectiveOrigin: "blot_inferred", ownerSaid: "leads sounds right", transcript,
+    })).toEqual({ status: STATUS.SETTLED, source: SOURCE.OWNER_AGREED, ownerSaid: "leads sounds right" });
+  });
+
+  /** ⚠️ AGREED, NOT STATED. They took Blot's pick; they did not arrive with it. */
+  it("keeps stated and agreed apart", () => {
+    expect(objectiveStanding({ objectiveOrigin: "user_stated", transcript }))
+      .toMatchObject({ status: STATUS.SETTLED, source: SOURCE.OWNER_STATED });
+  });
+
+  /** Nothing was put to them, so nothing has been agreed however the model phrases it. */
+  it("stays a proposal when Blot only made a statement", () => {
+    expect(objectiveStanding({
+      objectiveOrigin: "blot_inferred",
+      transcript: [
+        { role: "assistant", content: "Leads makes more sense for a SaaS trial." },
+        { role: "user", content: "tell me about the pixel" },
+      ],
+    })).toMatchObject({ status: STATUS.PROPOSED, source: SOURCE.BLOT_PROPOSED });
+  });
+
+  /**
+   * ⚠️ A QUOTE THE OWNER NEVER TYPED IS NOT RECORDED AS THEIR WORDS. The rung still
+   * closes here, because the transcript shows they answered the question — but what goes
+   * on the record is what they really typed, never the model's version of it. A fabricated
+   * quote surviving into `owner_said` is how Blot ends up quoting the owner back to
+   * themselves saying something they did not say.
+   */
+  it("never records a quote that is not in the transcript", () => {
+    const out = objectiveStanding({
+      objectiveOrigin: "blot_inferred",
+      ownerSaid: "yes absolutely run the leads campaign",
+      transcript,
+    });
+    expect(out.ownerSaid).toBe("leads sounds right");
+    expect(out.ownerSaid).not.toMatch(/absolutely/);
+  });
+
+  /** ⚠️ FAILS OPEN WITH NO HISTORY — ownerReallySaid's own contract. */
+  it("does not refuse everything when there is no transcript to check", () => {
+    expect(objectiveStanding({
+      objectiveOrigin: "blot_inferred", ownerSaid: "leads sounds right", transcript: [],
+    })).toMatchObject({ source: SOURCE.OWNER_AGREED });
+  });
+});
+
+/**
+ * ## ⚠️ ASKING THE MODEL FOR THE QUOTE DID NOT WORK, SO THE ANSWER IS DERIVED
+ *
+ * Adding `objective_owner_said` was the obvious fix and it failed on the very next
+ * dogfood run: Blot recommended Leads, the owner answered "leads sounds right", and the
+ * parameter was simply not passed. A field the model has to remember is a field the model
+ * will forget. `ownerAnsweredAQuestion` needs nothing from the model at all.
+ */
+describe("closing the goal rung without the model's help", () => {
+  const answered = [
+    { role: "assistant", content: "Leads makes more sense here. What do you think. Go with Leads?" },
+    { role: "user", content: "leads sounds right" },
+  ];
+
+  it("settles on an answer to Blot's question even with no quote passed", () => {
+    expect(objectiveStanding({ objectiveOrigin: "blot_inferred", transcript: answered }))
+      .toEqual({
+        status: STATUS.SETTLED,
+        source: SOURCE.OWNER_AGREED,
+        ownerSaid: "leads sounds right",
+      });
+  });
+
+  /** A statement Blot never turned into a question has not been answered by anyone. */
+  it("stays a proposal when Blot never asked", () => {
+    expect(objectiveStanding({
+      objectiveOrigin: "blot_inferred",
+      transcript: [
+        { role: "assistant", content: "Leads makes more sense here." },
+        { role: "user", content: "ok" },
+      ],
+    })).toMatchObject({ status: STATUS.PROPOSED });
+  });
+
+  it("stays a proposal when the owner has not replied yet", () => {
+    expect(objectiveStanding({
+      objectiveOrigin: "blot_inferred",
+      transcript: [{ role: "assistant", content: "Go with Leads?" }],
+    })).toMatchObject({ status: STATUS.PROPOSED });
+  });
+
+  /** A real quote still wins, because it records their words rather than the last message. */
+  it("prefers the quote when one was passed", () => {
+    expect(objectiveStanding({
+      objectiveOrigin: "blot_inferred", ownerSaid: "leads sounds right", transcript: answered,
+    }).ownerSaid).toBe("leads sounds right");
   });
 });

@@ -71,8 +71,27 @@ function economicsLine(field, currency) {
 /** How each field describes itself when it comes loose. Economics gets the numbers. */
 const STALE_LINES = {
   economics: economicsLine,
-  budget: () => "The daily budget was agreed for a different objective, so what it buys"
-    + " has changed. Re-state what this budget now buys before treating it as settled.",
+  /**
+   * ⚠️ STALE IS NOT UNKNOWN, AND BLOT READ IT AS UNKNOWN BECAUSE NOTHING EVER SAID THE
+   * NUMBER. Live 2026-09-12 the owner named $50/day, agreed an objective, and the very
+   * next sentence was "Now let's price it. What's your daily budget?" — settling the
+   * objective marks the budget stale, correctly, since what it BUYS has changed. But the
+   * number has not changed, and no block in the product ever stated it, so there was
+   * nothing for Blot to re-price and it re-asked instead.
+   *
+   * Naming it here is not the second voice this file warns about: no other block states
+   * the budget, and a stale field the owner themselves set is the one case where the
+   * VALUE has to travel with the flag.
+   */
+  budget: (field, currency) => {
+    const daily = money(field?.value?.daily_cents, field?.value?.currency || currency);
+    return daily
+      ? `They already told you the budget: ${daily} a day. It is not in question — what`
+        + " CHANGED is what it buys, because the objective moved. Price that number again"
+        + " and say what it now buys. ⚠️ DO NOT ASK THEM FOR IT AGAIN."
+      : "The daily budget was agreed for a different objective, so what it buys"
+        + " has changed. Re-state what this budget now buys before treating it as settled.";
+  },
   angles: () => "The angles were written against something that has since changed. They"
     + " may no longer attack what you now believe about this buyer — check them against"
     + " it before building, and say so if any need replacing.",

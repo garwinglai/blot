@@ -38,6 +38,8 @@ import { loadSection, TTL, persistCacheUpdates } from "@/lib/ai/agents/strategis
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
 import { standardEventVolumes, eventsFromVolumes } from "@/lib/ads/pixel/pixelEventMap";
 import { buildConversionEvidence } from "@/lib/ads/business/conversionEvidence";
+import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
+import { fieldValue } from "@/lib/ads/strategy/readStrategy";
 import { resolvePixelChoiceForUser, PIXEL_STATE } from "@/lib/ads/pixel/resolvePixelChoice";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 
@@ -179,8 +181,17 @@ export function createConsultBusinessModelTool(context) {
         await persistCacheUpdates(supabase, conversationId, userId, cacheUpdates);
       }
 
+      /**
+       * ⚠️ THE BUDGET IS ALREADY ON RECORD BY THIS RUNG, AND IT DECIDES THE ANSWER. The
+       * money beat comes first now, so the objective can be sized to a number the owner
+       * has already named rather than recommended blind and repriced a turn later.
+       */
+      const strategy = readStrategyWithLegacy(conversation, { productId });
+      const dailyBudgetCents = fieldValue(strategy, "budget")?.daily_cents ?? null;
+
       const evidence = buildConversionEvidence({
         product,
+        dailyBudgetCents,
         pixelVolumes: pixelRead?.volumes || null,
         pixelChoice: pixelRead?.choice || null,
         metaConnected: Boolean(integration),
@@ -198,6 +209,10 @@ export function createConsultBusinessModelTool(context) {
           + "⚠️ If blind_to has entries, say plainly what you could not see rather than reasoning around it: "
           + "\"I can't see your pixel, so I'm going on what you sell\" is a better sentence than a confident "
           + "read of an account you never opened. "
+          + "⚠️ SIZE THE OBJECTIVE TO THE BUDGET THEY ALREADY NAMED. past_objectives carries their OWN cost "
+          + "per result and whether this budget clears Meta's ~50-a-week learning threshold. Say it in the SAME "
+          + "message as the recommendation. Recommending an objective and then discovering on the next turn that "
+          + "the budget cannot fund it reads as changing your mind about advice they have already agreed to. "
           + "⚠️ If ask_which_pixel is present it is NOT blindness — you found SEVERAL readable pixels. "
           + "Name them with when each last fired, ask which to read from, and still recommend the objective "
           + "from everything else in the same message. Never say you cannot see their pixel when this is set.",

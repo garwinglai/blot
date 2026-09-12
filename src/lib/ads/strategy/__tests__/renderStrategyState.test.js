@@ -184,3 +184,43 @@ describe("works on conversations that predate the document", () => {
     expect(renderStrategyStateBlock(doc)).toBe("");
   });
 });
+
+/**
+ * ## ⚠️ A STALE BUDGET IS NOT AN UNKNOWN BUDGET
+ *
+ * Settling an objective marks the budget stale, correctly — what it BUYS has changed. The
+ * NUMBER has not, and it is the owner's own. Live 2026-09-12 Blot read the flag as a gap
+ * and asked for the budget one sentence after the owner agreed the objective.
+ */
+describe("a budget that went stale under a new objective", () => {
+  const doc = (value) => ({
+    fields: {
+      budget: {
+        status: STATUS.STALE, source: SOURCE.OWNER_STATED, value,
+        stale_because: "objective", stale_detail: null,
+      },
+    },
+  });
+
+  it("states their own number back rather than implying it is missing", () => {
+    const out = renderStrategyStateBlock(doc({ daily_cents: 5000, currency: "USD" }));
+    expect(out).toMatch(/They already told you the budget: \$50\.00 a day/);
+    expect(out).toMatch(/DO NOT ASK THEM FOR IT AGAIN/);
+  });
+
+  it("says what actually changed, which is what it buys", () => {
+    const out = renderStrategyStateBlock(doc({ daily_cents: 5000, currency: "USD" }));
+    expect(out).toMatch(/what it buys, because the objective moved/);
+  });
+
+  it("honours the currency the budget was recorded in", () => {
+    expect(renderStrategyStateBlock(doc({ daily_cents: 5000, currency: "GBP" }))).toMatch(/£50\.00/);
+  });
+
+  /** With no figure on the field it must fall back, never print a fabricated one. */
+  it("falls back to the old wording when the value is missing", () => {
+    const out = renderStrategyStateBlock(doc(null));
+    expect(out).toMatch(/Re-state what this budget now buys/);
+    expect(out).not.toMatch(/already told you the budget/);
+  });
+});
