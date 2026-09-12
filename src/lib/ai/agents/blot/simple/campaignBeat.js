@@ -588,6 +588,30 @@ NOT THIS TURN: re-opening the budget, or re-proposing a diagnosis they have now 
    * priced the same way, the one Blot would pick, the one it would not and why, and what
    * each does to break-even. `consult_offer_options` does the arithmetic.
    */
+  /**
+   * ## ⚠️ MOST BUSINESSES HAVE NOTHING TO DECIDE HERE, AND A CHECKPOINT ABOUT NOTHING IS
+   * THE PADDING THIS LADDER EXISTS TO REMOVE
+   *
+   * The owner's own rule: "a checkpoint with nothing surprising states the call and keeps
+   * moving; it stops only when the answer changes what gets built."
+   *
+   * When their page advertises no promotion and they have never mentioned one, the answer
+   * is full price and everybody already knows it. Live 2026-09-12 the full rung ran anyway
+   * and produced seven identical recommendations; then, once that was capped, Blot dealt
+   * with it by saying nothing at all and jumping to the angles — so the decision went
+   * unrecorded instead of unspoken. Neither is right: it is one clause, said out loud,
+   * in the message that also opens the angles.
+   */
+  offer_nothing_to_weigh: `Nothing on their page advertises a promotion and they have never mentioned one, so the offer question has an obvious answer: full price. This is NOT a turn of its own.
+
+⚠️ SAY IT IN ONE CLAUSE AND KEEP GOING, in the SAME message as the angles: "no promotion on your page, so these run at full price" is the whole of it. Do not price options they have not asked for, do not call consult_offer_options, and do not stop for an answer.
+
+⚠️ BUT SAY IT. Silence here is how the decision ends up made and never mentioned — the brief will show "full price" and they will never have been told why. One clause is the difference between a decision and an omission.
+
+⚠️ AND A FREE TRIAL IS NOT AN OFFER. If their page runs one, it is how the business already converts, it belongs in the ad copy either way, and it does not make this a promotion. Say full price regardless.
+
+THEN OPEN THE ANGLES in the same message, following the angles guidance below.`,
+
   [BEATS.OFFER]: `The read is settled. The ONE open decision is whether this campaign runs an offer, and what it costs.
 
 ⚠️ CALL consult_offer_options FIRST. It prices every option against the same break-even, including full price, and it knows what their own page already advertises. Do not estimate what a discount costs — that estimate is the thing this beat exists to stop.
@@ -915,6 +939,8 @@ export function renderBeatBlock(beat, {
   budgetDisplay = null,
   /** The owner's latest message asks BLOT something rather than answering it. */
   ownerAsked = false,
+  /** Their page advertises no promotion and they have never named one. */
+  nothingOnOffer = false,
 } = {}) {
   const isLeads = typeof objective === "string"
     && objective.replace(/^OUTCOME_/, "").toUpperCase() === "LEADS";
@@ -964,6 +990,9 @@ export function renderBeatBlock(beat, {
      */
     key = "pictures_answered";
   }
+
+  // Nothing to weigh: one clause, not a checkpoint. See offer_nothing_to_weigh.
+  if (beat === BEATS.OFFER && nothingOnOffer) key = "offer_nothing_to_weigh";
 
   if (budgetDisplay && (beat === BEATS.BUDGET || beat === BEATS.GOAL)) {
     extra.push(

@@ -1096,3 +1096,44 @@ describe("the offer rung actually opens", () => {
     expect(afterRead({ offerSettled: true })).toBe(BEATS.ANGLES);
   });
 });
+
+/**
+ * ## ⚠️ A CHECKPOINT ABOUT NOTHING IS THE PADDING THIS LADDER EXISTS TO REMOVE
+ *
+ * The owner's own rule: "a checkpoint with nothing surprising states the call and keeps
+ * moving; it stops only when the answer changes what gets built." When their page
+ * advertises no promotion and they have never mentioned one, the answer is full price and
+ * everybody knows it. Live 2026-09-12 the full rung ran anyway and produced seven
+ * identical recommendations; once capped, Blot dealt with it by saying nothing at all and
+ * jumping to the angles, so the decision went unrecorded instead of unspoken.
+ */
+describe("the offer rung when there is nothing to weigh", () => {
+  const empty = () => renderBeatBlock(BEATS.OFFER, { nothingOnOffer: true });
+
+  it("collapses to one clause instead of a turn", () => {
+    expect(empty()).toMatch(/SAY IT IN ONE CLAUSE AND KEEP GOING/);
+    expect(empty()).toMatch(/This is NOT a turn of its own/);
+    expect(empty()).toMatch(/do not stop for an answer/);
+  });
+
+  /** Silence is the other failure: the brief shows full price and nobody was told why. */
+  it("still requires it to be said", () => {
+    expect(empty()).toMatch(/BUT SAY IT/);
+    expect(empty()).toMatch(/the difference between a decision and an omission/);
+  });
+
+  it("answers the free-trial question in place", () => {
+    expect(empty()).toMatch(/A FREE TRIAL IS NOT AN OFFER/);
+  });
+
+  it("opens the angles in the same message", () => {
+    expect(empty()).toMatch(/THEN OPEN THE ANGLES in the same message/);
+  });
+
+  /** With something real on the table the full checkpoint is still the right answer. */
+  it("keeps the real checkpoint when their page runs a promotion", () => {
+    const b = renderBeatBlock(BEATS.OFFER, { nothingOnOffer: false });
+    expect(b).toMatch(/CALL consult_offer_options FIRST/);
+    expect(b).not.toMatch(/This is NOT a turn of its own/);
+  });
+});

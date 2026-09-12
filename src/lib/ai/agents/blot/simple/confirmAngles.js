@@ -15,7 +15,9 @@ import { z } from "zod";
 
 import { recordAngles, THESIS_SLOTS } from "@/lib/ads/strategy/recordAngles";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { fieldValue } from "@/lib/ads/strategy/readStrategy";
+import { fieldValue, fieldStatus } from "@/lib/ads/strategy/readStrategy";
+import { persistStrategyField } from "@/lib/ads/strategy/persistStrategy";
+import { STATUS, SOURCE } from "@/lib/ads/strategy/strategyShape";
 import { ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { ownerWords, ownerReallySaid, ownerJustAffirmed, ownerAnsweredAQuestion } from "./ownerQuote";
 import { adLabelList } from "@/lib/ads/creative/adNumbering";
@@ -125,8 +127,48 @@ export function createConfirmAnglesTool(context) {
         });
       }
 
+      /**
+       * ## ⚠️ THE OFFER RIDES OUT ON THE MESSAGE THEY JUST APPROVED
+       *
+       * When their page advertises no promotion, the offer rung collapses into one clause
+       * inside this same message: "no promotion on your page, so these run at full price".
+       * Nothing then recorded it, so the rung stayed open forever and the ladder could
+       * never reach the pictures — and live 2026-09-12 the alternative was worse: Blot
+       * said nothing about the offer at all and it went unrecorded AND unmentioned.
+       *
+       * ⚠️ OWNER_AGREED IS THE HONEST SOURCE HERE, not derived. They approved a message
+       * that stated full price; agreement to the whole message is agreement to the clause
+       * in it. Same pattern as every other recorder that rides a visible tool — see
+       * [[project_recorders_ride_on_visible_tools]].
+       *
+       * ⚠️ AND NEVER OVER AN ANSWER. A real offer decision, or a promotion read off their
+       * page awaiting one, both leave the field non-UNSET and this does nothing.
+       */
+      let fullPriceRecorded = false;
+      if (fieldStatus(doc, "offer") === STATUS.UNSET) {
+        const offerRes = await persistStrategyField({
+          supabase, userId, conversationId, conversation,
+          productId,
+          name: "offer",
+          value: null,
+          status: STATUS.SETTLED,
+          source: SOURCE.OWNER_AGREED,
+          ownerSaid: owner_said || null,
+          // Full price moves no money: it is what every figure was already computed at.
+          invalidates: [],
+        }).catch(() => null);
+        fullPriceRecorded = Boolean(offerRes?.persisted);
+      }
+
       return JSON.stringify({
         recorded: true,
+        ...(fullPriceRecorded ? {
+          offer_recorded: "full_price",
+          say_about_offer:
+            "The offer is now on record as full price, no promotion. If you did not already say"
+            + " that in this message, say it in one clause — the brief will show it and they"
+            + " should hear it from you first.",
+        } : {}),
         angle_count: res.angles.length,
         ads: adLabelList(res.angles.map((_, i) => i)),
         next:

@@ -45,6 +45,7 @@ import {
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import {
+  BEATS,
   resolveCampaignBeat,
   resolveCampaignIntent,
   beatEffort,
@@ -54,7 +55,7 @@ import {
 import { readCampaignDiagnosis, countUserTurns } from "@/lib/ads/business/campaignDiagnosis";
 import { renderDiagnosisStateBlock } from "@/lib/ads/business/renderDiagnosisState";
 import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { wasAgreed, fieldValue, isDecided } from "@/lib/ads/strategy/readStrategy";
+import { wasAgreed, fieldValue, isDecided, fieldStatus } from "@/lib/ads/strategy/readStrategy";
 import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
 import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
 import {
@@ -766,6 +767,14 @@ async function runBlotImpl(args) {
       ownerAffirmed: ownerJustAffirmed(transcript),
       // Their question outranks the beat — see the note in renderBeatBlock.
       ownerAsked: ownerAskedAQuestion(userMessageContent),
+      /**
+       * ⚠️ THE OFFER FIELD IS UNSET ONLY WHEN THEIR PAGE ADVERTISED NOTHING. The page read
+       * writes whatever promotion it found as a proposal (proposeOfferFromPage), so an
+       * unset field at this rung means there is genuinely nothing to weigh — and a
+       * checkpoint about nothing is the padding this ladder exists to remove.
+       */
+      nothingOnOffer: beat === BEATS.OFFER
+        && fieldStatus(liveStrategyDoc, "offer") === STRATEGY_STATUS.UNSET,
       budgetNamed,
       // The figure itself, so "they already named it" is an instruction Blot can follow.
       budgetDisplay: (() => {
