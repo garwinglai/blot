@@ -41,6 +41,14 @@ export function adsNeedingCreative(strategyRecord) {
   return ads.map((ad, i) => (ad.creative_source === "owner_asset" ? null : i)).filter((i) => i !== null);
 }
 
+/**
+ * The words on the button that agrees the strategy, naming what agreeing starts. A tap
+ * sends these words, so they are also how the tap is recognised.
+ */
+export function agreeButtonLabel(strategyRecord) {
+  return adsNeedingCreative(strategyRecord).length ? "Approve and draft the ad images" : "Approve and build the campaign";
+}
+
 export function resolveCampaignPhase({
   hasCampaignContext = false, activePlanId = null, activeProductId = null, campaignIntent = false,
   research = null, strategy = null, scenes = [],
@@ -55,11 +63,14 @@ export function resolveCampaignPhase({
   return adsNeedingCreative(strategy).every((i) => approved.has(i)) ? PHASES.BUILD : PHASES.CREATIVES;
 }
 
+/** What Blot is doing while it reasons in each step. Tool labels take over while a tool runs. */
 const STATUS = {
   [PHASES.CREATIVE]: "Working out your picture...",
+  [PHASES.INTAKE]: "Working out what to ask...",
   [PHASES.GAPS]: "Going over what's missing...",
+  [PHASES.STRATEGY]: "Working through your strategy...",
   [PHASES.CREATIVES]: "Working out your creatives...",
-  [PHASES.BUILD]: "Building your campaign...",
+  [PHASES.BUILD]: "Getting your build ready...",
   [PHASES.REVIEW]: "Going over your plan...",
 };
 
@@ -75,9 +86,8 @@ const STATUS = {
 export function phaseSettings(phase, { strategy = null } = {}) {
   const writesStrategy = phase === PHASES.STRATEGY && !currentStrategy(strategy);
   if (writesStrategy) {
-    return { effortTier: EFFORT_TIERS.MID, forcedModel: "claude-opus", restingStatus: "Writing your strategy...", writesStrategy };
+    return { effortTier: EFFORT_TIERS.MID, forcedModel: "claude-opus", restingStatus: "Working out your strategy...", writesStrategy };
   }
   const effortTier = phase === PHASES.INTAKE || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
-  const restingStatus = phase === PHASES.STRATEGY ? "Working through your strategy..." : STATUS[phase] || null;
-  return { effortTier, forcedModel: null, restingStatus, writesStrategy };
+  return { effortTier, forcedModel: null, restingStatus: STATUS[phase] || null, writesStrategy };
 }

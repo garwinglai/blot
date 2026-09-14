@@ -42,6 +42,23 @@ export const TOOL_THINKING_STEPS = {
   upscale_image: "Upscaling your image...",
 };
 
+/** The status line when a tool runs again in the same turn, so the checklist doesn't show one row twice. */
+export const TOOL_REPEAT_STEPS = {
+  propose_strategy: "Rechecking the strategy's numbers...",
+};
+
+/**
+ * What the status line says once a tool has answered, while Blot reads the result. A tool
+ * without an entry hands the line back to the turn's resting status.
+ */
+export const TOOL_RESULT_STEPS = {
+  propose_strategy: (r) => (r?.recorded === false ? "Fixing what the numbers check caught..."
+    : r?.version > 1 ? "Writing up what changed..." : "Writing up your strategy..."),
+  propose_ad_scenes: (r) => (r?.error ? "Working out what the drafts need..." : "Writing up what each ad will show..."),
+  confirm_ad_scenes: (r) => (r?.error ? "Working out what the shots need..."
+    : r?.awaiting_approval?.length ? "Noting which shots still need your go..." : "Starting the build..."),
+};
+
 // THINKING_INTENTS lived here: a set of modes that "benefit from extended
 // thinking". It was unreachable for its whole life — the gate that read it was
 // `hasTools ? disabled : !THINKING_INTENTS.has(mode)`, and tools are composed on

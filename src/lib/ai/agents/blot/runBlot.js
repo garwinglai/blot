@@ -58,7 +58,6 @@ import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sa
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
-import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
 import { resolveCreativeSeedImages } from "./creativePhase/generation/resolveCreativeSeedImages";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
@@ -411,8 +410,9 @@ async function runBlotImpl(args) {
   // Echo the persisted user message so the client can swap its optimistic
   // bubble for the real row (carries the real id used as the React key).
   emitSSE({ type: "user_message", message: userMessage });
-  // Cycling phrase under the mascot during cold-start (~10-15s on first turn).
-  emitSSE({ type: "thinking", step: pickThinkingPhrase(mode) });
+  // A real label from the first moment: the checklist keeps every label as a row, so a
+  // filler phrase here would stay on it for the whole of the context load.
+  emitSSE({ type: "thinking", step: "Reading your message..." });
 
   const state = computeBlotState({
     conversation,

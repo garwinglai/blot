@@ -137,18 +137,6 @@ export const PLAN_PHRASES = [
   "Tightening the brief...",
 ];
 
-const INTENT_MAP = {
-  campaign_creation: CAMPAIGN_PHRASES,
-  campaign_modification: CAMPAIGN_PHRASES,
-  performance_analysis: PERFORMANCE_PHRASES,
-  plan_generation: PLAN_PHRASES,
-  // Mode-based keys (unified agent)
-  plan: PLAN_PHRASES,
-  analyze: PERFORMANCE_PHRASES,
-  execute: CAMPAIGN_PHRASES,
-  converse: GENERAL_PHRASES,
-};
-
 export const ALL_PHRASES = [
   ...CAMPAIGN_PHRASES,
   ...CREATIVE_PHRASES,
@@ -198,11 +186,6 @@ function shuffle(pool) {
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
-}
-
-/** Pick a thinking phrase, preferring intent-specific ones when available. */
-export function pickThinkingPhrase(intent) {
-  return drawFrom(INTENT_MAP[intent] || GENERAL_PHRASES);
 }
 
 /** Pick from an explicit pool (the client cycler, which chooses its own). */

@@ -16,6 +16,7 @@ import { withMoney } from "../prompt/factLines";
 import { computeStrategyMath } from "./strategyMath";
 import { checkStrategy } from "./checkStrategy";
 import { persistStrategyVersion, readStrategyRecord } from "./strategyRecord";
+import { agreeButtonLabel } from "../phase";
 
 /** Research's projection for this objective, in the shape priceCampaign reuses. */
 function projectionFrom(research, objective) {
@@ -70,10 +71,12 @@ export async function recordStrategy({
   });
   if (pin) await mergeConversationKey({ ...writeIo, key: "economics_pin", mutate: () => pin });
 
+  const record = readStrategyRecord(conversation, { productId });
   return {
     recorded: true,
-    version: readStrategyRecord(conversation, { productId })?.current || null,
+    version: record?.current || null,
     math: withMoney(math, currency),
     tradeoffs: warnings.map((w) => w.say),
+    go_button: `[${agreeButtonLabel(record)}](/action/go)`,
   };
 }

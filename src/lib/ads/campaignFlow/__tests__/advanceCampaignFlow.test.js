@@ -73,6 +73,15 @@ describe("advanceCampaignFlow", () => {
     expect(kept.strategy.agreed_at).toBeNull();
   });
 
+  it("records a tap on the go button, whose label names the next step", async () => {
+    const ads = [{ creative_source: "generate" }, { creative_source: "owner_asset", asset_id: "a1" }];
+    const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads } }], agreed_at: null, agreed_version: null };
+    const offered = [{ role: "assistant", content: "That's the plan.\n\n[Approve and draft the ad images](/action/go)" }];
+    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] }, campaign_strategy: strategy });
+    const out = await advanceCampaignFlow(args(supabase, { transcript: [...offered, { role: "user", content: "Approve and draft the ad images" }] }));
+    expect(out.strategy).toMatchObject({ agreed_version: 1, agreed_owner_said: "Approve and draft the ad images" });
+  });
+
   it("keeps a wave-through across a re-read that found nothing new", async () => {
     const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "margin" }, { id: "voice" }] } });
     await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: gathered([{ id: "margin" }]) }));

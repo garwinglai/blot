@@ -21,8 +21,21 @@ import { addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "@/l
 import { PROMPT_CACHE_TTL } from "@/lib/billing/creditConfig";
 import {
   TOOL_THINKING_STEPS,
+  TOOL_REPEAT_STEPS,
+  TOOL_RESULT_STEPS,
   toMessages,
 } from "./constants";
+
+/** The status line once a tool has answered: the tool's own words for what comes next, else the turn's. */
+function resultStep(toolName, output, restingStatus) {
+  const describe = TOOL_RESULT_STEPS[toolName];
+  if (!describe) return restingStatus;
+  try {
+    return describe(typeof output === "string" ? JSON.parse(output) : output) || restingStatus;
+  } catch {
+    return describe(null) || restingStatus;
+  }
+}
 
 export async function* chatStreamUnified({
   message,
@@ -290,22 +303,27 @@ export async function* chatStreamUnified({
       toolStartAt.set(part.toolCallId, Date.now());
       // Mark a boundary so the next text-delta gets a paragraph break.
       needsSeparator = true;
+      const calledBefore = lastToolCalls.some((c) => c.toolName === part.toolName);
       lastToolCalls.push({
         toolName: part.toolName,
         args: part.args,
         toolCallId: part.toolCallId,
       });
-      yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Processing your request..." };
+      yield {
+        thinking: (calledBefore && TOOL_REPEAT_STEPS[part.toolName])
+          || TOOL_THINKING_STEPS[part.toolName] || "Processing your request...",
+      };
     } else if (part.type === "tool-result") {
       sawToolResult = true;
       /**
-       * ⚠️ THE LINE GOES BACK TO WHAT THE TURN IS ABOUT, rather than sitting on a
-       * tool that has already finished. What follows a tool result is the longest
-       * silent stretch in a turn — the model reading it — and leaving "Pulling
-       * performance data…" on screen for two minutes after the data arrived is a
-       * status line that has stopped being true. See restingStatus.
+       * ⚠️ THE LINE MOVES ON FROM A TOOL THAT HAS ALREADY FINISHED. What follows a tool
+       * result is the longest silent stretch in a turn — the model reading it — and
+       * leaving "Pulling performance data…" on screen for two minutes after the data
+       * arrived is a status line that has stopped being true. The tool names what comes
+       * next when it can (see TOOL_RESULT_STEPS); otherwise the turn's resting status.
        */
-      if (restingStatus) yield { thinking: restingStatus };
+      const next = resultStep(part.toolName, part.output, restingStatus);
+      if (next) yield { thinking: next };
       const startedAt = toolStartAt.get(part.toolCallId);
       if (startedAt != null) {
         toolStepCount += 1;

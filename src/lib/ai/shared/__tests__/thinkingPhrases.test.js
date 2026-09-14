@@ -3,7 +3,6 @@ import {
   ALL_PHRASES,
   PLAN_PHRASES,
   pickFromPool,
-  pickThinkingPhrase,
 } from "../thinkingPhrases";
 
 /**
@@ -39,14 +38,6 @@ describe("thinking phrases", () => {
     for (let i = 1; i < drawn.length; i++) {
       expect(drawn[i], `repeat at index ${i}`).not.toBe(drawn[i - 1]);
     }
-  });
-
-  it("returns an intent-specific phrase when the intent has a pool", () => {
-    expect(PLAN_PHRASES).toContain(pickThinkingPhrase("plan"));
-  });
-
-  it("falls back to the general pool for an unknown intent", () => {
-    expect(ALL_PHRASES).toContain(pickThinkingPhrase("no_such_intent"));
   });
 
   it("keeps UI copy free of em dashes and semicolons", () => {

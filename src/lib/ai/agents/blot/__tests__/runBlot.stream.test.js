@@ -140,7 +140,7 @@ describe("runBlot SSE translation", () => {
 
     const types = events.map((e) => e.type);
     expect(types[0]).toBe("user_message");
-    // pickThinkingPhrase fires after user_message
+    // The first status label fires after user_message
     expect(types[1]).toBe("thinking");
     // text content fires as chunk events
     expect(types.filter((t) => t === "chunk").length).toBeGreaterThanOrEqual(2);

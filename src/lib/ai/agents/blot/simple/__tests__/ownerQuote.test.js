@@ -80,6 +80,12 @@ describe("ownerSaidGo", () => {
     expect(ownerSaidGo([{ role: "user", content: "go" }])).toBe(false);
   });
 
+  it("takes the go button's own label word for word, only where the button was offered", () => {
+    const label = "Approve and draft the ad images";
+    expect(ownerSaidGo(after(`Here is the plan. [${label}](/action/go)`, label), { buttonLabel: label })).toBe(true);
+    expect(ownerSaidGo(after("Want me to start?", label), { buttonLabel: label })).toBe(false);
+  });
+
   it("does not take a long message that happens to open with yes", () => {
     expect(ownerSaidGo(after(plan, "yes the buyer section is really spot on for us"))).toBe(false);
   });

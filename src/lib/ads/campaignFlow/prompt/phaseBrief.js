@@ -57,14 +57,14 @@ Then write the blueprint for the owner. Cover, in whatever order and format read
 - how many ads and angles, and for each ad its angle, hook, primary text and headline, plus the offer if there is one. Show an ad built on their own image with its thumbnail beside its copy.
 - why this strategy, this timeline and these angles, and the tradeoffs from propose_strategy in plain words
 - how you'll judge it once live: when to read it, what cost scales, what cost pauses
-End by asking for their go with [Go](/action/go).`;
+End by asking for their go, with the go_button propose_strategy returned on its own line as the last thing in the message.`;
 
 function strategyBrief({ strategy }) {
   if (!currentStrategy(strategy)) return BLUEPRINT;
   return [
     "The strategy in [STRATEGY] is waiting on the owner.",
     "Answer questions about it from [STRATEGY] and [RESEARCH].",
-    "If they want something changed, call propose_strategy with the full revised strategy and a change_summary, then show what changed and what it did to the numbers rather than the whole blueprint again, and ask for their go with [Go](/action/go).",
+    "If they want something changed, call propose_strategy with the full revised strategy and a change_summary, then show what changed and what it did to the numbers rather than the whole blueprint again, and ask for their go with the go_button it returned, on its own line at the end.",
   ].join("\n");
 }
 

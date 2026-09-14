@@ -48,6 +48,6 @@ describe("renderCampaignTail", () => {
   it("asks for the strategy to be recorded before it is written", () => {
     const tail = renderCampaignTail({ phase: PHASES.STRATEGY, research: { ...research, gaps: [] } });
     expect(tail).toMatch(/First call propose_strategy/);
-    expect(tail).toContain("[Go](/action/go)");
+    expect(tail).toContain("go_button");
   });
 });

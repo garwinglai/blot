@@ -34,6 +34,7 @@ import FreshChatSuggestion from "./FreshChatSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
 import BuildMethodChoice from "./BuildMethodChoice";
 import PanelLinkButton from "./PanelLinkButton";
+import GoTab, { linkText } from "./GoTab";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import OpenPageAnalysisCard from "../OpenPageAnalysisCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
@@ -119,8 +120,8 @@ const AI_MENTION_COLORS = {
 };
 
 /**
- * Inline chip that sends a reply for the owner. The AI writes [Go](/action/go) to send
- * "Go", or [label](/action/say?text=...) to send those words.
+ * Inline chip that sends a reply for the owner. The AI writes [label](/action/say?text=...)
+ * to send those words. The go button is its own row: see GoTab.
  *
  * `stale` disables the chip once the owner has moved past this turn, so a tap in
  * scrollback can't answer a question that is no longer open.
@@ -245,7 +246,7 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
       return <PanelLinkButton panel={panel} panelData={panelData}>{children}</PanelLinkButton>;
     }
     if (href?.toLowerCase() === "/action/go") {
-      return <ActionChip text="Go" onSendMessage={onSendMessage} stale={goChipStale}>{children}</ActionChip>;
+      return <GoTab label={linkText(children).trim() || "Go"} onSendMessage={onSendMessage} stale={goChipStale} />;
     }
     if (href?.toLowerCase().startsWith("/action/say?")) {
       const text = new URLSearchParams(href.split("?")[1]).get("text")?.trim();
@@ -257,12 +258,12 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   },
 }; }
 
-// Collapse blank-line gaps before internal action/panel markdown links so
-// they fold into the prior paragraph and render inline instead of being
-// parsed as their own <p> block.
+// Collapse blank-line gaps before panel buttons and say chips so they fold into the
+// prior paragraph and render inline instead of being parsed as their own <p> block.
+// The go button is left on its own line: it is a full-width row.
 function inlinePanelLinks(md) {
   if (!md) return md;
-  return md.replace(/\n[ \t]*\n+(\[[^\]\n]+\]\(\/(panel|action)\/[^)\n]+\))/g, " $1");
+  return md.replace(/\n[ \t]*\n+(\[[^\]\n]+\]\(\/(?:panel\/|action\/say\?)[^)\n]+\))/g, " $1");
 }
 
 // Hide card markers ([[SETUP_CARD]], [[PROFIT_CARD]], [[FUNNEL_CARD]]) and

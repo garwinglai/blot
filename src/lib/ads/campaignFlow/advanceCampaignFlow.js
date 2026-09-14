@@ -20,6 +20,7 @@ import { gatherResearch } from "./research/gatherResearch";
 import { readResearch, hasOpenGaps, mergeIntake, persistResearch, markContinuedWithout, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord, isAgreed, markStrategyAgreed } from "./strategy/strategyRecord";
 import { saveProductFacts } from "./research/saveProductFacts";
+import { agreeButtonLabel } from "./phase";
 
 async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
   if (saved && normalizeSaid(lastUserText(transcript)) === normalizeSaid(CONTINUE_WITHOUT_TEXT)) {
@@ -36,6 +37,9 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
 
   const { supabase, userId, conversation } = io;
   if (saved) await saveFacts({ supabase, userId, productId, gaps: saved.gaps, verified });
+  try {
+    emitSSE?.({ type: "thinking", step: saved ? "Checking what you fixed..." : "Researching your business..." });
+  } catch { /* the stream may already be closed */ }
   const out = await gather({ supabase, userId, conversation, productId, productTitle, intake, emitSSE, ...gatherArgs });
   // Sequential on purpose: two writes to the same metadata row at once lose one key.
   if (Object.keys(out.cacheUpdates || {}).length) {
@@ -66,7 +70,7 @@ export async function advanceCampaignFlow({
     step = await advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso });
   } else {
     const strategy = readStrategyRecord(conversation, { productId });
-    if (strategy?.current && !isAgreed(strategy) && ownerSaidGo(transcript)) {
+    if (strategy?.current && !isAgreed(strategy) && ownerSaidGo(transcript, { buttonLabel: agreeButtonLabel(strategy) })) {
       await markStrategyAgreed({ ...io, ownerSaid: lastUserText(transcript), nowIso });
     }
   }

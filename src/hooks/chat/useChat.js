@@ -352,6 +352,9 @@ export function useChat(conversationId) {
 
         // Guard: skip all state writes if the user navigated away from this conversation
         const isStale = () => conversationIdRef.current !== activeConversationId;
+        // Set when a status label arrives after a checklist finished, so the checklist's
+        // hand-off doesn't clear a label that is describing newer work.
+        let labelSinceChecklist = false;
 
         const result = await parseSSEStream(reader, {
           onUserMessage: (message) => {
@@ -362,6 +365,7 @@ export function useChat(conversationId) {
           },
           onThinking: (step) => {
             if (isStale()) return;
+            labelSinceChecklist = true;
             setThinkingStep(step);
           },
           onPipelinePlan: (steps) => {
@@ -388,13 +392,15 @@ export function useChat(conversationId) {
              * thinkingStep goes with it: it is the checklist's header, and left behind
              * it would keep announcing "Designing your ad..." over a finished
              * generation. Cleared here it falls back to the cycling phrases, which is
-             * the honest read — Blot is thinking.
+             * the honest read — Blot is thinking. Unless a label for the next piece of
+             * work arrived in the meantime: that one is true, so it stays.
              */
+            labelSinceChecklist = false;
             pipelineDwellRef.current = setTimeout(() => {
               pipelineDwellRef.current = null;
               if (isStale()) return;
               setPipelineSteps((prev) => (isPipelineFinished(prev) ? [] : prev));
-              setThinkingStep((prev) => (prev === null ? prev : null));
+              if (!labelSinceChecklist) setThinkingStep((prev) => (prev === null ? prev : null));
             }, FINISHED_PIPELINE_DWELL_MS);
           },
           onPipelineStep: ({ stepIndex, totalSteps, label, status }) => {
