@@ -40,9 +40,14 @@ export function checkStrategy({ strategy, sections, math, priced }) {
 
   const shared = new Map((s.creatives?.shared || []).map((c) => [c.asset_id, c]));
   const researchRefs = s.creatives?.references?.length || 0;
+  const runAsIs = new Map();
   strategy.ads.forEach((ad, i) => {
     const image = ad.asset_id ? shared.get(ad.asset_id) : null;
     if (ad.asset_id && !image) errors.push(`Ad ${i + 1} uses asset ${ad.asset_id}, which the owner never shared in this conversation.`);
+    if (ad.creative_source === "owner_asset" && ad.asset_id) {
+      if (runAsIs.has(ad.asset_id)) errors.push(`Ad ${i + 1} runs asset ${ad.asset_id} as it is, and so does Ad ${runAsIs.get(ad.asset_id) + 1}. One image runs as one ad.`);
+      else runAsIs.set(ad.asset_id, i);
+    }
     if (ad.creative_source === "owner_asset" && !ad.asset_id) errors.push(`Ad ${i + 1} runs the owner's image but names no asset_id.`);
     if (ad.creative_source === "owner_asset" && image && !FINISHED.has(image.kind) && !ad.from_owner) errors.push(`Ad ${i + 1} would run asset ${ad.asset_id} as it is, but it is a ${image.kind}, not a finished ad. Run it as it is only when the owner asked (from_owner); otherwise make an ad from it with owner_reference.`);
     if (ad.creative_source === "owner_reference" && !ad.asset_id && !researchRefs) errors.push(`Ad ${i + 1} copies a Research ad, but none was shared. Name the asset_id or generate it.`);

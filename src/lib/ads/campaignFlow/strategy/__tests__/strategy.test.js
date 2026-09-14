@@ -71,6 +71,14 @@ describe("checkStrategy", () => {
     expect(errors).toEqual(["Ad 1 uses asset zzz, which the owner never shared in this conversation."]);
   });
 
+  it("refuses one finished ad of theirs run as two ads", () => {
+    const withAd = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "finished_ad" }] } };
+    const ads = [ad({ creative_source: "owner_asset", asset_id: "a1" }), ad({ angle: "B", creative_source: "owner_asset", asset_id: "a1" })];
+    const s = strategy({ findings: [{ claim: "x", source: "owner" }], ads });
+    const { errors } = checkStrategy({ strategy: s, sections: withAd, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
+    expect(errors).toEqual(["Ad 2 runs asset a1 as it is, and so does Ad 1. One image runs as one ad."]);
+  });
+
   it("refuses a raw photo run as a finished ad, a city campaign with no city, and an offer pinned past the set", () => {
     const withPhoto = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "photo" }], references: [] } };
     const s = strategy({

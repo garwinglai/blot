@@ -39,7 +39,7 @@ import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
 import { generateProductMotionVideo } from "./generateProductMotionVideo";
 import { planCohortBriefs } from "./planCohortBriefs";
-import { copyFromGeneratedAd } from "./buildCreativeContext";
+import { copyForBox } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
@@ -559,7 +559,7 @@ async function buildCohortCreativesImpl({
           const bound = await bindBox(box, {
             angle: box.angle,
             asset_id: boundAssetId,
-            copy: copyFromGeneratedAd(res.generatedCopy, { agreedHook: agreedHookFor(box, cohortBriefs) }),
+            copy: copyForBox(res.generatedCopy, box, { agreedHook: agreedHookFor(box, cohortBriefs) }),
             cta: res.generatedCopy?.cta || null,
           });
           if (!bound) return { ok: false };
@@ -744,7 +744,7 @@ async function buildCohortCreativesImpl({
       const bound = await bindBox(box, {
         angle: box.angle,
         asset_id: assetId,
-        copy: copyFromGeneratedAd(generatedCopy, { agreedHook: agreedHookFor(box, cohortBriefs) }),
+        copy: copyForBox(generatedCopy, box, { agreedHook: agreedHookFor(box, cohortBriefs) }),
         cta: generatedCopy?.cta || null,
         // What this picture SAYS, kept with the ad. A redraw can then offer to
         // keep the ad's words instead of silently returning a wordless photo.

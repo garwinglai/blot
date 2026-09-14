@@ -29,7 +29,25 @@
  * Pure — no IO.
  */
 
-import { distinctiveWords } from "@/lib/ads/plan/offerMatchesAngle";
+// Words too common to make two phrases say the same thing.
+const NOISE = new Set([
+  "the", "a", "an", "and", "or", "if", "your", "you", "we", "our", "is", "are", "for",
+  "to", "of", "on", "in", "it", "that", "this", "with", "get", "back", "them", "their",
+  "dont", "doesnt", "wont", "not", "no", "yes", "all", "any", "so", "but", "then",
+]);
+
+/** Distinctive words, lowercased and depunctuated. */
+export function distinctiveWords(text) {
+  return [
+    ...new Set(
+      String(text || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !NOISE.has(w)),
+    ),
+  ];
+}
 
 /**
  * Share of the shot's distinctive words that must already appear. Deliberately
