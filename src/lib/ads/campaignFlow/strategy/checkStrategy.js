@@ -18,6 +18,8 @@ const HAS_SOURCE = {
   owner: () => true,
 };
 
+const FINISHED = new Set(["finished_ad", "video_ad"]);
+
 const TRADEOFFS = {
   budget_below_learning_floor: "The budget is below what it takes for Meta to finish learning, so results stay volatile for the whole test.",
   ads_too_thin_to_read_individually: "Each ad gets too few results to pick a winner with confidence, so the read is directional.",
@@ -36,11 +38,22 @@ export function checkStrategy({ strategy, sections, math, priced }) {
     if (!HAS_SOURCE[f.source]?.(s)) errors.push(`"${f.claim}" is cited to ${f.source}, but the research has nothing from ${f.source}. Remove it or cite what you actually have.`);
   }
 
-  const shared = new Set((s.creatives?.shared || []).map((c) => c.asset_id));
+  const shared = new Map((s.creatives?.shared || []).map((c) => [c.asset_id, c]));
+  const researchRefs = s.creatives?.references?.length || 0;
   strategy.ads.forEach((ad, i) => {
+    const image = ad.asset_id ? shared.get(ad.asset_id) : null;
+    if (ad.asset_id && !image) errors.push(`Ad ${i + 1} uses asset ${ad.asset_id}, which the owner never shared in this conversation.`);
     if (ad.creative_source === "owner_asset" && !ad.asset_id) errors.push(`Ad ${i + 1} runs the owner's image but names no asset_id.`);
-    if (ad.asset_id && !shared.has(ad.asset_id)) errors.push(`Ad ${i + 1} uses asset ${ad.asset_id}, which the owner never shared in this conversation.`);
+    if (ad.creative_source === "owner_asset" && image && !FINISHED.has(image.kind)) errors.push(`Ad ${i + 1} would run asset ${ad.asset_id} as a finished ad, but it is a ${image.kind}. Use owner_reference to make an ad from it.`);
+    if (ad.creative_source === "owner_reference" && !ad.asset_id && !researchRefs) errors.push(`Ad ${i + 1} copies a Research ad, but none was shared. Name the asset_id or generate it.`);
   });
+
+  const g = strategy.geo;
+  if (g.scope === "city" && !g.cities.length) errors.push("A city campaign needs its cities.");
+  if (g.scope === "regional" && !g.states.length) errors.push("A regional campaign needs its states.");
+  if (g.scope === "international" && !g.countries.length) errors.push("An international campaign needs its countries.");
+  const pin = strategy.offer?.applies_to_ad_index;
+  if (pin != null && pin >= strategy.ads.length) errors.push(`The offer is pinned to ad index ${pin}, but there are only ${strategy.ads.length} ads.`);
 
   const strategyByAngle = new Map();
   for (const ad of strategy.ads) {
@@ -55,7 +68,7 @@ export function checkStrategy({ strategy, sections, math, priced }) {
   flag("ads_too_thin_to_read_individually", math.each_ad_readable === false);
   flag("test_ends_before_learning_finishes", math.learning_days > strategy.duration_days);
   flag("projected_cost_above_break_even", math.projected_cost_cents > 0 && math.break_even_per_result_cents > 0 && math.projected_cost_cents > math.break_even_per_result_cents);
-  flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0));
+  flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0) && !(strategy.lead_value_cents > 0));
   flag("offer_cost_unconfirmed", strategy.offer && strategy.offer.margin_impact_pct_points == null && strategy.offer.type !== "lead_magnet");
 
   return { errors, warnings };

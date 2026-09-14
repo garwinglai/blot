@@ -12,10 +12,14 @@ const ad = (over = {}) => ({
   creative_source: "generate", asset_id: null, from_owner: false, ...over,
 });
 
+const offer = (over = {}) => ({ type: "discount_percent", description: "20% off", margin_impact_pct_points: 20, aov_impact_pct: null, new_customer_only: false, applies_to_ad_index: null, ...over });
+
 const strategy = (over = {}) => strategyInputSchema.parse({
   objective: "SALES", objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
-  budget_origin: "owner_stated", duration_days: 14, geo_scope: "national", geo_places: [],
-  lead_destination: null, close_rate_pct: null,
+  budget_origin: "owner_stated", duration_days: 14,
+  geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
+  lead_destination: null, close_rate_pct: null, lead_value_cents: null,
+  bid_posture: "neutral", seed_interests: [], targeting_reason: "Broad lets Meta find buyers from the creative.",
   buyer: { who: "owners", does_today: "run ads themselves", believes: "agencies are the only upgrade", friction: "trust", trigger: "a bad month" },
   awareness: "solution_aware", offer: null,
   ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
@@ -36,14 +40,16 @@ describe("computeStrategyMath", () => {
   });
 
   it("moves break-even when the offer costs margin", () => {
-    const m = computeStrategyMath({ strategy: strategy({ offer: { type: "discount_percent", description: "20% off", margin_impact_pct_points: 20 } }), priced, product: BLOT, nowIso: NOW });
+    const m = computeStrategyMath({ strategy: strategy({ offer: offer() }), priced, product: BLOT, nowIso: NOW });
     expect(m.offer_moves_break_even_cents).toBeLessThan(0);
-    expect(m.break_even_per_result_cents).toBeLessThan(4425);
+    expect(m.break_even_per_result_cents).toBe(4425 + m.offer_moves_break_even_cents);
   });
 
-  it("prices a lead off the close rate and emits no rules without one", () => {
+  it("prices a lead off the close rate or its stated worth, and emits no rules without either", () => {
     const leads = strategy({ objective: "LEADS", lead_destination: "WEBSITE", close_rate_pct: 25 });
     expect(computeStrategyMath({ strategy: leads, priced, product: BLOT, nowIso: NOW }).break_even_per_result_cents).toBe(1106);
+    const worth = { ...leads, close_rate_pct: null, lead_value_cents: 2000 };
+    expect(computeStrategyMath({ strategy: worth, priced: { ...priced, revenue_per_order_cents: 5900 }, product: BLOT, nowIso: NOW }).break_even_per_result_cents).toBe(1500);
     const unknown = computeStrategyMath({ strategy: { ...leads, close_rate_pct: null }, priced, product: BLOT, nowIso: NOW });
     expect(unknown.break_even_per_result_cents).toBeNull();
     expect(unknown.rules_unavailable_reason).toBe("no_per_result_break_even");
@@ -63,6 +69,22 @@ describe("checkStrategy", () => {
     const s = strategy({ findings: [{ claim: "x", source: "owner" }], ads: [ad({ creative_source: "owner_asset", asset_id: "zzz" })] });
     const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors).toEqual(["Ad 1 uses asset zzz, which the owner never shared in this conversation."]);
+  });
+
+  it("refuses a raw photo run as a finished ad, a city campaign with no city, and an offer pinned past the set", () => {
+    const withPhoto = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "photo" }], references: [] } };
+    const s = strategy({
+      findings: [{ claim: "x", source: "owner" }],
+      ads: [ad({ creative_source: "owner_asset", asset_id: "a1" })],
+      geo: { scope: "city", cities: [], states: [], countries: [], radius_miles: null },
+      offer: offer({ applies_to_ad_index: 3 }),
+    });
+    const { errors } = checkStrategy({ strategy: s, sections: withPhoto, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
+    expect(errors).toEqual([
+      "Ad 1 would run asset a1 as a finished ad, but it is a photo. Use owner_reference to make an ad from it.",
+      "A city campaign needs its cities.",
+      "The offer is pinned to ad index 3, but there are only 1 ads.",
+    ]);
   });
 
   it("warns about tradeoffs without blocking", () => {

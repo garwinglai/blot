@@ -14,6 +14,13 @@ import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 const DAY_MS = 86400000;
 const addDays = (iso, days) => new Date(Date.parse(iso) + days * DAY_MS).toISOString().slice(0, 10);
 
+/** What a lead can cost and still pay: its stated worth, else a sale's worth times the close rate, at the margin kept. */
+function leadBreakEven(strategy, perSaleCents, revenueCents) {
+  if (!perSaleCents) return null;
+  if (strategy.lead_value_cents > 0 && revenueCents > 0) return Math.round(strategy.lead_value_cents * (perSaleCents / revenueCents));
+  return strategy.close_rate_pct > 0 ? Math.round(perSaleCents * (strategy.close_rate_pct / 100)) : null;
+}
+
 export function computeStrategyMath({ strategy, priced, product, nowIso }) {
   const adCount = strategy.ads.length;
   const angleCount = new Set(strategy.ads.map((a) => a.angle.trim().toLowerCase())).size;
@@ -21,13 +28,14 @@ export function computeStrategyMath({ strategy, priced, product, nowIso }) {
   const cost = priced?.projected?.cents || null;
   const start = addDays(nowIso || new Date().toISOString(), 1);
 
-  const offer = strategy.offer
-    ? computeOfferImpact({ product, offer: { ...strategy.offer, aov_impact_pct: null } })
-    : null;
-  const closeRate = strategy.objective === "LEADS" ? strategy.close_rate_pct : null;
-  const perSaleAfter = offer?.after?.break_even_cents ?? priced?.break_even_per_sale_cents ?? null;
+  // The offer moves break-even by a ratio, applied to the priced figure so a price that
+  // includes tax stays netted of it.
+  const offer = strategy.offer ? computeOfferImpact({ product, offer: strategy.offer }) : null;
+  const offerRatio = offer?.applied && offer.before.break_even_cents > 0 ? offer.after.break_even_cents / offer.before.break_even_cents : 1;
+  const perSaleBefore = priced?.break_even_per_sale_cents ?? null;
+  const perSaleAfter = perSaleBefore ? Math.round(perSaleBefore * offerRatio) : null;
   const perResultAfter = strategy.objective === "SALES" ? perSaleAfter
-    : strategy.objective === "LEADS" && closeRate > 0 && perSaleAfter ? Math.round(perSaleAfter * (closeRate / 100))
+    : strategy.objective === "LEADS" ? leadBreakEven(strategy, perSaleAfter, priced?.revenue_per_order_cents)
       : null;
 
   const resultsOverTest = cost ? Math.floor((budget * strategy.duration_days) / cost) : null;
@@ -60,7 +68,7 @@ export function computeStrategyMath({ strategy, priced, product, nowIso }) {
     decision_date: addDays(start, strategy.duration_days),
     break_even_per_sale_cents: perSaleAfter,
     break_even_per_result_cents: perResultAfter,
-    offer_moves_break_even_cents: offer?.applied ? offer.break_even_delta_cents : null,
+    offer_moves_break_even_cents: offer?.applied && perSaleBefore ? perSaleAfter - perSaleBefore : null,
     scale_below_cents: rules.scaling_rules[0]?.cpa_threshold_cents ?? null,
     pause_above_cents: rules.pausing_rules.find((r) => r.id === "pause_break_even")?.cpa_threshold_cents ?? null,
     rules_unavailable_reason: rules.rules_unavailable_reason || null,
