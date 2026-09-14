@@ -1,37 +1,22 @@
 #!/usr/bin/env node
 /**
- * audit-strategy.mjs — grade the strategy a real campaign ended up with.
+ * audit-strategy.mjs: grade the campaign a conversation planned and built.
  *
- * ## ⚠️ WHY THIS EXISTS
+ * Reads the saved research, strategy, approved creatives, the built plan and its ads,
+ * and checks them against each other (see src/lib/ads/campaignFlow/auditCampaignFlow.js).
+ * Pairs with live-chat.mjs: drive a campaign from the CLI, then grade it. Read-only.
  *
- * Nothing has ever measured whether Blot's planning decisions were honestly made. The
- * eval suite grades the analyzer, and `runPlanEval` grades the profile fixture against
- * itself — its own header says "We treat the profile as the unit under test", so it
- * validates that a hand-written fixture is internally consistent, which tests the
- * fixture. Planning could not be graded because its decisions had no single home.
- *
- * They do now. Every field on `conversations.metadata.campaign_strategy` has a real
- * writer, each carrying a status (how firm) and a source (whose idea). That turns a
- * whole class of defect — "a decision was recorded as firmer than it was" — from
- * invisible into arithmetic. See src/lib/ads/strategy/auditStrategy.js.
- *
- * Pairs with live-chat.mjs: drive a real campaign from the CLI, then grade what it
- * decided. Read-only — it never writes.
- *
- * ⚠️ RUN IT THROUGH THE SCRIPTS VITE CONFIG. This imports app modules by their `@/`
- * alias, and the repo has no "type": "module", so a bare `node scripts/…` cannot take
- * named imports from src at all. `npm run audit:strategy` wraps it.
+ * Run through the scripts vite config so `@/` imports resolve: `npm run audit:strategy`.
  *
  * Usage:
  *   npm run audit:strategy -- --conversation <id>
- *   npm run audit:strategy                         ← the latest conversation
- *   npm run audit:strategy -- --all                ← the last 25
+ *   npm run audit:strategy                         (the latest conversation)
+ *   npm run audit:strategy -- --all                (the last 25)
  */
 
 import { config as loadEnv } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
-import { auditStrategy } from "@/lib/ads/strategy/auditStrategy";
-import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
+import { auditCampaignFlow } from "@/lib/ads/campaignFlow/auditCampaignFlow";
 
 loadEnv({ path: ".env.local" });
 
@@ -60,11 +45,7 @@ async function conversations() {
     if (!data) die(`no conversation ${CONVERSATION}`);
     return [data];
   }
-  /**
-   * ⚠️ EMAILS LIVE IN auth.users, WHICH POSTGREST CANNOT SELECT. There is no public
-   * `users` table to join — live-chat.mjs goes through the auth admin API for the same
-   * reason, and so does this.
-   */
+  // Emails live in auth.users, which PostgREST cannot select, so go through the admin API.
   const { data: list, error: listErr } = await admin.auth.admin.listUsers({ perPage: 200 });
   if (listErr) die(`listUsers: ${listErr.message}`);
   const user = (list?.users || []).find((u) => u.email === EMAIL);
@@ -83,27 +64,31 @@ const ICON = { true: "✓", false: "✗" };
 const rows = await conversations();
 if (!rows.length) die("nothing to audit");
 
+async function turnData(row) {
+  const planId = row.metadata?.active_plan_id || null;
+  const [{ data: messages }, plan, cohort] = await Promise.all([
+    admin.from("chat_messages").select("content").eq("conversation_id", row.id).eq("role", "user"),
+    planId ? admin.from("campaign_plans").select("plan_data").eq("id", planId).maybeSingle() : { data: null },
+    planId ? admin.from("creative_cohort_drafts").select("creatives").eq("plan_id", planId).maybeSingle() : { data: null },
+  ]);
+  return {
+    metadata: row.metadata,
+    userMessages: (messages || []).map((m) => m.content || ""),
+    planData: plan?.data?.plan_data || null,
+    creatives: cohort?.data?.creatives || null,
+  };
+}
+
 let auditedAny = false;
 for (const row of rows) {
-  /**
-   * ⚠️ THROUGH THE LEGACY ADAPTER, not the raw key. A conversation from before the
-   * writers existed holds its strategy in the OLD metadata keys, and grading only the
-   * new document would score every one of them as "no strategy at all" — which would
-   * make the audit look catastrophic for exactly the runs worth comparing against.
-   */
-  const productId = row.metadata?.active_product_id
-    || row.metadata?.campaign_strategy?.product_id
-    || null;
-  const doc = readStrategyWithLegacy({ metadata: row.metadata }, { productId });
-  if (!doc) {
-    if (CONVERSATION) console.log(`\n● ${row.id} — no strategy of any kind on this conversation.`);
+  if (!row.metadata?.campaign_research && !row.metadata?.campaign_strategy) {
+    if (CONVERSATION) console.log(`\n● ${row.id}: no campaign research or strategy on this conversation.`);
     continue;
   }
   auditedAny = true;
-
-  const { findings, summary } = auditStrategy(doc);
+  const { findings, summary } = auditCampaignFlow(await turnData(row));
   const when = String(row.created_at).slice(0, 16).replace("T", " ");
-  console.log(`\n● ${row.id}  ·  ${when}${doc.projected ? "  ·  (legacy keys only)" : ""}`);
+  console.log(`\n● ${row.id}  ·  ${when}`);
   for (const f of findings) {
     console.log(`  ${ICON[f.passed]} [${f.severity}] ${f.name}`);
     console.log(`      ${f.reason}`);
@@ -112,5 +97,5 @@ for (const row of rows) {
 }
 
 if (!auditedAny) {
-  console.log(`\nNo conversation carried a strategy. Drive one with live-chat.mjs first.`);
+  console.log(`\nNo conversation carried a campaign. Drive one with live-chat.mjs first.`);
 }

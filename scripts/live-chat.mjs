@@ -78,6 +78,9 @@ const PRODUCT = opt("product", null);
  * which is a gap in the harness rather than in the product.
  */
 const AD_ACCOUNT = opt("ad-account", null);
+// Tapping the "which past campaign is the fair comparison" card: the campaign id rides
+// extraMetadata with the baseline intent, exactly as the card sends it.
+const BASELINE = opt("baseline-campaign", null);
 
 if (!MESSAGE) die("--message is required");
 
@@ -161,7 +164,12 @@ const res = await fetch(`${BASE}/api/chat/stream`, {
     content: MESSAGE,
     ...(PRODUCT ? { mentions: { products: [PRODUCT], assets: [] } } : {}),
     ...(pageContext ? { pageContext } : {}),
-    ...(AD_ACCOUNT ? { extraMetadata: { selectedAdAccountId: AD_ACCOUNT } } : {}),
+    ...(AD_ACCOUNT || BASELINE ? {
+      extraMetadata: {
+        ...(AD_ACCOUNT ? { selectedAdAccountId: AD_ACCOUNT } : {}),
+        ...(BASELINE ? { selectedCampaignId: BASELINE, selectedIntent: "campaign_baseline" } : {}),
+      },
+    } : {}),
     ...(REF_URL
       ? { productImages: [{ url: REF_URL, imageName: "reference ad", isReference: true }] }
       : {}),
@@ -204,4 +212,20 @@ console.log(`\n${(last?.content || "(no assistant message persisted)").trim()}`)
 if (TOOL_NAMES.length) console.log(`\n● tools: ${TOOL_NAMES.join(", ")}`);
 const pending = last?.metadata?.pending_action?.action || null;
 if (pending) console.log(`● pending_action: ${pending}`);
+
+// What the research checklist showed, and where the campaign stands after the turn.
+const checklist = [...raw.matchAll(/data: (\{"type":"pipeline_plan".*?\})\n/g)].map((m) => {
+  try { return JSON.parse(m[1]).steps || []; } catch { return []; }
+}).filter((steps) => steps.length).at(-1);
+if (checklist?.length) console.log(`\n● checklist:\n${checklist.map((st) => `  ${st.status === "done" ? "✓" : "…"} ${st.label}`).join("\n")}`);
+if (last?.metadata?.prompt_for_choice?.type) console.log(`● card: ${last.metadata.prompt_for_choice.type}`);
+const { data: conv } = await admin.from("conversations").select("metadata").eq("id", conversationId).maybeSingle();
+const research = conv?.metadata?.campaign_research;
+const strategy = conv?.metadata?.campaign_strategy;
+if (research) {
+  const open = research.continued_without_at ? "waved through" : (research.gaps || []).map((g) => g.id).join(", ") || "none";
+  console.log(`● research: gaps ${open} · blind to ${(research.blind_to || []).join(", ") || "nothing"}`);
+}
+if (strategy?.current) console.log(`● strategy: v${strategy.current}${strategy.agreed_version === strategy.current ? ` agreed ("${strategy.agreed_owner_said}")` : " awaiting go"}`);
+
 console.log(`\n● conversation: ${conversationId}  ·  ${assistant.length} assistant turn(s)`);
