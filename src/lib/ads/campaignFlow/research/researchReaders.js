@@ -18,6 +18,9 @@ import { resolvePageAudit, loadAuditProduct, loadAuditBusiness } from "@/service
 import { PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
 import { ROUTINE_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { meterForLLM } from "@/lib/billing/credits";
+import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
+import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
+import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 
 const PRODUCT_COLUMNS = "id, title, product_type, price_cents, aov_cents, margin_percent, product_url, units_sold_30d";
 
@@ -61,6 +64,28 @@ export const defaultReaders = {
       speedWait: ROUTINE_WAIT_MS,
     });
   },
+
+  /** Confirmed tax, brand recognition and stated lifetime value, the inputs pricing needs. */
+  async loadMarket({ supabase, userId }) {
+    const [{ data: profile }, { data: econ }] = await Promise.all([
+      supabase.from("business_profiles").select("campaign_defaults").eq("user_id", userId).maybeSingle(),
+      supabase.from("business_economics")
+        .select("monthly_revenue_cents, monthly_order_count, repeat_purchase_rate_pct, ltv_cents")
+        .eq("user_id", userId).maybeSingle(),
+    ]);
+    return {
+      tax: profile?.campaign_defaults?.market?.tax || null,
+      brandRecognition: deriveBrandRecognition({
+        monthlyRevenueCents: econ?.monthly_revenue_cents ?? null,
+        monthlyOrderCount: econ?.monthly_order_count ?? null,
+        repeatRatePct: econ?.repeat_purchase_rate_pct != null ? Number(econ.repeat_purchase_rate_pct) : null,
+      }),
+      statedLtvCents: econ?.ltv_cents ?? null,
+    };
+  },
+
+  loadPriorKnowledge: ({ supabase, userId, productId, objective }) =>
+    fetchPriorKnowledgeForProduct({ adminClient: supabase, userId, productId, objective: objective ? toMetaObjective(objective) : null }),
 
   async loadProductNames({ supabase, userId, ids }) {
     if (!ids?.length) return null;

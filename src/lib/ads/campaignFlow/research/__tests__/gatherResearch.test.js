@@ -1,0 +1,88 @@
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("@/lib/ads/business/priceCampaign", async (orig) => {
+  const real = await orig();
+  return {
+    ...real,
+    priceCampaign: vi.fn(async (args) => real.priceCampaign({
+      ...args,
+      engines: {
+        funnel: async () => ({ projected_cpa_cents: 4000, range: { low: 3200, mid: 4000, high: 4800 }, confidence: "low", sources: {} }),
+        history: async ({ research }) => ({ cents: research.mid, confidence: "low", weighted_toward: "category_research" }),
+      },
+    })),
+  };
+});
+
+import { gatherResearch } from "../gatherResearch";
+import { normalizeIntake } from "../researchRecord";
+
+const BLOT = { id: "p1", title: "Blot", product_type: "subscription", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev" };
+const INTEGRATION = { id: "i1", ad_account_id: "act_1", metadata: { ad_account_name: "Blot Ads Manager" } };
+
+function fakeReaders(overrides = {}) {
+  return {
+    loadProduct: vi.fn(async () => BLOT),
+    resolveAccount: vi.fn(async () => ({ integration: INTEGRATION, accounts: [], needsChoice: false })),
+    loadMarket: vi.fn(async () => ({ tax: null, brandRecognition: "unknown", statedLtvCents: null })),
+    readPage: vi.fn(async () => ({ audit: { status: "ok", url: "https://blot.dev", findings: [{ issue: "No proof above the fold" }] }, reused: true })),
+    readPixel: vi.fn(async () => ({ choice: { state: "read" }, volumes: { LEAD: 30 } })),
+    loadPastAdSets: vi.fn(async () => [{ ad_set_id: "s1", campaign_id: "c1", campaign_objective: "OUTCOME_LEADS", performance: { spend_cents: 34547, conversions: 1 } }]),
+    matchRelevance: vi.fn(async () => null),
+    loadProductNames: vi.fn(async () => null),
+    loadPriorKnowledge: vi.fn(async () => null),
+    ...overrides,
+  };
+}
+
+const BRAND_KIT = { industry: "Technology & SaaS", business_description: "AI media buyer", target_audience: "owner-operators", brand_voice_examples: ["plain"] };
+
+describe("gatherResearch", () => {
+  it("reads every source, streams a row per source, and asks what a lead is worth", async () => {
+    const events = [];
+    const out = await gatherResearch({
+      supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1", productTitle: "Blot",
+      intake: normalizeIntake({ dailyBudgetCents: 5000, goal: "more trial signups", objective: "LEADS" }),
+      brandKit: BRAND_KIT, emitSSE: (e) => events.push(e), readers: fakeReaders(),
+    });
+
+    expect(out.sections.page).toMatchObject({ read: true, reused: true });
+    expect(out.sections.account.pixel).toMatchObject({ state: "read", leads_28d: 30 });
+    expect(out.sections.account.past.count).toBe(1);
+    expect(out.sections.economics).toMatchObject({ priced: true, needs_lead_value: true, projected_cost_display: "$40" });
+    expect(out.gaps.map((g) => g.id)).toEqual(["lead_value"]);
+
+    const labels = out.progressRows.map((r) => r.label);
+    expect(labels).toContain("Read blot.dev, 1 thing worth fixing");
+    expect(labels).toContain("Using Blot Ads Manager");
+    expect(out.progressRows.every((r) => r.status === "done")).toBe(true);
+    expect(events.at(-1).type).toBe("pipeline_plan");
+  });
+
+  it("keeps going when a reader throws, and says what it could not read", async () => {
+    const out = await gatherResearch({
+      supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1",
+      intake: normalizeIntake({ dailyBudgetCents: 5000, objective: "SALES" }),
+      brandKit: BRAND_KIT,
+      readers: fakeReaders({
+        readPage: vi.fn(async () => { throw new Error("timeout"); }),
+        loadPastAdSets: vi.fn(async () => { throw new Error("meta down"); }),
+      }),
+    });
+    expect(out.sections.page.read).toBe(false);
+    expect(out.blindTo).toEqual(expect.arrayContaining(["landing_page_unreadable", "past_campaigns_unreadable"]));
+    expect(out.progressRows.map((r) => r.label)).toEqual(expect.arrayContaining(["Couldn't open blot.dev", "Couldn't read past campaigns"]));
+  });
+
+  it("never reads the pixel or history without a chosen account", async () => {
+    const readers = fakeReaders({ resolveAccount: vi.fn(async () => ({ integration: null, needsChoice: true, accounts: [{ id: "a", name: "A" }, { id: "b", name: "B" }] })) });
+    const out = await gatherResearch({
+      supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1",
+      intake: normalizeIntake({ budgetDeferred: true, goal: "sales" }), brandKit: BRAND_KIT, readers,
+    });
+    expect(readers.readPixel).not.toHaveBeenCalled();
+    expect(readers.loadPastAdSets).not.toHaveBeenCalled();
+    expect(out.gaps.map((g) => g.id)).toContain("ad_account_choice");
+    expect(out.sections.economics).toMatchObject({ priced: false, reason: "no_objective" });
+  });
+});

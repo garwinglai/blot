@@ -26,6 +26,7 @@ const GAP_RULES = {
   meta_connection: () => ({ label: "Meta ad account", why: "past campaigns and pixel data are how the plan uses their real costs instead of benchmarks", fix: panel("/panel/integrations", "Connect Meta") }),
   ad_account_choice: () => ({ label: "Which ad account", why: "reading the wrong account would plan off another business's numbers", fix: picker("ad_account_selection") }),
   pixel_choice: () => ({ label: "Which pixel", why: "it decides what conversions the plan can count on", fix: ask() }),
+  lead_value: () => ({ label: "What a lead is worth", why: "without a close rate, cost per lead has nothing to be judged against", fix: ask() }),
   past_campaign_choice: () => ({ label: "Which past campaign to compare against", why: "the comparison sets the cost the plan is measured from", fix: picker("campaign_selection") }),
 };
 
@@ -36,6 +37,7 @@ export function deriveGaps(sections) {
     ...(s.brand?.missing || []),
     ...(s.account?.missing || []),
   ];
+  if (s.economics?.needs_lead_value) missing.push("lead_value");
   const gaps = [...new Set(missing)]
     .filter((id) => GAP_RULES[id])
     .map((id) => ({ id, ...GAP_RULES[id](s) }));
@@ -43,6 +45,7 @@ export function deriveGaps(sections) {
   const blindTo = [];
   if (s.page && !s.page.read && s.page.reason !== "no_url") blindTo.push("landing_page_unreadable");
   if (s.account?.meta?.connected && s.account?.past?.count === 0) blindTo.push("no_campaign_history");
+  if (s.account?.meta?.connected && !s.account?.past) blindTo.push("past_campaigns_unreadable");
   if (s.account?.pixel?.state === "none_assigned") blindTo.push("no_pixel_assigned");
   if (s.account?.pixel?.state === "unreadable") blindTo.push("pixel_unreadable");
   if (s.account?.pixel?.records_nothing) blindTo.push("pixel_records_no_conversions");

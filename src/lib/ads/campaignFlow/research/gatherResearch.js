@@ -1,0 +1,89 @@
+/**
+ * Run every campaign read at once and turn the results into sections, gaps and blind
+ * spots. Orchestration only: readers do the I/O, section builders shape the facts.
+ *
+ * Two stages. The product (its URL decides which page is read), the ad account (the
+ * pixel and history are read from it) and the market settings are fast and everything
+ * depends on them, so they go first. The rest runs concurrently, so wall time is the
+ * slowest reader, usually a cold page read. Every reader keeps its own catch: one miss
+ * costs its section, never the research.
+ */
+import { resolveBusinessHomepage } from "@/lib/ads/plan/planAccessors";
+import { normalizeWebUrl, isWebUrl } from "@/lib/utils/webUrl";
+import { priceCampaign } from "@/lib/ads/business/priceCampaign";
+import { formatMoney } from "@/lib/utils/money";
+import { defaultReaders } from "./researchReaders";
+import { readPastCampaigns } from "./readPastCampaigns";
+import { createResearchProgress, tracked } from "./researchProgress";
+import { researchLabels as L } from "./researchLabels";
+import { buildProductSection } from "./productSection";
+import { buildBrandSection } from "./brandSection";
+import { buildPageSection } from "./pageSection";
+import { buildAccountSection } from "./accountSection";
+import { buildCreativesSection } from "./creativesSection";
+import { buildEconomicsSection } from "./economicsSection";
+import { deriveGaps } from "./gaps";
+
+export async function gatherResearch({
+  supabase, userId, conversation, productId, productTitle = null, intake,
+  brandKit = null, businessProfile = null, sharedImages = [], referenceUrls = [],
+  selectedAdAccountId = null, pinnedCampaignId = null, emitSSE = null, readers = defaultReaders,
+}) {
+  const progress = createResearchProgress(emitSSE);
+  const meta = conversation?.metadata || {};
+  const cacheIo = { cache: meta.strategist_cache || {}, cacheUpdates: {} };
+  const { currency, objective, daily_budget_cents: dailyBudgetCents } = intake;
+  const io = { supabase, userId };
+  const industry = brandKit?.industry || null;
+
+  const [productRow, account, market] = await Promise.all([
+    tracked(progress, { key: "product", label: L.product.start(productTitle), found: L.product.found }, () => readers.loadProduct({ ...io, productId })),
+    tracked(progress, { key: "account", label: L.account.start(), found: L.account.found }, () => readers.resolveAccount({ ...io, preferredAdAccountId: selectedAdAccountId || meta.selected_ad_account_id || null })),
+    readers.loadMarket(io).catch(() => null),
+  ]);
+  const integration = account?.integration || null;
+  const rawUrl = productRow?.product_url || resolveBusinessHomepage(businessProfile, brandKit);
+  const url = rawUrl && isWebUrl(normalizeWebUrl(rawUrl)) ? normalizeWebUrl(rawUrl) : null;
+
+  progress.start("brand", L.brand.start());
+  const brand = buildBrandSection(brandKit);
+  progress.done("brand", L.brand.found(brand));
+  const creatives = buildCreativesSection({ sharedImages, referenceUrls });
+  if (creatives.shared.length) { progress.start("creatives", L.creatives.start()); progress.done("creatives", L.creatives.found(creatives.shared.length)); }
+
+  const [pageRes, pixel, past, priorKnowledge] = await Promise.all([
+    url ? tracked(progress, { key: "page", label: L.page.start(url), found: (r) => L.page.found(url, r), missed: L.page.missed(url) }, () => readers.readPage({ ...io, url, productId, objective })) : null,
+    integration ? tracked(progress, { key: "pixel", label: L.pixel.start(), found: L.pixel.found }, () => readers.readPixel({ ...io, integration })) : null,
+    integration ? tracked(progress, { key: "past", label: L.past.start(integration.metadata?.ad_account_name) }, () => readPastCampaigns({ readers, ...io, ...cacheIo, integration, product: productRow, productId, objective, industry })) : null,
+    readers.loadPriorKnowledge({ ...io, productId, objective }).catch(() => null),
+  ]);
+
+  const accountSection = buildAccountSection({
+    account, pixelChoice: pixel?.choice || null, pixelVolumes: pixel?.volumes || null,
+    pastAdSets: past?.pastAdSets ?? null, pastRelevance: past?.relevance || null, productId,
+    taggedProductNames: past?.names || null, objective, dailyBudgetCents, pinnedCampaignId, currency,
+  });
+  if (integration) progress.done("past", past ? L.past.found(accountSection.past) : "Couldn't read past campaigns");
+
+  let economics = buildEconomicsSection(null);
+  if (objective && productRow) {
+    const budget = dailyBudgetCents ? formatMoney(dailyBudgetCents, currency) : null;
+    economics = await tracked(progress, { key: "economics", label: L.economics.start(objective === "LEADS" ? "lead" : "sale", budget), found: L.economics.found, fallback: economics }, async () => buildEconomicsSection(await priceCampaign({
+      objective, product: productRow, dailyBudgetCents, industry,
+      brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents,
+      pin: meta.economics_pin?.product_id === productId ? meta.economics_pin : null, priorKnowledge,
+    }), { currency }));
+  }
+
+  const sections = {
+    product: buildProductSection(productRow, { currency, statedLtvCents: market?.statedLtvCents }),
+    brand,
+    page: buildPageSection({ url, audit: pageRes?.audit || null, reused: Boolean(pageRes?.reused), scrapedPages: brandKit?.scraped_pages }),
+    account: accountSection,
+    economics,
+    history: priorKnowledge ? { campaign_count: priorKnowledge.campaign_count, last_run_date: priorKnowledge.last_run_date, economics: priorKnowledge.economics, creative: priorKnowledge.creative } : null,
+    creatives,
+  };
+  const { gaps, blindTo } = deriveGaps(sections);
+  return { sections, gaps, blindTo, cacheUpdates: cacheIo.cacheUpdates, progressRows: progress.rows() };
+}

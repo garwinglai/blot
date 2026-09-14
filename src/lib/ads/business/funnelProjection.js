@@ -1,0 +1,69 @@
+/**
+ * A category cost-per-result projection from the funnel estimator (CPM × CTR × CVR).
+ *
+ * Shares the estimator's 7-day cache, so chat and the plan quote the same number for
+ * the same bucket. The funnel keys on the ADVERTISED PRICE: a $35 product in a $105
+ * basket still converts like a $35 product. Sizing uses the midpoint of the range,
+ * the same policy as the plan's budget cascade. Returns null when the inputs are too
+ * thin to estimate from.
+ */
+import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
+import { projectCpaRangeFromFunnel } from "./mathHelpers";
+import { normalizeProductType } from "@/constants/productTypes";
+import { enrichSourcesWithUrls } from "./benchmarkSourceUrls";
+
+const CONFIDENCE_RANK = { high: 3, moderate: 2, low: 1 };
+
+export async function buildFunnelProjection({
+  industry, productType, productName = null, priceCents = null, aovCents = null, marginPct = null,
+  audienceRole = "cold", country = "US", metaObjective, brandRecognition = "unknown",
+  estimate: estimateFn = funnelEstimator,
+}) {
+  const type = productType ? normalizeProductType(productType) : null;
+  if (!industry || !type || (!priceCents && !aovCents)) return null;
+
+  const estimate = await estimateFn({
+    product: {
+      industry, type, name: productName,
+      price_cents: priceCents ?? null,
+      aov_cents: priceCents ?? aovCents ?? null,
+      margin_pct: marginPct ?? null,
+      landing_url: null,
+    },
+    intent: {
+      planned_audience_role: audienceRole,
+      planned_geo: { countries: [country], regions: [], radius_miles: null },
+      planned_optimization_event: metaObjective === "OUTCOME_SALES" ? "PURCHASE" : null,
+      current_iso_date: new Date().toISOString().slice(0, 10),
+      planned_daily_budget_cents: null,
+    },
+    brand: { recognition_signal: brandRecognition, domain_age_days: "unknown", has_social_presence: "unknown" },
+    customer: {},
+    pixel: { event_count_lifetime: null, days_since_last_event: null },
+  });
+  if (!estimate || estimate.declined || !estimate.cpm_cents || !estimate.ctr_pct || !estimate.cvr_pct) return null;
+
+  const range = projectCpaRangeFromFunnel({
+    cpmLowCents: estimate.cpm_cents.low,
+    cpmHighCents: estimate.cpm_cents.high,
+    ctrPct: estimate.ctr_pct.mid,
+    cvrPct: estimate.cvr_pct.mid,
+  });
+  if (!range) return null;
+
+  const confidence = [estimate.cpm_cents, estimate.ctr_pct, estimate.cvr_pct]
+    .map((m) => m.confidence)
+    .reduce((acc, c) => ((CONFIDENCE_RANK[c] || 0) < (CONFIDENCE_RANK[acc] || 0) ? c : acc), "high");
+
+  return {
+    projected_cpa_cents: range.mid,
+    range,
+    confidence,
+    sources: {
+      cpm: enrichSourcesWithUrls(estimate.cpm_cents.sources),
+      ctr: enrichSourcesWithUrls(estimate.ctr_pct.sources),
+      cvr: enrichSourcesWithUrls(estimate.cvr_pct.sources),
+    },
+    caveats: estimate.caveats || [],
+  };
+}
