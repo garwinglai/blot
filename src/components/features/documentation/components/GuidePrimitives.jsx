@@ -49,7 +49,6 @@ export function Shot({ src, sources, alt, caption, size }) {
     <figure className="my-6">
       <div className={sources ? "grid grid-cols-2 gap-3 max-w-[420px]" : ""}>
         {list.map((url) => (
-          /* eslint-disable-next-line @next/next/no-img-element */
           <img
             key={url}
             src={url}

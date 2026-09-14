@@ -1,6 +1,6 @@
 /**
  * T1 eval harness — the gate that informs flipping ADAPTIVE_STRATEGIST_ENABLED
- * (BLOT-GENERIC-STRATEGIST-PLAN.md §0 Lane B, §11).
+ *.
  *
  * The smoke test (choiceSmoke.test.js) PRINTS what the model picks for eyeballing.
  * This harness GRADES it: for every judge-gated business fixture it runs the real

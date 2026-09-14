@@ -6,7 +6,7 @@
  * being a lie the first time a step is added or dropped.
  *
  * ⚠️ MOST OF THIS FLOW IS NOW SKIPPED, NOT DELETED. Signup moved to the end of
- * onboarding (docs/ONBOARDING-FIRST-PLAN.md): a visitor at /start gives their
+ * onboarding: a visitor at /start gives their
  * website, answers the survey and confirms their business BEFORE the account
  * exists, and the claim writes all of it into onboarding_state. Those steps then
  * have nothing left to ask.

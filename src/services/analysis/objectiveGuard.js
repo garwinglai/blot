@@ -1,5 +1,5 @@
 /**
- * M1 monitoring guard (BLOT-GENERIC-STRATEGIST-PLAN.md §0 M1, §8).
+ * M1 monitoring guard.
  *
  * The v5 analyzer is deeply ecom-coupled: the 9-pass diagnostic assumes a
  * purchase funnel (impressions → ATC → checkout → purchase), a 50-purchases

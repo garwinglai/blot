@@ -1,5 +1,5 @@
 /**
- * Campaign analyzer — orchestrator (the one analysis brain). See BLOT-ANALYSIS-DESIGN.md.
+ * Campaign analyzer — orchestrator (the one analysis brain).
  *
  * Both surfaces call this: on-demand (Report tab "Reanalyze" + chat) and the daily
  * cron. It runs the three-step pipeline and writes into the EXISTING persistence

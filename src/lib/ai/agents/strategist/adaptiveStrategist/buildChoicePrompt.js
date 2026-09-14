@@ -1,5 +1,5 @@
 /**
- * buildChoicePrompt — the strategist's prompt (BLOT-GENERIC-STRATEGIST-PLAN.md A4 + A3).
+ * buildChoicePrompt — the strategist's prompt.
  *
  * Renders the high-signal brief about THIS user (so the output is specific, not
  * generic — the §3.5 specificity contract), the availability manifest (so the
@@ -213,8 +213,7 @@ function renderNumbers(n) {
   ].join("\n");
 }
 
-// Strategy principles (BLOT-GENERIC-STRATEGIST-PLAN.md Phase 6 — the formulaic
-// strategy playbooks, moved into the strategist's context as judgment principles
+// Strategy principles (the formulaic strategy playbooks, moved into the strategist's context as judgment principles
 // rather than code constants the engine executes). Sourced from Meta
 // Advantage+/Andromeda guidance, Eugene Schwartz (Breakthrough Advertising), and
 // Ogilvy. Framed as POSTURE the strategist applies with judgment — never a

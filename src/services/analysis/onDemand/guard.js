@@ -1,5 +1,5 @@
 /**
- * Analyzer — step 3: guard (the deterministic safety net). See BLOT-ANALYSIS-DESIGN.md.
+ * Analyzer — step 3: guard (the deterministic safety net).
  *
  * The LLM is trusted for judgment, not for safety. This filters its recommendations
  * down to ones that are valid and executable GIVEN the facts, and resolves each

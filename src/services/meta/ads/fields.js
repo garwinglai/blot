@@ -65,7 +65,6 @@ export const AD_INSIGHTS_FIELDS = [
   "outbound_clicks",
   "outbound_clicks_ctr",
   // v5 (Phase D): per master §18 — outbound + video funnel fields for v5 funnel taxonomy.
-  // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
   "unique_outbound_clicks",
   "cpc",
   "cpm",
@@ -87,7 +86,6 @@ export const AD_INSIGHTS_FIELDS = [
   // invalid (Meta API v22+). p95 is not exposed by Meta at all (only
   // p25/p50/p75/p100); the v5 column stays at 0 until v1.1+. Defensive
   // handling per master §24 Risk #8.
-  // Source: BLOT-V5-ARCHITECTURE.md §18, §24 | confidence: HIGH (Meta API verified).
   "video_thruplay_watched_actions",
   "quality_ranking",
   "engagement_rate_ranking",

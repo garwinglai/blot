@@ -235,7 +235,6 @@ export default function PlanEditApprovalCard({
           });
         } else {
           while (!requestSettledRef.current) {
-            // eslint-disable-next-line no-await-in-loop
             await sleep(80);
             if (!mountedRef.current) return;
           }

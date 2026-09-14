@@ -9,7 +9,7 @@
  * category benchmark that knows nothing about this product ("$113/lead"). The
  * old pipeline was gated: it quoted the category number and ignored the history.
  *
- * This un-gates that judgment (BLOT-GENERIC-STRATEGIST-PLAN.md — surface-the-LLM):
+ * This un-gates that judgment:
  * we hand the model BOTH evidence blocks and let it reason to a single central
  * estimate, weighing recency, volume, cleanliness, and objective-match against
  * the category estimate. Deterministic guardrails then clamp the number to the

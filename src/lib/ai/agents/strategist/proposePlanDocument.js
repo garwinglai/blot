@@ -524,8 +524,7 @@ export function createProposePlanDocumentTool(context) {
       // Additive — does NOT change the decided counts. They let downstream
       // surfaces (brief, creative phase) be honest about whether the budget can
       // actually test DISTINCT ANGLES (each isolated cell clearing ~50
-      // events/week) or only creative EXECUTION at this volume. See
-      // BLOT-ANGLE-CAPACITY-UNIFY.md.
+      // events/week) or only creative EXECUTION at this volume.
       const testSizeFacts = computeTestSize({
         dailyBudgetCents,
         projectedCpaCents: projectedCpaCents || targetCpaCents || null,
@@ -542,7 +541,7 @@ export function createProposePlanDocumentTool(context) {
       // facts — a small budget tests one angle's execution; a larger one can
       // read several. Keeping the angle count out of the plan removes the second
       // number that used to drift against the creative phase (the "1 angle in
-      // the brief, 2 after generation" bug). See BLOT-ANGLE-CAPACITY-UNIFY.md.
+      // the brief, 2 after generation" bug).
       const agreedAdCount = Number(workingDraft?.user_inputs?.agreed_ad_count) || 0;
       const userCreativeCount = Number(workingDraft?.user_inputs?.user_creative_count) || 0;
       // Ads the user PROVIDED a creative for — a hard floor the readability
@@ -798,7 +797,6 @@ export function createProposePlanDocumentTool(context) {
         // ── Phase 4 v4.0 fragment (from prefillPlanFields) ──
         // These fields are the source of truth for Phase 5 UI + Phase 8 push.
         // Populated for supported objectives (Sales / Leads / App Promotion).
-        // Null for Traffic / Awareness / Engagement — see PHASE-4-DEFERRED-SCOPE.md.
         plan_version: prefilled?.plan_version || null,
         built_at: prefilled?.built_at || null,
         constraint_regime: prefilled?.constraint_regime || null,

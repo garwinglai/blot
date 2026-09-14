@@ -31,7 +31,6 @@ export default function HistoryStrip({ history, currentId, onSelect, onRemove })
                 active ? "border-plum" : "border-transparent hover:border-slate/30"
               }`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={entry.url} alt={entry.label} className="w-full h-full object-cover" />
             </button>
             <button

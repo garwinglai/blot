@@ -58,7 +58,6 @@ function Creative({ ad, innerRef }) {
             {/* ⚠️ `block`, OR THE BOX IS TALLER THAN THE AD. An inline image
                 leaves a few pixels of baseline descender under it, and the
                 wrapper is what the fly-to-chat rect is measured from. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={thumb.src}
               alt={`${ad.page_name || "Brand"} ad creative`}
@@ -66,7 +65,6 @@ function Creative({ ad, innerRef }) {
               className="block max-h-[46vh] w-auto max-w-full object-contain"
             />
             {full.src && !full.failed && (
-              /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={full.src}
                 alt=""

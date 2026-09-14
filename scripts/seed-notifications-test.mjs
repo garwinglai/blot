@@ -2,7 +2,7 @@
 /**
  * seed-notifications-test.mjs — seed severe-warning notifications for dogfooding.
  *
- * Notifications are severe-only now (BLOT-NOTIFICATIONS-CUT.md). This inserts one
+ * Notifications are severe-only now. This inserts one
  * of each surviving shape so the notification -> chat flow can be clicked through:
  *   - plan_watch / dormant        (campaign-pinned, carries trigger_key + observed)
  *   - plan_watch / no_conversions (campaign-pinned, carries trigger_key + observed)

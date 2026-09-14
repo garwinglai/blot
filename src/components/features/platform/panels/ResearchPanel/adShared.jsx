@@ -94,7 +94,6 @@ export function BrandLogo({ pageId, pageName }) {
   }
 
   return (
-    /* eslint-disable-next-line @next/next/no-img-element */
     <img
       src={`https://graph.facebook.com/${PAGE_PICTURE_VERSION}/${pageId}/picture?type=large`}
       alt={`${pageName || "Brand"} logo`}

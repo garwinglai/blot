@@ -6,7 +6,7 @@
  * creative_experiments + generated_ads rows the Meta push pipeline reads. That
  * gate-then-bridge step used to live only in /approve-creatives.
  *
- * The wizard collapse (BLOT-GENERIC-STRATEGIST-PLAN.md §4.5) removed the separate
+ * The wizard collapse removed the separate
  * "approve creatives" wizard step (and its route): the plan is a single live
  * panel that goes draft → pushed, and /push itself ensures the bridge has run
  * from the CURRENT cohort by calling this function right before the Meta push.

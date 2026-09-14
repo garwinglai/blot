@@ -4,7 +4,7 @@
  * into the PlanOutputSchema-shaped `proposed_plan` that the live pipeline
  * already consumes (composePrefilled → proposePlanDocument → llmPlanToPlanData).
  *
- * Why this exists (BLOT-GENERIC-STRATEGIST-PLAN.md §13): the Adaptive Strategist
+ * Why this exists: the Adaptive Strategist
  * produces a deterministic builder `structure`, but downstream
  * (llmPlanToPlanData.translateAdSet) reads the LLM-articulator field names
  * (audience_role, targeting.geo.countries, custom_audiences[].audience_id).

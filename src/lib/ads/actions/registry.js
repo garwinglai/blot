@@ -10,7 +10,6 @@
  * lever can be in the contract (so the model knows it exists) while routing to a manual
  * path until its executor is built. We build the contract WIDE, the muscle deep on budget.
  *
- * See BLOT-ANALYSIS-CONTINUITY-PLAN.md.
  */
 
 // Execution class — how a Next/consent resolves the lever.
@@ -118,7 +117,7 @@ export const ACTION_REGISTRY = {
   // distinct move: in CBO/Advantage+ Meta already concentrates spend on the winner, so it IS just
   // scale_budget — and duplicating the winner would reset its learning. The insight now rides as a
   // scale_budget card titled around the winner. Kept here as advisory documentation so it isn't
-  // re-added; NOT `recommendable`, so reason + guard no longer surface it. See BLOT-ACTION-TAXONOMY.md.
+  // re-added; NOT `recommendable`, so reason + guard no longer surface it.
   promote_winner: {
     key: "promote_winner", label: "Promote the winner", lens: LENS.CREATIVE, level: "ad",
     execClass: EXEC_CLASS.IN_PLACE, executable: false, resetsLearning: false, bestPractice: null,

@@ -24,7 +24,7 @@
  * ⚠️ DUPLICATION, KNOWINGLY, FOR NOW. The composition below mirrors the middle
  * of api/brand-kit/import/route.js. Phase 4 of the onboarding-first plan makes
  * that route import this module and keeps only its persistence; until then the
- * two must be changed together. See docs/ONBOARDING-FIRST-PLAN.md §6.6.
+ * two must be changed together.
  */
 
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";

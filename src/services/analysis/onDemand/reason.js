@@ -1,5 +1,5 @@
 /**
- * Analyzer — step 2: reason (the single LLM call). See BLOT-ANALYSIS-DESIGN.md.
+ * Analyzer — step 2: reason (the single LLM call).
  *
  * Takes the deterministic fact sheet (gatherFacts) and produces the verdict + a set of
  * findings (diagnosis + a paired action or watch). The model owns NONE of the math — it

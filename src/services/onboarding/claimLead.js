@@ -182,8 +182,7 @@ async function claimSurvey({ supabase, user, survey, websiteUrl, industry }) {
    * which is the exact experience signup-last was built to delete.
    *
    * ⚠️ IT ALSO SKIPS THE PAYWALL, because the paywall is the last step of that
-   * flow. That is a REVENUE decision riding on a UX one — see the note in
-   * docs/ONBOARDING-FIRST-PLAN.md. If the paywall needs to come back for these
+   * flow. That is a REVENUE decision riding on a UX one. If the paywall needs to come back for these
    * users it belongs somewhere on /home, not behind a flow they have finished.
    */
   await admin

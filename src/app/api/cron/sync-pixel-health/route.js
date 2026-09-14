@@ -2,8 +2,6 @@
  * v5 Phase D: weekly pixel-health snapshot cron.
  * Runs Mondays 05:00 UTC (per vercel.json) — 1h before the daily sync-metrics
  * cron so any pixel-token issue surfaces in this smaller cron first.
- *
- * Source: BLOT-V5-ARCHITECTURE.md §18, §19 | confidence: HIGH (locked schema).
  */
 
 import { NextResponse } from "next/server";

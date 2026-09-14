@@ -50,7 +50,6 @@ const VIDEO_METRICS = [
   // invalid (Meta API v22+). p95 is not exposed by Meta at all (only
   // p25/p50/p75/p100); the v5 column stays at 0 until v1.1+. Defensive
   // handling per master §24 Risk #8.
-  // Source: BLOT-V5-ARCHITECTURE.md §18, §24 | confidence: HIGH (Meta API verified).
   "video_thruplay_watched_actions",
 ];
 
@@ -63,7 +62,6 @@ const LINK_METRICS = [
   "cost_per_inline_link_click",
   "cost_per_outbound_click",
   // v5 (Phase D): per master §18 — unique outbound clicks for v5 funnel.
-  // Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
   "unique_outbound_clicks",
 ];
 
@@ -517,7 +515,6 @@ function transformInsightsData(data) {
     // 3-sec views come from `actions` array (action_type=video_view), not a
     // top-level field. p95 is not exposed by Meta (only p25/p50/p75/p100).
     // Defensive handling per master §24 Risk #8.
-    // Source: BLOT-V5-ARCHITECTURE.md §18, §24 | confidence: HIGH (Meta API verified).
     videoThruplayWatchedActions: row.video_thruplay_watched_actions || [],
     outboundClicks: row.outbound_clicks || [],
     uniqueOutboundClicks: row.unique_outbound_clicks || [],
@@ -602,4 +599,3 @@ export const ACTION_TYPES = {
 // (e.g. `video_3_sec_watched_actions`), not entries inside the `actions` array,
 // so they don't add ACTION_TYPES constants — they're summed via the existing
 // extractVideoViews() pattern on the top-level array.
-// Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).

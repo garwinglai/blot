@@ -63,7 +63,6 @@ function Media({ payload }) {
       <div className="flex items-start gap-2 overflow-x-auto pb-1 mb-2.5">
         {cards.map((card, i) => (
           <div key={i} className="shrink-0 w-[104px]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={card.image_url} alt={card.headline || `Card ${i + 1}`} className="w-[104px] h-[104px] rounded-md object-cover border border-slate/10" />
             {card.headline && <p className="text-[10px] text-ink/75 mt-1 leading-tight line-clamp-2">{card.headline}</p>}
           </div>
@@ -75,7 +74,6 @@ function Media({ payload }) {
     return <video src={video_url} controls playsInline preload="metadata" className="w-full max-w-[240px] rounded-md border border-slate/10 bg-black mb-2.5" />;
   }
   if (image_url) {
-    /* eslint-disable-next-line @next/next/no-img-element */
     return <img src={image_url} alt={payload.headline || "New creative"} className="w-full max-w-[240px] rounded-md object-cover border border-slate/10 mb-2.5" />;
   }
   return null;

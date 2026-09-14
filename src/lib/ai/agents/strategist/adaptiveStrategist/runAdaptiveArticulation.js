@@ -1,6 +1,6 @@
 /**
  * runAdaptiveArticulation — the flag-gated alternative to the deterministic
- * articulateProposedPlan path (BLOT-GENERIC-STRATEGIST-PLAN.md §13, decision A1).
+ * articulateProposedPlan path.
  *
  * Instead of computeDecisionContext (SALES-locked strategy) → proposePlanWithLLM
  * (LLM articulates), this lets the LLM CHOOSE the strategy and computes every

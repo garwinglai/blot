@@ -9,7 +9,7 @@ import { SCRIPT } from "@/content/onboardingScript";
  * an unauthenticated page is a model endpoint anyone can point a script at, and
  * the visitor who wonders "what can this thing actually do" is answered just as
  * well by a written paragraph as by a generated one — better, because we can
- * make sure it is true. See docs/ONBOARDING-FIRST-PLAN.md §3.
+ * make sure it is true.
  *
  * ⚠️ AN ASKED QUESTION LEAVES THE CARD. The reducer filters it out, so the list
  * shrinks as they work through it. A card that keeps offering a question they

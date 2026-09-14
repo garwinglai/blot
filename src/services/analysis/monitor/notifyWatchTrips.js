@@ -40,7 +40,7 @@ const DEFAULT_EMAIL_PREF = "performance_alerts";
 // (cost drift, frequency, volume, learning phase, deadline, pacing) is a
 // strategic judgment that belongs in the analysis the user opens, not a bell.
 // Those conditions still EVALUATE (they seed living_state prose) — they just
-// don't notify. See BLOT-NOTIFICATIONS-CUT.md.
+// don't notify.
 const NOTIFIABLE_TRIGGERS = new Set(["dormant", "no_conversions"]);
 
 // The notification HEADLINE (the alert). The campaign name is no longer prefixed

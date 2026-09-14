@@ -9,7 +9,6 @@ import { extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
 // Mirrors the existing extractVideoViews() pattern from campaigns/transform.js.
 // Used for video_3_sec / thruplay / p95 / outbound / unique_outbound — all of which
 // Meta returns as `[{action_type, value}]` arrays even at the top level.
-// Source: BLOT-V5-ARCHITECTURE.md §18 | confidence: HIGH (locked schema).
 function sumActionArray(arr) {
   if (!arr || !Array.isArray(arr)) return 0;
   return arr.reduce((sum, v) => sum + parseInt(v.value || 0, 10), 0);
@@ -25,7 +24,6 @@ function sumActionArray(arr) {
 //   - video_p95_watched: stays at 0; Meta only exposes p25/p50/p75/p100, no p95.
 //     Phase F treats this as `unmeasured` until v1.1+.
 //
-// Source: BLOT-V5-ARCHITECTURE.md §18, §19, §24 | confidence: HIGH (Meta API verified).
 function v5FunnelColumns(insight) {
   return {
     video_3_sec_watched: extractActionValue(insight.actions, ACTION_TYPES.VIDEO_VIEW),

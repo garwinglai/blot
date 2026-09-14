@@ -12,7 +12,7 @@
  * (3) is what surfaces the "Ads 3 → 4 … want me to review these?" card above
  * the composer, so Blot re-checks the budget split against the new count
  * instead of the change landing silently. Same contract as every other manual
- * strategic edit (BLOT-EDIT-LEDGER.md) — it accumulates, it doesn't fire a turn.
+ * strategic edit — it accumulates, it doesn't fire a turn.
  *
  * The API route (manual "Add ad" button) and the `add_ad` chat tool both go
  * through here so the two paths can never drift.

@@ -19,11 +19,8 @@
  * Pre-4.0 plans used the legacy ABO/CBO/DCO shape; Phase 4 replaces them
  * outright. The `plan_version` field lets readers detect which shape applies.
  *
- * NOT IN SCOPE FOR PHASE 4 V1:
- *   - OUTCOME_TRAFFIC / OUTCOME_AWARENESS / OUTCOME_ENGAGEMENT — see
- *     PHASE-4-DEFERRED-SCOPE.md. Those will need additional fields on this
- *     schema (e.g. `frequency_control_specs` for Awareness, `destination_type`
- *     for Messaging) when they ship. Keep the schema additive.
+ * Traffic, Engagement and Awareness plans come from buildUpperFunnelPlan and
+ * share this shape. Keep the schema additive.
  */
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -56,9 +53,6 @@
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Phase 4 V1 supports three Advantage+ Conversion objectives.
- * Traffic / Awareness / Engagement deferred — see PHASE-4-DEFERRED-SCOPE.md.
- *
  * @typedef {"OUTCOME_SALES" | "OUTCOME_LEADS" | "OUTCOME_APP_PROMOTION"} Objective
  */
 

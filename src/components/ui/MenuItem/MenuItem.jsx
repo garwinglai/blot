@@ -47,7 +47,6 @@ export default function MenuItem({
     >
       {Icon && <Icon className={`shrink-0 text-slate ${scale.icon}`} />}
       {iconSrc && (
-        // eslint-disable-next-line @next/next/no-img-element
         <img src={iconSrc} alt={iconAlt} className={`shrink-0 opacity-70 ${scale.icon}`} />
       )}
       <span className="min-w-0 flex-1 truncate">{children}</span>

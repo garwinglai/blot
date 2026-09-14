@@ -18,7 +18,6 @@ export default function ReferenceImage({ url, disabled, onPick, onClear }) {
 
       {url ? (
         <div className="relative w-14 h-14">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={url}
             alt="Reference"

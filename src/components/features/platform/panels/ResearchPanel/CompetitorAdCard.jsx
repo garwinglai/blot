@@ -57,7 +57,6 @@ function CreativeMedia({ ad }) {
     // not knowable before the decode — and 1:1 is the shape most Meta ads
     // actually are, so it is the guess that moves the fewest cards on arrival.
     <div className="relative w-full" style={{ aspectRatio: ratio ?? 1 }}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         ref={measure}
         src={src}

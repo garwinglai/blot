@@ -1,8 +1,7 @@
 /**
  * Build a faithful edit instruction for nano-banana from the user's ask.
  *
- * Pure function — no IO, fully unit-testable. The discipline (see
- * BLOT-IMAGE-STUDIO-BUILD.md §3): carry the user's intent verbatim, add ONLY
+ * Pure function — no IO, fully unit-testable. The discipline: carry the user's intent verbatim, add ONLY
  * the constraint that keeps an edit an edit — change just what was asked, leave
  * everything else identical. Do NOT invent scenes, props, or story; that turns
  * the result into something the user didn't picture.

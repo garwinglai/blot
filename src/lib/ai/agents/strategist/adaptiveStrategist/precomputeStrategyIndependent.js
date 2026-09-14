@@ -1,5 +1,5 @@
 /**
- * Precompute the strategy-INDEPENDENT numbers (BLOT-GENERIC-STRATEGIST-PLAN.md P1 step 1).
+ * Precompute the strategy-INDEPENDENT numbers.
  *
  * These depend only on the business economics — value per conversion + margin —
  * NOT on the objective/event/structure the strategist hasn't chosen yet. So they

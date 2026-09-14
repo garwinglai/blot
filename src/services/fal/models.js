@@ -43,7 +43,7 @@ export const IMAGE_MODELS = {
     slug: NANOBANANA_EDIT_SLUG,
     // nano-banana /edit takes one or more reference images + a text prompt and
     // returns edited image(s). num_images stays 1 — chat is the iteration loop
-    // (see BLOT-IMAGE-STUDIO-BUILD.md "Results per request").
+    //.
     defaultParams: { num_images: 1 },
   },
   // Text-to-image: a prompt and NO reference image. The one op that can produce

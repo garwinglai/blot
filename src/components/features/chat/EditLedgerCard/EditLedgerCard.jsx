@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
  * EditLedgerCard — the running list of manual plan edits, shown in the chat above
  * the composer. It accumulates edits (does NOT re-analyze) until the user hits
  * Re-review (runs one Blot re-analysis over all of them) or Deny. On either the
- * ledger clears to a brief confirmation. See BLOT-EDIT-LEDGER.md.
+ * ledger clears to a brief confirmation.
  */
 export default function EditLedgerCard({ ledger, onReReview, onDeny, onUndo, busy = false }) {
   // Local pending state gives instant click feedback. The parent's `busy` flag

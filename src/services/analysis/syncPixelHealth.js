@@ -7,8 +7,6 @@
  * on the same day overwrite via onConflict).
  *
  * Per-pixel failure logs and continues; one bad pixel must not skip the user.
- *
- * Source: BLOT-V5-ARCHITECTURE.md §18, §19 | confidence: HIGH (locked schema).
  */
 
 import { getPixelsForAdAccount } from "@/services/meta/pixel";

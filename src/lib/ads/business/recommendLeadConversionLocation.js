@@ -1,7 +1,7 @@
 /**
  * recommendLeadConversionLocation — Blot's call on WHERE a lead is captured.
  *
- * Two Meta lead paths, each with a real tradeoff (BLOT-OBJECTIVE-COVERAGE-AUDIT.md):
+ * Two Meta lead paths, each with a real tradeoff:
  *   - WEBSITE: the lead form lives on the advertiser's landing page; Meta
  *     optimizes toward the on-site LEAD pixel event. You OWN the lead data and
  *     build a retargeting pool, and the page can sell harder — but it needs a

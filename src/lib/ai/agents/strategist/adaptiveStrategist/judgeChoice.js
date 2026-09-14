@@ -1,5 +1,5 @@
 /**
- * judgeChoice — the T1 eval's specificity + grounding judge (BLOT-GENERIC-STRATEGIST-PLAN.md §3.5, §11).
+ * judgeChoice — the T1 eval's specificity + grounding judge.
  *
  * The make-or-break risk of the invert is bland LLM slop: an architecturally
  * "universal" strategist that produces a plan that could've been written for

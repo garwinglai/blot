@@ -23,7 +23,7 @@ import { SUPPORTED_OBJECTIVES } from "./planDataSchema";
 export function routeObjective(objective, input) {
   if (!SUPPORTED_OBJECTIVES.includes(objective)) {
     throw new UnsupportedObjectiveError(
-      `Phase 4 V1 supports ${SUPPORTED_OBJECTIVES.join(", ")}. Received: ${objective}. See PHASE-4-DEFERRED-SCOPE.md for the plan to support the rest.`
+      `Unsupported objective ${objective}. Supported: ${SUPPORTED_OBJECTIVES.join(", ")}.`
     );
   }
 

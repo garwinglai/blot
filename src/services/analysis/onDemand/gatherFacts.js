@@ -1398,7 +1398,7 @@ export function buildTodaySnapshot(today, trailingAvgDailySpendCents, profile = 
 }
 
 /**
- * Main entry (step 1 of the analyzer, see BLOT-ANALYSIS-DESIGN.md) — assemble the
+ * Main entry (step 1 of the analyzer) — assemble the
  * deterministic fact sheet from a fetchFreshCampaignData result. Pure: no LLM, no
  * I/O. The LLM judges over exactly these facts; it never recomputes them.
  *

@@ -7,7 +7,7 @@
  * 502 (the Fal URL is gone). So we copy the bytes into our own bucket right
  * away and the envelope holds a durable signed URL.
  *
- * Lifecycle (BLOT-IMAGE-STUDIO-BUILD.md "Persistence"):
+ * Lifecycle:
  *   - stored at  assets/{userId}/chat-generated/{conversationId}/{id}.{ext}
  *   - deleted when the conversation is deleted (prefix sweep — see the
  *     conversation-delete cleanup hook)
@@ -38,7 +38,7 @@ export function chatGeneratedPrefix(userId, conversationId) {
 
 /**
  * Delete every chat-scoped generated image for a conversation. Called when the
- * conversation is deleted (BLOT-IMAGE-STUDIO-BUILD.md lifecycle).
+ * conversation is deleted.
  *
  * SAFE BY CONSTRUCTION: it only ever touches the
  * {userId}/chat-generated/{conversationId}/ prefix. Saved library assets live

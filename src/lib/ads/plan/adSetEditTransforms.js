@@ -8,7 +8,6 @@
  * Form ad set with a website ad set. The plan-level lead_conversion_location is
  * left alone (it's only the default; per-ad-set conversion_location wins).
  *
- * See BLOT-AD-SETS-PAGE-PLAN.md.
  */
 
 import { getAdSets, adSetContainerPartial } from "./adSetAccessors";

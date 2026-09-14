@@ -12,7 +12,6 @@
  * is lazy migration — existing plans keep working with zero backfill, and a
  * single consolidated ad set behaves exactly as before.
  *
- * See BLOT-AD-SETS-PAGE-PLAN.md.
  */
 
 import { getPlanLeadDestination } from "./planAccessors";

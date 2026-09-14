@@ -491,7 +491,7 @@ export default function LeadFlow({ initialLead = null }) {
                   <p className="mt-1 text-xs text-slate">{hostOf(lead?.websiteUrl)}</p>
                   {/* No composer, deliberately: the visitor answers with cards and
                       never types, which is what keeps a model endpoint off a public
-                      page. See docs/ONBOARDING-FIRST-PLAN.md §3. */}
+                      page. */}
                   <div className="mt-6">
                     <Conversation
                       lead={lead}

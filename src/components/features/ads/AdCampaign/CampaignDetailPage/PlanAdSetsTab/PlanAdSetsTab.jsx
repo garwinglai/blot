@@ -35,7 +35,6 @@ const RAIL_WIDTH_KEY = "adSetRailWidth";
  * set with a website ad set. Edits PATCH the plan (deep-merge overwrites the
  * ad-set array wholesale) and revalidate.
  *
- * See BLOT-AD-SETS-PAGE-PLAN.md.
  */
 export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexProp, hideRail = false }) {
   const { plan, mutate } = useCampaignPlan(campaign?.id);

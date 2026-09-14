@@ -2,7 +2,7 @@
  * GOLDEN SALES REGRESSION (Lane B safety net for the Adaptive Strategist effort)
  * ─────────────────────────────────────────────────────────────────────────────
  * buildSalesPlan is the deterministic core of the SALES + ecom plan that exists
- * and works today. The Adaptive Strategist work (BLOT-GENERIC-STRATEGIST-PLAN.md)
+ * and works today. The Adaptive Strategist work
  * refactors the math underneath it — Phase 0 consolidates the duplicated
  * CPA / break-even / funnel / seasonality logic into one canonical implementation
  * (decision C1), and the invert eventually moves strategy to the LLM behind a flag

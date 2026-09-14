@@ -6,7 +6,7 @@
  * the LLM-judge against them and gates on specificity + grounding. Both import
  * from here so the corpus never drifts between the two.
  *
- * Coverage bar (BLOT-GENERIC-STRATEGIST-PLAN.md §11): ≥4 distinct business
+ * Coverage bar: ≥4 distinct business
  * models spanning SALES + LEADS, strong-signal + thin-data, product + service.
  *   01 ecom SALES (strong signal, cohort)     — the engine's original home turf
  *   02 service LEADS (no products)             — what the SALES-locked engine CANNOT do

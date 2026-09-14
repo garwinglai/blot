@@ -1,5 +1,5 @@
 /**
- * Legal objective → optimization-event pairs (BLOT-GENERIC-STRATEGIST-PLAN.md A6).
+ * Legal objective → optimization-event pairs.
  *
  * Single source of truth for "what objective + event combos are legal AND
  * buildable" — the strategist's choice menu and a post-choice validator both read

@@ -134,8 +134,7 @@ export function generateInferredPlan({ campaign, freshData, brandKit, benchmarks
 
     // Monitoring scaffolding — gives evaluateCheckpoints something to watch
     // against on subsequent cron runs. predictions back-cast from observed,
-    // game_plan back-dated from campaign.startTime. See Phase 4.1 in
-    // BLOT-EDITORIAL-OVERVIEW-PLAN.md.
+    // game_plan back-dated from campaign.startTime.
     predictions,
     game_plan,
 

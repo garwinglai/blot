@@ -152,7 +152,6 @@ function SummaryPreamble({ plan, vm, v5, brandKit, isEditable, updatePlan }) {
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper">
         <div className="flex items-center gap-4 p-4">
           {thumbnail ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={thumbnail}
               alt={productName}

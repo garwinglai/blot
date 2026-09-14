@@ -184,7 +184,6 @@ function ThankYouScreen({ spec, business }) {
           // clipped. p-2 keeps even a full-bleed square fully within the circle,
           // and object-contain fits any aspect ratio without cropping.
           <div className="w-12 h-12 rounded-full bg-white ring-4 ring-white flex items-center justify-center p-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={business.avatarUrl} alt="" className="max-w-full max-h-full object-contain" />
           </div>
         ) : (

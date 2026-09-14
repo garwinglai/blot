@@ -2,7 +2,7 @@
  * Funnel benchmark playbook — v2 DRAFT (2026-05-01).
  *
  * Drop-in replacement candidate for playbooks/funnelBenchmarkPlaybook.js.
- * DO NOT MERGE without founder review. See .claude/research/2026-meta-funnel-benchmarks.md
+ * DO NOT MERGE without founder review.
  * for the underlying research, citation footnotes, gaps, and confidence reasoning.
  *
  * What changed from v1 (2026-04-03):
@@ -17,7 +17,7 @@
  *    source exists. Per-industry numbers retained as DIRECTIONAL only (LOW confidence).
  *    Cross-industry baseline + AOV bracket + audience-role multipliers carry the real signal.
  *
- * v5 architecture mapping (BLOT-V5-ARCHITECTURE.md §5–§7):
+ * v5 architecture mapping:
  * - This is the L7 fallback (cross-industry / industry-pooled) of the 7-layer waterfall.
  * - When a brand has past campaigns (L1/L2) or platform_benchmarks bucket fits (L3/L4),
  *   prefer those. This file only fires when L1–L6 all miss.

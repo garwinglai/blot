@@ -1,6 +1,6 @@
 /**
  * buildAvailabilityManifest — the "what does Blot actually know about this user?"
- * map (BLOT-GENERIC-STRATEGIST-PLAN.md A4 + the A3 grounding refinement).
+ * map.
  *
  * The strategist reads this so its grounding is HONEST: for any dimension marked
  * `absent`, it must say "I don't have your X — here's my default; correct me"

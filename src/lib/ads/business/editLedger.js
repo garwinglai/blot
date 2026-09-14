@@ -1,5 +1,5 @@
 /**
- * editLedger — the recording ledger for MANUAL plan edits (BLOT-EDIT-LEDGER.md).
+ * editLedger — the recording ledger for MANUAL plan edits.
  *
  * Manual strategic edits accumulate here instead of firing a Blot turn each time.
  * The ledger dedupes by field: repeated edits to one field keep the ORIGINAL

@@ -1,5 +1,5 @@
 /**
- * build_campaign — the unified "build it all" tool (BLOT-ADAPTIVE-CAMPAIGN-BUILD.md §3.3).
+ * build_campaign — the unified "build it all" tool.
  *
  * The single yes. After Blot has gathered everything in one conversation — product,
  * budget, audience, the agreed angles, and which ads use the user's own creatives —

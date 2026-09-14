@@ -1,5 +1,5 @@
 /**
- * runAdaptiveStrategist — the invert's core orchestration (BLOT-GENERIC-STRATEGIST-PLAN.md §13).
+ * runAdaptiveStrategist — the invert's core orchestration.
  *
  * Pipeline (P1 split, one model round-trip):
  *   1. Precompute strategy-INDEPENDENT numbers + availability manifest + legal menu.

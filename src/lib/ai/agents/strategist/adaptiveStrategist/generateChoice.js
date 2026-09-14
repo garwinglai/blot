@@ -1,5 +1,5 @@
 /**
- * generateChoice — the strategist's single LLM call (BLOT-GENERIC-STRATEGIST-PLAN.md A3 + P1 step 2).
+ * generateChoice — the strategist's single LLM call.
  *
  * One structured-output call: the model returns a StrategyChoiceSchema object
  * (objective/event/structure/audience/angles/bet/restraint) and nothing numeric —

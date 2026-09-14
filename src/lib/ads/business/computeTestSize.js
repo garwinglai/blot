@@ -58,7 +58,7 @@ export function computeTestSize({ dailyBudgetCents, projectedCpaCents, durationD
   // affordability gate for "Way A" angle isolation (one angle per ad set):
   // below 1, isolation is impossible — a separate ad set can't get a clean
   // read. NOT a decision and NOT a "worth it" threshold (no validated spend
-  // flip point exists — see BLOT-ANGLE-CAPACITY-UNIFY.md §9). It is a hard
+  // flip point exists). It is a hard
   // FLOOR: isolation is only even possible at or above the cell count it
   // returns. Default structure stays consolidated regardless; the choice to
   // isolate is LLM judgment gated by this fact. null when CPA is unknown.

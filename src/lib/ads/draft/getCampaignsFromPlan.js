@@ -29,7 +29,7 @@ export function getCampaignsFromPlan(planData) {
 /**
  * Canonical "all ad sets across the plan" reader — flattens every campaign's
  * ad_sets via getCampaignsFromPlan. Use this instead of reading the flat
- * `plan_data.ad_sets` duplicate directly (v4/v5 collapse, BLOT-GENERIC-STRATEGIST-PLAN.md §14):
+ * `plan_data.ad_sets` duplicate directly (v4/v5 collapse):
  * it returns campaigns[].ad_sets when present (canonical), falls back to the flat
  * shape and then v5 audience.ad_sets, and always returns an array. Behavior-preserving
  * for flat-shaped plans (returns the same ad_sets); shape-agnostic for the rest.

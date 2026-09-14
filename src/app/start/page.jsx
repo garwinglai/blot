@@ -15,7 +15,7 @@ export const metadata = {
  *
  * ⚠️ EVERY "SIGN UP" ON THE SITE LANDS HERE. useAuthGate.openSignup points at
  * this route, and the account form at /signup is now the last step rather than
- * the first. See docs/ONBOARDING-FIRST-PLAN.md.
+ * the first.
  *
  * ⚠️ THE LEAD IS READ HERE, ON THE SERVER, AND HANDED DOWN. It used to be
  * fetched by the client after mount, which meant the first thing a stranger saw

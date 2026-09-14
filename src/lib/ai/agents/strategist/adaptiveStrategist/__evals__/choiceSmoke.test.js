@@ -1,7 +1,7 @@
 /**
  * Adaptive Strategist — real-LLM choice smoke test (opt-in via EVAL_LIVE=1).
  *
- * This is the cheapest, most informative slice of T1 (BLOT-GENERIC-STRATEGIST-PLAN.md):
+ * This is the cheapest, most informative slice of T1:
  * before building a full eval harness, just RUN the real model on a few business
  * shapes and SEE what strategy it picks. generateChoice has only ever been mocked
  * in unit tests — this is the first time it hits a live model end-to-end through

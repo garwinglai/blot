@@ -163,7 +163,6 @@ export default function BusinessSearch({ value, onChange, onPick, disabled }) {
                     className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-slate/10"
                   >
                     {c.image_url && (
-                      // eslint-disable-next-line @next/next/no-img-element
                       <img src={c.image_url} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
                     )}
                     <span className="min-w-0 flex-1">

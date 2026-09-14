@@ -1,5 +1,5 @@
 /**
- * The strategist's structured-output contract (BLOT-GENERIC-STRATEGIST-PLAN.md A3).
+ * The strategist's structured-output contract.
  *
  * The LLM strategist outputs a STRATEGY CHOICE only — objective, conversion
  * event, structure approach, audience approach, qualitative angle directions,

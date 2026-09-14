@@ -5,7 +5,7 @@
  * visitor cannot type, and every line they read is one of these. That is the
  * deliberate trade: a free-text box on an unauthenticated page is a model
  * endpoint anyone can point a script at, and everything the conversation needs
- * to do is a closed set of choices anyway. See docs/ONBOARDING-FIRST-PLAN.md §3.
+ * to do is a closed set of choices anyway.
  *
  * ⚠️ THE SENTENCES ARE NOT STORED WITH THE ANSWERS. onboarding_leads.transcript
  * holds event ids, and these lines are replayed against them at render time. So

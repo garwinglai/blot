@@ -5,7 +5,7 @@
  * moved from a bare form to `/start`, where Blot reads the visitor's brand and
  * landing page BEFORE asking them to create anything, and the account is the
  * last step rather than the first. Putting `/signup` back here reverts the live
- * path in one edit. See docs/ONBOARDING-FIRST-PLAN.md.
+ * path in one edit.
  *
  * ⚠️ IT IS A MODULE, NOT A LINE INSIDE useAuthGate, BECAUSE FOUR SURFACES CANNOT
  * USE THE HOOK. useAuthGate claimed to be the only file that knew the split, and

@@ -2,7 +2,7 @@
  * Phase 3 integration tests — verify the full pipeline:
  * 1. New pure functions produce correct shapes
  * 2. patchPlanFromIntake removes old fields and adds new ones
- * 3. Field shapes match the spec in STRATEGY-PIPELINE-OVERHAUL.md
+ * 3. Field shapes match the plan_data spec
  */
 
 import { describe, it, expect, vi } from "vitest";
