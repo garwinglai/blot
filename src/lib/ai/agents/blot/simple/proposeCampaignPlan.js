@@ -304,12 +304,8 @@ export const campaignPlanInputSchema = z.object({
         .describe(
           "'user_stated' = the user explicitly named this objective this conversation (e.g. 'run a traffic campaign') — the strategist then honors it and flags any tradeoff instead of re-picking. 'blot_inferred' = you chose it from context; the strategist keeps the final call and may pick a better fit.",
         ),
-      /**
-       * ⚠️ WHAT A LEAD IS WORTH. Without one of these two, a LEADS campaign has no
-       * break-even per result, and the brief's scale/pause rules refuse to emit rather
-       * than grade a lead against a sale (see buildScalePauseRules). The diagnosis beat
-       * asks for the close rate for exactly this reason — pass what the owner said.
-       */
+      // What a lead is worth. Without one of these a LEADS campaign has no break-even per
+      // result, and the brief's scale and pause rules refuse to grade a lead against a sale.
       close_rate_pct: z
         .number()
         .min(0)
@@ -621,6 +617,11 @@ export async function runCampaignPlanEmit({ args, context }) {
       // and honors it over its deterministic pixel/landing-page default. LEADS only.
       if (objectiveMeta === "OUTCOME_LEADS" && args.lead_destination) {
         wd.user_inputs.conversion_location_choice = args.lead_destination;
+      }
+      // What a lead is worth, as the owner stated it. The brief grades cost per lead against it.
+      if (objectiveMeta === "OUTCOME_LEADS") {
+        if (args.close_rate_pct > 0) wd.user_inputs.close_rate_pct = args.close_rate_pct;
+        if (args.lead_value_cents > 0) wd.user_inputs.lead_value_cents = args.lead_value_cents;
       }
       wd.user_inputs.product_id_choice = resolvedProductId;
       wd.user_inputs.budget_intent = {

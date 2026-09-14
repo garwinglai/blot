@@ -331,6 +331,8 @@ export async function POST(request) {
       rememberDefaultAdAccount({ supabase, userId: user.id, adAccountId: pickedAdAccountId })
         .catch(() => null);
     }
+    // Awaited: the campaign step re-reads this row before the turn starts, and a pick
+    // still in flight would be read as missing and written over.
     if (
       pickedAdAccountId
       && conversation
@@ -340,11 +342,10 @@ export async function POST(request) {
         ...(conversation.metadata || {}),
         selected_ad_account_id: pickedAdAccountId,
       };
-      supabase
+      await supabase
         .from("conversations")
         .update({ metadata: conversation.metadata })
-        .eq("id", conversationId)
-        .then(() => {});
+        .eq("id", conversationId);
     }
     // A fresh pick wins, else the conversation's remembered account, else null
     // (single-account users + the first multi-account turn, which triggers the picker).
@@ -874,16 +875,16 @@ export async function POST(request) {
       duplicate: "duplicate_campaign",
       archive: "archive_entity",
     };
-    /**
-     * The planning baseline pick — see diagnoseCampaign.js. Not an action on a campaign,
-     * so it gets its own directive and is kept out of every branch that treats a picked
-     * campaign as the subject of the turn.
-     */
+    // The past campaign the owner picked as this plan's comparison. Not an action on that
+    // campaign: it is saved for the campaign research, which reads it on this turn.
     if (
       extraMetadata?.selectedCampaignId
       && extraMetadata?.selectedIntent === CAMPAIGN_BASELINE_INTENT
+      && /^[\w-]+$/.test(extraMetadata.selectedCampaignId)
+      && conversation
     ) {
-      knowledgeBlocksForUnified += `\n\n[BASELINE PICKED]\nThe user chose campaign ${extraMetadata.selectedCampaignId} as the past campaign this plan should be read against. Call diagnose_campaign again with baseline_campaign_id "${extraMetadata.selectedCampaignId}" and deliver the read off what comes back. Do NOT analyze that campaign, do not open its panel, and do not treat it as the subject of this turn — it is the comparison, and the plan is still the subject. If its numbers are thin, use them AND say they are thin in the same breath.`;
+      conversation.metadata = { ...(conversation.metadata || {}), campaign_baseline_id: extraMetadata.selectedCampaignId };
+      await supabase.from("conversations").update({ metadata: conversation.metadata }).eq("id", conversationId);
     }
     if (
       extraMetadata?.selectedCampaignId

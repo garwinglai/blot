@@ -18,7 +18,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { shotWasOnTheRecord } from "../shotWasOnTheRecord";
+import { shotWasOnTheRecord, distinctiveWords } from "../shotWasOnTheRecord";
 
 const INVENTED =
   "a lush editorial floral arrangement, overflowing blooms in soft pinks and creamy "
@@ -106,5 +106,19 @@ describe("failing open", () => {
       { role: "user", content: "Redraw the ad image. Keep the words. I don't have anything particular in mind, just leave the shot to you." },
     ];
     expect(shotWasOnTheRecord("lush florals, styled event table, warm candlelight", record)).toBe(false);
+  });
+});
+
+describe("distinctiveWords", () => {
+  it("drops filler that would make any two phrases look alike", () => {
+    const words = distinctiveWords("if your ads don't earn back the fee we refund it");
+    expect(words).not.toContain("the");
+    expect(words).not.toContain("your");
+    expect(words).toContain("refund");
+    expect(words).toContain("ads");
+  });
+
+  it("ignores punctuation and case so quoting style never decides it", () => {
+    expect(distinctiveWords("3-Month CHALLENGE!")).toEqual(distinctiveWords("3 month challenge"));
   });
 });

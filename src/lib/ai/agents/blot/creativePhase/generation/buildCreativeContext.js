@@ -73,6 +73,33 @@ export function copyFromGeneratedAd(generated, opts = {}) {
   return copy;
 }
 
+const agreedLine = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/**
+ * The copy that binds onto one cohort box.
+ *
+ * A box built from an agreed strategy carries `agreed_copy`: the primary text and
+ * headline the owner agreed replace the generated ones and ship alone, word for word.
+ * The description stays generated. A box without agreed copy binds what was generated.
+ *
+ * @param {Object} generated — a generateSingleAd result
+ * @param {Object} box — the cohort box being bound
+ * @param {Object} [opts]
+ * @param {string} [opts.agreedHook] — the opening line every body alternate keeps
+ */
+export function copyForBox(generated, box, { agreedHook = null } = {}) {
+  const primaryText = agreedLine(box?.agreed_copy?.primary_text);
+  const headline = agreedLine(box?.agreed_copy?.headline);
+  return copyFromGeneratedAd(
+    {
+      ...generated,
+      ...(primaryText && { primary_text: primaryText }),
+      ...(headline && { headline }),
+    },
+    { agreedHook, ownerStated: { primary_text: Boolean(primaryText), headline: Boolean(headline) } },
+  );
+}
+
 /**
  * Assemble the full creative_context for an envelope entry.
  *

@@ -57,7 +57,7 @@ export function carriesLine(line, agreed) {
  * ## Three sources, in the order they were agreed
  *
  * ⚠️ `hook` is the middle source and must be checked, not just carried. It is "the
- * approved opening line this ad's copy leads with," agreed in the angles beat
+ * approved opening line this ad's copy leads with," agreed with the strategy
  * before propose_ad_scenes runs. A line the owner has already agreed to outranks
  * one written afterward by the art-direction step, whoever wrote the later one.
  *

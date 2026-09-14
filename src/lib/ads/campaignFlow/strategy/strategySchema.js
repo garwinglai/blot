@@ -1,0 +1,81 @@
+/**
+ * The shape of a campaign strategy as Blot proposes it.
+ *
+ * Structure only. The prose the owner reads is Blot's, in its own format; this is what
+ * the math, the creatives step and the build read, so nothing downstream depends on the
+ * model retyping its own plan. Every decision the build makes lives here, so the build
+ * can't quietly decide something the owner never saw. Lengths are left open on purpose:
+ * a schema that rejects a sentence one word too long loses the whole strategy.
+ *
+ * Ads are listed one per ad, in order. Their position is their identity (Ad 1 is index
+ * 0) and ads sharing an angle label test the same angle.
+ */
+import { z } from "zod";
+import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
+import { OBJECTIVES } from "../research/researchRecord";
+
+export const EVIDENCE_SOURCES = Object.freeze(["product", "brand", "page", "account", "economics", "history", "creatives", "owner"]);
+export const OFFER_TYPES = Object.freeze(["discount_percent", "discount_fixed", "free_shipping_threshold", "bundle", "guarantee", "lead_magnet", "subscribe_and_save"]);
+export const CREATIVE_SOURCES = Object.freeze(["owner_asset", "owner_reference", "generate"]);
+
+const adSchema = z.object({
+  angle: z.string().describe("The angle in a few plain words. Ads that share this label test the same angle."),
+  angle_strategy: z.enum(ANGLE_STRATEGIES).describe("The buyer motivation it attacks. No two angles in a set share one."),
+  buyer_reason: z.string().describe("The specific reason this buyer acts on it."),
+  awareness: z.enum(AWARENESS_STAGES).describe("What this ad's reader already knows."),
+  hook: z.string().describe("The opening line of the ad, word for word."),
+  primary_text: z.string().describe("The ad's primary text as it will run."),
+  headline: z.string().describe("The headline under the image."),
+  creative_source: z.enum(CREATIVE_SOURCES).describe("owner_asset: a finished ad they shared runs as it is. owner_reference: a new picture is made from an image they shared or a Research ad. generate: a new picture from the product and the angle."),
+  asset_id: z.string().nullable().describe("The [asset <id>] of the shared image this ad uses. Null when generated, or when the reference is a Research ad."),
+  from_owner: z.boolean().describe("True when the owner wrote this angle, hook or copy earlier in the conversation."),
+});
+
+const placeSchema = z.object({
+  name: z.string(),
+  region: z.string().nullable().describe("State or region, e.g. GA. Many city names exist in more than one state."),
+  country: z.string().nullable().describe("ISO country code. Null means US."),
+});
+
+export const strategyInputSchema = z.object({
+  objective: z.enum(OBJECTIVES),
+  objective_why: z.string().describe("Why this objective, from what the research found."),
+  daily_budget_cents: z.number().int().positive(),
+  budget_origin: z.enum(["owner_stated", "blot_recommended"]).describe("owner_stated when they named the number, blot_recommended when you chose it."),
+  duration_days: z.number().int().min(3).max(90).describe("How long the test runs before the first real decision."),
+  geo: z.object({
+    scope: z.enum(["local", "city", "regional", "national", "international"]).describe("local is a radius around the business address. city needs no address."),
+    cities: z.array(placeSchema).describe("For city. Empty otherwise."),
+    states: z.array(z.string()).describe("Two-letter US state codes for regional. Empty otherwise."),
+    countries: z.array(z.string()).describe("ISO codes for national or international. Empty means US."),
+    radius_miles: z.number().min(1).max(50).nullable().describe("For local. Null otherwise."),
+  }),
+  lead_destination: z.enum(["WEBSITE", "INSTANT_FORM"]).nullable().describe("LEADS only: where leads are captured. Null for other objectives."),
+  close_rate_pct: z.number().min(0).max(100).nullable().describe("LEADS only: the share of leads that become customers, as the owner stated it. Null when they have not."),
+  lead_value_cents: z.number().int().positive().nullable().describe("LEADS only: what the owner said one lead is worth. Null when they have not."),
+  bid_posture: z.enum(["neutral", "aggressive", "profit_protective"]).describe("neutral lets Meta bid. profit_protective caps cost at break-even and only fits an owner who said margins are tight. aggressive trades cost for volume."),
+  seed_interests: z.array(z.string()).max(6).describe("Interest names to narrow a cold audience for a genuinely niche product. Empty keeps targeting broad."),
+  targeting_reason: z.string().describe("One sentence on the audience call."),
+  buyer: z.object({
+    who: z.string(),
+    does_today: z.string().describe("What they do about the problem now."),
+    believes: z.string().describe("A belief that stands between them and buying."),
+    friction: z.string().describe("What stops them once they want it."),
+    trigger: z.string().describe("The moment the problem bites."),
+  }),
+  awareness: z.enum(AWARENESS_STAGES).describe("The centre of gravity for the whole set."),
+  offer: z.object({
+    type: z.enum(OFFER_TYPES),
+    description: z.string().describe("The offer as the buyer reads it."),
+    margin_impact_pct_points: z.number().nullable().describe("Margin points the offer costs. Null when the owner has not confirmed a figure."),
+    aov_impact_pct: z.number().nullable().describe("How the offer moves order value, in percent. Null for no change."),
+    new_customer_only: z.boolean(),
+    applies_to_ad_index: z.number().int().min(0).nullable().describe("Null runs it on every ad. A 0-based index keeps it to the one ad whose angle it is."),
+  }).nullable().describe("Null means full price."),
+  ads: z.array(adSchema).min(1).max(12),
+  findings: z.array(z.object({
+    claim: z.string().describe("A finding the strategy rests on, stated plainly."),
+    source: z.enum(EVIDENCE_SOURCES).describe("Which part of the research it comes from, or owner for something they said."),
+  })).min(1),
+  change_summary: z.string().nullable().describe("On a revision: what changed from the last version and why. Null on the first proposal."),
+});

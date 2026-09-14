@@ -80,8 +80,8 @@ const DEEP_EFFORT = process.env.CHAT_EFFORT_DEEP || "max";
 
 /**
  * The tier vocabulary, kept ABSTRACT on purpose. Callers name a tier; only this
- * file maps a tier to a provider effort value. That is what lets campaignBeat say
- * "angles are mid" without knowing or caring what the provider's enum looks like.
+ * file maps a tier to a provider effort value. That is what lets phaseSettings say
+ * "a strategy is mid" without knowing or caring what the provider's enum looks like.
  */
 export const EFFORT_TIERS = Object.freeze({ BASE: "base", MID: "mid", DEEP: "deep" });
 
@@ -109,30 +109,24 @@ const ANTHROPIC_CHAT_MODELS = new Set(["claude-sonnet", "claude-opus"]);
  *     purpose (runBlot forces Opus there too).
  *   - needsExtendedThinking — classifyMode's per-message judgment. It is also the
  *     only thing that catches a build turn still classified "converse".
- *   - tier — what the caller's own state says this turn is (see campaignBeat).
+ *   - tier — what the caller's own state says this turn is (see phaseSettings).
  *
  * ⚠️ THE CLASSIFIER IS LOAD-BEARING HERE, so it stays observable: runBlot stamps
- * `effort_tier`, `beat` and `deep_source` onto the chat row's credit_ledger
+ * `effort_tier`, `phase` and `deep_source` onto the chat row's credit_ledger
  * metadata. If the tiers stop matching the decision moments, fix the caller's
  * mapping rather than the effort values.
  *
- * ## ⚠️ THE BEAT IS A CEILING, NOT A FLOOR, AND THIS LINE USED TO GET IT BACKWARDS
+ * ## ⚠️ THE CALLER'S TIER IS A CEILING, NOT A FLOOR
  *
- * `needsExtendedThinking` sat ABOVE the caller's `tier` in precedence, so a
- * one-line chat message could force max effort onto a beat the ladder had already
- * priced. Live on 2026-09-10 the owner typed "give me more angles to consider":
- * beat=angles, which BEAT_EFFORT prices at MID, `deep_source="classifier"`,
- * effort_tier=deep — 4,819 output tokens and 111.8 seconds of wall clock to produce
- * 379 tokens of visible reply. Across this account's stamped turns the classifier
- * fires on 2 of 32 and averages 4,328 output tokens against 1,977 for a
- * beat-assigned MID, and duration tracks output tokens at r = 0.78.
+ * `needsExtendedThinking` used to sit ABOVE the caller's `tier`, so a one-line chat
+ * message could force max effort onto a turn the caller had already priced at MID.
+ * Live 2026-09-10 "give me more angles to consider" ran at deep: 4,819 output tokens
+ * and 111.8 seconds for 379 tokens of visible reply. Duration tracks output tokens
+ * at r = 0.78.
  *
- * The classifier still matters — it is the only thing that catches a build turn
- * still labelled "converse" — so it can RAISE a turn the caller left unpriced. What
- * it can no longer do is overrule a caller that already said what this turn is.
- * DEEP is now reserved for the live-campaign read and for a caller that asked for
- * it by name, which is what campaignBeat's own comment always said DEEP was: "the
- * one beat that reasons hard, happens once, and spends money".
+ * The classifier can still RAISE a turn the caller left unpriced. It can no longer
+ * overrule a caller that already said what this turn is. DEEP is reserved for the
+ * live-campaign read and for a caller that asks for it by name.
  */
 export function resolveEffortTier({
   mode,

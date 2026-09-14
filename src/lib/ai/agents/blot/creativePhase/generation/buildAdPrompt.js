@@ -479,7 +479,7 @@ export function renderOfferDirective({ offer, posture, angleStrategy = null, adI
   // owner asked to measure into a constant.
   //
   // Live 2026-08-18: the owner asked for three angles and the third was a
-  // 3-month money-back challenge. offerMatchesAngle flagged it, Blot asked, the
+  // 3-month money-back challenge. Blot asked, the
   // owner said "keep it one angle", Blot said "Confirmed" — and built with the
   // offer campaign-wide anyway, because scoping it to one ad was not expressible.
   // The refund line took the DESCRIPTION on all three ads and the HEADLINE on the

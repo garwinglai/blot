@@ -1,0 +1,79 @@
+/**
+ * The work a campaign turn does before Blot writes a word.
+ *
+ * Research runs here, on the server, not as a tool the chat model decides to call: the
+ * strategy is written by a stronger model than the one that would be holding the tool,
+ * and the owner shouldn't wait on a model choosing to look. So when the owner's message
+ * completes the intake, every source is read and saved before the turn's model is even
+ * picked, and that same turn can write the strategy.
+ *
+ * On a turn where research found something missing, it reads again, so a margin saved
+ * in the products panel is in front of Blot when the owner says done. And the owner's
+ * go on a strategy is recorded here too, so the step closes on their word rather than on
+ * a tool the model may not call.
+ */
+import { normalizeSaid, lastUserText, ownerSaidGo } from "@/lib/ai/agents/blot/simple/ownerQuote";
+import { mergeConversationKey } from "./mergeConversationKey";
+import { extractIntake } from "./intake/extractIntake";
+import { intakeComplete } from "./intake/verifyIntake";
+import { gatherResearch } from "./research/gatherResearch";
+import { readResearch, hasOpenGaps, mergeIntake, persistResearch, markContinuedWithout, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
+import { readStrategyRecord, isAgreed, markStrategyAgreed } from "./strategy/strategyRecord";
+import { saveProductFacts } from "./research/saveProductFacts";
+
+async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
+  if (saved && normalizeSaid(lastUserText(transcript)) === normalizeSaid(CONTINUE_WITHOUT_TEXT)) {
+    await markContinuedWithout({ ...io, nowIso });
+    return { gathered: false };
+  }
+  const verified = await extract({ transcript, productTitle, meter });
+  if (saved && verified.continue_without) {
+    await markContinuedWithout({ ...io, nowIso });
+    return { gathered: false };
+  }
+  const intake = mergeIntake(saved?.intake, verified, { currency });
+  if (!intakeComplete(intake)) return { gathered: false, intake };
+
+  const { supabase, userId, conversation } = io;
+  if (saved) await saveFacts({ supabase, userId, productId, gaps: saved.gaps, verified });
+  const out = await gather({ supabase, userId, conversation, productId, productTitle, intake, emitSSE, ...gatherArgs });
+  // Sequential on purpose: two writes to the same metadata row at once lose one key.
+  if (Object.keys(out.cacheUpdates || {}).length) {
+    await mergeConversationKey({ ...io, key: "strategist_cache", mutate: (existing) => ({ ...(existing || {}), ...out.cacheUpdates }) });
+  }
+  await persistResearch({ ...io, productId, intake, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, nowIso });
+  const stillOpen = new Set(out.gaps.map((g) => g.id));
+  const closedGaps = (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label);
+  return { gathered: true, intake, closedGaps };
+}
+
+export async function advanceCampaignFlow({
+  supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
+  currency = "USD", gatherArgs = {}, emitSSE = null, meter,
+  extract = extractIntake, gather = gatherResearch, saveFacts = saveProductFacts, nowIso,
+}) {
+  const io = { supabase, userId, conversationId, conversation };
+  // No product yet: nothing to research, but what they said about budget and goal still
+  // counts, so the next question asks only for what is missing.
+  if (!productId) {
+    const verified = await extract({ transcript, productTitle: null, meter });
+    return { gathered: false, intake: mergeIntake(null, verified, { currency }), research: null, strategy: null };
+  }
+  const saved = readResearch(conversation, { productId });
+  let step = { gathered: false };
+
+  if (!saved || hasOpenGaps(saved)) {
+    step = await advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso });
+  } else {
+    const strategy = readStrategyRecord(conversation, { productId });
+    if (strategy?.current && !isAgreed(strategy) && ownerSaidGo(transcript)) {
+      await markStrategyAgreed({ ...io, ownerSaid: lastUserText(transcript), nowIso });
+    }
+  }
+
+  return {
+    ...step,
+    research: readResearch(conversation, { productId }),
+    strategy: readStrategyRecord(conversation, { productId }),
+  };
+}

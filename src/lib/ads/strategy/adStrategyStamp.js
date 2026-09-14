@@ -63,7 +63,7 @@ export function deriveAngleKey(angle) {
  * repo's own audit found four tables and a dozen fields that were written, never read,
  * and eventually deleted, plus an awareness field that was READ everywhere and written
  * nowhere for months. A slot reserved for data that does not exist yet is how that starts.
- * When the angles beat begins recording which part of the buyer thesis an angle attacks,
+ * When the strategy begins recording which part of the buyer thesis an angle attacks,
  * add it then, with its writer in the same commit.
  *
  * @param {Object} args

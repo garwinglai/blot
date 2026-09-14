@@ -1,0 +1,69 @@
+/**
+ * Keep only the intake values the owner really typed.
+ *
+ * The extraction is a model reading the conversation, and a budget it misheard would
+ * be priced and planned as though the owner had said it. So a budget stands only when
+ * its number appears in the owner's own messages, and a goal or a "you pick" only when
+ * its quote does. Anything unverified is dropped, which costs one more question, never
+ * a wrong plan. Pure.
+ */
+import { normalizeSaid } from "@/lib/ai/agents/blot/simple/ownerQuote";
+
+const DAYS_PER = { day: 1, week: 7, month: 30.4 };
+
+const ownerMessages = (transcript) => (transcript || []).filter((m) => m?.role === "user").map((m) => (typeof m.content === "string" ? m.content : ""));
+const ownerText = (transcript) => ownerMessages(transcript).join("\n");
+
+/** "1500" matches "$1,500", "1.5k" or "1500"; digits only, so "150" never matches "1500". */
+export function ownerSaidAmount(text, amount) {
+  if (!(amount > 0)) return false;
+  const plain = String(text || "").toLowerCase().replace(/(\d),(\d{3})/g, "$1$2");
+  const tokens = plain.match(/\d+(?:\.\d+)?k?/g) || [];
+  return tokens.some((t) => (t.endsWith("k") ? Number(t.slice(0, -1)) * 1000 : Number(t)) === amount);
+}
+
+/** "25%" as written, or "1 in 4" / "one out of four" reduced to 25. */
+function ownerSaidRate(text, pct) {
+  if (ownerSaidAmount(text, pct)) return true;
+  const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const n = (w) => words[w] || Number(w);
+  const pairs = String(text || "").toLowerCase().matchAll(/(\w+)\s+(?:in|out of)\s+(\w+)/g);
+  return [...pairs].some(([, a, b]) => n(b) > 0 && Math.round((n(a) / n(b)) * 100) === Math.round(pct));
+}
+
+function ownerSaidPhrase(said, quote) {
+  const q = normalizeSaid(quote);
+  return q.length >= 3 && said.includes(q);
+}
+
+export function verifyIntake(extracted, transcript) {
+  const text = ownerText(transcript);
+  const said = normalizeSaid(text);
+  const e = extracted || {};
+
+  const period = DAYS_PER[e.budget_period] ? e.budget_period : null;
+  const budgetOk = period && ownerSaidAmount(text, e.budget_amount);
+  const dailyCents = budgetOk ? Math.round((e.budget_amount * 100) / DAYS_PER[period]) : null;
+  const goal = e.goal && e.goal_quote && ownerSaidPhrase(said, e.goal_quote) ? e.goal : null;
+  const saidCents = (amount) => (ownerSaidAmount(text, amount) ? Math.round(amount * 100) : null);
+
+  return {
+    daily_budget_cents: dailyCents > 0 ? dailyCents : null,
+    budget_period: budgetOk ? period : null,
+    budget_deferred: !dailyCents && Boolean(e.budget_deferred_quote) && ownerSaidPhrase(said, e.budget_deferred_quote),
+    goal,
+    goal_deferred: !goal && Boolean(e.goal_deferred_quote) && ownerSaidPhrase(said, e.goal_deferred_quote),
+    objective_named: e.objective_named && e.objective_quote && ownerSaidPhrase(said, e.objective_quote) ? e.objective_named : null,
+    // Only from the latest message: a "skip it" said about something else earlier doesn't wave through today's gaps.
+    continue_without: Boolean(e.continue_without_quote) && ownerSaidPhrase(normalizeSaid(ownerMessages(transcript).at(-1)), e.continue_without_quote),
+    close_rate_pct: e.close_rate_pct > 0 && e.close_rate_pct <= 100 && ownerSaidRate(text, e.close_rate_pct) ? e.close_rate_pct : null,
+    lead_value_cents: saidCents(e.lead_value_amount),
+    stated_cost_per_result_cents: saidCents(e.cost_per_result_amount),
+    margin_pct: e.margin_pct > 0 && e.margin_pct < 100 && ownerSaidAmount(text, e.margin_pct) ? e.margin_pct : null,
+    unit_cost_cents: saidCents(e.unit_cost_amount),
+    product_type: e.product_type && e.product_type_quote && ownerSaidPhrase(said, e.product_type_quote) ? e.product_type : null,
+  };
+}
+
+/** Enough to start research: a budget (or "you pick") and a goal (or "you pick"). */
+export const intakeComplete = (v) => Boolean((v?.daily_budget_cents || v?.budget_deferred) && (v?.goal || v?.goal_deferred || v?.objective || v?.objective_named));

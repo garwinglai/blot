@@ -119,22 +119,19 @@ const AI_MENTION_COLORS = {
 };
 
 /**
- * Inline "Go" chip — clickable affordance that submits the message
- * "Go" via onSendMessage. The AI writes [Go](/action/go) in the prose;
- * this component intercepts that URL pattern.
+ * Inline chip that sends a reply for the owner. The AI writes [Go](/action/go) to send
+ * "Go", or [label](/action/say?text=...) to send those words.
  *
- * `stale` disables the chip after the user has moved past this turn.
- * The intro-summary "Go" is meant for right-now confirmation. Once the
- * user types anything in chat, clicking Go in scrollback would re-confirm
- * an intent they've already moved past, so we lock it.
+ * `stale` disables the chip once the owner has moved past this turn, so a tap in
+ * scrollback can't answer a question that is no longer open.
  */
-function GoChip({ children, onSendMessage, stale }) {
-  const disabled = !onSendMessage || stale;
+function ActionChip({ children, text, onSendMessage, stale }) {
+  const disabled = !onSendMessage || stale || !text;
   return (
     <button
       type="button"
       disabled={disabled}
-      onClick={() => onSendMessage?.("Go")}
+      onClick={() => onSendMessage?.(text)}
       title={stale ? "You've already moved past this — start a new turn to continue." : undefined}
       className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-on-plum text-[11px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
     >
@@ -248,7 +245,11 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
       return <PanelLinkButton panel={panel} panelData={panelData}>{children}</PanelLinkButton>;
     }
     if (href?.toLowerCase() === "/action/go") {
-      return <GoChip onSendMessage={onSendMessage} stale={goChipStale}>{children}</GoChip>;
+      return <ActionChip text="Go" onSendMessage={onSendMessage} stale={goChipStale}>{children}</ActionChip>;
+    }
+    if (href?.toLowerCase().startsWith("/action/say?")) {
+      const text = new URLSearchParams(href.split("?")[1]).get("text")?.trim();
+      return <ActionChip text={text} onSendMessage={onSendMessage} stale={goChipStale}>{children}</ActionChip>;
     }
     // Strip internal app links the AI hallucinates (e.g. /home/...) — render as plain text
     if (!href || href.startsWith("/")) return <span>{children}</span>;

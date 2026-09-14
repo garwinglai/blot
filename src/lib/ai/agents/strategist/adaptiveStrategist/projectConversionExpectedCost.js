@@ -40,8 +40,8 @@ async function researchBand({ objective, contextSnapshot, builderInput, isoDate,
         industry,
         type: normalizeProductType(pf.product_type) || null,
         name: pf.name || null,
-        // CVR keys on the advertised price the customer evaluates (mirrors
-        // consultBudgetAssessment.buildFunnelProjection), not any inflated AOV.
+        // CVR keys on the advertised price the customer evaluates (as buildFunnelProjection
+        // does), not any inflated AOV.
         price_cents: pf.price_cents ?? null,
         aov_cents: pf.price_cents ?? pf.aov_cents ?? null,
         margin_pct: pf.margin_percent ?? null,

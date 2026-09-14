@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   slimAngle,
   copyFromGeneratedAd,
+  copyForBox,
   buildCreativeContext,
 } from "../buildCreativeContext";
 
@@ -83,6 +84,42 @@ describe("copyFromGeneratedAd", () => {
       headlines: [],
       descriptions: [],
     });
+  });
+});
+
+// ── copyForBox ─────────────────────────────────────────────────────────────
+
+describe("copyForBox", () => {
+  const withAlternates = {
+    ...generated,
+    primary_text_alternates: ["Disposables cost you more every single month than one washable pad."],
+    headline_alternates: ["Hardwood stays dry"],
+  };
+  const agreedBox = {
+    ad_index: 0,
+    agreed_copy: { primary_text: "  The pad your floors were waiting for.  ", headline: "Dry floors, every night" },
+  };
+
+  it("ships the agreed primary text and headline word for word, with no rewrites", () => {
+    const out = copyForBox(withAlternates, agreedBox);
+    expect(out.primary_texts).toEqual([{ text: "The pad your floors were waiting for.", length: 37 }]);
+    expect(out.headlines).toEqual([{ text: "Dry floors, every night", length: 23 }]);
+  });
+
+  it("keeps the generated description", () => {
+    expect(copyForBox(withAlternates, agreedBox).descriptions).toEqual([{ text: "30-day guarantee", length: 16 }]);
+  });
+
+  it("overrides only the agreed fields that have words", () => {
+    const out = copyForBox(generated, { agreed_copy: { primary_text: "Agreed body", headline: "  " } });
+    expect(out.primary_texts).toEqual([{ text: "Agreed body", length: 11 }]);
+    expect(out.headlines).toEqual([{ text: "Stop the leaks on hardwood", length: 26 }]);
+  });
+
+  it("binds exactly what copyFromGeneratedAd would for a box with no agreed copy", () => {
+    const opts = { agreedHook: "One washable pad" };
+    expect(copyForBox(withAlternates, { ad_index: 1 }, opts)).toEqual(copyFromGeneratedAd(withAlternates, opts));
+    expect(copyForBox(null, null)).toEqual(copyFromGeneratedAd(null));
   });
 });
 
