@@ -7,10 +7,8 @@
  * campaign they're looking at.
  *
  * Reuses the shared voice/behavior/format blocks (those are good and are the
- * single source of truth for HOW Blot talks). [PLANNING] and [THE BUILD] add the
- * campaign work on top: the LLM plans in conversation, grounds every number with
- * the math/consult tools, and calls build_campaign once the user says yes. There
- * is no button handshake and no phase machine anywhere in this path.
+ * single source of truth for HOW Blot talks). [BUILDING A CAMPAIGN] adds the campaign
+ * work on top when one has been asked for; the step it is on arrives at the tail.
  */
 
 import {
@@ -31,15 +29,14 @@ import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/ga
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
 import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
+import { CAMPAIGN_BLOCK } from "@/lib/ads/campaignFlow/prompt/campaignBlock";
 import {
-  buildPlanningBlock,
   buildAdScopeBlock,
-  UNIFIED_BUILD_BLOCK,
   MANAGING_BLOCK,
   MANUAL_BUILD_BLOCK,
   CAMPAIGN_ANALYST_DISCIPLINE,
   ANALYSIS_LIVES_IN_THE_PANEL,
-} from "./planningBlocks";
+} from "./modeBlocks";
 
 
 /**
@@ -181,55 +178,32 @@ WHEN THEY ASK FOR A FULL AUDIT, say plainly that a standalone page report is not
 
 
 /**
- * [SHARED IMAGES] — what the user's shared images actually SHOW (from a vision
- * pass). The chat model can't see pixels, so without this Blot assigns an angle
- * blind (a money/disposables ad got labeled the aesthetic angle). Ad-ready ads
- * carry their real angle (leads_with) so the ad's angle can follow the image.
+ * [SHARED IMAGES]: what each image the owner shared is, from a vision pass, so an ad
+ * built on one argues what the image argues. A classification, not a critique.
  */
-// Map the vision-read image_kind to the natural DEFAULT `use` so the LLM's
-// asset_mapping follows the grounded read instead of guessing. This is ONLY a
-// default for when the user hasn't said what to do — an explicit "use/run this
-// image" always overrides to drop_in (a plain photo CAN be dropped in as-is),
-// per the block guidance below.
-function suggestedUseForImage(i) {
-  if (i.ad_ready || i.image_kind === "finished_ad") return "drop_in";
-  if (i.image_kind === "product_photo") return "seed";
-  if (i.image_kind === "lifestyle") return "like_this (or seed)";
-  return "seed"; // graphic/other: usable as a base, not a standalone ad
+function imageLine(i) {
+  const depicts = i.depicts ? `: ${i.depicts}` : "";
+  if (i.is_video || i.image_kind === "video") {
+    const angle = i.leads_with ? ` It leads with "${i.leads_with}".` : "";
+    return `- asset ${i.asset_id}${depicts} → VIDEO AD. It runs as it is and cannot be regenerated.${angle}${i.depicts || i.leads_with ? "" : " Its contents could not be read, so don't describe them."}`;
+  }
+  if (i.ad_ready) {
+    const angle = i.leads_with ? ` It argues "${i.leads_with}".` : "";
+    return `- asset ${i.asset_id}${depicts} → FINISHED AD, can run as it is.${angle}`;
+  }
+  const kind = i.image_kind && i.image_kind !== "other" ? ` (${i.image_kind})` : "";
+  return `- asset ${i.asset_id}${depicts} → raw image${kind}: material for a new picture, or run as it is if the owner asks.`;
 }
 
 function buildSharedImagesBlock(sharedImages) {
   const imgs = (Array.isArray(sharedImages) ? sharedImages : []).filter((i) => i?.asset_id);
   if (imgs.length === 0) return "";
-  const lines = imgs.map((i) => {
-    const depicts = i.depicts ? ` — ${i.depicts}` : "";
-    // A video runs as a drop-in video ad (the push has a video path). Binding is
-    // MANDATORY and unambiguous — the model must not treat "unseen / not ad_ready"
-    // as a reason to skip it and generate an image instead (the exact bug this
-    // fixes). A content read (depicts/leads_with) now comes from the video chain
-    // when the clip fits inline, so Blot writes copy that matches what's ON screen;
-    // when the read came up empty, fall back to binding-only and defer visuals to
-    // critique_creative.
-    if (i.is_video || i.image_kind === "video") {
-      const seen = i.depicts || i.leads_with;
-      if (seen) {
-        const angle = i.leads_with ? ` It leads with this angle: "${i.leads_with}".` : "";
-        return `- asset ${i.asset_id}${depicts} → VIDEO, a ready-to-run video ad (use: drop_in — it plays exactly as-is, no generation).${angle} Write the ad's copy to match what's in the clip. For deeper visual feedback (hook, pacing, legibility) call critique_creative.`;
-      }
-      return `- asset ${i.asset_id} → VIDEO, a ready-to-run video ad. You MUST map it in asset_mapping with use: drop_in and must NOT generate an image in its place. It plays exactly as-is (no generation, no editing) and does NOT need to be "seen" or "ad_ready" to run. I couldn't read its contents this time, so don't describe what's inside; for visual feedback call critique_creative.`;
-    }
-    if (i.ad_ready) {
-      const angle = i.leads_with ? ` It argues this angle: "${i.leads_with}".` : "";
-      return `- asset ${i.asset_id}${depicts} → FINISHED AD, runnable as-is (use: drop_in).${angle}`;
-    }
-    const kind = i.image_kind && i.image_kind !== "other" ? ` (${i.image_kind})` : "";
-    return `- asset ${i.asset_id}${depicts} → raw image${kind} → use: ${suggestedUseForImage(i)}.`;
-  });
   return [
-    "[SHARED IMAGES] What the user shared this conversation. These lines are a CLASSIFICATION (ad-ready or not, seed or not) — they are NOT a look at the creative. They tell you how to USE an image, never how GOOD it is.",
-    ...lines,
-    "If the user asks what you think of a creative — feedback, a critique, whether it's any good, what to change — call critique_creative with its asset id and answer from that. Never give design, hook, or copy feedback off the one-line read above: it can't support it, and guessing reads as confident nonsense.",
-    "The `use:` on each line is the DEFAULT read from what the image IS — follow it ONLY when the user hasn't said what to do with the image. THE USER'S WORDS WIN. ONE QUESTION SETTLES WHICH USE IT IS: does a new picture get made? drop_in makes none — their file IS the ad, and you only write the copy around it. replicate and like_this both make one. Note that \"exactly\" sits on BOTH sides of that line — \"run it exactly as-is\" is drop_in, \"copy it exactly\" is replicate — so that word never decides it; whether they want a new image at all is what decides it. Asked not to generate, not to recreate, or to run their file, you generate nothing and map it drop_in. Sending a replication instead spends their money to hand back an ad they did not ask for, and it is worse than doing nothing because you will have told them their own image is running. If you say in chat that their image runs unchanged, the mapping you send must be drop_in — those two are the same promise. If they say to use / run / keep / go with an image (\"use this creative\", \"run image 2\", \"use this one as-is\"), that is drop_in: you run those EXACT pixels as the ad's visual and generate NO new image — whatever the default read says. A plain product or lifestyle photo CAN be dropped in (Meta runs those every day); you just write the copy for it. Only build a NEW image (replicate / like_this / seed) when the user actually wants one. If they want ANOTHER AD'S LAYOUT KEPT — \"copy this ad\", \"replicate it\", \"same layout with my product\" — that is replicate: the reference's composition, crop, lighting and text placement stay, and only the product and the words become theirs. If they want the STYLE but a new scene — \"make one like this\", \"in that style\", \"build around this\" — that is like_this. When it is genuinely unclear which of the two they mean, ASK in one short line before building; guessing spends a generation and hands back the wrong ad. When a shared image is a FINISHED AD (text baked in), set that ad's ANGLE to match what the image argues (its angle above) — never assign an unrelated angle to it. Before you build, read back to the user what each image is and how you'll use it, and confirm. Use these exact asset ids in asset_mapping.",
+    "[SHARED IMAGES] What the owner shared this conversation, classified by a vision pass. It says what each image is, never how good it is.",
+    ...imgs.map(imageLine),
+    "Asked what you think of a creative, call critique_creative with its asset id and answer from that.",
+    "How an image is used turns on one question: does a new picture get made? Running it as it is makes none. Copying its layout or its style makes a new one. \"Exactly\" shows up in both (\"run it exactly as-is\", \"copy it exactly\"), so decide from whether they want a new picture at all, and ask in one line when you can't tell. An ad built on a finished ad argues what that ad argues.",
+    "In a campaign strategy, an ad that runs one of these as it is is owner_asset with its asset id, and an ad made from one is owner_reference with its asset id.",
   ].join("\n");
 }
 
@@ -300,8 +274,8 @@ export function buildSimplePromptParts({
   priorKnowledge = null,
   // Competitor searches already run in this conversation (collectPriorResearch).
   priorResearch = [],
-  // Ad pictures already drafted this conversation (readApprovedScenes). Without
-  // these the picture beat cannot finish — see renderAdScenesBlock.
+  // Ad pictures already drafted this conversation (readApprovedScenes), so a go
+  // approves what the owner read instead of re-drafting it.
   adScenes = [],
   // Chat image prompts awaiting the user's go (readChatDrafts). Same reason.
   chatDrafts = [],
@@ -328,27 +302,9 @@ export function buildSimplePromptParts({
   // turn (injected by runBlot → chatStreamUnified for recency). When true we add
   // the directive telling Blot to trust it over the chat history.
   hasPlanState = false,
-  // Has anyone actually ASKED for a campaign in this conversation
-  // (resolveCampaignIntent — artifacts only, never classifyMode). Same value the
-  // beat ladder gates on, so the two blocks cannot contradict each other.
+  // Has anyone asked for a campaign in this conversation (hasCampaignIntent: artifacts
+  // only, never the classifier). Decides the fork below and whether the campaign block ships.
   campaignIntent = false,
-  /**
-   * Which rung of the campaign ladder this turn is on (resolveCampaignBeat).
-   *
-   * ⚠️ IT SCOPES THE PLANNING MANUAL, which is the longest thing in this prompt and was
-   * shipping whole on every turn — the budget manual, the geo manual and the pixel
-   * manual all in front of the model on the turn it was meant to be drafting pictures.
-   * Null ships everything, which is exactly the behaviour this replaced, so a caller
-   * that does not know the beat is no worse off. See PLANNING_BEAT_SECTIONS.
-   */
-  beat = null,
-  /**
-   * Is a daily number already on the strategy document? Only the brief reads it, to pick
-   * between its asking and its pricing manual. Defaulting false is the safe side: a
-   * caller that does not know ships the asking turn's manual, which asks rather than
-   * inventing a number.
-   */
-  budgetNamed = false,
 } = {}) {
   const parts = [
     BLOT_VOICE,
@@ -368,65 +324,19 @@ export function buildSimplePromptParts({
         : "[PLAN AWARENESS] A CURRENT PLAN STRUCTURE block is attached to the user's latest message. It is rebuilt live every turn and is the ONLY authoritative source for this plan's setup — how many ad sets and ads exist, their targeting, budget, and objective. Answer EVERY question about the current setup or counts from THAT block, never from earlier messages: the user adds and removes ad sets in the UI between your turns, so the chat log goes stale (they may have discussed adding an ad set, or added then removed one — only the attached block reflects reality). This campaign is a DRAFT — not live on Meta yet — so give pre-launch advice only: NO learning-phase timing, 48-hour holds, judging results after 7 days, or mid-flight budget talk."
     );
   }
-  /**
-   * ⚠️ THE FORK COMES BEFORE THE CAMPAIGN MANUAL, NOT AFTER IT. PLANNING_BLOCK is
-   * the longest thing in this prompt, it is titled "how you build a campaign",
-   * and it opens by telling Blot to work out the product, the budget and the
-   * audience — so on a turn where somebody asked for one picture it was a full
-   * manual for the wrong job, read before anything said which job this was.
-   * Live 2026-09-10: "Generate an ad for @Switch" came back with a break-even
-   * calculation and a $1,585/day recommendation, twice.
-   *
-   * ⚠️ AND THE ANSWER IS COMPUTED HERE RATHER THAN ASKED OF THE MODEL. Whether a
-   * campaign is in play is something this function already knows from its own
-   * arguments; the first version of the block asked Blot to read it off the
-   * surrounding context, which is handing back a decision we can just make.
-   */
-  /**
-   * ⚠️ ARTIFACTS ONLY. `mode` USED TO BE IN HERE AND IT MADE THE FORK CIRCULAR.
-   * `mode` is classifyMode's GUESS about this turn — the very thing that is
-   * unreliable — so feeding it into the correction meant a misread turn announced
-   * "a campaign is in play" and handed Blot the campaign manual, which is the
-   * failure this block exists to prevent. A plan, a draft or a campaign in
-   * context are facts; a classifier verdict is not. Live 2026-09-10: "Generate an
-   * ad for @Switch" opened the creative gate correctly, the owner answered "you
-   * make the call", and that reply classified as plan — from there it was a
-   * $1,585/day budget, an ad-account picker, and a build-method card, for a
-   * conversation in which the word campaign was never typed.
-   */
-  /**
-   * ⚠️ campaignIntent WIDENS THIS, AND IT IS STILL ARTIFACTS ONLY. A plan, a draft or a
-   * campaign in context are campaigns that EXIST; campaignIntent also covers the one
-   * that has been ASKED FOR and not built yet — the owner answered "who builds this
-   * campaign?", or shots are already drafted. That gap is why the two halves of this
-   * fork used to disagree: this said "no campaign in play" for the whole pre-plan
-   * build, while the tail's beat block was walking the campaign ladder.
-   */
+  // The fork is computed, not asked of the model: whether a campaign is in play is a fact
+  // these arguments already hold.
   const campaignInPlay = Boolean(plan || hasPlanState || hasCampaignContext || campaignIntent);
+  const buildingCampaign = campaignIntent && !plan && !hasCampaignContext;
   parts.push(
     buildTodayLine(timeZone),
     ...(mode !== "analyze" ? [buildAdScopeBlock(campaignInPlay)] : []),
-    // ⚠️ The product picker section is dropped once a product is anchored — see
-    // buildPlanningBlock. Asking them to type `@` for something already in scope is
-    // how Blot 'lost' a product the owner named in their first message.
-    // ⚠️ budgetNamed picks the brief's register: asking turns get no pricing manual at
-    // all, because every section of it says to price and decide rather than ask.
-    buildPlanningBlock(beat, { hasProduct: Boolean(activeProduct), budgetNamed }),
     WEBSITE_BLOCK,
   );
-
-  /**
-   * How the build itself runs. Not for analyze turns — those manage a live
-   * campaign rather than build a new one.
-   *
-   * ⚠️ THE TWO ARE EXCLUSIVE. UNIFIED_BUILD_BLOCK tells Blot to gather what it
-   * needs and then build the whole campaign in one call; on a draft the owner is
-   * filling in themselves, that is the wrong instinct entirely — it would have
-   * Blot reach for build_campaign over a plan that already exists, and treat
-   * their half-finished form as a gap to close on its own. A campaign has one
-   * author at a time.
-   */
-  if (mode !== "analyze") parts.push(planIsManual ? MANUAL_BUILD_BLOCK : UNIFIED_BUILD_BLOCK);
+  // A draft the owner fills in by hand gets the copilot block; a campaign Blot is
+  // building gets the campaign block. A campaign has one author at a time.
+  if (mode !== "analyze" && planIsManual) parts.push(MANUAL_BUILD_BLOCK);
+  else if (mode !== "analyze" && buildingCampaign) parts.push(CAMPAIGN_BLOCK);
 
   if (hasCampaignContext) parts.push(MANAGING_BLOCK);
   // No campaign open → the full read is behind the panel's Analyze button, and there

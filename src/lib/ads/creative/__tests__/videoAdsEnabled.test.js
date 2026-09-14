@@ -7,7 +7,7 @@
  * switch and not a rule repeated in four prompts:
  *
  *   1. the angle's `recommended_format`      (proposeCreativePlan schema)
- *   2. the scene beat's `media_format`       (proposeAdScenes schema)
+ *   2. the scene tool's `media_format`       (proposeAdScenes schema)
  *   3. the analysis refresh recommendation   (actions/registry)
  *   4. the chat reel tool                    (buildImageTools)
  *
@@ -128,7 +128,7 @@ describe("every path that could choose a video", () => {
     expect(out.success).toBe(VIDEO_ADS_ENABLED);
   });
 
-  it("2. the scene beat's media_format", async () => {
+  it("2. the scene tool's media_format", async () => {
     const mod = await import("@/lib/ai/agents/blot/simple/proposeAdScenes");
     // The tool builds its own schema; assert through the exported enum source.
     const { AVAILABLE_AD_FORMATS: formats } = await import("../videoAdsEnabled");
@@ -155,13 +155,10 @@ describe("every path that could choose a video", () => {
     expect(/VIDEO AND UGC ADS ARE COMING SOON/.test(BLOT_BEHAVIOR)).toBe(!VIDEO_ADS_ENABLED);
   });
 
-  // ⚠️ Said once. BLOT_BEHAVIOR and PLANNING_BLOCK ship in the same prompt
-  // (buildSimplePrompt.js), so a copy of the rule in both is one wiring change
-  // away from handing the model the same instruction twice — which is how Blot
-  // starts reciting a policy at someone instead of answering them.
+  // Said once: BLOT_BEHAVIOR and the campaign block ship in the same prompt.
   it("says it in exactly one place, not in both blocks of the same prompt", async () => {
-    const { PLANNING_BLOCK } = await import("@/lib/ai/agents/blot/simple/planningBlocks");
-    expect(PLANNING_BLOCK).not.toMatch(/COMING SOON/i);
-    expect(PLANNING_BLOCK).not.toMatch(/not built yet/i);
+    const { CAMPAIGN_BLOCK } = await import("@/lib/ads/campaignFlow/prompt/campaignBlock");
+    expect(CAMPAIGN_BLOCK).not.toMatch(/COMING SOON/i);
+    expect(CAMPAIGN_BLOCK).not.toMatch(/not built yet/i);
   });
 });

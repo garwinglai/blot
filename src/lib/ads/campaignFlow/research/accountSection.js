@@ -13,7 +13,7 @@ import { selectPastEvidence } from "@/lib/ads/business/pastEvidence";
 export function buildAccountSection({
   account = null, pixelChoice = null, pixelVolumes = null,
   pastAdSets = null, pastRelevance = null, productId = null, taggedProductNames = null,
-  objective = null, dailyBudgetCents = null, pinnedCampaignId = null, currency = "USD",
+  objective = null, dailyBudgetCents = null, pinnedCampaignId = null, currency = "USD", pixelUnmapped = false,
 } = {}) {
   const connected = Boolean(account?.integration);
   const choosingAccount = !connected && Boolean(account?.needsChoice);
@@ -46,6 +46,7 @@ export function buildAccountSection({
   if (!connected && !choosingAccount) missing.push("meta_connection");
   if (choosingAccount) missing.push("ad_account_choice");
   if (pixel.state === "choose") missing.push("pixel_choice");
+  if (pixelUnmapped) missing.push("pixel_mapping");
   if (past?.ask_which) missing.push("past_campaign_choice");
 
   return { meta, pixel, past, missing };

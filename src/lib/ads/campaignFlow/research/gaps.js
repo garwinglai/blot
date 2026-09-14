@@ -26,6 +26,7 @@ const GAP_RULES = {
   meta_connection: () => ({ label: "Meta ad account", why: "past campaigns and pixel data are how the plan uses their real costs instead of benchmarks", fix: panel("/panel/integrations", "Connect Meta") }),
   ad_account_choice: () => ({ label: "Which ad account", why: "reading the wrong account would plan off another business's numbers", fix: picker("ad_account_selection") }),
   pixel_choice: () => ({ label: "Which pixel", why: "it decides what conversions the plan can count on", fix: panel("/panel/integrations", "Choose your pixel") }),
+  pixel_mapping: () => ({ label: "What your pixel's events mean", why: "events nobody has named count toward nothing, so the plan would run on benchmarks instead of their own results", fix: picker("pixel_event_map") }),
   lead_value: () => ({ label: "What a lead is worth", why: "without a close rate, cost per lead has nothing to be judged against", fix: ask() }),
   past_campaign_choice: () => ({ label: "Which past campaign to compare against", why: "the comparison sets the cost the plan is measured from", fix: picker("campaign_selection") }),
 };

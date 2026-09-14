@@ -81,7 +81,7 @@ describe("checkStrategy", () => {
     });
     const { errors } = checkStrategy({ strategy: s, sections: withPhoto, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors).toEqual([
-      "Ad 1 would run asset a1 as a finished ad, but it is a photo. Use owner_reference to make an ad from it.",
+      "Ad 1 would run asset a1 as it is, but it is a photo, not a finished ad. Run it as it is only when the owner asked (from_owner); otherwise make an ad from it with owner_reference.",
       "A city campaign needs its cities.",
       "The offer is pinned to ad index 3, but there are only 1 ads.",
     ]);

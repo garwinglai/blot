@@ -354,13 +354,7 @@ export async function* chatStreamUnified({
         } else if (
           (part.toolName === "list_campaigns"
             || part.toolName === "consult_campaign_summary"
-            || part.toolName === "ask_campaign_for_action"
-            // ⚠️ THE PLANNING PATH NEEDS TO ASK TOO, and until 2026-09-10 nothing on it
-            // did. An owner with several ad accounts got a campaign planned against
-            // whichever account a query happened to return first — or, after the
-            // multi-row fix, against no history at all. This is the only tool on the
-            // build path that reads past performance, so it is the one that asks.
-            || part.toolName === "diagnose_campaign")
+            || part.toolName === "ask_campaign_for_action")
           && parsed.prompt_for_choice
         ) {
           promptForChoice = parsed.prompt_for_choice === "ad_account_selection"
@@ -368,11 +362,7 @@ export async function* chatStreamUnified({
                 type: parsed.prompt_for_choice,
                 accounts: parsed.accounts || [],
                 display_text: parsed.display_text || "Which ad account do you want to use?",
-                // ⚠️ WHAT TAPPING THE CARD SAYS BACK. It was hardcoded to "Show me
-                // campaigns in X", which is right for the analyst and derails a campaign
-                // being planned — the owner picks an account mid-plan and the next turn
-                // is a request for a campaign list. The asking tool knows what it was
-                // asking for, so it supplies the follow-up.
+                // What tapping the card says back, when the asking tool supplies it.
                 ...(parsed.reply_text && { reply_text: parsed.reply_text }),
               }
             : {
@@ -385,10 +375,7 @@ export async function* chatStreamUnified({
                 ...(parsed.has_more && { has_more: true }),
                 ...(parsed.ad_account_id && { ad_account_id: parsed.ad_account_id }),
                 ...(parsed.intent && { intent: parsed.intent }),
-                // ⚠️ WHAT TAPPING THE CARD SAYS BACK, same reason the account picker
-                // carries one: the analyst's picker opens a campaign to analyze, and
-                // that is a derailment when the question came from campaign planning.
-                // The asking tool knows what it asked, so it supplies the follow-up.
+                // What tapping the card says back, when the asking tool supplies it.
                 ...(parsed.reply_text && { reply_text: parsed.reply_text }),
               };
           yield { promptForChoice };

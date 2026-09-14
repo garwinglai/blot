@@ -8,7 +8,7 @@
  * thin to estimate from.
  */
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
-import { projectCpaRangeFromFunnel } from "./mathHelpers";
+import { projectCpaRangeFromFunnel, recommendedLearningDailyCents } from "./mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
 import { enrichSourcesWithUrls } from "./benchmarkSourceUrls";
 
@@ -24,7 +24,7 @@ export async function buildFunnelProjection({
 
   const estimate = await estimateFn({
     product: {
-      industry, type, name: productName,
+      industry, type, name: productName || null,
       price_cents: priceCents ?? null,
       aov_cents: priceCents ?? aovCents ?? null,
       margin_pct: marginPct ?? null,
@@ -51,19 +51,25 @@ export async function buildFunnelProjection({
   });
   if (!range) return null;
 
+  // A chain is only as strong as its weakest metric.
   const confidence = [estimate.cpm_cents, estimate.ctr_pct, estimate.cvr_pct]
     .map((m) => m.confidence)
     .reduce((acc, c) => ((CONFIDENCE_RANK[c] || 0) < (CONFIDENCE_RANK[acc] || 0) ? c : acc), "high");
 
   return {
     projected_cpa_cents: range.mid,
+    recommended_daily_cents: recommendedLearningDailyCents(range.mid),
     range,
     confidence,
+    // Only allow-listed publishers get a url, so a citation link is never invented.
     sources: {
       cpm: enrichSourcesWithUrls(estimate.cpm_cents.sources),
       ctr: enrichSourcesWithUrls(estimate.ctr_pct.sources),
       cvr: enrichSourcesWithUrls(estimate.cvr_pct.sources),
     },
+    reasoning: estimate.reasoning,
     caveats: estimate.caveats || [],
+    cache_source: estimate.source,
+    inputs_used: { industry, product_type: type, audience_role: audienceRole, country },
   };
 }

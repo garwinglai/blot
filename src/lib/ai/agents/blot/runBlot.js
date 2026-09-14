@@ -44,36 +44,16 @@ import {
 } from "@/lib/ai/shared/chatRuntime/streamFailure";
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
+import { withCurrentUserMessage } from "./simple/ownerQuote";
 import {
-  resolveCampaignBeat,
-  resolveCampaignIntent,
-  beatEffort,
-  beatStatusLabel,
-  renderBeatBlock,
-} from "./simple/campaignBeat";
-import { readCampaignDiagnosis, countUserTurns } from "@/lib/ads/business/campaignDiagnosis";
-import { renderDiagnosisStateBlock } from "@/lib/ads/business/renderDiagnosisState";
-import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { wasAgreed, fieldValue, isDecided } from "@/lib/ads/strategy/readStrategy";
-import { renderStrategyStateBlock } from "@/lib/ads/strategy/renderStrategyState";
-import { applyStrategyPatch } from "@/lib/ads/strategy/applyStrategyPatch";
-/**
- * ⚠️ `ownerAskedAQuestion` IS NO LONGER READ HERE. It used to gate a "their question comes
- * first" overlay on the beat block, which meant a regex decided whether Blot was allowed to
- * answer the owner. That instruction is unconditional now (BEAT_FLOW), so the gate bought
- * nothing and its false negatives — "how about $50/day" reading as a deflection — cost real
- * turns. The helper still guards ownerAnsweredAQuestion, which is where it belongs.
- */
-import {
-  ownerJustAffirmed, lastUserText, withCurrentUserMessage,
-} from "./simple/ownerQuote";
-import { formatMoney } from "@/lib/utils/money";
-import { settleAffirmedProposal } from "@/lib/ads/strategy/settleOnAffirm";
-import {
-  CAMPAIGN_STRATEGY_KEY,
-  STATUS as STRATEGY_STATUS,
-  SOURCE as STRATEGY_SOURCE,
-} from "@/lib/ads/strategy/strategyShape";
+  PHASES, hasCampaignIntent, resolveCampaignPhase, phaseSettings, inCampaignFlow,
+} from "@/lib/ads/campaignFlow/phase";
+import { advanceCampaignFlow } from "@/lib/ads/campaignFlow/advanceCampaignFlow";
+import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
+import { readStrategyRecord, currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
+import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
+import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
+import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
@@ -575,241 +555,52 @@ async function runBlotImpl(args) {
 
   // Ad pictures already drafted this conversation. Read off the conversation's own
   // metadata rather than the history for the same reason as above — the tool result
-  // that carried them is gone. Without this the picture beat never closes: on the
+  // that carried them is gone. Without this the creatives step never closes: on the
   // turn the user says "looks good", Blot has no record of having drafted anything
   // and re-drafts instead of confirming.
   const adScenes = readApprovedScenes(conversation);
 
-  // ── WHERE THIS CONVERSATION IS ──────────────────────────────────────────────
+  // ── WHERE THE CAMPAIGN IS ───────────────────────────────────────────────────
   //
-  // One derived value, two jobs: it names the single open decision in the prompt
-  // (the [THIS TURN] block at the tail) and it sets how hard this turn reasons.
-  //
-  // The second job exists because classifyMode judges the MESSAGE, and the message
-  // is the one place this is invisible. "build" is one word and it commits the
-  // whole campaign. Measured live 2026-09-09 across a 13-turn build: the classifier
-  // spent the deep tier on "Go ahead and build it" — a turn whose entire job was
-  // asking which product — and left the budget verdict, the angle call and the
-  // build itself on the base tier. The weight of those turns is in the STATE, so
-  // that is where it has to be read from.
-  /**
-   * ⚠️ SCOPE THE PIN TO THIS PRODUCT. It used to be read raw, so a pin written while
-   * pricing product A still read as "the budget is done" after the owner switched to
-   * product B — the ladder skipped straight past BUDGET on a product nothing had been
-   * priced for. That was survivable while the pin only chose an effort tier. It is not
-   * survivable now that the pin is the entry condition for the diagnosis.
-   *
-   * Scoped inline rather than through readEconomicsPin, which also scopes on objective
-   * and would return null on every call here (nothing has resolved an objective yet at
-   * this point in the turn — the objective is read OFF the pin, four lines down).
-   */
-  const scopedPin = conversation?.metadata?.economics_pin?.product_id === activeProductId
-    ? conversation.metadata.economics_pin
-    : null;
-
-  // The strategist's read, if one has been delivered for THIS product. Scoped the same
-  // way the pin is: a page audit and an awareness call for another product say nothing
-  // about this one, and carrying them over would have Blot cite a landing page it never
-  // opened for the thing it is now selling.
-  const diagnosis = readCampaignDiagnosis(conversation, { productId: activeProductId });
-  const userTurnCount = countUserTurns(history);
-
-  /**
-   * ⚠️ ONE FACT, BOTH BLOCKS. This is the entry condition for the campaign ladder AND
-   * the fork [ONE PICTURE, OR A CAMPAIGN] renders on. They used to be derived
-   * separately — the prompt block from `plan || hasPlanState || hasCampaignContext`,
-   * the ladder from nothing at all — so a conversation could be told "NO CAMPAIGN IS
-   * IN PLAY, an ad they ask for is one picture" in the system prompt and "[THIS TURN —
-   * budget] the ONE open decision is the daily budget" in the same turn's tail. The
-   * tail wins by construction (see toMessages), so the picture always lost.
-   *
-   * Derived from artifacts only, never from classifyMode. See resolveCampaignIntent.
-   */
-  const campaignIntent = resolveCampaignIntent({
-    conversation,
-    activePlanId,
-    hasCampaignContext,
-    adScenes,
-  });
-
-  /**
-   * The strategy document, read THROUGH the legacy adapter so conversations that predate
-   * it still resolve. Defined here rather than beside its render block because the BEAT
-   * depends on it — the goal rung reads the objective field off this.
-   */
-  const strategyDoc = simpleCreative
-    ? null
-    : readStrategyWithLegacy(conversation, { productId: activeProductId });
-
-  /**
-   * Has the OWNER settled what this campaign is for?
-   *
-   * ⚠️ READ OFF THE STRATEGY DOCUMENT, NEVER THE ECONOMICS PIN. The pin carries an
-   * objective, but it is WRITTEN BY the budget tool — so gating the budget beat on it
-   * would be circular, and the pin's objective is a default (SALES) when nobody chose
-   * one. `wasAgreed` is the extra half that matters: a value Blot derived is not the
-   * owner having decided, and this rung exists precisely because a derived objective was
-   * being treated as a decision.
-   */
-  /**
-   * ## ⚠️ THE OWNER'S "YES" CLOSES THE RUNG, BEFORE THE LADDER IS ASKED ANYTHING
-   *
-   * A proposal Blot made and the owner agreed to is settled whether or not the recorder
-   * tool fired — and three live runs say it does not fire. Without this the objective
-   * sits PROPOSED, `wasAgreed` reads false, the goal rung reopens, and Blot recommends
-   * the same objective it just got a yes for. The owner reported that loop twice more
-   * after the recording half shipped.
-   *
-   * ⚠️ RESOLVED TWICE ON PURPOSE, AND THE FIRST ONE IS NOT WASTED. Which field a "yes"
-   * may settle depends on WHICH RUNG IS OPEN, so the ladder has to run before the
-   * question can even be asked. Settling then changes the answer, so it runs again. One
-   * iteration, never a loop: the second pass reads a document that can no longer have an
-   * un-answered proposal on the beat the first pass named.
-   */
-  /**
-   * ⚠️ history STOPS AT BLOT'S LAST REPLY — the route inserts the user's new row after it
-   * fetches the old ones. Every owner-evidence gate in this product reasons about the
-   * POSITION of the latest message, so they were all reading a transcript that ended with
-   * Blot talking to itself. See withCurrentUserMessage.
-   */
+  // Read from what is saved on the conversation, then moved by this turn's own work:
+  // reading the owner's intake, researching, recording their go. The phase is resolved
+  // again after that work, because the model should do the step that is now open, not
+  // the one the owner's message just closed.
   const transcript = withCurrentUserMessage(history, userMessageContent);
-  const affirmed = !simpleCreative && ownerJustAffirmed(transcript);
-  const ladder = (doc) => ({
-    goalSettled: wasAgreed(doc, "objective"),
-    // The angles rung's terminal artifact. Without it the beat has no way to end and the
-    // conversation circles back to the angles forever — see recordAngles.js.
-    anglesSettled: wasAgreed(doc, "angles"),
-    /**
-     * ⚠️ DECIDED, NOT AGREED. `wasAgreed` is the right test for a decision Blot PROPOSED
-     * and the owner accepted; a daily budget is one the owner names outright, and the
-     * budget rung's only job is to find out whether a number exists yet. Requiring
-     * agreement here would leave the rung open on a number they had already typed, which
-     * is the defect this rung was split out to fix.
-     */
-    budgetNamed: isDecided(doc, "budget"),
-    /**
-     * ⚠️ `isDecided`, NOT `wasAgreed`, AND FULL PRICE IS THE REASON. The offer field's
-     * settled value is legitimately null — no offer — so the rung cannot close on the
-     * value being truthy. What closes it is a decision being on record, whichever way it
-     * went. See the rung's own note in campaignBeat.
-     */
-    offerSettled: isDecided(doc, "offer"),
-    /**
-     * ⚠️ AGREED, NOT MERELY DECIDED, FOR BOTH OF THESE. They are Blot's READ of the buyer
-     * and of how much that buyer already knows, so a value nobody answered is a proposal
-     * and the rung it belongs to is still open. That is the whole reason they were split
-     * out of the diagnosis: recorded silently there, they were never put to the owner at
-     * all, and every angle then derived from a buyer nobody had agreed.
-     */
-    icpSettled: wasAgreed(doc, "buyer_thesis"),
-    awarenessSettled: wasAgreed(doc, "awareness"),
+  const referenceImageUrls = (productImages || []).filter((p) => p?.isReference && p?.url).map((p) => p.url);
+  let research = readResearch(conversation, { productId: activeProductId });
+  let strategyRecord = readStrategyRecord(conversation, { productId: activeProductId });
+  const campaignIntent = hasCampaignIntent({
+    conversation, activePlanId, hasCampaignContext, research, strategy: strategyRecord, scenes: adScenes,
   });
-  const resolve = (doc) => {
-    const rungs = ladder(doc);
-    return {
-      ...rungs,
-      beat: resolveCampaignBeat({
-        hasCampaignContext,
-        activeProductId,
-        economicsPin: scopedPin,
-        diagnosis,
-        userTurnCount,
-        adScenes,
-        activePlanId,
-        campaignIntent,
-        ...rungs,
-      }),
-    };
-  };
+  const phaseOf = () => (simpleCreative ? null : resolveCampaignPhase({
+    hasCampaignContext, activePlanId, activeProductId, campaignIntent, research, strategy: strategyRecord, scenes: adScenes,
+  }));
 
-  let resolved = resolve(strategyDoc);
-  let liveStrategyDoc = strategyDoc;
-  if (affirmed) {
-    const { settled } = await settleAffirmedProposal({
-      supabase, userId, conversationId, conversation,
-      productId: activeProductId,
-      doc: liveStrategyDoc,
-      beat: resolved.beat,
-      affirmed,
-      ownerSaid: lastUserText(transcript),
+  let flowStep = {};
+  if (inCampaignFlow(phaseOf())) {
+    flowStep = await advanceCampaignFlow({
+      supabase, userId, conversationId, conversation, emitSSE, transcript,
+      productId: activeProductId, productTitle: activeProduct?.title || null, currency: adCurrency,
+      gatherArgs: {
+        brandKit, businessProfile, sharedImages, selectedAdAccountId,
+        referenceUrls: collectReferenceImageUrls({ history: transcript, referenceImageUrls }),
+        pinnedCampaignId: conversation?.metadata?.campaign_baseline_id || null,
+      },
+    }).catch((err) => {
+      console.error("[runBlot] campaign flow step failed:", err?.message || err);
+      return {};
     });
-    // Only a write that really landed may move the ladder — persistStrategy's contract.
-    if (settled) {
-      liveStrategyDoc = readStrategyWithLegacy(conversation, { productId: activeProductId });
-      resolved = resolve(liveStrategyDoc);
-    }
+    research = flowStep.research ?? research;
+    strategyRecord = flowStep.strategy ?? strategyRecord;
   }
-  const { beat, goalSettled, anglesSettled, budgetNamed } = resolved;
-  // The creative phase runs its own prompt and its own beats; leave it alone.
-  // The objective comes off the economics pin, which is the only place it is
-  // recorded before a plan exists — consult_budget_assessment writes it as soon as
-  // the budget is grounded, which is exactly one beat before the angles need it.
-  /**
-   * ⚠️ THE DIAGNOSIS OUTRANKS THE PIN ON OBJECTIVE, because the pin is written by the
-   * budget tool and is a turn behind whenever the owner changes their mind. Live
-   * 2026-09-10 the owner switched to LEADS and the pin stayed SALES for eleven minutes,
-   * so `isLeads` was false on all three ANGLES turns and Blot never asked where leads
-   * are captured. confirm_campaign_diagnosis records a corrected objective; read it
-   * first, and fall back to the pin only when nothing has been settled.
-   */
-  /**
-   * ⚠️ THE SETTLED GOAL OUTRANKS BOTH, and that is the whole point of the goal rung.
-   *
-   * This used to read the diagnosis then the pin, because those were the only two places
-   * an objective lived and they disagreed — the pin is written by the budget tool and
-   * lags the conversation by a turn, so on 2026-09-10 `isLeads` was false on all three
-   * ANGLES turns and Blot never asked where leads are captured.
-   *
-   * The strategy document's field is now the one place the OWNER's answer is recorded,
-   * so it leads. The other two stay as the fallback for conversations that predate the
-   * rung — the legacy adapter already folds them in, so this is belt and braces for a
-   * document that failed to write.
-   */
-  const settledObjective = fieldValue(liveStrategyDoc, "objective")?.objective || null;
-  const liveObjective = settledObjective || diagnosis?.objective || scopedPin?.objective || null;
-  const beatBlock = simpleCreative
-    ? ""
-    : renderBeatBlock(beat, {
-      objective: liveObjective,
-      diagnosis,
-      adScenes,
-      /**
-       * ⚠️ "THEY JUST SAID YES" IS A FACT THIS BLOCK CANNOT DERIVE FROM STATE, because
-       * the thing it would have to read — that the angles were proposed — is precisely
-       * what has no artifact until they are recorded. The transcript has it, and the
-       * same helper every confirm tool already gates on answers it.
-       */
-      ownerAffirmed: ownerJustAffirmed(transcript),
-      budgetNamed,
-      goalSettled,
-      // The figure itself, so "they already named it" is an instruction Blot can follow.
-      budgetDisplay: (() => {
-        const b = fieldValue(liveStrategyDoc, "budget");
-        return b?.daily_cents > 0
-          ? formatMoney(b.daily_cents, b.currency || adCurrency, { precision: "whole" })
-          : null;
-      })(),
-    });
-  // What was read and what was agreed, at the tail. Separate from the beat block
-  // because it OUTLIVES its beat: the refusals and the settled awareness matter most
-  // on the angles turn, two beats after the diagnosis closed.
-  const diagnosisBlock = simpleCreative ? "" : renderDiagnosisStateBlock(diagnosis);
-  /**
-   * What has come LOOSE under a decision the owner already made — the offer that moved
-   * break-even, the objective that changed what the budget buys.
-   *
-   * ⚠️ IT RENDERS STALENESS ONLY, AND THAT IS WHY IT CAN SIT BESIDE diagnosisBlock.
-   * That block already states the agreed awareness, offer and lead destination; a second
-   * block restating them in different words is precisely how one of two blocks starts
-   * getting obeyed instead of the other. See renderStrategyState's header.
-   *
-   * Reads THROUGH the legacy adapter, so it works on conversations that predate the
-   * strategy document: nothing has to be backfilled for a turn to be correct.
-   */
-  const strategyBlock = simpleCreative
-    ? ""
-    : renderStrategyStateBlock(liveStrategyDoc, { currency: adCurrency });
-  const beatTier = simpleCreative ? EFFORT_TIERS.BASE : beatEffort(beat);
+  const phase = phaseOf();
+  const phaseRun = phaseSettings(phase, { strategy: strategyRecord });
+  const campaignTail = renderCampaignTail({
+    phase, research, strategy: strategyRecord, intake: flowStep.intake, closedGaps: flowStep.closedGaps,
+    productTitle: activeProduct?.title || null, sharedImages, currency: adCurrency,
+  });
+  const agreedAwareness = currentStrategy(strategyRecord)?.strategy?.awareness || null;
 
   // Chat image prompts shown to the user and not yet approved. Same reason as above:
   // the draft_id lived in a tool result, which the next turn never sees.
@@ -846,14 +637,8 @@ async function runBlotImpl(args) {
         allowProof: hasUsableProof(resolveProofInventory({
           adGuidance: brandKit.ad_guidance || null,
         })),
-        /**
-         * ⚠️ THE PARAMETER ALREADY EXISTED AND WAS NEVER PASSED. resolveShotMenu takes
-         * `awareness` and runs partitionShotsByAwareness on it, splitting the menu into
-         * shots that fit the stage and shots that stretch it — and every caller left it
-         * null, so the partition has never once run in production. Now that the
-         * diagnosis settles a stage, this is the entire cost of honouring it: one line.
-         */
-        awareness: diagnosis?.awareness || null,
+        // The agreed strategy's awareness stage sorts the shots toward what its buyer already knows.
+        awareness: agreedAwareness,
       });
     } catch (err) {
       // Best-effort, like formatCoverage: no menu is a thinner prompt, never a failure.
@@ -867,16 +652,6 @@ async function runBlotImpl(args) {
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePromptParts({
-        /**
-         * ⚠️ THE SAME BEAT THE TAIL BLOCK USES, so the manual and the rung cannot
-         * disagree about which decision is open. Until now the planning manual shipped
-         * whole on every turn and the beat block at the tail won only because it was
-         * last — the small block fighting the large one for attention. Scoping the
-         * manual means they point the same way instead.
-         */
-        beat,
-        // Picks the brief's register: ask first, price only once a number exists.
-        budgetNamed,
         businessContext,
         // Where this business advertises and in what currency, plus the two
         // market answers Blot has to ask for rather than assume. Renders
@@ -926,8 +701,7 @@ async function runBlotImpl(args) {
         // Whether a live plan-state block is attached to this turn — buildSimplePrompt
         // renders the "trust the attached state, not the chat history" directive.
         hasPlanState: !!planStateBlock,
-        // The SAME fact the beat ladder gates on, so [ONE PICTURE, OR A CAMPAIGN] and
-        // the tail's [THIS TURN] block can never give opposite orders again.
+        // Has a campaign been asked for: decides the ad fork and whether the campaign block ships.
         campaignIntent,
         // Mid-plan turns analyze nothing — they plan. Otherwise pass the classified mode so the
         // analyst discipline fires on "analyze" turns over a live campaign.
@@ -983,11 +757,14 @@ async function runBlotImpl(args) {
      * could not see the quote they were being handed.
      */
     history: transcript,
+    // Which campaign step this turn is on; decides which campaign tools are offered.
+    campaignPhase: phase,
+    adCurrency,
     // Read by research_competitor_ads to short-circuit a repeat of a search this
     // conversation already ran (no second paid pull, no duplicate research card).
     priorResearch,
     imageUrls,
-    referenceImageUrls: (productImages || []).filter((p) => p?.isReference && p?.url).map((p) => p.url),
+    referenceImageUrls,
     // Creative-phase signals — the creative tool surface only registers when
     // there's actually a plan in the creative phase. activeAdIndex flows from
     // pageContext via loadCreativePhase and lets per-ad tools
@@ -1088,7 +865,8 @@ async function runBlotImpl(args) {
   // is overwritten on `done` when the router fell back to another chain entry.
   let servedByModel = null;
   let pendingAction = null;
-  let promptForChoice = null;
+  // A gap fixed by a choice gets its card on the gaps message itself, not via a tool call.
+  let promptForChoice = phase === PHASES.GAPS ? gapPickerCard(research) : null;
   let budgetClarification = null;
   let toolError = null;
   let planDocument = null;
@@ -1110,12 +888,12 @@ async function runBlotImpl(args) {
   // Gemini Flash for light converse). Manual picks pass straight through.
   const effectiveMode = state.hasWorkingDraft ? "plan" : mode;
   // How hard this turn reasons: the classifier and analyze mode can force the deep
-  // tier, otherwise the beat decides. Resolved HERE rather than beside the beat
-  // because it needs effectiveMode, which is not known until now.
+  // tier, otherwise the campaign step decides. Resolved here because it needs
+  // effectiveMode, which is not known until now.
   const effortTier = resolveEffortTier({
     mode: effectiveMode,
     needsExtendedThinking,
-    tier: beatTier,
+    tier: simpleCreative ? EFFORT_TIERS.BASE : phaseRun.effortTier,
     // The evidence half of "analyze". See resolveEffortTier: the label alone no
     // longer buys the deep tier, because the label is a guess about one message.
     hasCampaignContext,
@@ -1135,9 +913,10 @@ async function runBlotImpl(args) {
   // refuse to appear without one. This line asked only for the classifier's label, so
   // a misread word bought Opus for a turn that had no campaign to analyse and no tool
   // to analyse it with. Live 2026-09-11: one "yes" about ad pictures, $2.08, 488s.
+  // The first strategy is written by Opus whatever the composer is set to; see phaseSettings.
   const resolvedModel = effectiveMode === "analyze" && hasCampaignContext
     ? "claude-opus"
-    : model === "auto"
+    : phaseRun.forcedModel || (model === "auto"
       ? resolveChatModel({
           // Any tier above base means this turn matters, which is all the model
           // picker wants to know — it uses the flag only to RAISE its quality floor.
@@ -1150,7 +929,7 @@ async function runBlotImpl(args) {
           // every turn, so the flag is always true and would carry no signal.
           hasImages: imageUrls.length > 0 || productImages.length > 0,
         })
-      : model;
+      : model);
 
   // Partial-persist bookkeeping for the client-disconnect abort path. We
   // accumulate streamed text into streamedSoFar (SEPARATE from fullContent,
@@ -1168,6 +947,7 @@ async function runBlotImpl(args) {
   const imageFilter = createStreamedImageFilter(() => generatedImages || []);
 
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
+  if (promptForChoice) emitSSE({ type: "prompt_for_choice", data: promptForChoice });
 
   try {
     const stream = chatStreamUnified({
@@ -1177,16 +957,9 @@ async function runBlotImpl(args) {
       ),
       history: enrichHistoryWithImages(history),
       systemPrompt,
-      // Live plan state at the tail — most-recent context, overrides stale chat.
-      // The beat rides with it, and for the same reason: it is competing with ~6,000
-      // tokens of "ask about X" read much earlier in the prompt, and recency is the
-      // only advantage it has.
-      // ⚠️ strategyBlock sits BEFORE the beat, not after. The beat block ends with the
-      // one open decision and "advance ONE beat, hand back"; anything printed after it
-      // reads as a second job for the same turn. A thing that came loose is context for
-      // the beat, not a competitor to it.
-      groundingBlock: [planStateBlock, diagnosisBlock, strategyBlock, beatBlock]
-        .filter(Boolean).join("\n\n"),
+      // Live plan state and the campaign's step at the tail, the most recent context the
+      // model reads, so they outrank anything older in the chat.
+      groundingBlock: [planStateBlock, campaignTail].filter(Boolean).join("\n\n"),
       tools,
       model: resolvedModel,
       mode: effectiveMode,
@@ -1194,10 +967,8 @@ async function runBlotImpl(args) {
       // deciding again. resolveEffortTier is idempotent on an explicit tier.
       effortTier,
       hasCampaignContext,
-      // What the status line says between tool calls. The beat already names the
-      // one open decision, so it is the honest thing to show while Blot works it
-      // out. See beatStatusLabel.
-      restingStatus: beatStatusLabel(beat),
+      // What the status line says between tool calls: the step being worked.
+      restingStatus: phaseRun.restingStatus,
       abortSignal,
     });
 
@@ -1332,11 +1103,11 @@ async function runBlotImpl(args) {
       metadata: {
         conversationId,
         // What this turn actually bought, recorded where it can be joined to
-        // duration and token counts. Both the beat mapping and the classifier have
+        // duration and token counts. Both the step mapping and the classifier have
         // already been caught spending on the wrong turns, and a rule nobody can
         // measure is a rule that silently stops matching the moments it exists for.
         mode: effectiveMode,
-        beat,
+        phase,
         effort_tier: effortTier,
         // Kept beside effort_tier so queries written against the earlier two-tier
         // version still split the same way.
@@ -1349,7 +1120,7 @@ async function runBlotImpl(args) {
           : needsExtendedThinking
             ? "classifier"
             : effortTier !== EFFORT_TIERS.BASE
-              ? "beat"
+              ? "phase"
               : null,
         ...(servedByModel && servedByModel !== resolvedModel && { requested_model: resolvedModel }),
       },
@@ -1668,29 +1439,6 @@ async function runBlotImpl(args) {
     }
     if (activeProductChanged) {
       nextMeta.active_product_id = mentionScope.activeProductId;
-      /**
-       * ## ⚠️ AND THE SAME FACT ONTO THE STRATEGY DOCUMENT, WHICH IS WHAT SCOPES IT
-       *
-       * `product` is the only field marked `scopes: true`: the document belongs to one
-       * product, and applyStrategyPatch rebuilds it from scratch when the product being
-       * written differs from the one on the record. So writing it here is not
-       * bookkeeping, it is the mechanism by which switching products discards a whole
-       * campaign's worth of decisions — which is the correct behaviour, because a page
-       * audit, an awareness call and an offer for product A say nothing about product B.
-       *
-       * ⚠️ THE PURE PATCH, NOT persistStrategyField, AND ONLY HERE. That helper is a
-       * fresh-read plus this same patch plus a write; this block has already done the
-       * fresh read and is about to do the write. Calling it would add a round trip and,
-       * worse, open a lost-update window between the two writes in the same turn. Same
-       * function, same contract, one write.
-       */
-      nextMeta[CAMPAIGN_STRATEGY_KEY] = applyStrategyPatch(nextMeta[CAMPAIGN_STRATEGY_KEY], {
-        name: "product",
-        value: mentionScope.activeProductId,
-        status: STRATEGY_STATUS.SETTLED,
-        source: STRATEGY_SOURCE.OWNER_STATED,
-        productId: mentionScope.activeProductId,
-      });
     }
     convUpdates.metadata = nextMeta;
   }

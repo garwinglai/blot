@@ -57,3 +57,13 @@ export async function markStrategyAgreed({ supabase, userId, conversationId, con
       : null),
   });
 }
+
+/** build_campaign built the current version into this plan. */
+export async function markStrategyBuilt({ supabase, userId, conversationId, conversation, planId, nowIso }) {
+  return mergeConversationKey({
+    supabase, userId, conversationId, conversation, key: CAMPAIGN_STRATEGY_KEY,
+    mutate: (existing) => (existing?.version === STRATEGY_RECORD_VERSION && existing.current && planId
+      ? { ...existing, built_plan_id: planId, built_at: nowIso || new Date().toISOString(), built_version: existing.current }
+      : null),
+  });
+}

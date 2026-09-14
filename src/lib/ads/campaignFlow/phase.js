@@ -21,6 +21,10 @@ export const PHASES = Object.freeze({
   MANAGING: "managing",
 });
 
+/** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
+const FLOW = new Set([PHASES.INTAKE, PHASES.GAPS, PHASES.STRATEGY, PHASES.CREATIVES, PHASES.BUILD]);
+export const inCampaignFlow = (phase) => FLOW.has(phase);
+
 /**
  * Has anyone asked for a campaign? Artifacts only: an @-mention points at a product,
  * it doesn't ask for a campaign, and the classifier's label is a guess.

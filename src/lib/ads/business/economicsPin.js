@@ -40,11 +40,8 @@ function normalizeObjective(objective) {
  * @param {Object} p
  * @param {string|null} p.productId
  * @param {string|null} p.objective
- * @param {string|null} [p.objectiveOrigin]     "user_stated" | "blot_inferred" — HOW the
- *   objective got here. Recorded because the objective used to arrive as a zod
- *   `.default("SALES")` on consult_budget_assessment: a pick nobody made, that the
- *   pin then persisted as though someone had. The diagnosis beat states this back
- *   to the owner, and it can only do that honestly if the pin knows the difference.
+ * @param {string|null} [p.objectiveOrigin]     "user_stated" | "blot_inferred": whether the
+ *   owner chose the objective or Blot did, so nothing downstream reads a default as a choice.
  * @param {number} p.projectedCpaCents          Midpoint CPA, cents
  * @param {{low:number,mid:number,high:number}} p.projectedRangeCents
  * @param {string|null} [p.projectedSource]      Provenance label
@@ -71,9 +68,8 @@ export function buildEconomicsPin({
   return {
     product_id: productId,
     objective: normalizeObjective(objective),
-    // Only the two honest values. Anything else (including a missing origin from an
-    // older pin) reads as null, which the diagnosis treats as "we do not know how
-    // this objective got here" rather than quietly claiming the owner chose it.
+    // Only the two honest values. Anything else, including a missing origin on an older
+    // pin, reads as null: unknown, rather than a claim that the owner chose it.
     objective_origin: objectiveOrigin === "user_stated" || objectiveOrigin === "blot_inferred"
       ? objectiveOrigin
       : null,

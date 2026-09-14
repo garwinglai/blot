@@ -11,6 +11,7 @@
 import { resolveBusinessHomepage } from "@/lib/ads/plan/planAccessors";
 import { normalizeWebUrl, isWebUrl } from "@/lib/utils/webUrl";
 import { priceCampaign } from "@/lib/ads/business/priceCampaign";
+import { pixelMappingGate } from "@/lib/ads/pixel/pixelEventMap";
 import { formatMoney } from "@/lib/utils/money";
 import { defaultReaders } from "./researchReaders";
 import { readPastCampaigns } from "./readPastCampaigns";
@@ -58,8 +59,11 @@ export async function gatherResearch({
     readers.loadPriorKnowledge({ ...io, productId, objective }).catch(() => null),
   ]);
 
+  const objectives = productRow ? candidateObjectives(objective, productRow.product_type) : [];
+  // A Sales or Leads build refuses while the pixel's events are unnamed, so it is a gap now rather than a refusal at build.
+  const pixelUnmapped = Boolean(integration) && objectives.some((o) => pixelMappingGate({ objective: o, metadata: integration.metadata }));
   const accountSection = buildAccountSection({
-    account, pixelChoice: pixel?.choice || null, pixelVolumes: pixel?.volumes || null,
+    account, pixelChoice: pixel?.choice || null, pixelVolumes: pixel?.volumes || null, pixelUnmapped,
     pastAdSets: past?.pastAdSets ?? null, pastRelevance: past?.relevance || null, productId,
     taggedProductNames: past?.names || null, objective, dailyBudgetCents, pinnedCampaignId, currency,
   });
@@ -67,7 +71,6 @@ export async function gatherResearch({
 
   let economics = buildEconomicsSection(null);
   if (productRow) {
-    const objectives = candidateObjectives(objective, productRow.product_type);
     const budget = dailyBudgetCents ? formatMoney(dailyBudgetCents, currency) : null;
     const pin = meta.economics_pin?.product_id === productId ? meta.economics_pin : null;
     const priceOne = async (candidate) => buildEconomicsOption(await priceCampaign({

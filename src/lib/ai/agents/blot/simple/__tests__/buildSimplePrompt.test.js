@@ -103,8 +103,7 @@ describe("buildSimplePrompt — [SHARED IMAGES] block", () => {
     expect(out).toContain(AD_ID);
     expect(out).toContain("FINISHED AD");
     expect(out).toContain("cost vs disposables");
-    // the alignment rule that fixes the blind-angle bug
-    expect(out).toMatch(/never assign an unrelated angle/i);
+    expect(out).toMatch(/An ad built on a finished ad argues what that ad argues/);
   });
 
   it("marks a raw image as build-around (seed / like_this), not a finished ad", () => {
@@ -113,37 +112,29 @@ describe("buildSimplePrompt — [SHARED IMAGES] block", () => {
     });
     expect(out).toContain(RAW_ID);
     expect(out).toContain("raw image");
-    // its line is NOT marked runnable-as-is (that per-line marker is drop-in only)
-    expect(out).not.toContain("runnable as-is (drop_in)");
+    expect(out).not.toContain("FINISHED AD");
   });
 
-  it("lets an explicit 'use this' override the default read to drop_in — even for a plain photo (no forced regenerate)", () => {
+  it("lets the owner run a plain photo as it is, and decides by whether a new picture is wanted", () => {
     const out = buildSimplePrompt({
       sharedImages: [{ asset_id: RAW_ID, ad_ready: false, image_kind: "lifestyle", depicts: "the bed in a bright room" }],
     });
-    // the user's words win — drop_in is allowed for a plain photo when asked
-    expect(out).toMatch(/user'?s words win/i);
-    expect(out).toMatch(/plain product or lifestyle photo CAN be dropped in/i);
-    // the old hard block that caused the regression is gone
-    expect(out).not.toMatch(/NEVER drop_in a bare product or lifestyle photo/i);
+    expect(out).toMatch(/run as it is if the owner asks/);
+    expect(out).toMatch(/does a new picture get made/);
+    expect(out).toMatch(/owner_asset with its asset id/);
   });
 
   it("omits the injected vision block when no images were shared", () => {
     // The static build guidance references "[SHARED IMAGES]" by name, so assert on
     // the injected block's own content (its header sentence) — that only appears
     // when images were actually shared and described.
-    const SENTINEL = "What the user shared this conversation";
+    const SENTINEL = "What the owner shared this conversation";
     expect(buildSimplePrompt({ sharedImages: [] })).not.toContain(SENTINEL);
     expect(buildSimplePrompt({})).not.toContain(SENTINEL);
   });
 });
 
 describe("buildSimplePrompt — format is not hard-gated", () => {
-  it("emphasizes the @ picker as a chip affordance, not a buried clause", () => {
-    const out = buildSimplePrompt({});
-    expect(out).toContain("renders as a tappable chip");
-  });
-
   it("does not force a prose-only reply after the plan (brevity is a content rule)", () => {
     const out = buildSimplePrompt({});
     expect(out).not.toContain("write ONE short paragraph");
@@ -155,41 +146,9 @@ describe("buildSimplePrompt — load-bearing judgment", () => {
     expect(buildSimplePrompt({})).toContain("gather silently, answer once");
   });
 
-  it("preserves math-wins, budget gate, funnel diagnosis, ground-before-speak", () => {
-    const out = buildSimplePrompt({});
-    expect(out).toContain("STATE THE CALL");
-    expect(out).toContain("budget_origin");
-    expect(out).toContain("GROUND EVERY NUMBER");
-    expect(out).toContain("check first, then speak once");
-  });
-});
-
-describe("buildSimplePrompt — THEIR OWN CREATIVES beat (asks about ads, not a product photo)", () => {
-  it("asks about finished/reference ADS, never a product photo it already has", () => {
-    const out = buildSimplePrompt({});
-    // The reframed beat leads with the corrected intent.
-    expect(out).toContain("ASK ABOUT ADS, NOT A PRODUCT PHOTO");
-    // The product image is already the seed — Blot must not re-ask for it here.
-    expect(out).toMatch(/already in hand/i);
-    expect(out).toMatch(/FINISHED AD/);
-    // The old framing that produced the redundant "product photo?" ask is gone.
-    expect(out).not.toMatch(/ask whether they already have ads or images/i);
-  });
-});
-
-describe("buildSimplePrompt — OFFER beat (P3)", () => {
-  it("carries the OFFER beat with both guardrails", () => {
-    const out = buildSimplePrompt({});
-    // The beat exists.
-    expect(out).toContain("OFFER");
-    // Claims guardrail — propose + confirm, never fabricate.
-    expect(out).toMatch(/never fabricate/i);
-    // Economics guardrail — offer's margin hit recomputes break-even.
-    expect(out).toContain("margin_impact_pct_points");
-    expect(out).toMatch(/recomputes break-even/i);
-    // Optional, not forced.
-    expect(out).toMatch(/OPTIONAL|full price/);
-    // Upper-funnel carve-out — offer is messaging, no break-even to recompute.
-    expect(out).toMatch(/no break-even to recompute/i);
+  it("keeps state-the-call and check-before-speaking, and grounds every campaign figure", () => {
+    expect(buildSimplePrompt({})).toContain("STATE THE CALL");
+    expect(buildSimplePrompt({})).toContain("check first, then speak once");
+    expect(buildSimplePrompt({ campaignIntent: true })).toMatch(/Every figure comes from \[RESEARCH\], \[STRATEGY\] or a tool result/);
   });
 });

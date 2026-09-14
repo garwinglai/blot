@@ -1,18 +1,7 @@
 /**
- * Curated tool set for the Simplified Chat path — the "bring the LLM back" spike.
- *
- * The full pipeline composes 62 tools across 5 builders, gated by a phase machine.
- * This is the deliberate opposite: ~15 tools, no phase gates, all of one of three
- * kinds —
- *   1. GROUND A NUMBER (math + benchmarks) — so budget/CPA/viability stay honest.
- *   2. PERSONALIZE (consult the user's products, economics, brand, live campaign).
- *   3. DO REAL WORK (competitor research, web search, image gen/edit, Meta reads +
- *      mutations behind approval cards) and the ONE build_campaign output.
- *
- * Deliberately DROPPED vs. the full registry: request_intake_card (the slot-card
- * sequence), propose_campaign_start (the button handshake), ask_user / update_* /
- * extract_* (working_draft plumbing), acknowledge_* (phase transitions). The LLM
- * asks its own questions and decides its own next step.
+ * The chat tool set: ground a number (math, benchmarks), read the owner's own data
+ * (products, brand, live campaigns), and do real work (research, web, images, Meta reads
+ * and approval-carded changes). The campaign tools are offered by step; see STEP_TOOLS.
  *
  * Same ctx contract as buildBlotTools, so it drops into runBlot unchanged.
  */
@@ -39,13 +28,8 @@ import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createProposeAdScenesTool } from "./proposeAdScenes";
 import { createConfirmAdScenesTool } from "./confirmAdScenes";
-import { createDiagnoseCampaignTool } from "./diagnoseCampaign";
-import { createSetCampaignGoalTool } from "./setCampaignGoal";
-import { createConsultBusinessModelTool } from "./consultBusinessModel";
-import { createConfirmAnglesTool } from "./confirmAngles";
-import { createConsultOfferOptionsTool } from "./consultOfferOptions";
-import { createConfirmOfferTool } from "./confirmOffer";
-import { createConfirmCampaignDiagnosisTool } from "./confirmCampaignDiagnosis";
+import { createProposeStrategyTool } from "./proposeStrategy";
+import { PHASES, inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
@@ -91,8 +75,12 @@ export function buildSimpleTools(ctx = {}) {
 
   // 2. Personalize — read the user's products, economics, brand, live campaign.
   const consult = {
-    consult_product_catalog: createConsultProductCatalogTool(ctx),
-    consult_budget_assessment: createConsultBudgetAssessmentTool(ctx),
+    // While a campaign is being built, research has already read and priced what these
+    // answer, and a second answer could disagree with the one the strategy stands on.
+    ...(!inCampaignFlow(ctx.campaignPhase) && {
+      consult_product_catalog: createConsultProductCatalogTool(ctx),
+      consult_budget_assessment: createConsultBudgetAssessmentTool(ctx),
+    }),
     consult_brand_context: createConsultBrandContextTool(ctx),
     ...(ctx.metaAccessToken && {
       consult_campaign_summary: createConsultCampaignSummaryTool(ctx),
@@ -233,50 +221,28 @@ export function buildSimpleTools(ctx = {}) {
     ...interestSearch,
     ...leadForm,
     ...restore,
-    // THE STRATEGIST'S READ, between the budget and the angles. diagnose_campaign does
-    // the reads itself and takes no "here is my read" parameter, so Blot cannot write a
-    // diagnosis it never grounded; confirm records the owner's answer, including a
-    // decline, which has to end the rung in state or it gets proposed at them again.
-    // WHAT THIS CAMPAIGN IS FOR, before a single number is priced. Every figure in the
-    // product — break-even, the learning floor, the projection — is computed FOR an
-    // objective, and the budget tool defaults to SALES when nobody passes one. See
-    // setCampaignGoal.js for the conversation that cost.
-    // ⚠️ AND THE READ THAT COMES BEFORE IT. The goal beat's guidance tells Blot to
-    // ground the objective in what the pixel records and what they have run before, and
-    // both of those used to arrive two rungs later at the diagnosis. A prompt that asks
-    // a model to read something it was never given produces a confident guess in the
-    // shape of a reading — see consultBusinessModel.js.
-    consult_business_model: createConsultBusinessModelTool(ctx),
-    set_campaign_goal: createSetCampaignGoalTool(ctx),
-    diagnose_campaign: createDiagnoseCampaignTool(ctx),
-    confirm_campaign_diagnosis: createConfirmCampaignDiagnosisTool(ctx),
-    // THE BUILD. One tool that emits the plan brief AND generates every creative
-    // from a single yes — there is no separate "propose the plan" step and no
-    // "Build the ads" button. generate_remaining_creatives is its partner: when a
-    // build comes back with an empty box, it reruns ONLY the incomplete ones
-    // through the same pipeline (angle-aware, no duplicates), resolving the
-    // just-built plan from the conversation.
-    // THE SECOND CREATIVE GATE (issue #8). Agreeing the angles used to be the last
-    // word before build_campaign wrote a ~200-word image prompt per ad by itself and
-    // spent credits on it. These two sit between: draft each picture, put it in chat,
-    // and only record approval once the owner has actually said go. build_campaign
-    // then renders from approved text and invents nothing.
-    // THE ANGLES' TERMINAL ARTIFACT. Nothing recorded that angles were agreed, so the
-    // rung never ended and the conversation looped back to them — live 2026-09-11, three
-    // times in four minutes. It also restores the cross-angle uniqueness guard that was
-    // deleted with the gated tool trio and never re-added.
-    /**
-     * THE OFFER'S OWN BEAT. Nothing in the product ever asked what promotion the owner
-     * already runs: Blot derived one inside the angles message carrying a margin cost it
-     * had estimated, and that estimate set break-even for the whole campaign. The pair
-     * mirrors the angles rung — one tool prices the options, one records what was chosen.
-     */
-    consult_offer_options: createConsultOfferOptionsTool(ctx),
-    confirm_offer: createConfirmOfferTool(ctx),
-    confirm_angles: createConfirmAnglesTool(ctx),
-    propose_ad_scenes: createProposeAdScenesTool(ctx),
-    confirm_ad_scenes: createConfirmAdScenesTool(ctx),
-    build_campaign: createBuildCampaignTool(ctx),
+    ...campaignTools(ctx),
+    // Reruns only the ads that came back empty after a build.
     generate_remaining_creatives: createGenerateRemainingCreativesTool(ctx),
   };
+}
+
+// The campaign steps each get only the tools their work needs, so a step can't be
+// skipped by a tool that belongs to a later one.
+const STEP_TOOLS = {
+  [PHASES.STRATEGY]: ["propose_strategy"],
+  [PHASES.CREATIVES]: ["propose_ad_scenes", "confirm_ad_scenes", "build_campaign"],
+  [PHASES.BUILD]: ["build_campaign"],
+};
+
+const STEP_TOOL_FACTORIES = {
+  propose_strategy: createProposeStrategyTool,
+  propose_ad_scenes: createProposeAdScenesTool,
+  confirm_ad_scenes: createConfirmAdScenesTool,
+  build_campaign: createBuildCampaignTool,
+};
+
+function campaignTools(ctx) {
+  const names = STEP_TOOLS[ctx.campaignPhase] || [];
+  return Object.fromEntries(names.map((name) => [name, STEP_TOOL_FACTORIES[name](ctx)]));
 }

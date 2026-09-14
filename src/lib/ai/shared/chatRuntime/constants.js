@@ -1,16 +1,6 @@
 /**
- * What the status line says while a tool runs.
- *
- * ⚠️ NAME THE DECISION, NOT THE FETCH. "Running budget analysis" describes our plumbing;
- * "Working out what a sale can cost you" describes the thing the owner is waiting to
- * learn. They are staring at this while deciding whether Blot can think, and a label
- * that names an internal process reads as software doing chores.
- *
- * ⚠️ AND EVERY STRATEGY TOOL NEEDS AN ENTRY. The campaign path's own tools —
- * diagnose_campaign, the scene pair, the build — had none at all, so the longest and
- * most opaque stretches of a campaign build fell through to the random phrase pool.
- * Measured 2026-09-11: the median turn is 42s and the worst was 488s, which is roughly
- * 160 random phrases in a row. A tool with no entry here is a stretch of silence.
+ * What the status line says while a tool runs. Names the decision the owner is waiting
+ * on, not the fetch behind it, and every tool needs an entry or its stretch is silent.
  */
 export const TOOL_THINKING_STEPS = {
   ask_audience_type: "Asking audience type...",
@@ -27,16 +17,7 @@ export const TOOL_THINKING_STEPS = {
   consult_campaign_summary: "Pulling campaign overview...",
   consult_brand_context: "Loading your brand kit...",
 
-  // ── the campaign path: every one of these was silent ──────────────────────
-  // diagnose_campaign narrates its OWN phases as it runs (see its execute) because it
-  // is the longest tool in the product; this is only what shows before the first phase
-  // lands.
-  // The goal beat's grounding read. Names the QUESTION it is answering rather than the
-  // tables it is reading — the owner is waiting to hear what this campaign should be for.
-  consult_business_model: "Reading how your business converts...",
-  set_campaign_goal: "Noting what this campaign is for...",
-  diagnose_campaign: "Reading your page and your numbers...",
-  confirm_campaign_diagnosis: "Noting what you decided...",
+  propose_strategy: "Checking the strategy's numbers...",
   propose_ad_scenes: "Deciding what each ad should show...",
   confirm_ad_scenes: "Locking the shots in...",
   build_campaign: "Building your campaign...",
