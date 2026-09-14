@@ -35,6 +35,7 @@ export function buildEconomicsOption(priced, { currency = "USD" } = {}) {
   return {
     ...priced,
     result_noun: noun,
+    revenue_per_order_display: money(priced.revenue_per_order_cents),
     break_even_per_sale_display: money(priced.break_even_per_sale_cents),
     break_even_per_result_display: money(priced.break_even_per_result_cents),
     projected_cost_display: money(cost),

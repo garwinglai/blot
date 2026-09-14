@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { advanceCampaignFlow, CONTINUE_WITHOUT_TEXT } from "../advanceCampaignFlow";
-import { mergeIntake } from "../research/researchRecord";
+import { advanceCampaignFlow } from "../advanceCampaignFlow";
+import { mergeIntake, CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { productPatch } from "../research/saveProductFacts";
 
 /** An in-memory conversations row that mergeConversationKey can read and write. */

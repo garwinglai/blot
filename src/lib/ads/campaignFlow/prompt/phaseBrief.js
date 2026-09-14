@@ -1,0 +1,93 @@
+/**
+ * [THIS STEP]: what the current step needs from this turn, read last.
+ *
+ * Short on purpose. It names the job and the one or two things that make it go right;
+ * how Blot reasons and writes is left to Blot. Pure.
+ */
+import { formatMoney } from "@/lib/utils/money";
+import { adLabelList } from "@/lib/ads/creative/adNumbering";
+import { PHASES, adsNeedingCreative } from "../phase";
+import { currentStrategy } from "../strategy/strategyRecord";
+import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
+
+const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
+
+function intakeBrief({ productTitle, intake }) {
+  const i = intake || {};
+  const known = [
+    i.daily_budget_cents ? `a daily budget of ${formatMoney(i.daily_budget_cents, i.currency || "USD")}` : i.budget_deferred ? "that you pick the budget" : null,
+    i.goal ? `that they want ${i.goal}` : i.goal_deferred ? "that you pick the goal" : null,
+  ].filter(Boolean);
+  const needed = [
+    !productTitle && "which product (typing `@` picks one)",
+    !(i.daily_budget_cents || i.budget_deferred) && "what they can spend a day, week or month",
+    !(i.goal || i.goal_deferred || i.objective) && "what they want more of from it",
+  ].filter(Boolean);
+  return [
+    `They want a campaign${productTitle ? ` for ${productTitle}` : ""}.${known.length ? ` They've said ${known.join(" and ")}.` : ""}`,
+    `Ask for ${needed.join(", and ")} in one short message. "You pick" is a real answer to budget or goal.`,
+    "Don't research, price or plan yet. Everything is read the moment they answer.",
+  ].join("\n");
+}
+
+function gapLine(g) {
+  const fix = g.fix?.kind === "panel" ? `button: [${g.fix.label}](${g.fix.href})`
+    : g.fix?.kind === "picker" ? "a picker card appears under your message"
+      : "a question they answer in chat";
+  return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
+}
+
+function gapsBrief({ research, closedGaps }) {
+  return [
+    closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
+    "Research is done. These are missing and would change the plan:",
+    ...research.gaps.map(gapLine),
+    "Write one message: a line or two on what you found that you can already use, then each missing item with why it matters and its fix. Answers typed in chat are saved on their own.",
+    `Close by asking them to say done once they've fixed what they want to, and offer ${say("Continue without these", CONTINUE_WITHOUT_TEXT)}.`,
+    "Don't write the strategy yet.",
+  ].filter(Boolean).join("\n");
+}
+
+const BLUEPRINT = `Write the strategy now, from [RESEARCH] and what the owner said.
+First call propose_strategy with the whole strategy. It returns the math and the tradeoffs, or the problems to fix before it can be recorded. Fix and call again until it records.
+Then write the blueprint for the owner. Cover, in whatever order and format reads best:
+- what you found and what it means for their business, with the evidence
+- the plan: objective, daily budget, how long the test runs and the dates that matter, what each result should cost and what they can expect to get
+- who the ads talk to
+- how many ads and angles, and for each ad its angle, hook, primary text and headline, plus the offer if there is one. Show an ad built on their own image with its thumbnail beside its copy.
+- why this strategy, this timeline and these angles, and the tradeoffs from propose_strategy in plain words
+- how you'll judge it once live: when to read it, what cost scales, what cost pauses
+End by asking for their go with [Go](/action/go).`;
+
+function strategyBrief({ strategy }) {
+  if (!currentStrategy(strategy)) return BLUEPRINT;
+  return [
+    "The strategy in [STRATEGY] is waiting on the owner.",
+    "Answer questions about it from [STRATEGY] and [RESEARCH].",
+    "If they want something changed, call propose_strategy with the full revised strategy and a change_summary, then show what changed and what it did to the numbers rather than the whole blueprint again, and ask for their go with [Go](/action/go).",
+  ].join("\n");
+}
+
+function creativesBrief({ strategy }) {
+  const ads = currentStrategy(strategy)?.strategy?.ads || [];
+  const needed = adsNeedingCreative(strategy);
+  const theirs = ads.map((a, i) => (a.creative_source === "owner_asset" ? i : null)).filter((i) => i !== null);
+  return [
+    `The strategy is agreed. ${adLabelList(needed)} need${needed.length === 1 ? "s" : ""} a picture.${theirs.length ? ` ${adLabelList(theirs)} run${theirs.length === 1 ? "s" : ""} their own finished ad as it is.` : ""}`,
+    "If none are drafted yet, draft them now with propose_ad_scenes by ad_index. The angle, hook and copy come from the strategy, so pass only what shapes the picture: the shot, the words on the image, their own direction, a reference.",
+    "Show each as one line of what the picture is and the words on it. Nothing has been generated yet, so say that. If a reference or one of their own creatives would help an ad, ask them to share it with `#`.",
+    "When they say go, call confirm_ad_scenes, then build_campaign.",
+  ].join("\n");
+}
+
+const BUILD = "Every ad has its creative agreed. Call build_campaign now; it builds the agreed strategy exactly. Keep your reply short: the plan and the ads are building, and what happens next.";
+
+export function renderPhaseBrief(phase, ctx = {}) {
+  const body = phase === PHASES.INTAKE ? intakeBrief(ctx)
+    : phase === PHASES.GAPS ? gapsBrief(ctx)
+      : phase === PHASES.STRATEGY ? strategyBrief(ctx)
+        : phase === PHASES.CREATIVES ? creativesBrief(ctx)
+          : phase === PHASES.BUILD ? BUILD
+            : null;
+  return body ? `[THIS STEP: ${phase}]\n${body}` : "";
+}

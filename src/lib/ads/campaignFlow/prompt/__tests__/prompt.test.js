@@ -1,0 +1,53 @@
+import { describe, it, expect } from "vitest";
+import { factLines, withMoney } from "../factLines";
+import { renderCampaignTail } from "../renderCampaignTail";
+import { PHASES } from "../../phase";
+
+const research = {
+  product_id: "p1", gathered_at: "2026-09-14T12:00:00Z",
+  intake: { daily_budget_cents: 30000, goal: "trial signups", currency: "USD" },
+  sections: {
+    product: { found: true, title: "Blot", price_display: "$59", margin_pct: 75, break_even_per_sale_cents: 4425, break_even_per_sale_display: "$44.25", missing: [] },
+    page: { read: false, reason: "read_failed", site_copy: [] },
+    creatives: { shared: [{ asset_id: "a1", kind: "finished_ad", shows: "a chat window" }], references: [] },
+    economics: { priced: true, options: [{ objective: "SALES", projected: { cents: 4000, source: "category_research" }, projected_cost_display: "$40" }] },
+  },
+  gaps: [{ id: "margin", label: "Profit margin", why: "no break-even without it", fix: { kind: "ask" } }, { id: "voice", label: "Brand voice", why: "copy should sound like them", fix: { kind: "panel", href: "/panel/brandkit?tab=voice", label: "Add your voice" } }],
+  blind_to: ["landing_page_unreadable"],
+};
+
+describe("factLines", () => {
+  it("prints display money, drops raw cents and empty values", () => {
+    const lines = factLines(research.sections.product).join("\n");
+    expect(lines).toContain("break even per sale: $44.25");
+    expect(lines).not.toContain("4425");
+    expect(lines).not.toContain("missing");
+    expect(factLines(withMoney({ daily_budget_cents: 30000, projected_range_cents: { low: 3200, high: 4800 } })).join("\n")).toBe("daily budget: $300\nprojected range: $32 to $48");
+  });
+});
+
+describe("renderCampaignTail", () => {
+  it("asks only for what intake still needs, with nothing read yet", () => {
+    const tail = renderCampaignTail({ phase: PHASES.INTAKE, productTitle: "Blot", intake: { daily_budget_cents: 30000 } });
+    expect(tail).toContain("They've said a daily budget of $300");
+    expect(tail).toContain("what they want more of");
+    expect(tail).not.toContain("which product");
+    expect(tail).not.toContain("[RESEARCH]");
+  });
+
+  it("puts every gap and its fix in one step, after the research", () => {
+    const tail = renderCampaignTail({ phase: PHASES.GAPS, research, productTitle: "Blot", closedGaps: ["Which ad account"], sharedImages: [{ asset_id: "a1", url: "https://x/a1.png" }] });
+    expect(tail.indexOf("[RESEARCH]")).toBeLessThan(tail.indexOf("[THIS STEP: gaps]"));
+    expect(tail).toContain("[Add your voice](/panel/brandkit?tab=voice)");
+    expect(tail).toContain("Could not see: the landing page would not load.");
+    expect(tail).toContain("thumbnail url: https://x/a1.png");
+    expect(tail).toContain("Just fixed: Which ad account.");
+    expect(tail).toContain("(/action/say?text=Continue%20without%20these)");
+  });
+
+  it("asks for the strategy to be recorded before it is written", () => {
+    const tail = renderCampaignTail({ phase: PHASES.STRATEGY, research: { ...research, gaps: [] } });
+    expect(tail).toMatch(/First call propose_strategy/);
+    expect(tail).toContain("[Go](/action/go)");
+  });
+});

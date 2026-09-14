@@ -101,6 +101,9 @@ export async function persistResearch({
   });
 }
 
+/** What the "continue without" button sends. Matched exactly, so it needs no model. */
+export const CONTINUE_WITHOUT_TEXT = "Continue without these";
+
 /** The owner chose to go ahead without fixing what was missing. */
 export async function markContinuedWithout({ supabase, userId, conversationId, conversation, nowIso }) {
   return mergeConversationKey({

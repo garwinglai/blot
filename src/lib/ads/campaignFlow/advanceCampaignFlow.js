@@ -17,12 +17,9 @@ import { mergeConversationKey } from "./mergeConversationKey";
 import { extractIntake } from "./intake/extractIntake";
 import { intakeComplete } from "./intake/verifyIntake";
 import { gatherResearch } from "./research/gatherResearch";
-import { readResearch, hasOpenGaps, mergeIntake, persistResearch, markContinuedWithout } from "./research/researchRecord";
+import { readResearch, hasOpenGaps, mergeIntake, persistResearch, markContinuedWithout, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord, isAgreed, markStrategyAgreed } from "./strategy/strategyRecord";
 import { saveProductFacts } from "./research/saveProductFacts";
-
-/** What the "continue without" button sends. Matched exactly, so it needs no model. */
-export const CONTINUE_WITHOUT_TEXT = "Continue without these";
 
 async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
   if (saved && normalizeSaid(lastUserText(transcript)) === normalizeSaid(CONTINUE_WITHOUT_TEXT)) {
