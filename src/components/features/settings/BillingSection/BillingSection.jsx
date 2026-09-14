@@ -20,16 +20,9 @@ import TrialBanner from "@/components/features/billing/TrialBanner";
  */
 export default function BillingSection() {
   /**
-   * ⚠️ THIS USED TO BE useState + useEffect + fetch, WITH NO CACHE AT ALL. Every
-   * open of this panel refetched `/api/billing/status` from cold behind a
-   * full-page loader, and the usage popover in the rail fetched the identical
-   * route separately — so the two surfaces reading the same numbers could never
-   * see each other's answer, and the route makes up to two sequential Stripe
-   * calls before it returns.
-   *
-   * One shared SWR key now (see useBillingStatus). Re-opening this panel paints
-   * the last known numbers on the first frame and revalidates behind them, and
-   * `refreshing` is that revalidation rather than a state this file owns.
+   * Shared SWR cache (see useBillingStatus). The route can make two sequential
+   * Stripe calls, so reopening paints the last known numbers and revalidates
+   * behind them. `refreshing` is that revalidation.
    */
   const { status, isLoading: loading, isRefreshing: refreshing, refresh } = useBillingStatus();
   const [loadingAction, setLoadingAction] = useState(null); // "subscription" | "topup" | null
@@ -44,10 +37,8 @@ export default function BillingSection() {
   const [checkoutType, setCheckoutType] = useState(null); // "subscription" | "topup" — which checkout is open/finalizing
   const [cancelMode, setCancelMode] = useState("cancel"); // which view the cancel/refund modal opens to
 
-  // Re-read the numbers after an action changed them. The old `initial` /
-  // `silent` flags are gone and nothing is lost with them: SWR keeps the previous
-  // data on screen while a revalidation runs, so a refresh never blanks the page
-  // and never blinks, which is all those flags were arranging by hand.
+  // Re-read the numbers after an action changed them. SWR keeps the previous
+  // data on screen while revalidating, so a refresh never blanks the page.
   const load = () => refresh();
 
   // Keep the toggle in sync with the server's saved preference (default on).
@@ -136,10 +127,8 @@ export default function BillingSection() {
     await load();
   };
 
-  // ⚠️ THE HEADING WAITED ON STRIPE. "Loading..." replaced this whole section
-  // including its own title, so the Billing tab briefly had no billing on it.
-  // The heading and the "Invoices" way out are constants; only the numbers are
-  // in flight, so only the numbers stand in.
+  // The heading is constant. Only the numbers wait on Stripe, so only they get
+  // placeholders.
   if (loading) {
     return (
       <div className="max-w-2xl space-y-10" role="status" aria-label="Loading billing">
@@ -200,9 +189,8 @@ export default function BillingSection() {
         </div>
       ) : null}
 
-      {/* ⚠️ ABOVE the usage block, not below it. A trial user opening billing is
-          asking one question — how long have I got — and the credit meters do not
-          answer it. Renders itself away for subscribers. */}
+      {/* Above the usage block, because a trial user here wants to know how long
+          they have left. Renders nothing when not on a trial. */}
       <div className="mb-5">
         <TrialBanner />
       </div>

@@ -3,15 +3,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /**
- * ⚠️ A REGRESSION TEST FOR A CRASH, NOT FOR A COSMETIC REPEAT. LeadBrandMarks
- * keys its swatches by hex, so a palette holding the same colour twice is two
- * React children with the same key — React throws and the panel dies. Live on
- * lululemon.com, whose Firecrawl `primary` and `secondary` are both #C8102E.
+ * LeadBrandMarks keys its swatches by hex, so a palette holding the same colour
+ * twice gives React duplicate keys and crashes the panel.
  *
- * ⚠️ BOTH HALVES ARE ASSERTED BECAUSE THE UPSTREAM FIX IS NOT ENOUGH ON ITS OWN.
- * `brand.analysis.colors` is STORED on the lead row, so every lead captured
- * before mergeColors learned to dedupe still carries the pair and would still
- * crash the panel that renders it.
+ * Both layers dedupe. `brand.analysis.colors` is stored on the lead row, so older
+ * rows can still carry a duplicate pair.
  */
 const read = (p) => readFileSync(resolve(__dirname, p), "utf8");
 

@@ -25,7 +25,7 @@ const REAL_NAMES = new Set([
 ]);
 
 describe("SHOT_AWARENESS integrity", () => {
-  // ⚠️ THE FAILURE THIS CATCHES IS SILENT. A mistyped key looks "unlisted", which
+  // ⚠️ This failure is silent otherwise. A mistyped key looks "unlisted", which
   // degrades to "fits every stage" — so the shot never gets sorted, every ad still
   // renders fine, and nothing anywhere reports a problem.
   it("every key is a register name that really exists", () => {
@@ -61,11 +61,10 @@ describe("SHOT_AWARENESS integrity", () => {
     }
   });
 
-  // ⚠️⚠️ THE STATE ALMOST EVERY NEW ADVERTISER IS IN. No review on file, no proof
-  // point recorded, no photo of a real person — so the testimonial, proof and person
-  // shots are all gated off BEFORE awareness narrows anything. That is the intersection
-  // that actually goes thin, and testing the ungated menu would never have found it:
-  // ecommerce at most_aware fell to two shots this way.
+  // ⚠️ The state almost every new advertiser is in: no review on file, no proof
+  // point recorded, no photo of a real person, so the testimonial, proof and person
+  // shots are all gated off before awareness narrows anything. That is the
+  // intersection that actually goes thin, which the ungated menu would never catch.
   it("holds up when every evidence gate is closed, which is the first-run default", () => {
     const shut = { allowPersonIdentity: false, allowTestimonial: false, allowProof: false };
     for (const type of ["ecommerce", "saas", "app", "local_service"]) {
@@ -110,7 +109,7 @@ describe("partitionShotsByAwareness", () => {
     expect(reason).toBeNull();
   });
 
-  // ⚠️ ORDERING, NOT BLOCKING. Losing a shot from the menu entirely is the thing
+  // ⚠️ Ordering, not blocking. Losing a shot from the menu entirely is the thing
   // this file must never do — the menu block tells the model it is not a boundary.
   it("keeps every shot, just sorted into two lists", () => {
     const menu = registersForBusinessType("ecommerce");

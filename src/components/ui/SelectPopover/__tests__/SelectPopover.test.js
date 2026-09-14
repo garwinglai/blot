@@ -7,18 +7,16 @@ const src = read("SelectPopover.jsx");
 const hook = read("useAnchoredPopover.js");
 
 /**
- * ⚠️ SOURCE-TEXT ASSERTIONS, BECAUSE THIS SUITE HAS NO DOM. The arithmetic that
- * can be tested properly lives in placement.js and is; what is left is the
- * wiring, and both halves of it fail INVISIBLY — an absolute list still renders,
- * it is just cut off, and a click-outside that does not know about the portal
- * still closes, it just eats the choice on the way. Neither throws.
+ * ⚠️ Source-text assertions, since this suite has no DOM. What's tested here is
+ * the portal/click-outside wiring, and both fail invisibly if broken: an
+ * absolute list still renders, just cut off, and a click-outside that doesn't
+ * know about the portal still closes, it just eats the choice on the way.
  */
 describe("the popover escapes its panel", () => {
   /**
-   * ⚠️ EVERY SURFACE USING THIS SITS INSIDE A PANEL THAT CLIPS TWICE: the shell
-   * is overflow-hidden and the content scrolls inside overflow-y-auto, so no
-   * z-index can rescue an absolutely-positioned list. A control near the right
-   * edge lost most of its rows.
+   * Every surface using this sits inside a panel that clips twice (an
+   * overflow-hidden shell around an overflow-y-auto scroll area), so no
+   * z-index can rescue an absolutely-positioned list.
    */
   it("portals the list to the body rather than positioning it absolutely", () => {
     expect(src).toContain("createPortal(");
@@ -30,10 +28,9 @@ describe("the popover escapes its panel", () => {
   });
 
   /**
-   * ⚠️ THE OUTSIDE CHECK HAS TO KNOW ABOUT THE PORTAL. useClickOutside tests one
-   * ref and the list is no longer inside it, so a mousedown on a row counted as
-   * "outside": the popover unmounted before the click landed and choosing
-   * anything did nothing at all.
+   * ⚠️ The outside check has to know about the portal. useClickOutside tests one
+   * ref, and the list is no longer inside it, so a mousedown on a row would
+   * count as outside and unmount the popover before the click landed.
    */
   it("treats the portalled list as part of the control, not as outside it", () => {
     // Named in a comment there, so this checks for the CALL, not the word.
@@ -49,10 +46,9 @@ describe("the popover escapes its panel", () => {
   });
 
   /**
-   * ⚠️ A PORTAL DOES NOT HIDE WITH ITS OWN SURFACE. The Research panel keeps both
-   * tabs mounted and toggles `display`, and the portal lives in <body> — so a
-   * product list left open on one tab kept floating over the OTHER tab, an "Add a
-   * product" button hovering over the Ad Library grid. Caught on screen. Only an
+   * ⚠️ A portal does not hide with its own surface. A tabbed panel that keeps
+   * both tabs mounted and toggles `display` would leave a list open on one tab
+   * floating over the other, since the portal lives in <body>. Only an
    * IntersectionObserver fires for a display:none ancestor.
    */
   it("closes itself when its anchor stops being visible", () => {

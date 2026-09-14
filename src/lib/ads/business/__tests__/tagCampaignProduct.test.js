@@ -33,10 +33,9 @@ describe("tagCampaignsToProduct", () => {
   });
 
   /**
-   * ⚠️ THE GUARD THAT MAKES THIS SAFE TO CALL ON AGREEMENT. An existing tag is
-   * somebody's explicit answer — from the Link a product modal, or from a campaign
-   * Blot built. Quietly re-pointing it would corrupt every future read of that
-   * campaign, invisibly.
+   * An existing tag is an explicit answer, from the Link a product modal or from a
+   * campaign Blot built. Re-pointing it would silently corrupt every later read of
+   * that campaign.
    */
   it("only ever touches rows that have no tag yet", async () => {
     const { api, calls } = sb();
@@ -89,9 +88,8 @@ describe("tagCampaignsToProduct", () => {
 
 describe("inferredCampaignIds", () => {
   /**
-   * ⚠️ USED, NOT MERELY FOUND. A campaign that was set aside was never spoken as this
-   * product's, so agreement to the read says nothing about it — and tagging it would
-   * turn a rejection into a record.
+   * Only used campaigns count. A set-aside campaign was never presented as this
+   * product's, so tagging it would turn a rejection into a record.
    */
   it("takes only the campaigns that were used and only guessed at", () => {
     expect(inferredCampaignIds({

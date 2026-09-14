@@ -19,11 +19,8 @@ const CONFIG = {
     stepsPlaceholder: "",
     submitLabel: "Send note",
   },
-  // ⚠️ THE PROMPT ASKS FOR THE PROBLEM, NOT THE FEATURE. "What would you build?"
-  // gets a solution someone already designed in their head, and a request like
-  // "add a bulk-edit modal" hides the thing worth knowing — that they are editing
-  // twelve ads by hand every Monday. The second half of the placeholder is what
-  // makes a request rankable against the next one.
+  // The placeholder asks for the problem, not the feature. A proposed solution
+  // hides the underlying need, and the problem is what makes requests comparable.
   feature: {
     title: "Request a feature",
     placeholder:

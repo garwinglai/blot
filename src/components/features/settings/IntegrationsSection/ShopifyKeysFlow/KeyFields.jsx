@@ -6,11 +6,9 @@ import { Input } from "@/components/ui";
  * The three boxes. Store address, then the two keys, in the order they were
  * copied so the paste order matches the walkthrough.
  *
- * ⚠️ THE SECRET IS A PASSWORD FIELD, AND THE REASON IS NOT THEORETICAL. The
- * likely way this gets filled in for a while is a screenshare with the founder
- * walking somebody through it, which is precisely the moment a secret in plain
- * text is broadcast and recorded. It stays masked; there is no reveal toggle,
- * because pasting is the only thing anybody needs to do here.
+ * ⚠️ The secret is a password field with no reveal toggle, because this is often
+ * filled in over a screenshare where plain text would be recorded. Pasting is
+ * all anyone needs to do here.
  */
 export default function KeyFields({ values, onChange, fieldError, disabled }) {
   const set = (key) => (e) => onChange(key, e.target.value);
@@ -18,13 +16,9 @@ export default function KeyFields({ values, onChange, fieldError, disabled }) {
   return (
     <div className="space-y-4">
       {/*
-        ⚠️ THE API ONLY ANSWERS ON .myshopify.com, BUT THE BOX TAKES EITHER.
-        The Admin API is served on the permanent myshopify subdomain and nowhere
-        else, so a custom domain genuinely cannot be used to call it. Refusing one
-        outright is still the wrong move: plenty of owners know their store as
-        nomohaus.com and would have to go hunting for an address they have never
-        typed. The flow looks the myshopify address up instead — see the resolve
-        step in ShopifyKeysFlow.
+        The Admin API only answers on the .myshopify.com subdomain, but the box
+        takes a custom domain too, since many owners never typed their myshopify
+        address. ShopifyKeysFlow resolves it on submit.
       */}
       <div>
         <Input

@@ -1,36 +1,23 @@
 /**
- * AWARENESS → THE SHOT. The missing link between what the reader knows and what
- * the picture shows.
+ * Awareness to shot: what the reader knows decides what the picture shows.
  *
- * ⚠️ THE GAP THIS CLOSES. Awareness has been a real input on the COPY side since
- * frameworks.js shipped, and it reaches the picture through AWARENESS_CHROME —
- * which decides how loud the text treatment is allowed to be. What it has never
- * decided is the SHOT. So a user could tell us their reader has never heard of the
- * category and still get a studio packshot with a price on it, because the register
- * rotation is positional and knows nothing about awareness.
- *
- * That is the whole reason "25% off" is a strong lever and completely wasted on
- * someone who has never heard of the product: the same is true of the picture. A
- * comparison table argues against alternatives to a reader who does not know
- * alternatives exist. A price burst answers an objection nobody has yet.
+ * AWARENESS_CHROME sets how loud the text treatment is. This maps awareness to the
+ * shot itself. A comparison table argues against alternatives to a reader who does
+ * not know alternatives exist, and a price burst answers an objection nobody has yet.
  *
  * ## Ordering, not blocking
  *
- * ⚠️ NOTHING HERE DELETES A SHOT. The shot menu's own contract is "facts to the
- * model, the pick stays the model's", and this repo has a standing rule against
- * hard blocks ([[feedback_no_hard_blocks]]). A misfit shot is still listed, still
- * pickable, and now carries the reason it is a stretch — exactly how gated shots
- * are already presented. What awareness DOES decide outright is the deterministic
- * rotation, which was only ever a starting point.
+ * ⚠️ Nothing here deletes a shot. The shot menu gives the model facts and the pick
+ * stays the model's, so a misfit shot stays listed and pickable, carrying the reason
+ * it is a stretch. What awareness decides outright is the deterministic rotation.
  *
  * ## Unlisted means "fits anywhere"
  *
- * A register absent from SHOT_AWARENESS suits every stage. That default is
- * deliberate and defensive: registers get added to businessTypeRegisters regularly,
- * and the failure mode of a stricter default is a new shot silently vanishing from
- * every awareness stage at once — invisible, because each ad still looks fine.
+ * A register absent from SHOT_AWARENESS suits every stage. Registers get added to
+ * businessTypeRegisters regularly, and a stricter default would make a new shot
+ * silently vanish from every awareness stage at once.
  *
- * Pure — no IO.
+ * Pure, no IO.
  */
 
 import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
@@ -146,12 +133,11 @@ export const AWARENESS_MISFIT_REASON = {
 /**
  * The register NAME out of whatever shape the caller holds.
  *
- * ⚠️ THREE SHAPES REACH HERE and they all have to work, because getting it wrong is
- * silent: an unmatched name looks "unlisted", which degrades to "fits anywhere", so
- * the partition would quietly become a no-op and every ad would look exactly as it
- * does today. `registersForBusinessType` yields full entries ("problem moment - the
- * situation the buyer is stuck in..."), `registerNamesForBusinessType` yields bare
- * names, and shotMenu yields `{name, guidance}` objects.
+ * ⚠️ Three shapes reach here and all must work. An unmatched name reads as
+ * "unlisted", which silently turns the partition into a no-op.
+ * `registersForBusinessType` yields full entries ("problem moment - the situation
+ * the buyer is stuck in..."), `registerNamesForBusinessType` yields bare names, and
+ * shotMenu yields `{name, guidance}` objects.
  */
 function nameOf(entry) {
   const raw = typeof entry === "string" ? entry : entry?.name;
@@ -189,9 +175,8 @@ export function partitionShotsByAwareness(entries, awareness) {
   for (const entry of list) {
     (shotFitsAwareness(entry, stage) ? fits : stretch).push(entry);
   }
-  // ⚠️ NEVER HAND BACK AN EMPTY MENU. A business type whose whole menu is a stretch
-  // for this stage (possible as menus change) must still get a list to pick from —
-  // an ad with no shot is a worse outcome than an imperfectly matched one.
+  // ⚠️ Never hand back an empty menu. A business type whose whole menu is a stretch
+  // for this stage still needs a list to pick from.
   if (fits.length === 0) return { fits: list, stretch: [], reason: null };
 
   return { fits, stretch, reason: AWARENESS_MISFIT_REASON[stage] || null };

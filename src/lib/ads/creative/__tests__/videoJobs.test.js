@@ -48,8 +48,8 @@ describe("reading jobs", () => {
   });
 
   /**
-   * ⚠️ THE REFUND DEPENDS ON THIS SURVIVING A ROUND TRIP. Any key dropped by the normalizer is
-   * gone by the time the sweeper runs — the same trap that lost a video draft's duration once.
+   * ⚠️ The refund depends on this surviving a round trip. Any key dropped by the
+   * normalizer is gone by the time the sweeper runs.
    */
   it("keeps the reservation, which the refund cannot work without", () => {
     const [j] = readVideoJobs(convo([job()]));
@@ -158,7 +158,7 @@ describe("persisting", () => {
   });
 
   /**
-   * ⚠️ A FAILED WRITE MUST BE VISIBLE. The caller has just submitted a paid render; if the
+   * ⚠️ A failed write must be visible. The caller has just submitted a paid render; if the
    * handle did not save, it has to say so rather than promise a clip that nothing will collect.
    */
   it("reports a failed read or write without throwing", async () => {

@@ -7,15 +7,10 @@
  * leave C2PA metadata), but the box is the advertiser's own declaration and it
  * is the one that covers everything else.
  *
- * ⚠️ META DOES NOT EXPOSE THIS IN THE MARKETING API. Probed against a live ad
- * account on 2026-08-19 across v21, v23 and v24: no such field on AdCreative or
- * on Ad under ~45 plausible names, none of the 82 `creative_features_spec`
- * entries is it (those are Meta's OWN generative enhancements, which trigger the
- * label automatically), and `creative_sourcing_spec` accepts exactly one key,
- * `destination_screenshot_spec`. So the push cannot tick it. Blot's job is to
- * know the answer for every ad and say so plainly, so ticking it in Ads Manager
- * is mechanical rather than a judgement call — and so the day Meta ships the
- * field, the value is already here.
+ * ⚠️ The Marketing API does not expose this box. There is no field on AdCreative
+ * or Ad, and `creative_features_spec` covers Meta's own generative enhancements,
+ * not this. The push cannot tick it, so Blot states the answer for every ad and
+ * the owner ticks it in Ads Manager.
  *
  * ## The test is the ASSET's provenance, not how the ad was built
  *
@@ -26,12 +21,10 @@
  * picks an image out of their library by hand, which a rule reading the build
  * mode would get wrong.
  *
- * ⚠️ ONE THING IT CANNOT SEE: an image the owner made with AI somewhere else and
- * uploaded as their own. Nothing in Blot records that, so it reads as their
- * photo. Meta's own detection may still catch it. The disclosure line says who
- * the answer is about rather than claiming to know everything about the file.
+ * ⚠️ It cannot see an image the owner made with AI elsewhere and uploaded as their
+ * own. Nothing in Blot records that, so it reads as their photo.
  *
- * Pure. Takes the assets, returns the answer.
+ * Pure.
  */
 
 /**
@@ -55,9 +48,8 @@ export function aiMediaDisclosure({ assets = [], unknownCount = 0 } = {}) {
     };
   }
 
-  // ⚠️ WHEN IN DOUBT, DISCLOSE. An AI label the ad did not need costs nothing.
-  // A missing declaration is a policy problem, and it is the owner's account
-  // that carries it.
+  // ⚠️ When in doubt, disclose. An unneeded AI label costs nothing. A missing
+  // declaration is a policy problem on the owner's account.
   if (unknownCount > 0 || known.length === 0) {
     return {
       discloses: true,

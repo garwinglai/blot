@@ -5,8 +5,7 @@
  * useCohortDraft). This is the answer to "nobody is watching": the user said
  * build my ads and closed the laptop, or their tab died mid-build. Without this,
  * their draft would sit in `generating` until they happened to open the page
- * again — which is better than the old behavior (stuck forever) but still not
- * the promise Blot made.
+ * again — not the promise Blot made.
  *
  * Same shape as sync-audience-matching, and for the same reason: an owner-driven
  * fast path plus a cron that covers the closed-tab case.

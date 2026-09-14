@@ -1,6 +1,4 @@
 /**
- * playbooks/compliancePolicy.js
- *
  * Meta advertising compliance rulebook for Blot's vision pass + copy review.
  * Sourced from Meta's published advertising policies (Transparency Center).
  * See COMPLIANCE_MAINTENANCE.md for review cadence and update workflow.
@@ -8,9 +6,6 @@
  * Goal: catch policy violations BEFORE ads are pushed to Meta — so users
  * get a warning at creative review time instead of a rejection from Meta
  * (which damages account-level delivery quality).
- *
- * Last full review: 2026-05-22 (initial draft)
- * Quarterly review schedule: Q1, Q2, Q3, Q4 (rotate)
  *
  * SAC = Special Ad Category. Meta requires US/CA/EU advertisers running
  * housing, employment, credit/financial, or social-issue ads to self-
@@ -1099,10 +1094,10 @@ export const COMPLIANCE_POLICIES = [
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
- * Bridge from industriesMeta.js industry IDs (28-industry catalog) to
- * compliance semantic slugs + default Special Ad Categories.
+ * Bridge from industriesMeta.js industry IDs to compliance semantic slugs +
+ * default Special Ad Categories.
  *
- * The 28-industry picker uses broad IDs (e.g. `beauty_personal_care`,
+ * The industry picker uses broad IDs (e.g. `beauty_personal_care`,
  * `health_wellness`, `crypto_web3`). The compliance rulebook uses finer
  * semantic slugs (`skincare`, `supplements`, `weight_loss`, `crypto`) so a
  * single rule can target a sub-vertical without needing a full industry
@@ -1213,8 +1208,8 @@ const INDUSTRY_TO_COMPLIANCE = {
 
 /**
  * Resolve compliance slugs + SACs for a brand. Always includes the
- * industry ID itself in the slug list (lets future rules target the
- * 28-industry IDs directly without going through the bridge).
+ * industry ID itself in the slug list, so rules can target industry IDs
+ * directly without going through the bridge.
  *
  * @param {Object} params
  * @param {string|null} params.industryId - industriesMeta.js ID, e.g. 'beauty_personal_care'

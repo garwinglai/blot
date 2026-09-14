@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 /**
  * The back/forward trail is wired across five files that never import each
- * other, and every one of the joins fails SILENTLY. A panel that forgets to
+ * other, and every one of the joins fails silently. A panel that forgets to
  * record leaves a step off the stack; a recorder that fires on a replay puts the
  * owner in a loop; a dock rendered in the wrong tree disappears exactly when the
  * history it walks gets interesting. Nothing throws in any of those cases — the
@@ -24,10 +24,9 @@ const research = read("src/components/features/platform/panels/ResearchPanel/Res
 
 describe("the trail covers the whole workspace", () => {
   /**
-   * ⚠️ CLOSING USED TO CLEAR BOTH STACKS. That was right while the trail WAS the
-   * panel stack. It now carries which chat is open, so clearing here would throw
-   * away every conversation step behind the panel — the owner losing their way
-   * back for having tidied the screen.
+   * ⚠️ Closing the panel must not clear the trail: it carries which chat is
+   * open too, so clearing here would throw away every conversation step behind
+   * the panel — the owner losing their way back for having tidied the screen.
    */
   it("records closing the panel instead of ending the walk", () => {
     const fn = ctx.slice(ctx.indexOf("const closePanel = useCallback"), ctx.indexOf("const openCanvasModal"));
@@ -37,7 +36,7 @@ describe("the trail covers the whole workspace", () => {
   });
 
   /**
-   * ⚠️ A NULL CONVERSATION IS NOT AN ADDRESS. A fresh chat has no id until its
+   * ⚠️ A null conversation is not an address. A fresh chat has no id until its
    * first message saves, and New chat goes back to having none — recording
    * either would put a step on the stack that openConversation refuses to open,
    * and Back would go dead on it.
@@ -52,9 +51,10 @@ describe("the trail covers the whole workspace", () => {
   });
 
   /**
-   * ⚠️ THE CHAT MIRRORS ITS CONVERSATION BACK WHATEVER MOVED IT, so a switch that
-   * Back asked for arrives looking exactly like the owner picking a chat from
-   * the library — and would stack a step straight back to where they just left.
+   * ⚠️ The chat mirrors its conversation back whatever moved it, so a switch
+   * that Back asked for arrives looking exactly like the owner picking a chat
+   * from the library — and would stack a step straight back to where they just
+   * left.
    */
   it("tells a replayed chat switch apart from a chosen one", () => {
     expect(ctx).toContain("replayConvRef.current = entry.convId");
@@ -70,9 +70,9 @@ describe("the trail covers the whole workspace", () => {
   });
 
   /**
-   * ⚠️ A VIEW BELONGS TO ONE PANEL. The Ad Library's search term means nothing on
-   * Campaigns, and carrying it across would make two visits to Campaigns look
-   * like different places for a reason nobody can see.
+   * ⚠️ A view belongs to one panel. The Ad Library's search term means nothing
+   * on Campaigns, and carrying it across would make two visits to Campaigns
+   * look like different places for a reason nobody can see.
    */
   it("drops a panel's view when the panel changes and keeps it when it does not", () => {
     expect(ctx).toContain("view: base.panel === panel ? base.view : null");
@@ -87,9 +87,10 @@ describe("the trail covers the whole workspace", () => {
   });
 
   /**
-   * ⚠️ STEPPING BACK TO A PLACE WITH NO VIEW IS AN INSTRUCTION, not the absence
-   * of one — "you had not searched anything here". By value it is indistinguishable
-   * from "nothing to replay", so the panel has to key off the counter.
+   * ⚠️ Stepping back to a place with no view is an instruction, not the absence
+   * of one — "you had not searched anything here". By value it's
+   * indistinguishable from "nothing to replay", so the panel has to key off
+   * the counter.
    */
   it("bumps the replay counter even when there is no view to replay", () => {
     expect(ctx).toContain("setViewReplay((v) => ({ seq: v.seq + 1,");
@@ -104,8 +105,8 @@ describe("the dock outlives the panel it used to live in", () => {
   });
 
   /**
-   * ⚠️ IT NO LONGER HIDES ITSELF WHEN NO PANEL IS OPEN. A chat switch is a step,
-   * so there is history to walk with every panel shut — gating on activePanel
+   * ⚠️ It never hides itself when no panel is open: a chat switch is a step,
+   * so there's history to walk with every panel shut — gating on activePanel
    * would strand the owner with a stack and no way to move along it.
    */
   it("shows whenever the trail has somewhere to go", () => {
@@ -141,11 +142,11 @@ describe("the Ad Library publishes its own steps", () => {
   });
 
   /**
-   * ⚠️ COUNTRY AND STATUS ARE THE ONE PLACE A REPLAY CAN LOOK LIKE A CHOICE. They
-   * live on the shell, so a replay hands them up and waits — and the settle
-   * effect then sees exactly what it sees when the owner picks a country by hand.
-   * Matched on the values rather than on a timer so the two are tellable apart
-   * deterministically.
+   * ⚠️ Country and status are the one place a replay can look like a choice.
+   * They live on the shell, so a replay hands them up and waits — and the
+   * settle effect then sees exactly what it sees when the owner picks a
+   * country by hand. Matched on the values rather than on a timer so the two
+   * are tellable apart deterministically.
    */
   it("does not record the filter change its own replay caused", () => {
     expect(tab).toContain("pendingReplayFiltersRef.current = { country: v.country, status: v.status }");
@@ -161,9 +162,10 @@ describe("the Ad Library publishes its own steps", () => {
   });
 
   /**
-   * ⚠️ THE REPLAY AND THE OPEN-RESET FIGHT, AND THE RESET WINS BY A COMMIT.
-   * Children's effects run before parents': the step restores the grid, then
-   * ResearchPanel bumps openKey, then the reset wipes what the step put back.
+   * ⚠️ The replay and the open-reset fight, and the reset wins by a commit:
+   * children's effects run before parents', so the step restores the grid,
+   * then ResearchPanel bumps openKey, then the reset wipes what the step put
+   * back.
    */
   it("does not let the open reset wipe what a step just restored", () => {
     expect(tab).toContain("if (!cardOpenedThis && !openWasReplay) clearDisplay();");
@@ -172,9 +174,9 @@ describe("the Ad Library publishes its own steps", () => {
   });
 
   /**
-   * ⚠️ EVERY PLACE ON THE TRAIL IS A SEARCH ALREADY PAID FOR. Walking back
-   * through three of them would buy all three again — a provider call each, 3 to
-   * 45 seconds each — without a cache in front of the fetch.
+   * ⚠️ Every place on the trail is a search already paid for. Walking back
+   * through three of them would buy all three again — a provider call each, 3
+   * to 45 seconds each — without a cache in front of the fetch.
    */
   it("serves a replayed search from the session cache instead of re-buying it", () => {
     const fn = tab.slice(tab.indexOf("const handleSearch = useCallback"), tab.indexOf("Changing a filter re-runs"));

@@ -1,20 +1,19 @@
 /**
  * Report that the address autocomplete widget failed to load.
  *
- * ⚠️ WHY A ROUTE EXISTS FOR ONE EVENT. Google Places runs in the browser on a
+ * ⚠️ Why a route exists for one event. Google Places runs in the browser on a
  * referrer-restricted key, so it can fail for reasons the server never sees: a
- * console misconfiguration (which silently broke every production address entry
- * until 2026-08-16, because blot.dev redirects to www.blot.dev and only the bare
- * domain was allow-listed), an ad-blocker, a CSP, a flaky network. When it fails
- * the field quietly degrades to typing, and a typed address has no coordinates,
- * so it can never target anything.
+ * console misconfiguration (including the allow-listed domain not covering a
+ * redirect target), an ad-blocker, a CSP, a flaky network. When it fails the
+ * field quietly degrades to typing, and a typed address has no coordinates, so
+ * it can never target anything.
  *
  * We chose NOT to build a server-side geocoder for this, on the grounds that city
  * targeting now covers the same need without coordinates. That was a judgement
  * call made without data. This is the data: if real users hit this often, the
  * geocoder earns its keep; if they never do, it stays unbuilt.
  *
- * ⚠️ DELIBERATELY NOT A GENERAL LOG SINK. It accepts one event type and one short
+ * ⚠️ Deliberately not a general log sink. It accepts one event type and one short
  * reason string, requires a session, and records nothing the caller chooses beyond
  * that — a general client-side logging endpoint would be an open write into
  * event_logs for anyone with an account.

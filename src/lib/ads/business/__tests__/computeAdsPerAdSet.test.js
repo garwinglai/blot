@@ -141,8 +141,6 @@ describe("computeAdsPerAdSet", () => {
 
   describe("clampDecidedAdCount — the one clamp for a decided count", () => {
     it("honors a decided single ad — NO forced minimum of 2 (the 1-vs-2 bug)", () => {
-      // proposePlanDocument's override used Math.max(2, ...) and clobbered a
-      // legitimately-decided 1 back up to 2. This is the regression guard.
       expect(clampDecidedAdCount({ decided: 1, ceiling: 1 })).toBe(1);
     });
 

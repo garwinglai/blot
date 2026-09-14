@@ -7,10 +7,10 @@ import {
 } from "../resolveOptimization";
 
 /**
- * Upper-funnel objectives are the same decision made at a different depth, not a
- * lesser version of Sales and Leads. These lock the three ways they used to
- * differ: a two-item menu, an option with no real Meta goal behind it, and a
- * goal that got auto-filled so the row could never go unchecked.
+ * Upper-funnel objectives are the same decision made at a different depth, not
+ * a lesser version of Sales and Leads. These lock three things: a menu with
+ * more than two options, every option resolving to a real Meta goal, and no
+ * goal getting silently auto-filled so the row could go unchecked.
  */
 describe("upper-funnel objectives offer Meta's real goals", () => {
   const UPPER = ["TRAFFIC", "AWARENESS", "ENGAGEMENT"];
@@ -22,7 +22,7 @@ describe("upper-funnel objectives offer Meta's real goals", () => {
   });
 
   /**
-   * ⚠️ THE REAL GUARD. An option with no entry in UPPER_FUNNEL_GOALS silently
+   * ⚠️ The real guard: an option with no entry in UPPER_FUNNEL_GOALS silently
    * collapses to that objective's `default` at push — the menu offers a choice
    * the platform never receives. Resolve each option for real and assert the
    * goal actually differs from what the default would produce.
@@ -47,8 +47,8 @@ describe("upper-funnel objectives offer Meta's real goals", () => {
   });
 
   it("lets no objective take a goal from a structure rebuild", () => {
-    // Upper-funnel used to be exempt, which re-checked the row an objective
-    // change had just cleared.
+    // Upper-funnel must not be exempt — an exemption here would re-check the
+    // row an objective change just cleared.
     for (const obj of [...UPPER, "SALES", "LEADS"]) {
       expect(mergedAdSetEvent(obj, "REACH", null)).toBe(null);
     }

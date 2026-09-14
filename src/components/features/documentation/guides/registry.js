@@ -74,8 +74,8 @@ export const CATEGORIES = [
 /** Flat list in nav order. First entry is the default guide. */
 export const GUIDES = CATEGORIES.flatMap((c) => c.guides);
 
-// Slugs that shipped before this restructure. Old links and bookmarks still
-// resolve instead of silently landing on the first guide.
+// Old slugs, so existing links and bookmarks resolve instead of silently
+// landing on the first guide.
 const ALIASES = {
   overview: "campaign",
   campaigns: "campaign",

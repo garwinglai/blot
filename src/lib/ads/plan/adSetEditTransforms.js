@@ -112,12 +112,10 @@ export function buildAdSetOptimizationEventUpdate(planData, index, event) {
   return {
     ...adSetContainerPartial(planData, next),
     /**
-     * ⚠️ THE REVIEW CONFIRMATION DIES WITH THE EVENT IT WAS MADE ABOUT. It
-     * survived this edit, so an owner could confirm "count Lead | Try Free as a
-     * lead" at Review, come back here and switch the ad set to purchases, and
-     * the gate stayed green — still pointing Meta at a signup button as the
-     * definition of a sale. Only the objective change cleared it; the narrower
-     * edit, which changes exactly the thing the answer was about, did not.
+     * ⚠️ The review confirmation is tied to the specific event it was made
+     * about ("count Lead | Try Free as a lead"), so switching the ad set's
+     * event here must clear it too — otherwise the gate stays green while
+     * pointing Meta at a stale definition of the conversion.
      */
     ...CLEARED_ON_EVENT_CHANGE,
   };

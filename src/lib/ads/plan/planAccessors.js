@@ -25,14 +25,9 @@ export function getPlanProduct(planData) {
 /**
  * The plan's product in the shape the creative layer reads — the same field
  * names a `products` row uses ({ id, title, price_cents, product_url }) rather
- * than product_focus's own ({ product_id, name, landing_url }).
- *
- * Generation used to read `plan_data.product`, a key nothing has ever written.
- * It resolved to null on every plan, so the whole creative pipeline ran with no
- * product: the ad-copy prompt lost the product name and description, the cohort
- * brief writer never knew what it was selling, and the price never reached the
- * image. Everything downstream reads `.title` / `.price_cents`, so the mapping
- * has to happen here rather than at each consumer.
+ * than product_focus's own ({ product_id, name, landing_url }). Everything
+ * downstream reads `.title` / `.price_cents`, so the mapping happens here
+ * rather than at each consumer.
  *
  * `description` is deliberately absent — buildCreativePhaseContext pulls the
  * live one from the products table, which is fresher than any plan snapshot.
@@ -84,10 +79,10 @@ export function getPlanLandingUrl(planData, products = []) {
 
   const refId = focus?.product_id || null;
   const refName = getPlanProductName(planData);
-  // ⚠️ MATCHES EITHER ID ON PURPOSE, AND THAT IS NOT THE SAME AS THE FALLBACKS WE REMOVED.
-  // Writing an id leniently mints a wrong one; READING leniently just accepts more history. This
-  // walks `product_focus.product_id` values written over a long period, and older ones may hold the
-  // Shopify id from back when the callers fell through to it. Keep both until those rows are gone.
+  // ⚠️ Matches either id on purpose: WRITING an id leniently mints a wrong one,
+  // but READING leniently just accepts more history. Older product_focus rows
+  // may hold the Shopify id rather than the dbId, so match both until those
+  // rows age out.
   const row = (products || []).find(
     (p) =>
       (refId && (p.dbId === refId || p.id === refId)) ||
@@ -263,24 +258,13 @@ export function clearPlanLeadForm(planData) {
 /**
  * The business homepage — where every ad lands when the plan has no product page of its own.
  *
- * ⚠️ THIS EXISTS BECAUSE THE SAME EXPRESSION WAS WRITTEN TWICE FROM MEMORY AND ONE COPY WAS WRONG
- * IN A WAY NOTHING COULD SEE. `push` read `businessProfile.source_url` off a fresh `business_profiles`
- * row and got the real URL. `proposePlanDocument` read `businessProfile?.source_url ||
- * businessProfile?.url || brandKit?.url` — and NOT ONE of those three keys exists on the objects it
- * is handed: `buildBusinessProfile` returns budget/pixel/niche fields and no URL at all, and
- * `buildBrandKit` calls it `website_url`. So plan-time got `null` on every campaign ever built,
- * while push-time got the homepage, and the two disagreed about where the ads were going.
- *
- * What that cost, live on nomohaus.com 2026-08-29: a plan whose `product_focus` came out null fell
- * through to this fallback, got nothing, and so `checkPlanDestination` SKIPPED — no page read, no
- * analysis stored, no pill — while push would still have sent every click to nomohaus.com. The
- * homepage-fallback warning in `deriveClampNotes` is gated on this same value and had therefore
- * never fired once, on any plan, since it was written.
- *
- * ⚠️ IT TAKES BOTH SHAPES DELIBERATELY. There are two `businessProfile` objects in this codebase —
- * the raw `business_profiles` ROW (push queries it directly) and the derived profile
- * `buildBusinessProfile` returns — and callers do not always know which one they are holding. Read
- * every key that has ever meant "their website" rather than making each caller guess right.
+ * ⚠️ There are two `businessProfile` shapes in this codebase — the raw
+ * `business_profiles` ROW (push queries it directly) and the derived profile
+ * `buildBusinessProfile` returns — and callers do not always know which one
+ * they are holding. Read every key that has ever meant "their website" rather
+ * than making each caller guess right: get this wrong and `checkPlanDestination`
+ * silently skips (no page read, no analysis stored) and the homepage-fallback
+ * warning in `deriveClampNotes` never fires.
  *
  * @param {Object|null} businessProfile  the raw business_profiles row, or the derived profile
  * @param {Object|null} brandKit         buildBrandKit's output (`website_url`)

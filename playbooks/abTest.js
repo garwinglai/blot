@@ -9,8 +9,7 @@
  * (Andromeda-era) consolidation guidance.
  *
  * This assesses viability from the plan's own economics; it does not create a
- * Meta study (that execution is a later, budget-proven step). Grounds its
- * thresholds in the cited, dated META_GUIDANCE module.
+ * Meta study. Grounds its thresholds in the cited, dated META_GUIDANCE module.
  */
 
 import { calculateMinBudgetForLearning } from "@/lib/ads/business/mathHelpers";

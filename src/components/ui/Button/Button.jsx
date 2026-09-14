@@ -1,20 +1,12 @@
 import { BUTTON_SIZES, BUTTON_VARIANTS } from "../controlStyles";
 
 /**
- * The one button in the product.
+ * The one button in the product. Sizes are pitched at panel chrome, so there
+ * is no reason to hand-roll a button rather than reach for this component.
  *
- * ⚠️ PANELS USED TO HAND-ROLL EVERY BUTTON, and the reason was this file. The
- * size scale was written for marketing pages (`md` was `text-base` on a 40px
- * box), so a panel toolbar could not use it without looking like a landing
- * page dropped into a sidebar. Sixty-odd buttons got written by hand instead,
- * and they drifted into three different "primary" colours (plum, coal, ink),
- * four border treatments, and seven text sizes. The sizes below are pitched at
- * panel chrome, so there is no longer a reason to reach past this component.
- *
- * ⚠️ HEIGHTS ARE SHARED WITH THE FIELDS AND FILTERS THEY SIT BESIDE — see
- * CONTROL_HEIGHTS in controlStyles. A button next to a filter next to a search
- * box is one row of chrome, and it only reads as one row if all three are the
- * same height.
+ * ⚠️ Heights are shared with the fields and filters they sit beside, see
+ * controlStyles. A button next to a filter next to a search box only reads as
+ * one row of chrome if all three are the same height.
  *
  * `icon` renders a leading icon at the size the button's scale calls for, so
  * callers stop picking `w-3.5` vs `w-4` vs `w-5` by hand.

@@ -21,9 +21,9 @@ describe("resolveMarket — reading the facts", () => {
   });
 
   it("infers the country from the ad account timezone when nothing else knows", () => {
-    // The real Memio Care case: a fresh signup with a Europe/Berlin account, no
-    // saved country, no address and no plan. Without this Blot never works out
-    // it is German and never asks the language question.
+    // A fresh signup with a Europe/Berlin account, no saved country, no address
+    // and no plan. Without this Blot never works out it is German and never
+    // asks the language question.
     const berlin = { metadata: { ad_account_currency: "EUR", ad_account_timezone: "Europe/Berlin" } };
     const m = resolveMarket({ integration: berlin });
     expect(m.country).toBe("DE");
@@ -85,8 +85,8 @@ describe("localLawRisk — only where the rules are not the ones Blot knows", ()
   const de = (industry) => resolveMarket({ planData: DE_PLAN, industry }).localLawRisk;
 
   it("flags a supplement brand advertising into Germany", () => {
-    // The real Memio Care shape. EU Reg 1924/2006 is the concrete bite here:
-    // "improves memory" is not an authorised claim, and Blot writes it by default.
+    // EU Reg 1924/2006 is the concrete bite here: "improves memory" is not an
+    // authorised claim, and Blot writes it by default.
     expect(de("Health & Wellness")).toMatch(/1924\/2006/);
   });
 

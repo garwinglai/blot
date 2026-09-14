@@ -11,7 +11,7 @@ import { nextContactState, CONTACT_FIELDS } from "./contactState";
  * @returns {Promise<Object>} the row's new contact columns, for the UI to trust
  */
 export async function setContact(pageId, field, value) {
-  // ⚠️ ALLOW-LISTED, NOT FORWARDED. This value names a column in an UPDATE; a
+  // ⚠️ Allow-listed, not forwarded. This value names a column in an UPDATE; a
   // free-form field would let a caller write page_likes or instagram_handle
   // through the checkbox endpoint.
   if (!CONTACT_FIELDS.has(field)) throw new Error(`Not a contact field: ${field}`);

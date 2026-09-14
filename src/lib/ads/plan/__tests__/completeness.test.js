@@ -90,8 +90,8 @@ describe("buildCompleteness", () => {
 
   describe("ad set level", () => {
     it("flags an ad set nobody chose a region for", () => {
-      // ⚠️ The old check read pickCurrentCountry, which falls back to "US" — so
-      // it could never fail and a manual draft silently targeted the States.
+      // ⚠️ pickCurrentCountry falls back to "US", so using it here would mean
+      // this check could never fail — a manual draft would silently target the States.
       const r = buildCompleteness({
         planData: plan({ campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet({ targeting: {} })] }] }),
         creatives: [completeAd(0)],

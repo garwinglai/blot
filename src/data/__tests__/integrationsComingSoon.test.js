@@ -1,12 +1,4 @@
-/**
- * A "coming soon" integration must not evict the people already using it.
- *
- * ⚠️ SHOPIFY WAS FLIPPED TO COMING SOON ON 2026-09-09 while one account had a live
- * connection. `groupIntegrations` used to check the flag before it looked at the user's
- * own connections, which would have moved that account's card into the dead coming-soon
- * group: no disconnect button, no route back into hydration, for something still syncing
- * revenue in the background. The flag closes the front door; it does not clear the room.
- */
+/** A "coming soon" integration must not evict the people already using it. */
 
 import { describe, it, expect } from "vitest";
 import { INTEGRATIONS, groupIntegrations } from "../integrations";

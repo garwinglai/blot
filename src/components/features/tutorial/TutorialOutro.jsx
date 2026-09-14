@@ -14,45 +14,26 @@ const LINE = "mb-2.5 text-[15px] leading-relaxed text-ink";
 /**
  * What Blot says once the owner asks for the ending.
  *
- * ⚠️ IT WAITS TO BE ASKED FOR. The gate comes off on the FIRST pick, so keying
- * this off `completed_at` the way it used to would congratulate somebody two
- * thirds of the way through a tour. Keying it off the third tick drops it on top
- * of whatever they were reading. The dock's "Complete" button is what sets it.
- * The caller decides; see TutorialTranscript.
+ * ⚠️ It shows only after the dock's "Complete" button is pressed. The gate lifts
+ * on the first pick, so keying this off `completed_at` would congratulate the
+ * owner mid-tour. The caller decides, see TutorialChoiceMessage.
  *
- * ⚠️ THE CELEBRATION IS NOT IN HERE. The confetti belongs to the unlock and the
- * overlay belongs to the completion, and both are mounted where nothing gates
- * them. Anything that delayed or briefly unmounted this component used to take
+ * ⚠️ Keep the confetti and the completion overlay out of this component. They
+ * mount where nothing gates them, so a delayed or unmounted outro cannot take
  * the celebration with it.
  *
- * ⚠️ IT TYPES, LIKE EVERY OTHER THING BLOT SAYS. It used to paste — seven
- * elements landing in one commit, which after a walkthrough where every sentence
- * wrote itself out reads as the animation having broken on the last screen.
- * Owner's call 2026-09-10.
- *
- * ⚠️ THE TIP IS THE LAST THING AND IT ASKS FOR A CLICK. Every other line here is
- * a summary. A tour that ends on a paragraph ends on nothing, so the final beat
- * is one more small thing to do, with the rail row glowing to meet it.
+ * It types like everything else Blot says, and ends on a tip and a button.
  */
 export default function TutorialOutro() {
   const { triggerNewChat } = useWorkspace();
-  /**
-   * "lead" → "rest" → "tail". The opening line carries its own weight, so it is
-   * its own beat rather than the first of four at one size.
-   *
-   * ⚠️ ALWAYS ANIMATED, AND IT NEEDS NO "WAS THIS ALREADY READ" RULE. `finaleShown`
-   * is session state, so this only ever mounts in the seconds after the press —
-   * there is no reload case where it would replay at somebody who has read it.
-   */
+  /** "lead" → "rest" → "tail". The opening line is its own beat. */
   const [stage, setStage] = useState("lead");
 
   /**
-   * Keep the newest line in view, paragraph by paragraph. The transcript's own
-   * scroll is keyed on the step changing, which stopped happening several beats
-   * ago. See the same note in TutorialChoiceSection.
+   * Keep the newest line in view as it types.
    *
-   * ⚠️ THE PANEL DOES THE SCROLLING. Aiming at the container's bottom edge puts
-   * the words under the sticky composer, and a smooth one convinces the panel
+   * ⚠️ The panel does the scrolling. Aiming at this container's bottom edge puts
+   * the words under the sticky composer, and a smooth scroll convinces the panel
    * the reader has scrolled away. See followChat.
    */
   const follow = useCallback(followChat, []);
@@ -83,9 +64,8 @@ export default function TutorialOutro() {
           />
         )}
 
-        {/* ⚠️ THE BOX ARRIVES WHOLE AND THE BUTTON UNDER IT COMES WITH IT. A
-            bordered card assembling itself letter by letter reads as a rendering
-            fault, which is the same call TutorialBullets makes about list rows. */}
+        {/* The box and the button arrive whole. A bordered card typing itself out
+            reads as a rendering fault, same as TutorialBullets' list rows. */}
         {stage === "tail" && (
           <>
             <div className="mt-3 rounded-xl border border-slate/20 bg-raised p-3.5">
@@ -105,11 +85,8 @@ export default function TutorialOutro() {
               </ul>
             </div>
 
-            {/* ⚠️ THE LAST BEAT IS A PRESS, NOT AN INSTRUCTION TO GO LOOKING. It
-                said "try starting a new chat from the left menu", which asks for
-                one more hunt at the end of a walkthrough whose whole job was
-                showing people where things are. The rail row still glows to meet
-                it, so both doors are open. */}
+            {/* The last beat is a button, not an instruction to go looking. The
+                rail's new chat row also glows, so both doors are open. */}
             <button
               type="button"
               onClick={triggerNewChat}

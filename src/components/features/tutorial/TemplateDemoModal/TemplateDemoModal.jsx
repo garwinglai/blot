@@ -8,21 +8,18 @@ import DemoStage from "./DemoStage";
 /**
  * What copying a template actually looks like, played once.
  *
- * ⚠️ IT EXISTS BECAUSE THE COMPOSER IS LOCKED AT THIS POINT IN THE WALKTHROUGH.
- * The Ad templates step tells the owner this is the fastest way to a good ad, and
- * every card says "Copy this template" — so they click one, and the product
- * refused with a notice explaining that chat opens later. The most persuasive
- * thing in the panel was a dead end. Showing them the flow costs nothing and is
- * the whole argument for the feature. Owner's call 2026-09-10.
+ * It exists because the composer is locked at this point in the walkthrough:
+ * the Ad templates step tells the owner "Copy this template" is the fastest
+ * way to a good ad, and clicking one would otherwise hit a notice that chat
+ * opens later. Showing the flow instead costs nothing and makes the same
+ * argument.
  *
- * ⚠️ SCRIPTED, NOT LIVE. It spends nothing and cannot fail. See demoScript.js for
- * why that was the call and what it must never pretend to be.
+ * Scripted, not live: it spends nothing and cannot fail. See demoScript.js.
  *
- * ⚠️ IT PLAYS ONCE AND STOPS ON THE RESULT. A loop would restart under somebody
- * still looking at the finished ad, which reads as a glitch. The Done button is
- * the only way out, and it is present from the first frame rather than arriving
- * with the last stage: somebody who has seen it before must not be held through
- * eight seconds of animation to get back to the panel.
+ * It plays once and stops on the result. A loop would restart under somebody
+ * still looking at the finished ad. The Done button is present from the
+ * first frame, not just the last stage, so somebody who has seen it before
+ * is not held through the whole animation to get back to the panel.
  */
 export default function TemplateDemoModal({ isOpen, onClose }) {
   const [stageId, setStageId] = useState(DEMO_STAGES[0].id);
@@ -38,10 +35,9 @@ export default function TemplateDemoModal({ isOpen, onClose }) {
   }, [isOpen]);
 
   /**
-   * ⚠️ ONE TIMER PER STAGE, CLEARED ON EVERY CHANGE. Chaining these as nested
-   * callbacks is what makes a choreography impossible to interrupt: closing the
-   * modal mid-run would leave three pending timeouts writing state into an
-   * unmounted tree. Each stage schedules exactly the next one.
+   * One timer per stage, cleared on every change: nested callbacks would
+   * leave pending timeouts writing state into an unmounted tree if the modal
+   * closes mid-run. Each stage schedules exactly the next one.
    */
   useEffect(() => {
     if (!isOpen || !stage.ms) return undefined;
@@ -55,10 +51,9 @@ export default function TemplateDemoModal({ isOpen, onClose }) {
   /**
    * The typing stage, a character at a time.
    *
-   * ⚠️ THE INTERVAL IS DERIVED FROM THE STAGE'S OWN DURATION, so the sentence
-   * always finishes exactly as the stage ends. Hard-coding a per-character delay
-   * meant editing the copy silently either truncated the line or left the cursor
-   * blinking at a finished sentence for a second and a half.
+   * The interval is derived from the stage's own duration, so the sentence
+   * always finishes exactly as the stage ends. A hard-coded per-character
+   * delay would drift from the stage duration whenever the copy changes.
    */
   const typingRef = useRef(null);
   useEffect(() => {
@@ -89,10 +84,10 @@ export default function TemplateDemoModal({ isOpen, onClose }) {
     >
       <div className="space-y-3">
         <DemoStage stage={stage} typed={typed} />
-        {/* ⚠️ THE CAPTION IS THE POINT AND THE ANIMATION IS THE ILLUSTRATION, not
-            the other way round. Somebody who looks away for two seconds still
-            gets the step in words. Fixed height so the frame does not jump as the
-            sentences change length. */}
+        {/* The caption is the point, the animation is the illustration:
+            somebody who looks away for two seconds still gets the step in
+            words. Fixed height so the frame does not jump as sentences
+            change length. */}
         <p className="min-h-[36px] text-[13px] leading-relaxed text-slate">{stage.caption}</p>
       </div>
     </Modal>

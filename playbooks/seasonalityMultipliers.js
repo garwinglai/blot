@@ -17,10 +17,10 @@
  * - RightSideUp/Varos: Q4-Q5 transition data (6k+ advertisers)
  * - Birch: 3-year (2021-2023) seasonal pattern analysis
  *
- * REVIEW CADENCE: Quarterly. Next review: 2026-07-06.
+ * REVIEW CADENCE: Quarterly.
  */
 
-// Cross-industry base: all 21 industries use this unless overridden below.
+// Cross-industry base: every industry uses this unless overridden below.
 //                    Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
 const BASE =        [0.77, 0.83, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.05, 1.20, 1.15];
 

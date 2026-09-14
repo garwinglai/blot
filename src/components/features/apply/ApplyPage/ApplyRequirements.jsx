@@ -3,13 +3,10 @@ import { APPLY } from "@/content/apply";
 /**
  * The eligibility rules, each with the reason underneath it.
  *
- * ⚠️ THE REASONS ARE THE WHOLE SECTION. A bare list of requirements reads as a
- * bouncer's clipboard, and a reader who does not qualify leaves annoyed rather
- * than understanding. More usefully for us: the reasons are the only place on
- * this page where Blot demonstrates it can think about advertising at all, which
- * for this reader is the thing actually being evaluated. "Service businesses are
- * out because the result would rest on your close rate" is a sentence an agency
- * that knew what it was doing would say.
+ * ⚠️ The reasons are the whole section, not the list. A bare list of
+ * requirements reads as a bouncer's clipboard. The reasons are the one place
+ * on this page where Blot demonstrates it can think about advertising, which
+ * for this reader is the thing actually being evaluated.
  *
  * Numbered rather than bulleted. Four requirements is a list someone checks
  * themselves against one at a time, and numbers make that countable.

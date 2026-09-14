@@ -7,13 +7,9 @@ import Tooltip from "@/components/ui/Tooltip";
  * What a node in the Setup tree is DOING, in one glyph — the live twin of the builder's
  * NodeMarker.
  *
- * ⚠️ THE DRAFT TREE MARKS COMPLETENESS; THIS ONE MARKS DELIVERY, AND THEY ARE NOT THE SAME
- * QUESTION. A draft node is missing a field or it is not. A live node has already been
- * created on Meta — every field is filled by definition — so a completeness tick would say
- * "ready" on all of them and carry no information. What an owner actually wants to see down
- * the tree of a running campaign is which parts are spending and which are not, and Meta's
- * effective status answers exactly that, including the case a status alone hides: an ad set
- * that reads PAUSED because its CAMPAIGN is paused, not because anyone paused it.
+ * The draft tree marks completeness. This one marks delivery, since every live node is
+ * complete by definition. Meta's effective status also catches an ad set held by a paused
+ * campaign.
  */
 const REVIEW = new Set(["PENDING_REVIEW", "IN_PROCESS", "PENDING_BILLING_INFO"]);
 const BAD = new Set(["DISAPPROVED", "WITH_ISSUES", "ADSET_PAUSED", "CAMPAIGN_PAUSED", "PAUSED", "ARCHIVED", "DELETED"]);

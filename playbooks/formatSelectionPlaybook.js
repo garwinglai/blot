@@ -1,21 +1,12 @@
 /**
- * Format menu + buildability — the two FACTS the format decider needs, and
- * nothing more.
+ * Format menu + buildability, the two facts the format decider needs.
  *
- * DESIGN (deliberate, per owner 2026-07-31): this module does NOT tell Blot
- * which format is "good for" which message. That judgment belongs to the LLM,
- * reasoning from the actual product, angle, and what the user has — not to a
- * static rulebook that would pre-bias every decision (e.g. "video is for demos").
- * So there is intentionally NO winsWhen / avoidWhen / strategy→format mapping
- * here. If you're tempted to add "carousel is best for X", don't — surface the
- * option to the LLM and let it decide.
+ * This module does not say which format is "good for" which message. That
+ * judgment belongs to the LLM, so there is no winsWhen / avoidWhen mapping here.
  *
- * What this module DOES own is the one thing the LLM must NOT get creative about:
- * what's actually BUILDABLE right now. Blot generates single images; it cannot
- * yet generate video or assemble a carousel from nothing. So video needs a real
- * clip and carousel needs ≥2 assets. `formatEligibility` is that fact gate — it
- * keeps Blot from recommending a format it can't produce (the silent-mismatch
- * trap), while leaving the actual choice to the model + the user (HITL).
+ * It does own what is actually buildable right now. `formatEligibility` keeps
+ * Blot from recommending a format it can't produce, while the choice stays with
+ * the model and the user.
  */
 
 import {
@@ -52,7 +43,7 @@ export const FORMAT_MENU = {
  *
  * @param {object} facts
  * @param {"build"|"analysis"|"editor"} facts.surface - where the decision runs.
- *   "build" = plan-time cohort auto-generate (single image + user drop-in only).
+ *   "build" = plan-time auto-generate.
  *   "analysis" / "editor" = user has real assets to assemble any format.
  * @param {number} facts.assetCount - distinct assets available for cards.
  * @returns {{image: boolean, video: boolean, carousel: boolean, reasons: object}}
@@ -60,18 +51,14 @@ export const FORMAT_MENU = {
 export function formatEligibility({ surface = "build", assetCount = 0 } = {}) {
   const reasons = {};
 
-  // Image: always buildable — the product image is the base of every creative.
   const image = true;
 
   // Video: AI product-motion animates the generated ad image, so a clip from the
   // user is an upgrade, not a prerequisite. Buildable on every surface.
   const video = true;
 
-  // ⚠️ THE KILL SWITCH OUTRANKS THE ASSET MATH. Carousel is off in production
-  // (see CAROUSEL_ADS_ENABLED) because propose_ad_scenes has no carousel path and
-  // the art director kept failing its schema on multi-card briefs, which stalled a
-  // whole campaign. An "eligible" carousel is one Blot will offer, and offering a
-  // format the drafting step cannot produce is the failure, not a missing asset.
+  // ⚠️ The kill switch outranks the asset math. propose_ad_scenes has no carousel
+  // path, so an "eligible" carousel is one Blot offers and cannot draft.
   let carousel = false;
   if (!CAROUSEL_ADS_ENABLED) {
     reasons.carousel = "carousel ads are turned off right now";
@@ -118,27 +105,16 @@ export function clampFormatToEligible(recommended, eligibility) {
  * recommends to the user, who picks.
  */
 export function renderFormatMenu(eligibility = null) {
-  /**
-   * ⚠️ ONE FORMAT MEANS NO MENU. With video and carousel both off, every ad is a
-   * single image, so all ~400 tokens below describe a decision that has exactly one
-   * outcome. Rendering it anyway does two kinds of damage: it spends prompt on a
-   * choice that does not exist, and it makes Blot narrate a format recommendation
-   * to the user, which reads as a question and invites an answer nothing can act on.
-   *
-   * The build still needs the format on the angle, so that one line stays.
-   */
+  // ⚠️ One format means no menu. Rendering it anyway makes Blot ask the user a
+  // format question nothing can act on. The build still needs the format on the angle.
   if (!FORMAT_IS_A_CHOICE) {
     return "[CREATIVE FORMAT] Every ad is a single image right now. There is no format decision to make and nothing to ask the user about it — do not offer, recommend or discuss video or carousel as options for this campaign. Set each angle's recommended_format to \"image\" when you build.";
   }
   const lines = [
     "[CREATIVE FORMAT] You choose the ad format for each angle — single image, video, or carousel. Use your own judgment from the product, the angle, and what the user has; recommend a format and let the USER pick (they decide per ad). Don't default to a static out of habit.",
     "ASK FIRST for the user's OWN asset before you generate — their footage/photos beat generated ones. But ONLY offer a generate/animate fallback that's actually possible right now (per each format below). NEVER promise a format or asset path you can't fulfill.",
-    // ⚠️ Points at [FORMAT HISTORY]. Without this the history block sat in the
-    // prompt unread and every campaign defaulted to static: Blot could see its
-    // options but not that it had already spent three ads on one of them. Still no
-    // format-to-message mapping here — the history is a FACT to reason from, and
-    // running the same format a fourth time is a legitimate choice if it is
-    // winning. What it must not be is an accident.
+    // ⚠️ Points at [FORMAT HISTORY], which otherwise goes unread. The history is a
+    // fact to reason from, not an order to rotate formats.
     "READ [FORMAT HISTORY] BELOW BEFORE YOU CHOOSE. It says what this product has already been tested in, and in which angle. Testing a format you have already run several times is a real choice when it is working, but it must be a choice — say why. A format never tried is the cheapest new information you can buy.",
     "IF THE USER HASN'T SAID WHICH FORMAT THEY WANT, don't assume: recommend one, give the one-line reason from the product and the history, and let them pick. Mixing formats across a test (say a static and a video on the same angle, or different formats on different angles) is often the sharper spread — propose the mix, don't ration yourself to one.",
   ];
@@ -146,7 +122,6 @@ export function renderFormatMenu(eligibility = null) {
     lines.push(`Formats: ${CREATIVE_FORMATS.map((f) => FORMAT_MENU[f].label).join(", ")}.`);
     return lines.join("\n");
   }
-  // Single image — always buildable.
   lines.push("- Single image: ask if they have an image to use; otherwise you generate from the product photo.");
   // Video — AI product-motion means the animate fallback always exists, so this
   // is unconditional. The ask-first rule still puts the user's own clip first.
@@ -160,8 +135,7 @@ export function renderFormatMenu(eligibility = null) {
     lines.push(`- Carousel: you CANNOT auto-generate a carousel here yet (${eligibility.reasons?.carousel || "build it in the editor"}). Recommend it, ship the angle as a single image now, and have the user finish it as a carousel in the editor. Do NOT promise to assemble their images into a carousel at build.`);
   }
   // Load-bearing: the build only produces a video/carousel if the angle carries
-  // the format. If Blot agrees a format in chat but omits it here, the build
-  // silently ships a single image (the exact bug this prevents).
+  // the format. Otherwise it silently ships a single image.
   lines.push("CARRY THE FORMAT INTO THE BUILD: whatever format you agree on for an angle, you MUST set it as `recommended_format` on that angle when you call the build tool. If you leave it off, the build ships a plain single image no matter what you told the user.");
   return lines.join("\n");
 }

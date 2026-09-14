@@ -9,11 +9,7 @@ import { RestrictedTopicsField } from "../../brand/ComplianceSection";
 
 /**
  * Brand Kit → Voice. How this brand SOUNDS, and what it will not say.
- *
- * ⚠️ IT USED TO ALSO HOLD "Your Buyer" (pain points, use cases). Those moved to
- * the Avatar tab: who an ad is FOR and how an ad TALKS are different questions,
- * and stacking them under one heading meant the buyer half was only ever found
- * by someone already looking for voice settings.
+ * Pain points and use cases live on the Avatar tab.
  */
 export default function VoiceTab({ brandKit }) {
   return (

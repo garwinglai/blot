@@ -2,29 +2,13 @@
  * What a plan (and each of its ad sets) needs from Meta: optimization goal,
  * promoted object, destination type, lead form.
  *
- * ⚠️ WHY THIS IS ITS OWN MODULE, AND WHY IT MUST STAY THE ONLY COPY.
+ * ⚠️ THE ONLY COPY. push.js calls this to build the Meta payload, and
+ * preLaunchChecks calls the exact same function at review time to find out
+ * whether that payload could be built at all. A second implementation of
+ * "what does this ad set need" is how review passes and launch rejects.
  *
- * This logic lived inside push.js, and because the review step could not reach
- * into a Meta-writing service, planNeedsPixel grew a second implementation whose
- * own comment said it "mirrors push.js resolveAdSetOptimization, the launch-time
- * authority". Two hand-synced answers to "what does this ad set need" is not a
- * tidiness problem, it is a bug generator: whatever the mirror forgets, review
- * passes and launch rejects.
- *
- * It cost a real launch. Dogfooded 2026-08-17, a Lolliday plan cleared every
- * pre-launch check and then died mid-push on `Ad set "Prospecting — Atlanta"
- * runs an Instant Form but has no form yet` — a condition knowable at review,
- * checked only at launch, because the mirror never modelled lead forms. The
- * owner's experience is a launch that fails, rather than a review that tells
- * them what to finish.
- *
- * So the resolver moved DOWN to lib, where both callers can reach it: push.js
- * calls it to build the Meta payload, and preLaunchChecks calls the exact same
- * function to find out, at review time, whether that payload could be built at
- * all. Review and launch cannot disagree because there is nothing left to sync.
- *
- * PURE ON PURPOSE — no network, no Supabase. That is what lets the review step
- * run it cheaply over every ad set before spending a single API call.
+ * PURE ON PURPOSE — no network, no Supabase. That's what lets review run it
+ * cheaply over every ad set before spending a single API call.
  *
  * Anything added here (a new objective, a new destination) is automatically
  * enforced at review. Adding a launch requirement anywhere ELSE re-creates the
@@ -75,11 +59,10 @@ export class PlanSetupError extends Error {
 }
 
 // Meta only accepts these custom_event_type values on a SALES
-// (OFFSITE_CONVERSIONS) campaign. An ad set can carry a stale / incompatible
-// event — e.g. LEAD, which the ad-set destination editor used to stamp on any
-// "Website" ad set — and Meta rejects it at push ("This conversion event isn't
-// available with the objective you selected"). Coerce anything off-list to the
-// first valid candidate, then PURCHASE, so a SALES campaign can never push a
+// (OFFSITE_CONVERSIONS) campaign. An ad set can carry a stale or incompatible
+// event, and Meta rejects it at push ("This conversion event isn't available
+// with the objective you selected"). Coerce anything off-list to the first
+// valid candidate, then PURCHASE, so a SALES campaign can never push a
 // non-sales conversion event regardless of how the plan got edited.
 const SALES_CONVERSION_EVENTS = new Set(["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"]);
 // Kept in lockstep with OBJECTIVE_EVENTS.SALES below — one list, asserted in tests.
@@ -88,13 +71,11 @@ function validSalesEvent(...candidates) {
   return "PURCHASE";
 }
 
-// The LEADS twin of the above. A signup-led campaign optimizes on
+// The LEADS twin of the above. A signup-led campaign may optimize on
 // CompleteRegistration (account created / trial started) or Subscribe (paid
-// plan started) rather than a form-fill LEAD, and that choice has to survive
-// all the way to Meta — hardcoding LEAD here silently discarded the
-// strategist's decision at the last step, which is the decide-once-passthrough
-// invariant this file is built around. Anything off-list coerces to LEAD,
-// which is always valid for the objective.
+// plan started) rather than a form-fill LEAD — that choice has to survive all
+// the way to Meta (decide-once-passthrough). Anything off-list coerces to
+// LEAD, which is always valid for the objective.
 const LEADS_CONVERSION_EVENTS = new Set(["LEAD", "COMPLETE_REGISTRATION", "SUBSCRIBE"]);
 function validLeadsEvent(...candidates) {
   for (const c of candidates) if (LEADS_CONVERSION_EVENTS.has(c)) return c;
@@ -139,21 +120,14 @@ function conversionTarget(source, standardEvent, legalStandardEvents = []) {
  * The optimization events an objective may actually push, in funnel order:
  * closest to revenue first, then the step-downs that trade signal for volume.
  *
- * ⚠️ THIS IS THE ONE LIST, AND IT EXISTS BECAUSE THERE WERE TWO. The ad-set
- * editor kept its own copy, and the two drifted: it offered Leads a single
- * option (Lead) while push had accepted CompleteRegistration and Subscribe for
- * months, and it offered Sales a "Link click" that validSalesEvent silently
- * coerced back to Purchase. A value that survives five layers of code still
- * dies at the menu a human picks from, so the menu reads from the same sets
- * push validates against — see optimizationEventOptions.
+ * ⚠️ The one list — the ad-set editor's menu reads from this same set (see
+ * optimizationEventOptions) rather than keeping its own copy, so what a human
+ * can pick and what push validates never drift apart.
  */
 /**
- * ⚠️ UPPER-FUNNEL USED TO OFFER TWO OPTIONS EACH, WHICH IS NOT WHAT META OFFERS.
- * Traffic, Awareness and Engagement each accept several delivery goals; showing
- * two made those objectives feel like a lesser version of Sales and Leads rather
- * than the same decision made at a different depth. Every value below maps to a
- * real Meta optimization_goal in UPPER_FUNNEL_GOALS above — an option that has
- * no mapping silently collapses to `default` at push, which is a menu that lies.
+ * ⚠️ Every value below must map to a real Meta optimization_goal in
+ * UPPER_FUNNEL_GOALS above — an option with no mapping silently collapses to
+ * `default` at push, which is a menu that lies.
  *
  * Scoped to the website / feed ad sets Blot builds. Meta's messaging-only and
  * page-only goals (CONVERSATIONS, PAGE_LIKES, EVENT_RESPONSES) are deliberately
@@ -161,9 +135,8 @@ function conversionTarget(source, standardEvent, legalStandardEvents = []) {
  * would push a combination Meta rejects.
  *
  * PROBED, NOT READ OFF THE DOCS. All twelve upper-funnel pairs were validated
- * against the live Marketing API (v25.0, 2026-08-21) with
- * execution_options: ['validate_only'] — 12/12 accepted. Re-run after any change
- * here: scripts/probeUpperFunnelGoals.mjs.
+ * against the live Marketing API with execution_options: ['validate_only'] —
+ * 12/12 accepted. Re-run after any change here: scripts/probeUpperFunnelGoals.mjs.
  */
 const OBJECTIVE_EVENTS = {
   SALES: ["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"],
@@ -196,12 +169,8 @@ function objectiveKey(objective) {
  * The Meta optimization_goal an upper-funnel event resolves to, or null for the
  * conversion objectives (which promote a pixel event instead of a delivery goal).
  *
- * ⚠️ EXPORTED SO buildUpperFunnelPlan STOPS KEEPING ITS OWN goal_by_event. That
- * second map is what decided whether the STRATEGIST could choose an event at all:
- * anything missing from it fell through to the objective's default_event, so a
- * plan asking for Reach on a Traffic campaign came back as link clicks with no
- * error. Expanding the editor menu without this would have produced options a
- * human could pick and Blot could not.
+ * buildUpperFunnelPlan reads this rather than keeping its own event→goal map,
+ * so every event the editor can offer resolves to something Blot can push.
  */
 export function metaGoalForEvent(objective, event) {
   const map = UPPER_FUNNEL_GOALS[objectiveKey(objective)];
@@ -232,13 +201,6 @@ export function legalOptimizationEvent(objective, event) {
 /**
  * The signup event already on an ad set, clamped to something Leads can push.
  *
- * ⚠️ THIS AND buildLeadsPlan EACH KEPT THEIR OWN ["LEAD", "COMPLETE_REGISTRATION",
- * "SUBSCRIBE"] — a seventh and eighth copy of a list that already exists above.
- * Both were doing exactly what legalOptimizationEvent does: keep the event when
- * it is legal for Leads, otherwise fall back to LEAD. Hand-kept membership sets
- * are how COMPLETE_REGISTRATION stayed missing from the ad-set menu for months
- * after push had started accepting it.
- *
  * Lives here rather than in optimizationEventLabels because that module is
  * imported BY this one (canonicalEvent), so reaching back the other way would
  * close a cycle.
@@ -255,21 +217,13 @@ export function preservedLeadsEvent(adSet) {
 /**
  * Which conversion event survives a structure rebuild.
  *
- * ⚠️ A REBUILD MAY NOT PICK THE CONVERSION EVENT. buildCampaignStructure returns
- * an event for every objective (LEADS → "LEAD", SALES → "PURCHASE"). Fine at
- * build time; wrong on an OBJECTIVE CHANGE, which regenerates the structure
- * right after buildObjectiveUpdate deliberately nulled the event so the owner
- * would see an unchecked row and choose. Preferring the rebuilt value refilled
- * it with a default they never picked — the silent default arriving by a second
- * door, on the chat path only, so the UI asked and chat quietly decided.
- *
- * ⚠️ THIS ONCE EXEMPTED UPPER-FUNNEL, letting a rebuild hand Traffic / Awareness
- * / Engagement a goal on the grounds that they have no pixel conversion to get
- * wrong. They don't — but they do have a real choice (link clicks and landing
- * page views buy different traffic), and exempting them made those objectives
- * re-check a row the objective change had just cleared. The plan's own value
- * wins for every objective now, INCLUDING a deliberate null; push falls back to
- * the objective's default only if a plan reaches it having never been asked.
+ * ⚠️ Always the plan's own value, for every objective, including a deliberate
+ * null. buildCampaignStructure returns an event for every objective (e.g.
+ * LEADS → "LEAD"), but preferring that over a null the objective change just
+ * cleared would silently refill a pick the owner never made — including for
+ * upper-funnel objectives, which have a real choice too (link clicks vs
+ * landing page views buy different traffic). Push falls back to the
+ * objective's default only when a plan reaches it having never been asked.
  */
 export function mergedAdSetEvent(objective, rebuiltEvent, planEvent) {
   return planEvent ?? null;
@@ -283,12 +237,12 @@ export function defaultOptimizationEvent(objective) {
 /** Map Blot objective to Meta optimization_goal + promoted_object + destination_type. */
 export function resolveOptimization(planData, pixelId, pageId = null) {
   /**
-   * ⚠️ NORMALISE, DO NOT COMPARE RAW. The plan stores Blot form ("SALES") but an
-   * edit path once wrote Meta form ("OUTCOME_SALES") straight through, and a
-   * bare === matched no branch — so the plan fell to the upper-funnel default
-   * and a Sales campaign would have pushed as link clicks with no promoted
-   * object. One row in production carried exactly that. Readers here are
-   * deliberately tolerant of both spellings; the writer stays canonical.
+   * ⚠️ Normalize before comparing. plan_data.objective may be Blot form
+   * ("SALES") or Meta form ("OUTCOME_SALES") depending on how it was written;
+   * a bare === against one spelling falls through to the upper-funnel default,
+   * pushing a Sales campaign as link clicks with no promoted object. Readers
+   * here are deliberately tolerant of both spellings; the writer stays
+   * canonical.
    */
   const obj = normalizeToBlotObjective(planData.objective);
   const event = planData.optimization_event || "PURCHASE";

@@ -18,14 +18,12 @@
  *               OR band spread >100% of point
  *   NONE      0 cited sources → caller should treat as tier3_unavailable
  *
- * Recognized publisher list is the union of sources in the v1 static
+ * Recognized publisher list is the union of sources in the static
  * benchmark playbook (funnelBenchmarkPlaybook.js) plus a small set of
  * domain-quality publishers. Extending this list is the right move when
  * the LLM consistently surfaces a new high-quality benchmark source.
  */
 
-// Source: extracted from funnelBenchmarkPlaybook.js v2 sources list
-// + DTC analytics ecosystem (2026-05-26) | confidence: HIGH
 const RECOGNIZED_PUBLISHERS = Object.freeze([
   "triplewhale", "mhigrowthengine", "sovran", "affectgroup",
   "adamigo", "wordstream", "klaviyo", "lebesgue", "dtcpages",

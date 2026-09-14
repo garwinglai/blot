@@ -1,45 +1,19 @@
 /**
- * FINISH — how the picture is LIT AND STYLED, as an axis of its own.
- *
- * ⚠️ WHY THIS EXISTS: "it looks AI generated" is a LIGHTING problem, and we were
- * feeding it. `CRAFT_BY_TYPE` is one constant per business type, applied to every
- * register, every ad, every time — and for ecommerce it reads, in full,
- * "Photorealistic and professionally lit."
- *
- * Two things went wrong with that.
- *
- * 1. It CONTRADICTS our own menu. The `UGC` register says "handheld phone-camera
- *    feel, imperfect light, looks shot by a customer" while the craft block in the
- *    same prompt orders "professionally lit". This repo has learned twice that a
- *    rule written as prose inside a register loses to a rule stated in the craft
- *    block (see project_shot_selection_layers) — so UGC never came back as UGC.
- *
- * 2. The anti-cinematic counterweight was DELETED and never replaced. The retired
- *    scene schema used to mandate "clean, natural, even light, everyday setting;
- *    NOT a movie still". That came out during the prompt rebuild, correctly — an
- *    LLM should not be writing scenes — but nothing took its place. So the only
- *    lighting instruction left on the ecommerce path is "professionally lit", and
- *    diffusion models already default hard toward rim light, shallow depth, golden
- *    hour and film grain. "Professionally lit" is an accelerant on that prior, not
- *    a brake.
+ * FINISH — how the picture is lit and styled, an axis of its own, separate from
+ * subject and register.
  *
  * The AI tell is almost never the subject. It is impossible light, too much
- * depth-of-field falloff, and everything being too styled. So this makes the
- * produced look ONE option out of five rather than the unstated default, and puts
- * the choice where the strategy already is: awareness picks the band, the rotation
- * picks within it, and the user can override.
+ * depth-of-field falloff, and everything being too styled. This makes the
+ * produced look ONE option out of five rather than an unstated default: awareness
+ * picks the band, the rotation picks within it, and the model can override.
  *
- * ⚠️ POSITIVE PHRASING ONLY, same doctrine as CRAFT_BY_TYPE and for the same
- * measured reason: a named exclusion is still a named thing and diffusion models
- * draw it. Nothing here says "not cinematic" or "no bokeh". Each entry describes
- * the light it WANTS, and the produced look loses by not being asked for.
+ * ⚠️ Positive phrasing only. A named exclusion is still a named thing and
+ * diffusion models draw it, so no entry says "not cinematic" or "no bokeh" — each
+ * describes the light it wants.
  *
- * ⚠️ THIS IS CRAFT, NOT SUBJECT. The single hardest-won rule in this area of the
- * codebase: `CRAFT_BY_TYPE.saas` once opened "Real photographic hardware — an
- * actual screen, laptop or phone", which is a decision about what the ad SHOWS
- * stated in the block whose job is HOW IT IS MADE, and it put a laptop in every
- * software ad this repo produced. Nothing here names a subject. Light and styling
- * only.
+ * ⚠️ Craft, not subject. `CRAFT_BY_TYPE` (businessTypeRegisters.js) is the sibling
+ * constant for HOW an ad is made; keep subject decisions (what the ad shows) out
+ * of both, or a "craft" line ends up dictating what appears in every ad of a type.
  *
  * Pure — no IO, fully unit-testable.
  */
@@ -65,25 +39,13 @@ export const FINISHES = [
     label: "Catalogue",
     blurb: "Even, honest light. Clean and clear, the way a good product page looks.",
     /**
-     * ⚠️⚠️ THE DIRECTIONS BOUND THE SUBJECT AND LEFT THE BACKGROUND FREE — closed 2026-09-08.
+     * ⚠️ The background needs its own sharpness instruction, not just the subject's.
+     * Left unstated, the model blurs it (shallow depth of field is one of the most
+     * reliable AI tells), even when the subject itself is sharp.
      *
-     * "The whole SUBJECT stays sharp" is a rule about one object in the frame, and the
-     * background is most of the picture. Measured on the four ALO prompts shipped
-     * 2026-09-09, every single one blurred it unprompted: "blurred concrete wall",
-     * "softly blurred urban architecture", "blurred steel-and-glass storefronts",
-     * "backdrop of softly blurred urban architecture in cool morning light".
-     *
-     * That is the whole complaint. Shallow depth of field is the single most reliable tell
-     * that a picture was generated or bought from a stock library — this file's own header
-     * names "too much depth-of-field falloff" as one of the three AI tells and then never
-     * says anything that would prevent it. The ads the owner holds up as the bar are flat
-     * against a painted wall or a plainly-lit room, with the background as legible as the
-     * thing in front of it.
-     *
-     * ⚠️ SCOPED TO THE TWO MIDDLE FINISHES ON PURPOSE. `phone_shot` already says "everything
-     * in focus front to back". `studio` is a seamless sweep with no background to resolve,
-     * and `campaign` is the openly-produced look where falloff is a legitimate choice. These
-     * two are the default band, so they are where the tell was actually being bought.
+     * Scoped to the two middle finishes on purpose: `phone_shot` already says
+     * "everything in focus front to back", `studio` has no background to resolve,
+     * and `campaign` is the openly-produced look where falloff is a legitimate choice.
      */
     direction:
       "Even, honest light falling from every side at once, shadows soft and open. The whole "
@@ -128,10 +90,7 @@ export const FINISHES = [
 
 export const FINISH_IDS = FINISHES.map((f) => f.id);
 
-// ⚠️ FINISH_AUTO AND finishOptions() ARE GONE — 2026-09-08, owner's call. Both existed
-// solely for the Creative Studio's dropdown, and that surface has been deleted. What they
-// left behind was a `requested` branch no caller could reach and a list nothing rendered.
-// The pick belongs to the art director now; see renderFinishMenu below.
+// The finish pick belongs to the art director; see renderFinishMenu below.
 
 const BY_ID = new Map(FINISHES.map((f) => [f.id, f]));
 
@@ -158,9 +117,9 @@ export const FINISH_BANDS = {
 /**
  * The band when awareness is unknown — which is most of the chat path today.
  *
- * Deliberately the two safe middles. Not `campaign`: an unstated awareness is the
- * exact case that used to default to the produced look, and defaulting to it again
- * here would reintroduce the bug through the back door.
+ * Deliberately the two safe middles. Not `campaign`: an unstated awareness must
+ * not default to the produced look, or every ad with no awareness set comes back
+ * cinematic.
  */
 export const DEFAULT_FINISH_BAND = ["catalogue", "editorial"];
 
@@ -176,18 +135,12 @@ export function finishById(id) {
 }
 
 /**
- * The STARTING POINT for one ad in a set — no longer the verdict.
+ * The starting point for one ad in a set — not the verdict. The art director picks
+ * the actual finish from renderFinishMenu; this only sets where a cohort starts.
  *
- * ⚠️ IT STOPPED BEING THE DECISION on 2026-09-08. This used to be the only thing that ever
- * chose a finish, and measured on the live path it was choosing every one: the user surface
- * that could pass `requested` is deleted, and a chat one-off always runs at adIndex 0, so
- * "awareness picks a band, a modulo picks within it" collapsed to a fixed lookup with two of
- * the five finishes unreachable by anything.
- *
- * What survives is the half that was always sound. A rotation is deterministic and free, so
- * the same ad re-rolls to the same starting light rather than a new one, and a cohort spreads
- * across the band instead of coming back lit identically — a guarantee N concurrent art
- * director calls cannot make for themselves. renderFinishMenu states it as a place to begin.
+ * The rotation is deterministic and free, so the same ad re-rolls to the same
+ * starting light, and a cohort spreads across the band instead of coming back lit
+ * identically — a guarantee N concurrent art director calls cannot make on their own.
  *
  * @param {Object} args
  * @param {string|null} [args.awareness] — Schwartz stage, picks the band
@@ -201,27 +154,14 @@ export function resolveFinish({ awareness = null, adIndex = 0 } = {}) {
 }
 
 /**
- * ⚠️ THE MENU, replacing the single injected line — 2026-09-08.
+ * The finish is a menu with the facts attached, and the pick belongs to the model
+ * that can see the product — same contract and shape as the shot menu. Nothing is
+ * removed: misfits are shown WITH the reason they are a stretch, so `studio` and
+ * `campaign` stay reachable when a product genuinely calls for them.
  *
- * Until now exactly one finish reached the brief: awareness picked a band and a modulo
- * picked within it. Measured on the live path that meant NOBODY chose how an ad was lit.
- * The Creative Studio, which was the only surface that could pass a preference, has been
- * deleted, so `requested` was always null; a chat one-off always runs at adIndex 0, so the
- * modulo was a constant. Five finishes existed, three were reachable, and each awareness
- * stage was pinned to exactly one look forever. `studio` and `campaign` were reachable by
- * nothing at all.
- *
- * So the finish becomes what every other axis in this pipeline already is: a menu with the
- * facts attached, and the pick belongs to the model that can see the product. Same contract
- * and same shape as the shot menu — nothing is removed, the misfits are shown WITH the
- * reason they are a stretch, and the rotation survives as a starting point rather than a
- * verdict.
- *
- * ⚠️ THE REASON IS WHAT PRESERVES THE BRAKE. Before finishes existed every ad came back
- * cinematic, and `campaign` being unreachable outside most_aware is what stopped it. A wall
- * is the wrong tool once something is actually driving, but the judgement behind it is
- * still right — so it travels as the sentence explaining WHY, exactly as
- * AWARENESS_MISFIT_REASON does for shots.
+ * ⚠️ The reason is what keeps `campaign` mostly out of reach. Stating why a finish
+ * is a stretch (rather than hard-blocking it) is what stops most ads from coming
+ * back cinematic while still letting the model choose it when it's right.
  */
 export const FINISH_MISFIT_REASON = {
   unaware:
@@ -299,9 +239,8 @@ export function renderFinishMenu({ awareness = null, startingPoint = null } = {}
   if (startingPoint?.id) {
     lines.push(
       "",
-      // ⚠️ NOT "slot in the set" — that phrase already means the assigned REGISTER, and
-      // awareness.test.js guards it. Two meanings for one phrase in one brief is the exact
-      // ambiguity this pipeline keeps paying for, so the light gets its own words.
+      // Not "slot in the set" — that phrase already means the assigned register
+      // elsewhere in the brief. The finish gets its own wording to stay unambiguous.
       `The rotation starts this ad at "${startingPoint.id}", so a cohort does not come back `
       + "lit identically. It is a starting point, not an order: take another when this product "
       + "is better served by it.",

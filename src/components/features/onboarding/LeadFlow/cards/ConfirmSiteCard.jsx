@@ -8,24 +8,20 @@ import { hostOf, isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
  * "Is this your website?" — the cheapest question in the flow and the one that
  * saves the most money.
  *
- * ⚠️ IT IS ASKED BEFORE THE EXPENSIVE READ, NOT AFTER. Everything downstream —
- * the crawl, the page audit, the industry that ends up declaring Meta's special
- * ad categories — is built on this address being right. One mistyped domain
- * without this card means a visitor watches Blot spend a minute analysing a
- * stranger's business and then has to be told to start again.
+ * ⚠️ Asked before the expensive read, not after: everything downstream, the
+ * crawl, the page audit, the industry that ends up declaring Meta's special ad
+ * categories, is built on this address being right.
  *
- * ⚠️ "NO" EDITS IN PLACE. Sending them back to step one would make them retype
- * an email they already gave us, which reads as the flow losing their work.
+ * ⚠️ "No" edits in place rather than sending them back to step one, which would
+ * make them retype an email they already gave us.
  *
- * ⚠️ RE-ENTERING THE SAME ADDRESS RE-SHOWS THE CARD RATHER THAN DOING NOTHING.
- * The server correctly treats an unchanged URL as a no-op — nothing to re-read,
- * nothing to re-pay for — but the card stayed in its edit box, so from the
- * visitor's side the button did nothing at all. Closing the editor on success
- * is what makes "the same answer" look like an answer.
+ * ⚠️ Re-entering the same address closes the editor rather than doing nothing.
+ * The server treats an unchanged URL as a no-op, so without this the button
+ * would look like it did nothing from the visitor's side.
  *
- * ⚠️ AND THE FIELD IS type="text". Native url validation demands a scheme, so
- * `<input type="url">` silently refused "acme.com" with a browser tooltip before
- * the handler ran — while the API accepted it happily.
+ * ⚠️ The field is type="text": native url validation demands a scheme, so
+ * `<input type="url">` silently refuses "acme.com" with a browser tooltip
+ * before the handler runs, while the API accepts it happily.
  */
 export default function ConfirmSiteCard({ identity, websiteUrl, onConfirm, onCorrect, busy }) {
   const [editing, setEditing] = useState(false);

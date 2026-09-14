@@ -22,11 +22,7 @@ describe("placement", () => {
     expect(p.bottom).toBeUndefined();
   });
 
-  /**
-   * ⚠️ THE COMPACT LIST HANGS OFF THE RIGHT EDGE OF ITS TRIGGER. It is used as a
-   * quiet control at the right end of a panel header, so opening rightwards puts
-   * a 320px list past the panel edge and, in a narrow window, off the screen.
-   */
+  /** The compact list hangs off the right edge of its trigger, not the left. */
   it("right-aligns the compact list to its trigger", () => {
     // A "Past research (3)" control ending 40px from a 500px-wide panel's edge.
     const p = placement(at({ top: 60, left: 340, width: 120 }), { ...VIEW, compact: true });
@@ -44,11 +40,7 @@ describe("placement", () => {
     expect(p.left + p.width).toBeLessThanOrEqual(VIEW.vw - 8);
   });
 
-  /**
-   * ⚠️ THE FLIP IS THE WHOLE REASON THIS IS TESTED. A portalled list is no longer
-   * clipped by the panel, which means nothing stops it running off the bottom of
-   * the window — the rows past the fold are simply unreachable.
-   */
+  /** A portalled list is not clipped by the panel, so it must flip up on its own. */
   it("opens upwards when the space below cannot hold the list", () => {
     const p = placement(at({ top: 700, left: 300 }), VIEW);
     expect(p.top).toBeUndefined();
@@ -74,11 +66,7 @@ describe("placement", () => {
     expect(p.maxHeight).toBe(288 + 48);
   });
 
-  /**
-   * ⚠️ A FEW ROWS BEAT NO ROWS. In a genuinely tiny window both sides are
-   * cramped, and a maxHeight of 20px would render a list nobody can use — or a
-   * negative one, which renders nothing at all.
-   */
+  /** A few rows beat no rows: a tiny window must still get a usable minimum height. */
   it("keeps a usable minimum when both sides are cramped", () => {
     const p = placement(at({ top: 90, left: 300 }), { vw: 1440, vh: 200 });
     expect(p.maxHeight).toBe(120);

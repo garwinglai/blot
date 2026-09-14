@@ -15,7 +15,7 @@ const page = read("src/app/apply/page.jsx");
 const migration = read("supabase/migrations/20260904_create_giveaway_applications.sql");
 
 /**
- * ⚠️ THE FIRST TEST IS THE ONLY ONE THAT CATCHES A SILENT, TOTAL FAILURE.
+ * ⚠️ The first test is the only one that catches a silent, total failure.
  * middleware.js ends in a catch-all that redirects unknown routes to "/", so a
  * page missing from `publicRoutes` does not 404 — it 302s every visitor to the
  * landing page. Paid traffic included. The page renders perfectly in isolation,
@@ -35,14 +35,14 @@ describe("/apply is reachable at all", () => {
 });
 
 /**
- * ⚠️ ONE FLAG HAS TO CONTROL ALL THREE, because "hidden" that leaks through any
- * one of them is not hidden. The footer is the link in, the sitemap is an ACTIVE
+ * ⚠️ One flag has to control all three, because "hidden" that leaks through any
+ * one of them is not hidden. The footer is the link in, the sitemap is an active
  * submission to Google, and noindex is the only lock that still works once
- * someone shares the URL. Hiding the footer alone would have left an unlaunched
+ * someone shares the URL. Hiding the footer alone would leave an unlaunched
  * page indexed and served in search — unlaunched everywhere except the one place
  * that counts.
  *
- * These assertions are written to hold in BOTH states, so flipping APPLY_IS_LIVE
+ * These assertions are written to hold in both states, so flipping APPLY_IS_LIVE
  * to launch does not require editing this file.
  */
 describe("the launch switch covers every route to the page", () => {
@@ -63,10 +63,9 @@ describe("the launch switch covers every route to the page", () => {
   });
 
   /**
-   * The switch is off right now on the owner's instruction (2026-09-05, "I don't
-   * want to launch it yet"). ⚠️ When this test fails because the flag went true,
-   * that is the launch — confirm the UNCONFIRMED terms in content/apply.js are
-   * settled first, then update this expectation.
+   * ⚠️ When this test fails because the flag went true, that is the launch —
+   * confirm the UNCONFIRMED terms in content/apply.js are settled first, then
+   * update this expectation.
    */
   it("is currently OFF", () => {
     expect(APPLY_IS_LIVE).toBe(false);
@@ -81,7 +80,7 @@ describe("the launch switch covers every route to the page", () => {
 });
 
 /**
- * ⚠️ THE FORM AND THE API MUST APPLY THE SAME RULES, imported rather than
+ * ⚠️ The form and the API must apply the same rules, imported rather than
  * rewritten. If the browser is stricter, a real applicant is told their working
  * phone number is invalid. If it is looser, they get a failure instead of a
  * message next to the field. Both halves import from applicationFields, and this
@@ -134,7 +133,7 @@ describe("field rules", () => {
 });
 
 /**
- * ⚠️ THE ATTRIBUTION IS AN ALLOWLIST BECAUSE IT LANDS IN A JSONB COLUMN. A public
+ * ⚠️ The attribution is an allowlist because it lands in a jsonb column. A public
  * form that can write arbitrary JSON into our database is a public form that can
  * fill the disk, so the browser clamps on the way out and the route clamps again
  * on the way in.
@@ -160,7 +159,7 @@ describe("attribution is clamped, not trusted", () => {
 });
 
 /**
- * ⚠️ THE BRACKET KEYS ARE WRITTEN TO THE DATABASE. Renaming one orphans every row
+ * ⚠️ The bracket keys are written to the database. Renaming one orphans every row
  * already stored under the old key, and there is no migration that would fix it
  * because the old value is only meaningful next to the label it used to have.
  */
@@ -186,7 +185,7 @@ describe("revenue brackets", () => {
 });
 
 /**
- * ⚠️ THE CONSENT IS THE PRODUCT. The case-study permission is half of what we are
+ * ⚠️ The consent is the product. The case-study permission is half of what we are
  * paid in for this offer, and "the page said so" is not a record that a specific
  * person agreed. It is checked in the form, refused in the route, and CHECKed in
  * the database, and all three have to stay.
@@ -208,9 +207,9 @@ describe("the eligibility gates and the case-study consent", () => {
 });
 
 /**
- * ⚠️ A LOST APPLICATION IS THE EXPENSIVE FAILURE, not a duplicate one. The email
+ * ⚠️ A lost application is the expensive failure, not a duplicate one. The email
  * is sent whether or not the row landed, so an unapplied migration costs a
- * database row and never the applicant. Only losing BOTH is an error.
+ * database row and never the applicant. Only losing both is an error.
  */
 describe("an application is never lost to a database failure", () => {
   it("mails the team even when the insert failed", () => {

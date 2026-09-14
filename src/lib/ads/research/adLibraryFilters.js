@@ -1,8 +1,8 @@
 /**
  * The Ad Library search filters, and only the ones Meta's data actually answers.
  *
- * ⚠️ EVERY OPTION HERE WAS PROBED AGAINST THE LIVE PROVIDER ON 2026-09-01, using
- * "protein powder" / US, and only the ones that CHANGED the result set survived:
+ * ⚠️ EVERY OPTION HERE WAS PROBED AGAINST THE LIVE PROVIDER, using "protein
+ * powder" / US, and only the ones that CHANGED the result set survived:
  *
  *   media_type=IMAGE_AND_MEME → 0 of 30 ads carried video (baseline: 15) ✓
  *   media_type=MEME           → a different first page entirely             ✓
@@ -41,15 +41,12 @@ const COUNTRIES = [
 ];
 
 /**
- * ⚠️ COUNTRY IS THE ONLY GROUP LEFT, AND THE OTHER TWO WERE MOVED, NOT DROPPED.
- * Active status is now a control in AdLibraryToolbar, beside the filters it
- * belongs with — it was the one thing in this popover an owner reached for often,
- * and it was two clicks behind a button labelled "Filters". Media type went to
- * the toolbar's Format control as a FREE view filter: one unfiltered search
- * covers every format, so narrowing to video client-side costs nothing where
- * narrowing the search costs a call and throws away the images it already
- * fetched. Country stays here because it is genuinely rare — most owners set it
- * once, if ever.
+ * ⚠️ COUNTRY IS THE ONLY GROUP HERE. Active status lives in AdLibraryToolbar
+ * beside the filters it belongs with. Media type lives in the toolbar's Format
+ * control as a FREE view filter: one unfiltered search covers every format, so
+ * narrowing to video client-side costs nothing where narrowing the search costs
+ * a call and throws away the images it already fetched. Country stays here
+ * because it is genuinely rare — most owners set it once, if ever.
  *
  * `mediaType` remains in AD_LIBRARY_DEFAULTS at "ALL" on purpose: searches still
  * send it, cursors are still filed under it, and nothing in the UI can move it.

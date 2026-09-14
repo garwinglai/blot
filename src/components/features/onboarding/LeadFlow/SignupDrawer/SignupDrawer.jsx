@@ -9,27 +9,25 @@ import SignupSent from "./SignupSent";
 /**
  * Creating the account, inside the conversation rather than on top of it.
  *
- * ⚠️ IT RISES IN THE CHAT COLUMN, NOT OVER THE SCREEN. This replaced a centered
- * modal. A dialog over the whole workspace dims the report and steals focus from
- * both columns to ask one question, which reads as an interruption of the flow
- * rather than the next thing in it. The chat column is where the visitor has
- * been answering all along, so the account form arrives in the same place their
- * last three answers did, and the report they are signing up FOR stays lit and
- * untouched beside it.
+ * ⚠️ Rises in the chat column, not over the screen. A dialog over the whole
+ * workspace would dim the report and steal focus from both columns to ask one
+ * question, reading as an interruption rather than the next thing in the flow.
+ * The account form arrives in the same place the last three answers did, and
+ * the report they're signing up for stays lit and untouched beside it.
  *
- * ⚠️ FULL SCREEN ON MOBILE, CONTAINED ON DESKTOP, AND THAT IS ONE COMPONENT.
- * Below `lg` the two columns are stacked, so there is no "chat side" to rise
- * inside — `fixed inset-0` owns the viewport. From `lg` up, `lg:absolute` binds
- * it to the chat column's own box (which is why that column is `relative`), so
- * the report keeps its two thirds.
+ * ⚠️ Full screen on mobile, contained on desktop, one component: below `lg` the
+ * two columns are stacked, so there's no "chat side" to rise inside and `fixed
+ * inset-0` owns the viewport. From `lg` up, `lg:absolute` binds it to the chat
+ * column's own box (which is why that column is `relative`), so the report
+ * keeps its two thirds.
  *
- * ⚠️ NO BACKDROP, DELIBERATELY. A scrim exists to say "the thing behind this is
- * not what you want right now". Here it is: the analysis is the reason they are
- * signing up. Dimming it would argue against the form.
+ * ⚠️ No backdrop, deliberately: a scrim says "the thing behind this is not what
+ * you want right now", but the analysis is the reason they're signing up, so
+ * dimming it would argue against the form.
  *
- * ⚠️ THE X STAYS. Same reasoning the modal carried: this visitor is mid-way
- * through reading their own analysis, so closing returns them to it rather than
- * abandoning anything. Escape does the same.
+ * ⚠️ The X stays: this visitor is mid-way through reading their own analysis,
+ * so closing returns them to it rather than abandoning anything. Escape does
+ * the same.
  */
 /**
  * @param {object} props
@@ -88,14 +86,12 @@ export default function SignupDrawer({
             </button>
           </div>
 
-          {/* ⚠️ `m-auto` CENTERS IT, NOT `justify-center`, AND THE DIFFERENCE
-              ONLY SHOWS UP ON A SHORT SCREEN. This is a scroll container, and
-              `justify-center` on an overflowing flex column pushes the excess
-              out BOTH ends — the top of the form goes above the scrollport and
-              cannot be scrolled back to. Auto margins collapse to zero once the
-              content stops fitting, so the form is centered when there is room
-              and scrolls normally from the top when there is not, which is every
-              phone with the keyboard up. */}
+          {/* ⚠️ `m-auto` centers it, not `justify-center`: this is a scroll
+              container, and `justify-center` on an overflowing flex column
+              pushes the excess out both ends, so the top of the form would go
+              above the scrollport and never scroll back into view. Auto margins
+              collapse to zero once content stops fitting, so it centers when
+              there's room and scrolls normally from the top when there isn't. */}
           <div className="flex min-h-0 flex-1 overflow-y-auto px-6 pb-10">
             <div className="m-auto w-full max-w-sm">
               {sentTo ? (

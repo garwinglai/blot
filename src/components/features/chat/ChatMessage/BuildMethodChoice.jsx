@@ -7,9 +7,8 @@ import { METHOD_LABELS } from "@/components/features/ads/CampaignCreate/campaign
  * in chat when the owner asks Blot for a campaign there instead.
  *
  * Surfaced deterministically by the route (runBuildMethodChoiceTrigger), not by
- * a tool call: a prompt guard asking the model to check first is exactly the
- * kind of instruction it drops the moment campaign context competes (see
- * NewCampaignChoice for the same lesson, learned the expensive way).
+ * a tool call: a prompt guard asking the model to check first is the kind of
+ * instruction it drops the moment campaign context competes for its attention.
  *
  * The two buttons carry equal weight on purpose. Building it yourself is not
  * the lesser path, and a filled-vs-outlined pair would say it is. The framing

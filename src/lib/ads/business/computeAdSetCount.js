@@ -2,20 +2,19 @@
  * Ad set count — decides whether to run 1 ad set (prospecting only) or 2
  * (prospecting + retention).
  *
- * 2026 Meta reality: fewer ad sets is better. Advantage+ Audience handles
+ * On Meta, fewer ad sets is better. Advantage+ Audience handles
  * audience diversity inside a single ad set; fragmenting into multiple
  * ad sets disqualifies each from Advantage+ state and splinters the 50-
  * conversions-per-week learning signal. We default to 1.
  *
  * A second (retention) ad set is worth the fragmentation ONLY when:
- *   1. retention economics actually exist (repeat rate ≥ 25%)
- *   2. the cohort is big enough to drive a meaningful audience (≥ 500)
- *   3. Meta will have a usable Custom Audience (match count ≥ 1,000)
+ *   1. the cohort is big enough to drive a meaningful audience (≥ 1,000)
+ *   2. retention economics actually exist (repeat rate ≥ 25%)
+ *   3. the match rate is usable (≥ 40%) once Meta has reported a match count
  *   4. the budget can clear the learning phase on BOTH ad sets independently
  *
  * The 25% repeat-rate threshold is OPINION anchored in DTC benchmarks
- * (typical retention advertisers show 20–35%). 500-customer cohort and
- * 1,000-match floors are FACT from Meta's documented audience minimums.
+ * (typical retention advertisers show 20–35%).
  *
  * Pure function. No I/O. No external calls.
  */
@@ -40,7 +39,7 @@ const RETENTION_BUDGET_SPLIT = 0.25;      // OPINION (75/25 default split)
 const MATCH_RATE_VETO_THRESHOLD = 0.40;   // OPINION anchored in Meta's 40–60% typical range
 
 /**
- * Rationale codes — machine-readable so Phase 5 UI can render decision
+ * Rationale codes — machine-readable so the UI can render decision
  * explanations without re-running the tree.
  */
 export const AdSetCountReason = Object.freeze({
@@ -180,10 +179,8 @@ export function isRetentionFeasible({
  * (a retention ad set needs a usable past-customers audience AND a budget that
  * clears learning on both).
  *
- * Backward-compatible: when `structureApproach` is omitted (the deterministic
- * fallback / flag-off path), it falls back to computeAdSetCount's full gate
- * tree — byte-identical to the pre-unification behavior, which the golden
- * snapshots lock.
+ * When `structureApproach` is omitted (the deterministic fallback path), it
+ * uses computeAdSetCount's full gate tree, which the golden snapshots lock.
  *
  * @returns {{ count: 1|2, retentionEligible: boolean, reason: string, downgraded: boolean }}
  */

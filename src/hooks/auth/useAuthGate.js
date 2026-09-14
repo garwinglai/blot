@@ -7,13 +7,11 @@ import { signupPath } from "@/lib/auth/signupPath";
 /**
  * Drives the sign-in modal on public pages, and sends sign-up somewhere else.
  *
- * ⚠️ THE TWO HALVES GO TO DIFFERENT PLACES NOW, and every CTA on the site routes
- * through here, so this hook is the only file that has to know that.
+ * ⚠️ Sign-up and log-in go to different places, and every CTA on the site
+ * routes through here, so this hook is the only file that has to know that.
  *
- * Sign-up is a page. It used to be this same modal opened on its sign-up tab,
- * and an overlay hands every visitor a one-tap way to end the flow without
- * deciding anything — the X. /signup has no dismiss control, and it has room for
- * the argument that makes someone want an account.
+ * Sign-up is a page (/signup): no dismiss control, and room for the argument
+ * that makes someone want an account.
  *
  * Log-in stays a modal. A returning user is mid-task: they clicked a thing, or
  * the platform bounced them with an expired session and a `next` they were
@@ -35,17 +33,13 @@ export function useAuthGate() {
   const [isOpen, setIsOpen] = useState(returning);
 
   /**
-   * ⚠️ "SIGN UP" NO LONGER GOES TO THE SIGN-UP FORM. It goes to /start, where
-   * Blot reads the visitor's brand and landing page BEFORE asking them to create
-   * anything, and the account is the last step rather than the first. The form
-   * still lives at /signup and /start sends them there when they are ready.
+   * ⚠️ "Sign up" goes to /start, where Blot reads the visitor's brand and
+   * landing page before asking them to create anything; the account is the
+   * last step, not the first. /start sends them to /signup for the form itself.
    *
-   * ⚠️ THE DESTINATION ITSELF LIVES IN lib/auth/signupPath.js, NOT HERE. This
-   * hook used to own it and describe itself as the only file that knew the
-   * split — which was no longer true: /blog and the three free-tool pages have
-   * no search params to read, so they cannot use this hook and each carried
-   * their own copy, and the log-in modal still linked to the pre-flip /signup.
-   * The switch has to sit somewhere all of them can reach.
+   * ⚠️ The destination lives in lib/auth/signupPath.js, not here, because
+   * /blog and the free-tool pages have no search params to read and so cannot
+   * use this hook, but still need the same routing.
    */
   const openSignup = useCallback(() => {
     router.push(signupPath(next));

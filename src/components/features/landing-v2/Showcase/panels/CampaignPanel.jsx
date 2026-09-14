@@ -17,11 +17,10 @@ const ROWS = [
 // running against each other is the strategy, and a reader who only sees
 // "$60/day" has not been shown one.
 //
-// ⚠️ THREE DIFFERENT ADS, NOT THE SAME ONE THREE TIMES. Each thumbnail is real
-// art Blot generated for this product on that angle, which is the only way the
-// row proves what it claims. It said greens for a while and pulled two of the
-// three thumbnails from coffee ads, so the panel was arguing "three angles" with
-// pictures of a different product.
+// ⚠️ Three different ads, not the same one three times, and each has to match
+// the product named in ROWS and the angle in its own name. Each thumbnail is
+// real art Blot generated for that angle, which is the only way the row
+// proves what it claims.
 const SETS = [
   { name: "Roasted the day it ships", ads: 2, src: "/landing/create/ad-coffee-fresh.webp" },
   { name: "Cheaper than your cafe", ads: 2, src: "/landing/create/ad-coffee-value.webp" },

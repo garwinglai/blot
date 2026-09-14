@@ -1,10 +1,9 @@
 /**
  * Fill TikTok / LinkedIn / Instagram from each business's own website.
  *
- * Cost: FREE per business in the normal case — a plain HTTP fetch. The one
- * exception is a business swept before website_url existed, whose url costs a
- * single ScrapeCreators call (~$0.002) to recover. After that it is cached on
- * the row forever.
+ * Cost: free per business in the normal case, a plain HTTP fetch. A row with no
+ * website_url costs a single ScrapeCreators call (~$0.002) to recover it, and
+ * then it is cached on the row.
  */
 
 import { fetchAdvertiserAds } from "@/services/scrapeCreators/adLibrary";
@@ -34,7 +33,7 @@ export async function resolveSocialsBatch(listId, limit = PER_BATCH) {
   const pending = await listMissingSocials(listId, Math.min(limit, PER_BATCH));
   const tally = { attempted: 0, instagram: 0, tiktok: 0, linkedin: 0, failed: 0 };
 
-  // ⚠️ SEQUENTIAL, NOT Promise.all. These are fetches against other people's
+  // ⚠️ Sequential, not Promise.all. These are fetches against other people's
   // servers; firing ten at once is rude and gets us rate-limited or blocked,
   // which would cost far more coverage than the seconds it saves.
   for (const row of pending) {

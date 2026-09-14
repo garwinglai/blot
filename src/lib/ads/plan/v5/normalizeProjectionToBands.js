@@ -147,12 +147,10 @@ function percentile(sortedArr, p) {
  * Compute per-RESULT economics from projected_cpa_range + what a result is
  * worth + margin.
  *
- * ⚠️ THIS IS THE BLOCK THE PLAN BRIEF ACTUALLY RENDERS, and it held the third
- * copy of the same unit error. `per_sale` was computed straight off `aovCents`,
- * so a LEADS plan showed "Cost per sale" and a return on ad spend derived from
- * pricing every signup at the product's full price. Fixing `predictions` and
- * `profitability_verdict` without this one would have corrected two numbers
- * nobody looks at and left the one on screen wrong.
+ * ⚠️ THIS IS THE BLOCK THE PLAN BRIEF ACTUALLY RENDERS. `per_sale` must be
+ * computed off `resultValue`, not raw `aovCents` — on a LEADS plan that would
+ * price every lead at the product's full price and show a return on ad spend
+ * nobody actually gets.
  *
  * `resultValue` decides the unit. On SALES it is the price and nothing changes.
  * On LEADS it is the price times the rate leads close, and when nobody has said

@@ -12,16 +12,14 @@ import { useCallback, useMemo } from "react";
  *
  * Skips fetch on non-UUID planId (matches the rest of the plan hooks).
  *
- * ⚠️ PASS planVersion (the plan's updated_at) OR THE PAGE SHOWS A STALE ANSWER.
- * These gates are derived from the plan, so editing the plan invalidates every
- * one of them. Keyed on planId alone, SWR had a cached payload for that key and
- * did what it is designed to do: render the OLD gates instantly, revalidate in
- * the background, then swap. Changing the conversion event and walking to Review
- * therefore showed the previous event sitting there, motionless, for as long as
- * the re-check took (it reads 28 days of pixel history, several seconds) and
- * then blinked to the new one — with no loading state, because isLoading is
- * false whenever a cached value exists. Folding the version into the key makes
- * an edited plan a genuinely new key: no cache, isLoading true, skeleton shown.
+ * ⚠️ Pass planVersion (the plan's updated_at) or the page shows a stale answer.
+ * These gates are derived from the plan, so editing it invalidates every one of
+ * them. Keyed on planId alone, SWR renders a cached payload instantly and
+ * revalidates in the background with no loading state (isLoading is false
+ * whenever a cached value exists), so an edit can sit there stale for as long
+ * as the re-check takes (it reads 28 days of pixel history). Folding the
+ * version into the key makes an edited plan a genuinely new key: no cache,
+ * isLoading true, skeleton shown.
  */
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

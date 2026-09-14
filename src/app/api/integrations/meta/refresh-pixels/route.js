@@ -18,8 +18,8 @@ export async function POST(request) {
     }
 
     // Fetch ALL of the user's Meta integration rows (one per granted ad
-    // account). The old code grabbed .limit(1) which was non-deterministic
-    // with multiple rows — hence pixel list flipping between ad accounts on
+    // account). ⚠️ Don't shortcut to .limit(1) — with multiple rows that's
+    // non-deterministic, and the pixel list would flip between ad accounts on
     // each retry. Iterate every row, pull pixels per ad_account_id, merge.
     const { data: integrations, error: fetchError } = await supabase
       .from("user_integrations")

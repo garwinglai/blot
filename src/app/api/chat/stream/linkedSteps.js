@@ -1,9 +1,9 @@
 /**
  * The directive that carries a LINKED move whole into chat.
  *
- * ⚠️ THE REPORT PROMISES SOMETHING THIS FUNCTION HAS TO KEEP. A linked move renders as one
+ * ⚠️ The report promises something this function has to keep. A linked move renders as one
  * card saying "both steps go together", and the owner presses Next on it — but the focused-
- * recommendation lookup loads exactly ONE row. Without the siblings, Blot would run the
+ * recommendation lookup loads exactly one row. Without the siblings, Blot would run the
  * single step it was handed, report the job done, and leave the campaign in the half-applied
  * state the grouping exists to prevent: the starved ad set paused and its budget not moved,
  * which is strictly worse than having done nothing at all.
@@ -34,7 +34,7 @@ function stepTarget(step) {
 export function buildLinkedStepsDirective(groupSteps = []) {
   if (!Array.isArray(groupSteps) || groupSteps.length < 2) return "";
   const lines = groupSteps.map((s, i) => {
-    // ⚠️ ALREADY-EXECUTED STEPS ARE LISTED, NOT HIDDEN. An owner can come back to finish a
+    // ⚠️ Already-executed steps are listed, not hidden. An owner can come back to finish a
     // partly-done group, and a step omitted from the list is a step Blot may cheerfully run
     // a second time — a second live change to a real ad account.
     const done = s.status === "executed" ? " — ALREADY DONE, do not re-run it" : "";

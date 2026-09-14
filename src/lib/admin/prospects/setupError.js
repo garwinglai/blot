@@ -1,7 +1,7 @@
 /**
  * Telling "the migration has not been run" apart from a real failure.
  *
- * ⚠️ A MISSING TABLE AND A STALE POSTGREST CACHE PRODUCE THE SAME MESSAGE:
+ * ⚠️ A missing table and a stale PostgREST cache produce the same message:
  * "Could not find the table 'public.x' in the schema cache". Supabase reloads
  * the cache on DDL, so in practice this nearly always means the migration was
  * not applied — but either way the fix is a person running SQL, not a retry.
@@ -14,8 +14,8 @@
 export const SETUP_REQUIRED = "SETUP_REQUIRED";
 
 /**
- * ⚠️ MATCHED ON CODES, NOT ON "does not exist". PostgREST uses PGRST205 for an
- * unknown table and PGRST204 for an unknown COLUMN; Postgres uses 42P01 and
+ * ⚠️ Matched on codes, not on "does not exist". PostgREST uses PGRST205 for an
+ * unknown table and PGRST204 for an unknown column; Postgres uses 42P01 and
  * 42703. A loose message match would also swallow "column ... does not exist"
  * from an unrelated typo and tell the user to run a migration that would not
  * fix it.

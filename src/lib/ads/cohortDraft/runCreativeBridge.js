@@ -3,15 +3,12 @@
  *
  * The chat editor's source of truth is creative_cohort_drafts. Before a plan
  * can go to Meta, those drafts must be (a) complete and (b) synthesized into the
- * creative_experiments + generated_ads rows the Meta push pipeline reads. That
- * gate-then-bridge step used to live only in /approve-creatives.
+ * creative_experiments + generated_ads rows the Meta push pipeline reads.
  *
- * The wizard collapse removed the separate
- * "approve creatives" wizard step (and its route): the plan is a single live
- * panel that goes draft → pushed, and /push itself ensures the bridge has run
- * from the CURRENT cohort by calling this function right before the Meta push.
- * Kept as its own module so the gate logic is unit-testable in isolation from
- * the streaming push route.
+ * The plan is a single live panel that goes draft → pushed, so /push itself
+ * ensures the bridge has run from the current cohort by calling this function
+ * right before the Meta push. Kept as its own module so the gate logic is
+ * unit-testable in isolation from the streaming push route.
  *
  * This function is deterministic DB work only: NO LLM call, NO status write.
  * The v5 angle-attribution backfill (which may call an LLM) and the status

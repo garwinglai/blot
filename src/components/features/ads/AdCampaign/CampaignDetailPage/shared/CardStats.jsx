@@ -10,20 +10,9 @@ import { objectiveHeadline, objectiveResultLabel } from "./objectiveMetric";
  * CardStats — the body of an ad set card or an ad card: the four headline
  * numbers on the left, the conversion funnel on the right.
  *
- * ⚠️ TWO COLUMNS, NOT TWO STACKED BLOCKS. The numbers and the funnel answer the
- * same question from opposite ends — what it cost, and where the people went —
- * and stacked they made one card roughly a screen tall, so reading the funnel
- * pushed the spend that explains it off the top and comparing two ad sets meant
- * scrolling between them. Side by side the card is one glance, and the eye
- * travels left to right rather than down.
- *
- * It stacks again below ~600px of container, where a half-width funnel leaves
- * the bars too short to read a proportion off. The rule moves with the layout:
- * between the columns when they're side by side, above the funnel when stacked.
- *
- * Shared because the ad set card and the ad card render exactly this. They had
- * the same block copied into both, which is how two surfaces stop looking like
- * one product.
+ * Side by side, so the spend and the funnel it explains read in one glance.
+ * It stacks below ~600px of container, where a half-width funnel is too short to
+ * read. The rule sits between the columns side by side, above the funnel stacked.
  */
 export default function CardStats({ insights, objective }) {
   const { money, currency } = useMoney();

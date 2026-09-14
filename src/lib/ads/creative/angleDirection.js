@@ -1,20 +1,15 @@
 /**
  * Turn an angle into the ad's image direction — deterministically, with NO LLM.
  *
- * Why deterministic: the campaign path used to have an LLM write a full scene
- * per ad (setting, props, lighting, camera). That over-specified the image model
- * into the same flat everyday shot every time, and it prevented duplicates by
- * PERSUASION — one call saw every angle at once and was asked to spread them,
- * which anchors instead. Here duplicates are prevented by CONSTRUCTION: each ad
- * gets a structurally different technique, and no ad's prompt ever contains
- * another ad's content, so nothing can converge on a sibling.
+ * Duplicates are prevented by construction: each ad gets a structurally different
+ * technique, and no ad's prompt contains another ad's content, so nothing can
+ * converge on a sibling.
  *
- * What we hand the image model is the ARGUMENT (what to sell, how to stage it)
- * and nothing about the look. Choosing the setting, framing, and light is what
- * the image model is good at — see the chat path, where a one-line human brief
- * ("coming out of a washing machine, warm saturation") beats a written scene.
+ * The image model gets the argument (what to sell, how to stage it) and nothing
+ * about the look. Setting, framing, and light are left to the image model, which
+ * does them better than a written scene.
  *
- * Pure — no IO, fully unit-testable.
+ * Pure, no IO.
  */
 
 // The four ways a static ad can be composed. Rotated across ads so a set is

@@ -5,8 +5,8 @@
  * Pins the page used for creatives + the Instant Form lead path. A page can run
  * on any of the user's ad accounts, and push reads page_id off whichever
  * integration row it resolves, so we validate the page against every connected
- * account and write it to ALL of the user's Meta rows — the page is campaign-
- * global in the UI. The old .single() errored for multi-account users.
+ * account and write it to ALL of the user's Meta rows. The page is campaign-global
+ * in the UI.
  */
 
 import { NextResponse } from "next/server";

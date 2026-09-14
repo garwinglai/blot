@@ -13,57 +13,29 @@ import { dockTrialPill, getTrialDockRect, useTrialDocked } from "./trialDock";
  * Floating top-centre pill: how many days of the trial are left, and one way to
  * end the countdown.
  *
- * ⚠️ TRIAL USERS ONLY. Subscribers get `onTrial: false` and see nothing — a
- * paying customer meeting a countdown is alarming and wrong.
+ * Trial users only. Subscribers get `onTrial: false` and see nothing.
  *
- * ⚠️ IT STAYS ONCE THE TRIAL IS OVER, AND THAT IS A FIX RATHER THAN AN
- * AFTERTHOUGHT. It first hid on expiry, on the reasoning that the paywall was
- * already saying so. But the paywall is a modal and modals close — dismiss it and
- * the only remaining route to a plan was buried in settings. Expired is exactly
- * when a permanent, visible way back matters most, so the pill switches to
- * "Free trial ended" and reopens the modal on click.
+ * ⚠️ After expiry it stays as "Free trial ended", has no X, and reopens the
+ * paywall on click. The paywall is a closable modal, so this pill is the
+ * permanent route to a plan.
  *
- * ⚠️ IT GETS LOUDER, NOT BIGGER. Plum fill on the last two days and after expiry;
- * a quiet outline before that. The owner asked for "non-subtle", and the honest
- * reading is non-subtle WHEN IT MATTERS — a pill shouting on day one, every page,
- * for a week is the thing people learn to stop seeing.
+ * Plum fill on the last two days and after expiry, a quiet outline before that.
+ * A pill that is loud all week is one people learn to stop seeing.
  *
- * ⚠️ IT OWNS top-3 AND AdminViewBar WAS MOVED DOWN TO MAKE ROOM. Both are fixed
- * to the same corner at z-50 and an admin impersonating a trial account would see
- * both. The customer-facing pill gets the prime slot; the internal tool yields.
+ * It owns top-3 at z-50. AdminViewBar sits at top-16 so an admin impersonating a
+ * trial account sees both.
  *
- * ⚠️ DISMISSAL IS PLAIN STATE, NOT localStorage OR sessionStorage, ON PURPOSE.
- * The ask was "gone when I close it, back when I come back". Persisting the flag
- * would answer a different question — dismiss once, never see it again — and the
- * countdown's whole job is to be seen once per visit. Because this pill lives in
- * the (platform) layout, that means: closed for the rest of this visit, including
- * across in-app navigation, and back on the next page load.
+ * Dismissal is in-memory on purpose: closed for the rest of this visit, back on
+ * the next page load. Persisting it would hide the countdown for good.
  *
- * ⚠️ THE X DOES NOT DELETE THE COUNTDOWN, IT MOVES IT. Closing flies the pill into
- * the rail, where TrialRailRow keeps it as one quiet row above the notifications
- * divider — so "I have read this" stops costing the user the only place the days
- * are counted. The animation is the whole point: without it the pill vanishes and
- * an unrelated row appears in a column the eye is not on, and nobody connects the
- * two. Motion here is evidence of what happened, not decoration.
- *
- * ⚠️ THE EXPIRED PILL HAS NO X, AND THAT IS THE SAME FIX AS ABOVE. Once the trial
- * is over this is the only permanent route to a plan — the paywall is a modal and
- * modals close. A dismissible "Free trial ended" puts the user right back in the
- * hole the comment above describes: nothing on screen, and the way to pay buried
- * in settings. The X is for the countdown, which is a reminder; not for the ended
- * state, which is the door.
+ * Closing flies the pill into the rail, where TrialRailRow keeps the count. The
+ * flight shows the user where the countdown went.
  */
 export default function TrialCountdownPill() {
   const { onTrial, expired, daysLeft } = useTrialStatus();
   const { openPanel } = useWorkspace();
-  /**
-   * ⚠️ THE COUNTDOWN STANDS DOWN FOR THE WELCOME TUTORIAL. TutorialTitlePill
-   * takes this exact slot (both are fixed top-centre at z-50), and a deadline is
-   * the wrong first thing to say to someone who has not been let into the
-   * product yet — the clock does not start mattering until they can spend
-   * against it. It comes back on its own the moment the tutorial ends, with the
-   * same number of days on it.
-   */
+  // Hidden during the welcome tutorial. TutorialTitlePill takes this exact slot
+  // (both fixed top-centre at z-50). It returns when the tutorial ends.
   const { active: tutorialActive } = useTutorial();
   const docked = useTrialDocked();
   const reduceMotion = useReducedMotion();

@@ -4,15 +4,10 @@
  * healthy page, and (c) it always RECORDS what happened. (c) is why the Review step can say
  * "checked, all good" — a clean page produces zero notes, so the record is its only trace.
  *
- * ⚠️ THE READER MOVED OUT. This file used to own a text-first read with its own schema, rubric and
- * escalation-to-vision. That engine is gone: the check now runs the SAME analysis the Landing Page
- * panel runs (auditLandingPage, through pageAuditStore) and stores it as a row the owner can open.
- * So the escalation tests are gone with it — the read always looks at the page now, which satisfies
- * the rule they existed to enforce (never state a fatal absence you have not gone and looked at)
- * by construction rather than by machinery.
- *
- * What is tested here is what is still THIS file's job: which URL, whether there is a page at all,
- * reuse, and how a read becomes the notes and the record the rest of the product reads.
+ * The check delegates to auditLandingPage (the same engine the Landing Page panel runs, through
+ * pageAuditStore) and stores the result as a row the owner can open. What is tested here is what
+ * is still THIS file's job: which URL, whether there is a page at all, reuse, and how a read
+ * becomes the notes and the record the rest of the product reads.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -167,10 +162,10 @@ describe("reuse — a page read last week is not read again", () => {
     expect(resolveMock.mock.calls[0][0].reuse).not.toBe(false);
   });
 
-  // ⚠️ NOTHING VERIFIES FRESHNESS. A content-hash probe was built here and removed the same hour —
-  // two identical scrapes of an unchanged page hash differently (third-party embeds load
-  // intermittently). The fields stay in the shape so callers branch consistently, but a reuse must
-  // never record a freshness it did not establish.
+  // ⚠️ Nothing verifies freshness — a content-hash comparison can't reliably tell, since
+  // third-party embeds make two identical scrapes of an unchanged page hash differently. The
+  // fields stay in the shape so callers branch consistently, but a reuse must never record a
+  // freshness it did not establish.
   it("records no freshness claim on a reuse, because none is checked", async () => {
     resolveMock.mockResolvedValue(audited({}, { reused: true }));
     const { check } = await run();
@@ -346,8 +341,8 @@ describe("what the read is told the campaign sells", () => {
     expect(resolveMock.mock.calls[0][0].productId).toBe(real);
   });
 
-  // Live on blot.dev the read told a SaaS free-trial page to put $59/month on the first screen:
-  // right for a checkout, wrong for a trial funnel, and unknowable from a price and an objective.
+  // A price and an objective alone can't say what KIND of business this is (checkout page vs.
+  // trial funnel, for instance), so the read needs the brand profile too.
   it("loads the brand profile, so the read knows what KIND of business this is", async () => {
     businessMock.mockResolvedValue({ name: "Blot", what_they_do: "AI media buyer" });
     await run();

@@ -6,10 +6,8 @@ import { nextContactState } from "@/lib/admin/prospects/contactState";
 /**
  * Local row state with optimistic outreach ticks.
  *
- * ⚠️ THE OPTIMISTIC GUESS REUSES THE SERVER'S OWN RULE. nextContactState is
- * pure and imported by both sides, so "ticking LinkedIn also ticks Contacted"
- * cannot drift between what the checkbox shows and what the database stores —
- * which is exactly the bug you get from re-implementing the rule in the UI.
+ * The optimistic guess uses nextContactState, the same pure rule the server
+ * uses, so the checkbox and the database cannot drift.
  */
 export function useContacts(serverRows) {
   const [rows, setRows] = useState(serverRows);
@@ -45,8 +43,8 @@ export function useContacts(serverRows) {
       // Reconcile against what was actually stored, not the guess.
       setRows((prev) => prev.map((r) => (r.page_id === pageId ? { ...r, ...json.contact } : r)));
     } catch (err) {
-      // ⚠️ ROLL BACK ON FAILURE. A tick that silently did not save is worse than
-      // no tick at all — you would skip that business believing you had messaged it.
+      // Roll back on failure. An unsaved tick would make you skip a business you
+      // never messaged.
       setRows((prev) => prev.map((r) => (r.page_id === pageId ? before : r)));
       setError(`Could not save that tick: ${err.message}`);
     } finally {

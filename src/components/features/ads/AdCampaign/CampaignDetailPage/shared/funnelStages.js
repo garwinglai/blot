@@ -4,16 +4,14 @@
  * Stages are returned top → bottom, each carrying the conversion rate off the
  * stage above it.
  *
- * ⚠️ REACH IS NOT A FUNNEL STAGE. impressions = reach × frequency, so the two
- * are the same event counted twice — a "rate" between them is 1/frequency and
- * renders a drop-off where nobody dropped. Reach and frequency are context
- * ("how many people, how often"), shown BESIDE the funnel by FlowBar.
+ * ⚠️ Reach is not a funnel stage. impressions = reach × frequency, so a "rate"
+ * between them is 1/frequency and shows a drop-off where nobody dropped. Reach
+ * and frequency are context, shown beside the funnel by FlowBar.
  *
- * ⚠️ THE CLICK STAGE IS LINK CLICKS, NOT `clicks`. Meta's `clicks` counts
- * reactions, comments, expands and profile taps, so on a live ad set it read 13
- * against 8 real clicks to the site — inflating the top of the funnel and
- * deflating every rate below it. Meta publishes the link figure and its rate
- * (`inline_link_click_ctr`), so we read both rather than divide our own.
+ * ⚠️ The click stage is link clicks, not `clicks`. Meta's `clicks` includes
+ * reactions, comments, expands and profile taps, which inflates the top of the
+ * funnel and deflates every rate below it. Meta publishes the link figure and
+ * its rate (`inline_link_click_ctr`), so both are read rather than divided.
  *
  * Data only — no interpretation. The UI shows the flow; Blot explains it.
  */
@@ -55,9 +53,8 @@ const STAGE = {
   cart: { label: "Add to cart", get: (i) => actionValue(i.actions, ["add_to_cart", "omni_add_to_cart"]) },
   checkout: { label: "Checkout", get: (i) => actionValue(i.actions, ["initiate_checkout", "omni_initiated_checkout"]) },
   /**
-   * The terminal stage — what the campaign was actually FOR. Always rendered,
-   * even at zero: that zero IS the finding, and hiding it is what let a dead
-   * campaign look untested.
+   * The terminal stage, what the campaign is for. Always rendered, even at
+   * zero, because that zero is the finding.
    */
   result: { label: "Results", terminal: true },
 };

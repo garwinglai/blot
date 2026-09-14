@@ -13,18 +13,14 @@ const CYCLE_INTERVAL_MS = 3000;
 /**
  * How long this turn has been going, as m:ss.
  *
- * ## ⚠️ A WAIT WITH NO CLOCK READS AS A HANG
+ * A turn can run several minutes with nothing else on screen changing, so this
+ * is the one thing that answers "is this still working" before someone reloads
+ * and loses the turn.
  *
- * Measured 2026-09-11 across ten days of real turns: the median is 42s, 42 of 101
- * ran over a minute, and the worst ran 488s. None of that was visible. The phrase
- * above changes every three seconds whether or not anything is happening, so it
- * says "alive" but never "how long" — which is the one question somebody asks
- * before they reload the page and lose the turn.
- *
- * ⚠️ SECONDS ONLY UNTIL A MINUTE, then m:ss. "0:07" on a turn that takes seven
- * seconds is a stopwatch put on an answer that arrived promptly; "7s" is a
- * duration. The number is quiet and monospaced so it changes without dragging the
- * eye off the label, which is the part worth reading.
+ * ⚠️ Seconds only until a minute, then m:ss. "0:07" on a turn that takes seven
+ * seconds reads as a stopwatch on an answer that arrived promptly; "7s" reads
+ * as a duration. Monospaced so it updates without dragging the eye off the
+ * label.
  */
 function elapsedLabel(ms) {
   const total = Math.floor(ms / 1000);
@@ -33,10 +29,9 @@ function elapsedLabel(ms) {
 }
 
 /**
- * ⚠️ NOT FROM ZERO. A counter that starts at "0s" on every turn puts a stopwatch
- * on answers that arrive promptly, which makes a fast product look like it is
- * being timed. Most turns are done before this, so most turns never show one; it
- * appears exactly when somebody starts wondering whether anything is happening.
+ * ⚠️ Not from zero. A counter starting at "0s" on every turn puts a stopwatch on
+ * answers that arrive promptly, making a fast product look timed. It appears
+ * only once someone might start wondering whether anything is happening.
  */
 const SHOW_CLOCK_AFTER_MS = 5000;
 
@@ -53,13 +48,11 @@ function useElapsed() {
 /**
  * ThinkingIndicator — shows cycling quirky phrases while AI is thinking.
  *
- * ⚠️ IT NO LONGER SHOWS THE REASONING ITSELF. There used to be an expandable
- * gray box streaming the model's raw thinking above every reply. It was Blot's
- * working-out rather than its answer: half-formed sentences naming internal
- * tools ("let me call map_pixel_events"), which reads as plumbing, not thought.
- * The reasoning still happens and still shapes the answer — it just stays on the
- * server now, and never crosses the wire (see chatStreamUnified's
- * reasoning-delta branch). This line is the whole status read.
+ * ⚠️ Does not show the model's reasoning. That stays on the server and never
+ * crosses the wire (see chatStreamUnified's reasoning-delta branch) — it still
+ * happens and still shapes the answer, but half-formed sentences naming
+ * internal tools read as plumbing, not thought. This line is the whole status
+ * read.
  *
  * @param {string} step - Current thinking label (e.g. "Generating image...")
  * @param {boolean} cycling - When true, rotate through quirky phrases (main chat only)
@@ -80,34 +73,23 @@ export default function ThinkingIndicator({
   const elapsed = useElapsed();
   const trail = useThinkingTrail(step);
   /**
-   * Whether the list is showing. Open by default; the owner's click wins.
+   * Whether the list is showing. Open by default; the owner's click wins for
+   * the rest of the turn.
    *
-   * ⚠️ OPEN, AND THIS REVERSES THE FIRST VERSION — OWNER'S CALL 2026-09-11. It
-   * shipped closed on the reasoning that the list was a receipt nobody had asked
-   * for, and that opening it by default would put a growing block of plumbing
-   * above every reply, which is what got the streamed-reasoning box removed.
+   * ⚠️ null means untouched, not false. A plain boolean can't tell "still on
+   * the default" from "collapsed on purpose", so the next step arriving would
+   * re-open a list the owner just shut.
    *
-   * The second half of that does not hold here. The grey box was the MODEL's
-   * words, half-formed and naming internal tools. These rows are written by us,
-   * one short line each, and they are the answer to the only question somebody
-   * watching a spinner has. A list only exists once a turn has been through two
-   * things, which is already the turns long enough to wonder about.
-   *
-   * ⚠️ null MEANS UNTOUCHED, AND THE DISTINCTION IS THE WHOLE BEHAVIOUR. A plain
-   * boolean cannot tell "still on the default" from "collapsed on purpose", so
-   * the next step arriving would re-open a list the owner had just shut. Their
-   * choice holds for the rest of the turn.
-   *
-   * ⚠️ NOT REMEMBERED BETWEEN TURNS, because the indicator unmounts with the
-   * answer. Same clock as the trail and the elapsed timer.
+   * Not remembered between turns — the indicator unmounts with the answer,
+   * same clock as the trail and the elapsed timer.
    */
   const [collapsedByUser, setCollapsedByUser] = useState(null);
   const open = collapsedByUser === null ? true : !collapsedByUser;
 
   const hasPipeline = pipelineSteps?.length > 0;
   /**
-   * ⚠️ A CARET ON A LIST OF ONE IS A DOOR TO THE ROOM YOU ARE STANDING IN. Until
-   * a turn has actually been through two things, the header already says
+   * ⚠️ A caret on a list of one is a door to the room you're already standing
+   * in — until a turn has been through two things, the header already says
    * everything the list would.
    */
   const canExpand = !hasPipeline && trail.length > 1;
@@ -146,13 +128,9 @@ export default function ThinkingIndicator({
   // calm, static header instead of the randomly-cycling phrase (two competing
   // "working…" signals read as noise). Cycling stays for normal thinking turns.
   /**
-   * ⚠️ A REAL LABEL OUTRANKS THE FILLER, AND IT USED TO BE THE OTHER WAY ROUND.
-   * `cycledPhrase` was read FIRST, so every honest status the server sent —
-   * "Pulling performance data…", and now the beat line — was on screen for three
-   * seconds before a random phrase painted over it. The pool exists to make a
-   * blank wait bearable, which is a job only worth doing when the wait really is
-   * blank. Now that the resting status covers the gaps between tools (see
-   * beatStatusLabel), that is rare.
+   * ⚠️ A real label outranks the filler. The pool exists to make a blank wait
+   * bearable, which only matters when the wait really is blank — the resting
+   * status (see beatStatusLabel) covers most of the gaps between tools now.
    */
   const displayPhrase = hasPipeline
     ? step || "Building your plan"
@@ -163,20 +141,20 @@ export default function ThinkingIndicator({
   /**
    * The header, identical whether or not it can be opened.
    *
-   * ⚠️ THE CHEVRON'S SPACE IS ALWAYS THERE, EVEN WITH NOTHING TO OPEN. A turn
+   * ⚠️ The chevron's space is always there, even with nothing to open. A turn
    * earns its second step partway through, so a chevron that appeared at that
-   * moment would drag the clock sideways while somebody was reading it. Reserving
-   * the box costs 12px of empty gutter at the edge and buys a row that never
+   * moment would drag the clock sideways while somebody was reading it.
+   * Reserving the box costs 12px of empty gutter and buys a row that never
    * jumps.
    */
   const header = (
     <>
       <BlotMascot className="w-3.5 h-3.5 shrink-0" />
       <span className="brand-sweep-text truncate font-semibold text-xs">{displayPhrase}</span>
-      {/* ⚠️ PUSHED TO THE FAR EDGE, NOT TRAILING THE LABEL. On a full-width row a
-          clock tucked against the text reads as part of the sentence, and it
-          moves every time the label's length changes. Pinned right it is a gauge:
-          one place to look. Tabular figures so a ticking number never reflows the
+      {/* ⚠️ Pushed to the far edge, not trailing the label. On a full-width row a
+          clock tucked against the text reads as part of the sentence, and moves
+          every time the label's length changes. Pinned right it is a gauge: one
+          place to look. Tabular figures so a ticking number never reflows the
           row. */}
       <span className="ml-auto shrink-0 text-[11px] tabular-nums text-slate/60">
         {elapsed >= SHOW_CLOCK_AFTER_MS ? elapsedLabel(elapsed) : ""}
@@ -209,16 +187,17 @@ export default function ThinkingIndicator({
   return (
     <div className="py-3">
       {/**
-       * ⚠️ PLUM, BECAUSE IT IS THE ONE BRAND TOKEN THAT FLIPS WITH THE THEME. It
+       * ⚠️ Plum, because it's the one brand token that flips with the theme. It
        * is deepened in light (#6F529B) so it reads on the sand ground, and
        * brightened in dark (#9d7fd4) so it reads on coal — so a single
-       * `border-plum/20` is correct in both without a dark: variant. Any accent
+       * `border-plum/20` is correct in both without a dark: variant. An accent
        * that did NOT flip would be the same ink on two opposite grounds.
        *
-       * ⚠️ AND A WHISPER OF FILL, NOT A SURFACE. `bg-raised` is for things that
-       * float above the page — popovers, dropdowns, modals. This is inline in the
-       * transcript, so it sits ON the chat ground and is only grouped by its
-       * edge. A 5% plum wash is enough to bind the header to the list under it.
+       * ⚠️ A whisper of fill, not a surface. `bg-raised` is for things that
+       * float above the page — popovers, dropdowns, modals. This is inline in
+       * the transcript, so it sits ON the chat ground and is only grouped by
+       * its edge. A 5% plum wash is enough to bind the header to the list
+       * under it.
        */}
       <div className="rounded-xl border border-plum/20 bg-plum/5 px-3 py-2.5">
         {/* The whole row is the control, so the target is the width of the chat
@@ -236,8 +215,8 @@ export default function ThinkingIndicator({
           <div className={HEADER_ROW}>{header}</div>
         )}
 
-        {/* ⚠️ THE ROWS CARRY THE CHEVRON'S GUTTER TOO, OR THE TIMES SIT ON TWO
-            EDGES. The header ends with a 12px chevron box and an 8px gap, so its
+        {/* ⚠️ The rows carry the chevron's gutter too, or the times sit on two
+            edges. The header ends with a 12px chevron box and an 8px gap, so its
             clock stops 20px short of the box's inner edge while every row below
             runs all the way to it — and the numbers, which are the one column
             somebody scans down, staircase. Matching the gutter here puts every

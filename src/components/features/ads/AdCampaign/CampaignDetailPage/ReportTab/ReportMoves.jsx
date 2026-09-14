@@ -41,10 +41,8 @@ const SORT_OPTIONS = [
  * the decision is as urgent as the most urgent thing in it, and burying a group behind a
  * lone card because its second step ranked 7th would misstate what to do first.
  *
- * ⚠️ A GROUP OF ONE IS RENDERED AS A NORMAL CARD, NOT A BROKEN GROUP. The guard already
- * withholds incomplete groups at creation, but a card can be left alone later — the owner
- * dismisses one member, or a reanalyze clears it — and a "both steps go together" card
- * listing one step would be nonsense on screen. Degrade to the plain card instead.
+ * A group of one renders as a plain card. A member can be dismissed or cleared after creation,
+ * and a linked card listing one step makes no sense on screen.
  */
 export function groupMoves(executable) {
   const groups = new Map();

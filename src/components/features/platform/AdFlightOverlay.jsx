@@ -9,36 +9,25 @@ const LANDING_PX = 44;
 const DURATION_S = 0.5;
 
 /**
- * The clicked ad, flying from the wall into the composer.
+ * The clicked ad, flying from the wall into the composer. It shows a real state
+ * change: the creative moving from the panel to the composer.
  *
- * ⚠️ IT IS EVIDENCE, NOT DECORATION, which is the only reason it is allowed to
- * exist (see project_motion_policy: animate what is actually CHANGING). The click
- * moves the creative from one side of the screen to the other — the panel is on
- * the right, the composer bottom-left, and the thumbnail appearing silently down
- * there was a state change with no event attached. This is the event.
+ * ⚠️ Animates `transform` and `opacity` only. top/left/width would lay out and
+ * paint every frame over a wall of decoding images.
  *
- * ⚠️ IT ANIMATES `transform` AND `opacity` ONLY. Animating top/left/width would
- * lay out and paint every frame; x/y/scale composite on the GPU, which is what
- * keeps a 500ms flight smooth over a wall of decoding images.
+ * ⚠️ Portalled, fixed and pointer-events-none. The panel clips, so an in-tree
+ * flyer is cut off at its edge, and the flyer must never eat a click.
  *
- * ⚠️ IT IS PORTALLED, FIXED AND pointer-events-none. The panel clips twice over,
- * so an in-tree flyer would be cut off at the panel's edge — which is exactly
- * where the interesting half of the journey happens. And it must never eat a
- * click: the owner is already reaching for the product picker.
- *
- * ⚠️ IT CANNOT REPORT FAILURE, so it must not be load-bearing. The attach and the
- * prompt already happened; this is a picture of something that is finished. If
- * the target is missing or the image 404s, the flight is skipped and nothing
- * about the outcome changes.
+ * It cannot report failure, so nothing may depend on it. The attach has already
+ * happened, and a missing target or a broken image just skips the flight.
  */
 export default function AdFlightOverlay({ flight, onDone }) {
   const [target, setTarget] = useState(null);
 
   /**
-   * ⚠️ THE TARGET IS MEASURED WHEN THE FLIGHT STARTS, NOT AT MODULE LOAD. The
-   * composer's image row has no height until it holds something, and it holds
-   * this ad — so measuring late reads the row AFTER the optimistic thumbnail has
-   * already expanded it, which is the position the flight should actually end at.
+   * The target is measured when the flight starts. The composer's image row has
+   * no height until the optimistic thumbnail expands it, and the expanded
+   * position is where the flight should end.
    */
   useEffect(() => {
     if (!flight) { setTarget(null); return; }

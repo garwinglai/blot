@@ -5,27 +5,21 @@ import { BlotLockMark } from "@/components/ui";
 /**
  * What the composer says while the welcome tutorial still has it shut.
  *
- * ⚠️ IT COVERS THE CONTROLS AND LEAVES THE GLOW ALONE. The rainbow ring is
- * painted by ChatInput on a layer OUTSIDE this box, so the composer still reads
- * as the live thing the walkthrough is heading toward rather than as a disabled
- * form. A placeholder alone was the first attempt and it was too quiet: the model
- * picker and the send arrow were still sitting there looking pressable, so the
- * only signal that nothing would happen was a line of grey text.
+ * ⚠️ Covers the controls but leaves the glow alone. The rainbow ring paints on a
+ * layer outside this box (in ChatInput), so the composer still reads as the live
+ * thing the walkthrough is heading toward rather than as a disabled form.
  *
- * ⚠️ ON THE LAST STEP IT BECOMES THE UNLOCK BUTTON, AND THAT IS THE WHOLE
- * ENDING. The gate used to come off by itself the instant the final step ticked,
- * which meant the moment the entire walkthrough builds toward happened while the
- * owner was looking at a panel somewhere else. Making it a click, HERE, puts the
- * unlock exactly where they are about to start typing.
+ * On the last step this becomes the unlock button, so the click that ends the
+ * tutorial happens right where the owner is about to start typing.
  *
- * ⚠️ THE EXTRA RING ONLY PAINTS ITS OVERHANG. It sits under this overlay (z-10 vs
- * z-20) and `inset: -3px` past the composer's edge, so the covered middle is
- * hidden and what shows is a halo — the same signal the rail and the task rows
+ * ⚠️ The extra ring only paints its overhang. It sits under this overlay (z-10 vs
+ * z-20) and `inset: -3px` past the composer's edge, so the covered middle stays
+ * hidden and what shows is a halo, the same signal the rail and the task rows
  * use. In front of the overlay it would wash the whole box.
  *
- * ⚠️ NOT `aria-hidden`. This is the only explanation on screen for why the
- * composer does not work, so a screen reader has to get it too. The textarea
- * underneath carries its own `disabled`.
+ * Not `aria-hidden`. This is the only explanation on screen for why the composer
+ * does not work, so a screen reader has to get it too. The textarea underneath
+ * carries its own `disabled`.
  */
 export default function ChatInputLockOverlay({ label, onUnlock }) {
   const ready = typeof onUnlock === "function";

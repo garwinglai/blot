@@ -45,12 +45,9 @@ describe("deriveClampNotes — landing-page homepage fallback", () => {
   });
 
   /**
-   * ⚠️ THIS USED TO ASSERT SILENCE, ON THE GROUNDS THAT A DIFFERENT ERROR COVERED IT. No error did.
-   * A plan with no product page AND no homepage fell through both branches here saying nothing, and
-   * checkPlanDestination skipped on the identical missing value saying nothing — so the owner got a
-   * campaign whose ads link to an empty string, with no warning from anywhere. Live on nomohaus.com
-   * 2026-08-29 that is exactly what shipped, and the only visible symptom was a landing-page
-   * analysis that never appeared.
+   * ⚠️ A plan with no product page and no homepage must raise a note here — otherwise this
+   * function and checkPlanDestination both skip silently on the same missing value, and the
+   * owner gets a campaign whose ads link to nothing, with no warning from anywhere.
    */
   it("raises the ads having NO destination at all, which nothing else was reporting", () => {
     const notes = deriveClampNotes({

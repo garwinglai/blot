@@ -1,43 +1,20 @@
 /**
- * WHICH ad account a read is about, when the owner has more than one.
+ * Which ad account a read is about, when the owner has more than one.
  *
- * ## ⚠️ THE BUG THIS EXISTS FOR: `.maybeSingle()` ON A MULTI-ACCOUNT USER
+ * ⚠️ Meta integration is one `user_integrations` row per connected ad
+ * account. A query ending in `.single()` or `.maybeSingle()` errors the
+ * moment an owner connects a second account, and a caller that destructures
+ * only `{ data }` swallows that error and reads the result as "not
+ * connected". This trap has recurred in this codebase — reach for this
+ * resolver rather than writing the query again.
  *
- * Meta integration is one `user_integrations` row PER connected ad account. So any
- * query that ends in `.single()` or `.maybeSingle()` ERRORS the moment an owner
- * connects a second account — and when the caller destructures only `{ data }`, that
- * error vanishes and the result reads as "not connected".
- *
- * Live 2026-09-10, garwing@blot.dev has two active rows, both with tokens:
- *
- *     act_1100910305500762   Blot Ads Manager
- *     act_536859234663026    NextPlate Ad Account
- *
- * `loadPastMetaAdSets` did exactly that, so it returned null, so `relevanceMatcher`
- * never ran, so the whole past-campaign matching feature was silently dead for the
- * only account that had enough history to use it. Nothing logged.
- *
- * This is a known trap in this codebase and it keeps recurring — it previously broke
- * the launch pickers and dropped the pixel from the strategist's context. Reach for
- * this resolver rather than writing the query again.
- *
- * ## The three answers, and why "needs a choice" is one of them
- *
- * With one account there is nothing to ask. With one already chosen for this
- * conversation, use it. With several and none chosen, the honest answer is NOT to pick
- * the first row — it is to say a choice is needed, so the caller can ask. Guessing here
- * means reading one business's campaign history to plan another's, which is worse than
- * reading none: the numbers look real and belong to someone else.
- *
- * ## ⚠️ NO ACCOUNT-WIDE DEFAULT, DELIBERATELY
- *
- * An earlier draft of this file stored a default on the integration row. That was
- * wrong twice over. It added a key that was read and never written — the same shape as
- * `force_use_past_data`, a flag two files read and nothing sets, whose comment still
- * describes a UI that was never built. And an owner running several businesses does not
- * have a default; they have a different answer per campaign. So the choice is scoped to
- * the conversation (`conversations.metadata.selected_ad_account_id`, which the chat
- * route already writes) or pinned to a plan, and there is no third place to look.
+ * The three answers, and why "needs a choice" is one of them: with one
+ * account there is nothing to ask; with one already chosen (pinned to this
+ * campaign, or the account-wide default), use it; with several and neither
+ * set, the honest answer is not to pick the first row but to say a choice is
+ * needed. Guessing here means reading one business's campaign history to
+ * plan another's, which is worse than reading none: the numbers look real
+ * and belong to someone else.
  */
 
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
@@ -91,9 +68,9 @@ export async function resolveAdAccount({ supabase, userId, preferredAdAccountId 
 
   if (preferredAdAccountId) {
     const pinned = usable.find((r) => r.ad_account_id === preferredAdAccountId);
-    // ⚠️ A PIN THAT NO LONGER RESOLVES IS NOT A REASON TO SUBSTITUTE ANOTHER ACCOUNT.
-    // The owner chose that one; if it is gone, say so rather than quietly reading a
-    // different business's numbers under the name of the campaign they pinned.
+    // ⚠️ A pin that no longer resolves is not a reason to substitute another
+    // account. The owner chose that one; if it is gone, say so rather than
+    // quietly reading a different business's numbers under the pinned name.
     if (pinned) return { integration: pinned, accounts, needsChoice: false, reason: "pinned" };
     return { integration: null, accounts, needsChoice: true, reason: "pinned_account_missing" };
   }
@@ -102,20 +79,9 @@ export async function resolveAdAccount({ supabase, userId, preferredAdAccountId 
     return { integration: usable[0], accounts, needsChoice: false, reason: "only_account" };
   }
 
-  /**
-   * ## ⚠️ ASKED ONCE, NOT ONCE PER CONVERSATION
-   *
-   * This function's own docblock has always said a per-campaign pin "outranks their
-   * account-wide default" — and there was no account-wide default. So an owner with two
-   * accounts was asked which one EVERY time they started a campaign, and every one of
-   * those turns spent a round trip and a message on a question they had already answered.
-   * The owner's note: "instead of asking for pixel and meta account so often (waste of
-   * token and time) i want to be able to set a default."
-   *
-   * The default is written by the picker itself (see rememberDefaultAdAccount), so the
-   * question is asked the first time and never again. It is still only a DEFAULT: a
-   * per-campaign pin beats it, and changing it is one pick away.
-   */
+  // Account-wide default, written by the picker itself (see
+  // rememberDefaultAdAccount): the owner is asked once, not every campaign.
+  // It is still only a default — a per-campaign pin beats it.
   const preferred = usable.find((r) => r?.metadata?.is_default_ad_account === true);
   if (preferred) {
     return { integration: preferred, accounts, needsChoice: false, reason: "account_default" };
@@ -128,14 +94,14 @@ export async function resolveAdAccount({ supabase, userId, preferredAdAccountId 
 /**
  * Remember the account the owner just picked as their default.
  *
- * ⚠️ FIRST PICK WINS, AND A LATER PICK MOVES IT. Their most recent explicit choice is the
- * best statement of which account they work in, so this always writes — an owner who
- * switches has switched. What it must never do is write a default nobody chose, which is
- * why only the picker calls it.
+ * ⚠️ A later pick moves the default. Their most recent explicit choice is the
+ * best statement of which account they work in, so this always writes — an
+ * owner who switches has switched. It must never write a default nobody
+ * chose, which is why only the picker calls it.
  *
- * ⚠️ ONE ROW HOLDS THE FLAG. Clearing it from the others is what stops two defaults
- * existing, which would make `find` above depend on row order — the exact bug
- * pixelIntegrationRows documents from the other direction.
+ * ⚠️ Only one row holds the flag. Clearing it from the others is what stops
+ * two defaults existing, which would make `find` above depend on row order
+ * (the same instability pixelIntegrationRows guards against for reads).
  *
  * Best effort: a failure costs one more picker, never the turn.
  */

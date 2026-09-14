@@ -1,9 +1,9 @@
 /**
  * Funnel taxonomy definitions for v5 plans.
  *
- * Master doc Section 5: video creatives have 6 stages, static creatives 5
- * (hook stage skipped — no research-backed static-equivalent attention metric).
- * Each stage carries observability prerequisites consumed by Phase F analyzer.
+ * Video creatives have 6 stages, static creatives 5 (hook stage skipped — no
+ * research-backed static-equivalent attention metric). Each stage carries
+ * observability prerequisites consumed by the Phase F analyzer.
  *
  * TWO taxonomies today. They share the top of the funnel (impression → hook →
  * click → lpv, all Meta-native or pixel-pageview) and diverge below it, because
@@ -22,16 +22,13 @@
  * cited "add to cart rate" for a product that has no cart.
  */
 
-// Source: master doc Section 5 funnel taxonomy | confidence: HIGH
 export const FUNNEL_TAXONOMY_ID = "ecom_dtc_v1";
 
-// Source: same first-principles design, applied to signup-led funnels | confidence: HIGH
 export const SAAS_FUNNEL_TAXONOMY_ID = "saas_signup_v1";
 
 /** Every taxonomy id the plan schema accepts. */
 export const FUNNEL_TAXONOMY_IDS = Object.freeze([FUNNEL_TAXONOMY_ID, SAAS_FUNNEL_TAXONOMY_ID]);
 
-// Source: master doc Section 5 video stages | confidence: HIGH
 export const VIDEO_STAGES = Object.freeze([
   "impression",
   "hook",
@@ -41,7 +38,6 @@ export const VIDEO_STAGES = Object.freeze([
   "purchase",
 ]);
 
-// Source: master doc Section 5 static stages | confidence: HIGH
 export const STATIC_STAGES = Object.freeze([
   "impression",
   "click",
@@ -50,7 +46,6 @@ export const STATIC_STAGES = Object.freeze([
   "purchase",
 ]);
 
-// Source: master doc Section 5 per-stage prereq table | confidence: HIGH
 export const STAGE_REQUIRES = Object.freeze({
   impression: [],
   hook: [], // Meta-native delivery metric, no prereqs
@@ -115,14 +110,14 @@ const TAXONOMIES = Object.freeze({
   [SAAS_FUNNEL_TAXONOMY_ID]: SAAS_SIGNUP_V1,
 });
 
-/** Resolve a taxonomy definition by id, defaulting to ecom (the v5 original). */
+/** Resolve a taxonomy definition by id, defaulting to ecom. */
 export function funnelTaxonomy(taxonomyId) {
   return TAXONOMIES[taxonomyId] || ECOM_DTC_V1;
 }
 
 export function stagesForCreativeMix(creativeMix = "mixed", taxonomyId = FUNNEL_TAXONOMY_ID) {
-  // Master doc Section 5: mixed defaults to video shape; per-ad filtering is
-  // the analyzer's job. static_only collapses to 5 stages.
+  // Mixed defaults to video shape; per-ad filtering is the analyzer's job.
+  // static_only collapses to 5 stages.
   const tax = funnelTaxonomy(taxonomyId);
   return creativeMix === "static_only" ? tax.static_stages : tax.video_stages;
 }
@@ -184,7 +179,6 @@ export function resolveFunnelTaxonomyId({ productType, businessModel, conversion
 // applies_to — gate by creative format. Hook + hold_rate are video-only.
 // ──────────────────────────────────────────────────────────────────────────
 
-// Source: senior-engineer first-principles design 2026-05-26 | confidence: HIGH
 export const ALL_BAND_METRICS = Object.freeze([
   // STAGE (6) — funnel chart axis
   { kind: "stage", metric: "impression", display_name: "Impressions",
@@ -256,7 +250,6 @@ const SHARED_TOP_OF_FUNNEL = ALL_BAND_METRICS.filter((m) =>
   ["impression", "hook", "click", "lpv", "cpm", "frequency", "hold_rate", "cpc"].includes(m.metric),
 );
 
-// Source: first-principles design applied to signup funnels 2026-08-07 | confidence: HIGH
 export const SAAS_BAND_METRICS = Object.freeze([
   ...SHARED_TOP_OF_FUNNEL.filter((m) => m.kind === "stage"),
 
@@ -312,7 +305,7 @@ export const EVERY_BAND_METRIC = Object.freeze(
  * Static-only campaigns drop video-only metrics (hook, hold_rate).
  *
  * @param {"video"|"static_only"|"mixed"} [creativeMix="mixed"]
- * @param {string} [taxonomyId] - defaults to ecom_dtc_v1 (the v5 original)
+ * @param {string} [taxonomyId] - defaults to ecom_dtc_v1
  * @returns {ReadonlyArray<typeof ALL_BAND_METRICS[number]>}
  */
 export function bandMetricsForCreativeMix(creativeMix = "mixed", taxonomyId = FUNNEL_TAXONOMY_ID) {

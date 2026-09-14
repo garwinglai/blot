@@ -6,9 +6,9 @@ import { readBenchmarks } from "@/lib/ads/plan/readCampaignStrategy";
 /**
  * What the industry pays, and what this business can afford to pay.
  *
- * ⚠️ THE COST-PER-RESULT ROW LEADS AND CARRIES THE BREAK-EVEN. Every other row is
- * context; this one is the bar. The industry's cost per lead is interesting, the price
- * above which a lead stops paying for itself is the number that ends the campaign.
+ * ⚠️ The cost-per-result row leads and carries the break-even. Every other row
+ * is context. The price above which a result stops paying for itself is the
+ * number that ends the campaign.
  */
 export default function Benchmarks({ planData }) {
   const { money } = useMoney();
@@ -20,12 +20,9 @@ export default function Benchmarks({ planData }) {
       key: "cost_per_result",
       label: `Cost per ${b.resultNoun}`,
       value: `${money(b.projectedCostLowCents)} to ${money(b.projectedCostHighCents)}`,
-      // ⚠️ THIS ROW IS A PROJECTION, NOT A PUBLISHED RANGE. It reads off
-      // `projected_cpa_range_cents`, which is what Blot expects THIS campaign to do,
-      // while every row under it reads off `expected_bands`, which are cited industry
-      // figures. Sitting in one table under one heading they looked like the same
-      // kind of number, so the note names which it is. The empty source cell beside
-      // it then reads as meaningful rather than missing.
+      // ⚠️ This row is a projection (`projected_cpa_range_cents`), not a published
+      // range like the rows under it (`expected_bands`, cited industry figures).
+      // The note says which it is so the two aren't read as the same kind of number.
       note: b.breakEvenPerResultCents
         ? `Blot projects this at your budget. It has to stay under ${money(b.breakEvenPerResultCents)} to pay for itself.`
         : "Blot projects this at your budget.",
@@ -43,11 +40,10 @@ export default function Benchmarks({ planData }) {
   if (!rows.length) return null;
 
   /**
-   * ⚠️ THE SOURCE COUNT IS A COLUMN, NOT A NOTE UNDER EACH LABEL. It used to render
-   * as a second line per row, so six rows carried six near-identical "3 published
-   * sources" lines and the table read as prose. It stays visible rather than being
-   * dropped: this reader checks the reasoning, and a benchmark with no provenance is
-   * a number someone made up. It hides under 560px, where the range needs the width.
+   * The source count is a column, not a note under each label, so it stays
+   * scannable rather than reading as prose. Stays visible: a benchmark with no
+   * provenance reads as a number someone made up. Hides under 560px, where the
+   * range needs the width.
    */
   return (
     <div className="max-w-[46rem]">

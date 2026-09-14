@@ -1,7 +1,7 @@
 /**
  * Forward-projecting seasonality multiplier for Meta CPM across a campaign's
- * run-window. Built on the v2 funnelBenchmarkPlaybook (2026-05-01) monthly
- * CPM multipliers — Q4 holiday spike is the dominant signal (Nov ×1.41).
+ * run-window. Built on the funnelBenchmarkPlaybook monthly CPM multipliers —
+ * Q4 holiday spike is the dominant signal (Nov ×1.41).
  *
  * Plan-time-only multipliers break for any campaign that crosses month
  * boundaries: a 30-day run launched Oct 25 hits both Oct (×1.20) and Nov
@@ -30,10 +30,8 @@ export function getMonthlyCpmMultiplier(monthIndex) {
  * across month boundaries: a campaign Oct 25 → Nov 23 returns
  * (7 × 1.20 + 23 × 1.41) / 30 ≈ 1.36.
  *
- * For ongoing campaigns (durationDays null/undefined), defaults to the
- * single-month multiplier at startDate. The user agreed to plan-time only
- * for v1; if we later support a real "ongoing horizon" projection, the
- * default horizon goes here.
+ * For ongoing campaigns (durationDays null/undefined), averages a 30-day
+ * window from startDate.
  *
  * @param {Object} args
  * @param {Date|string} args.startDate - Launch date (string parsed as UTC ISO)
@@ -66,9 +64,8 @@ export function getAverageSeasonalityForRange({ startDate, durationDays } = {}) 
 }
 
 /**
- * Per-day multiplier series. Useful for budget-pacing curves later (currently
- * unused but ships orphaned for the next phase). Returns one entry per day
- * across the run window with the matching CPM multiplier.
+ * Per-day multiplier series, one entry per day across the run window with the
+ * matching CPM multiplier. No production caller yet.
  */
 export function getDailyMultiplierSeries({ startDate, durationDays } = {}) {
   const start = toDate(startDate);

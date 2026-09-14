@@ -3,17 +3,13 @@
 import { SCRIPT } from "@/content/onboardingScript";
 
 /**
- * The curated questions. This is what replaced the model.
+ * The curated questions, with answers we wrote.
  *
- * ⚠️ FOUR QUESTIONS WE WROTE THE ANSWERS TO, NOT A TEXT BOX. A free-text box on
- * an unauthenticated page is a model endpoint anyone can point a script at, and
- * the visitor who wonders "what can this thing actually do" is answered just as
- * well by a written paragraph as by a generated one — better, because we can
- * make sure it is true.
+ * ⚠️ Fixed questions, not a text box. A free-text box on an unauthenticated page
+ * is a model endpoint anyone can script against.
  *
- * ⚠️ AN ASKED QUESTION LEAVES THE CARD. The reducer filters it out, so the list
- * shrinks as they work through it. A card that keeps offering a question they
- * just had answered reads as a loop rather than as a conversation.
+ * An asked question is filtered out upstream (leadScript.js), so the list shrinks
+ * rather than reading as a loop.
  */
 export default function QuestionsCard({ items, onAsk, busy }) {
   if (!items?.length) return null;

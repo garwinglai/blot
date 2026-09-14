@@ -6,11 +6,10 @@ const OBJECTIVES = ["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"];
 const ALL = [...new Set(OBJECTIVES.flatMap((o) => optimizationEventOptions(o)))];
 
 /**
- * The strategist's menu used to be bare enum names, which left the list's ORDER
- * as the only thing distinguishing the options — so ordering it was, silently,
- * recommending. The replacement is per-event facts, which only works if every
- * event has them: a missing entry silently degrades back to a naked name, and
- * back to position deciding.
+ * Each event in the strategist's menu needs its own facts (what/signal/volume).
+ * Without them, the list's order becomes the only thing distinguishing the
+ * options — a missing entry silently degrades to a naked name, and back to
+ * position deciding.
  */
 describe("every legal event reaches the strategist with facts attached", () => {
   it("covers every event across every objective", () => {

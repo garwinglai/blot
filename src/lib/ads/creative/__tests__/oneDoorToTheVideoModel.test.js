@@ -1,5 +1,5 @@
 /**
- * THE ARCHITECTURAL INVARIANT: there is exactly one door to a video model.
+ * The architectural invariant: there is exactly one door to a video model.
  *
  * The sibling of oneDoorToTheImageModel. renderVideo's gate only works because it
  * is the only thing that calls generateReel / referenceToVideo. A new call site

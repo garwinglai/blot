@@ -7,9 +7,9 @@ import { readStrategyFacts } from "@/lib/ads/plan/readCampaignStrategy";
  * The four facts an owner checks before reading anything else: what it costs, what it
  * is for, how long it runs, and what Meta is being told to chase.
  *
- * ⚠️ NO CARDS AND NO GRID OF TILES. Four short lines with their labels set small and
- * quiet, so the values are what the eye lands on. A dashboard of stat tiles would make
- * this read as a report of what happened rather than a statement of what will.
+ * ⚠️ No cards, no grid of tiles. Four short lines with quiet labels, so the
+ * values are what the eye lands on. A dashboard of stat tiles reads as a
+ * report of what happened rather than a statement of what will.
  */
 export default function StrategyFacts({ planData, product }) {
   const { money } = useMoney();
@@ -28,10 +28,9 @@ export default function StrategyFacts({ planData, product }) {
       value: f.productName ? `${cap(f.goal)} for ${f.productName}` : cap(f.goal),
       note: null,
     } : null,
-    // ⚠️ THE RANGE IS THE HEDGE, AND THE NOTE SAYS WHY. `confidence: "low"` is the
-    // common case, because most plans are priced off category benchmarks rather than
-    // this account's own history. Printing "10 to 23 leads" flat would read as a
-    // commitment Blot has no data to make.
+    // ⚠️ The range is the hedge. `confidence: "low"` is the common case, since
+    // most plans are priced off category benchmarks, not this account's own
+    // history, so a flat number would read as a commitment Blot can't back.
     f.expectedResultsLow && f.expectedResultsHigh && f.durationDays ? {
       label: "What to expect",
       value: `${f.expectedResultsLow} to ${f.expectedResultsHigh} ${f.resultNoun}s over ${f.durationDays} days`,
@@ -48,11 +47,9 @@ export default function StrategyFacts({ planData, product }) {
 
   if (!rows.length) return null;
 
-  // ⚠️ 10rem, NOT 8.5rem. "META OPTIMIZES FOR" is the longest label here and at
-  // 10.5px mono with 0.13em tracking it wrapped to two lines in the narrower column,
-  // which pushed its value out of line with the two above it. Fixing the column is
-  // the right move over shortening the label: "Meta optimizes for" is what the field
-  // means, and a shorter label would need a tooltip to say so.
+  // ⚠️ 10rem label column. "Meta optimizes for" is the longest label and needs
+  // the width to stay on one line, or its value falls out of alignment with
+  // the rows above it. Widen the column rather than shortening the label.
   return (
     <dl className="space-y-5">
       {rows.map((r) => (

@@ -5,17 +5,13 @@ import Image from "next/image";
 /**
  * The Blot mark, on its own.
  *
- * ⚠️ THIS EXISTS BECAUSE BlotLockMark WAS BEING USED AS A LOGO. That component is
- * the mark WITH A PADLOCK on its corner and it means one specific thing — "this part
- * of Blot is not open to you yet" — so reaching for it as a brand mark puts a lock
- * on Blot's face in places nothing is locked. Seen live in the Creative Studio's
- * prompt field and its empty state, where the padlock read as a disabled feature.
+ * ⚠️ Use this for plain branding, not BlotLockMark. That component's padlock
+ * means "this part of Blot is not open to you yet", so reaching for it as a
+ * logo puts a lock on Blot's face somewhere nothing is locked.
  *
- * ⚠️ BOTH LOGOS RENDER AND CSS PICKS ONE. The `.dark` class is set pre-paint by the
- * layout's theme script, so `.logo-light` / `.logo-dark` resolve before the first
- * frame. Branching in JS would flash the wrong mark on load. Same trick as
- * BlotLockMark and RailLogo — this is deliberately the same mechanism, minus the
- * badge.
+ * ⚠️ Both logos render and CSS picks one. The `.dark` class is set pre-paint by
+ * the layout's theme script, so branching in JS would flash the wrong mark on
+ * load. Same trick as BlotLockMark and RailLogo, minus the badge.
  */
 export default function BlotMark({ size = 16, className = "" }) {
   // ⚠️ `alt` IS REPEATED ON EACH IMAGE, not just in the spread. jsx-a11y reads the

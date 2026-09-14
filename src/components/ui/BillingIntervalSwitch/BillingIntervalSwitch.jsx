@@ -3,37 +3,23 @@
 export const SEMIANNUAL_LABEL = "Pay for 6 months at once";
 
 /**
- * The monthly / bi-annual switch, one per plan card.
+ * The monthly / bi-annual switch, one per plan card. Used on the onboarding
+ * paywall and billing settings, where each card has its own Subscribe button
+ * and its own term. The landing page uses a page-wide IntervalToggle instead.
  *
- * It replaced a segmented control that sat above the cards and drove all of them
- * at once. Per card is the honest place for it: each card has its own Subscribe
- * button, so the term is part of that card's offer, not a page-wide mode.
+ * The label never changes: it always names what turning the switch on does,
+ * and state is carried by weight and colour alone (grey when off, full ink
+ * when on).
  *
- * The LABEL NEVER CHANGES — it always names what turning it ON does, and the
- * state is carried by weight and colour alone (grey and quiet when off, full ink
- * when on). A label that swapped to "Billed monthly" would make the reader
- * re-read the same line on every flip to work out what they'd just picked.
+ * It names the action ("Pay for 6 months at once") rather than the billing
+ * cadence, since `terms` underneath already states the cadence with the amount
+ * attached ("$299 every 6 months").
  *
- * It names the ACTION ("Pay for 6 months at once") rather than the billing
- * cadence, because `terms` underneath already states the cadence with the amount
- * attached — "$299 every 6 months". Two lines saying "every 6 months" made the
- * reader check whether they were the same fact.
+ * `terms` is passed on both intervals and faded rather than unmounted, so the
+ * block keeps its height and nothing below the switch jumps when it flips.
  *
- * ⚠️ THIS SWITCH IS NO LONGER ON THE LANDING PAGE. That section moved to a
- * segmented Monthly / Bi-annual control above the cards
- * (ui/IntervalToggle), because one term now drives both cards
- * and a per-card switch drawn twice for a single choice reads as two choices.
- * The remaining callers are the onboarding paywall and billing settings, where a
- * per-card switch is still the right shape — so the styling here is unchanged
- * from what those two have always shown.
- *
- * `terms` is passed on BOTH intervals and faded rather than unmounted, so the
- * block keeps its height and nothing below the switch jumps when it's flipped.
- *
- * It sits on its OWN line rather than to the right of the label. Beside the
- * label it fits a wide landing card and wraps on a narrow paywall one, and a
- * wrap that only happens on one of two side-by-side cards knocks them out of
- * alignment. A line of its own is the same height at every card width.
+ * It sits on its own line rather than beside the label, since a wrap on a
+ * narrow card would knock two side-by-side cards out of alignment.
  */
 export default function BillingIntervalSwitch({ value, onChange, terms = null, disabled = false }) {
   const on = value === "semiannual";

@@ -4,21 +4,20 @@ import { APPLY_IS_LIVE, APPLY_PATH } from "@/content/apply";
 /**
  * /sitemap.xml
  *
- * ⚠️ THE SITE HAD NEITHER A SITEMAP NOR A robots.txt UNTIL NOW. Crawlers found
- * pages by following links or not at all, which particularly hurt /blog and
- * /tools — the two surfaces built to be found by strangers, and the two whose
- * URLs appear nowhere except inside a client-rendered nav dropdown.
+ * ⚠️ /blog and /tools are the surfaces built to be found by strangers, and their
+ * URLs appear nowhere except inside a client-rendered nav dropdown — without a
+ * sitemap, crawlers would only find them by following links, or not at all.
  *
- * ⚠️ MARKETING SURFACES ONLY. Everything behind auth is excluded here AND
+ * ⚠️ Marketing surfaces only. Everything behind auth is excluded here and
  * disallowed in robots.js, and the two lists have to agree. A signed-out crawler
  * hitting /home gets middleware's redirect to the landing page, so indexing it
  * would file a duplicate of "/" under the wrong URL.
  *
- * ⚠️ /signup IS DELIBERATELY ABSENT. It redirects to /start for anyone without a
+ * ⚠️ /signup is deliberately absent. It redirects to /start for anyone without a
  * lead cookie, which every crawler is, so listing it would submit a URL that is
  * a guaranteed redirect. /start is the real entry point and is listed instead.
  *
- * ⚠️ revalidate MATCHES /blog's, AND IT HAS TO BE SET EXPLICITLY. Next prerenders
+ * ⚠️ revalidate matches /blog's, and it has to be set explicitly. Next prerenders
  * this file statically even though it awaits Notion, so without a revalidate the
  * blog list is frozen at whatever was published on the day of the last deploy —
  * every post written afterwards is missing from the sitemap until someone happens
@@ -38,7 +37,7 @@ const BASE = "https://www.blot.dev";
 const STATIC_ROUTES = [
   { path: "/", priority: 1.0, changeFrequency: "weekly" },
   /**
-   * ⚠️ THE GIVEAWAY ONLY APPEARS ONCE IT IS LAUNCHED. A sitemap entry is an
+   * ⚠️ The giveaway only appears once it is launched. A sitemap entry is an
    * active submission to Google, not a passive link, so leaving /apply in here
    * while it is hidden from the footer would get it crawled and indexed anyway —
    * the page would be unlaunched everywhere except in search results, which is
@@ -66,7 +65,7 @@ export default async function sitemap() {
   }));
 
   /**
-   * ⚠️ A NOTION OUTAGE MUST NOT TAKE THE SITEMAP DOWN WITH IT. This is a network
+   * ⚠️ A Notion outage must not take the sitemap down with it. This is a network
    * call to a third party inside a file that every crawler requests, and an
    * unhandled throw here serves a 500 for the whole sitemap — losing the ten
    * static URLs above as well as the posts. Degrade to the static list instead:

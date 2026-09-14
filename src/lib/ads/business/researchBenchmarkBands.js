@@ -1,10 +1,10 @@
 /**
  * researchBenchmarkBands — Tier 2 of the 3-tier band cascade.
  *
- * Issues an LLM research call (Sonnet 4.6 with built-in web_search) that
- * fetches cited bands for the requested metrics. The LLM returns numeric
- * ranges + cited sources per metric; this module computes confidence
- * deterministically from those sources via computeBandConfidence.
+ * Issues an LLM research call (no web access) for cited bands on the
+ * requested metrics. The LLM returns numeric ranges + cited sources per
+ * metric; this module computes confidence deterministically from those
+ * sources via computeBandConfidence.
  *
  * Cached by canonical input dimensions (90-day TTL). See benchmarkCache.js.
  *
@@ -12,9 +12,6 @@
  * metric, that metric gets a tier3_unavailable band with null low/high.
  * Resolver propagates this to the user (no silent fallback to generic
  * medians).
- *
- * Cost envelope per cache miss: ~$0.15-0.40 (8 web searches @ $0.01 each
- * + Sonnet 4.6 tokens). Cache hits are free + instant.
  */
 
 import { z } from "zod";
@@ -32,7 +29,6 @@ import {
 
 const LLM_MODEL = "claude-sonnet-4-6";
 
-// Source: master §16 — Zod-enforced LLM output schema | confidence: HIGH
 const SourceSchema = z.object({
   name: z.string().min(1),
   url: z.string().min(1),
@@ -40,10 +36,8 @@ const SourceSchema = z.object({
   value: z.string().optional(), // human verbatim e.g. "$14.20 median CPM"
 });
 
-// Union across taxonomies, not one funnel's catalog — the enum's job is to
-// accept back whatever we asked for, and the caller decides which funnel's
-// metrics those are. Narrowing this to the ecom catalog silently rejected
-// every saas_signup_v1 band the LLM returned.
+// Union across taxonomies, not one funnel's catalog. Narrowing this to the
+// ecom catalog silently rejects every saas_signup_v1 band the LLM returns.
 const ALL_METRIC_KEYS = EVERY_BAND_METRIC.map((m) => m.metric);
 
 const LlmBandSchema = z.object({
@@ -116,17 +110,10 @@ async function callLlmResearch({ dimensions, missingMetrics }) {
   const system = systemPrompt();
   const prompt = userPrompt({ dimensions, missingMetrics });
 
-  // NO `tools` here, deliberately. This call used to pass
-  // `anthropic.tools.webSearch_20250305`, which generateObject drops on the floor
-  // — the SDK takes no `tools` parameter and hands unknown keys to
-  // prepareCallSettings, which keeps only temperature-and-friends. The model never
-  // had a search tool; it was answering from training data while a system prompt
-  // insisted on live 2025-2026 citations. Removing the dead key changes no
-  // behaviour and stops the code claiming a capability it does not have.
-  //
-  // Restoring real search means generateTextWithFallback (which does support
-  // tools) AND a price for it: Anthropic's server-side web search bills per
-  // search on top of tokens, so nothing in LLM_PRICES would catch it.
+  // No `tools`: generateObject silently drops them, so this model has no web
+  // search. Real search needs generateTextWithFallback plus pricing for it,
+  // because Anthropic bills server-side web search per search on top of tokens
+  // and LLM_PRICES does not cover that.
   const { object } = await generateObjectWithFallback("premium", {
     schema: LlmResponseSchema,
     system,

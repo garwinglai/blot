@@ -28,26 +28,15 @@ beforeEach(() => {
   volumes.mockResolvedValue({ PAGEVIEW: 5680, LEADTRYFREE: 30 });
 });
 
-/**
- * ⚠️ THE REGRESSION THIS FILE EXISTS FOR. Live 2026-08-26 a brand-new owner who
- * had never connected Meta was told four times in sixteen minutes to "go through
- * the pixel mapping card above". The card renders null with no events, so there
- * was never a card — he could not answer, which made the prompt's nag rule fire
- * again every turn. He stopped replying and never launched a campaign.
- */
+// If this state misreports "not connected" while a live row exists, the
+// prompt's nag rule tells an already-connected owner to use a card that
+// renders nothing, on every turn, with no way to answer it.
 describe("no Meta connection", () => {
-  /**
-   * ⚠️ THIS TEST USED TO ASSERT THE OPPOSITE, AND THE OLD EXPECTATION WAS THE BUG.
-   *
-   * A row with a live token IS a connection, whatever the caller happened to pass. The
-   * caller has no token in a case that is the opposite of disconnected: several ad
-   * accounts, where resolveAdAccount rightly refuses to guess which one — and live
-   * 2026-09-12 an owner with two connected accounts was told "your Meta account isn't
-   * connected yet" in the middle of a budget conversation.
-   *
-   * The regression this file exists for is the NEXT test: an owner with NO rows. That one
-   * is unchanged and still the thing to protect.
-   */
+  // A row with a live token is a connection, regardless of whether the caller
+  // passed a token. The caller has no token exactly when several accounts
+  // exist and none is chosen yet (resolveAdAccount refuses to guess) — that
+  // must not read as disconnected. An owner with no rows at all (next test)
+  // still must.
   it("does not call a live connection missing just because the caller had no token", async () => {
     const out = await call([row({ pixel_id: PIXEL })], { accessToken: null });
     expect(out.state).not.toBe("meta_not_connected");
@@ -143,16 +132,9 @@ describe("which pixel it asks about", () => {
   });
 });
 
-/**
- * ## ⚠️ AMBIGUITY IS NOT ABSENCE, AND THIS SAID IT WAS
- *
- * The first line returned "meta_not_connected" whenever the CALLER had no access token,
- * before looking at anything. A caller has no token in a case that is the opposite of
- * disconnected: several ad accounts, where resolveAdAccount rightly refuses to guess.
- *
- * Live 2026-09-12 an owner with two connected accounts was told "your Meta account isn't
- * connected yet", with a link to connect it, in the middle of a budget conversation.
- */
+// Ambiguity (several accounts, none chosen) is not absence. A caller with no
+// access token can still be connected, so this must not report
+// "meta_not_connected" for that case.
 describe("an owner whose account is connected but not yet chosen", () => {
   const connectedRows = [
     { id: "r1", access_token: "t1", metadata: {} },

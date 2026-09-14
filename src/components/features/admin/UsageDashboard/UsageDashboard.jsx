@@ -8,16 +8,14 @@ import RecentGrants from "./RecentGrants";
 import UserRow from "./UserRow";
 
 /**
- * Adjust what an account gets: credits, and free trial days. Comping a prospect
- * enough to actually try Blot, taking a comp back when it went to the wrong
- * account, and giving someone who ran out of week a few more days.
+ * Adjust what an account gets: credits, and free trial days.
  *
  * Credits act on the purchased pool, so a grant never expires and survives them
- * subscribing later. Plan credits are never touched from here — the renewal cron
- * SETS that pool, so any hand adjustment to it would be wiped at the next cycle.
+ * subscribing later. Plan credits are never touched from here. The renewal cron
+ * sets that pool, so a hand adjustment would be wiped at the next cycle.
  *
- * Free days are stored as `trial_grants.trial_extra_days`, NOT by moving the
- * trial start date. See the migration for why that distinction is load-bearing.
+ * ⚠️ Free days are stored as `trial_grants.trial_extra_days`. Never move the
+ * trial start date.
  */
 export default function UsageDashboard({ users, recent }) {
   const router = useRouter();

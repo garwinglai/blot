@@ -4,7 +4,7 @@
 
 /** Row label by objective: Sales picks a conversion event, upper-funnel a goal. */
 export function optimizationRowLabel(metaObjective) {
-  // Leads now picks between Lead, CompleteRegistration and Subscribe, so it's
+  // Leads also picks between Lead, CompleteRegistration and Subscribe, so it's
   // a conversion-event choice too, not a fixed goal.
   if (metaObjective === "OUTCOME_SALES" || metaObjective === "OUTCOME_LEADS") return "Conversion event";
   return "Optimization goal";
@@ -48,15 +48,10 @@ export function canonicalEvent(name) {
 /**
  * The fields to clear when the optimization event changes.
  *
- * ⚠️ THE REVIEW CONFIRMATION IS AN ANSWER ABOUT ONE SPECIFIC EVENT. It records
- * that the owner looked at their pixel and said which of its events counts as,
- * say, a purchase. Change the campaign to optimise for signups and that answer
- * is about a question nobody is asking any more — but conversion_event_confirmed_at
- * survived the edit, so the launch gate stayed green and the plan pushed a
- * custom event chosen for the OLD target. The stamp and the pick both die with
- * the event they were made about; the gate then asks again, which is the point.
- *
- * Spread into any partial that writes optimization_event.
+ * ⚠️ conversion_event_confirmed_at is the owner's confirmation of ONE specific
+ * event. If it survives an event change, the launch gate stays green for a
+ * confirmation that no longer applies. Spread into any partial that writes
+ * optimization_event.
  */
 export const CLEARED_ON_EVENT_CHANGE = Object.freeze({
   optimization_custom_event: null,
@@ -66,18 +61,10 @@ export const CLEARED_ON_EVENT_CHANGE = Object.freeze({
 /**
  * What each optimization event actually IS, and the trade-off that decides it.
  *
- * ⚠️ THE STRATEGIST'S MENU USED TO BE BARE ENUM NAMES — "events [SUBSCRIBE,
- * COMPLETE_REGISTRATION, LEAD]" and nothing more. With no stated difference
- * between them, position was one of the only signals the model had left, so the
- * list's ORDER was silently doing the choosing. Ordering it by signal quality
- * meant recommending the rarest event first; ordering it any other way just
- * moved the bias somewhere less defensible.
- *
- * The fix is not a better order, it is giving the model something to reason
- * from. `signal` is the real trade-off (closeness to revenue bought with
- * volume), and `volume` is what decides whether an event can clear Meta's
- * ~50-per-week learning bar at this business's budget. Both are facts about the
- * event, not instructions about which to pick — the judgment stays the LLM's.
+ * `signal` is closeness to revenue; `volume` is whether the event can clear
+ * Meta's ~50-per-week learning bar at this business's budget. Both are facts
+ * about the event, not instructions about which to pick — the judgment stays
+ * the LLM's.
  *
  * Keep an entry for EVERY event in OBJECTIVE_EVENTS; a test asserts that, so a
  * new option can never reach the strategist as a name with no meaning attached.
@@ -105,11 +92,10 @@ export const EVENT_GUIDE = Object.freeze({
 /**
  * Meta's own standard pixel events. Anything else a pixel sends is custom.
  *
- * ⚠️ LIVES IN LIB, NOT IN THE PIXEL SERVICE, because the pure planning code has
- * to make this distinction too. Reconstructing events from cached volumes loses
- * the `standard` flag the API response carried, and without a way to recover it
- * PageView reads as an unidentified custom event — one nobody is ever asked
- * about, so a mapping gate keyed off it can never be satisfied.
+ * ⚠️ Lives in lib, not the pixel service, because pure planning code needs this
+ * distinction too. Cached/reconstructed event volumes lose the `standard` flag
+ * the API response carried, so without this list PageView would read as an
+ * unidentified custom event that no mapping gate can ever satisfy.
  */
 export const STANDARD_EVENT_NAMES = Object.freeze([
   "PageView", "ViewContent", "Search", "AddToCart", "AddToWishlist",

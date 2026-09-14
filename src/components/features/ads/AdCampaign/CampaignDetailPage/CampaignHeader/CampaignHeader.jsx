@@ -14,57 +14,37 @@ import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
  * One row for identity: the switch, the name, the status, and the product on the
  * far right.
  *
- * ⚠️ THE STATUS USED TO OWN A ROW OF ITS OWN AND DELIBERATELY DOESN'T ANYMORE.
- * Four stacked header bands put ~45% of the panel above the first number, and
- * the row that went was the one carrying a single pill. Switch, name and status
- * are one thought — "this campaign, and whether it's running" — so they read as
- * one line, and everything the header no longer spends is a table row you can
- * see without scrolling.
+ * No spend or cost figures here. Those move with the date filter and belong
+ * where that filter is visible. Status does not move with it.
  *
- * ⚠️ IT IS NOT A PILL AND IT IS NOT A NUMBER. The pill made a badge out of three
- * words and was the loudest thing on a page whose job is showing figures. The
- * spend and cost-per-result that briefly sat here are gone for a different
- * reason: they move with the date filter, so the same line said different things
- * depending on a control two rows below (and on Blot's Analysis that control
- * isn't even on screen). Status doesn't move with the filter. Money does, and it
- * belongs where its window is visible.
- *
- * ⚠️ DO NOT MERGE THIS INTO THE TABS ROW. That was tried on paper and dies on
- * the Analysis tab, where the same row already carries the history dropdown and
- * the Reanalyze button: it wraps straight back to four bands and the saving is
- * imaginary. Identity here, navigation and per-tab controls there.
+ * Kept separate from the tabs row, which already carries per-tab controls
+ * (history dropdown, Reanalyze) and would wrap.
  *
  * Shared with the plan brief (CampaignDetailContent renders one header for
  * both), so the two surfaces cannot drift apart.
  */
 export default function CampaignHeader({ campaign, product, onLinkProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null, chatCampaignId = null, goLive = null, adReview = null }) {
   const key = statusKey(campaign, wentLiveAt);
-  // Why isn't it delivering, from real signals (effective status + Meta issues)
-  // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
-  // single-campaign fetch. Only surfaced when the user meant it to run (or Meta
-  // flagged an issue) — a deliberately paused campaign needs no callout.
+  // Why it isn't delivering, from effective status and Meta issues. Only shown
+  // when the user meant it to run or Meta flagged an issue. A deliberately
+  // paused campaign needs no callout.
   const deliveryReason = getDeliveryReason(campaign.effectiveStatus, campaign.hasIssues, campaign.issuesInfo);
   const showNotSpending = !!deliveryReason && (campaign.configuredStatus === "ACTIVE" || campaign.hasIssues);
-  // Asked here as well as inside ReviewChip so the line that would hold it can
-  // decide whether to exist at all. A row rendered for a component that returns
-  // null is a row of whitespace nobody asked for.
+  // Checked here as well as inside ReviewChip so the line below renders only
+  // when it has something to hold.
   const showReview = !!reviewChipLabel(adReview);
 
   return (
     <header className="mb-3 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          {/* The page's own switch, left of the name it acts on. It carries no
-              word: the status on its right already says whether this thing is
-              running, and saying it twice on one line was most of what made this
-              header feel crowded.
+          {/* The page's own switch, left of the name it acts on. No label, since
+              the status beside the name already says whether it is running.
 
-              ⚠️ KEYED ON controlKeyFor, NOT ON `key`. `key` is the delivery
-              status that drives the dot, and a campaign in Meta's review queue
-              reads "draft" there — which would take the stop control away for
-              the whole review window. The switch reads what the owner SET. A
-              plan that was never pushed has nothing on Meta to start or stop, so
-              it correctly gets nothing. */}
+              ⚠️ Keyed on controlKeyFor, not `key`. `key` is delivery status, and
+              a campaign in Meta's review queue reads "draft" there, which would
+              remove the stop control during review. The switch reads what the
+              owner set. A never-pushed plan gets no switch. */}
           <div className="shrink-0">
             <CampaignStatusActions
               statusKey={controlKeyFor(campaign, wentLiveAt)}
@@ -94,15 +74,11 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, wentL
             )}
           </h1>
 
-          {/* Glued to the name rather than pushed to the right edge, so "which
-              campaign, is it running" stays one glance at every panel width.
+          {/* Sits next to the name rather than at the right edge.
 
-              ⚠️ h-7 IS THE TITLE'S LINE BOX, AND THAT IS WHY IT SITS STRAIGHT.
-              `items-center` centres each flex item on its own height, so a 16px
-              run of 12px text next to a 28px line of 18px text centres on a
-              different middle and reads a pixel or two high. Giving the status
-              the same 28px box as the h1 makes the two centres the same centre.
-              If the title's type scale changes, this changes with it. */}
+              ⚠️ h-7 matches the h1's 28px line box so the status centres on the
+              same line as the title. If the title's type scale changes, change
+              this with it. */}
           <span className="shrink-0 flex h-7 items-center">
             <StatusDot status={key} variant="inline" />
           </span>
@@ -118,11 +94,9 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, wentL
       </div>
 
       {/* Only when Meta has something extra to say. Review sits beneath the
-          status and never replaces it: a campaign mid-review is genuinely live
-          and genuinely spending on whichever ads already cleared, and only the
-          queued ones can't run. It gets its own line rather than the title row
-          because its label runs long ("Meta is reviewing 2 of 3 ads, up to 24
-          hours") and would crush the name it sat beside. */}
+          status and never replaces it, because a campaign mid-review still
+          spends on ads that already cleared. Its own line, since the label runs
+          long. */}
       {(showReview || showNotSpending) && (
         <div className="mt-2 flex items-center flex-wrap gap-x-2.5 gap-y-1.5 text-xs text-slate">
           <ReviewChip summary={adReview} />

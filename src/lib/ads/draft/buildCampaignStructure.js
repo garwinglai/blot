@@ -1,20 +1,15 @@
 /**
- * buildCampaignStructure — Phase 4 thin adapter.
+ * buildCampaignStructure — thin backward-compatibility adapter.
  *
- * Before Phase 4, this module implemented tier-based audience splits (cold /
- * lookalike / retargeting) with ABO/CBO budget branching. That logic has
- * been replaced by the Phase 4 plan builders in src/lib/ads/plan/.
- *
- * This file now exists only as a BACKWARD COMPATIBILITY ADAPTER. It:
+ * The real structural work (tier-based audience splits, ABO/CBO budget
+ * branching) lives in routeObjective() (src/lib/ads/plan/). This file:
  *   1. Accepts the legacy call signature (budgetCents + objective + audienceConfig).
- *   2. Delegates the real structural work to Phase 4's routeObjective().
- *   3. Maps Phase 4's canonical plan_data shape back into the legacy shape
- *      the remaining callers expect ({ ad_sets, campaignType, reasoning }).
+ *   2. Delegates the real structural work to routeObjective().
+ *   3. Maps the canonical plan_data shape back into the legacy shape the
+ *      remaining callers expect ({ ad_sets, campaignType, reasoning }).
  *
- * Phase 7 rewires prefillPlanFields to call Phase 4 builders directly; once
- * that lands and the legacy callers (plans/[id]/route.js regenerate path,
- * detectCascadedChanges) are updated to read plan_data.ad_sets directly,
- * this file can be deleted entirely.
+ * Can be deleted once the remaining callers (plans/[id]/route.js's regenerate
+ * path, detectCascadedChanges) are updated to read plan_data.ad_sets directly.
  */
 
 import { routeObjective } from "@/lib/ads/plan/routeObjective";
@@ -27,7 +22,7 @@ const LEGACY_CAMPAIGN_TYPE = "ADVANTAGE_PLUS";
  * @param {string} params.objective — Meta objective (OUTCOME_SALES, OUTCOME_LEADS, ...).
  * @param {Object} [params.businessProfile]
  * @param {Object} [params.audienceConfig] — Legacy audience config (buildAudienceConfig shape).
- *   Phase 4 builders don't use this shape — we extract the pieces we need.
+ *   routeObjective doesn't use this shape — we extract the pieces we need.
  * @returns {{ ad_sets: Array, campaignType: string, reasoning: string }}
  */
 export function buildCampaignStructure({
@@ -41,7 +36,7 @@ export function buildCampaignStructure({
   // Map the legacy audienceConfig → new customer_list_audiences shape.
   // Legacy config has customerListAudienceId (Past Customers CA) and
   // potentially retargeting. It doesn't have separate value_based / lookalike
-  // IDs — those are Phase 3 additions the old callers never populated.
+  // IDs, which the old callers never populated.
   const customer_list_audiences = audienceConfig?.customerListAudienceId
     ? {
         past_customers_audience_id: audienceConfig.customerListAudienceId,
@@ -53,7 +48,7 @@ export function buildCampaignStructure({
       }
     : null;
 
-  // Build minimal input for Phase 4 builders. Missing pieces (brand_name,
+  // Build minimal input for routeObjective. Missing pieces (brand_name,
   // product_focus, schedule) get sensible defaults for this legacy path —
   // callers on this path don't need a fully-populated plan, just the
   // structural ad_sets output.
@@ -122,7 +117,7 @@ function legacyGeoToNew(legacyGeo) {
 }
 
 /**
- * Map a Phase 4 ad set → the legacy output shape the current plan_data
+ * Map a routeObjective ad set → the legacy output shape the current plan_data
  * consumers expect.
  *
  * Legacy consumers look at: name, audience_type, budget_cents,

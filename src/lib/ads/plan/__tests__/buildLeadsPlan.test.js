@@ -124,7 +124,7 @@ describe("buildLeadsPlan", () => {
 });
 
 // Signup-led businesses need a terminal event that names what the person
-// actually did. Before this, every Leads plan was hardcoded to LEAD.
+// actually did.
 describe("buildLeadsPlan — conversion event", () => {
   const website = (conversion_event) => buildLeadsPlan({
     ...BASE_INPUT,

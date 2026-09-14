@@ -9,19 +9,12 @@ import { ageInWords } from "@/lib/utils/ageInWords";
 /**
  * The page the money lands on, inside the campaign report.
  *
- * ⚠️ IT SPELLS THE FINDINGS OUT. The first version was a verdict, a count and a button, which asks
- * someone mid-way through a report to leave it to find out what "4 things to fix" are — and the
- * answer turns out to be four short lines that would have fitted right here. The report is where the
- * owner decides what to do; making them navigate to learn what the options even are is the tax.
+ * The findings are spelled out here, so the owner can decide without leaving the report. The
+ * Landing panel keeps what needs the page on screen: findings located on screenshots, both
+ * devices, speed causes, and what is already working.
  *
- * ⚠️ AND IT IS NOT THE PANEL. What stays behind the button is everything that needs the page on
- * screen to make sense: each finding located on a screenshot of their own site at the right scroll
- * position, both devices, the speed measurement with Google's own causes, and the list of what is
- * already working. The split is deliberate — the action and the why here, the how and the where
- * there. Duplicating the panel in a 1-column report would be worse than the pointer was.
- *
- * The button opens THAT read (`auditId`), never a fresh one. A new analysis here would charge the
- * owner for a vision call to tell them what is already on the screen.
+ * ⚠️ The button opens this stored read (`auditId`), never a fresh one. A new analysis would charge
+ * the owner for a vision call to repeat what is already on screen.
  */
 
 const TONE = { good: "text-sage-deep", warn: "text-amber-deep", bad: "text-apricot-deep" };
@@ -38,8 +31,7 @@ const STAGE = {
 
 export default function ReportLandingPage({ pages = [] }) {
   const { openPanel } = useWorkspace();
-  // Absent on every report written before the analyzer shared the page engine, so history degrades
-  // to what it always showed rather than to an empty heading.
+  // Older reports have no pages. Render nothing rather than an empty heading.
   if (!pages?.length) return null;
 
   return (
@@ -71,9 +63,8 @@ function Page({ page, onOpen }) {
         {page.weak_stage && STAGE[page.weak_stage]
           ? `Read because ${STAGE[page.weak_stage]} is where people are dropping off`
           : "Read as a routine check on where the money lands"}
-        {/* ⚠️ THE AGE IS STATED, NOT IMPLIED. A reused read can be a week old and the owner may have
-            changed the page since — they cannot judge whether to trust it without knowing when it
-            happened, and asking the model to say so was dropped three times running. */}
+        {/* A reused read can be a week old and the page may have changed since, so its age is
+            stated here in code rather than left to the model. */}
         {page.reused && page.analyzed_at ? ` · read ${ageInWords(page.analyzed_at)}` : null}
       </p>
 

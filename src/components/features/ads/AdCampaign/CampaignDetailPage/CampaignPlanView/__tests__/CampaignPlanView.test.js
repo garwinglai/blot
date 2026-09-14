@@ -6,12 +6,10 @@ import CampaignPlanView from "../CampaignPlanView";
 /**
  * The campaign strategy page.
  *
- * ⚠️ THE FIXTURE IS LIFTED FROM LIVE PLAN 540cd2a9 AND ITS COHORT, not written to
- * suit the renderer. That is the plan whose page the owner called horrible, so it is
- * the one the replacement has to be right on.
+ * The fixture is taken from a real plan and its cohort, not written to suit the
+ * renderer.
  *
- * ⚠️ NO TEST-RENDERER DEPENDENCY — no jsdom here and CLAUDE.md bars new libraries, so
- * this uses `react-dom/server`, which ships with React. JSX is `createElement` because
+ * Renders with `react-dom/server` (no jsdom here). JSX is `createElement` because
  * the runner only transforms `.test.js` as plain JS.
  */
 const PLAN = {
@@ -30,9 +28,8 @@ const PLAN = {
         result_basis: "lead",
         confidence: "low",
         projected_cpa_range_cents: { low: 6481, mid: 10340, high: 14198 },
-        // ⚠️ `sales_low`/`sales_high` ARE RESULT COUNTS, NOT SALES. computePlanLevel
-        // divides total spend by the per-RESULT cpa range, so on this leads plan they
-        // are leads. The legacy key is exactly why the reader keys off `result_basis`.
+        // ⚠️ `sales_low`/`sales_high` are result counts, not sales. On this leads
+        // plan they are leads, which is why the reader keys off `result_basis`.
         plan_level: { total_spend_cents: 150000, sales_low: 10, sales_high: 23 },
       },
       expected_unit_economics: { result_basis: "lead", break_even_per_result_cents: 1106 },
@@ -62,7 +59,7 @@ describe("the campaign strategy page", () => {
   it("is a strategy, not a diagnosis", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
     expect(html).toContain("Campaign strategy");
-    // The whole diagnostic register the owner rejected.
+    // None of the diagnostic register belongs on a strategy page.
     expect(html).not.toMatch(/loses money on every result/i);
     expect(html).not.toMatch(/What Blot chose not to do/i);
     expect(html).not.toMatch(/break-even cost per lead/i);
@@ -77,11 +74,7 @@ describe("the campaign strategy page", () => {
     expect(html).toContain("lead signups");
   });
 
-  /**
-   * ⚠️ THE NOUN COMES FROM `result_basis`, NOT FROM THE KEY. The counts sit on
-   * `plan_level.sales_low`/`sales_high` on a plan that buys leads. Reading the key
-   * would promise this owner 10 to 23 sales.
-   */
+  // The noun comes from `result_basis`, not from the `sales_*` key.
   it("says what the budget should buy, in the right noun, hedged when it is an estimate", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
     expect(html).toContain("10 to 23 leads over 30 days");
@@ -99,10 +92,7 @@ describe("the campaign strategy page", () => {
     expect(html).toContain("$50 a day");
   });
 
-  /**
-   * ⚠️ PHASES COME FROM THE REAL CHECKPOINTS. A house 90-day arc over a 30-day flight
-   * would be a plan for a campaign nobody funded.
-   */
+  // Phases come from the plan's real checkpoints, not a fixed 90-day arc.
   it("lays out phases against the real flight, not a house roadmap", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
     expect(html).toContain("Days 1 to 7");
@@ -114,12 +104,7 @@ describe("the campaign strategy page", () => {
     expect(html).not.toContain("90");
   });
 
-  /**
-   * ⚠️ THE BAR IS THE ONLY THING ON THE PAGE THAT SAYS THE PHASES ARE UNEQUAL. Read
-   * as a list they look like equal thirds; drawn to scale on this flight they are
-   * 6 / 7 / 16 days, so more than half the money goes out after the decision to back
-   * a winner. A bar with equal segments would be a decoration that lies.
-   */
+  // The bar is drawn to scale (6 / 7 / 16 days here), not in equal thirds.
   it("draws the flight to scale, so the phases are not equal thirds", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
     const grows = [...html.matchAll(/flex-grow:(\d+);flex-basis:0/g)].map((m) => Number(m[1]));
@@ -129,11 +114,8 @@ describe("the campaign strategy page", () => {
     expect(html).toContain("Day 30");
   });
 
-  /**
-   * ⚠️ ROW ONE IS A PROJECTION, THE REST ARE CITED RANGES. They read off different
-   * fields (`projected_cpa_range_cents` vs `expected_bands`) and sat in one table
-   * under one heading, so the page has to say which is which.
-   */
+  // Row one is Blot's projection (`projected_cpa_range_cents`). The rest are cited
+  // ranges (`expected_bands`). The page labels which is which.
   it("does not pass its own projection off as a published benchmark", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
     expect(html).toContain("Blot projects this at your budget");

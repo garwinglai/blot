@@ -1,9 +1,9 @@
 /**
- * Chat-path image prompt drafts — the other half of the gate (issue #8).
+ * Chat-path image prompt drafts — the chat-side half of the approval gate.
  *
- * The campaign path has asked permission for every ad since `approved_ad_scenes`.
- * Chat generated on the model's own prompt, so the owner first saw the decision after
- * the credits were spent, and the two doors behaved differently in public.
+ * The campaign path asks permission for every ad via `approved_ad_scenes`, so
+ * chat must draft here too rather than rendering on the model's own prompt, or
+ * the owner sees the decision only after the credits are spent.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -31,7 +31,7 @@ const draft = (over = {}) => ({
 });
 
 describe("draftId", () => {
-  // ⚠️ CONTENT-ADDRESSED ON PURPOSE. An id minted from the prompt cannot point at any
+  // ⚠️ Content-addressed on purpose. An id minted from the prompt cannot point at any
   // other text, so "render draft X" can never render words the owner did not read.
   it("is stable for the same prompt", () => {
     expect(draftId(PROMPT)).toBe(draftId(PROMPT));
@@ -59,7 +59,7 @@ describe("readChatDrafts / pickChatDraft", () => {
     expect(list).toHaveLength(1);
   });
 
-  // ⚠️ NEVER "the most recent one". A wrong-but-plausible fallback is how a user ends
+  // ⚠️ Never "the most recent one". A wrong-but-plausible fallback is how a user ends
   // up paying for a picture they never read.
   it("returns null for an unknown id instead of guessing", () => {
     const list = readChatDrafts(conv([draft()]));
@@ -92,8 +92,8 @@ describe("mergeChatDrafts", () => {
     expect(mergeChatDrafts([draft()], [draft()]).changed).toBe(false);
   });
 
-  // The rendered stamp is the one field that ever moves, so it MUST count as a change
-  // — the campaign path lost approvals for exactly this reason.
+  // The rendered stamp is the one field that ever moves, so it must count as a
+  // change or a re-send of an already-rendered draft silently drops the stamp.
   it("treats the rendered stamp as a change", () => {
     const { merged, changed } = mergeChatDrafts(
       [draft()],
@@ -120,22 +120,22 @@ describe("mergeChatDrafts", () => {
 });
 
 describe("renderChatDraftsBlock", () => {
-  // ⚠️ VIDEO ONLY since 2026-09-08. Stills no longer draft — generate_ad renders on
-  // the turn the owner picks an angle — so `clip` is the draft that still exists.
+  // ⚠️ Video only. Stills no longer draft — generate_ad renders on the turn the
+  // owner picks an angle — so `clip` is the draft that still exists.
   const clip = (over = {}) => draft({ intent: "video", ...over });
 
-  // ⚠️ BLOT'S ONLY MEMORY OF DRAFTING. The tool result carrying the draft_id dies at
+  // ⚠️ Blot's only memory of drafting. The tool result carrying the draft_id dies at
   // the end of its turn, so without this block a "go" has no id to render and Blot
-  // starts over — the same loop the campaign beat shipped once already.
+  // starts over.
   it("is empty when nothing is pending", () => {
     expect(renderChatDraftsBlock([])).toBe("");
     expect(renderChatDraftsBlock([clip({ rendered_at: "2026-08-11T02:00:00.000Z" })])).toBe("");
   });
 
-  // ⚠️ A conversation that was mid-flight when the still gate was removed keeps its
-  // pending image draft in metadata forever — nothing renders it, so nothing marks it
-  // spent. Rendered, this block would tell Blot to answer "go" with a draft_id that
-  // generate_ad no longer accepts: the never-renders loop, pointed the other way.
+  // ⚠️ A leftover pending image draft from before the video-only gate can sit in
+  // metadata forever — nothing renders it, so nothing marks it spent. Rendering
+  // this block for it would tell Blot to answer "go" with a draft_id that
+  // generate_ad no longer accepts.
   it("ignores a pending IMAGE draft left over from the old gate", () => {
     expect(renderChatDraftsBlock([draft({ intent: "ad" })])).toBe("");
     // ...and a leftover image draft must not suppress a real pending clip either.
@@ -157,12 +157,10 @@ describe("renderChatDraftsBlock", () => {
     expect(block).toMatch(/Never render a change they have not seen/);
   });
 
-  // ⚠️ SAME PRINCIPLE AS THE PROMPT ITSELF, one level down. The block ends with
-  // "Do NOT describe the picture to them again" — and used to list the summary
-  // right above it. With one draft pending there is nothing to tell apart, so that
-  // summary is not memory, it is a script. Live 2026-08-13 the model read it back:
-  // "Generate it." was answered by narrating the same shot again and asking for
-  // approval a second time.
+  // ⚠️ Same principle as the prompt itself, one level down: with one draft pending
+  // there is nothing to tell apart, so listing the summary next to "do not
+  // describe the picture again" hands the model a script it reads back instead
+  // of rendering.
   it("withholds the summary when there is only one draft to mean", () => {
     const block = renderChatDraftsBlock([clip({ summary: "a laptop on an oak desk" })]);
     expect(block).not.toContain("a laptop on an oak desk");
@@ -186,10 +184,9 @@ describe("renderChatDraftsBlock", () => {
   });
 
   /**
-   * ⚠️ THE HASH-PICKING FAILURE, live 2026-08-12. Two near-identical clips were pending
-   * and "Yes. Render that exact shot now." made Blot stop and print both RAW IDS at the
-   * owner — "Draft 374d187ae0f1 / Draft b3d1a610212d ... Pick one" — about shots that
-   * looked the same and of which they had only ever been shown one.
+   * ⚠️ Two near-identical pending clips must never fall back to printing raw
+   * draft ids at the owner and asking them to pick — the ids mean nothing to a
+   * person, and they were only ever shown one shot's summary to begin with.
    */
   describe("two pending drafts", () => {
     const older = draft({ intent: "video", summary: "Ellie Pad on a bright floor" });
@@ -286,11 +283,10 @@ describe("persistChatDrafts", () => {
 });
 
 /**
- * ⚠️ THE ROTATING TOKEN. A product photo is re-signed on every resolve, so two drafts of the
- * SAME photo carry different urls. Keying "is this the same clip, redrafted" on the url meant
- * nothing ever matched: live 2026-08-13 NINE near-identical shots sat pending and every "go"
- * wrote a tenth instead of rendering. This file's own rule, two hundred lines up, is "Ids, never
- * urls: signed urls rotate".
+ * ⚠️ A product photo is re-signed on every resolve, so two drafts of the same
+ * photo carry different urls. Keying "is this the same clip, redrafted" on the
+ * url means nothing ever matches, so every "go" drafts a new clip instead of
+ * rendering the pending one. Ids, never urls: signed urls rotate.
  */
 describe("frameKeyOf", () => {
   const signed = (iat) => `https://sb.example/storage/v1/object/sign/assets/u1/pad.jpg?token=abc.${iat}`;

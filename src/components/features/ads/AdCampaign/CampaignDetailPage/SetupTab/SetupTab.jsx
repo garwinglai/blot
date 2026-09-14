@@ -19,22 +19,13 @@ import { campaignRows, adSetRows, budgetRow } from "./setupRows";
  * Setup — the live campaign in the same shape the draft builder uses: the structure on the
  * left, whatever is selected on the right.
  *
- * ⚠️ IT READS META, NOT THE PLAN. When Blot executes an action only the BUDGET mirrors back
- * into plan_data (planBudgetSync); pausing, adding a creative and editing placements do not,
- * and ads were never in the plan at all. So the plan and the live campaign disagree the
- * moment Blot does anything but change a budget. Reading Meta means the drift cannot happen
- * here rather than having to be reconciled, and an imported campaign — which never had a
- * plan — comes through the identical path as one Blot built. Before launch is the other half
- * of the rule: nothing is real yet, the plan is the truth, and this tab does not render.
+ * ⚠️ It reads Meta, not the plan. Executed actions mirror only the budget back into plan_data
+ * (planBudgetSync), and ads are not in the plan at all, so the plan drifts from the live
+ * campaign. Imported campaigns, which have no plan, take the same path. Before launch the plan
+ * is the truth and this tab does not render.
  *
- * ⚠️ IT DELIBERATELY REUSES THE BUILDER'S PARTS — the same tree geometry, the same draggable
- * rail (and the same stored width, so resizing one does not surprise you in the other), the
- * same card, the same PlanContextRow, the same modal shell. An owner who built a campaign
- * already learned this arrangement is something you change; a second arrangement here would
- * have to teach that again.
- *
- * Which rows carry a pencil is the honest part: only the ones with a proven Meta writer
- * behind them. A row that opens nothing must not look like a row that does.
+ * It reuses the builder's parts, including the rail's stored width, so the two views match.
+ * Only rows with a working Meta writer behind them carry a pencil.
  */
 export default function SetupTab({ campaignId, campaign, onChanged }) {
   // Settings only — insights would be a second, slower payload rendered nowhere.

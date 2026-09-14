@@ -10,15 +10,11 @@ import { useTutorialJobs } from "./useTutorialJobs";
 /**
  * The two background reads, stacked in one card above the composer.
  *
- * ⚠️ ONE CARD, TWO ROWS, NOT TWO CARDS. They start a step apart and finish in
- * whatever order the network decides, and two independent cards appearing and
- * disappearing under the message box would be movement without meaning. One box
- * that grows a row and then empties reads as a single thing being worked on.
+ * One card with two rows, because the jobs finish in any order and two separate
+ * cards popping in and out under the composer would read as noise.
  *
- * ⚠️ IT DISAPPEARS WHEN BOTH ARE ACCOUNTED FOR, INCLUDING FAILURES. A row that
- * sat there saying "that did not work" forever would be a permanent apology
- * under the composer. The step cards in the transcript keep the failure and its
- * skip, which is where the owner can actually do something about it.
+ * The card hides once both jobs settle, failures included. The step cards in the
+ * transcript keep the failure and its skip.
  */
 const ROW_STATE = {
   running: { icon: null, tone: "text-slate" },

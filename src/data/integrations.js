@@ -1,7 +1,4 @@
-/**
- * Integration definitions for all supported platforms
- * Add new integrations here - UI will automatically support them
- */
+/** Integration definitions for all supported platforms. Add new ones here; the UI picks them up automatically. */
 
 export const INTEGRATIONS = {
   meta: {
@@ -66,16 +63,14 @@ export const INTEGRATIONS = {
     id: "shopify",
     name: "Shopify",
     /**
-     * ⚠️ COMING SOON AS OF 2026-09-09 — owner's call, because the connection is not
-     * ready to hand to a stranger. Everything below it (connect and disconnect routes,
-     * the keys flow, the hydration modal, revenue sync) is INTACT and still resolves:
-     * this flag only decides which group the Settings card renders in.
+     * ⚠️ Shopify is not ready to hand to a stranger yet. Everything behind it
+     * (connect and disconnect routes, the keys flow, the hydration modal, revenue
+     * sync) stays intact; this flag only decides which group the Settings card
+     * renders in.
      *
-     * ⚠️ AN ALREADY-CONNECTED STORE KEEPS ITS CARD. groupIntegrations checks for a live
-     * user_integrations row BEFORE it reads this flag, so the one account connected
-     * today does not lose its disconnect button or its route into hydration. Flipping a
-     * connected integration to a dead "coming soon" tile is how a user ends up unable to
-     * disconnect something that is still syncing.
+     * ⚠️ An already-connected store keeps its card. groupIntegrations checks for a
+     * live user_integrations row before it reads this flag, so a connected account
+     * never loses its disconnect button or its route into hydration.
      */
     comingSoon: true,
     description: "Sync revenue, orders, and store analytics",
@@ -169,14 +164,10 @@ export const INTEGRATIONS = {
   },
 };
 
-/**
- * Get integration status from user data
- */
 export function getIntegrationStatus(integration, userIntegration) {
   if (!userIntegration) return "disconnected";
   if (userIntegration.metadata?.needs_reconnection) return "needs_reconnection";
   if (integration.requiresAdAccount && userIntegration.metadata?.setup_required) {
-    // Distinguish between needing to create an account vs selecting one
     if (userIntegration.metadata?.needs_account_selection) {
       return "select_account";
     }
@@ -185,9 +176,6 @@ export function getIntegrationStatus(integration, userIntegration) {
   return "connected";
 }
 
-/**
- * Get all integrations grouped by status
- */
 export function groupIntegrations(userIntegrations = []) {
   const connected = [];
   const available = [];
@@ -199,15 +187,9 @@ export function groupIntegrations(userIntegrations = []) {
     if (integration.hidden) return;
 
     /**
-     * ⚠️ READ THE USER'S OWN CONNECTIONS BEFORE THE comingSoon FLAG, not after.
-     *
-     * Shopify was flipped to coming soon on 2026-09-09 while one account already had a
-     * live connection. The early return used to fire first, which would have moved that
-     * account's card into the dead "coming soon" group — no disconnect button, no way
-     * back into hydration, for something still syncing revenue in the background.
-     *
-     * An integration someone is already using is never "coming soon" TO THEM. The flag
-     * closes the front door; it does not evict the people inside.
+     * ⚠️ Check the user's own connection before the comingSoon flag, not after. An
+     * integration someone is already using is never "coming soon" to them: the flag
+     * closes the front door, it does not evict the people inside.
      */
     const userInt = userIntegrations.find((u) => u.platform === integration.id);
     if (integration.comingSoon && !userInt) {

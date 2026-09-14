@@ -1,21 +1,11 @@
 /**
  * The ad that invented its own logo.
  *
- * ⚠️ THE REAL BUILD. Dogfooded 2026-08-17 on the Blot account, a four-card
- * carousel. Three cards came back on-brand. The fourth came back in navy and red
- * instead of violet and coral, wearing a fabricated BLOT wordmark rendered TWICE,
- * captioned "The simple future of e-commerce" — about a Meta ads tool.
- *
- * The difference between that card and its siblings was not the carousel, the
- * beat, or the palette wording. Its art-direction call had FAILED, so it fell
- * through to `buildAdInstruction` — a template that takes no brand argument at
- * all. No palette, no logo instruction, no advertiser's-own rule. Meanwhile the
- * logo IMAGE was still attached downstream (BRAND_BEARING_INTENTS), so the model
- * was handed a mark with nothing said about it and drew one of its own.
- *
- * Two rounds of "fix carousel consistency" chased this as a palette problem and
- * both failed, because it was never about consistency. Any ad whose art director
- * times out renders this way — carousel, single image, chat, campaign build.
+ * ⚠️ When an art-direction call fails, the ad falls through to
+ * `buildAdInstruction` — a template that takes no brand argument, so no
+ * palette, no logo instruction, no advertiser's-own rule. The logo image is
+ * still attached downstream (BRAND_BEARING_INTENTS), so the model is handed a
+ * mark with nothing said about it and draws its own, in the wrong colors.
  */
 
 import { describe, it, expect } from "vitest";
@@ -40,7 +30,7 @@ describe("the palette the ad is allowed to use", () => {
 });
 
 describe("the logo", () => {
-  // ⚠️ THE ACTUAL BUG. The image was attached and unexplained.
+  // ⚠️ The image is attached and must be explained, or the model invents its own mark.
   it("tells the model what the attached logo image is", () => {
     const tail = brandIdentityTail({ brand: BLOT, hasLogo: true });
     expect(tail).toMatch(/LAST image provided is this advertiser's own logo/);

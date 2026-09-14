@@ -1,14 +1,11 @@
 /**
  * Meta OAuth Disconnect
  * POST /api/integrations/meta/disconnect
- * 
- * Revokes Meta access and removes all Meta integrations
- * 
- * Best Practice Notes:
- * - We hard delete integration rows since they can be recreated on reconnect
- * - We revoke the token with Meta for security
- * - Campaign/ad data fetched from Meta is not stored locally (fetched on demand)
- * - If you store campaign data locally in the future, consider soft delete with scheduled purge
+ *
+ * Revokes the Meta grant and hard-deletes every Meta integration row for this
+ * user. Hard delete is safe here: no campaign data is stored locally (it's
+ * always fetched from Meta on demand), and the integration is fully
+ * recreated on reconnect.
  */
 
 import { NextResponse } from "next/server";
@@ -60,11 +57,6 @@ export async function POST() {
       }
     }
 
-    // Delete all Meta integration rows for this user
-    // Hard delete is appropriate here because:
-    // 1. No local campaign data is stored (fetched on-demand from Meta)
-    // 2. Integration can be fully recreated on reconnect
-    // 3. Tokens are already revoked with Meta
     const { error: deleteError } = await supabase
       .from("user_integrations")
       .delete()

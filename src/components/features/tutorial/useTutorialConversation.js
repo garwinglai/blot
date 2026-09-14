@@ -7,30 +7,22 @@ import { useTutorial } from "@/contexts/TutorialContext";
  * Puts the owner in the "Welcome tutorial" thread and keeps them there until the
  * gate comes off.
  *
- * ⚠️ THE TUTORIAL IS A REAL CONVERSATION, NOT AN OVERLAY, AND THIS IS WHERE IT
- * BECOMES ONE. It gets a row, a title, a place in the chat library, and it is
- * where Blot's first real answer lands — so finishing the walkthrough is the
- * conversation continuing rather than a screen being dismissed. Its scripted
- * half is derived (see TutorialTranscript) and is never written to chat_messages.
+ * The tutorial is a real conversation, not an overlay: it gets a row, a title,
+ * and a place in the chat library, and Blot's first real answer lands in it.
+ * Its scripted half is derived (see TutorialTranscript), never written to
+ * chat_messages.
  *
- * ⚠️ IT STEERS RATHER THAN LOCKS, BECAUSE THE DOORS ARE ALREADY LOCKED. New chat
- * and History are refused by WorkspaceContext while the tutorial runs, so the
- * only way to be in the wrong thread is a stale URL — a bookmarked /home/<id>,
- * or the address bar left over from a previous session. Steering covers that
- * without needing a rule about it.
- *
- * ⚠️ ONCE THE TUTORIAL IS DONE, THIS DOES NOTHING AT ALL. `active` goes false
- * and the owner navigates like anyone else, including away from this thread and
- * back into it.
+ * ⚠️ Steers rather than locks. New chat and History are already refused by
+ * WorkspaceContext while the tutorial runs, so the only way to be in the wrong
+ * thread is a stale URL. Once `active` goes false this does nothing at all.
  */
 export function useTutorialConversation({ currentId, createConversation, navigateToConversation }) {
   const { active, conversationId, linkConversation } = useTutorial();
 
   /**
-   * ⚠️ A REF, NOT `conversationId`, GUARDS THE CREATE. The link write is a round
+   * ⚠️ A ref, not `conversationId`, guards the create. The link write is a round
    * trip plus a revalidate, and a re-render inside that window would see the id
-   * still null and mint a second thread. Same shape as the arrive-beacon guard
-   * in LeadFlow, and for the same reason: idempotency the state cannot provide.
+   * still null and mint a second thread.
    */
   const creatingRef = useRef(false);
   useEffect(() => {

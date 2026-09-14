@@ -2,10 +2,6 @@ import { describe, expect, it } from "vitest";
 import { brandDisplayName } from "../brandName";
 
 describe("brandDisplayName", () => {
-  /**
-   * ⚠️ THE MEASURED CASE. Run a00add42 printed "madgicx.com" as the company
-   * name three times, including in the subline "madgicx.com · found by ...".
-   */
   it("pulls the company out of a page named after its domain", () => {
     expect(brandDisplayName("madgicx.com")).toBe("Madgicx");
     expect(brandDisplayName("Madgicx.com")).toBe("Madgicx");

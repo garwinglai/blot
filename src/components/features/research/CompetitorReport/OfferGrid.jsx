@@ -5,19 +5,14 @@ import { offerGrid } from "@/lib/ads/research/angleMatrix";
 /**
  * What each rival puts on the table, and what nobody does.
  *
- * ⚠️ THE EMPTY ROWS ARE THE POINT, AND THE OLD SECTION HID THEM. It listed the
- * offers advertisers had written and dropped anyone who had written none, so a
- * category where NOBODY states a deal rendered as nothing at all. Measured on a
- * live three-rival set: 21 ads, zero offers, all three claiming licensed and
- * insured. The strongest finding in the run was invisible.
+ * Empty rows are the point. A category where nobody states a deal is a finding,
+ * so rows with no offers still render.
  *
- * ⚠️ A DOT IS A FACT AND A RING IS THE ABSENCE OF ONE. Both are drawn, because
- * a blank cell reads as missing data rather than as a rival who does not do it.
+ * A dot is a fact and a ring is the absence of one. A blank cell would read as
+ * missing data rather than a rival who does not do it.
  *
- * ⚠️ AND ONE COLUMN IS NOT A SET. The closing line generalizes across rivals, so
- * with a single advertiser it said "those rows are empty across the whole set"
- * about one company. The grid still earns its place there — it is what that one
- * rival offers — but the sentence has to name whose gaps these are.
+ * With a single advertiser the closing line names that rival, since one column
+ * is not a set.
  */
 export default function OfferGrid({ brands = [] }) {
   const grid = offerGrid(brands);

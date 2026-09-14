@@ -15,19 +15,16 @@ const LINE = "mb-2.5 text-[15px] leading-relaxed text-ink last:mb-0";
 /**
  * Blot's answer to one picked choice, as its own section of the conversation.
  *
- * ⚠️ IT IS A SECTION, NOT A PARAGRAPH, AND IT USED TO BE NEITHER. All three
- * answers stacked into one undifferentiated run of prose, so somebody who came
- * back for the second choice could not tell where the answer to it began. It now
- * opens the way every other thing Blot says opens — a rule, a heading with the
- * choice's own name, and the mark in the gutter. Owner's call 2026-09-10.
+ * It is a section, not a paragraph: it opens the way every other thing Blot
+ * says opens, a rule, a heading with the choice's own name, and the mark in
+ * the gutter, so somebody coming back for a second choice can tell where its
+ * answer begins.
  *
- * ⚠️ IT TYPES, BECAUSE EVERYTHING ELSE IN THE TRANSCRIPT TYPES. Pressing a button
- * and having a screen of prose appear in one commit reads as a page jump; the
- * same words written out read as an answer. The reveal runs opening → list →
- * closing prose → the box, so the thing to act on arrives last rather than under
- * a paragraph still being written.
+ * It types, because everything else in the transcript types: the reveal runs
+ * opening then list then closing prose then the box, so the thing to act on
+ * arrives last rather than under a paragraph still being written.
  *
- * ⚠️ ANYTHING PICKED BEFORE THIS MOUNT IS PASTED, NOT REPLAYED. Coming back to
+ * Anything picked before this mount is pasted, not replayed. Coming back to
  * the thread must not retype an answer already read. The caller decides; see
  * TutorialChoiceMessage.
  */
@@ -37,20 +34,20 @@ export default function TutorialChoiceSection({ task, guidance: g, left, animate
   /**
    * Keep the newest words in view as they are written.
    *
-   * ⚠️ THE ANSWER IS TALLER THAN THE SPACE UNDER THE BUTTON THAT ASKED FOR IT.
-   * Prose, a ranked list, a closing line and a box run past the fold from where
-   * the dock sits, so without this the owner watched a section type itself out
-   * below the edge of the screen. A sentinel at the foot of the section rather
-   * than the transcript's, because this section is the thing being written.
+   * The answer is taller than the space under the button that asked for it:
+   * prose, a ranked list, a closing line and a box run past the fold, so
+   * without this the owner watches a section type itself out below the edge
+   * of the screen. A sentinel at the foot of the section, not the
+   * transcript's, since this section is the thing being written.
    *
-   * ⚠️ PARAGRAPH BY PARAGRAPH, NOT CHARACTER BY CHARACTER. TypewriterLines only
-   * reports at a line boundary; a smooth scroll every 14ms is a shudder, and it
-   * fights the reader's own wheel. See its onProgress note.
+   * Paragraph by paragraph, not character by character: TypewriterLines
+   * only reports at a line boundary, since a smooth scroll on every
+   * character is a shudder that fights the reader's own wheel.
    *
-   * ⚠️ IT ASKS THE PANEL RATHER THAN SCROLLING A SENTINEL INTO VIEW, and the
-   * difference is the whole bug: `scrollIntoView({ block: "end" })` aims at the
-   * bottom edge of the scroll container, which is exactly where the sticky
-   * composer and its task dock sit. See followChat.
+   * It asks the panel rather than scrolling a sentinel into view:
+   * `scrollIntoView({ block: "end" })` aims at the bottom edge of the
+   * scroll container, exactly where the sticky composer and its task dock
+   * sit. See followChat.
    */
   const follow = useCallback(followChat, []);
 
@@ -63,12 +60,9 @@ export default function TutorialChoiceSection({ task, guidance: g, left, animate
   const advance = (from) => setStage(nextRevealStage(from, { hasList, hasTail: true }));
 
   /**
-   * ⚠️ THE LIST HAS NO REVEAL OF ITS OWN TO FINISH, so the chain dead-ends on it.
-   * A ranked list arrives whole — animating three numbered rows a character at a
-   * time reads as a rendering fault — which means nothing reports that it is done
-   * and the closing prose never arrives. Same gap TutorialStepBlock covers with
-   * AdvanceOnMount; an effect here rather than a component, because there is one
-   * list and it is already mounted by the time this runs.
+   * The list has no reveal of its own to finish, so the chain would
+   * dead-end on it: a ranked list arrives whole, and nothing would report
+   * done to advance to the closing prose without this effect.
    */
   useEffect(() => {
     if (stage === "bullets") setStage("tail");
@@ -85,9 +79,7 @@ export default function TutorialChoiceSection({ task, guidance: g, left, animate
     >
       <hr className="my-4 border-0 border-t border-slate/15" />
       <TutorialSpeaker>
-        {/* ⚠️ THE CHOICE'S OWN WORDS, SO THE HEADING AND THE BUTTON MATCH. The
-            owner pressed "Create an ad"; a section called anything else is a
-            section they have to work out the provenance of. */}
+        {/* The choice's own words, so the heading and the button match. */}
         <h3 className="mb-2.5 text-[17px] font-semibold leading-tight text-ink">
           {task.choice}
         </h3>

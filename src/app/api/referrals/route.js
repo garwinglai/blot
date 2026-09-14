@@ -65,9 +65,7 @@ export async function GET() {
       // Deleted user or lookup failure — leave the placeholder.
     }
     const uc = planMap[r.referred_user_id];
-    // Label the friend's ACTUAL plan. This used to collapse to "Pro" or "Free",
-    // which printed "Free" beside a paid-out reward for every friend on Light —
-    // the payout has always covered any paid plan.
+    // Label the friend's ACTUAL plan — the payout covers any paid plan, not just Pro.
     const paying = LIVE_SUB_STATUSES.includes(uc?.subscription_status);
     const plan = paying && uc?.plan ? planById(uc.plan).label : "Free";
     const earned = r.status === "rewarded";

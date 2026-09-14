@@ -45,12 +45,9 @@ export function deriveClampNotes({ planData, businessUrl, usesWebsiteDestination
   // No product page AND no homepage — these ads have nowhere to go at all. Rarer than the fallback
   // above and strictly worse: push sends every click to an empty string.
   //
-  // ⚠️ THIS IS THE CASE THAT USED TO PASS IN TOTAL SILENCE, AND IT IS WHY IT IS SPELLED OUT AS ITS
-  // OWN NOTE. The warning above is gated on `businessUrl` being present, so a plan with NO url
-  // anywhere fell through both branches and said nothing — and checkPlanDestination skipped for the
-  // same reason, so nobody read the page and nobody said why. Two features going quiet on the same
-  // missing value looked exactly like two features being broken. Live on nomohaus.com 2026-08-29,
-  // that is what it looked like.
+  // ⚠️ This case needs its own note: the warning above is gated on `businessUrl` being present,
+  // so a plan with no URL anywhere would fall through both branches silently. checkPlanDestination
+  // also skips for the same reason, so without this, nobody reads the page and nobody says why.
   if (usesWebsiteDestination && !businessUrl && !getPlanLandingUrl(planData)) {
     notes.push({
       key: "landing_page_missing",

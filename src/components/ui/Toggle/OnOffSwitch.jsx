@@ -20,8 +20,8 @@ import Toggle from "./Toggle";
  * earns its place; next to a pill that already says it, it is the same fact
  * twice, 8px apart.
  *
- * ⚠️ DON'T REPLACE THE WORD WITH A LONGER ONE. The Ad Sets and Ads tables pin
- * this switch in a fixed-width first column measured for "Off" at text-sm — see
+ * ⚠️ Don't replace the word with a longer one. The Ad Sets and Ads tables pin
+ * this switch in a fixed-width first column measured for "Off" at text-sm, see
  * STICKY_SWITCH_COL in shared/tableSticky.js. A wider word pushes that column
  * past its own offset and slides the pinned name column underneath.
  *

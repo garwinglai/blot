@@ -10,10 +10,8 @@ const INTEGRATION = { access_token: "t", ad_account_id: "act_1", metadata: {} };
 const lister = (pixels) => vi.fn().mockResolvedValue(pixels);
 
 describe("describing a pixel so the choice can be made", () => {
-  /**
-   * ⚠️ A LIST OF NAMES IS NOT A QUESTION ANYONE CAN ANSWER. What decides it is which one
-   * is alive, so the recency rides on every row.
-   */
+  // A list of names alone isn't a question anyone can answer — recency
+  // (which one is alive) rides on every row.
   it("says when it last fired in words, not a timestamp", () => {
     expect(describePixel({ last_fired_time: ago(0) }, NOW).recency).toBe("fired today");
     expect(describePixel({ last_fired_time: ago(1) }, NOW).recency).toBe("fired yesterday");
@@ -37,14 +35,8 @@ describe("describing a pixel so the choice can be made", () => {
   });
 });
 
-/**
- * ## ⚠️ FOUR FACTS, FOUR SENTENCES
- *
- * Live 2026-09-12 an owner with real pixels was told "I can't see your pixel" because
- * nothing had PINNED one. Absence, ambiguity and a failed lookup are different things and
- * collapsing them is how Blot ends up wrong about the owner's own account on the turn
- * that decides whether they trust it to look anything up.
- */
+// Absence, ambiguity, and a failed lookup are different things — collapsing
+// them is how Blot ends up wrong about the owner's own account.
 describe("resolvePixelChoice", () => {
   it("says nothing is connected when nothing is", async () => {
     expect(await resolvePixelChoice({ integration: null, listPixels: lister([]) }))
@@ -93,10 +85,8 @@ describe("resolvePixelChoice", () => {
     expect(out).toEqual({ state: PIXEL_STATE.NONE, pixels: [] });
   });
 
-  /**
-   * ⚠️ A LOOKUP THAT THREW IS NOT AN EMPTY ACCOUNT. Reporting it as "none" puts the
-   * original false sentence back in Blot's mouth by another route.
-   */
+  // A lookup that threw is not an empty account — reporting it as "none"
+  // repeats the false claim by another route.
   it("separates a failed lookup from an account with no pixels", async () => {
     const out = await resolvePixelChoice({
       integration: INTEGRATION, rows: [],
@@ -105,10 +95,8 @@ describe("resolvePixelChoice", () => {
     expect(out).toMatchObject({ state: PIXEL_STATE.NONE, unreadable: true });
   });
 
-  /**
-   * ⚠️ ACROSS EVERY ROW. One row per ad account is the live model, and the pinned pixel
-   * may sit on a different row than the one resolveAdAccount returned.
-   */
+  // Search across every row: one row per ad account is the model, and the
+  // pinned pixel may sit on a row other than the one resolveAdAccount returned.
   it("finds a pixel pinned on another one of the owner's rows", async () => {
     const out = await resolvePixelChoice({
       integration: INTEGRATION,

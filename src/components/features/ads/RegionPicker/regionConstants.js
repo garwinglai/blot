@@ -43,10 +43,9 @@ export function intentToMode(intent) {
  * picker's current selection. Returns null when the selection isn't complete.
  */
 export function buildIntent({ mode, localAddress, radius, selectedStates, selectedCountries, selectedCities }) {
-  // Cities need no address and no coordinates, which is the whole reason this
-  // option exists: it is the local shape available to a business that never
-  // saved a street address. Entries carry the Meta key when the picker resolved
-  // one, and always carry the name + region so push can resolve it later.
+  // Cities need no address and no coordinates. Entries carry the Meta key when
+  // the picker resolved one, and always carry the name + region so push can
+  // resolve it later.
   if (mode === "cities") {
     if (!selectedCities?.length) return null;
     const names = selectedCities.map((c) => c.name);

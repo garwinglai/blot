@@ -13,23 +13,19 @@ export const metadata = {
 /**
  * The pre-signup onboarding. A stranger's first real look at Blot working.
  *
- * ⚠️ EVERY "SIGN UP" ON THE SITE LANDS HERE. useAuthGate.openSignup points at
- * this route, and the account form at /signup is now the last step rather than
- * the first.
+ * ⚠️ Every "sign up" on the site lands here. useAuthGate.openSignup points at
+ * this route; the account form at /signup is the last step, not the first.
  *
- * ⚠️ THE LEAD IS READ HERE, ON THE SERVER, AND HANDED DOWN. It used to be
- * fetched by the client after mount, which meant the first thing a stranger saw
- * after clicking "Start for free" was a full-page spinner — spent asking the
- * server a question that, for almost everyone arriving, answers "no lead". The
- * cookie is already on the request. Reading it here costs a cookie lookup for a
- * new visitor and one indexed query for a returning one, and it means the form
- * (or the resumed session) is in the first HTML rather than a frame later.
+ * ⚠️ The lead is read here, on the server, and handed down. The cookie is
+ * already on the request, so reading it here costs a cookie lookup for a new
+ * visitor and one indexed query for a returning one — and it means the form (or
+ * the resumed session) is in the first HTML rather than a frame later.
  *
- * ⚠️ THIS MAKES THE ROUTE DYNAMIC, WHICH IS THE POINT, NOT A COST. A page whose
+ * ⚠️ This makes the route dynamic, which is the point, not a cost. A page whose
  * correct content depends on a cookie cannot be prerendered and be right — the
  * static version was only ever a spinner, which is why it could be static.
  *
- * ⚠️ publicLead, NEVER THE RAW ROW. This value is serialized into the page HTML,
+ * ⚠️ publicLead, never the raw row. This value is serialized into the page HTML,
  * so handing over `getLead`'s result directly would print an unclaimed lead's
  * landing-page findings into the source of a page anyone can view — straight
  * through the signup wall. Same redaction the API applies, for the same reason.

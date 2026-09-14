@@ -5,11 +5,8 @@ import { migrateColors } from "@/utils/colorMath";
  * The editor writes the whole brand_colors object and the API replaces it
  * wholesale, so anything the write drops is deleted from the brand kit.
  *
- * ⚠️ Every handler in BrandColorsSection used to compose a fresh
- * { primary, secondary }, which silently deleted the background the brand import
- * writes — the fix for ads coming back painted edge to edge in the accents. This
- * covers the two halves of that round trip: the read keeps unknown roles, and the
- * write is a spread rather than a rebuild.
+ * Pins both halves of the round trip: the read keeps unknown roles such as the
+ * background, and the write is a spread rather than a fresh { primary, secondary }.
  */
 const writeSlot = (colors, key, value) => ({ ...colors, [key]: [value] });
 

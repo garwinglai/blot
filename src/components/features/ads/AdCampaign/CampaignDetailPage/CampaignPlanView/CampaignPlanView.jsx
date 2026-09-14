@@ -13,24 +13,15 @@ import Monitoring from "./Monitoring";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
 
 /**
- * The campaign strategy — what Blot is going to do, in what order, and how it is judged.
+ * The campaign strategy: what Blot is going to do, in what order, and how it
+ * is judged. A roadmap, not a diagnosis — budget, goal, phases, audience,
+ * angles, benchmarks, and who is watching. Diagnosis belongs in chat, at the
+ * moment it changes a decision.
  *
- * ## ⚠️ THIS REPLACED A DIAGNOSTIC REPORT
- *
- * The first version led with a profitability verdict, a value chain, a grid of
- * learning-phase dots and a list of things Blot declined to do. The owner's read was
- * "it's horrible... this page is the campaign strategy. It should tell the user what
- * the strategy is, a laid out plan. Not all the nonsense that's on the page right now
- * that Blot ignored and data that's meaningless."
- *
- * They were right, and the mistake was a category error rather than a design one: a
- * critique of a plan is not a plan. What an agency hands over after auditing a brand is
- * a roadmap — budget, goal, phases, audience, angles, benchmarks, and who is watching.
- * Diagnosis belongs in chat, at the moment it changes a decision.
- *
- * ⚠️ NOTHING HERE IS ASPIRATIONAL. Phases come from the campaign's real checkpoints,
- * angles from the cohort actually being built, benchmarks from cited bands, and the
- * watch conditions from the same function the daily cron evaluates.
+ * ⚠️ Nothing here is aspirational. Phases come from the campaign's real
+ * checkpoints, angles from the cohort actually being built, benchmarks from
+ * cited bands, and watch conditions from the same function the daily cron
+ * evaluates.
  */
 export default function CampaignPlanView({ plan, creatives = [], product = null, loading = false }) {
   const planData = plan?.plan_data || null;
@@ -47,10 +38,8 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
 
   return (
     <article className="max-w-[68ch] pt-6 pb-10 space-y-8">
-      {/* ⚠️ 24px, NOT 17px. At 17px the title sat one step above 15px body and the
-          document had no obvious first line — you had to read to find out what you
-          were looking at. This is the only h1 on the surface and it should settle
-          that in a glance. */}
+      {/* ⚠️ 24px: this is the only h1 on the surface and needs to read as the
+          document's first line at a glance, not blend with the 15px body. */}
       <header className="pb-1">
         <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink">
           Campaign strategy

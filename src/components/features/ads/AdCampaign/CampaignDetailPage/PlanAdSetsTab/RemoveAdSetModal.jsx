@@ -5,11 +5,9 @@ import { Modal, Button } from "@/components/ui";
 /**
  * Confirm removing an ad set.
  *
- * ⚠️ THE ADS GO WITH IT, so the copy counts them. Removing a set used to be an
- * instant, unconfirmed click that quietly re-homed its ads under a neighbour;
- * now it deletes them, and a delete this size should never be one click away
- * with nothing said. The count is the whole point of the sentence — "and its 3
- * ads" is what stops someone clicking through out of habit.
+ * ⚠️ THE ADS GO WITH IT, so the copy counts them. A delete this size should
+ * never be one click away with nothing said — "and its 3 ads" is what stops
+ * someone clicking through out of habit.
  */
 export default function RemoveAdSetModal({ isOpen, name, adCount = 0, isRemoving, error, onConfirm, onCancel }) {
   const ads = adCount === 1 ? "1 ad" : `${adCount} ads`;

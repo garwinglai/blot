@@ -13,11 +13,9 @@ const FUNNEL = [
   { label: "Purchases", value: "42", note: "$38 / sale", bar: 18 },
 ];
 
-// Three recommendations, all visible at once, and NOT on a timer. An earlier
-// version of this card flipped between them every 4s, which works when the card
-// is the whole visual — here it shares a frame with a chat column that says
-// "three things I'd do", so all three had better be on screen when a reader
-// goes looking for them.
+// Three recommendations, all visible at once, not on a timer: this card shares
+// a frame with a chat column that says "three things I'd do", so all three
+// have to be on screen when a reader goes looking for them.
 const RECS = [
   { tone: "warn", Icon: ExclamationTriangleIcon, title: "Pause Retargeting · Set B", why: "$96 spent, 2 sales. $48 each against a $40 margin." },
   { tone: "up", Icon: ArrowTrendingUpIcon, title: "Scale Best Sellers · Ad 3", why: "3.2x return over 4 days. Raise $50 to $80 a day." },

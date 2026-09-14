@@ -9,22 +9,19 @@ import RunProgress, { FIRST_STEP } from "./RunProgress";
 /**
  * The page the verification link opens: confirm, run, show.
  *
- * ⚠️ THE ANALYSIS STARTS ON LOAD, WITHOUT A SECOND BUTTON. Clicking the link in
- * the email WAS the consent, and asking someone who has already crossed from
- * their inbox to click again is a step that only exists to be abandoned on.
+ * The analysis starts on load, without a second button: clicking the link in
+ * the email was the consent, and asking again is a step that only exists to
+ * be abandoned on.
  *
- * ⚠️ EVERY CHECKPOINT IS ON SCREEN FROM THE FIRST FRAME, WITH ONE OF THEM ALWAYS
- * SPINNING. The list used to grow as events arrived, which meant a ninety-second
- * wait had no shape. Then the list arrived up front but nothing was marked in
- * flight until the server announced a step, so the page opened on four dimmed
- * rows and empty circles and looked exactly like a hang. Both are fixed: the
- * server hands the shape down through the page, and the row in flight is derived
- * rather than waited for.
+ * Every checkpoint is on screen from the first frame, with one of them always
+ * spinning: the server hands the shape down through the page, and the row in
+ * flight is derived rather than waited for, so a ninety-second wait still has
+ * visible shape instead of looking like a hang.
  *
- * ⚠️ IT FIRES EXACTLY ONCE, GUARDED BY A REF. React Strict Mode runs effects
- * twice in development, and the second call would land on a row the first one has
- * already flipped out of 'pending' — so the visitor would watch a real run get
- * answered with "this one is already running" and think it had failed.
+ * It fires exactly once, guarded by a ref. React Strict Mode runs effects
+ * twice in development, and the second call would land on a row the first
+ * one has already flipped out of 'pending', so a real run would look like it
+ * had failed with "this one is already running".
  */
 export default function RunReport({ token, checkpoints = [] }) {
   const { status, progress, error, result, start } = useNDJSONStream("/api/tools/run");
@@ -67,12 +64,10 @@ export default function RunReport({ token, checkpoints = [] }) {
   const steps = checkpoints.length ? checkpoints : FIRST_STEP;
 
   /**
-   * ⚠️ THE STEP IN FLIGHT IS THE FIRST ONE NOT DONE, NOT THE ONE THAT HAS SENT AN
-   * EVENT. Keying it off a received event left nothing spinning for the whole POST
-   * round trip, the run route's lookups and claim, and a database read inside the
-   * first step — and again in every gap between one step finishing and the next
-   * reporting. Deriving it means something is always visibly in flight from the
-   * first frame, without the server having to announce a step before starting it.
+   * The step in flight is the first one not done, not the one that has sent
+   * an event: keying it off a received event leaves nothing spinning during
+   * the round trip before the server announces a step, or in any gap between
+   * one step finishing and the next reporting.
    */
   const activeIndex = steps.findIndex((s) => !live[s.step]?.done);
 

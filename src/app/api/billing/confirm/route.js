@@ -47,8 +47,7 @@ export async function POST(request) {
   }
 
   if (session.mode === "payment" && session.payment_status === "paid" && session.metadata?.type === "topup") {
-    // Credits from DOLLARS PAID, not session metadata — see the webhook for why
-    // (pre-rescale sessions carry the old credit unit; dollars don't).
+    // Credits from DOLLARS PAID, not session metadata, same as the webhook.
     const topupUsd = (session.amount_total || 0) / 100;
     await recordTopupPayment({
       userId: user.id,

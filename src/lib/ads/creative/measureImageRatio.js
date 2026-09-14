@@ -13,17 +13,16 @@ const DELIVERABLE = [
 /**
  * The reference image's own shape, as a ratio the image model accepts.
  *
- * Why this exists: exact replication used to pass NO aspect_ratio, on the
- * theory that the model would follow the source. It mostly does — and then
- * drifts. A square reference came back 1104x960, which Meta then crops, taking
- * a bite out of the very layout exact mode exists to preserve. Measuring the
- * source and asking for that ratio keeps the intent ("the reference's crop IS
- * the layout") while pinning the output to a shape Meta ships whole.
+ * Without an explicit aspect_ratio, the model mostly follows the reference's
+ * shape and then drifts — an off-ratio result gets cropped by Meta, taking a
+ * bite out of the layout exact mode exists to preserve. Measuring the source
+ * and asking for that ratio keeps the intent ("the reference's crop IS the
+ * layout") while pinning the output to a shape Meta ships whole.
  *
  * @param {string} url
  * @param {{fetchImpl?: Function, timeoutMs?: number}} [opts]
  * @returns {Promise<string|null>} a ratio like "1:1", or null when the image
- *   can't be measured — callers then omit the ratio, i.e. the old behaviour.
+ *   can't be measured — callers then omit the ratio.
  */
 export async function measureImageRatio(url, { fetchImpl = fetch, timeoutMs = 6000 } = {}) {
   if (!url || typeof url !== "string") return null;

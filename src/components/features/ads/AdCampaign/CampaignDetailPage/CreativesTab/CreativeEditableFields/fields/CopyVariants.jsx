@@ -14,11 +14,8 @@ import CharCounter from "./CharCounter";
  * not the one above. Copy nobody can see is copy nobody approved, and an
  * approval surface that hides four fifths of what ships is one that lies.
  *
- * ⚠️ THIS COPY HAS BEEN WRONG IN BOTH DIRECTIONS IN ONE DAY. It first said all of
- * them run when a launch could not ship them at all; then it said only the top
- * one runs, which became false the moment the push learned Meta's
- * DEGREES_OF_FREEDOM path. Whatever it says has to match what push.js actually
- * sends — see services/meta/ads/textRotation.js for what that is and why.
+ * ⚠️ Whatever this copy says has to match what push.js actually sends to
+ * Meta — see services/meta/ads/textRotation.js.
  *
  * Quiet by construction: the lead field keeps its full weight and these sit
  * under it as a small indented stack, so the thing the owner signs off reads

@@ -6,26 +6,21 @@
  * a set is structurally diverse by CONSTRUCTION rather than by asking a model to
  * spread out.
  *
- * Why this exists: the campaign path told the image model to make "an
- * advertising image" and then, at most, to add one string "in a clear, legible
- * spot that fits the composition". A model handed that produces a beautiful
- * catalog PHOTOGRAPH — no headline bar, no callouts, no button. Measured on the
- * real Ellie Pad seed: the live prompt returned a lovely lifestyle shot with
- * zero text on it, while the same brief plus a named layout returned a runnable
- * direct-response ad.
+ * Why this exists: telling the image model to make "an advertising image" and
+ * add one string "in a clear, legible spot" produces a beautiful catalog
+ * PHOTOGRAPH — no headline bar, no callouts, no button. Naming a concrete
+ * layout gets a runnable direct-response ad instead.
  *
- * Why it does NOT flatten the set (the obvious worry): each layout is a
- * different piece of furniture, so consecutive ads get structurally different
- * chrome. In testing, naming the chrome also pushed the model to redesign the
- * SCENE around it — four layouts on one product returned four different rooms,
- * sofas, and lighting setups. Constraining the format widened the output.
+ * Naming the chrome does not flatten the set: each layout is a different piece
+ * of furniture, so consecutive ads get structurally different chrome, and
+ * naming it also pushes the model to redesign the scene around it (different
+ * rooms, sofas, lighting). Constraining the format widens the output.
  *
- * Scope, deliberately narrow for v1: every layout here needs the HEADLINE and
- * nothing else. Layouts that want benefit callouts or a real customer review
- * need copy roles the cohort brief pass does not emit yet, and inventing either
- * would break the "social_proof ONLY with real reviews" rule the creative prompt
- * already enforces. When no headline exists, no layout is applied and the
- * instruction is byte-for-byte what it is today.
+ * Scope, deliberately narrow: every layout here needs the HEADLINE and nothing
+ * else. Layouts that want benefit callouts or a real customer review need copy
+ * roles the cohort brief pass does not emit yet, and inventing either would
+ * break the "social_proof ONLY with real reviews" rule the creative prompt
+ * already enforces. When no headline exists, no layout is applied.
  *
  * Pure — no IO, fully unit-testable.
  */
@@ -80,12 +75,10 @@ export const AD_LAYOUTS = [
       + "rounded badge in one upper corner, in bold sans-serif, reading exactly "
       + `"${headline}". No banner, no bottom block.`,
   },
-  // The fifth entry is not decoration. AD_TECHNIQUES has four staging options and
-  // rotates on the same ad_index; at four layouts the two cycles ran locked in
-  // phase, so EVERY campaign's ad 0 was contrast staging in a top banner forever.
-  // Five layouts against four techniques is coprime — the pairing now cycles over
-  // 20 ads, so a repeat customer's second campaign on the same product doesn't
-  // rebuild the first one shot for shot.
+  // The fifth entry is not decoration: AD_TECHNIQUES has four staging options
+  // rotating on the same ad_index. Five layouts against four techniques is
+  // coprime, so the pairing cycles over 20 ads instead of locking every
+  // campaign's ad 0 to the same technique+layout combo.
   {
     id: "kicker_stack",
     render: ({ headline }) =>

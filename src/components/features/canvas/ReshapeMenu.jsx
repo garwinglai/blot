@@ -3,11 +3,9 @@
 import { useState } from "react";
 import { ArrowsPointingOutIcon } from "@heroicons/react/24/outline";
 
-// The ad ratios. value = width / height. No "Free" — a reshape needs a concrete
-// target shape. Every one of these is a ratio the model renders natively; 1.91:1
-// used to sit at the bottom and is gone because it isn't one, so it came back as
-// a 16:9 file under a label that said otherwise. 16:9 is what Meta's link and
-// right-column placements take anyway.
+// The ad ratios. value = width / height. No "Free", a reshape needs a concrete
+// target shape. Every one must be a ratio the model renders natively, or the file
+// comes back at a different shape than its label (1.91:1 returns 16:9).
 const RATIOS = [
   { label: "1:1", value: 1, hint: "Square" },
   { label: "4:5", value: 4 / 5, hint: "Feed" },

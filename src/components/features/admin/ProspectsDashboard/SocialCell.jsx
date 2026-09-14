@@ -1,16 +1,13 @@
 "use client";
 
 /**
- * One social column: a real profile link, or an honest fallback.
+ * One social column: a real profile link, or a search fallback.
  *
- * ⚠️ THE FALLBACK IS A SEARCH, NEVER A GUESSED PROFILE. Deriving a handle from
- * the business name or its Facebook alias measured 1/10 correct, and each miss
- * was a live link to a real but wrong account — which nobody re-checks before
- * sending a DM. One extra click beats messaging a stranger.
+ * ⚠️ The fallback is a search, never a guessed profile. Guessed handles are
+ * usually wrong and link to a real but unrelated account.
  *
- * Three states, because they mean different things to whoever is working the
- * list: a handle (go), "none found" (we read their site, they have no account),
- * and "search" (we have not looked yet, so pressing Find socials would help).
+ * Three states: a handle, "none found" (their site lists no account), and
+ * "search" (not looked up yet).
  */
 export default function SocialCell({ handle, label, href, searchHref, checked }) {
   if (handle) {

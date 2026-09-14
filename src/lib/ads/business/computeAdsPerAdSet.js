@@ -22,9 +22,8 @@
  * count naturally leans toward when budget + signal support it, NOT a forced
  * minimum — a thin budget or scarce-conversion product correctly tests 2.
  *
- * Maximum: 30 ads (our table cap). Meta's hard cap per ad set is 50; the
- * 20-ad headroom reserves capacity for Phase 9 winner-variant generation
- * without hitting the ceiling mid-campaign.
+ * Maximum: 30 ads (our table cap). Meta's hard cap per ad set is 50, so the
+ * table leaves headroom for ads added mid-campaign.
  *
  * Pure function. No I/O. No external calls.
  */
@@ -59,14 +58,12 @@ export function readableAdCeiling({ dailyAdSetSpendCents, targetCpaCents, durati
  *
  * This is THE one clamp for a decided count — both the plan's ad-set sizing
  * (computeAdsPerAdSet) and proposePlanDocument's final override call it, so the
- * "honor the decision, don't force 2" rule can't drift between the two places
- * (it did once: the override reimplemented it with Math.max(2) and clobbered a
- * legitimately-decided single ad — the 1-vs-2 bug).
+ * "honor the decision, don't force 2" rule can't drift between the two places.
  *
  * A `floorAdCount` (the number of ads the user PROVIDED a creative for) is a
  * non-negotiable minimum: those ads must exist, so the floor OVERRIDES the
  * readability ceiling (but never Meta's platform cap). Without a floor (the
- * default 0) behavior is unchanged — floor collapses to the standard 1.
+ * default 0) the floor is the standard 1.
  *
  * @param {{ decided:number, ceiling?:number|null, floorAdCount?:number }} params
  * @returns {number|null} clamped count, or null when `decided` isn't a positive number
@@ -130,8 +127,8 @@ function bySignalCeiling(dailyAdSetSpendCents, targetCpaCents) {
  *   count. When present, Blot owns the number (like a real media buyer): it's
  *   honored, bounded ONLY by physical readability (each ad still clears the
  *   significance floor) + Meta's 50-ad cap — no arbitrary tier table, no forced
- *   minimum of 2. When absent (deterministic path), the legacy tier+signal
- *   default below runs unchanged (golden-locked).
+ *   minimum of 2. When absent (deterministic path), the tier+signal default
+ *   below runs (golden-locked).
  * @returns {number} integer ads for this ad set
  */
 export function computeAdsPerAdSet({ dailyAdSetSpendCents, targetCpaCents, durationDays = 14, chosenAdCount = null }) {
@@ -149,7 +146,7 @@ export function computeAdsPerAdSet({ dailyAdSetSpendCents, targetCpaCents, durat
     return clampDecidedAdCount({ decided: chosenAdCount, ceiling });
   }
 
-  // ── No decision (deterministic path) → legacy default, unchanged ──────────
+  // ── No decision (deterministic path) → tier + signal default ──────────────
   if (!Number.isFinite(spend) || spend <= 0) return MIN_ADS;
 
   const byBudget = byBudgetCeiling(spend);

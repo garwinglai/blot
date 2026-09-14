@@ -60,7 +60,6 @@ export function useAssets() {
     dedupingInterval: 60000,
   });
 
-  // Transform and filter assets
   const filteredAssets = useMemo(() => {
     const transformed = assets.map(transformAssetForDisplay);
     const filtered = filterAssets(transformed, { activeTab, searchQuery, category });

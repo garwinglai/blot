@@ -9,11 +9,10 @@ import {
 } from "../pastEvidence";
 
 /**
- * ⚠️ THE FIXTURE IS THE REAL CACHED SHAPE, lifted from
- * conversations.metadata.strategist_cache.past_meta_ad_sets.data — nested `performance`
- * and `dates_active`, cents fields, exactly as loadPastMetaAdSets returns them. A
- * reader tested against an invented shape is how the awareness feature stayed green
- * for months while being dead.
+ * ⚠️ This fixture matches the real cached shape from
+ * conversations.metadata.strategist_cache.past_meta_ad_sets.data — nested
+ * `performance` and `dates_active`, cents fields, exactly as loadPastMetaAdSets
+ * returns them, not an invented shape.
  */
 const adSet = (over = {}) => ({
   ad_set_id: over.ad_set_id || "as_1",
@@ -41,11 +40,6 @@ describe("the reliability floor", () => {
     expect(out.found_but_unused).toBe(false);
   });
 
-  /**
-   * ⚠️ THE DEFECT THIS MODULE EXISTS FOR. The old selector ranked by cost per result
-   * descending, so an ad set that spent $345 and converted ONCE was both the most
-   * expensive row on the account and the one Blot planned from.
-   */
   it("refuses a single conversion no matter how expensive it was", () => {
     const out = selectPastEvidence({
       pastAdSets: [adSet({ spend_cents: 34547, conversions: 1, cost_per_event_cents: 34547, event_type: "lead" })],
@@ -127,10 +121,10 @@ describe("when to ask, and when not to", () => {
   });
 
   /**
-   * ⚠️ THE ONLY QUESTION WORTH A TURN. Two usable campaigns that measured DIFFERENT
-   * events cannot both be this campaign's comparison, and only the owner knows which
-   * one it is the sequel to. Anything narrower than this is the interrogation the beat
-   * overhaul exists to remove.
+   * ⚠️ The only question worth a turn. Two usable campaigns that measured
+   * different events cannot both be this campaign's comparison, and only the
+   * owner knows which one it is the sequel to. Nothing narrower than this
+   * should prompt a question.
    */
   it("asks when the usable campaigns measured different things", () => {
     const out = selectPastEvidence({
@@ -225,8 +219,8 @@ describe("the intent handed to the matcher", () => {
   });
 
   /**
-   * ⚠️ THE BUDGET PATH HARDCODES PURCHASE, which is how a leads campaign got matched
-   * against purchase history. This one reads the objective.
+   * ⚠️ Reads the objective rather than hardcoding PURCHASE, so a leads campaign
+   * is matched against lead history, not purchase history.
    */
   it("optimizes for LEAD on a leads plan, not PURCHASE", () => {
     const intent = buildDiagnosisIntent({ product: { product_url: "https://x.com/p" }, objective: "LEADS" });
@@ -245,11 +239,10 @@ describe("the intent handed to the matcher", () => {
 /**
  * ## The owner's own product tag
  *
- * ⚠️ IT IS ASYMMETRIC, AND THAT IS THE WHOLE FEATURE. In production 16 of 17
- * Blot-built campaigns carry `campaigns.product_id` and ONE of 94 imported ones does,
- * because the Meta import never sets it. A tag present is a human's answer; a tag
- * absent is worth nothing at all. Reading the absence as a negative would empty the
- * evidence pool on essentially every real account.
+ * ⚠️ Asymmetric on purpose: the Meta import never sets `campaigns.product_id`,
+ * so a tag present is a human's answer and a tag absent is worth nothing at
+ * all. Reading the absence as a negative would empty the evidence pool on
+ * essentially every imported account.
  */
 describe("the product tag", () => {
   const PRODUCT = "prod_this";
@@ -337,10 +330,10 @@ describe("the product tag", () => {
 
 describe("the campaign objective", () => {
   /**
-   * ⚠️ THE DECLARED OBJECTIVE BEATS WHATEVER HAPPENED TO CONVERT. A leads campaign
-   * that caught one stray purchase reads as event_type "purchase" and is still a leads
-   * campaign — Meta bought it a different audience, so its cost per result cannot
-   * price a sales plan.
+   * ⚠️ The declared objective beats whatever happened to convert. A leads
+   * campaign that caught one stray purchase reads as event_type "purchase" and
+   * is still a leads campaign — Meta bought it a different audience, so its
+   * cost per result cannot price a sales plan.
    */
   it("catches a leads campaign wearing a purchase event type", () => {
     const out = selectPastEvidence({

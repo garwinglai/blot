@@ -1,11 +1,3 @@
-/**
- * The clip that prompted this playbook: "slow camera push-in toward the pad, soft
- * studio lighting, product fills the frame gradually". It rendered cleanly and was
- * worthless — nothing happened, nothing was demonstrated, and the push-in ran past the
- * product so the last frame was abstract fabric. Every test here is anchored to that
- * shot or its fix.
- */
-
 import { describe, it, expect } from "vitest";
 import {
   REELS_SAFE_ZONE,
@@ -23,26 +15,14 @@ import {
   unaddressedFailures,
 } from "../videoAdPlaybook";
 
-// The real shot from the live run.
+// A shot that renders cleanly but demonstrates nothing and pushes past the product.
 const SLOP = "slow camera push-in toward the pad, soft studio lighting, product fills the frame gradually, calm and minimal movement";
-// The same product, as an ad.
-// ⚠️ No words. The picture argues: the dog uses it, it goes in the wash, it comes out
-// clean. Reworded when the on-screen-text requirement was reversed — the old version
-// of this fixture ended with 'Text reads "Wash it. Reuse it."', which now FAILS.
-/**
- * ⚠️ THIS FIXTURE USED TO END "Ends on the whole pad, clean and flat on the floor" — after
- * the pad had gone into the washing machine. The `implied_cut` check flagged this file's own
- * model answer, and it was RIGHT to: a wash is a time jump, and the model renders it by
- * morphing the pad out of the drum and back onto the floor. That is the artifact the owner
- * called AI slop, sitting in the test suite as the example to imitate.
- *
- * It now ends on the ACTION. The viewer completes the wash themselves, which they do for free.
- */
+// The same product, as an ad. No words, the picture argues. It ends on the action,
+// not the washed result, because a wash is a time jump the model renders as a morph.
 const AD = "In an ordinary living room, a dog settles onto the pad. A hand then lifts it off the floor and drops it into an open washing machine, and the door closes. Ends on the whole pad in the drum.";
 
 describe("reading the slop shot back", () => {
-  // ⚠️ It must NOT be flagged for lacking words. That check was REVERSED: burned-in
-  // marketing text is the failure now, not its absence.
+  // Burned-in marketing text is the failure, not its absence.
   it("does not fault it for having no words on screen", () => {
     expect(unaddressedFailures(SLOP)).not.toContain("needs_words_to_work");
   });
@@ -61,9 +41,7 @@ describe("reading the slop shot back", () => {
 });
 
 describe("reading the ad version back", () => {
-  // ⚠️ At TEN seconds, because this fixture is genuinely a two-beat shot (the dog
-  // settles, THEN the pad goes in the wash) — and the beat check flagged it at 5s,
-  // correctly. That is the same shape as the shot that smeared live.
+  // At 10 seconds, because this fixture is a two-beat shot.
   it("passes every checkable failure, given the seconds its beats need", () => {
     expect(unaddressedFailures(AD, { durationSec: 10 })).toEqual([]);
   });
@@ -165,18 +143,13 @@ describe("the block Blot reads", () => {
     for (const f of SHOT_FAILURES) expect(block).toContain(f.test);
   });
 
-  // ⚠️ Per the repo's design note: judgment belongs to the LLM. A playbook that
-  // starts prescribing hooks pre-biases every ad, so this asserts the absence.
+  // Judgment belongs to the LLM. A playbook that prescribes hooks pre-biases every ad.
   it("does not tell Blot what to argue", () => {
     expect(block).not.toMatch(/pain point is|always lead with|use a testimonial|best angle for/i);
   });
 });
 
-/**
- * ⚠️ THE REVERSAL. This playbook first REQUIRED on-screen text; the owner called it
- * the other way on 2026-08-11 and the delivery data agrees. Tested explicitly because
- * a reversal is exactly the kind of thing a later reader "fixes" back.
- */
+// The shot must sell without on-screen words. Pinned so nobody reintroduces a text requirement.
 describe("words on the video", () => {
   it("flags a shot that leans on a burned-in headline", () => {
     const shot = 'The pad on a floor. Text reads "Tired of tossing pads?" then the product.';
@@ -202,9 +175,8 @@ describe("words on the video", () => {
     expect(renderVideoAdBlock()).toMatch(/real post, not a commercial/);
   });
 
-  // ⚠️ A TITLE CARD AND A CREATOR-STYLE CAPTION ARE NOT THE SAME THING, and collapsing
-  // them into "text" is how this file ended up forbidding exactly what the campaign path
-  // does on every clip. The line is the TREATMENT, not the presence of words.
+  // ⚠️ A title card and a creator-style caption are different. The campaign path burns
+  // captions on every clip, so the line is the treatment, not the presence of words.
   it("separates a title card from a native overlay from a spoken caption", () => {
     expect(CAPTION_FACTS.titleCard.burn).toBe(false);
     expect(CAPTION_FACTS.nativeTextOverlay.burn).toBe(true);
@@ -229,13 +201,11 @@ describe("words on the video", () => {
 });
 
 /**
- * ⚠️ WHY THE ONE REMAINING GLITCH HAPPENED. The clip that finally worked still smeared
- * a dog into the pet mat at 3.15s. The shot asked for three beats in five seconds, and
- * a video model INTERPOLATES rather than cuts — so a beat it cannot reach smoothly
- * becomes a morph. Fewer beats or more seconds; a better prompt does not help.
+ * A video model interpolates rather than cuts, so a beat it cannot reach smoothly
+ * becomes a morph. The fix is fewer beats or more seconds, not a better prompt.
  */
 describe("beats against seconds", () => {
-  // The exact shot that glitched.
+  // Three beats in five seconds, which smears.
   const THREE_BEATS = "A dog settles onto the pad in a living room, then a hand lifts it and drops it into a washing machine, then the dog curls back up on the clean pad.";
 
   it("counts the beats in the shot that glitched", () => {
@@ -288,13 +258,8 @@ describe("beats against seconds", () => {
     expect(block).toMatch(/test unreadable/);
   });
 
-  /**
-   * ⚠️ THE SHOT THAT GOT THROUGH, live 2026-08-12, written by Blot itself and approved by
-   * every check in this file. Kept verbatim: the counter said two beats, a viewer sees
-   * three, and the reason was a missing conjugation — "ENDING on the pad clean and back on
-   * the floor" where the pattern only matched "ends". Third time this file has been bitten
-   * by a bare verb stem.
-   */
+  // A real Blot-written shot. "ending on the pad clean and back on the floor" is a third
+  // beat, so every conjugation of the verb has to count, not just "ends".
   describe("the undercounted 10s shot", () => {
     const LIVE = "In a warm, minimal living room with light wood floors and soft natural "
       + "light, the Ellie Pad lies flat and centered on the floor, looking completely "
@@ -304,7 +269,7 @@ describe("beats against seconds", () => {
 
     it("counts the relocating end, however the verb is conjugated", () => {
       expect(countBeats(LIVE)).toBe(3);
-      // The bug in one line: the participle has to count the same as the finite verb.
+      // The participle counts the same as the finite verb.
       expect(countBeats("A hand drops it in, ending back on the floor"))
         .toBe(countBeats("A hand drops it in, it ends back on the floor"));
     });
@@ -316,10 +281,8 @@ describe("beats against seconds", () => {
 });
 
 /**
- * ⚠️ A RESULT IS NOT AN ACTION. The same live shot asked for the pad to be "clean and back
- * on the floor" after going into a washing machine — a wash, in ten seconds of continuous
- * footage. No beat budget catches this, because the problem is not how MANY things happen,
- * it is that one of them takes an hour.
+ * A result is not an action. An outcome like "clean after the wash" takes longer than
+ * the clip, so no beat budget catches it.
  */
 describe("implied cut", () => {
   const WASH_AND_RETURN = "A hand lifts the pad and drops it into an open washing machine, "
@@ -342,11 +305,8 @@ describe("implied cut", () => {
     expect(unaddressedFailures(good, { durationSec: 5 })).not.toContain("implied_cut");
   });
 
-  /**
-   * ⚠️ ORDER MATTERS, and getting it wrong would ban a perfectly good shot. "The clean pad
-   * is lifted into the machine" is ONE continuous action and exactly what we want; it just
-   * happens to contain the word "clean". The state word only counts AFTER the product goes in.
-   */
+  // ⚠️ Order matters. The state word only counts after the product goes in, or a
+  // good shot that says "clean" up front gets banned.
   it("does not trip on a product that is already clean going in", () => {
     const fine = "A clean, folded pad is lifted off the floor and dropped into the open "
       + "washing machine, ending with it whole in the drum.";
@@ -361,15 +321,9 @@ describe("implied cut", () => {
 });
 
 /**
- * ⚠️ A SHOT THAT ASKS FOR TWO IMPOSSIBLE THINGS, and the model resolves it by dropping the
- * one that mattered. Live 2026-08-13, verbatim: "lowers it into the open washing machine drum
- * ... pad whole and centered in frame the entire time". Going into a drum means being partly
- * hidden by the drum, so it kept the pad visible instead — hovering flat above a CLOSED
- * machine. The demonstration, which was the whole ad, silently never happened.
- *
- * Rewording the tool's description did NOT fix it: the next draft copied the clause straight
- * back out of the conversation, because an in-context precedent beats a schema note. Hence a
- * check rather than a nicer instruction.
+ * Going into a drum means being partly hidden by it, so "whole in frame the entire time"
+ * contradicts the action. The model resolves it by dropping the action. A check, because
+ * an in-context precedent beats an instruction.
  */
 describe("visibility contradiction", () => {
   const LIVE = "In a bright, clean laundry room with white walls and natural light, a hand "
@@ -380,11 +334,8 @@ describe("visibility contradiction", () => {
     expect(unaddressedFailures(LIVE, { durationSec: 5 })).toContain("visibility_contradiction");
   });
 
-  /**
-   * ⚠️ "THE WHOLE PAD IN THE DRUM" MUST STAY LEGAL. It is exactly what we want, and it
-   * contains the word "whole" — so the check keys on the ALWAYS qualifier ("the entire time",
-   * "throughout"), never on "whole" alone. Getting this backwards would ban the good shot.
-   */
+  // ⚠️ "The whole pad in the drum" must stay legal. The check keys on the always
+  // qualifier ("the entire time", "throughout"), never on "whole" alone.
   it("leaves a whole-product ENDING alone", () => {
     for (const good of [
       "In a laundry room a hand lowers the pad into the open washing machine drum, ending with the pad settling inside the drum.",
@@ -408,13 +359,10 @@ describe("visibility contradiction", () => {
 });
 
 /**
- * ⚠️ WHAT MORE SECONDS DO NOT BUY. After the beat budget bought a 10s clip, it still
- * glitched — and worse: at 4.18s the dog read as being put INTO the washing machine.
- * The model interpolates every frame, so it cannot cut a subject out of shot or cut to
- * another room. It invents a path, and the path is the artifact.
+ * More seconds do not buy a cut. The model interpolates every frame, so moving a
+ * subject out of shot or to another room makes it invent a path, and the path is the artifact.
  */
 describe("one subject, one place", () => {
-  // The exact 10s shot that produced the dog-in-the-washer frame.
   const RELOCATES = "A small dog steps off the pad in a real living room. A hand picks it up, walks it to the laundry room, and drops it into a washing machine. The clip ends back in the living room with the clean pad on the floor.";
 
   it("flags the shot that rendered the dog into the washing machine", () => {
@@ -427,7 +375,7 @@ describe("one subject, one place", () => {
     }
   });
 
-  // The under-count that let it through: no "then" anywhere, just commas.
+  // No "then" anywhere, just commas.
   it("counts comma-chained actions, which is how a four-beat shot passed at 10s", () => {
     expect(countBeats(RELOCATES)).toBeGreaterThan(2);
   });
@@ -447,16 +395,8 @@ describe("one subject, one place", () => {
     expect(unaddressedFailures(wash, { durationSec: 5 })).toEqual([]);
   });
 
-  /**
-   * ⚠️ NAMING A PLACE IS NOT MOVING TO IT, and getting this wrong cost the ad its best
-   * shot. Live 2026-08-12 the check matched the bare words "laundry room", so
-   * "In a laundry room, a hand lowers the pad into the open drum" — one subject, one
-   * place, one action, and the only clip that has rendered clean — was rejected as a
-   * location change. Blot then reasoned its way to a WORSE shot to satisfy the check:
-   * holding the pad over the machine instead of putting it in, which demonstrates nothing.
-   *
-   * A false positive in a creative guard does not cost a warning, it costs the creative.
-   */
+  // ⚠️ Naming a place is not moving to it. A false positive here makes Blot rewrite a
+  // good shot into a worse one to satisfy the check.
   describe("a place the shot is SET IN", () => {
     it("passes the drum shot even though it names the laundry room", () => {
       const set = "In a laundry room, a hand lowers the Ellie Pad into the open washing "
@@ -497,14 +437,8 @@ describe("one subject, one place", () => {
 });
 
 /**
- * ⚠️ THE PLAN SIDE MUST BE HELD TO THIS FILE'S BAR TOO.
- *
- * The campaign build and the creative refresh both animate an approved still through
- * generateProductMotionVideo, and for a while that function carried its OWN motion
- * constant reading "the camera slowly pushes in on the product" — the exact shot the
- * chat path had just been fixed to refuse. Two copies of "what an acceptable motion is"
- * is one copy that drifts, so the motion now lives here and these tests are what keep
- * it honest.
+ * The campaign build and creative refresh animate approved stills with APPROVED_FRAME_MOTION,
+ * so the plan side is held to the same bar as the chat path.
  */
 describe("the motion the plan side uses", () => {
   it("passes this file's own bar, in the mode it runs in", () => {
@@ -512,8 +446,7 @@ describe("the motion the plan side uses", () => {
       .toEqual([]);
   });
 
-  // The regression that matters: a push-in ends on a crop, and the last frame is what
-  // the viewer is left holding.
+  // A push-in ends on a crop, and the last frame is what the viewer is left holding.
   it("does not push in", () => {
     expect(APPROVED_FRAME_MOTION).not.toMatch(/push(es)?[- ]?in|zoom in/i);
   });
@@ -528,7 +461,7 @@ describe("the motion the plan side uses", () => {
       .not.toContain("needs_words_to_work");
   });
 
-  // Proof the old constant WOULD have failed — otherwise this suite is decoration.
+  // Proves the check catches a push-in motion, so the suite is not decoration.
   it("would have flagged the push-in it replaced", () => {
     const old = "Subtle, premium product motion: the camera slowly pushes in on the product with a gentle parallax. The product stays sharp and centered.";
     expect(unaddressedFailures(old, { durationSec: 5, mode: "approved_frame" }))

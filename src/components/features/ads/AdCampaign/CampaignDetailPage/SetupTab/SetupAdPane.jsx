@@ -21,20 +21,16 @@ const PREVIEW_WIDTH = "clamp(220px, 32cqw, 340px)";
 /**
  * Map a LIVE Meta ad onto the preview components' props.
  *
- * ⚠️ THE PREVIEWS ARE FED FROM `ad.creative`, WHERE transformAd PUTS EVERYTHING. The ad
- * node itself carries none of the copy — reading `ad.body` or `ad.headline` returns
- * undefined and renders an empty card that looks like a broken ad rather than a mapping
- * mistake. extractCreativeDetails has already flattened object_story_spec and
- * asset_feed_spec into these fields, so link ads, video ads and Advantage+ creative all
- * arrive in one shape.
+ * ⚠️ Read from `ad.creative`, where transformAd puts the copy. `ad.body` and `ad.headline` are
+ * undefined and render an empty card. extractCreativeDetails has already flattened
+ * object_story_spec and asset_feed_spec, so link, video and Advantage+ ads share one shape.
  */
 export function toPreviewProps(ad, brand) {
   const c = ad?.creative || {};
   const url = c.imageUrl || c.thumbnailUrl || null;
   return {
     // Always an image, even for a video ad: Meta hands back a video ID, not a playable
-    // file, so the thumbnail stands in. That is honest rather than a fallback — the
-    // thumbnail IS the first frame a scroller sees.
+    // file, so the thumbnail stands in.
     asset: url ? { url, mime_type: "image/jpeg" } : null,
     // Same two fields, resolved the same way, as the draft pane's previewBrand — so an ad
     // looks identical before and after it went live.
@@ -49,21 +45,15 @@ export function toPreviewProps(ad, brand) {
  * One live ad: the placement preview beside its settings, the way the draft's ad pane
  * arranges them.
  *
- * ⚠️ THE FIELDS ARE READ-ONLY HERE AND THE DRAFT'S ARE NOT, WHICH IS THE HONEST
- * DIFFERENCE. The draft writes copy into plan_data and nothing exists until push; changing
- * a live ad's copy means updating a creative on Meta, and Meta does not edit creatives in
- * place — it takes a new one, which is a different operation with its own consequences
- * (the ad re-enters review, its learning resets). Until that executor exists, showing an
- * editable field would promise a save that cannot happen. Blot can already build the
- * replacement in chat, which is what "Add more" points at.
+ * The fields are read-only. Meta does not edit a live creative in place, it takes a new one,
+ * and there is no executor for that here. Blot builds the replacement in chat instead.
  */
 export default function SetupAdPane({ ad, adSetName, onReplace, statusControl = null }) {
   const [tab, setTab] = useState("feed");
   const { brandKit } = useBrandKit();
   const props = toPreviewProps(ad, {
-    // `business_name` is the shape CreativesTab reads for the very same previews; the
-    // nested `business.name` is the newer one. Take either rather than showing "Your Brand"
-    // over a real advertiser's ad because two shapes disagree.
+    // Brand kits carry the name as `business_name` or nested `business.name`. Take either
+    // rather than showing "Your Brand" over a real advertiser's ad.
     name: brandKit?.business_name || brandKit?.brand_name || brandKit?.business?.name || null,
     avatar_url: brandKit?.logo_url || null,
   });

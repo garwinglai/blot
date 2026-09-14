@@ -4,10 +4,8 @@ import { labelForTarget } from "./eventTargets";
 /**
  * The follow-up message the card sends back so Blot resumes with the answer.
  *
- * ⚠️ IT STATES THE ANSWER, NOT "done". Blot re-reads the pixel from context
- * anyway, but the conversation has to carry what was decided or the next turn
- * reads as a non-sequitur to the owner scrolling back. It also gives Blot the
- * one thing it must not infer for itself.
+ * It states the answer, not "done". The conversation has to carry what was
+ * decided or the next turn reads as a non-sequitur to the owner scrolling back.
  */
 export function buildMapConfirmText({ ignore, entries, needed }) {
   if (ignore) return "Skip the pixel event mapping for now.";

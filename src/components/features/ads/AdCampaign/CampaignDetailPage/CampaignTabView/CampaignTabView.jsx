@@ -44,13 +44,10 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
       <div className="@container flex-1 min-w-0">
         {activeView === "campaign" && (
           <div className="space-y-8">
-            {/* ⚠️ THE CAMPAIGN'S ON/OFF SWITCH USED TO SIT HERE AND HAS MOVED TO
-                THE HEADER, beside the status pill it moves. It was only reachable
-                from this one sub-view, so stopping a campaign from Ad Sets or Ads
-                meant navigating back to find it — and its scope now reads off the
-                campaign name and status it sits next to. The Ad Sets and Ads views
-                still carry their own per-row switches, so every control is still
-                beside the thing it acts on. */}
+            {/* The campaign's on/off switch lives in the header, beside the
+                status pill, so it's reachable from every sub-view. Ad Sets and
+                Ads keep their own per-row switches, so every control still
+                sits beside the thing it acts on. */}
             <DeliveryBanner campaign={campaign} accountStatus={accountStatus} />
             <ObjectiveCard campaign={campaign} />
             {/* Open by default here, unlike Ad Sets and Ads. This view IS the

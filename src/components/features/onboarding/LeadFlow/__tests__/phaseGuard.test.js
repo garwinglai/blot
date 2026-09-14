@@ -8,19 +8,13 @@ const leadFlow = readFileSync(
 );
 
 /**
- * ⚠️ NOTHING REACHES THE CONVERSATION WITHOUT THE VISITOR CONFIRMING THEIR SITE.
+ * Nothing reaches the conversation until the visitor confirms their site.
  *
- * The bug this guards: the phase rule was "anything that is not confirm_site
- * means we are working". True on a first run, wrong on a resumed one — a
- * returning email resumes a row at stage `done` with an identity already on it,
- * so the split view rendered instantly, and then `identify` rewound the stage
- * and threw the visitor back to the confirmation card. A visible flash, and
- * underneath it a rule that let the chat open on an unconfirmed site.
+ * The phase rule lists the stages after confirmation instead of excluding
+ * confirm_site, so any other stage falls back to the confirmation card.
  *
- * Structural, because the defect is a boolean expression with no wrong output to
- * assert on: both versions render valid screens, one of them at the wrong
- * moment. There is no React testing library in this repo (vitest runs
- * `environment: "node"`, deliberately) to drive the phase through a render.
+ * Structural, because vitest runs `environment: "node"` with no React testing
+ * library to drive the phase through a render.
  */
 describe("the conversation cannot open before the site is confirmed", () => {
   it("names the stages that come AFTER confirmation rather than excluding one", () => {
@@ -42,7 +36,7 @@ describe("the conversation cannot open before the site is confirmed", () => {
 
   it("does not re-identify a resumed lead that already knows the site", () => {
     // The resume lookup is bounded to the same email AND website, so the stored
-    // identity is about the site just typed. Re-reading it rewound the stage.
+    // identity is about the site just typed. Re-reading it would rewind the stage.
     expect(leadFlow).toContain("created.resumed && created.lead?.identity");
   });
 });

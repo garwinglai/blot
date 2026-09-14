@@ -9,7 +9,7 @@
  *   - WEBSITE (lead event fires on landing page) → optimization_goal
  *     OFFSITE_CONVERSIONS, promoted_object { pixel_id, custom_event_type: "LEAD" }.
  *
- * Deferred: MESSAGING (Messenger/WhatsApp), CALL (phone ads). See deferred doc.
+ * Not yet supported: MESSAGING (Messenger/WhatsApp), CALL (phone ads).
  *
  * Key differences from Sales:
  *   - No event cascade. Optimization event is always LEAD (or INSTANT_FORM).

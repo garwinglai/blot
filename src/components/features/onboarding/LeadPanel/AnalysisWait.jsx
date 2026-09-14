@@ -5,54 +5,23 @@ import { useEffect, useRef, useState } from "react";
 /**
  * How long this has been going.
  *
- * ⚠️ IT COUNTS AND IT DOES NOT ESTIMATE, AND THAT IS A CORRECTION. This shipped
- * carrying its own "usually 1 to 2 minutes" line, which put a SECOND and
- * different estimate on a panel whose header already says "about a minute" —
- * two numbers, disagreeing, six lines apart, on the screen where a stranger is
- * deciding whether this thing is careful. The header owns the estimate. This
- * owns the clock. Remove before adding.
- *
- * ⚠️ THE STEP-ONE SCREEN DELIBERATELY REFUSES TO SHOW A CLOCK AND THIS ONE MUST.
- * LookingForSite covers a few seconds, where a timer is pressure. This covers
- * most of a minute, and a minute-long wait with no counter is the one that makes
- * people close the tab: without it there is no way to tell "working" from
- * "hung".
- *
- * ⚠️ FROM 0:00, NOT FROM 0:30. It used to hide until thirty seconds had passed,
- * on the theory that a stopwatch on a short wait is pressure. That reasoning
- * belongs to step one, and applying it here produced the opposite of the
- * intended effect: the counter appeared out of nowhere, a third of the way in,
- * already reading a number nobody watched accumulate — which looks like a timer
- * that started late rather than one that was politely hidden. Reported as a bug,
- * and it was one.
+ * ⚠️ It shows a clock from 0:00, unlike LookingForSite's few-second wait. A
+ * minute-long wait with no counter looks hung, and a counter that appears
+ * partway in looks like it started late.
  */
 
 /**
- * When to stop implying this is normal.
+ * When to stop implying this is normal, at the top of DURATION's range.
  *
- * ⚠️ MEASURED, AND HERE IS THE MEASUREMENT. Live on nike.com, 2026-09-06:
- * `[onboarding/analyze] timing total: 49081ms`, of which 29.7s was the crawl and
- * 18.9s the model reads that follow it. The panel header quotes "about a
- * minute", so this sits beyond that at two — the point where the quoted estimate
- * has visibly been missed and saying nothing would be the dishonest option.
- *
- * ⚠️ IT IS NOT AN ESTIMATE AND MUST NOT BECOME ONE. Nothing renders this number.
- * It is the threshold for changing what the line says, which is why it can be a
- * single figure where an estimate would have to be a range.
+ * It is a threshold for changing what the line says, not an estimate. Nothing
+ * renders this number.
  */
 export const SLOW_AFTER_MS = 3 * 60 * 1000;
 
 /**
- * ⚠️ "DEPENDING ON HOW BIG YOUR SITE IS" IS THE LOAD-BEARING HALF, NOT PADDING.
- * The spread is real and it is caused by exactly that: measured 49s on nike.com
- * (4 pages crawled) and 64s on aloyoga.com (7 pages, 457 images), and both of
- * those are inside a range that has to also cover a slow origin. Quoting a bare
- * range invites "why is mine taking longer than the number you gave me". Naming
- * the reason answers it before it is asked, and it happens to be true.
- *
- * ⚠️ THE ONLY ESTIMATE ON THE SCREEN. LeadPanel's header used to carry its own
- * ("about a minute") and for a while both were rendered six lines apart, saying
- * different things. The header states what is happening, this states how long.
+ * The only estimate on the screen. LeadPanel's header says what is happening,
+ * this says how long. "Depending on how big your site is" names the real cause of
+ * the spread, which answers "why is mine slower" before it is asked.
  */
 const DURATION = "Usually 1 to 3 minutes, depending on how big your site is.";
 
@@ -63,12 +32,10 @@ const clock = (ms) => {
 
 export default function AnalysisWait({ streaming }) {
   /**
-   * ⚠️ THE CLOCK STARTS ON MOUNT, NOT WHEN `streaming` FLIPS TRUE, AND THAT IS
-   * THE OTHER HALF OF THE LATE-START BUG. `streaming` only goes true when the
-   * first NDJSON byte arrives, and the route does a lead read, a reuse lookup, a
-   * rate-limit check and a write before it sends anything — several seconds in
-   * which the visitor is already sitting on this screen watching a checklist.
-   * Counting from the moment they can see the panel is the honest start.
+   * ⚠️ The clock starts on mount, not when `streaming` flips true. `streaming`
+   * waits for the first NDJSON byte, and the route spends several seconds on
+   * reads, a rate-limit check and a write before sending anything, while the
+   * visitor is already watching this screen.
    */
   const startedAt = useRef(Date.now());
   const [elapsed, setElapsed] = useState(0);
@@ -86,9 +53,9 @@ export default function AnalysisWait({ streaming }) {
 
   return (
     <p className="flex items-baseline gap-2.5 text-sm text-slate" role="status" aria-live="off">
-      {/* ⚠️ `aria-live="off"` ON A TICKING NUMBER. Anything else makes a screen
+      {/* ⚠️ `aria-live="off"` on a ticking number: anything else makes a screen
           reader announce the elapsed time once a second, forever, over the top
-          of the checklist rows that actually say what is happening. */}
+          of the checklist rows that actually say what's happening. */}
       <span className="font-mono tabular-nums">{clock(elapsed)}</span>
       <span>{elapsed > SLOW_AFTER_MS ? "Taking longer than usual. Some sites are slow to open." : DURATION}</span>
     </p>

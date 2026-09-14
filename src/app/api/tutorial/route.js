@@ -3,17 +3,16 @@
  *                      cannot know on its own.
  * POST /api/tutorial — record a step, a skip, the chat it lives in, or the end.
  *
- * ⚠️ THIS REPLACED /api/getting-started ENTIRELY. That route answered the same
- * question for the floating checklist, which the tutorial supersedes. Two
- * trackers reading two subsets of one jsonb column is how "you have connected
- * Meta" and "connect Meta" end up on screen at the same time.
+ * ⚠️ There is exactly one progress tracker for this. Two trackers reading two
+ * subsets of one jsonb column is how "you have connected Meta" and "connect
+ * Meta" end up on screen at the same time.
  *
- * ⚠️ THE STEP POINTER IS NEVER STORED. Everything here writes evidence — this
+ * ⚠️ The step pointer is never stored. Everything here writes evidence — this
  * was done, this was skipped — and lib/tutorial/tutorialSteps derives where the
  * owner is from it. So a second tab, an out-of-order write, or a connection made
  * in Settings can all land without the pointer ever disagreeing with the facts.
  *
- * ⚠️ `active` IS FALSE FOR EVERY PRE-EXISTING ACCOUNT AND THAT IS THE POINT. The
+ * ⚠️ `active` is false for every pre-existing account and that is the point. The
  * `tutorial` object only exists on accounts enrolled by enrollTutorial, which
  * runs at the moment onboarding completes. No object means no gate, so the lock
  * can never close over an account that was already using the product.
@@ -23,8 +22,8 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { DONE_KEYS, SKIPPABLE_STEP_IDS, isTutorialActive } from "@/lib/tutorial/tutorialSteps";
 /**
- * ⚠️ resolveBrandLogoUrl, NOT `brandKit.logo_url`. Two of the three brand-kit
- * builders fall back to the homepage SCREENSHOT when there is no logo asset, so
+ * ⚠️ resolveBrandLogoUrl, not `brandKit.logo_url`. Two of the three brand-kit
+ * builders fall back to the homepage screenshot when there is no logo asset, so
  * `logo_url` can be a shrunken picture of a web page. That is fine as a
  * thumbnail and wrong as "your mark" on the card asking to read their site. This
  * helper resolves the logo asset explicitly and returns null when there is not
@@ -48,7 +47,7 @@ export async function GET() {
   const { data: profile } = await supabase
     .from("user_profiles")
     /**
-     * ⚠️ `f_name` IS FOR THE GREETING AND NOTHING ELSE. The walkthrough opens
+     * ⚠️ `f_name` is for the greeting and nothing else. The walkthrough opens
      * "Hi Austin", which is the one line in the product that has to sound like it
      * knows who turned up. It is frequently null — email signups never supply a
      * name and Google hands us one string that may be a single word — so every
@@ -66,12 +65,12 @@ export async function GET() {
 
   const [integrations, products, audits, campaigns, plans, business, logoUrl] = await Promise.allSettled([
     supabase.from("user_integrations").select("platform, ad_account_id, metadata").eq("user_id", user.id).eq("is_active", true),
-    // ⚠️ NOT `.limit(1)` ANY MORE — hasProductDetails asks whether ANY product is
+    // ⚠️ Not `.limit(1)` — hasProductDetails asks whether any product is
     // configured, and the first row is rarely the one they filled in. Capped well
     // under PostgREST's silent 1000-row ceiling; a catalogue past 200 rows with
     // nothing configured in it is answering "no" either way.
     supabase.from("products").select("shopify_product_id, margin_percent, product_type").eq("user_id", user.id).limit(200),
-    // ⚠️ created_at COMES BACK TOO, because "is there an audit" and "did the
+    // ⚠️ created_at comes back too, because "is there an audit" and "did the
     // audit I just started finish" are different questions and only the second
     // one can drive a progress row. See latestAuditAt below.
     supabase.from("landing_page_audits").select("id, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1),
@@ -79,9 +78,9 @@ export async function GET() {
     supabase.from("campaign_plans").select("id").eq("user_id", user.id).limit(1),
     supabase.from("business_profiles").select("source_url, business_name").eq("user_id", user.id).single(),
     /**
-     * ⚠️ THE OWNER'S OWN LOGO, FOR ONE CARD. The tutorial's first step asks
+     * ⚠️ The owner's own logo, for one card. The tutorial's first step asks
      * permission to read their site, and a card carrying their mark and their
-     * domain is a question about THEIR business rather than a generic consent
+     * domain is a question about their business rather than a generic consent
      * dialog. Best effort by contract — it returns null rather than a stand-in.
      */
     resolveBrandLogoUrl(supabase, user.id),
@@ -90,18 +89,17 @@ export async function GET() {
   const value = (r) => (r.status === "fulfilled" ? r.value.data : null);
 
   /**
-   * ⚠️ A META ROW IS NOT A META CONNECTION. Granting OAuth with no ad accounts
+   * ⚠️ A Meta row is not a Meta connection. Granting OAuth with no ad accounts
    * still inserts a row (ad_account_id null, setup_required true) so Settings can
    * walk the owner through Events Manager. Counting that as connected would tick
    * the last step of the tutorial on a connection Blot cannot spend through, and
-   * every campaign built afterwards would fail at push. Same rule the old
-   * checklist used, and it is the one that actually gets people connected.
+   * every campaign built afterwards would fail at push.
    */
   const metaRows = (value(integrations) || []).filter((i) => i.platform === "meta");
   const metaConnected = metaRows.some((i) => i.ad_account_id && !i.metadata?.setup_required);
   /**
-   * ⚠️ GRANTED META BUT HAS NO SPENDABLE AD ACCOUNT, WHICH IS A DEAD END RATHER
-   * THAN A FAILURE. The OAuth worked, so nothing errors and TutorialConnectCard
+   * ⚠️ Granted Meta but has no spendable ad account, which is a dead end rather
+   * than a failure. The OAuth worked, so nothing errors and TutorialConnectCard
    * never offers its escape — but `metaConnected` stays false forever, so the
    * step cannot complete and the walkthrough traps them. Anyone who has not set
    * up Business Manager yet lands exactly here. The card reads this to offer a
@@ -113,14 +111,12 @@ export async function GET() {
    * How many of the products the tutorial pulled are configured, out of how many
    * it pulled.
    *
-   * ⚠️ SCOPED TO THE SCRAPED ROWS, NOT THE WHOLE CATALOGUE. "Set them on every
-   * product" is a trap for somebody with forty imported from Shopify, and "set
-   * them on one" was too loose — one filled-in product ticked the step while the
-   * other two sat empty, which is the bug this replaces. The rows the tutorial
-   * itself created are the honest denominator: it pulled three, so it asks for
-   * three. See scrape-products for the `manual-scan-` prefix.
+   * ⚠️ Scoped to the scraped rows, not the whole catalogue. "Set them on every
+   * product" is a trap for somebody with forty imported from Shopify. The rows
+   * the tutorial itself created are the honest denominator: it pulled three, so
+   * it asks for three. See scrape-products for the `manual-scan-` prefix.
    *
-   * ⚠️ FALLS BACK TO THE WHOLE LIST WHEN THE SCRAPE FOUND NOTHING, because then
+   * ⚠️ Falls back to the whole list when the scrape found nothing, because then
    * every product is one the owner added by hand and there is no other set to
    * count. Requiring all of those is fine: they only exist because someone typed
    * them in during this walkthrough.
@@ -146,8 +142,8 @@ export async function GET() {
       hasProducts: (value(products) || []).length > 0,
       metaNoAdAccount,
       /**
-       * ⚠️ `margin_percent > 0`, NOT `!= null`. The scrape seeds the column at 0
-       * (see scrape-products), so zero IS the unset state here. It costs the
+       * ⚠️ `margin_percent > 0`, not `!= null`. The scrape seeds the column at 0
+       * (see scrape-products), so zero is the unset state here. It costs the
        * ability to describe a genuinely zero-margin product, which is not a
        * product anybody advertises.
        */
@@ -156,7 +152,7 @@ export async function GET() {
       // left rather than guessing why the step has not ticked.
       productDetailsDone,
       productDetailsTotal,
-      // ⚠️ ANY ROW COUNTS, because a speed-only pre-signup read never becomes
+      // ⚠️ Any row counts, because a speed-only pre-signup read never becomes
       // one. claimAudit refuses to write it precisely so this question has an
       // honest answer. See services/onboarding/claimLead.js.
       hasFullAudit: (value(audits) || []).length > 0,
@@ -165,7 +161,7 @@ export async function GET() {
        * When the newest audit landed, so the tutorial can tell a read it just
        * started from one that was already on the account.
        *
-       * ⚠️ THIS IS A SERVER TIMESTAMP COMPARED AGAINST A SERVER TIMESTAMP. The
+       * ⚠️ This is a server timestamp compared against a server timestamp. The
        * other side of the comparison is `progress.done.page_scan`, which the
        * POST below stamps with its own clock for exactly this reason — a
        * browser clock a few minutes out would otherwise decide whether a
@@ -214,7 +210,7 @@ export async function POST(request) {
   const next = { ...gs };
 
   /**
-   * ⚠️ TASK SIGNALS ARE WRITTEN EVEN WITH NO TUTORIAL ON THE ACCOUNT. They are
+   * ⚠️ Task signals are written even with no tutorial on the account. They are
    * the three activation items above the composer, and the surfaces that raise
    * them (the Plan tab, the analysis flow) fire for every account. Refusing them
    * here would make the write silently conditional on enrolment.
@@ -227,7 +223,7 @@ export async function POST(request) {
     const t = { ...tutorial, done: { ...(tutorial.done || {}) }, skipped: { ...(tutorial.skipped || {}) } };
 
     /**
-     * ⚠️ A TIMESTAMP, NOT `true`, AND EVERY READER ALREADY COPES. Each one goes
+     * ⚠️ A timestamp, not `true`, and every reader already copes. Each one goes
      * through `Boolean(done[id])`, so a non-empty string behaves exactly as the
      * old flag did — but it also answers "when", which is what lets the landing
      * page step tell a read it started from the four that were already there.

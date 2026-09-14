@@ -7,16 +7,14 @@ import { TUTORIAL_STEP_IDS } from "@/lib/tutorial/tutorialSteps";
 /**
  * The progress row in the tutorial title pill.
  *
- * ⚠️ A RENDER TEST WITH NO TEST-RENDERER DEPENDENCY. There is no jsdom and no
- * @testing-library here, and CLAUDE.md bars new libraries, but `react-dom/server`
- * ships with React and static markup is enough to count dots. Same approach as
+ * A render test with no test-renderer dependency: `react-dom/server` ships
+ * with React and static markup is enough to count dots. Same approach as
  * inputLabelAssociation.test.js.
  *
- * ⚠️ IT RENDERS OUTSIDE THE PROVIDER ON PURPOSE. `useTutorial` falls back to a
- * default with `stepId: null`, which is also the real state once every step is
- * behind the owner, so this doubles as the completed-row case. The arithmetic for
- * every other position is pinned on `filledStepCount` in tutorialSteps.test.js,
- * where it can be tested without a render at all.
+ * Renders outside the provider on purpose: `useTutorial` falls back to a
+ * default with `stepId: null`, which is also the real state once every step
+ * is behind the owner, so this doubles as the completed-row case. The
+ * arithmetic for every other position is pinned in tutorialSteps.test.js.
  */
 const html = () => renderToStaticMarkup(createElement(TutorialStepDots));
 
@@ -26,20 +24,16 @@ describe("the tutorial step dots", () => {
     expect(dots).toHaveLength(TUTORIAL_STEP_IDS.length);
   });
 
-  /**
-   * ⚠️ THE COUNT IS SPOKEN, NOT DRAWN. The pill is a live region, so this label
-   * is the whole of what a screen reader gets from the row. Dots with no label
-   * would announce as nothing at all.
-   */
+  /** The count is spoken, not drawn: the pill is a live region, and dots alone announce as nothing. */
   it("says where the owner is, for anyone not looking at it", () => {
     expect(html()).toContain(`of ${TUTORIAL_STEP_IDS.length}`);
   });
 
   /**
-   * ⚠️ THE ROW READS AS FULL WHEN THERE IS NO CURRENT STEP, WHICH IS THE STATE
-   * BETWEEN THE LAST STEP TICKING AND THE GATE COMING OFF. Reading a null step as
-   * "position zero" would empty the whole row at the one moment it should be
-   * complete, so the failure to guard against would be silent and well timed.
+   * The row reads as full when there is no current step, the state between
+   * the last step ticking and the gate coming off. Reading a null step as
+   * "position zero" would empty the whole row at the one moment it should
+   * be complete.
    */
   it("fills every dot once no step is left", () => {
     const markup = html();

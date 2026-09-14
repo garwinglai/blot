@@ -35,15 +35,11 @@ const PREPEND_ANCHOR_TTL_MS = 5000;
  *         synchronously from the send handler.
  *       OFF when the user scrolls up past SCROLL_THRESHOLD_PX from bottom.
  *       Back ON when they scroll back within threshold.
- *   - Sending scrolls IMPERATIVELY (followNow), it does not merely grant the
- *     next resize permission to scroll. The old design re-armed follow mode in
- *     a passive effect on isLoading, which races the ResizeObserver: the
- *     optimistic user message and isLoading:true land in one commit, and RO
- *     notifications are delivered during the browser's rendering step while
- *     passive effects run on a separate scheduler task. When RO won that race
- *     the send's height change was skipped, and nothing re-checked until the
- *     first streamed token seconds later. The isLoading effect stays as a
- *     backstop for send paths that don't go through a handler we own.
+ *   - ⚠️ Sending scrolls imperatively (followNow). Re-arming follow mode only in
+ *     a passive effect on isLoading races the ResizeObserver, which can fire
+ *     first and skip the send's height change until the first streamed token.
+ *     The isLoading effect stays as a backstop for send paths that don't go
+ *     through a handler we own.
  *
  * @returns {{ followNow: () => void }} followNow — re-arm follow mode and jump
  *   to the bottom now. Call it synchronously when a send is initiated.

@@ -7,12 +7,9 @@ import ProductModal from "../ProductModal/ProductModal";
 import NumpadInput from "@/components/ui/Numpad/NumpadInput";
 
 /**
- * The product row, rendered.
- *
- * ⚠️ A RENDER TEST WITH NO TEST-RENDERER DEPENDENCY — there is no jsdom here and
- * CLAUDE.md bars new libraries, but `react-dom/server` ships with React and
- * static markup is enough for every claim below. JSX is written as
- * `createElement` because the runner only transforms `.test.js` as plain JS.
+ * The product row, rendered to static markup with `react-dom/server` (no jsdom).
+ * JSX is written as `createElement` because the runner only transforms
+ * `.test.js` as plain JS.
  */
 
 const PRODUCT = {
@@ -33,13 +30,7 @@ const row = (product = PRODUCT, images = [IMAGE]) =>
   renderToStaticMarkup(h(ProductRow, { product, images, onToggleSelect: () => {} }));
 
 describe("the product row's link", () => {
-  /**
-   * ⚠️ THE RESTING LINK USED TO BE A BARE <p> WITH NO VERTICAL PADDING AND NO
-   * BORDER. Clicking it swapped in an input that had both, so the row grew 4px
-   * on click and shrank again on blur — the line moved under the cursor every
-   * time. Both halves wear the same box now, and that is only checkable in
-   * markup.
-   */
+  /** The resting link and its edit input share one box, so the row does not jump on click. */
   it("wears the same box resting as it does being edited", () => {
     const html = row();
     // The LAST occurrence: the first is the href on the new-tab link, which
@@ -51,12 +42,7 @@ describe("the product row's link", () => {
     expect(openingTag).toContain("border-transparent");
   });
 
-  /**
-   * ⚠️ AHEAD OF THE ADDRESS, NOT AFTER IT. The URL truncates to whatever room
-   * the row has, so a control parked on its right edge lands at a different
-   * distance on every row and drifts as the panel is resized. On the left it
-   * has a fixed home.
-   */
+  /** Before the address, because the URL truncates and a trailing control would drift. */
   it("puts the new-tab control before the address", () => {
     const html = row();
     expect(html.indexOf("<a")).toBeLessThan(html.lastIndexOf("shop.example.com"));
@@ -89,11 +75,7 @@ describe("the product row's description", () => {
 });
 
 describe("the product row's image", () => {
-  /**
-   * ⚠️ ONE IMAGE. Every generator reads the first asset and no other, so a
-   * gallery only ever made the choice look optional. The row says "change",
-   * not "add", and never advertises a count it does not use.
-   */
+  /** One image per product. The row says "change", not "add", and shows no count. */
   it("changes the one image rather than adding to a set", () => {
     const html = row(PRODUCT, [IMAGE, { ...IMAGE, id: "a2" }]);
     expect(html).toContain('aria-label="Change image"');
@@ -125,9 +107,8 @@ describe("the number fields", () => {
 });
 
 /**
- * ⚠️ TWO CALLERS KEEP IT MOUNTED AND TOGGLE `isOpen`. A form that survived the
- * close would open showing the last half-typed product — or one row's values
- * after a different row was clicked.
+ * Callers keep it mounted and toggle `isOpen`. A form that survived the close
+ * would reopen with stale values.
  */
 describe("the product modal", () => {
   it("is unmounted while closed", () => {

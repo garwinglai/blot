@@ -52,17 +52,6 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
     return (metaCampaigns || []).map((c) => ({ ...c, wentLiveAt: byMetaId.get(String(c.id)) || null }));
   }, [metaCampaigns, dbCampaigns]);
 
-  // ⚠️ THE AD ACCOUNT SWITCHER USED TO LIVE HERE. It moved to the Campaigns
-  // panel's title row, because it scopes the WHOLE panel (both tabs) rather than
-  // this table — a control that sits above one tab but governs both reads as if
-  // switching tabs would leave it behind. The account id still arrives as a
-  // controlled prop; only the control moved.
-  // ⚠️ THE REFRESH BUTTON USED TO LIVE HERE, and it sat on its own row above the
-  // table — a second right-aligned control stacked directly under the panel's own
-  // "+ Campaign" row, which read as two toolbars for one list. It moved up beside
-  // "+ Campaign" (CampaignsPanel), where the other list-level action already is.
-  // The sync itself is unchanged and still keyed to the same SWR entry, so either
-  // caller revalidates the same data.
   return (
     <MetaCampaigns
       isConnected={isConnected}

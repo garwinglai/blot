@@ -23,13 +23,9 @@ const NEXT_MS = 320;
 const flatten = (segs) => segs.map((s) => s.t).join("");
 
 /**
- * Which segment character `n` of a phrase falls in. Everything the render needs
- * is derived from that one integer, which is what keeps the state machine to
+ * Which segment character `n` of a phrase falls in. Everything the render
+ * needs is derived from that one integer, which keeps the state machine to
  * three phases instead of a tree of them.
- *
- * It used to also report whether the segment was FINISHED, which the mention
- * picker needed to know when to close. With the picker gone the only caller is
- * the typing delay, which just asks whether the current segment is a mention.
  */
 function segmentAt(segments, n) {
   let seen = 0;
@@ -42,27 +38,16 @@ function segmentAt(segments, n) {
 
 
 /**
- * ⚠️ REDUCED MOTION TURNS THE ANIMATION OFF ENTIRELY, and this is not optional
- * politeness. The rolodex this replaced was pure CSS and had a
- * `prefers-reduced-motion` rule in globals.css; moving the effect into
- * JavaScript would have silently dropped that guarantee for everyone who set the
- * preference — a regression with no visible symptom for anyone testing without
- * it.
+ * ⚠️ Reduced motion turns the animation off entirely, since typing runs in a
+ * JS effect rather than CSS, so there's no browser-level fallback to lean on.
  *
- * Off means the FIRST phrase, complete, with no caret: the card still shows
- * what you would ask Blot, it just does not move while you read it. (This note
- * used to say "the longest phrase", which it never was — the code has always
- * drawn index 0. The box reserves two rows for the longest either way, so
- * nothing moved; the comment was just wrong.)
+ * Off means the first phrase, complete, with no caret: the card still shows
+ * what you would ask Blot, it just does not move while you read it. Index 0 is
+ * deliberately a question (see heroChatContent), so the one line a reader with
+ * motion off ever sees is the one that names their problem.
  *
- * ⚠️ INDEX 0 IS A QUESTION, and heroChatContent orders the list so it always
- * will be. A reader with motion off sees exactly one line forever, so it has to
- * be the one that names their problem rather than one that assumes they already
- * want something.
- *
- * ⚠️ THE HOOK ITSELF MOVED to ../usePrefersReducedMotion, because the showcase
- * auto-rotation needs the same answer and a second copy of the media query is a
- * second place for it to rot.
+ * The hook itself lives in ../usePrefersReducedMotion, shared with the
+ * showcase's auto-rotation, so there's one copy of the media query.
  */
 
 const initial = { phrase: 0, n: 0, phase: "typing" };
@@ -94,21 +79,18 @@ function reducer(state, action) {
 }
 
 /**
- * The hero's chat card types a sentence, opens a mention picker partway through
- * it, resolves the mention to a chip, then deletes and does it again.
+ * The hero's chat card types a sentence, colouring a mention into a chip once
+ * its characters land, then deletes and does it again.
  *
- * It replaced a vertical rolodex of six static lines. The rolodex said "here are
- * some things you could ask"; a typewriter says "you are about to ask one", and
- * the card underneath it is a real button that opens signup, so the second
- * reading is the one that matches what a click does.
+ * A typewriter says "you are about to ask one", and the card underneath it is
+ * a real button that opens signup, so that reading matches what a click does.
  *
- * ⚠️ THE PREFIX IS NEVER DELETED. Only the ask after "Hey Blot," is retyped,
+ * ⚠️ The prefix is never deleted. Only the ask after "Hey Blot," is retyped,
  * which halves the cycle and reads as a conversation already in progress.
  *
- * ⚠️ ONE TIMER, RESCHEDULED. Each tick sets the next timeout from the phase it
- * just entered, so the delay can vary per phase without a second effect racing
- * the first. Everything the render needs comes from `n`, so there is no way for
- * the text and the picker to disagree about where the caret is.
+ * One timer, rescheduled: each tick sets the next timeout from the phase it
+ * just entered, so the delay can vary per phase without a second effect
+ * racing the first.
  */
 export default function HeroChatTypewriter() {
   const reduced = usePrefersReducedMotion();
@@ -151,19 +133,13 @@ export default function HeroChatTypewriter() {
   });
 
   return (
-    // ⚠️ min-h OF TWO ROWS, NOT ONE, AND THE TEXT IS CENTRED IN IT.
+    // ⚠️ min-h of two rows, not one, with the text centred in it. Two rows is
+    // the tallest any phrase gets, so without this floor the coal card would
+    // grow and shrink on almost every phrase and the fold would shift under it.
     //
-    // The sentence wraps to a second line on a narrow phone and unwraps on a
-    // wide one, and without a floor the coal card would grow and shrink by 20px
-    // on almost every phrase, with the whole fold shifting under it twice a
-    // cycle. Two rows is the tallest any phrase gets, so the box is simply that
-    // tall always.
-    //
-    // Centring is what makes the floor invisible. Top-aligned, a one-line phrase
-    // sat against the ceiling of a two-line box and the card looked like a text
-    // area with the cursor parked at the top; centred, every phrase sits on the
-    // card's optical middle whether it takes one row or two, and the reserved
-    // row reads as padding rather than as emptiness.
+    // Centring makes the floor invisible: a one-line phrase sits on the card's
+    // optical middle instead of against the ceiling of a two-line box, and the
+    // reserved row reads as padding rather than emptiness.
     <div className="flex min-h-[3.25rem] items-center md:min-h-[1.75rem]">
       <p className="text-[14px] leading-relaxed text-cream/90 md:text-[15px]">
         <span className="text-cream/45">{HERO_CHAT_PREFIX}</span>

@@ -18,25 +18,20 @@ function isVideoDrop(file) {
 /**
  * Store an ad template as a reference — MULTIPART, not the JSON url path.
  *
- * ⚠️ THE REASON IS SSRF, AND IT IS NOT NEGOTIABLE. /api/chat/reference-upload's
- * JSON branch fetches the url SERVER-SIDE, so it is host-allowlisted to Meta's
- * CDN (`isMetaCdnUrl`) — a route that fetches whatever url it is handed is an
- * SSRF hole. Handing it "/ad-templates/x.webp" returns 403 "Host not allowed",
- * and widening that allowlist to our own origin would re-open the exact hole the
- * allowlist exists to close. The multipart branch already accepts anything
- * "already in the browser", and a template is: the grid is drawing this file
- * right now, so the fetch below is a cache hit and crosses no network.
- *
- * A competitor ad cannot take this path — its bytes are on a CDN the browser
- * would have to download first, which is the round trip the JSON branch deleted.
+ * ⚠️ The JSON branch of /api/chat/reference-upload fetches the url server-side
+ * and is host-allowlisted to Meta's CDN (`isMetaCdnUrl`), so a template path
+ * like "/ad-templates/x.webp" gets 403 "Host not allowed" there. Widening that
+ * allowlist to our own origin would reopen the SSRF hole it exists to close. The
+ * multipart branch accepts bytes already in the browser, which a template's are
+ * (the grid is drawing this file right now), so the fetch below is a cache hit.
+ * A competitor ad cannot take this path — its bytes are still on a CDN.
  */
 async function postTemplateFile(url, name) {
   const blob = await (await fetch(url)).blob();
   const body = new FormData();
-  // ⚠️ THE TOKEN KEEPS ITS LABEL, THE FILE GETS THE REAL EXTENSION. `name` is a
-  // display token ("Before-and-after.jpg") and deliberately need not match the
-  // bytes — but `filename` becomes the storage path, and a .jpg path holding
-  // image/webp is a mismatch the next reader has to work out.
+  // ⚠️ `name` is a display token and need not match the bytes, but `filename`
+  // becomes the storage path, so the real extension goes on the file, not the
+  // token.
   const ext = (blob.type.split("/")[1] || "webp").replace(/[^a-z0-9]/gi, "");
   const base = name.replace(/\.[a-z0-9]+$/i, "") || "template";
   body.append("file", new File([blob], `${base}.${ext}`, { type: blob.type }));
@@ -72,31 +67,25 @@ export default function useChatInputDrop({
   const handleDragLeave = useCallback(() => setIsDragOver(false), []);
 
   /**
-   * Put a competitor ad into the composer as a REFERENCE image.
+   * Put a competitor ad into the composer as a REFERENCE image. Shared by the
+   * drag and the click paths in the Research panel, since both need the same
+   * handling: reference upload, no `assets` row, name collision handling.
    *
-   * ⚠️ SHARED BY THE DRAG AND THE CLICK, WHICH IS WHY IT IS A FUNCTION AND NOT
-   * INLINE IN handleDrop ANY MORE. Clicking a card in the Research panel does
-   * the same thing dragging it did, and the half of this that matters — reference
-   * upload, no `assets` row, name collision handling — is the half that would
-   * have been copied and then drifted.
-   *
-   * ⚠️ REFERENCE ONLY. The bytes go to /api/chat/reference-upload, which stores
-   * them WITHOUT an `assets` row: the owner is asking for an ad LIKE this one,
+   * ⚠️ Reference only. The bytes go to /api/chat/reference-upload, which stores
+   * them without an `assets` row: the owner is asking for an ad LIKE this one,
    * not adding a competitor's creative to their own library. Saving stays an
    * explicit click (the card's bookmark).
    *
-   * ⚠️ AND IT STILL RE-HOSTS RATHER THAN LINKING. We fetch through our
-   * same-origin proxy (defeats CORS and ad blockers), and the image models fetch
-   * reference urls themselves — Meta's are signed and expire within days.
+   * ⚠️ Re-hosts rather than linking. We fetch through our same-origin proxy
+   * (defeats CORS and ad blockers), and the image models fetch reference urls
+   * themselves — Meta's are signed and expire within days.
    *
    * @param {{id: string, fetchUrl: string, name?: string}} ad
    * @param {{insertMention?: boolean, replace?: boolean}} [opts] — `insertMention`
-   *   is false when the CALLER is about to write the whole prompt, token
-   *   included. The token is what selects an image at submit, so it must end up
-   *   in the text either way; inserting it here too would leave the composer
-   *   holding it twice. `replace` swaps out any OTHER competitor ad — true for a
-   *   click (which rewrites the prompt, so a second one means instead), false for
-   *   a drag (which appends, so two ads are two deliberate references).
+   *   is false when the caller is about to write the whole prompt, token
+   *   included. `replace` swaps out any OTHER competitor ad — true for a click
+   *   (which rewrites the prompt, so a second one means instead), false for a
+   *   drag (which appends, so two ads are two deliberate references).
    * @returns {Promise<string|null>} the `#name` token's name, or null if nothing
    *   was attached (already present, or the fetch failed).
    */
@@ -110,12 +99,10 @@ export default function useChatInputDrop({
     const kept = replace ? draftImages.filter((i) => !i.isReference) : draftImages;
 
     /**
-     * ⚠️ THE NAME IS DECIDED HERE, NOT AFTER THE UPLOAD, AND THAT IS WHAT MAKES
-     * THE WHOLE THING INSTANT. It used to come from the fetched blob's MIME type,
-     * which meant the composer could not write a single character until two
-     * network round trips had finished. The token is a LABEL in the text — it
-     * never has to match the stored file's extension — so ".jpg" is enough and
-     * the prompt can be on screen in the same frame as the click.
+     * ⚠️ The name is decided here, not after the upload, so the composer can
+     * show the prompt in the same frame as the click. The token is a label in
+     * the text and never has to match the stored file's real extension, so
+     * ".jpg" is enough before the upload resolves.
      */
     const base = (ad.name || "reference").replace(/[^a-z0-9-_]+/gi, "-").slice(0, 40) || "reference";
     // The row's #name token is what selects an image at submit, so two ads from
@@ -126,11 +113,11 @@ export default function useChatInputDrop({
     const rowId = `ref:${ad.id}`;
 
     /**
-     * ⚠️ THE ROW PAINTS FROM THE CDN URL THE CARD IS ALREADY SHOWING. The bytes
-     * are in the browser's cache, so the thumbnail appears in the same frame and
-     * the durable url swaps in underneath it when the store lands. isReference
-     * keeps this out of the asset-id plumbing at submit: the id is synthetic (row
-     * identity only), not a library row.
+     * ⚠️ The row paints from the CDN url the card is already showing (cached, so
+     * the thumbnail appears in the same frame), and the durable url swaps in
+     * underneath once the store lands. isReference keeps this out of the
+     * asset-id plumbing at submit: the id is synthetic (row identity only), not
+     * a library row.
      */
     setDraftImages((prev) => {
       if (prev.some((i) => i.researchId === ad.id)) return prev;
@@ -138,14 +125,11 @@ export default function useChatInputDrop({
       return [...base, {
         id: rowId, url: ad.previewUrl || ad.fetchUrl, name,
         researchId: ad.id, isReference: true, pending: true,
-        // ⚠️ TIED TO ITS `#token` UNTIL THE MESSAGE IS SENT. Deleting the token
+        // ⚠️ Tied to its `#token` until the message is sent. Deleting the token
         // from the composer takes this thumbnail with it — an ad the owner has
-        // un-named is an ad they are no longer asking about, and leaving it in
-        // the row means the next send silently carries a reference they thought
-        // they had removed. The reverse-sync lives in useChatInput's reconcile
-        // effect; submit clears this flag so the ad survives as a working set
-        // afterwards, which is why the flag exists rather than a bare isReference
-        // check.
+        // un-named is an ad they are no longer asking about. The reverse-sync
+        // lives in useChatInput's reconcile effect; submit clears this flag so
+        // the ad survives as a working set afterwards.
         fromMention: true,
       }];
     });
@@ -155,10 +139,10 @@ export default function useChatInputDrop({
     }
 
     /**
-     * ⚠️ THE STORE RUNS BEHIND THE UI, AND SUBMIT WAITS ON IT — see
+     * ⚠️ The store runs behind the UI, and submit waits on it — see
      * pendingReferences in useChatInput. A reference sent before this resolves
-     * carries a Meta CDN url that is signed, expiring, and about to be fetched by
-     * an image model hours later; the request has to be the one that waits, not
+     * carries a Meta CDN url that is signed and expiring, and gets fetched by an
+     * image model hours later, so the request has to be the one that waits, not
      * the person.
      */
     const stored = (async () => {
@@ -243,11 +227,10 @@ export default function useChatInputDrop({
         // one; see attachResearchReference above for why it re-hosts and why it
         // never creates an `assets` row.
         //
-        // ⚠️ BOTH SOURCES, OR THE DRAG SILENTLY DOES NOTHING. This read `=== "research"`
-        // only, so a dragged template fell through to the asset branch below,
-        // failed its `url && name` guard and returned with no row, no token and
-        // no error — the exact "click works, drag does not" split media.js warns
-        // about. The two differ only in how the bytes are stored, which is
+        // ⚠️ Both sources, or a dragged template falls through to the asset
+        // branch below, fails its `url && name` guard, and drops silently — see
+        // media.js for why one builder covers both click and drag. The two
+        // sources differ only in how the bytes are stored, which is
         // attachResearchReference's business, not the drop handler's.
         if ((parsed.source === "research" || parsed.source === "template") && parsed.fetchUrl) {
           attachResearchReference(parsed);

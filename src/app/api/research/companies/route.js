@@ -1,16 +1,16 @@
 /**
  * GET /api/research/companies?query=allbirds — advertisers matching a name.
  *
- * ⚠️ THIS EXISTS BECAUSE THE FIRST MATCH IS REGULARLY THE WRONG BRAND, so the
- * owner has to choose. Measured live: "Bloom" returns Asharq Bloomberg,
- * Bloomberg and Mike Bloomberg above anything actually called Bloom, and
- * "Allbirds" returns the real 267k-follower page beside a 32-follower "Allbirds
- * Nordic" and an unrelated page filed under Business Supply Service. Picking
- * automatically would research the wrong company and never say so.
+ * ⚠️ Exists because the first match is regularly the wrong brand, so the owner
+ * has to choose. Example: "Bloom" returns Asharq Bloomberg, Bloomberg and Mike
+ * Bloomberg above anything actually called Bloom; "Allbirds" returns the real
+ * 267k-follower page beside a 32-follower "Allbirds Nordic" and an unrelated
+ * page filed under Business Supply Service. Picking automatically would
+ * research the wrong company and never say so.
  *
- * ⚠️ IT COSTS A CREDIT PER CALL AT THE PROVIDER, so it is gated on a real
- * account and debounced by the caller. Not metered to the owner's balance: it is
- * a lookup inside a flow whose actual charge is the run, and billing someone for
+ * ⚠️ Costs a credit per call at the provider, so it's gated on a real account
+ * and debounced by the caller. Not metered to the owner's balance: it's a
+ * lookup inside a flow whose actual charge is the run, and billing someone for
  * typing would make naming a competitor feel expensive.
  */
 

@@ -2,11 +2,8 @@ import { describe, it, expect } from "vitest";
 import { valuePerResult, resultBasisFor, whyValueUnknown, RESULT_BASIS } from "../valuePerResult";
 
 /**
- * ⚠️ THE BUG THIS FILE EXISTS FOR. A LEADS campaign for a $59/month product
- * projected 8 signups and booked them as $473 of revenue, because
- * computeProfitabilityCheck has always done `revenue = conversions × aov` with
- * no branch on what the campaign optimises for. The plan's own band catalog
- * carried signup_to_paid at 25% from two cited sources.
+ * A result is only worth the unit price when it is a sale. A lead or an install is
+ * worth the sale times the rate it closes, and an attention campaign has no revenue.
  */
 describe("resultBasisFor", () => {
   it("knows a sale is a sale", () => {
@@ -25,7 +22,7 @@ describe("resultBasisFor", () => {
     }
   });
 
-  /** The default that produced the bug was "assume revenue". */
+  /** An unknown objective must not default to revenue. */
   it("does not quietly treat an unrecognised objective as a sale", () => {
     expect(resultBasisFor("SOMETHING_NEW")).toBe(RESULT_BASIS.NONE);
     expect(resultBasisFor(null)).toBe(RESULT_BASIS.NONE);
@@ -42,7 +39,7 @@ describe("valuePerResult", () => {
     expect(valuePerResult({ objective: "SALES" }).known).toBe(false);
   });
 
-  /** ⚠️ THE FIX. 8 leads at $59 was $473; at a 25% close rate it is $118. */
+  /** 8 leads at $59 with a 25% close rate are worth $118, not $472. */
   it("values a lead at the sale times the rate it closes", () => {
     const v = valuePerResult({ objective: "LEADS", aovCents: 5900, closeRatePct: 25 });
     expect(v).toEqual({ cents: 1475, basis: "lead", source: "owner_close_rate", known: true });
@@ -64,17 +61,14 @@ describe("valuePerResult", () => {
     expect(v.source).toBe("owner_close_rate");
   });
 
-  /**
-   * ⚠️ USABLE, AND LABELLED. Far better than assuming every lead pays in full,
-   * far worse than asking — so the source rides along and Blot can ask for theirs.
-   */
+  /** A cited rate is usable but labelled, so Blot can still ask the owner for theirs. */
   it("falls back to a cited rate and says that is what it did", () => {
     const v = valuePerResult({ objective: "LEADS", aovCents: 5900, benchmarkCloseRatePct: 25 });
     expect(v.cents).toBe(1475);
     expect(v.source).toBe("benchmark_close_rate");
   });
 
-  /** ⚠️ UNKNOWN IS AN ANSWER, and it is the one that stops the guess. */
+  /** Unknown is a valid answer, and it stops the guess. */
   it("says it does not know a lead's worth rather than pricing it as a sale", () => {
     const v = valuePerResult({ objective: "LEADS", aovCents: 5900 });
     expect(v).toEqual({ cents: null, basis: "lead", source: null, known: false });
@@ -85,10 +79,7 @@ describe("valuePerResult", () => {
     expect(valuePerResult({ objective: "APP_INSTALLS", aovCents: 5900, closeRatePct: 10 }).cents).toBe(590);
   });
 
-  /**
-   * ⚠️ NEVER PRICE A CLICK AT THE PRODUCT'S AOV. That is grading reach against a
-   * sale bar, the exact thing planSummary already refuses to do.
-   */
+  /** A click is never priced at the product's AOV. That grades reach against a sale bar. */
   it("refuses to invent revenue for a campaign that buys attention", () => {
     const v = valuePerResult({ objective: "TRAFFIC", aovCents: 5900, closeRatePct: 25 });
     expect(v).toEqual({ cents: null, basis: "none", source: null, known: false });

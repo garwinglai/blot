@@ -61,8 +61,8 @@ export function metricValue(row, metric, objective) {
   }
 }
 
-// ⚠️ `v` HERE IS IN MAJOR UNITS (dollars/euros), not cents — the trend rows are
-// built from Meta's already-divided figures. formatMoney takes minor units, so
+// ⚠️ `v` is in major units (dollars/euros), not cents. The trend rows are
+// built from already-divided figures. formatMoney takes minor units, so
 // scale back up by the currency's divisor rather than assuming 100 (yen has none).
 export function formatMetric(metric, v, currency = "USD") {
   if (v == null) return "—";

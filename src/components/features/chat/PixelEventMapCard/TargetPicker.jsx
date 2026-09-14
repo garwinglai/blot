@@ -7,11 +7,8 @@ import { TARGET_GROUPS } from "./eventTargets";
  * Right column: what the selected event means, grouped the way Meta groups
  * objectives so the choice teaches the funnel while it is being made.
  *
- * The info line sits UNDER each option rather than behind a hover tooltip. The
- * whole point of the copy is the word "after" — hiding it behind a hover makes
- * it something you find only if you already suspected you needed it, and the
- * people who need it most are the ones who don't. "Fix the label, not the
- * tooltip."
+ * The info line sits under each option, not behind a hover tooltip. The word
+ * "after" in that copy is what people need, and they would not go looking for it.
  */
 export default function TargetPicker({ eventName, value, onPick, disabled }) {
   if (!eventName) {

@@ -183,15 +183,9 @@ export default function TrendChart({
   const [entity, setEntity] = useState("all");
   const [granularity, setGranularity] = useState(defaultGranularity);
   const { currency } = useMoney();
-  // ⚠️ CLOSED BY DEFAULT, AND THAT IS A FETCH DECISION AS WELL AS A LAYOUT ONE.
-  // On Ad Sets and Ads this chart sits on top of the table people came for, and
-  // costs a Meta insights call with a time_increment breakdown to do it.
-  // Collapsed it costs nothing at all — see the objectId gate below.
-  //
-  // The Campaign view passes defaultOpen, because there the trend is the thing
-  // being looked at rather than something in front of it. The default is per
-  // surface for that reason, not a global preference: it depends on whether the
-  // chart is the content or is standing in front of the content.
+  // Closed by default, which also skips a Meta insights call (see the objectId
+  // gate below). Surfaces where the trend is the content, like the Campaign
+  // view, pass defaultOpen.
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
   const scrollRef = useRef(null);

@@ -24,7 +24,7 @@ describe("namesTextState", () => {
   });
 
   /**
-   * ⚠️ A BRAND MAY GENUINELY WANT THE WORD ON THE FRAME. Inside quotes it is
+   * ⚠️ A brand may genuinely want the word on the frame. Inside quotes it is
    * content the scene asked to have rendered, not a description of a state.
    */
   it("leaves the word alone inside a quoted string", () => {

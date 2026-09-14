@@ -1,13 +1,12 @@
 /**
  * POST /api/blot/creative-phase/start
  *
- * Called by CampaignDetailContent.handleApprove after a successful plan
- * approve. Replaces the prior `blot:auto-send` CustomEvent dispatch.
+ * Called from the campaign detail page when the ad build starts.
  *
  * Inserts a directive user message (with asset reconciliation pre-computed)
  * and initializes phase_state. Frontend then triggers a chat stream over
- * that new message via the existing chat panel. No SSE here — clean
- * separation between "set up phase state" and "stream Blot's response".
+ * that new message via the chat panel. No SSE here, so setting up phase
+ * state stays separate from streaming Blot's response.
  *
  * Body: { plan_id }
  * Returns: { ok, directive, reconciliation }

@@ -2,26 +2,21 @@
  * Which start/stop action a campaign offers, from its status, and the words for
  * confirming it.
  *
- * ⚠️ NO BUTTON LABELS HERE ANYMORE. The control is a switch, in the same shape
- * as the ones on every ad set and ad, so there is no button text to write —
- * `title` is the switch's accessible label AND the confirmation's heading, which
- * is why it names the campaign rather than just the verb.
+ * The control is a switch, so `title` is the switch's accessible label as
+ * well as the confirmation's heading, which is why it names the campaign
+ * rather than just the verb.
  *
- * ⚠️ DO NOT RENAME THIS BACK TO campaignStatusActions.js. It sat beside
- * CampaignStatusActions.jsx, differing only in one letter's case, and macOS's
- * filesystem is case-insensitive — so the bundler resolved the two to one
- * module and the component imported this file's (absent) default export. The
- * page died with "Element type is invalid" pointing at a component whose export
- * was perfectly fine.
+ * ⚠️ Do not name this file campaignStatusActions.js. macOS's filesystem is
+ * case-insensitive, and a name differing from CampaignStatusActions.jsx only
+ * by case resolves to the same module, breaking both imports.
  *
  * Pure, and shared by the plan header and the campaign footer so the two
  * surfaces cannot disagree about whether a campaign can be started.
  *
- * ⚠️ THREE STATES, NOT TWO. "Pushed but never started" and "ran and stopped"
- * both mean not-delivering, and both need a button — but they are not the same
- * sentence. "Go live" on a campaign with spend behind it is wrong, and the
- * first start also has to activate ad sets and ads (push creates them all
- * paused), which a resume must NOT do. Different words, different endpoint.
+ * ⚠️ Three states, not two. "Pushed but never started" and "ran and stopped"
+ * both mean not-delivering, but "Go live" on a campaign with spend behind it
+ * is wrong, and the first start also has to activate ad sets and ads (push
+ * creates them all paused), which a resume must not do.
  */
 
 export const CAMPAIGN_ACTIONS = {
@@ -52,25 +47,23 @@ export const CAMPAIGN_ACTIONS = {
 };
 
 /**
- * Which state the START/STOP SWITCH is in, which is NOT the same question as
+ * Which state the start/stop switch is in, which is not the same question as
  * what the status dot shows.
  *
- * ⚠️ THE DOT REPORTS DELIVERY, THE SWITCH REPORTS INTENT, and running the
- * switch off the delivery status breaks it in two ways that both cost money:
+ * ⚠️ The dot reports delivery, the switch reports intent. Keying the switch on
+ * delivery status breaks it two ways:
  *
- *   1. A campaign the owner just switched on reads PENDING_REVIEW or IN_PROCESS
- *      on Meta for a while. Mapped for display that is "Draft", which offers no
- *      action at all — so the one control that stops a campaign spending
- *      DISAPPEARED for the entire review window, right after the moment it was
- *      most likely to be needed.
- *   2. A campaign that is ACTIVE with paused ad sets reads CAMPAIGN_PAUSED or
- *      ADSET_PAUSED, which maps to "Paused" — so the button offered to Resume a
- *      campaign that was already running.
+ *   1. A just-activated campaign reads PENDING_REVIEW or IN_PROCESS on Meta,
+ *      which maps to "Draft" for display, a state with no action — removing
+ *      the pause control for the whole review window.
+ *   2. An ACTIVE campaign with paused ad sets reads CAMPAIGN_PAUSED or
+ *      ADSET_PAUSED, which maps to "Paused" — offering Resume on a campaign
+ *      that is already running.
  *
  * `configured_status` is the switch itself: what the owner set, unaffected by
- * review queues and by whatever the children are doing. That is what this reads
- * whenever Meta gave us one. The DB-row shape (the plan brief, which has no
- * Meta fields yet) falls through to its own lowercase status.
+ * review queues and by whatever the children are doing. The DB-row shape (the
+ * plan brief, which has no Meta fields yet) falls through to its own
+ * lowercase status.
  *
  * @param {object} campaign — Meta-derived (configuredStatus) or the DB row.
  * @param {string|null} wentLiveAt — the tiebreaker between "never started" and

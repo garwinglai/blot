@@ -1,33 +1,17 @@
 /**
  * Who the second ad set talks to, and whether there should be one at all.
  *
- * ## ⚠️ BLOT HAS NO PIXEL RETARGETING, AND THE CODE FOR IT HAS BEEN SITTING THERE
+ * Most owners have never uploaded a customer list (and Meta needs roughly 1,000 rows at
+ * a ~40% match rate before one is usable), but anyone running ads has a pixel with
+ * traffic. So a website-visitor audience is the retention audience they actually have.
  *
- * The only retention audience the planner can build is an UPLOADED customer list:
- * `buildAudienceAdSets` adds its second ad set only when
- * `customerListAudiences.past_customers_audience_id` exists. Most of these owners have
- * never uploaded one — and Meta needs roughly 1,000 rows at a ~40% match rate before a
- * list is usable at all — so the retention arm silently never appears.
+ * ⚠️ A second ad set is not free. Meta needs ~50 conversions a week per ad set to leave
+ * the learning phase, and splitting a budget that funds one ad set leaves both
+ * unreadable. This module answers whether the spend can carry it and returns the reason
+ * either way, so Blot can say it.
  *
- * Meanwhile `getOrCreateWebsiteAudience` and `createWebsiteCustomAudience` are written,
- * tested and exported from the Meta services index with ZERO callers. Everyone running
- * ads has a pixel with traffic on it. That is the retention audience they actually have.
- *
- * ## ⚠️ A SECOND AD SET IS NOT FREE, AND THE ARITHMETIC DECIDES IT
- *
- * Meta needs ~50 conversions a week per ad set to leave the learning phase. Splitting a
- * budget that funds one ad set across two leaves both unreadable, so "we could retarget"
- * is not a reason to retarget. This module answers whether the spend can carry it, and
- * returns the reason either way so Blot can say it rather than just doing it.
- *
- * ## ⚠️ ONE AWARENESS WRITE, NOT TWO
- *
- * A retention audience has already met this business. Its ads belong at the aware end of
- * the ladder, and prospecting ads at the cold end. That is a FLOOR on the awareness the
- * creative already records — it is NOT a second awareness field. Two fields meaning
- * awareness is exactly the bug that left AWARENESS_GUIDANCE dead for months
- * (see [[project_campaign_strategy_loop]]); this returns a constraint the existing write
- * must respect.
+ * ⚠️ Retention ads belong at the aware end of the ladder. That is a FLOOR on the
+ * `awareness` the creative already records, not a second awareness field.
  *
  * Pure. The caller creates the audience, and only after the owner has approved the plan.
  */
@@ -40,9 +24,8 @@ export const LEARNING_CONVERSIONS_PER_WEEK = 50;
 /**
  * How small a website audience can be and still be worth its own ad set.
  *
- * ⚠️ NOT META'S FLOOR, WHICH IS LOWER FOR DIRECT RETARGETING — this is the point below
- * which a separate ad set cannot deliver enough impressions to leave learning however
- * much budget it gets, so the split costs the prospecting arm for nothing.
+ * Not Meta's floor, which is lower for direct retargeting. Below this a separate ad set
+ * cannot deliver enough impressions to leave learning however much budget it gets.
  */
 export const MIN_RETENTION_AUDIENCE = 1000;
 
@@ -55,11 +38,9 @@ export const RETENTION_SOURCE = {
 /**
  * The targeting sentinel a plan carries for an audience that does not exist yet.
  *
- * ⚠️ A DECLARED INTENT, NOT AN ID, AND THE TIMING IS THE POINT. Creating a custom
- * audience writes to the owner's ad account, which is exactly the kind of change this
- * product requires approval for. So the plan says WHAT it wants, the owner approves the
- * plan, and the push resolves it into a real audience. Same shape as the existing
- * `cold_prospecting` sentinel the push path already understands.
+ * ⚠️ A declared intent, not an ID. Creating a custom audience writes to the owner's ad
+ * account, which requires approval. So the plan says WHAT it wants, the owner approves
+ * the plan, and the push resolves it into a real audience.
  */
 export function websiteAudienceSentinel({ pixelId, retentionDays = 30 }) {
   return {
@@ -100,11 +81,8 @@ export function resolveRetentionSource({ customerList = null, pixel = null } = {
   }
 
   if (pixel?.id) {
-    /**
-     * ⚠️ A PIXEL THAT NEVER FIRED HAS NOBODY IN IT. The audience would be created,
-     * accepted by Meta, and deliver nothing — which reads as a broken campaign rather
-     * than an empty audience.
-     */
+    // A pixel that never fired has nobody in it. Meta accepts the audience and it
+    // delivers nothing, which reads as a broken campaign.
     if (pixel.status === "cold_start" && pixel.recency === "never fired") {
       return {
         source: RETENTION_SOURCE.NONE,
@@ -132,9 +110,8 @@ export function resolveRetentionSource({ customerList = null, pixel = null } = {
 /**
  * Can this budget carry a second ad set, or does the split make both unreadable?
  *
- * ⚠️ THE HONEST ANSWER IS USUALLY NO AT THESE BUDGETS, and saying so is worth more than
- * a retention arm that never exits learning. Returns null for `worth` when the
- * conversions are unknown — a guess here decides how the money is split.
+ * Returns null for `worth` when the conversions are unknown, because a guess here
+ * decides how the money is split.
  */
 export function retentionIsWorthIt({
   weeklyConversions = null, audienceSize = null, source = RETENTION_SOURCE.NONE,
@@ -181,11 +158,9 @@ export function retentionIsWorthIt({
 /**
  * The lowest awareness stage an ad in this ad set may sit at.
  *
- * ⚠️ A FLOOR ON THE EXISTING FIELD, NOT A NEW ONE. The creative already records
- * `awareness` per ad. Someone who has visited the site is not unaware of the problem or
- * of this product, so an "unaware" ad pointed at them is spending retargeting money to
- * teach someone what they already looked at. Prospecting has no floor: cold traffic is
- * where the unaware stages belong.
+ * A floor on the `awareness` each ad already records. Someone who has visited the site
+ * is not unaware of this product, so an "unaware" ad aimed at them wastes retargeting
+ * money. Prospecting has no floor.
  */
 export function awarenessFloorFor(source) {
   if (source === RETENTION_SOURCE.CUSTOMER_LIST) return "product_aware";

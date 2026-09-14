@@ -2,11 +2,8 @@ import { describe, it, expect } from "vitest";
 import { displayDomain } from "../displayDomain";
 
 /**
- * ⚠️ NO FALLBACK. The previews used to draw the BRAND's domain with a literal
- * "yourbrand.com" fallback, so a NomoHaus ad whose Destination read nomohaus.com
- * previewed as YOURBRAND.COM — the one surface that exists to show where an ad
- * goes could not catch a wrong or missing link. An empty destination must come
- * back empty so the caller can render it as something to fix.
+ * ⚠️ NO FALLBACK. An empty destination must come back empty, never a
+ * placeholder domain, so the caller can render it as something to fix.
  */
 describe("displayDomain", () => {
   it("returns the bare host for a full url", () => {

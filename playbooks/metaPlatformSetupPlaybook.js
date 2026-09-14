@@ -2,14 +2,12 @@
  * Meta platform setup playbook — generic step paths + official Meta docs
  * for the operational work that surrounds running ads.
  *
- * Scope (per user direction): account setup, access and permissions,
- * pixel and Conversions API, billing and account limits. Generic step
- * lists are stable against Meta UI churn; the LLM elaborates when the
- * user asks follow-up questions.
+ * Scope: account setup, access and permissions, pixel and Conversions API,
+ * billing and account limits. Generic step lists are stable against Meta UI
+ * churn; the LLM elaborates when the user asks follow-up questions.
  *
- * Sources are official Meta Business Help Center articles. Verify and
- * refresh on the cadence below — Meta restructures these docs every
- * 1-2 quarters.
+ * Sources are official Meta Business Help Center articles. Meta restructures
+ * these docs every 1-2 quarters, so re-verify the links on that cadence.
  */
 
 /**

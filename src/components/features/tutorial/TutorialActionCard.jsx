@@ -16,10 +16,8 @@ import TutorialSiteMark from "./TutorialSiteMark";
  *
  * It collapses to one row once answered — see TutorialDoneRow for why.
  *
- * ⚠️ EXCEPT WHEN IT FAILED, WHICH IS THE ONE STATE THAT STILL WANTS SOMETHING.
- * A failure carries an explanation and a skip, so it collapses to a row PLUS
- * those — hiding the way out of a step that cannot complete would be the trap
- * this whole flow is built to avoid.
+ * Except when it failed: a failure carries an explanation and a skip, since
+ * hiding the way out of a step that cannot complete is the trap to avoid.
  */
 export default function TutorialActionCard({ stepId, card }) {
   const { progress, skipStep, signals } = useTutorial();
@@ -37,8 +35,8 @@ export default function TutorialActionCard({ stepId, card }) {
   const skipped = Boolean(progress?.skipped?.[stepId]);
   const failed = status === "failed";
 
-  // ⚠️ NAMED, NOT APOLOGISED FOR. "Something went wrong" tells the owner nothing
-  // they can act on, and two of these three are things only they can fix.
+  // Named, not apologised for: "Something went wrong" tells the owner
+  // nothing they can act on, and two of these three are things only they can fix.
   const reason =
     !jobs.hasSite
       ? "I do not have a website on file for you. Add one in Brand and I can do this later."
@@ -82,20 +80,17 @@ export default function TutorialActionCard({ stepId, card }) {
   }
 
   /**
-   * ⚠️ ONE ROW, NOT A STACKED CARD. This was a logo block, a name, a domain, a
-   * title, a two-line paragraph and a button on its own line — six stacked
-   * elements and most of the composer's height, for a question with one answer.
-   * Two of these appear back to back at the very start of the walkthrough, before
-   * the owner has seen anything Blot can do, so their size was the first
-   * impression the product made.
+   * One row, not a stacked card, for a question with one answer. Two of
+   * these appear back to back at the very start of the walkthrough, before
+   * the owner has seen anything Blot can do.
    *
-   * ⚠️ THE DOMAIN STAYS. It is the reason this reads as a question about their
-   * business rather than a consent dialog (see TutorialSiteMark) — it just shares
-   * the subline with the explanation instead of owning two lines above it.
+   * The domain stays in the subline: it is the reason this reads as a
+   * question about their business rather than a consent dialog (see
+   * TutorialSiteMark).
    *
-   * `flex-wrap` plus `basis-full` on the failure block: the button drops under the
-   * text in a narrow panel rather than crushing it, and the no-site explanation
-   * always gets its own line.
+   * `flex-wrap` plus `basis-full` on the failure block: the button drops
+   * under the text in a narrow panel rather than crushing it, and the
+   * no-site explanation always gets its own line.
    */
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate/25 bg-raised px-3 py-2.5">

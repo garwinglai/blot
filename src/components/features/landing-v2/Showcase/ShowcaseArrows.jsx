@@ -2,24 +2,13 @@
 
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 
-// ⚠️ THE ARROWS APPEAR TWICE, IN TWO PLACES, AND ONLY ONE PAIR IS EVER VISIBLE.
+// The arrows render in two places and only one pair is visible at a time. On
+// desktop they flank the frame. On a phone there is no room outside, so they
+// float over the frame at its vertical middle.
 //
-// On a desktop they flank the frame, outside it, because a control for "show me
-// the next one" belongs on the edge it pushes from and there is room to put it
-// there.
-//
-// On a phone there is no such room — two targets and their gutters take a third
-// of a 375px screen — so they float ON the frame instead, translucent, at its
-// vertical middle. They briefly lived in the tab row, which cost no height and
-// no overlap but put the controls a band away from the thing they move; over the
-// content is where a phone carousel actually puts them, and it is where a thumb
-// already is.
-//
-// ⚠️ ALL COLOUR COMES FROM THE CALLER. The two placements need genuinely
-// different treatments — an outside button sits on paper and can be plain, an
-// overlay sits on unpredictable content and needs its own ground — and Tailwind
-// gives no guarantee that a className will beat a base class it conflicts with.
-// So the base holds layout and behaviour only.
+// All colour comes from the caller, because the two placements need different
+// grounds and Tailwind does not guarantee a className beats a conflicting base
+// class. The base holds layout and behaviour only.
 export default function ShowcaseArrows({ dir, onClick, label, className = "" }) {
   const Icon = dir === "prev" ? ChevronLeftIcon : ChevronRightIcon;
   return (

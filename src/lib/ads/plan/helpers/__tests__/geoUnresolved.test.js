@@ -1,11 +1,8 @@
 /**
- * The rule this file exists to hold: an unknown location NEVER becomes a guess.
- *
- * Every assertion here is a place where "I don't know where this business
- * operates" used to quietly turn into `countries: ["US"]` — a local florist
- * buying impressions in fifty states, with nothing in the plan looking wrong.
- * There were four such defaults on the path from planner to Meta, so there are
- * four kinds of test.
+ * The rule this file exists to hold: an unknown location never becomes a guess.
+ * A silent `countries: ["US"]` default would buy impressions in fifty states
+ * with nothing in the plan looking wrong — each test below covers one place
+ * on the path from planner to Meta where that could happen.
  */
 
 import { describe, it, expect } from "vitest";
@@ -29,10 +26,8 @@ describe("normalizeGeo", () => {
     expect(out.countries).toEqual([]);
   });
 
-  // ⚠️ THE REGRESSION THIS FILE NOW EXISTS FOR. Demanding a key here made every
-  // Blot-planned city normalize to null, and translateAdSet then fell back to the
-  // model's own targeting — so "across Atlanta" shipped as the whole state of
-  // Georgia. Keys are resolved at push; a name is a complete answer at plan time.
+  // Keys are resolved at push; a name is a complete answer at plan time.
+  // Demanding a key here would normalize every Blot-planned city to null.
   it("keeps a city that has only a name — keys are resolved at push", () => {
     const out = normalizeGeo({ type: "cities", cities: [{ name: "Atlanta", region: "GA" }] });
     expect(out).not.toBeNull();
@@ -75,9 +70,8 @@ describe("geo labels", () => {
       .toBe("Atlanta, Savannah");
   });
 
-  // ⚠️ THE ONE THAT MATTERS MOST. formatGeoSummary ends in `return "United
-  // States"`, so a lost flag doesn't render as blank — it renders as a confident
-  // lie on the brief the owner approves.
+  // formatGeoSummary ends in `return "United States"`, so a lost flag doesn't
+  // render as blank — it renders as a confident lie on the brief the owner approves.
   it("does not let an unresolved plan render as United States", () => {
     const planData = { ad_sets: [{ targeting: { geo_unresolved: true, countries: [], regions: [], custom_locations: [] } }] };
     expect(formatGeoSummary(planData)).toBe("Location not set");

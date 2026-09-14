@@ -13,7 +13,7 @@ import { GLOW_COLORS } from "@/constants/glowColors";
  * that the two cannot drift — the ring, the blink, the resting state and the hover reveal are one
  * decision made once, not two that look the same today.
  *
- * ⚠️ THE BLINK IS A ONE-TIME INVITATION, NOT A PERMANENT STATE. `viewed` retires it to a
+ * ⚠️ The blink is a one-time invitation, not a permanent state. `viewed` retires it to a
  * hover-only reveal for good (persisted per conversation by the caller). A pill that keeps
  * pulsing after it has been opened is an unread badge that can never be cleared, and the owner
  * learns to stop seeing the row.
@@ -59,10 +59,10 @@ export default function ComposerPill({ icon: Icon, label, badge = null, onClick,
       >
         <Icon className="w-3.5 h-3.5 shrink-0" />
         <span>{label}</span>
-        {/* ⚠️ THE ONLY DISCLOSURE THAT CANNOT BE DROPPED. Blot is handed the age of a reused page
-            read in its build note and has skipped it three times running — it relays the page
-            findings and treats provenance as noise. Rendered here it is not a sentence anyone
-            chooses to write. Quiet by design: a fact the eye picks up, not a warning. */}
+        {/* ⚠️ The only disclosure that cannot be dropped. Blot is handed the age of a reused page
+            read in its build note but treats provenance as noise in its own prose. Rendered here
+            it is not a sentence anyone chooses to write. Quiet by design: a fact the eye picks
+            up, not a warning. */}
         {badge && (
           <span className="shrink-0 text-[11px] font-normal tabular-nums text-ink/45">{badge}</span>
         )}

@@ -14,8 +14,8 @@ import { buildAdName, adSetNavLabel } from "@/lib/ads/plan/naming";
 import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
 import { CREATIVE_GEN_ESTIMATES, creativeMediaType, describeCreativeMix, summarizeCreativeGen } from "@/lib/ads/creative/creativeGenEstimate";
 
-// Resizable nav bounds (px) for the wide side-by-side layout. Default matches
-// the prior fixed width; drag the divider to widen when ad-set names run long.
+// Resizable nav bounds (px) for the wide side-by-side layout. Drag the divider
+// to widen when ad-set names run long.
 const NAV_MIN_W = 112;
 const NAV_MAX_W = 360;
 const NAV_DEFAULT_W = 141;
@@ -54,9 +54,8 @@ function applyOverlay(creative, overlay) {
 /**
  * Staged editor view: left nav (angles → ads) | right preview + editable fields.
  *
- * Renders whenever cohort_drafts has rows — including DURING generation,
- * so each ad streams into the nav as runBatch completes it. The user sees
- * the per-ad progress in real time instead of staring at a generic spinner.
+ * Renders whenever cohort_drafts has rows, including during generation, so
+ * each ad streams into the nav as it completes.
  *
  * The active ad lives in the URL (`?ad=N`) so refresh, share-link, and chat
  * all stay in sync. Chat reads the same query param via
@@ -186,15 +185,10 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
     });
   }, []);
 
-  // Forget both per-ad flags for any box that no longer exists.
-  //
-  // ad_index is max+1, so DELETING the last ad frees its index and the next
-  // "Add ad" gets the same number back. Without this prune, a box the user had
-  // opened with "Build it myself" (or handed to Blot) left its index behind, and
-  // the brand-new ad that inherited that index opened straight into the form —
-  // no empty state, no choice between building it themselves and asking Blot.
-  // Pruning against the live list also covers deletes made from chat, not just
-  // the trash icon.
+  // Forget both per-ad flags for any box that no longer exists. ad_index is
+  // max+1, so deleting the last ad frees its index for the next "Add ad".
+  // A stale flag would open that new ad straight into the form, skipping the
+  // empty state. Pruning against the live list also covers deletes from chat.
   useEffect(() => {
     const live = new Set(creatives.map((c) => c?.ad_index));
     const prune = (prev) => {
@@ -205,12 +199,10 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
     setAskedAdIndexes(prune);
   }, [creatives]);
 
-  // Hand the empty box to Blot in chat. The message goes out IMMEDIATELY — the
-  // creative-phase start call is fired alongside it, not awaited. Awaiting it
-  // was a visible ~1s stall before the user's own message appeared, and it's
-  // redundant in this flow anyway: the phase is already started (these boxes
-  // exist because it ran), and the stream route now also recognises the plan
-  // panel + focused ad on its own.
+  // Hand the empty box to Blot in chat. The creative-phase start call is fired
+  // alongside the message, not awaited. Awaiting it stalls the user's own
+  // message by about a second, and the phase is already started here because
+  // these boxes exist.
   const onAskBlot = useCallback(async (creative) => {
     if (typeof window === "undefined" || !planId || creative?.ad_index == null) return;
     // Pin ?ad= before sending. The chat reads it as active_ad_index, and that
@@ -227,20 +219,10 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
       console.warn("[creativePhase:client] start fetch failed, turn continues", e?.message);
     });
     setAsked(creative.ad_index, true);
-    // BUILD, not "add". The box already exists — the user made it with "+ Add
-    // ad" before pressing this button. Asking Blot to "add another ad" sends it
-    // after a job that's already done, so it reaches for add_ad, gets refused,
-    // and opens its reply by reconciling the contradiction out loud ("that empty
-    // box is the ad, no need to add one") — plumbing the user should never see.
-    // Naming the real job removes the premise instead of correcting it after.
-    //
-    // NAME THE AD. "Let's build this ad" left WHICH box entirely to context, and
-    // context lost: the roll call lists every empty box with Ad 1 first, so Blot
-    // read the deictic "this" as the first one and built Ad 1's angle while the
-    // user was sitting on Ad 3 — then the card bound to Ad 3 anyway (the image
-    // path resolves the box from the focused ad), so the reply and the button
-    // disagreed. The ad number and its angle are the whole point of the click,
-    // so they go in the message the user can see, not only in the plumbing.
+    // Say "build", not "add". The box already exists, and asking Blot to add an
+    // ad sends it after add_ad, which refuses.
+    // Name the ad number and angle. A bare "this ad" lets Blot pick the first
+    // empty box while the card still binds to the focused one.
     const adNumber = creative.ad_index + 1;
     const angleLabel = typeof creative?.angle?.label === "string" ? creative.angle.label.trim() : "";
     const text = angleLabel
@@ -307,11 +289,9 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
     <div className="h-full flex flex-col @md/creative:flex-row overflow-hidden">
       {/* CSS var carries the draggable width; the container query decides whether
           to use it (wide, side-by-side) or full-width (narrow, stacked strip). */}
-      {/* ⚠️ HIDDEN INSIDE THE DRAFT BUILDER, which lists every ad in its own
-          tree — two ad menus a few pixels apart, one of them also showing the
-          campaign and the ad sets, is one menu too many. Focus still travels
-          through `?ad=`, which both write, so the tree and this pane cannot
-          disagree about which ad is open. */}
+      {/* Hidden inside the draft builder, which lists every ad in its own tree.
+          Focus still travels through `?ad=`, which both write, so the tree and
+          this pane agree on which ad is open. */}
       <div
         hidden={hideNav}
         style={{ "--nav-w": `${navWidth}px` }}

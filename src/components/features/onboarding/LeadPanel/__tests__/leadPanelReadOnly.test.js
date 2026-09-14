@@ -7,14 +7,14 @@ import VoiceTab from "@/components/features/settings/BrandKitSection/VoiceTab";
 import { useLeadBrandKit } from "@/hooks/onboarding/useLeadBrandKit";
 
 /**
- * ⚠️ THE REAL COMPONENTS, RENDERED, NOT THE SOURCE FILES READ. "Nothing on
+ * ⚠️ The real components, rendered, not the source files read. "Nothing on
  * /start is editable" is a guarantee about what reaches a browser, and a test
  * that greps for the word `readOnly` passes just as happily when the provider
  * has been unwrapped from around the sections. renderToStaticMarkup is enough:
  * these are the same shared files Settings uses, so the thing under test is
  * whether the context actually reaches them.
  *
- * ⚠️ NO jsdom. This repo renders React to a string for tests like this rather
+ * No jsdom: this repo renders React to a string for tests like this rather
  * than standing up a DOM — see project_ui_input_label_association.
  */
 const business = {
@@ -61,12 +61,12 @@ describe("the brand kit at /start takes no edits", () => {
   });
 
   it("still shows the values, because reading them is the point", () => {
-    // ⚠️ NOT `disabled`. That greys the answer to 50% and drops it out of the
+    // ⚠️ Not `disabled`: that greys the answer to 50% and drops it out of the
     // tab order, on a panel whose whole job is to be read. See ReadOnlyFields.
     //
-    // ⚠️ MATCHED AS AN ATTRIBUTE, NOT AS A SUBSTRING. `disabled:opacity-50` is a
-    // Tailwind class on every one of these fields and always has been, so
-    // looking for "disabled=" passes on markup that genuinely is disabled.
+    // ⚠️ Matched as an attribute, not a substring: `disabled:opacity-50` is a
+    // Tailwind class on every one of these fields, so looking for "disabled="
+    // would pass on markup that genuinely is disabled.
     expect(businessSection({ readOnly: true })).not.toMatch(/<(input|textarea)[^>]*\sdisabled[=>\s]/i);
   });
 
@@ -94,11 +94,11 @@ describe("the brand kit at /start takes no edits", () => {
 });
 
 /**
- * ⚠️ THE SECOND HALF OF THE GUARANTEE. The fields refusing an edit is what a
- * person sees; the updaters being no-ops is what stops a write. Either one alone
- * leaves a hole — a live updater under a read-only field would fire the moment
- * anything else called it, and a no-op under a live field silently discards what
- * somebody typed.
+ * ⚠️ The second half of the guarantee: the fields refusing an edit is what a
+ * person sees, the updaters being no-ops is what stops a write. Either one
+ * alone leaves a hole — a live updater under a read-only field would fire the
+ * moment anything else called it, and a no-op under a live field silently
+ * discards what somebody typed.
  */
 describe("useLeadBrandKit in read-only mode writes nothing", () => {
   it("never calls patchLead, whichever updater is used", () => {

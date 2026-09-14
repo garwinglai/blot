@@ -48,8 +48,8 @@ function deriveView({ health, stream }) {
     visuals: {
       creatives: (s.creative?.ads || []).filter((a) => a.ref && a.image_url).map((a) => ({ ref: a.ref, name: a.name, urls: [a.image_url] })),
     },
-    // The pages this run read, each carrying the stored audit its button opens. Rides break_even
-    // like the written read itself — the established no-schema-change carrier.
+    // The pages this run read, each carrying the stored audit its button opens. Stored on
+    // break_even alongside the written read.
     landingPages: econ.landing_pages || [],
   };
 }
@@ -73,12 +73,7 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
     if (cta?.type === "link_product") onLinkProduct?.();
     // A tech fix (a pixel recording the wrong thing) is not a button we can press for
     // the owner — it lives in THEIR Events Manager. So hand them to Blot with the
-    // question already typed, which is the only part that is actually hard.
-    // ⚠️ `blot:chat-prefill`, NOT THE OLD checklistPrefill BRIDGE. That bridge
-    // existed so the Getting Started checklist could tick an item when the
-    // prefilled message was actually sent; the checklist is gone and this was
-    // its only other caller. useChatOrchestration already listens for this
-    // event from every panel, which is one seam instead of two.
+    // question already typed. useChatOrchestration listens for `blot:chat-prefill`.
     if (cta?.type === "ask_blot" && cta.prompt) {
       window.dispatchEvent(new CustomEvent("blot:chat-prefill", { detail: { text: cta.prompt } }));
     }
@@ -102,7 +97,7 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
   const alerts = streaming ? [] : diagnoses.filter(isAlert).filter((d) => d.signal_data?.key !== "account_spend_cap_reached");
   const platformFindings = streaming ? [] : diagnoses.filter((d) => d.signal_data?.platform_cta);
   const recs = streaming ? [] : actions || [];
-  // The ledger (checks, questions, manual tasks) replaces the old JSONB advisories. Open
+  // The ledger (checks, questions, manual tasks). Open
   // items are live moves; recently-resolved ones show as complete (green check); dismissed
   // ones live in the collapsed Dismissed section.
   const ledgerItems = streaming ? [] : ledger || [];
@@ -156,11 +151,9 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
                         <ReportAlerts alerts={alerts} />
                       </div>
                     )}
-                    {/* ⚠️ ABOVE THE READ, NOT BELOW IT. This only ever renders while streaming (it
-                        rides the `context` event, which lands before the first word) and it is what
-                        Blot knew going IN — so it belongs before the read, not after. Below, it also
-                        sat under the writing caret and the auto-scroll pinned ITS bottom, which put
-                        the newest line and the caret above the fold. */}
+                    {/* ⚠️ Above the read. It renders only while streaming, from the `context` event
+                        that lands before the first word. Below the read, auto-scroll pins its bottom
+                        and pushes the newest line and the caret above the fold. */}
                     {view.priorLearnings && (
                       <div className="mb-6">
                         <PriorKnowledge priors={view.priorLearnings} />

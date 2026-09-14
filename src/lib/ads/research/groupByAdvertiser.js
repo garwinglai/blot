@@ -57,10 +57,9 @@ function isSelf(ad, { brandName, host }) {
  * Same brand, same picture, same ad.
  *
  * ⚠️ TIGHTER THAN rankCompetitorAds ON PURPOSE, AND ONLY HERE. That function
- * keys on the ad COPY, which is right for a research page where two rewrites of
- * one concept are two things worth reading. On this panel it showed a brand's
- * "2 ads running" as the same cat tree twice, because the bodies differed by a
- * few words. A section that shows one creative twice and calls it two ads is
+ * keys on the ad COPY, right for a research page where two rewrites of one
+ * concept are two things worth reading. Here, two ads sharing one creative but
+ * differing by a few words of copy would double-count as "2 ads running" —
  * making the brand look busier than it is.
  *
  * The creative url is the identity: Meta signs it per asset, so two ads sharing
@@ -69,24 +68,20 @@ function isSelf(ad, { brandName, host }) {
 /**
  * The first words of an ad's copy, as an identity.
  *
- * ⚠️ THE CREATIVE URL ALONE IS NOT ENOUGH WITHIN ONE BRAND. A real run showed
- * Rhykin Pet Co with five ads, every one of them "The #1 Groomer-Approved
- * Solution for Shedding" at 110 days — five separate video assets cut from one
- * campaign. Distinct files, so the url key kept all five; one message, so the
- * reader sees the same ad five times and learns nothing from four of them.
+ * ⚠️ THE CREATIVE URL ALONE IS NOT ENOUGH WITHIN ONE BRAND. A single campaign
+ * can cut several distinct video assets carrying the same message — the url
+ * key keeps all of them, so the reader sees the same ad several times and
+ * learns nothing from the repeats.
  *
  * Sixty characters, because a campaign's variants diverge later in the body than
  * they do at the hook, and the hook is what is being compared.
  */
 function copyKey(ad) {
   /**
-   * ⚠️ THE BODY ALONE, NOT THE HEADLINE WITH IT. A first version keyed on
-   * title + body and left The Dog Hub showing what looked like the same ad
-   * twice: identical body, headlines "Your Dog's New Safe Space" and "BUY 1,
-   * GET 1 FREE TODAY!". Two offers on one message is a real thing a media buyer
-   * does — and it is not worth two of five slots on a panel whose cards lead
-   * with the body. The reader sees the same words twice and learns nothing from
-   * the second.
+   * ⚠️ THE BODY ALONE, NOT THE HEADLINE WITH IT. Two different headline/offer
+   * wrappers can sit on identical body copy — a real thing a media buyer does
+   * — and that is not worth two of five slots on a panel whose cards lead with
+   * the body.
    */
   const source = ad.ad_creative_bodies?.[0] || ad.ad_creative_link_titles?.[0] || "";
   const copy = String(source)
@@ -107,22 +102,21 @@ function creativeKey(ad, index) {
   }
   if (ad.id) return `${ad.page_id || ad.page_name}::${ad.id}`;
   /**
-   * ⚠️ NO CREATIVE AND NO ID MEANS DO NOT DEDUPE, NOT DEDUPE TO ONE. A first
-   * version fell back to `page::undefined`, which made every such ad from a
-   * brand collapse into a single entry — turning "this brand runs six ads" into
-   * "one", silently, on exactly the ads we know least about. The index makes the
-   * key unique so an ad we cannot fingerprint is kept rather than merged.
+   * ⚠️ NO CREATIVE AND NO ID MEANS DO NOT DEDUPE, NOT DEDUPE TO ONE. A constant
+   * fallback key (e.g. `page::undefined`) would collapse every such ad from a
+   * brand into a single entry, silently, on exactly the ads we know least
+   * about. The index makes the key unique so an ad we cannot fingerprint is
+   * kept rather than merged.
    */
   return `${ad.page_id || ad.page_name}::__unfingerprintable_${index}`;
 }
 
 /**
  * @param {number} [opts.minAds=1] an advertiser needs at least this many ads.
- *   ⚠️ ONE, NOT TWO. It was two, and that is why a real search came back with a
- *   single competitor: in a niche keyword most advertisers surface once, so a
- *   floor of two threw away nearly every candidate before the model could judge
- *   any of them. Quality is the model's job; this filter exists only to drop
- *   advertisers with literally nothing to show.
+ *   ⚠️ ONE, NOT TWO. In a niche keyword, most advertisers surface exactly
+ *   once, so a floor of two throws away nearly every candidate before the
+ *   model can judge any of them. Quality is the model's job; this filter
+ *   exists only to drop advertisers with literally nothing to show.
  */
 export function groupByAdvertiser(ads = [], { brandName, host, minAds = 1 } = {}) {
   const byPage = new Map();
@@ -226,11 +220,9 @@ export function mediaMixPills(ads = []) {
 /**
  * Two pages, one advertiser.
  *
- * ⚠️ A BRAND'S CONTENT PAGE IS NOT A SECOND COMPETITOR. A real run returned
- * "Rhykin Pet Co" and "Pet Health Insiders" as two of the three competitors —
- * both pointing at RHYKIN.COM. The second is Rhykin's own advertorial page, so
- * one advertiser took two of the three slots and pushed a genuine rival off the
- * page entirely.
+ * ⚠️ A BRAND'S CONTENT PAGE IS NOT A SECOND COMPETITOR. One advertiser can run
+ * several Facebook pages that all point at the same destination domain, taking
+ * multiple slots in a small result set and pushing a genuine rival off the page.
  *
  * The destination domain is the identity that survives this: a company can run
  * any number of Facebook pages, and they all have to send traffic somewhere it
@@ -244,11 +236,10 @@ export function mediaMixPills(ads = []) {
  * Domains that identify nobody.
  *
  * ⚠️ A LOCAL SERVICE BUSINESS OFTEN HAS NO WEBSITE, AND ITS ADS POINT AT
- * FACEBOOK. Probing junk removal returned "Kick It Junk Removal" and "Cheyenne
- * Hauling" both on FB.COM — two entirely different companies. Collapsing them
- * as one advertiser would delete a real competitor, which is the exact opposite
- * of the bug dedupeAdvertisers exists to fix. A form host (Fierce45 pointed at
- * forms.cloud.microsoft) and a link-in-bio service are the same problem.
+ * FACEBOOK. Two entirely different local companies can both link to FB.COM, or
+ * to the same generic form host. Collapsing them as one advertiser would
+ * delete a real competitor, the exact opposite of the bug dedupeAdvertisers
+ * exists to fix.
  *
  * So these are treated as "no domain": they are never a reason to merge, and
  * never shown as a brand's website.
@@ -257,24 +248,22 @@ const NOT_A_BRAND_DOMAIN = new Set([
   "fb.com", "fb.me", "facebook.com", "m.facebook.com", "instagram.com",
   "linktr.ee", "bit.ly", "forms.cloud.microsoft", "docs.google.com",
   "wa.me", "api.whatsapp.com", "messenger.com", "youtube.com",
-  // Link shorteners and affiliate redirectors. geni.us surfaced live as a
-  // "competitor's website", which tells the reader nothing about who they are.
+  // Link shorteners and affiliate redirectors tell the reader nothing about
+  // who the advertiser actually is.
   "geni.us", "shorturl.at", "tinyurl.com", "rebrand.ly", "lnk.to",
 ]);
 
 /**
  * Country-code endings that mean "this advertiser is selling somewhere else".
  *
- * ⚠️ A US SEARCH STILL RETURNS ADVERTISERS AIMED AT OTHER MARKETS, and repeated
- * probing of a US skincare brand surfaced Olay pointing at shopee.ph and
- * Typology at de.typology.com. Both are real companies running real ads, and
- * neither competes for this business's customers — a US owner cannot learn
- * their pricing, their offer or their landing page from a Philippine
- * marketplace listing.
+ * ⚠️ A US SEARCH STILL RETURNS ADVERTISERS AIMED AT OTHER MARKETS. A real
+ * company running real ads on a foreign-market domain still doesn't compete
+ * for this business's customers — a US owner cannot learn their pricing,
+ * their offer or their landing page from a listing aimed at another country.
  *
  * ⚠️ .co, .io, .ai AND .me ARE DELIBERATELY ABSENT. They read as country codes
- * and are used as generic ones — pelsbarn.co is a US brand, and rejecting it
- * would delete a genuine competitor to catch a rarer mistake.
+ * and are used as generic ones — a brand on one of these can be a genuine US
+ * competitor, and rejecting it would delete one to catch a rarer mistake.
  */
 const FOREIGN_TLDS = new Set([
   "ph", "de", "fr", "in", "br", "mx", "au", "nz", "za", "id", "my", "th",
@@ -288,25 +277,20 @@ export function looksForeign(domain) {
   const host = String(domain).toLowerCase();
   const parts = host.split(".");
   if (FOREIGN_TLDS.has(parts[parts.length - 1])) return true;
-  // A localised subdomain says the same thing: de.typology.com is Typology
-  // Germany, which is not who a US brand is bidding against.
+  // A localised subdomain says the same thing: a country-prefixed subdomain is
+  // a different market's storefront, not who a US brand is bidding against.
   return parts.length > 2 && FOREIGN_TLDS.has(parts[0]);
 }
 
 /**
  * Does this advertiser look like a funnel rather than a business?
  *
- * ⚠️ THIS REPLACES "MUST HAVE ITS OWN DOMAIN", WHICH DELETED NINE OF TEN REAL
- * LOCAL FLORISTS. Measured live: "shortlist 1 of 10". Requiring a brand domain
- * was meant to catch a quiz host on quiz.try-turmskin.com, and it does — but a
- * local business boosts posts with no link at all, or points at its Facebook
- * page because it has no website. NOT_A_BRAND_DOMAIN says so in its own comment,
- * two functions above, and then brandDomain was used as a qualification test
- * anyway. A shop with no website is still a rival.
- *
- * So the test is the DESTINATION'S CHARACTER, not its absence. A shortener or a
- * quiz/landing subdomain is somebody running a funnel. Facebook, Instagram and
- * no link at all are somebody running a business.
+ * ⚠️ THE TEST IS THE DESTINATION'S CHARACTER, NOT WHETHER IT HAS ONE. A local
+ * business often boosts posts with no link at all, or points at its Facebook
+ * page because it has no website — requiring a brand domain to qualify would
+ * disqualify real local businesses along with the quiz hosts it is meant to
+ * catch. A shortener or a quiz/landing subdomain is somebody running a funnel;
+ * Facebook, Instagram and no link at all are somebody running a business.
  */
 const FUNNEL_PREFIX = /^(quiz|try|go|get|offer|offers|lp|click|track|start|join|apply|vsl)\./;
 const SHORTENERS = new Set([
@@ -333,11 +317,9 @@ export function brandDomain(ad) {
  * Is this ad selling to a customer, or hiring one?
  *
  * ⚠️ RECRUITMENT ADS ARE NOT COMPETITIVE CREATIVE, AND LOCAL SERVICES RUN A LOT
- * OF THEM. Probing a Denver pilates studio returned "NOW HIRING COACHES AND A
- * STUDIO MANAGER" and "looking for passionate Pilates instructors" among the
- * five ads shown — a reader studying how rivals sell classes was handed their
- * job postings. They are the same advertiser and the same budget, so nothing
- * upstream separates them; only the copy does.
+ * OF THEM. A recruitment ad and a sales ad share the same advertiser and the
+ * same budget, so nothing upstream separates them — only the copy does, and a
+ * reader studying how a rival sells is not looking for their job postings.
  */
 export function isRecruitmentAd(ad) {
   const text = `${ad?.ad_creative_bodies?.[0] || ""} ${ad?.ad_creative_link_titles?.[0] || ""}`.toLowerCase();
@@ -349,11 +331,9 @@ export function isRecruitmentAd(ad) {
  * Is this ad selling anything, or is it buying the page a follower?
  *
  * ⚠️ A PAGE-LIKE AD CAN BE A RIVAL'S OLDEST RUNNER AND THEREFORE ANCHOR THE
- * WHOLE DURABILITY READ. Rockcastle Florist's slot-one ad was a "Like Page"
- * promo pointing at facebook.com, running 1,863 days — five years of somebody
- * paying a few dollars a week for followers. Longevity ordering handed it the
- * first card, it produced the run's entire `longest_days`, and the angle tagger
- * labelled it "Speed", which is a selling angle a page ad does not have.
+ * WHOLE DURABILITY READ. Someone can run a "Like Page" promo for years on a few
+ * dollars a week; longevity ordering would hand it the first card and let it
+ * set the run's entire `longest_days`, even though it isn't selling anything.
  *
  * ⚠️ THE CTA IS THE TEST, NEVER THE DOMAIN. A local service business often has
  * no website and points its real ads at Facebook — NOT_A_BRAND_DOMAIN exists
@@ -369,21 +349,14 @@ export function isPageLikeAd(ad) {
 /**
  * The length above which an "ad" is a long-form advertorial, not competitive creative.
  *
- * ⚠️ THIS IS A RETRIEVAL FIX, NOT A TASTE ONE, AND IT IS THE CHEAPEST DEFENCE WE
- * HAVE AGAINST THE WORST FAILURE THIS FEATURE HAS. `keyword_unordered` is a
- * literal AND-match over ad copy with NO length normalisation, so a 20,000
- * character supplement advertorial contains nearly every common English word and
- * therefore matches nearly every query built from ordinary ones. Measured on a
- * live Lolliday run: "Atlanta birthday party" returned 29 ads with a MEDIAN body
- * of 19,735 characters — twenty of them advertorials — while "Atlanta party
- * rentals" returned a median of 438 and the real vendors.
+ * ⚠️ THIS IS A RETRIEVAL FIX, NOT A TASTE ONE. `keyword_unordered` is a literal
+ * AND-match over ad copy with NO length normalisation, so a very long
+ * advertorial contains nearly every common English word and therefore matches
+ * nearly every query built from ordinary ones.
  *
- * ⚠️ THE SEPARATION IS WIDE, WHICH IS WHY A FIXED NUMBER IS SAFE HERE. Across
- * every ad shown in three real runs, genuine advertisers topped out at 810
- * characters (Jumptastic 432-810, Bounce House Atlanta 411-518, Bear Ridge
- * Paintball 324-636) and the advertorials bottomed out at 1,743 (Ageless Beauty
- * Secrets 1,743-12,261, The Vascular Standard 3,991-29,590). Broader probing put
- * the longest legitimate local ad at 1,179. 1,500 sits in the gap.
+ * ⚠️ THE SEPARATION IS WIDE, WHICH IS WHY A FIXED NUMBER IS SAFE HERE. Genuine
+ * local-business ad bodies run well under a thousand characters; advertorial
+ * farms run several times that. 1,500 sits in the gap.
  *
  * ⚠️ PER AD, NOT PER ADVERTISER, SO A MIXED BRAND SURVIVES ON ITS SHORTER ADS. A
  * real business that runs one long-form ad keeps its other creative and stays a
@@ -431,12 +404,10 @@ export function dedupeAdvertisers(brands = []) {
 /**
  * The ads worth showing for a brand, given what we were looking for.
  *
- * ⚠️ LONGEST-RUNNING ACROSS A WHOLE LIBRARY IS THE WRONG QUESTION, AND A REAL RUN
- * PROVED IT. We found Rhykin Pet Co by searching "pet cooling mat", then read
- * their page and showed their five longest runners — which were all deshedding
- * combs. True, durable, and about a product the visitor does not sell. The
- * reader was looking at a competitor's grooming campaign under a heading about
- * their own cooling mats.
+ * ⚠️ LONGEST-RUNNING ACROSS A WHOLE LIBRARY IS THE WRONG QUESTION. A brand
+ * found by one search term can have its longest-running ads be about a
+ * completely different product line — durable, true, and irrelevant to what
+ * the reader searched for.
  *
  * So relevance gates and longevity orders, rather than longevity alone. An ad
  * that mentions what we searched for goes first; the rest fill the remaining
@@ -473,40 +444,26 @@ export function relevantFirst(ads = [], terms = [], limit = 5) {
  *
  * ⚠️ THE LAST GATE BEFORE A BRAND IS SHOWN, AND IT RUNS ON THEIR REAL LIBRARY
  * RATHER THAN ON THE KEYWORD SAMPLE. A brand enters the pool because ONE of its
- * ads contained our words. Reading their page can then reveal that ad was an
- * outlier and the other twenty are about something else entirely — which is how
- * a pet furniture search produced a deshedding comb campaign.
+ * ads contained our words; reading their page can reveal that ad was an
+ * outlier and the rest are about something else entirely.
  *
  * `relevantFirst` orders around that problem; this one answers whether the brand
  * should be on the page at all. They are different questions and both are needed:
  * ordering a set that should not exist still shows it.
  */
 /**
- * ⚠️ EVERY WORD OF ONE TERM, NOT ANY WORD OF ANY TERM, AND THAT WAS THE BUG THAT
- * PUT A CHINESE WHOLESALE MARKETPLACE IN FRONT OF AN ATLANTA FLORIST. The old
- * version flattened all the searched phrases into one bag of tokens over three
- * characters and counted a brand if ONE ad contained ONE of them. Searching
- * "flower shop" and "flower delivery" put "shop" and "delivery" in that bag, and
- * every Alibaba ad says "Shop smarter" or "Fast 7-day delivery". Two unrelated
- * tokens carried it through a check whose whole job was to catch it.
+ * ⚠️ EVERY WORD OF ONE TERM, NOT ANY WORD OF ANY TERM. Flattening every
+ * searched phrase into one bag of tokens lets two unrelated phrases each
+ * contribute a word that, together, matches an ad neither phrase actually
+ * describes. A term is a phrase, so matching it means matching all of it:
+ * "flower shop" needs "flower" AND "shop" in the same ad.
  *
- * A term is a phrase, so matching it means matching all of it. "flower shop"
- * needs "flower" AND "shop" in the same ad, which Alibaba never has.
- *
- * ⚠️ IT COUNTS NOW, IT DOES NOT JUDGE, AND THAT CHANGE COST US THE ONE RIGHT
- * ANSWER TO LEARN. This was `advertisesTheThing`, a boolean gate with a
- * one-fifth threshold, applied AFTER the pick — so a literal word-match held a
- * veto over a model that had just been given the domain and a full description
- * of the business. Measured live: it deleted Madgicx, the single genuine rival
- * in the set, 27 ads, because their copy reads "Your workflow right now is just
- * a stack of tabs held together by stress" and contains none of the searched
- * jargon. The keyword-stuffed info-marketers it kept instead say "AI powered ad
- * optimization" outright.
- *
- * The share is real evidence — Rhykin entered on one cooling mat and was running
- * a deshedding comb campaign — but it cannot tell "sells something else" from
- * "writes like a human". A model reading the actual copy can, so the count is
- * handed to the read gate as a fact and the decision stays there.
+ * ⚠️ IT COUNTS, IT DOES NOT JUDGE. A literal word-match cannot tell "sells
+ * something else" from "writes like a human" — a genuine rival can describe
+ * their product without using any of the searched jargon, while an unrelated
+ * keyword-stuffed page can use all of it. So this hands the count to the read
+ * gate as a fact, and the decision (reject or keep) stays there rather than
+ * being a veto this function applies on its own.
  *
  * @returns {{hits: number, total: number}} ads mentioning a searched phrase, of all
  */
@@ -532,9 +489,7 @@ export function onTopicCount(ads = [], terms = []) {
  * ⚠️ THE CHEAPEST SIGNAL WE HAVE THAT SOMEBODY IS REAL, AND IT COSTS NOTHING
  * BECAUSE WE ALREADY RUN TWO SEARCHES. An affiliate network farms one phrase; a
  * genuine competitor sells the product, so it shows up under several ways of
- * describing that product. Live: the cholesterol network dominated "elevated dog
- * bed" and appeared under nothing else, while Rhykin and Pelsbarn surfaced under
- * both cooling-mat phrasings.
+ * describing that product.
  *
  * Recorded per ad at merge time, because grouping discards which search each ad
  * came from.

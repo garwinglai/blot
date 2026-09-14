@@ -13,11 +13,8 @@ const CATEGORIES = [
 export default function NotificationsSection() {
   const { preferences, loading, updatePreference } = useEmailPreferences();
 
-  // ⚠️ THE CATEGORY LIST IS A CONSTANT IN THIS FILE AND IT WAS HIDDEN ANYWAY.
-  // "Loading..." replaced the heading and all four rows while the fetch ran,
-  // even though the only unknown is which way each switch is thrown. The list
-  // paints immediately; the switches sit inert until their state arrives, so
-  // nothing can be toggled against a value that has not loaded yet.
+  // The category list is constant, so it paints immediately. The switches stay
+  // inert until their state arrives, so nothing toggles against an unloaded value.
   return (
     <div>
       <h2 className="text-lg font-medium text-ink">Email notifications</h2>

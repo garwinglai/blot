@@ -24,32 +24,20 @@ export default function ResetTutorialButton() {
     setBusy(true);
     try {
       const res = await fetch("/api/tutorial/reset", { method: "POST" });
-      /**
-       * ⚠️ RELOADING ON A FAILED RESET IS THE WORST OUTCOME. The page comes back
-       * looking freshly reset and is not, so the next twenty minutes of testing
-       * are spent against stale state. Stop here and say so instead.
-       */
+      // ⚠️ Stop and say so on failure rather than reloading — a reload after a
+      // failed reset looks freshly reset but isn't, so testing runs against stale state.
       if (!res.ok) {
         console.error("[tutorial] reset failed:", res.status, await res.text().catch(() => ""));
         setFailed(true);
         return;
       }
-      /**
-       * ⚠️ DROP THE CHAT POINTER TOO. A reset mints a fresh tutorial with no
-       * conversation on it, so the previous run's thread is not where the replay
-       * belongs — and `blot:pendingConvId` is read on mount by useConversations,
-       * which would steer straight back into it.
-       */
+      // A reset mints a fresh tutorial with no conversation on it, so clear the
+      // pointer or useConversations reads it on mount and steers back into the old thread.
       try { sessionStorage.removeItem("blot:pendingConvId"); } catch {}
       await refresh();
-      /**
-       * ⚠️ A FULL RELOAD, NOT JUST A REVALIDATE. Resetting mints a fresh
-       * tutorial with no conversation on it, and useTutorialConversation guards
-       * its create behind a ref that has already fired this session — so
-       * without a reload the replayed tutorial would sit in the previous run's
-       * thread. Reloading is free here and the alternative is a reset path
-       * inside a hook that exists for production correctness.
-       */
+      // ⚠️ A full reload, not a revalidate: useTutorialConversation guards its
+      // create behind a ref that already fired this session, so without a reload
+      // the replayed tutorial would sit in the previous run's thread.
       window.location.href = "/home";
     } finally {
       setBusy(false);

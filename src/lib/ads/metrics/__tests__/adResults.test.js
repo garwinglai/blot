@@ -9,9 +9,8 @@ import {
   FUNNEL_ORDER,
 } from "../adResults";
 
-// The real payload from campaign 120249882053350214 on 2026-08-20, which the
-// old code turned into "14 leads" at $2.05 each — 97% better than benchmark on
-// a campaign that converted nobody.
+// A real Meta payload: 8 link_clicks, 3 landing_page_view, 3
+// omni_landing_page_view — naive keyword summing turns this into 14 "leads".
 const LIVE_ACTIONS = [
   { action_type: "link_click", value: "8" },
   { action_type: "landing_page_view", value: "3" },

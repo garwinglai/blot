@@ -8,26 +8,19 @@
  * combination PER IMPRESSION — per person, per placement, forever. It is not an
  * A/B test that crowns a winner and stops.
  *
- * Blot shipped one of each until 2026-08-19: the arrays existed all the way down
- * the pipeline and every one of them held exactly one string. So the wording was
- * decided once, by a model, in a single pass, and then never questioned again by
- * the only system that could actually measure it.
- *
  * ## The line this file holds: many WORDINGS, one ARGUMENT
  *
- * ⚠️ THIS IS NOT DYNAMIC CREATIVE AND MUST NOT BECOME IT. Meta's Dynamic Creative
- * pools every image and every line into one ad and mixes freely. That would
- * destroy the thing Blot is built on: one ad = one angle, and the analyzer walks
- * generated_ads → creative_experiments → angle to answer "which argument worked".
- * Serve ad 1's picture with ad 3's headline and that question has no answer, and
- * product_learnings.winning_angles starts recording noise.
+ * ⚠️ This is not Dynamic Creative and must not become it. Dynamic Creative pools
+ * every image and every line into one ad and mixes freely. Blot depends on one
+ * ad = one angle, and the analyzer walks generated_ads → creative_experiments →
+ * angle to answer "which argument worked". Serve ad 1's picture with ad 3's
+ * headline and that question has no answer, and product_learnings.winning_angles
+ * records noise.
  *
- * So the picture stays fixed and only the WORDS vary, and the words all have to
- * argue the same thing. This is the same failure the campaign-wide offer caused
- * one level up — one claim leaking into all three ads collapsed the test — which
- * is why the containment here is mechanical rather than a line in a prompt.
+ * So the picture stays fixed, only the WORDS vary, and the words all argue the
+ * same thing. The containment is mechanical rather than a line in a prompt.
  *
- * ## The four gates
+ * ## The gates
  *
  *   1. OWNER'S WORDS ARE NOT A/B TESTED. If the advertiser wrote the line, it
  *      ships alone. Quietly running four rewrites of a sentence someone approved
@@ -46,7 +39,7 @@
  *      the other three open with something nobody approved.
  *
  * Every gate DROPS the offending alternate and keeps going. The primary is never
- * dropped, so the worst case is exactly what shipped before this file existed.
+ * dropped, so the worst case is the primary shipping alone.
  *
  * Pure — no IO, no model calls.
  */
@@ -61,15 +54,12 @@ export const META_TEXT_MAX = 5;
  * How alike two wordings may be before the second one is redundant. Measured as
  * shared words over total distinct words (Jaccard), which is SYMMETRIC.
  *
- * ⚠️ THE FIRST VERSION MEASURED AGAINST THE SHORTER LINE AND WAS WRONG, in a way
- * that killed exactly the alternates worth having. "Agency-level Meta ads,
- * handled" → "Agency-level Meta ads for $59 a month" scored 4/5 and got dropped
- * as a duplicate, when adding the price is one of the most meaningful things a
- * second headline can do. Asymmetric similarity punishes a line for ADDING
- * information, because everything the short line said still appears in the long
- * one. Counting the additions in the denominator fixes it.
+ * ⚠️ Do not measure against the shorter line. Asymmetric similarity punishes a
+ * line for ADDING information, so "Agency-level Meta ads, handled" →
+ * "Agency-level Meta ads for $59 a month" would drop as a duplicate. Counting the
+ * additions in the denominator keeps it.
  *
- * 0.8 then reads the way it should: "Stop wasting money on Meta ads" vs "Stop
+ * At 0.8, "Stop wasting money on Meta ads" vs "Stop
  * wasting money on your Meta ads" is 0.86 and one goes, while a reworded
  * argument with real new content survives.
  */
@@ -161,10 +151,9 @@ export function resolveTextVariants({
   }
 
   const allowedFigureSources = approvedTexts.length ? approvedTexts : [lead];
-  // ⚠️ ONLY ENFORCED WHEN THE LEAD ITSELF CARRIES THE LINE. The writer is allowed
-  // to tighten an agreed hook for rhythm, and when it has, there is no verbatim
-  // anchor left to test an alternate against — demanding one there would drop
-  // every alternate on every ad with a directed hook. Gate where you can be sure.
+  // ⚠️ Only enforced when the lead itself carries the line. The writer may tighten
+  // an agreed hook for rhythm, leaving no verbatim anchor, and demanding one then
+  // would drop every alternate on every ad with a directed hook.
   const required = mustContain && stillCarries(lead, mustContain) ? mustContain : null;
   const kept = [lead];
 
@@ -206,14 +195,12 @@ export function copyWithVariants({ generated, limits, ownerStated = {}, agreedHo
       primary,
       alternates,
       /**
-       * ⚠️ display_max, NOT api_max. This gate measured against Meta's REJECTION
-       * threshold (2,200 chars for a body), so the only variant it could ever drop
-       * was one Meta would have refused outright — seventeen times past the point a
-       * human stops reading. All eight bodies on live plan 6dfaf726 ran 185-267
-       * chars against a 125-char cut and every one of them sailed through here.
+       * ⚠️ display_max, NOT api_max. api_max is Meta's rejection threshold (2,200
+       * chars for a body), far past where a reader stops, so gating on it lets
+       * unread copy through.
        *
        * The lead is capped by the schema and is never dropped, so this only ever
-       * costs an over-long alternate, which is exactly what it should cost.
+       * costs an over-long alternate.
        */
       maxChars: limits?.[key]?.display_max,
       ownerStated: Boolean(ownerStated[key]),
@@ -230,7 +217,7 @@ export function copyWithVariants({ generated, limits, ownerStated = {}, agreedHo
 
   const primaryText = field(g.primary_text, g.primary_text_alternates, "primary_text");
   const headline = field(g.headline, g.headline_alternates, "headline");
-  // ⚠️ DESCRIPTION SHIPS ALONE ON PURPOSE. It does not render on Stories, Reels
+  // ⚠️ Description ships alone on purpose. It does not render on Stories, Reels
   // or most feed placements, so a second one buys close to no impressions while
   // costing a slot's worth of review attention on the approval surface.
   const description = field(g.description, [], "description");

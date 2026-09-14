@@ -7,16 +7,15 @@ import { hostOf } from "@/lib/utils/webUrl";
 /**
  * "Someone else has my website." The one door out of the claimed-domain wall.
  *
- * ⚠️ THIS IS A DISPUTE FORM, NOT A CONTACT FORM, and the difference is that the
- * person filling it in has already been refused something. They are the likelier
- * of the two parties to be the real owner of the business — a squatter does not
- * usually write in — so the tone assumes good faith and the copy promises a
- * human, not a ticket number.
+ * ⚠️ A dispute form, not a contact form: the person filling it in has already
+ * been refused something, and is the likelier of the two parties to be the
+ * real owner of the business — a squatter doesn't usually write in — so the
+ * tone assumes good faith and the copy promises a human, not a ticket number.
  *
- * ⚠️ IT POSTS TO THE EXISTING /api/contact, WHICH ALREADY MAILS team@blot.dev
- * with a replyTo of the sender. A second endpoint and a second email template
- * for the same job is the thing to avoid here; the website rides in the message
- * body so the reply lands in the same inbox as every other question.
+ * ⚠️ Posts to the existing /api/contact, which already mails team@blot.dev with
+ * a replyTo of the sender, rather than a second endpoint and email template for
+ * the same job. The website rides in the message body so the reply lands in
+ * the same inbox as every other question.
  */
 export default function WebsiteClaimModal({ isOpen, onClose, email, websiteUrl }) {
   const [message, setMessage] = useState("");
@@ -36,9 +35,9 @@ export default function WebsiteClaimModal({ isOpen, onClose, email, websiteUrl }
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          // ⚠️ THE DOMAIN LEADS THE BODY so the team can find every one of these
+          // ⚠️ The domain leads the body so the team can find every one of these
           // by searching one phrase. The subject line is the shared contact
-          // subject and does not carry it.
+          // subject and doesn't carry it.
           message: `Website access request for ${host}\n\nFrom: ${email}\n\n${message.trim() || "(no message)"}`,
         }),
       });

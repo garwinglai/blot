@@ -5,7 +5,7 @@
  *
  * Structural differences from Sales/Leads:
  *   - Almost always 1 ad set. App install journeys rarely justify a retention
- *     carve-out at V1 (re-engagement / re-install campaigns are Phase 9+).
+ *     carve-out, and re-engagement / re-install campaigns aren't built yet.
  *   - Two optimization goal tiers:
  *       1. APP_INSTALLS — start here until install volume is stable
  *       2. OFFSITE_CONVERSIONS on a specific app event (purchase, level-achieved)
@@ -14,12 +14,12 @@
  *     customization). We pass ads_per_ad_set but push.js will construct a
  *     single creative with up to 50 assets rather than separate ads.
  *   - Customer lists apply differently — excluding existing app users is
- *     standard, but "lookalike of past installers" requires the user to have
- *     an app-events pixel with install data. For V1, we only use customer
- *     lists for exclusion; lookalike signals deferred.
- *   - Target CPA math uses a different input — there's no "AOV" for apps,
- *     so the user provides target_cpi directly OR we infer from average
- *     in-app revenue if they have value-based data. V1: user provides.
+ *     standard, but "lookalike of past installers" requires an app-events
+ *     pixel with install data, which isn't wired up: customer lists are only
+ *     used for exclusion.
+ *   - Target CPA math uses a different input — there's no "AOV" for apps, so
+ *     the user provides target_cpi directly. Inferring it from average
+ *     in-app revenue isn't built yet.
  */
 
 import { calculateMinBudgetForLearning } from "@/lib/ads/business/mathHelpers";

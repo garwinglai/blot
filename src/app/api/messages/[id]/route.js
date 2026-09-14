@@ -1,7 +1,7 @@
 /**
  * PATCH /api/messages/:id — update message metadata.
  *
- * Used by HITL approval cards (currently PlanEditApprovalCard) to persist their
+ * Used by HITL approval cards (e.g. PlanEditApprovalCard) to persist their
  * click status into message metadata so the card renders consistently across
  * reloads, navigation, and logouts. Stale state is derived; click state is
  * persisted here.

@@ -3,10 +3,9 @@ import { buildObjectiveUpdate } from "../planEditTransforms";
 import { resolveOptimization, mergedAdSetEvent } from "../resolveOptimization";
 
 /**
- * ⚠️ TWO REAL PLANS IN THE LIVE DB CARRIED THE DAMAGE:
- *   plan_objective "OUTCOME_TRAFFIC"  (Meta form where Blot form belongs)
- *   campaign_objective "OUTCOME_LEADS" (never updated at all)
- * The screen kept showing Leads, and resolveOptimization matched no branch.
+ * ⚠️ Both the plan-level (Blot form) and campaign-level (Meta form) objectives
+ * must update together — if only one moves, resolveOptimization matches no
+ * branch and the screen shows a stale objective.
  */
 const LEADS_PLAN = {
   objective: "LEADS",
@@ -89,12 +88,10 @@ describe("mergedAdSetEvent — a rebuild may not pick the conversion event", () 
   });
 
   /**
-   * ⚠️ UPPER-FUNNEL USED TO BE EXEMPT HERE and no longer is. Traffic / Awareness
-   * / Engagement have no pixel conversion to get wrong, which is why the rebuilt
-   * default looked harmless — but they do have a real choice (link clicks and
-   * landing page views buy different traffic), and the exemption re-checked the
-   * row the objective change had just cleared, so those objectives never went
-   * unchecked the way Sales and Leads did.
+   * ⚠️ Upper-funnel is not exempt. Traffic / Awareness / Engagement have no pixel
+   * conversion to get wrong, but they still have a real choice (link clicks and
+   * landing page views buy different traffic), so an exemption here would refill
+   * the row the objective change just cleared.
    */
   it("lets NO objective take a goal from the rebuild, upper-funnel included", () => {
     expect(mergedAdSetEvent("OUTCOME_TRAFFIC", "LINK_CLICK", null)).toBe(null);

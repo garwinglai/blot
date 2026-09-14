@@ -19,7 +19,6 @@ import { SCALING_RULES } from "./scalingPlaybook";
 
 /**
  * All thresholds in one place. Tagged with research quality.
- * Referenced by cron pipeline, diagnosis engine, and chat injection.
  */
 export const LIFECYCLE_THRESHOLDS = {
   // Frequency fatigue — imported from creativeFatiguePlaybook for single source of truth

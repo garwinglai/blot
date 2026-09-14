@@ -9,9 +9,6 @@ const TRIGGERS = {
 };
 
 /**
- * Parse input to detect active mention trigger
- * @param {string} text - Current input text
- * @param {number} cursorPosition - Cursor position
  * @returns {{ active: boolean, type: string|null, triggerIndex: number, query: string }}
  */
 export function parseInput(text, cursorPosition) {

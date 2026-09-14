@@ -123,12 +123,9 @@ describe("formatLabel", () => {
 });
 
 /**
- * ⚠️ A VIDEO AD MUST NOT BE NAMED "Static".
- *
- * Seen live on the campaign path: an ad titled "Machine Washable | Static" sitting directly
- * above a Format field reading "Video — set by the asset", next to a playable clip. The
- * cause is that a cohort box carries media_type and angle.recommended_format, never
- * `format`, so formatLabel fell through to its default.
+ * ⚠️ A video ad must not be named "Static". A cohort box carries media_type and
+ * angle.recommended_format, never `format`, so formatLabel must check those or
+ * it falls through to its default.
  */
 describe("formatLabel on a cohort box", () => {
   it("names a video by its angle's recommended format, before anything is generated", () => {

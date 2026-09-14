@@ -5,26 +5,17 @@ import { useEffect, useState } from "react";
 /**
  * Everything this turn has been through, in order, with how long each part took.
  *
- * ## ⚠️ THE STATUS LINE THREW AWAY ITS OWN HISTORY
+ * Blot reports what it is doing — a written label per tool, plus the beat line
+ * while it reasons between them (see beatStatusLabel) — but only one label is
+ * ever on screen at a time, so this keeps the ones that came before instead of
+ * letting each new one overwrite the last.
  *
- * Blot already reports what it is doing — a written label per tool, plus the beat
- * line while it reasons between them (see beatStatusLabel). But only ONE of those
- * was ever on screen: each new label overwrote the last, so a turn that read a
- * landing page, pulled a year of spend and priced a budget looked, at every
- * moment, like a turn doing exactly one thing. Measured 2026-09-11, the median
- * turn is 42s and the worst was 488s, and for all of it the only honest answer to
- * "what has it actually done?" was gone.
+ * ⚠️ Derived from the label prop, not from new state anywhere else. The indicator
+ * is already handed every label change, so the history is free here.
  *
- * ⚠️ DERIVED FROM THE LABEL PROP, NOT FROM NEW STATE ANYWHERE ELSE. The indicator
- * is already handed every label change, so the history is free here. Threading a
- * trail down from useChat would have meant new state in four components between
- * the SSE reader and this one, all of it reconstructable from what this component
- * can already see.
- *
- * ⚠️ IT RESETS WITH THE TURN, AND THAT IS THE MOUNT. The indicator is rendered
- * only while a turn is in flight, so it unmounts when the answer lands and
- * remounts on the next one. Same clock as the elapsed timer beside it. Nothing to
- * clear, and no way for one turn's trail to bleed into the next.
+ * Resets with the turn: the indicator is rendered only while a turn is in
+ * flight, so it unmounts when the answer lands and remounts on the next one.
+ * Nothing to clear, and no way for one turn's trail to bleed into the next.
  *
  * @param {string|null} step the label on screen right now.
  * @returns {{label: string, startedAt: number, endedAt: number|null}[]}
@@ -48,7 +39,7 @@ export default function useThinkingTrail(step) {
  */
 export function appendToTrail(prev, step, now) {
   /**
-   * ⚠️ A GAP IS NOT A STEP. The server clears the label between the last tool and
+   * ⚠️ A gap is not a step. The server clears the label between the last tool and
    * the first word of the reply, so `step` goes null mid-turn. Appending that
    * would put an empty row in the list; ignoring it leaves the last row running,
    * which is the truth — Blot is still working on that thing.
@@ -56,10 +47,9 @@ export function appendToTrail(prev, step, now) {
   if (!step) return prev;
   const last = prev[prev.length - 1];
   /**
-   * ⚠️ THE SAME LABEL AGAIN IS THE SAME WORK CONTINUING. The resting status is
+   * ⚠️ The same label again is the same work continuing. The resting status is
    * re-sent after every tool result (see chatStreamUnified), so without this the
-   * list grows a duplicate row on each one and a six-tool turn reads as twelve
-   * steps, half of them repeats.
+   * list grows a duplicate row on each one.
    */
   if (last && last.label === step && last.endedAt == null) return prev;
   const closed =
@@ -70,11 +60,10 @@ export function appendToTrail(prev, step, now) {
 /**
  * The trail in the shape PipelineProgress already draws.
  *
- * ⚠️ REUSED RATHER THAN REBUILT. The build checklist has drawn ticked rows with
- * per-row seconds since it shipped, and a second set of row visuals would be two
- * things to keep in sync for no gain. Its `timings` are normally inferred from
- * status changes (see useStepTimings); the trail carries real timestamps, so they
- * are handed over directly instead.
+ * ⚠️ Reused rather than rebuilt, so there is one set of row visuals to keep in
+ * sync, not two. `timings` is normally inferred from status changes (see
+ * useStepTimings); the trail carries real timestamps, so they are handed over
+ * directly instead.
  */
 export function trailAsSteps(trail) {
   const steps = trail.map((entry) => ({

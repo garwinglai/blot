@@ -6,17 +6,13 @@ import { useSyncExternalStore } from "react";
  * Where the trial countdown currently lives: the floating pill, or the rail row
  * it flies into when you close it.
  *
- * ⚠️ A MODULE STORE RATHER THAN CONTEXT, BECAUSE THE TWO ENDS ARE FAR APART. The
- * pill is fixed to the top of the viewport and the row is inside AppRail; the
- * only ancestor they share is the (platform) layout, and threading a provider
- * through it to carry one boolean and one DOM node is more wiring than the fact
- * is worth. Same reasoning as panelWarmup.js.
+ * A module store rather than context. The pill and the row only share the
+ * (platform) layout, and a provider there for one boolean and one DOM node is not
+ * worth the wiring. Same approach as panelWarmup.js.
  *
- * ⚠️ IT IS PLAIN MEMORY, NOT localStorage, ON PURPOSE — the same rule the pill's
- * own dismissal follows. Docked for the rest of this visit (in-app navigation
- * included, since the layout never remounts), back on top on the next page load.
- * Persisting it would answer a different question: dock once, never see the
- * countdown again.
+ * Plain memory, not localStorage, on purpose. Docked for the rest of this visit
+ * (the layout never remounts on in-app navigation), back on top on the next page
+ * load. Persisting it would hide the pill for good.
  */
 let docked = false;
 

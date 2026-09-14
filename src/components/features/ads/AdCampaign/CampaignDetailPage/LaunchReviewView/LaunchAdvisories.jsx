@@ -13,10 +13,9 @@ import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 //
 // Shares the SWR key with PreLaunchGates, so mounting both costs one request.
 //
-// Every finding here is words and nothing else. There used to be a viewer that opened the owner's
-// page with each fix drawn on the section it was about, and it is gone from every surface — so a
-// finding that says "section 3" now says nothing at all. checkPlanDestination writes them to be
-// locatable from their own text ("under the brand story, above the reviews").
+// Every finding here is words and nothing else, with no viewer to point at the page section it's
+// about. checkPlanDestination writes them to be locatable from their own text ("under the brand
+// story, above the reviews"), not a section number.
 export default function LaunchAdvisories({ planId, planVersion = null }) {
   const { advisories, verified } = useLaunchChecks(planId, planVersion);
   if (!advisories.length && !verified.length) return null;

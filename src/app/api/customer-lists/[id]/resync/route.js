@@ -123,7 +123,7 @@ export async function POST(_request, { params }) {
         );
       }
 
-      // ⚠️ GATEWAY, NOT THE ROW. A client-credentials store's token lives 24
+      // ⚠️ Gateway, not the row. A client-credentials store's token lives 24
       // hours, so the stored copy is usually stale.
       const { token: shopifyToken, error: shopifyTokenError } = await getValidToken(
         supabase,

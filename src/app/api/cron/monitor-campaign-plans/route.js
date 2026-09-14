@@ -1,5 +1,5 @@
 /**
- * Daily read-only MONITOR (P8) — the tripwire that makes the living plan fire.
+ * Daily read-only MONITOR — the tripwire that makes the living plan fire.
  *
  * For each live plan it derives the plan's watch conditions (deterministic, from
  * the plan's bar), builds a CHEAP snapshot from already-synced metrics (no Meta
@@ -68,8 +68,8 @@ export async function GET(request) {
       await alertOps(`metrics sync STALLED: sync-metrics last ran ${syncHealth.runAgeDays}d ago (${syncHealth.lastRunDate})`, { context: syncHealth });
     }
 
-    // Launched Blot-built plans. NOTE: we do NOT filter on campaign_id — v5 pushed
-    // plans leave it null and link via campaign_entity_id → campaigns.meta_campaign_id.
+    // Launched Blot-built plans. ⚠️ Do NOT filter on campaign_id: pushed plans leave
+    // it null and link via campaign_entity_id → campaigns.meta_campaign_id.
     // The Meta id is resolved per-plan below (resolveMetaCampaignId).
     const { data: plans, error: plansErr } = await adminClient
       .from("campaign_plans")

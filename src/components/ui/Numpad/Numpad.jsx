@@ -31,14 +31,13 @@ const DIGITS = ["7", "8", "9", "4", "5", "6", "1", "2", "3"];
 /**
  * A number pad that hangs off a field.
  *
- * ⚠️ IT NEVER TAKES FOCUS. `preventDefault` on mousedown is the whole trick: a
- * pad that stole focus would blur the field on its own first key, close itself,
- * and lose the caret. Because focus stays put, the keyboard and the keys write
- * to the same value and the two never disagree.
+ * ⚠️ Never takes focus. `preventDefault` on mousedown is the whole trick: a pad
+ * that stole focus would blur the field on its own first key, close itself, and
+ * lose the caret.
  *
- * ⚠️ IT IS PORTALLED. The product panel scrolls in both directions, so a pad
- * rendered inline is clipped by the scroll container for exactly the rows near
- * its edges. Position is measured from the anchor and re-measured on scroll.
+ * Portalled, since a pad rendered inline would be clipped by the panel's scroll
+ * container for rows near its edges. Position is measured from the anchor and
+ * re-measured on scroll.
  *
  * @param {boolean} open — mirrors the field's focus
  * @param {object} anchorRef — ref to the element the pad hangs off

@@ -6,21 +6,15 @@ import { ClipboardIcon, CheckIcon } from "@heroicons/react/24/outline";
 /**
  * The example prompt at the foot of a "Try this" box, ready to take away.
  *
- * ⚠️ IT REPLACED A SENTENCE ABOUT ME. Each box used to end on "I use your product
- * image to generate ads", which is a fact rather than a thing to do — so the box
- * whose whole job is getting somebody to type something closed on a paragraph.
- * This is the same slot, holding the words they can actually send. Owner's call
- * 2026-09-10.
+ * It copies, it does not send, and it does not fill the composer either:
+ * every one of these starts a turn that costs credits and, in the campaign
+ * case, produces a plan, so the owner pastes it, reads it, and presses send
+ * themselves. Same rule the dock's prompts have always followed.
  *
- * ⚠️ IT COPIES, IT DOES NOT SEND, AND IT DOES NOT FILL THE COMPOSER EITHER. Every
- * one of these starts a turn that costs credits and, in the campaign case,
- * produces a plan — so the owner pastes it, reads it, and presses send themselves.
- * Same rule the dock's prompts have always followed.
- *
- * ⚠️ THE "@" IS PART OF THE COPIED STRING, NOT DECORATION. Tagging the product is
- * what makes the answer about their catalogue rather than about a noun, and
- * pasting a prompt that ends in the tag lands them in the composer with the
- * picker already open. See parseInput.
+ * The "@" is part of the copied string, not decoration: tagging the product
+ * is what makes the answer about their catalogue rather than about a noun,
+ * and pasting a prompt that ends in the tag lands them in the composer with
+ * the picker already open. See parseInput.
  */
 export default function TutorialCopyPrompt({ text }) {
   const [copied, setCopied] = useState(false);
@@ -38,10 +32,8 @@ export default function TutorialCopyPrompt({ text }) {
       await navigator.clipboard.writeText(text);
       setCopied(true);
     } catch {
-      // ⚠️ SILENT, BECAUSE THE WORDS ARE ALREADY ON SCREEN. A clipboard refusal
-      // (an insecure origin, a browser that asks first) leaves the prompt right
-      // there to be selected by hand, so an error message would be noise about a
-      // convenience rather than about the task.
+      // Silent: the prompt is already on screen to select by hand, so an
+      // error message would be noise about a convenience, not the task.
     }
   };
 
@@ -53,9 +45,8 @@ export default function TutorialCopyPrompt({ text }) {
       className="group mt-2.5 flex w-full items-center gap-2 rounded-lg border border-plum/25 bg-paper
         px-2.5 py-2 text-left transition-colors hover:border-plum/50"
     >
-      {/* ⚠️ MONO, BECAUSE IT IS A STRING TO REPRODUCE RATHER THAN A SENTENCE TO
-          READ. It is the one run of text in the transcript the owner is meant to
-          carry somewhere else verbatim, and the "@" has to be unmistakable. */}
+      {/* Mono, because it is a string to reproduce, not a sentence to read,
+          and the "@" has to be unmistakable. */}
       <code className="min-w-0 flex-1 truncate font-mono text-[12.5px] leading-relaxed text-ink">
         {text}
       </code>

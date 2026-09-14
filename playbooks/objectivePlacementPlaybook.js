@@ -311,7 +311,7 @@ function recommendForLeads({ budgetCents, cplCents, businessModel }) {
     return { metaObjective: "OUTCOME_LEADS", userFacingReason: null, recommendationReason: null, insistProceedMessage: null, shouldAskAovMargin: false };
   }
 
-  // SaaS/unknown: keep existing threshold — Traffic is more acceptable for long consideration cycles
+  // SaaS/unknown: Traffic is more acceptable for long consideration cycles
   if (budgetCents < minDailyFor50Leads) {
     const budgetDollars = (budgetCents / 100).toFixed(0);
     const estLeadsPerWeek = Math.floor((budgetCents * 7) / cplCents);

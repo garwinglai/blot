@@ -88,13 +88,8 @@ export function renderPlanStructure(planData, { isLive = false, creatives = [] }
 
 /**
  * What this draft is still short of, from the SAME check the builder's warning
- * markers and its launch gate read (lib/ads/plan/completeness).
- *
- * ⚠️ WITHOUT THIS, BLOT HAD THE WHOLE STRUCTURE AND STILL HAD TO GUESS WHICH
- * BLANKS MATTERED. Asked "what's left?", it would reason from the fields it
- * could see and answer plausibly — and a plausible answer about which settings
- * are required is exactly the kind that gets believed and is wrong. Now the
- * question has one answer and every surface gives the same one.
+ * markers and launch gate read (lib/ads/plan/completeness) — so chat and the
+ * UI always agree on what's missing.
  *
  * Live campaigns skip it: there is nothing left to fill in on something already
  * running, and Meta is the truth for those anyway.

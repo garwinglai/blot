@@ -1,7 +1,7 @@
 /**
  * DELETE /api/account/delete — end the subscription, then delete the account.
  *
- * ORDER MATTERS. Deleting the auth user first would orphan a live Stripe
+ * ⚠️ Order matters. Deleting the auth user first would orphan a live Stripe
  * subscription: it would keep invoicing a customer who no longer has an account
  * to cancel from, and the invoice.paid webhook would keep firing against a user
  * id that no longer resolves. So Stripe is stopped first, and a failure there

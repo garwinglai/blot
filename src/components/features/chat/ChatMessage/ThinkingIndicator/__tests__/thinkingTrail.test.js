@@ -2,12 +2,8 @@ import { describe, it, expect } from "vitest";
 import { appendToTrail, trailAsSteps } from "../useThinkingTrail";
 
 /**
- * The list behind the caret on the thinking indicator.
- *
- * ⚠️ IT IS THE ONLY RECORD OF WHAT A TURN ACTUALLY DID. Every label Blot sends
- * used to overwrite the one before it, so a turn that read a landing page, pulled
- * a year of spend and priced a budget looked, at every moment, like a turn doing
- * one thing. Measured 2026-09-11: median turn 42s, worst 488s, none of it legible.
+ * The list behind the caret on the thinking indicator — the record of what a
+ * turn actually did, since Blot's status label overwrites itself as tools run.
  */
 
 /** Replay a run of labels the way the indicator receives them. */
@@ -26,11 +22,8 @@ describe("the trail of what a turn has been through", () => {
     ]);
   });
 
-  /**
-   * ⚠️ THE RESTING LABEL IS RE-SENT AFTER EVERY TOOL RESULT, so this is the case
-   * that decides whether a six-tool turn reads as six steps or twelve. Repeats
-   * arrive back to back whenever two tools run in a row.
-   */
+  // Pins: the resting label is re-sent after every tool result, so repeats
+  // collapse into one step instead of one per repeat.
   it("treats the same label arriving again as the same work", () => {
     const trail = walk([
       ["Pricing your budget...", 1000],
@@ -41,11 +34,8 @@ describe("the trail of what a turn has been through", () => {
     expect(trail[0].startedAt).toBe(1000);
   });
 
-  /**
-   * ⚠️ BUT COMING BACK TO IT IS A NEW STEP, and that distinction is the whole
-   * shape of a turn. Blot prices a budget, goes to read the catalogue, comes back
-   * to pricing — three stretches of work, not one interrupted one.
-   */
+  // Pins: a label that comes back around after a different one starts a new
+  // step, not a continuation of the earlier one.
   it("starts a new step when an earlier label comes back around", () => {
     const trail = walk([
       ["Pricing your budget...", 1000],
@@ -68,11 +58,8 @@ describe("the trail of what a turn has been through", () => {
     expect(trail[1].endedAt).toBeNull();
   });
 
-  /**
-   * ⚠️ THE LABEL GOES NULL BETWEEN THE LAST TOOL AND THE FIRST WORD OF THE REPLY.
-   * Appending that would put a blank row in the list; leaving the last step
-   * running is the truth, because Blot is still working on it.
-   */
+  // Pins: a null/empty label (the gap before the reply's first word) doesn't
+  // append a row; the last step stays open.
   it("ignores the gap between the last step and the answer", () => {
     const trail = walk([
       ["Reading your numbers...", 1000],
@@ -107,8 +94,7 @@ describe("the trail drawn as checklist rows", () => {
     expect(timings[1].startedAt).toBe(4000);
   });
 
-  // ⚠️ NEVER "0s" FOR WORK THAT HAPPENED. Sub-second is still a step that ran,
-  // and a zero beside a ticked row reads as a row that did nothing.
+  // Pins: a sub-second step still reports at least 1s, never 0.
   it("never reports a completed step as taking no time", () => {
     const { timings } = trailAsSteps(
       walk([

@@ -27,24 +27,14 @@ export function useMetaCampaigns(options = {}) {
     ? `/api/ads/meta/campaigns${queryString ? `?${queryString}` : ""}`
     : null;
 
-  // ⚠️ REVALIDATE ON FOCUS. This backs on/off switches, and Blot is not the only
-  // thing that moves them: people pause a campaign in Ads Manager, tab back
-  // here, and the switch was still showing what Meta said before they left,
-  // offering to resume something that is already running. Focus is the exact
-  // moment that stale answer becomes visible, so it is the moment to re-ask.
-  // Throttled to 30s (SWR defaults to 5s) because a campaign page holds several
-  // of these keys at once and alt-tabbing is no reason to spend a burst of
-  // Meta's rate limit.
-  // ⚠️ dedupingInterval WAS 0, WHICH MEANT EVERY OPEN WENT TO META. The comment
-  // said "always fetch fresh data when URL changes" — but SWR already refetches
-  // on a key change; zero only removed the dedupe WITHIN a key, so re-opening the
-  // Campaigns panel put a live Meta Graph call in front of the list every single
-  // time, and several hooks on a campaign page share one key.
-  //
-  // 15s of dedupe plus keepPreviousData is what makes re-opening instant: the
-  // list you were looking at paints on the first frame and Meta is re-asked
-  // behind it. Focus revalidation (the reason this hook exists — someone pausing
-  // a campaign in Ads Manager) is untouched and still throttled to 30s.
+  // ⚠️ Revalidate on focus. This backs on/off switches that people also flip in
+  // Ads Manager, so tabbing back must re-ask Meta or the switch shows stale state.
+  // Throttled to 30s (SWR default is 5s) because a campaign page holds several of
+  // these keys and alt-tabbing should not burn Meta's rate limit.
+  // 15s dedupe plus keepPreviousData makes re-opening the Campaigns panel instant:
+  // the last list paints on the first frame while Meta is re-asked behind it.
+  // SWR already refetches on a key change, so a dedupe of 0 only adds a Meta call
+  // on every open.
   const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
     revalidateOnFocus: true,
     focusThrottleInterval: 30_000,
@@ -83,14 +73,10 @@ export function useMetaCampaign(campaignId, options = {}) {
     ? `/api/ads/meta/campaigns/${campaignId}${queryString ? `?${queryString}` : ""}`
     : null;
 
-  // ⚠️ REVALIDATE ON FOCUS. This backs on/off switches, and Blot is not the only
-  // thing that moves them: people pause a campaign in Ads Manager, tab back
-  // here, and the switch was still showing what Meta said before they left,
-  // offering to resume something that is already running. Focus is the exact
-  // moment that stale answer becomes visible, so it is the moment to re-ask.
-  // Throttled to 30s (SWR defaults to 5s) because a campaign page holds several
-  // of these keys at once and alt-tabbing is no reason to spend a burst of
-  // Meta's rate limit.
+  // ⚠️ Revalidate on focus. This backs on/off switches that people also flip in
+  // Ads Manager, so tabbing back must re-ask Meta or the switch shows stale state.
+  // Throttled to 30s (SWR default is 5s) because a campaign page holds several of
+  // these keys and alt-tabbing should not burn Meta's rate limit.
   const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
     revalidateOnFocus: true,
     focusThrottleInterval: 30_000,

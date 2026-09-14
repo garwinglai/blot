@@ -12,8 +12,7 @@ import { useState, useEffect, useCallback } from "react";
  *
  * Only `unset` may be re-defaulted when the product default changes. A user who
  * picked a model keeps it, and a user who deliberately turned Auto on is not
- * treated as "hasn't decided". Before this, all six values were plain useState —
- * every refresh silently reverted the user's pick.
+ * treated as "hasn't decided".
  *
  * DEFAULT_AUTO_ON is the safety net on flipping the default: set
  * NEXT_PUBLIC_AUTO_MODELS_DEFAULT_ON=false to put every untouched user back on a

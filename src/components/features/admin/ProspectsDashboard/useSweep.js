@@ -3,16 +3,14 @@
 import { useCallback, useRef, useState } from "react";
 
 /**
- * Drives the batched sweep and the batched Instagram resolve from the browser.
+ * Drives the batched sweep, socials, and Instagram resolve from the browser.
  *
- * ⚠️ THE LOOP LIVES IN THE CLIENT ON PURPOSE. A serverless function is capped at
- * 300s and reaching 1000 advertisers takes several minutes of provider calls, so
- * the work has to be chopped up. Keeping the cursor here means a batch that
- * fails has still banked every row it wrote, and the next press resumes rather
- * than restarts.
+ * ⚠️ The loop lives in the client on purpose. Serverless functions cap at 300s
+ * and a full sweep takes minutes, so work runs in batches. A failed batch keeps
+ * the rows it already wrote.
  */
 export function useSweep(onProgress) {
-  const [running, setRunning] = useState(null); // 'sweep' | 'instagram' | null
+  const [running, setRunning] = useState(null); // 'sweep' | 'instagram' | 'socials' | null
   const [status, setStatus] = useState("");
   const [error, setError] = useState(null);
   // A ref, not state: the loop reads it between awaits and must see the value
@@ -76,10 +74,8 @@ export function useSweep(onProgress) {
   /**
    * Read business websites for TikTok / LinkedIn / Instagram.
    *
-   * ⚠️ SLOWER THAN IT LOOKS AND THAT IS DELIBERATE. Each batch fetches ten real
-   * websites sequentially, so ~1,000 businesses is roughly 25 minutes. Firing
-   * them in parallel would get us rate-limited and lose more coverage than the
-   * time it saves. The counter moves the whole way, and Stop works.
+   * Batches run one after another on purpose. Parallel fetching gets
+   * rate-limited and loses coverage.
    */
   const runSocials = useCallback(async (listId, max) => {
     setRunning("socials"); setError(null); stop.current = false;

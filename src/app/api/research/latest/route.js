@@ -120,7 +120,7 @@ export async function PUT(request) {
         ads,
         cursors: cursors && typeof cursors === "object" ? cursors : {},
         ...(mediaType && { media_type: mediaType }),
-        // ⚠️ WRITTEN EVEN WHEN NULL, unlike media_type above. Null is the answer
+        // ⚠️ Written even when null, unlike media_type above. Null is the answer
         // for a keyword search, and spreading it away would leave a stale page id
         // from an earlier advertiser wall on the row — so the next restore would
         // page a keyword set through some brand's library.

@@ -1,13 +1,9 @@
 /**
  * What third-party proof does this advertiser actually have?
  *
- * ⚠️ THE BIGGEST GAP AGAINST THE RESEARCH, and it is a DATA gap rather than a
- * prompt one. Reviewing ~35 winning SaaS ads on 2026-08-19 (basetemplates and
- * addogs teardowns), roughly one in six leads with proof and they are among the
- * strongest in the set: Zapier's G2 badge over a customer quote, NordPass's "5,450+
- * businesses" stacked with SOC 2 and ISO 27001, monday.com's "4,000+ HSBC
- * employees", Glean's G2 "Best ROI". Blot has never been able to make one of these,
- * because it has never known whether an advertiser has anything true to put in one.
+ * A proof-led ad (a G2 badge, a customer count, a certification) is consistently
+ * among the strongest ads in a category, and Blot could never build one because it
+ * had no way to know whether an advertiser had anything true to put in it.
  *
  * ## Owner-stated, never inferred
  *

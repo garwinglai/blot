@@ -22,9 +22,9 @@ const EVENTS_MANAGER_HREF = "https://www.facebook.com/events_manager2";
 // CTA when the underlying check returned a CTA. Cascade (Meta not
 // connected) returns cta:null and meta_account owns the Connect action.
 //
-// ⚠️ `locked` DROPS BOTH THE PICKER AND THE SETUP CTA. Selecting a pixel writes
-// it into THIS plan, and the pushed campaign's ad sets already carry whatever
-// pixel they launched with — a later pin would only make the plan lie about it.
+// ⚠️ `locked` drops both the picker and the setup CTA. Selecting a pixel writes
+// it into this plan, but a pushed campaign's ad sets keep the pixel they launched
+// with, so a later pin would make the plan disagree with Meta.
 export default function PixelGate({ gate, onConnected, planId = null, locked = false }) {
   const [modalOpen, setModalOpen] = useState(false);
 

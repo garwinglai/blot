@@ -1,14 +1,7 @@
 /**
- * The bug this locks down: after an image generation finished, its completed
- * checklist stayed on screen for the whole of Blot's written reply. The user saw
- * "Designing your ad image ✓ / Saving your image ✓" sitting under a finished
- * answer, which reads as work still running next to the result it produced.
- *
- * Cause: the tool marks every row done and leaves the list up (it cannot know
- * when the turn ends), and the only thing that cleared it was `onDone`, which
- * fires after the entire reply has streamed. ChatHistory renders the thinking
- * row whenever `pipelineSteps.length > 0`, EVEN while text is streaming, so the
- * gap between "tool finished" and "reply finished" was fully visible.
+ * A finished pipeline checklist must clear once Blot starts talking, not only
+ * when the whole reply has streamed. ChatHistory renders it whenever
+ * `pipelineSteps.length > 0`, even while text is streaming.
  */
 
 import { describe, it, expect } from "vitest";
@@ -81,9 +74,8 @@ describe("pipelineStepsWhileTalking", () => {
 });
 
 /**
- * ⚠️ THE REAL SHAPE OF A GENERATING TURN, which is what the first-chunk-only
- * dismissal missed. Blot talks BEFORE the tool runs ("five variations coming now"),
- * so by the time the checklist exists the turn's first chunk is long gone. Replayed
+ * The real shape of a generating turn: Blot talks before the tool runs, so by
+ * the time the checklist exists the turn's first chunk is long gone. Replayed
  * here as the sequence of onChunk calls a turn actually makes.
  */
 describe("a turn that talks, generates, then talks again", () => {
@@ -123,11 +115,10 @@ describe("a turn that talks, generates, then talks again", () => {
 /**
  * The second dismissal trigger, for the wait the first one cannot reach.
  *
- * ⚠️ A TOOL FINISHING IS NOT THE TURN FINISHING. After the tool result goes back, the
- * model still reads it, thinks, and only then emits a first token — commonly 5-15s on
- * a generating turn, and none of it crosses the wire. Tied to the first chunk alone,
- * dismissal left the owner watching ticked checkboxes under a header still claiming to
- * design an ad. Reported as a freeze, because that is what it looked like.
+ * ⚠️ A tool finishing is not the turn finishing. After the tool result goes
+ * back, the model still reads it, thinks, and only then emits a first token,
+ * commonly 5-15s on a generating turn, with nothing crossing the wire in
+ * between.
  */
 describe("the hand-off after a checklist finishes", () => {
   const done = (n) => Array.from({ length: n }, (_, i) => ({ label: `row ${i}`, status: "done" }));
@@ -148,7 +139,7 @@ describe("the hand-off after a checklist finishes", () => {
     expect(FINISHED_PIPELINE_DWELL_MS).toBeLessThanOrEqual(1500);
   });
 
-  // ⚠️ The two triggers must agree on WHICH lists they will drop, or a checklist
+  // ⚠️ The two triggers must agree on which lists they will drop, or a checklist
   // could be cleared by the timer that the chunk rule would have kept.
   it("drops exactly the lists the talking rule drops", () => {
     const cases = [done(1), done(3), [], [{ label: "x", status: "active" }], null];

@@ -1,19 +1,8 @@
 /**
- * The campaign strategy, as an agency would hand it over.
- *
- * ## ⚠️ THIS REPLACED A DIAGNOSTIC REPORT, AND THAT WAS THE WRONG DOCUMENT
- *
- * The first version of this page led with a profitability verdict, a value chain, a
- * grid of learning-phase dots and a list of things Blot declined to do. All of it was
- * true and none of it was a plan. The owner's read: "it's horrible... this page is the
- * campaign strategy. It should tell the user what the strategy is, a laid out plan for
- * the user. Not all the nonsense that's on the page right now."
- *
- * What an owner wants after someone audits their brand and researches their market is
- * a roadmap: the budget, the goal, the phases, who we are aiming at, the angles we are
- * testing, the benchmarks we are measured against, and how it gets watched. Every one
- * of those is already on plan_data or the cohort draft. Diagnosis belongs in chat, at
- * the moment it changes a decision — not on the page the plan lives on.
+ * The campaign strategy, as an agency would hand it over: the budget, the
+ * goal, the phases, who we are aiming at, the angles we are testing, the
+ * benchmarks we are measured against, and how it gets watched. Every one of
+ * those is already on plan_data or the cohort draft.
  *
  * Pure readers, so nothing on the page is invented.
  */
@@ -26,12 +15,10 @@ const positive = (v) => { const n = num(v); return n !== null && n > 0 ? n : nul
 const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /**
- * ⚠️ KEYED ON THE NORMALIZED OBJECTIVE, NOT THE RAW FIELD. `plan_data.objective` is
- * "LEADS" on a live plan while `plan_data.campaigns[0].objective` is "OUTCOME_LEADS"
- * — two spellings of one value, in one row. A map keyed on either alone renders a
- * blank Goal line on half the plans in the table, and a test fixture that picks the
- * convenient spelling never sees it. normalizeToBlotObjective is the codebase's own
- * answer to this and handles the legacy spellings too.
+ * ⚠️ Keyed on the normalized objective, not the raw field. `plan_data.objective`
+ * ("LEADS") and `plan_data.campaigns[0].objective` ("OUTCOME_LEADS") are two
+ * spellings of one value on one row; keying on either alone blanks the Goal
+ * line on some plans. normalizeToBlotObjective handles both spellings.
  */
 const OBJECTIVE_GOAL = {
   SALES: "drive sales",
@@ -66,11 +53,10 @@ const AWARENESS_PLAIN = {
 /**
  * What ONE result of this campaign is called, in the owner's words.
  *
- * ⚠️ READ OFF `result_basis`, NEVER OFF A FIELD NAME. The projected counts live on
- * `plan_level.sales_low` / `sales_high` even when the campaign buys leads — legacy
- * per-sale wording over a per-result number, the same drift this codebase has fixed
- * in the watch conditions and the unit economics. Trusting the key would print
- * "10 to 23 sales" on a lead-gen plan.
+ * ⚠️ Read off `result_basis`, never off a field name. The projected counts
+ * live on `plan_level.sales_low` / `sales_high` even for a lead-gen campaign
+ * (legacy per-sale wording over a per-result number), so trusting the key
+ * would print "10 to 23 sales" on a lead plan.
  */
 export function readResultNoun(planData) {
   const po = planData?.hypothesis?.projected_outcomes || {};
@@ -98,8 +84,7 @@ export function readStrategyFacts(planData, product) {
     productName: text(product?.title) || text(planData?.product_focus?.name),
     optimizationEvent: event,
     optimizationPlain: event ? (EVENT_PLAIN[event] || event.toLowerCase().replace(/_/g, " ")) : null,
-    // What the budget is expected to buy. The single most-asked question about any
-    // plan, and it was on the row all along with nothing rendering it.
+    // What the budget is expected to buy — the question owners ask first.
     expectedResultsLow: positive(po.plan_level?.sales_low),
     expectedResultsHigh: positive(po.plan_level?.sales_high),
     resultNoun: readResultNoun(planData),
@@ -110,14 +95,11 @@ export function readStrategyFacts(planData, product) {
 /**
  * The roadmap, in phases.
  *
- * ⚠️ DERIVED FROM THE REAL FLIGHT, NEVER A HOUSE 90 DAYS. The phases are what the
- * campaign is actually funded and scheduled to do. Inventing a three-month arc over a
- * fourteen-day flight would be a plan for a campaign that does not exist, which is the
- * same class of error as pricing an option nobody costed.
- *
- * Phase boundaries come from `game_plan.checkpoints`, which already carries the days
- * Blot committed to looking. The learning review ends the test phase; the strategy
- * decision ends the read phase.
+ * Phases are derived from the campaign's actual funded flight, never an
+ * assumed arc — inventing a three-month roadmap over a two-week flight would
+ * describe a campaign that doesn't exist. Boundaries come from
+ * `game_plan.checkpoints`; the learning review ends the test phase, the
+ * strategy decision ends the read phase.
  */
 export function readRoadmap(planData) {
   const days = positive(planData?.schedule?.duration_days);

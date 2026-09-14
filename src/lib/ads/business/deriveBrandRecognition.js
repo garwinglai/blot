@@ -3,27 +3,22 @@
  *
  * The funnel estimator uses brand recognition as a CVR/CTR lever — a brand the
  * audience already knows converts better, so it costs less to acquire a sale.
- * Until now every brand was scored "unknown" (the most conservative bucket),
- * which made cost/budget estimates pessimistic for brands with real traction.
  *
  * This maps the signals we ALREADY have from Shopify (monthly order volume,
  * monthly revenue, repeat-purchase rate) to a recognition tier. It NEVER guesses
- * up from nothing: with no traction data it returns "unknown" (unchanged
- * behavior). It only upgrades when there's evidence the brand has buyers.
+ * up from nothing: with no traction data it returns "unknown", the most
+ * conservative bucket. It only upgrades when there's evidence the brand has
+ * buyers.
  *
  * The same function feeds BOTH the plan engine (buildFunnelEstimatorContext) and
  * the chat tool (consult_budget_assessment), so they stay on the same recognition
- * bucket — otherwise their funnel cache keys diverge and they quote different
- * costs (the bug we just fixed).
+ * bucket — otherwise their funnel cache keys diverge and they quote different costs.
  *
- * Thresholds are v1 heuristics anchored on rough DTC monthly-scale tiers; they
+ * Thresholds are heuristics anchored on rough DTC monthly-scale tiers; they
  * should be calibrated against product_learnings once we have enough campaigns to
  * see how recognition tier actually moves CVR. Order volume is the primary signal
  * (orders ≈ buyers/month, the best proxy for how many people know the brand);
  * monthly revenue is a secondary floor for high-AOV/low-volume catalogs.
- *
- * Not yet wired (future inputs to this same function): domain age (WHOIS),
- * social following (Instagram/Facebook), branded search volume (Search Console).
  *
  * @param {Object} signals
  * @param {number|null} [signals.monthlyRevenueCents]
@@ -36,7 +31,7 @@ export function deriveBrandRecognition({
   monthlyOrderCount = null,
   repeatRatePct = null,
 } = {}) {
-  // No traction data at all → conservative default (matches prior behavior).
+  // No traction data at all → conservative default.
   if (monthlyRevenueCents == null && monthlyOrderCount == null) return "unknown";
 
   const orders = Number.isFinite(monthlyOrderCount) ? monthlyOrderCount : 0;

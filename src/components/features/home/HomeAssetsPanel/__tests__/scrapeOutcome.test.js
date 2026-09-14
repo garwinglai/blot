@@ -1,11 +1,6 @@
 /**
- * Every outcome of a website scrape says something different.
- *
- * ⚠️ TWO OF THEM ARE INVISIBLE IN THE NUMBERS. "Nothing new" and "found nothing" both
- * come back as a count of zero and mean opposite things: one says the owner's list is
- * already complete, the other says the crawl came up empty and they should add a product
- * by hand. Collapsing them is how somebody clicks four more times waiting for a
- * different answer.
+ * Every outcome of a website scrape says something different. "Nothing new" and
+ * "found nothing" both come back as a count of zero but mean opposite things.
  */
 
 import { describe, it, expect } from "vitest";

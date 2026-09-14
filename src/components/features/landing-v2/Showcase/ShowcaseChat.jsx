@@ -23,10 +23,10 @@ function Words({ text, segments }) {
 /**
  * Blot's "still working" state, in the three seconds before the reply starts.
  *
- * ⚠️ THREE DOTS, NOT A SPINNER. A spinner says the software is busy; dots in a
- * chat say a party to the conversation is composing, which is the fiction this
- * frame is selling. They also stop dead under reduced motion, where a spinner
- * would have to be removed entirely and leave nothing in its place.
+ * ⚠️ Three dots, not a spinner: a spinner says the software is busy, dots say a
+ * party to the conversation is composing, which is the fiction this frame
+ * sells. They also stop cleanly under reduced motion instead of needing to be
+ * swapped for something else.
  */
 function Thinking() {
   return (
@@ -79,23 +79,18 @@ function Turn({ turn, who, children }) {
 }
 
 /**
- * The conversation, played rather than printed.
+ * The conversation, played rather than printed: the person's message posts,
+ * Blot thinks, then the reply streams in word by word, the same thing the real
+ * product does rather than a static transcript fading in.
  *
- * It used to render both turns at once with a 140ms stagger, which reads as a
- * screenshot fading in. Now the person's message posts, Blot thinks, and the
- * reply streams in word by word — the same thing the real product does, and the
- * difference between showing a transcript and showing the product working.
+ * ⚠️ The streaming paragraph's `min-h` reserves the space the finished reply
+ * will need, so the chat column doesn't grow line by line and push the
+ * composer down the card as words arrive. The frame is a fixed 456px from md,
+ * so any growth here is visible movement in a section that's otherwise still.
  *
- * ⚠️ THE HEIGHT IS RESERVED FOR THE FINISHED REPLY. `min-h` on the streaming
- * paragraph holds the space the full text will need, so the chat column does not
- * grow line by line and shove the composer down the card four times a second.
- * The frame is a fixed 456px from md and the composer is pinned below this, so
- * any growth here is visible movement in a section that is otherwise still.
- *
- * ⚠️ THE PANEL ON THE LEFT IS NOT SEQUENCED WITH THIS, on purpose. Revealing it
- * only after the reply lands would be the truer story — the plan IS the answer —
- * but it leaves half the frame empty for three seconds in a section most readers
- * scroll past, and a blank panel reads as broken rather than as pending.
+ * The left panel is not sequenced with this, on purpose: revealing it only
+ * after the reply lands would leave half the frame empty for three seconds in
+ * a section most readers scroll past.
  */
 export default function ShowcaseChat({ scene }) {
   const containerRef = useRef(null);
@@ -117,16 +112,11 @@ export default function ShowcaseChat({ scene }) {
 
         {showBlot && blotTurn && (
           <Turn turn={blotTurn} who={scene.who}>
-            {/* ⚠️ THE FULL REPLY IS RENDERED INVISIBLY TO RESERVE ITS HEIGHT,
-                and the live content is laid over it. Without this the paragraph
-                grows a line at a time as words arrive, which pushes the composer
-                down the card three or four times per play — visible movement in
-                a frame that is otherwise fixed at 456px.
-
-                A min-height in pixels cannot do this job: the reply wraps to a
-                different number of lines at every width, and the number is not
-                knowable without measuring the text. The text measuring itself is
-                the only version that is right at every breakpoint. */}
+            {/* The full reply renders invisibly to reserve its height, and the
+                live content lays over it. A pixel min-height can't do this job
+                since the reply wraps to a different number of lines at every
+                width; measuring the actual text is the only version that's
+                right at every breakpoint. */}
             <span className="relative block">
               <span className="invisible" aria-hidden="true">
                 {full}

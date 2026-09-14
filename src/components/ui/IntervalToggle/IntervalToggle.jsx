@@ -3,54 +3,37 @@
 import { MIN_SEMIANNUAL_SAVINGS_PCT } from "@/lib/billing/creditConfig";
 
 /**
- * The billing term, chosen once for the whole section.
+ * The billing term, chosen once for a whole section of cards, so flipping it
+ * cannot make it look like each card is buyable on a different term. Shared by
+ * the pricing section and the trial-over modal, since both ask the same
+ * question and should look like the same offer.
  *
- * ⚠️ IT REPLACED A SWITCH DRAWN INSIDE EVERY CARD. That switch was per card and
- * page-wide at the same time: flipping either one flipped both, so a single
- * choice was drawn twice and a reader could reasonably think Light and Pro were
- * buyable on different terms. One control, above both cards, is what the state
- * was always doing.
+ * A switch with the terms either side, not a segmented control, since a
+ * segmented control reads as a filter (what is displayed) rather than a term
+ * you are choosing to buy on.
  *
- * ⚠️ A SWITCH WITH THE TERMS EITHER SIDE, NOT A SEGMENTED CONTROL. Two pill tabs
- * were tried first and read as a filter — the same shape as the tab list higher
- * up the page, which changes what is DISPLAYED. This is a term you are choosing
- * to buy on, and a switch between two named states says that: one thing, in one
- * of two positions.
+ * ⚠️ One control, two labels, and the labels are not buttons. Making "Monthly"
+ * and "Bi-annual" clickable too would put three controls in the tab order for
+ * one boolean. The switch carries the whole interaction; the flanking words are
+ * there to be read.
  *
- * ⚠️ ONE CONTROL, TWO LABELS, AND THE LABELS ARE NOT BUTTONS. Making "Monthly"
- * and "Bi-annual" clickable as well would put three controls in the tab order
- * for one boolean, and a screen reader would meet the same choice three times.
- * The switch carries the whole interaction and its aria-label names what turning
- * it on does; the flanking words are there to be read.
+ * ⚠️ The saving is derived and is the smallest across plans, since one control
+ * sits over cards that can save different amounts. MIN_SEMIANNUAL_SAVINGS_PCT
+ * exists so this never overstates the smaller discount.
  *
- * ⚠️ THE SAVING IS DERIVED AND IT IS THE SMALLEST ACROSS PLANS. One control sits
- * over two cards that save 15% and 16%, so it has to state the figure true of
- * whichever card the reader picks. MIN_SEMIANNUAL_SAVINGS_PCT exists for exactly
- * this; typing "15%" here would go stale the first time a price moved and would
- * overstate the moment Light's discount narrowed.
- *
- * ⚠️ MOVED OUT OF landing-v2/Pricing INTO ui/ ON 2026-09-01, because the
- * trial-over modal needs the identical control. Someone whose trial just ended
- * is being asked the same question the pricing section asks, and answering it
- * with a different-looking control in a different place would read as a
- * different offer.
- *
- * ⚠️ THE TRACK GEOMETRY MATCHES ui/BillingIntervalSwitch EXACTLY. That switch is
- * still what the onboarding paywall and billing settings draw, and a visitor
- * meets both within a couple of clicks. Same track, same knob, same travel — only
- * the labelling differs, because there the term belongs to one card.
+ * The track geometry matches ui/BillingIntervalSwitch exactly (same track,
+ * knob and travel), since a visitor can meet both within a couple of clicks.
  */
 export default function IntervalToggle({ value, onChange }) {
   const on = value === "semiannual";
 
   return (
     <div className="mt-6 flex items-center justify-center gap-3">
-      {/* ⚠️ EQUAL FLEX HALVES, SO THE SWITCH ITSELF LANDS ON THE PAGE'S CENTRE
-          LINE. Centring the row instead centres the row's total width, and the
-          right label is far longer than "Monthly" — so the control drifted left
-          of centre and read as misaligned against the heading stack above it.
-          Each label takes half the remaining width and hugs the switch from its
-          own side. */}
+      {/* ⚠️ Equal flex halves, so the switch itself lands on the page's centre
+          line. Centring the row instead centres the row's total width, and the
+          right label is longer than "Monthly", which would drift the control
+          left of centre. Each label takes half the remaining width and hugs
+          the switch from its own side. */}
       <span
         className={`flex-1 text-right text-sm transition-colors duration-200 ${
           on ? "font-medium text-slate" : "font-semibold text-ink"

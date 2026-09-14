@@ -113,11 +113,9 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
     budgetOwnerReq: null, params: [], executor: "resumeEntity", confirm: "readEntityStatus", v1: false,
   },
-  // FOLDED OUT of the recommendation vocabulary (2026-06-26). "Promote the winner" is not a
-  // distinct move: in CBO/Advantage+ Meta already concentrates spend on the winner, so it IS just
-  // scale_budget — and duplicating the winner would reset its learning. The insight now rides as a
-  // scale_budget card titled around the winner. Kept here as advisory documentation so it isn't
-  // re-added; NOT `recommendable`, so reason + guard no longer surface it.
+  // "Promote the winner" is not a distinct move: in CBO/Advantage+, Meta already concentrates
+  // spend on the winner, so this is just scale_budget, and duplicating the winner would reset
+  // its learning. Kept as advisory documentation, not `recommendable`, so it isn't re-added.
   promote_winner: {
     key: "promote_winner", label: "Promote the winner", lens: LENS.CREATIVE, level: "ad",
     execClass: EXEC_CLASS.IN_PLACE, executable: false, resetsLearning: false, bestPractice: null,
@@ -153,19 +151,19 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
     budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false,
   },
-  // ADVISORY (not executable in place). Live Meta testing (2026-06-26) proved the conversion event is
-  // IMMUTABLE on a published ad set — updateAdSet(promoted_object) is rejected [3260011] even for valid
-  // alternative events. Changing it requires REBUILDING the ad set. Blot may explain the switch in
-  // analysis; it becomes recommendable again once a duplicate-rebuild executor exists.
+  // Advisory, not executable in place: the conversion event is immutable on a published ad set —
+  // updateAdSet(promoted_object) is rejected (error 3260011) even for valid alternative events.
+  // Changing it requires rebuilding the ad set. Blot may explain the switch in analysis; this
+  // becomes recommendable again once a duplicate-rebuild executor exists.
   optimization_event_change: {
     key: "optimization_event_change", label: "Fix the optimization event", lens: LENS.MEASUREMENT, level: "adset",
     execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
     budgetOwnerReq: null, params: ["new_conversion_event"], executor: null, confirm: null, v1: false,
     advisory: true,
   },
-  // First edit_ad_set lever (the proof). Placements (targeting.publisher_platforms / positions) ARE
-  // editable in place — verified live (switch to Advantage+ and drop-a-placement both validate OK).
-  // A placement change is a Meta significant edit, so it restarts learning.
+  // Placements (targeting.publisher_platforms / positions) are editable in place — verified live
+  // (switching to Advantage+ and dropping a placement both validate OK). A placement change is a
+  // Meta significant edit, so it restarts learning.
   placement_edit: {
     key: "placement_edit", label: "Adjust where ads run", lens: LENS.AUDIENCE, level: "adset",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true, bestPractice: null,

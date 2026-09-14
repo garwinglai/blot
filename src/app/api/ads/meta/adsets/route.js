@@ -42,10 +42,8 @@ export async function GET(request) {
     let adsets;
 
     if (campaignId) {
-      // Get ad sets for a specific campaign
       adsets = await getAdSets(integration.access_token, campaignId, options);
     } else {
-      // Get all ad sets for the ad account
       adsets = await getAdSetsByAccount(
         integration.access_token,
         integration.ad_account_id,

@@ -54,20 +54,12 @@ export default function AdminLoginPage({ next = "/admin/users" }) {
           <AnimatedBorder />
           <button
             /**
-             * ⚠️ `mode: "login"` BECAUSE THIS BUTTON SAYS SIGN IN. Google's OAuth
-             * is sign-in-or-sign-up with no switch, so without the flag a
-             * stranger who finds this page and taps it gets a real account — on
-             * a form whose own subtitle says it requires a @blot.dev address.
-             * They would then be turned away by requireAdmin, leaving a live
-             * account nobody meant to create. /auth/callback rolls it back
-             * instead. See lib/auth/rejectNewOAuthLogin.js.
+             * ⚠️ `mode: "login"` is required. Google OAuth signs up unknown
+             * users by default, so without it a stranger gets a real account.
+             * /auth/callback rolls it back (lib/auth/rejectNewOAuthLogin.js).
              *
-             * ⚠️ NO `from`, WHICH SENDS THE REFUSAL TO "/" DELIBERATELY. A
-             * refusal here can only ever be a stranger — a real admin's account
-             * is years old and has a credits row, so it cannot trip the guard —
-             * and this page has nowhere to display an error anyway. The landing
-             * page raises the log-in modal with "No account found with that
-             * email", which is the right sentence and a surface that exists.
+             * No `from` on purpose. A refusal here is always a stranger, so it
+             * goes to "/", where the log-in modal shows the error.
              */
             onClick={() => signInWithGoogle(next, { mode: "login" })}
             disabled={isLoading}

@@ -1,13 +1,11 @@
 "use client";
 
 /**
- * One account's trial, in words. Four states, because they need four different
- * things from whoever is reading the screen.
+ * One account's trial, in words.
  *
- * ⚠️ A SUBSCRIBER IS "n/a", NOT "0 days left". Anyone who has ever subscribed is
- * outside the trial system entirely — `neverSubscribed` in trial.js gates the
- * whole thing — so comping them days does nothing at all. Printing a countdown
- * for them invites exactly that wasted grant.
+ * A subscriber shows "n/a", not "0 days left". Anyone who has ever subscribed is
+ * outside the trial system (`neverSubscribed` in trial.js), so comped days do
+ * nothing for them.
  */
 export default function TrialCell({ trial }) {
   if (!trial?.onTrial && !trial?.expired) {

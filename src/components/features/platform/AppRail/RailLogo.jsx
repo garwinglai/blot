@@ -10,19 +10,11 @@ import { useRail } from "./RailContext";
 
 /**
  * The mark at the top of the rail. Clicking it closes any open panel and starts a
- * fresh chat, same as the old top-bar logo did.
+ * fresh chat.
  *
- * ⚠️ IT SITS IN THE SAME COLUMN AS EVERY ICON BELOW IT, AND IT DID NOT. The rows
- * live inside a `px-1.5` group and carry `px-[9px]` of their own, so their glyphs
- * start at 15px; this row was outside that group with only its own `px-[9px]`, so
- * the mark started at 9 and hung six pixels left of the whole rail. The wrapper
- * below is that missing group. The 18px box plus `object-contain` is the other
- * half: `h-[18px] w-auto` let a mark wider than it is tall spill out of the column
- * and re-break the alignment from the other side.
- *
- * ⚠️ THE "IN BETA" PILL IS GONE. It was a permanent apology in the one spot the
- * eye lands first, and it told an owner evaluating us that this is a toy. The
- * BetaBadge component went with it.
+ * ⚠️ The `px-1.5` wrapper plus the link's `px-[9px]` matches the rows below, so
+ * the mark starts in the same 15px column as their icons. The fixed 18px box with
+ * `object-contain` keeps a wide mark from spilling out of that column.
  */
 export default function RailLogo() {
   const { closePanel, triggerNewChat } = useWorkspace();

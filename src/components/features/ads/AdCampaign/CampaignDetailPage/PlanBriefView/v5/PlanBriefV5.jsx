@@ -10,7 +10,6 @@ import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
 import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
 import CampaignSetupBlock from "./CampaignSetupBlock";
 import OfferNote from "./OfferNote";
-// import BenchmarksBlock from "./BenchmarksBlock"; // hidden — see the Benchmarks section below
 import PriorKnowledge from "../../PriorKnowledge";
 import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
 import ProductEditor from "./PlanContext/editors/ProductEditor";
@@ -19,7 +18,7 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
 // v5 plan brief — the "Campaign" tab. Summary preamble (industry + product
 // economics + the offer) then the Campaign setup section, which holds Meta
-// settings ONLY. Audience + Region live per-ad-set on the Ad Sets tab now,
+// settings ONLY. Audience + Region live per-ad-set on the Ad Sets tab,
 // mirroring Meta's real structure. updatePlan owns the SWR cache write so
 // sibling surfaces re-derive from one place.
 export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId }) {
@@ -31,7 +30,7 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
   // Write edits back to the exact key useCampaignPlan loaded the plan under.
   // cacheCampaignId is threaded from the loader; the plan-field fallbacks keep
   // this correct if a caller forgets to pass it. plan.campaign_id alone is null
-  // for unpushed drafts, which is why edits silently failed to refresh the UI.
+  // for unpushed drafts, so keying on it leaves edits invisible until reload.
   const cacheKey = campaignPlanKey(planCacheId({ campaignId: cacheCampaignId, plan }));
 
   const updatePlan = useCallback(async (updates, options = {}) => {
@@ -79,17 +78,6 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
           updatePlan={updatePlan}
         />
       </Section>
-      {/* The "Plan" section is gone — its rows moved to where Meta actually keeps
-          them: Audience + Region are per-ad-set (Ad Sets tab), Structure/Testing
-          dropped (redundant with the Ad Sets + Creatives tabs). The offer is not
-          a Meta field at all, so it rides on the product card in the preamble
-          above — see OfferNote. The brief now mirrors Meta: Campaign → Ad sets →
-          Creatives. */}
-      {/* Benchmarks section hidden — restore by uncommenting this + the import:
-      <Section id="benchmarks" title="Benchmarks">
-        <BenchmarksBlock plan={plan} />
-      </Section>
-      */}
       <PriorKnowledgeSection plan={plan} v5={v5} />
     </div>
   );
@@ -119,7 +107,7 @@ function Section({ id, title, children }) {
 // test scale, objective) above a product card with thumbnail, economics,
 // and inline edit. Brief generation is template-driven from plan_data
 // fields; no LLM call needed since the strategist doesn't emit a free-text
-// summary today. Brand presence comes from the plum left accent on the
+// summary. Brand presence comes from the plum left accent on the
 // product card, matching the rest of the sections below.
 function SummaryPreamble({ plan, vm, v5, brandKit, isEditable, updatePlan }) {
   const planData = plan?.plan_data || {};

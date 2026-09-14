@@ -186,11 +186,8 @@ describe("computePerSale (unit)", () => {
     expect(out.result_basis).toBe("sale");
   });
 
-  /**
-   * ⚠️ THE UNIT ERROR, IN THE BLOCK THE BRIEF ACTUALLY RENDERS. A lead is worth
-   * the sale times the rate it closes, so the same CPA range that reads healthy
-   * against a $59 sale reads underwater against a $14.75 lead.
-   */
+  // A lead is worth the sale times the rate it closes, so the same CPA range
+  // that reads healthy against a $59 sale reads underwater against a $14.75 lead.
   it("prices a lead at the lead's worth, not the product's price", () => {
     // One CPA range, one product, one margin. The only thing that changes is
     // what a result IS — and the verdict flips because of it.

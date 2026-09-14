@@ -3,21 +3,16 @@ import { APPLY } from "@/content/apply";
 /**
  * The objections, answered, under the form.
  *
- * ⚠️ UNDER THE FORM, NOT ABOVE IT, and that is the opposite of where an FAQ
- * usually goes. Someone convinced by the offer should not have to scroll past
- * eight questions to reach the thing they came to do, and someone who is not
- * convinced will keep reading anyway. Objections after the ask read as
- * reassurance; objections before it read as a list of reasons to hesitate.
+ * ⚠️ Under the form, not above it. Someone convinced by the offer should not
+ * have to scroll past the questions to reach the form, and someone who is not
+ * convinced will keep reading anyway.
  *
- * ⚠️ EVERY ANSWER IS OPEN, NO ACCORDION. Eight short answers are shorter than the
- * clicks needed to open eight of them, and a collapsed answer is a place to hide
- * a term. On a page whose whole credibility rests on stating the catch plainly,
- * hiding anything behind a chevron is the wrong instinct.
+ * ⚠️ Every answer is open, no accordion: a collapsed answer is a place to hide
+ * a term, and this page's credibility rests on stating the catch plainly.
  *
- * ⚠️ THESE PAIRS ARE ALSO THE FAQPage JSON-LD emitted by the route. Editing the
- * copy here changes the structured data, which is fine and intended; adding
- * markup or a component into an answer is not, because the JSON-LD carries the
- * raw string.
+ * ⚠️ These pairs are also the FAQPage JSON-LD emitted by the route. Editing the
+ * copy here changes the structured data, which is fine; adding markup or a
+ * component into an answer is not, because the JSON-LD carries the raw string.
  */
 export default function ApplyFaq() {
   return (

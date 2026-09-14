@@ -1,27 +1,15 @@
 "use client";
 
 /**
- * What this report could not see.
+ * What this report could not see. Naming the sample size and blind spots is
+ * what lets the rest of the page be trusted.
  *
- * ⚠️ IT IS HERE BECAUSE THE READER IS EVALUATING WHETHER BLOT CAN THINK. Our
- * avatar is a self-taught operator who has already been sold to by agencies, and
- * the fastest way to lose them is a confident number they can tell is thin. A
- * report that names its own sample size and its own blind spots is making a
- * claim about honesty that the rest of the page can then be trusted on.
+ * It must not repeat a finding. The sample line is only a fallback for runs
+ * stored without a `sample_limit` finding.
  *
- * ⚠️ IT MUST NOT REPEAT A FINDING. This used to restate `sample_limit` in its own
- * words — "1 of 71 advertisers found cleared the bar. A small set, and one
- * strong new entrant would change the counts above" — two sections below the
- * finding that says the same thing. Once sample_limit learned to speak for
- * itself the two disagreed in tone, and a page that says the same fact twice in
- * two voices reads as padding rather than as care. The sample line survives only
- * as the FALLBACK, for a run stored before the finding existed.
- *
- * ⚠️ AND THE DENOMINATOR SPLIT IS A REAL BLIND SPOT THAT NOTHING ELSE STATES.
- * "Counted · 1 of 5" sits beside "Counted · 0 of 27" on the same page, because
- * angles and offers are read off the tagged display slice while dates and
- * formats are counted over the whole stored library. A reader can see the two
- * numbers and has no way to explain them.
+ * The denominator line stays because nothing else explains it. Angles and
+ * offers are read off the tagged display slice, while dates and formats are
+ * counted over the whole stored library.
  */
 export default function ReportLimits({ findings = [], market }) {
   const sample = findings.find((f) => f.kind === "sample_limit");

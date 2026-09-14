@@ -8,13 +8,8 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
  * research_competitor_ads. Click → opens the Research panel on its Ad Library
  * tab, pre-loaded with the returned ads.
  *
- * Talks to WorkspaceContext directly instead of taking an onOpen handler
- * via props — every other surface that opens a panel does the same, and
- * skipping the prop-drill keeps PersistentChatPanel/ActiveView/ChatHistory
- * unchanged.
- *
  * Renders nothing when no ads were returned. The LLM's prose already covers
- * the empty case; a disabled button on top of that is noise.
+ * the empty case.
  */
 export default function OpenResearchPanelCard({ research }) {
   const { openPanel } = useWorkspace();
@@ -29,9 +24,8 @@ export default function OpenResearchPanelCard({ research }) {
 
   const handleClick = () => {
     openPanel("research", {
-      // ⚠️ NAME THE TAB. These are keyword ads, so they belong on the Ad Library
-      // tab, and saying so is what keeps this card correct when the panel's
-      // default tab moves to Blot's Research.
+      // Keyword ads belong on the Ad Library tab. Name it, because the panel's
+      // default tab can be Research.
       tab: "library",
       searchTerm: research.search_term,
       ads: research.ads,

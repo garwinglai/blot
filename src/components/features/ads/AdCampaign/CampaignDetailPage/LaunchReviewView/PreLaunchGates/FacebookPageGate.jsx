@@ -5,12 +5,11 @@ import GateRow from "./GateRow";
 import GatePickerModal from "./GatePickerModal";
 import { useGatePicker } from "@/hooks/launch/useGatePicker";
 
-// Facebook page gate — a pure READINESS check now. Which page the ads post as is
-// chosen on the Campaign tab's Identity row (per-plan), so this no longer offers
-// a "Change" picker (that was a second page picker writing a different field).
-// It stays a check that a usable page exists, and keeps the first-time connect
-// path: an account with NO page can still pick one here, since Campaign Identity
-// has nothing to choose from until the account has at least one page.
+// Facebook page gate — a pure readiness check. Which page the ads post as is
+// chosen on the Campaign tab's Identity row (per-plan); this only confirms a
+// usable page exists, plus a first-time connect path: an account with NO page
+// can still pick one here, since Campaign Identity has nothing to choose from
+// until the account has at least one page.
 // onConnected refreshes the launch checks after that first-time selection.
 // `locked` (plan already pushed) drops that connect path too — the launched ads
 // already post as a page, and picking one now would not reach them.

@@ -2,7 +2,7 @@
  * applyOfferToEconomics — fold a promotional offer's economic impact into the
  * campaign's AOV + margin BEFORE break-even math runs.
  *
- * The offer layer (P3) is the deal, not the message: a discount, a free-shipping
+ * The offer layer is the deal, not the message: a discount, a free-shipping
  * threshold, a bundle, a guarantee, a lead magnet. Every one of those changes the
  * unit economics — a 20%-off promo comes straight out of contribution, so the
  * real break-even CPA you can pay drops. This is the ECONOMICS guardrail: any
@@ -16,11 +16,8 @@
  * Both call THIS so the budget card and the brief always agree.
  *
  * The offer carries its own impact (margin_impact_pct_points, aov_impact_pct)
- * rather than us deriving it per type. That impact is a business judgment (does
- * free shipping cost you 5 points or 12? depends on their fulfillment) the LLM
- * reasons and the user confirms — NOT something derivable from the product row.
- * The pipeline just applies it deterministically. That keeps the brain in the
- * conversation and the math dumb + verifiable, matching the layered architecture.
+ * rather than a per-type derivation. That impact is a business judgment the LLM
+ * reasons and the user confirms, so this only applies it deterministically.
  *
  * @param {{ aovCents: number|null, marginPct: number|null, offer: Object|null }} args
  * @returns {{

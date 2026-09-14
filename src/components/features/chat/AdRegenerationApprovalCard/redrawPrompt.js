@@ -1,11 +1,7 @@
 /**
- * The message the redraw button sends into chat.
- *
- * The button used to POST straight to /redraft-part with nothing but the part
- * name, so a picture could only ever be re-rolled blind — same brief, same
- * money, usually the same place. Asking in chat instead makes it steerable
- * without spending any of the card on a text box, and leaves a record of what
- * was asked for in the conversation.
+ * The message the redraw button sends into chat. Asking in chat makes a picture
+ * redraw steerable without a text box on the card, and leaves a record of what
+ * was asked for.
  *
  * It deliberately says nothing about WHAT should be different, because that is
  * the whole point: this sentence is a QUESTION-OPENER, not a brief. Blot reads

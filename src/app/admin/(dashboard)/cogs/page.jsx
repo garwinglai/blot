@@ -12,8 +12,8 @@ export default async function CogsPage() {
   // Spend rows only — grants and refunds are credit movements, not provider
   // spend. Includes `comp` (work we gave away, e.g. onboarding): we still paid
   // for it, so it is COGS. See COGS_LEDGER_REASONS.
-  // .limit(50000) used to sit here, but the server's row cap beats any limit we
-  // ask for, so this page and /admin/revenue disagreed on total AI cost. Page.
+  // fetchAll, not a plain select: PostgREST's row cap silently truncates the
+  // result, and a larger .limit() does not beat it. That would understate total AI cost.
   const debits = await fetchAll(
     admin,
     "credit_ledger",
@@ -21,13 +21,11 @@ export default async function CogsPage() {
     (q) => q.in("reason", COGS_LEDGER_REASONS).order("created_at", { ascending: false }),
   );
 
-  // ⚠️ TWO SOURCES, ONE ROLL-UP. public_spend holds what we spend on people who
-  // have no account — the /start brand crawl and landing audit, and the free
-  // tools. It was invisible here until 2026-08-31, which meant this page
-  // answered "what do our USERS cost" while claiming to answer "what do we pay
-  // Anthropic". With a no-card trial in front of every signup, the pre-account
-  // half is a real share of acquisition cost and reading COGS without it
-  // flatters margin exactly where we started spending to acquire.
+  // ⚠️ Two sources, one roll-up. public_spend holds what we spend on people who
+  // have no account yet (the /start brand crawl and landing audit, and the free
+  // tools). With a no-card trial in front of every signup, that pre-account
+  // spend is a real share of acquisition cost, so reading COGS without it
+  // flatters margin.
   //
   // The shapes match on purpose (created_at, model, est_cost_usd, metadata), so
   // this is a concatenation and rollUpCogs needs no knowledge of either table.

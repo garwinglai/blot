@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { LandingPageV2 } from "@/components/features/landing-v2";
 
-// ⚠️ THE LANDING PAGE IS ALWAYS DARK, and unlike the platform it is NOT a
+// ⚠️ The landing page is always dark, and unlike the platform it is not a
 // preference. The platform reads `localStorage['blot-theme']` and lets a person
 // opt out to light; marketing has no such switch, because the dark page IS the
 // brand's first impression and a returning user's saved preference should not
@@ -15,7 +15,7 @@ import { LandingPageV2 } from "@/components/features/landing-v2";
 // `:root.dark` also carries `color-scheme: dark`, which is what stops the
 // browser painting a white canvas behind an overscroll bounce.
 //
-// ⚠️ LandingPageV2 re-asserts this on mount. A client-side navigation back from
+// ⚠️ LandingPageV2 re-asserts this on mount — a client-side navigation back from
 // the platform does not re-run this script, so a user who set the platform to
 // light would otherwise land on a light marketing page.
 const forceDarkScript = `document.documentElement.classList.add('dark');`;

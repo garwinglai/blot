@@ -12,13 +12,9 @@ const ENDPOINT = { adset: "/api/ads/meta/adsets", ad: "/api/ads/meta/ads" };
  * sort, filter and refetch, so per-row state would lose its in-flight request
  * the moment the table re-ordered underneath it. The tab outlives all of that.
  *
- * ⚠️ THE SWITCH MOVES FIRST AND SETTLES ON META'S ANSWER. Clicking a toggle
- * that sits still for two seconds reads as broken, so the requested position
- * shows immediately. But it is held as a REQUEST, not as truth: the row keeps
- * rendering that position only until the list has been refetched from Meta, and
- * whatever Meta says then is what stays. A refused write snaps straight back,
- * because a switch that stayed where you put it would be claiming a change Meta
- * never made.
+ * The switch moves first and settles on Meta's answer. The requested position
+ * shows immediately but is held as a request until the list is refetched from
+ * Meta, and Meta's answer is what stays. A refused write snaps straight back.
  *
  * @param {"adset"|"ad"} level
  * @param {() => Promise<any>} onSettled — refetch the list this hook drives.

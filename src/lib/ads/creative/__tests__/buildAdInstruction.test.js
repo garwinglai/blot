@@ -14,9 +14,9 @@ describe("buildAdInstruction", () => {
     expect(out).toContain("do not redesign it");
   });
 
-  // Locking "shape and proportions" forbade the thing that makes an ad an ad —
-  // a pad half-out of a washing drum is draped and foreshortened. Identity is
-  // fixed; how the product sits in the frame is the scene's business.
+  // Locking "shape and proportions" would forbid the thing that makes an ad an
+  // ad — a pad half-out of a washing drum is draped and foreshortened. Identity
+  // is fixed; how the product sits in the frame is the scene's business.
   it("explicitly frees the product to be posed by the scene", () => {
     const out = buildAdInstruction({ prompt: "coming out of a washing machine" }).toLowerCase();
     expect(out).toMatch(/posed however the scene needs/);
@@ -39,9 +39,7 @@ describe("buildAdInstruction", () => {
     expect(out).toContain("Memory-foam bed for large dogs.");
   });
 
-  // Regression: with the description stripped, "Ellie Pad" + a striped mat photo
-  // read as a baby changing pad and the model generated a crying BABY for a dog
-  // brand. A title and a photo do not always say what the product is FOR — the
+  // A title and a photo do not always say what the product is for — the
   // description is the only place the category lives.
   it("carries the category word an image model needs to place the subject", () => {
     const out = buildAdInstruction({
@@ -135,11 +133,9 @@ describe("buildAdInstruction", () => {
   });
 });
 
-// The category is the only signal that works for EVERY product. A description
-// helps only when whoever wrote it happened to name the species; "Ellie Pad" +
-// a striped mat photo read as a baby changing pad and produced a crying baby
-// for a dog brand. A drink, a bed, a blanket — nothing in the pixels says
-// whether it's for a person or an animal.
+// The category is the only signal that works for every product. A drink, a
+// bed, a blanket — nothing in the pixels says whether it's for a person or an
+// animal, so a description alone only helps when it happens to name the species.
 describe("buildAdInstruction — who the product is for", () => {
   const business = {
     industry: "Pets & Animals",

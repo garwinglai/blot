@@ -1,23 +1,21 @@
 
 /**
- * plan_data schema — the contract between Blot's planning layer (Phase 4)
- * and its downstream consumers (Phase 5 plan brief UI, Phase 8 Meta push).
+ * plan_data schema — the contract between Blot's planning layer and its
+ * downstream consumers (the plan brief UI, Meta push).
  *
  * This file is the SOURCE OF TRUTH for the shape of `campaign_plans.plan_data`.
  * Any change here is a breaking change for the UI and the push flow.
  *
- * Design principles:
+ * Conventions:
  *   1. Snake_case throughout (matches DB column convention).
- *   2. Every field has a clear owner (Phase 4 produces; consumer reads).
- *   3. Nothing hidden — derived values Blot used to reach a decision are
- *      captured alongside the decision so the UI can explain reasoning.
- *   4. Money in integer cents; percentages as 0–100 integers; rates as 0–1
- *      decimals (matches Phase 2 math conventions).
- *   5. Required vs optional is explicit per field.
+ *   2. Money in integer cents; percentages as 0–100 integers; rates as 0–1
+ *      decimals.
+ *   3. Derived values Blot used to reach a decision are captured alongside
+ *      the decision so the UI can explain reasoning.
  *
  * Plan version: 4.0 — the Advantage+ Conversion model (Sales/Leads/App).
- * Pre-4.0 plans used the legacy ABO/CBO/DCO shape; Phase 4 replaces them
- * outright. The `plan_version` field lets readers detect which shape applies.
+ * Pre-4.0 plans used the legacy ABO/CBO/DCO shape. The `plan_version` field
+ * lets readers detect which shape applies.
  *
  * Traffic, Engagement and Awareness plans come from buildUpperFunnelPlan and
  * share this shape. Keep the schema additive.
@@ -30,7 +28,7 @@
 /**
  * @typedef {Object} PlanData
  * @property {"4.0"} plan_version — Schema version. Pre-4.0 plans use the legacy ABO/CBO shape.
- * @property {string} built_at — ISO timestamp of when Phase 4 built this plan.
+ * @property {string} built_at — ISO timestamp of when this plan was built.
  *
  * @property {Objective} objective — User's chosen campaign goal.
  * @property {ConstraintRegime} constraint_regime — Standard or Special Ad Category.
@@ -44,8 +42,8 @@
  * @property {CohortSnapshot} cohort — Customer-cohort metrics used in structural decisions.
  * @property {ProductFocus} product_focus — Which product this plan advertises.
  *
- * @property {PlanAudit} audit — Why Phase 4 made the decisions it made.
- *   Used by Phase 5 UI to render plain-language explanations.
+ * @property {PlanAudit} audit — Why each decision was made.
+ *   Used by the plan brief UI to render plain-language explanations.
  */
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -74,8 +72,8 @@
  * @property {string} name — Human name for Ads Manager + plan brief.
  * @property {Objective} objective — Duplicated here because Meta campaign
  *   creation needs it at the campaign level. Matches the top-level objective.
- * @property {"AUCTION"} buying_type — Phase 4 V1 only supports auction buying.
- *   Reach & Frequency is deferred scope.
+ * @property {"AUCTION"} buying_type — Only auction buying is supported.
+ *   Reach & Frequency is out of scope.
  * @property {"LOWEST_COST_WITHOUT_CAP"} bid_strategy — The default that
  *   qualifies for Advantage+ campaign budget state. Don't change without
  *   re-reading Meta's Advantage+ requirements.
@@ -89,12 +87,12 @@
  * @property {Schedule} schedule — Start + end + computed duration.
  *
  * @property {AdvantagePlusState} expected_advantage_state — Which ADVANTAGE_PLUS_*
- *   state the campaign is configured to reach. Phase 8's push should verify
- *   the actual state post-creation and log if it differs.
+ *   state the campaign is configured to reach. Push should verify the actual
+ *   state post-creation and log if it differs.
  *
  * @property {PromotedObject | null} promoted_object — Pixel + event (Sales / Leads)
  *   or app reference (App). Null for campaigns without a tracked object
- *   (not applicable in Phase 4 V1 since all three objectives track).
+ *   (not reached today — all three objectives track).
  */
 
 /**
@@ -139,11 +137,11 @@
  *
  * @property {OptimizationGoal} optimization_goal — Meta API enum value
  *   (e.g. "OFFSITE_CONVERSIONS", "LEAD_GENERATION", "APP_INSTALLS").
- * @property {"IMPRESSIONS"} billing_event — Phase 4 V1 always bills impressions.
+ * @property {"IMPRESSIONS"} billing_event — Always bills impressions.
  *
  * @property {OptimizationEvent} optimization_event — Which conversion event
- *   the ad set optimizes for. Output of Phase 2's computeOptimizationEvent
- *   cascade for Sales; fixed for Leads (LEAD) and App (per configured event).
+ *   the ad set optimizes for. Output of computeOptimizationEvent's cascade
+ *   for Sales; fixed for Leads (LEAD) and App (per configured event).
  *
  * @property {Targeting} targeting — Geo + custom audiences + automation flags.
  *
@@ -173,9 +171,8 @@
  */
 
 /**
- * Ad set targeting. Produces the Meta `targeting` JSON directly (Phase 8
- * serializes this). Fields match Meta's API naming so push.js can pass
- * through without transformation.
+ * Ad set targeting. Produces the Meta `targeting` JSON directly. Fields match
+ * Meta's API naming so push.js can pass through without transformation.
  *
  * @typedef {Object} Targeting
  * @property {GeoLocations} geo_locations — Country / region / custom locations.
@@ -218,7 +215,7 @@
  * @property {string} id — Meta Custom Audience or LAL ID.
  * @property {string} name — For plan brief rendering.
  * @property {"past_customers" | "value_based_seed" | "lookalike_1pct"} role
- *   — Which Phase 3 audience this references. Informational; targeting
+ *   — Which audience this references. Informational; targeting
  *   doesn't care, but the UI does for explanation.
  */
 
@@ -251,10 +248,10 @@
  *   a cold first purchase, so NEVER the break-even base. Null when unknown.
  * @property {number} revenue_per_order_cents — Per-order revenue the break-even /
  *   target-CPA / ROAS math multiplies. Defaults to price_cents (the unit price);
- *   a measured ad-attributed order value (Phase 2) or an explicit per-plan
- *   override can raise it above unit price (see AovProvenance). THE SoT for the
- *   value side — read via planRevenuePerOrderCents(). Was formerly stuffed into
- *   aov_cents; that field now holds the true basket AOV.
+ *   a measured ad-attributed order value or an explicit per-plan override can
+ *   raise it above unit price (see AovProvenance). THE SoT for the value side —
+ *   read via planRevenuePerOrderCents(). ⚠️ Not aov_cents, which holds the true
+ *   basket AOV and is display/context only.
  * @property {number} margin_percent — Gross margin 0–100.
  * @property {number} target_cpa_cents — computeTargetCpa(revenue_per_order_cents, margin, 0.30).
  * @property {number} min_daily_budget_cents — ceil((target_cpa × 50) / 7).
@@ -341,9 +338,8 @@
 
 /**
  * Machine-readable audit trail — every non-trivial decision with inputs,
- * output, and a plain-language reason code. Phase 5 UI uses this to render
- * "Why did Blot do X?" explanations. Phase 9 iteration loop uses it to
- * learn which decisions panned out.
+ * output, and a plain-language reason code. The plan brief UI uses this to
+ * render "Why did Blot do X?" explanations.
  *
  * @typedef {Object} PlanAudit
  * @property {AuditEntry[]} entries
@@ -518,7 +514,7 @@ const EXAMPLE_PLAN_DATA = {
 // Runtime helpers (exported)
 // ──────────────────────────────────────────────────────────────────────────
 
-/** Current plan schema version produced by Phase 4. */
+/** Current plan schema version. */
 export const PLAN_VERSION = "4.0";
 
 /** v5 plan schema version. */
@@ -526,7 +522,7 @@ export const PLAN_VERSION_V5 = "5.0";
 
 /**
  * v5 top-level required keys (added to plan_data alongside the v4 fields,
- * which stay for backward compat per master doc Section 3).
+ * which stay for backward compat).
  *
  * @typedef {Object} V5PlanDataAdditive
  * @property {"5.0"} plan_version

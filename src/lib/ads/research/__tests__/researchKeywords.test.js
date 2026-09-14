@@ -22,10 +22,9 @@ describe("normalizeKeyword", () => {
 });
 
 /**
- * ⚠️ THE AD LIBRARY IGNORES WORD ORDER (`search_type=keyword_unordered`), so two
- * orderings are literally one query. Letting both in spends twice for one result
- * set — the same trap the retry prompt fell into with three rewordings of
- * "Atlanta party backdrop rental".
+ * ⚠️ THE AD LIBRARY IGNORES WORD ORDER (`search_type=keyword_unordered`), so
+ * two orderings are literally one query. Letting both in spends twice for one
+ * result set.
  */
 describe("keywordKey", () => {
   it("treats a reordering as the same search", () => {

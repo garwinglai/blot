@@ -97,7 +97,7 @@ describe("stepsForRun", () => {
 
 describe("stepStates", () => {
   /**
-   * ⚠️ THE BUG THIS EXISTS FOR: the checklist landed with every row grey. A run
+   * ⚠️ THE FIRST VISIBLE PHASE MUST BE LIT THE MOMENT A RUN STARTS. A run
    * takes a minute, and opening on a screen with no motion reads as broken.
    */
   it("lights the first visible phase the moment a run starts", () => {

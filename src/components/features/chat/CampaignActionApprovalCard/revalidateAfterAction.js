@@ -3,18 +3,10 @@ import { mutate } from "swr";
 /**
  * What has to be re-read after an action lands on Meta.
  *
- * ⚠️ MATCHING ON THE ENTITY WE ACTED ON IS NOT ENOUGH, AND THAT WAS THE BUG. Pausing an ad
- * or changing an ad set's budget gives us an AD or AD SET id, while every campaign-scoped
- * view that should now change is keyed by the CAMPAIGN — `adsets?campaignId=…`,
- * `ads?campaignId=…`. Those strings never contain the child's id, so the old matcher
- * revalidated nothing for exactly the two levels most actions happen at, and the Setup tab
- * went on showing the value from before the change until someone reloaded the page. The
- * execute route now returns `campaign_id` (it had already resolved the parent for its own
- * ownership check), which is the id that actually reaches those keys.
- *
- * ⚠️ AND THE OLD PATH WAS WRONG ANYWAY: it tested `/api/meta/campaigns`, but the route is
- * `/api/ads/meta/campaigns`, so that clause had never matched anything since the routes
- * moved. It looked like coverage and was dead string.
+ * ⚠️ Matching only the entity acted on is not enough. Pausing an ad or changing an ad set
+ * gives an ad or ad set id, but campaign-scoped views are keyed by the CAMPAIGN
+ * (`adsets?campaignId=…`, `ads?campaignId=…`). The execute route returns `campaign_id` so
+ * those keys revalidate too.
  *
  * Deliberately NOT "revalidate everything under /api/ads/meta/": that re-reads every
  * campaign in the account against Meta's rate limit to refresh one. Scoped to keys that

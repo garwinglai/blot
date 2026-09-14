@@ -1,23 +1,22 @@
 /**
  * Build audience.ad_sets[] for v5 plan_data.
  *
- * Master Section 9: prospecting = Advantage+ ON + 1% LAL signal + past-cust
- * exclusion + age 18-65. Retention (when cohort gates pass) = direct past-cust
- * targeting + Advantage+ OFF. SAC rules applied inline on the v5 shape (the
- * existing applyConstraintRegime targets v4 only; we don't modify it).
+ * Prospecting = Advantage+ ON + 1% LAL signal + past-cust exclusion + age
+ * 18-65. Retention (when cohort gates pass) = direct past-cust targeting +
+ * Advantage+ OFF. SAC rules are applied inline on the v5 shape — the existing
+ * applyConstraintRegime targets v4 only and is not modified here.
  *
- * Per-ad-set bands (Path C, 2026-05-26): per master §7, prospecting and
- * retention have different expected bands (retargeting CTR ~1.6× prospecting,
- * CVR ~3.7×). We accept a `buildBandsForRole(role)` callback so each ad set
- * generates its own bands without coupling this builder to band-resolution
- * logic. Bands written under `expected_bands` (new unified shape) — kind-tagged
- * entries consumers filter by metric or kind.
+ * Per-ad-set bands (Path C): prospecting and retention have different
+ * expected bands (retargeting CTR ~1.6× prospecting, CVR ~3.7×). We accept a
+ * `buildBandsForRole(role)` callback so each ad set generates its own bands
+ * without coupling this builder to band-resolution logic. Bands are written
+ * under `expected_bands` (unified shape) — kind-tagged entries consumers
+ * filter by metric or kind.
  */
 
 import { buildAudienceArchitecture } from "@/lib/ads/business/audienceStrategy";
 import { splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
 
-// Source: master Section 9 default age range | confidence: HIGH
 const DEFAULT_AGE = Object.freeze({ min: 18, max: 65 });
 
 function v5AdSet({ role, dailySpendCents, dailyBudgetCents, targeting, optimizationEvent, expectedBands, advantageAudience }) {
@@ -31,7 +30,6 @@ function v5AdSet({ role, dailySpendCents, dailyBudgetCents, targeting, optimizat
   };
 }
 
-// Source: master Section 9 SAC — strip LAL, force Advantage+, clamp age | confidence: HIGH
 function applySacToV5AdSet(adSet) {
   const t = adSet.targeting || {};
   return {
@@ -59,10 +57,10 @@ export function buildAudienceAdSets({
   geo = null,
   customerListAudiences = null,
   /**
-   * ⚠️ THE RETENTION AUDIENCE MOST OF THESE OWNERS ACTUALLY HAVE. The arm below used to
-   * require an uploaded customer list, which Meta wants ~1,000 matched rows for — so it
-   * silently never appeared and Blot had no retargeting at all. A pixel with traffic is
-   * the audience they do have. See retentionAudience.js for when it is worth the split.
+   * ⚠️ THE RETENTION AUDIENCE MOST OF THESE OWNERS ACTUALLY HAVE. An uploaded
+   * customer list needs Meta to match ~1,000 rows, out of reach for most of
+   * this ICP — a pixel with traffic is the audience they do have. See
+   * retentionAudience.js for when the split is worth it.
    */
   pixelId = null,
   optimizationEvent = "PURCHASE",

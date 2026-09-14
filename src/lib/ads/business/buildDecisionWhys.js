@@ -1,8 +1,7 @@
 /**
  * Structured decision_whys — deterministic rationale for every major plan decision.
  *
- * Replaces the old LLM-generated prose strings (educationPlaybook.getDecisionWhyTemplates)
- * with structured data: enums, actual numbers, and thresholds. The UI renders these
+ * Structured data: enums, actual numbers, and thresholds. The UI renders these
  * as expandable "why Blot chose this" rows backed by real math.
  *
  * All inputs come from prior computation steps in proposePlanDocument.
@@ -14,7 +13,7 @@
  * @param {Object} params.optimizationEventDetail - From computeBudgetImpact
  * @param {Object} params.viability - From learningPhaseViabilityCheck
  * @param {Object} params.structure - From buildCampaignStructure
- * @param {Object|null} params.audienceConfig - From buildAudienceConfig
+ * @param {Object|null} params.audienceConfig - Legacy audience config ({ lookalike, retargeting })
  * @param {number} params.dailyBudgetCents
  * @param {number|null} params.targetCpaCents
  * @param {Object} params.creativeCapacity - From computeCreativeCapacity

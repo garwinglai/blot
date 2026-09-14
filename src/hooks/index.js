@@ -39,8 +39,6 @@ export { useClickOutside } from "./ui";
 export { useFeedback } from "./feedback";
 export { useReviewPrompt } from "./reviews";
 
-// Getting Started
-
 // Products
 export { useProducts } from "./products";
 

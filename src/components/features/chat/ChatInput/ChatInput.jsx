@@ -58,12 +58,9 @@ export default function ChatInput({
   /**
    * A node slotted BETWEEN the thumbnail row and the input box.
    *
-   * ⚠️ THE POSITION IS THE POINT, WHICH IS WHY THIS IS A SLOT AND NOT SOMETHING
-   * THE CALLER STACKS ABOVE <ChatInput>. The thumbnail row belongs to the
-   * composer — it is the images this message will carry — so anything rendered
-   * above ChatInput lands above that row and reads as a third, unrelated band.
-   * The welcome tutorial's suggestions sit here instead: below the images, hard
-   * against the box they type into.
+   * A slot rather than something the caller stacks above <ChatInput>, because
+   * anything rendered above ChatInput lands above the thumbnail row. The welcome
+   * tutorial's suggestions sit here.
    */
   aboveInput = null,
 }) {
@@ -197,11 +194,9 @@ export default function ChatInput({
 
   return (
     <>
-      {/* ⚠️ data-composer-anchor IS READ FROM ANOTHER TREE. The Research panel's
+      {/* ⚠️ data-composer-anchor is read from another tree. The Research panel's
           fly-to-chat animation measures this row to know where the clicked ad is
-          going — the two components share no ancestor short of the workspace, and
-          a DOM attribute is a cheaper contract than threading a ref through it.
-          Nothing depends on the animation, so a rename degrades to no flight. */}
+          going. A rename degrades to no flight. */}
       <div
         data-composer-anchor
         className={`flex items-center justify-between gap-3 ${
@@ -228,10 +223,9 @@ export default function ChatInput({
             </p>
           )}
         </div>
-        {/* ⚠️ CAPPED AND ALLOWED TO WRAP, because this used to hold exactly one pill and now
-            holds up to two. shrink-0 keeps a pill from ever being squashed at ordinary widths;
-            the cap is what lets the second one drop to its own line instead of running off the
-            row in a narrow chat column with a panel open beside it. */}
+        {/* Capped and allowed to wrap, since it holds up to two pills. shrink-0 keeps a pill
+            from being squashed, and the cap lets the second one drop to its own line in a
+            narrow chat column. */}
         {composerPills && (
           <div className="flex items-center justify-end gap-2 shrink-0 flex-wrap max-w-[70%]">
             {imageRow.combinedImages.length > 0 && (
@@ -261,21 +255,17 @@ export default function ChatInput({
           <GlowEffect colors={glowColors} mode="rotate" blur="none" duration={5} style={{ borderRadius: "12px 12px 12px 0" }} />
         </motion.div>
         <motion.div
-          /* ⚠️ NO `opacity-60` WHEN THE OVERLAY IS UP. Dimming the whole box AND
-             covering it made the lock read as a broken control rather than as a
-             closed one, and it dimmed the overlay's own text along with it. The
-             rainbow ring keeps turning either way, deliberately: the composer is
-             what the walkthrough is heading toward. */
+          /* No `opacity-60` when the lock overlay is up, or the lock reads as a
+             broken control and its own text dims too. The rainbow ring keeps
+             turning either way, on purpose. */
           className={`relative bg-coal flex flex-col-reverse border border-slate/50 ${ringClass} ${
             disabled && !lockLabel ? "opacity-60" : ""
           } ${compact ? "px-4 pt-3 pb-2" : "px-6 pt-4 pb-3"}`}
           animate={{ scale: isBusy ? 0.98 : 1 }}
           transition={{ duration: 0.15, ease: "easeOut" }}
           style={{ borderRadius: "12px 12px 12px 0" }}
-          /* ⚠️ DROPPING IS DISABLED TOO, NOT JUST TYPING. `disabled` already
-             stopped submit (useChatInput) but the drop zone stayed live, so a
-             composer locked by the welcome tutorial would still accept an image,
-             upload it, and write a mention into a textarea nobody can send. */
+          /* ⚠️ Dropping is disabled too, not just typing. A locked composer must
+             not upload an image and write a mention nobody can send. */
           onDragOver={disabled ? undefined : ui.handleDragOver}
           onDragLeave={disabled ? undefined : ui.handleDragLeave}
           onDrop={disabled ? undefined : ui.handleDrop}
@@ -302,11 +292,9 @@ export default function ChatInput({
             value={ui.value}
             inputRef={ui.inputRef}
             placeholder={effectivePlaceholder}
-            /* ⚠️ THE CALLER'S `disabled` REACHES THE TEXTAREA NOW. It only ever
-               reached handleSubmit before, which is right for "cannot send" and
-               wrong for "cannot type" — the welcome tutorial locks the composer
-               and a lockable-looking box that still accepts keystrokes and then
-               swallows Enter is worse than no lock at all. */
+            /* ⚠️ The caller's `disabled` blocks typing, not just submit. A locked
+               box that accepts keystrokes and then swallows Enter is worse than
+               no lock. */
             disabled={disabled || ui.isUploadingDrop}
             trigger={ui.trigger}
             options={ui.options}

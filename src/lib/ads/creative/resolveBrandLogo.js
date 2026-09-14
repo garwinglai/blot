@@ -1,32 +1,19 @@
 /**
  * resolveBrandLogoUrl — the advertiser's own logo ARTWORK, for the image model.
  *
- * ## Why this exists (issue #8)
+ * A diffusion model cannot draw a logo it has never seen — a replicated ad needs
+ * this passed in explicitly, or it keeps whatever logo is already in the
+ * reference frame.
  *
- * A replicated reference ad came back still wearing the reference brand's logo.
- * `buildReplicationInstruction` had told the model to "leave out the reference's
- * logo and write the brand name as the user's own", which is an instruction it
- * cannot follow: nothing ever sent it the user's mark. A diffusion model cannot
- * draw a logo it has never seen, so it kept the only one in the frame.
+ * ⚠️ Does NOT read brandKit.logo_url. Two of the three brand-kit builders fall
+ * back to `branding.homepage_screenshot_url` when there is no logo asset, and a
+ * homepage screenshot captioned "this is the advertiser's mark" is worse than no
+ * logo at all. This resolves the logo asset explicitly and returns null when
+ * there isn't one.
  *
- * The logo was known the whole time — `assets` carries `is_logo` rows and the
- * brand kit exposes `logo_url` — and no generation path passed it along.
- *
- * ## ⚠️ Why this does NOT read brandKit.logo_url
- *
- * Two of the three brand-kit builders define it as:
- *
- *     logo_url: findLogoUrl(assets) || branding.homepage_screenshot_url || null
- *
- * A homepage SCREENSHOT is not a logo. Handing one to the image model captioned
- * "this is the advertiser's mark" is worse than the bug it replaces: instead of a
- * competitor's logo you get a shrunken picture of a web page stamped on the ad. So
- * this resolves the logo asset explicitly and returns null when there isn't one,
- * rather than silently accepting a stand-in.
- *
- * Fresh URL, not the stored one: `assets.source_url` can be an expired signed
- * storage URL, and Fal fetches the URL server-side. resolveAssetUrls re-signs from
- * `storage_path`, so we go through it rather than trusting what's on the row.
+ * ⚠️ Fresh URL, not the stored one. `assets.source_url` can be an expired signed
+ * storage URL, and Fal fetches the URL server-side. resolveAssetUrls re-signs
+ * from `storage_path`, so callers go through it rather than trusting the row.
  */
 
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
@@ -41,12 +28,10 @@ import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
  * The advertiser's logo ASSET ID, for telling "this is the mark" apart from
  * "this is the product".
  *
- * ⚠️ Why this is separate from the URL: dogfooding 2026-08-11, Blot offered the Blot
- * logo as the anchor image for a SaaS ad and then passed it as the product. The image
- * model did what it is told to do with a product reference — built packaging around it,
- * and the finished ad was a cardboard box full of cables for a software subscription.
- * `generate_ad`'s own description already says never pass a logo here; the description
- * was not enough, so the caller can now check.
+ * ⚠️ Separate from the URL so a caller can check before passing an image as a
+ * product reference. Passed as a product, the image model builds packaging
+ * around a logo — `generate_ad`'s own description already warns never to pass a
+ * logo there, but a description alone does not stop it, so the caller can check.
  */
 export async function resolveBrandLogoAssetId(supabase, userId) {
   if (!supabase || !userId) return null;

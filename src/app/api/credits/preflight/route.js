@@ -49,7 +49,7 @@ export async function GET() {
   const heldBack = (credits.purchasedLeft ?? 0) > 0;
 
   return NextResponse.json({
-    // ⚠️ `ok` MEANS "MAY SPEND", AND THE TRIAL IS PART OF THAT. Leaving trial out
+    // ⚠️ `ok` means "may spend", and the trial is part of that. Leaving trial out
     // of `ok` would let every caller that only reads `ok` sail past an expired
     // trial — and callers reading one boolean is the whole point of this endpoint.
     ok: spendable > 0 && !trial.expired,

@@ -4,19 +4,14 @@ import { PlusIcon } from "@heroicons/react/24/outline";
 import SetupStatusMarker from "./SetupStatusMarker";
 
 /**
- * The live campaign as a tree: Campaign → Ad set → Ad — the same shape, indents and
- * interactions as the draft builder's BuilderNavTree, because it is the same campaign at a
- * later moment in its life and should not have to be re-learned.
+ * The live campaign as a tree: Campaign → Ad set → Ad, with the same shape and indents as the
+ * draft builder's BuilderNavTree.
  *
- * Two deliberate differences from the draft twin, both because this one is REAL:
+ * Differences from the draft twin, because this one is live:
  *   - the markers show delivery, not completeness (see SetupStatusMarker)
- *   - there is no Review node; nothing here is waiting to be launched
- *
- * ⚠️ "Add more" ROUTES TO CHAT RATHER THAN CREATING ANYTHING. On a draft it PATCHes
- * plan_data and an empty box appears. On a live campaign a new ad set is a real Meta
- * object needing targeting, budget and at least one ad, and a new ad needs a creative that
- * does not exist yet — Blot has the tools for that conversation and this rail does not.
- * A button that opened an empty box here would be lying about what it can finish.
+ *   - there is no Review node
+ *   - "Add more" routes to chat. A live ad set or ad is a real Meta object that needs
+ *     targeting, budget and a creative, which Blot builds in chat.
  */
 export default function SetupNavTree({ campaign, adSets = [], adsByAdSet, node, onSelect, onAddMore, railBusy = false }) {
   return (
@@ -80,12 +75,8 @@ export default function SetupNavTree({ campaign, adSets = [], adsByAdSet, node, 
 /**
  * One row. Identical geometry to the builder's NodeButton so the two trees line up.
  *
- * ⚠️ NO HOVER TOOLTIP, DELIBERATELY. The builder's twin wraps each row in one so a
- * truncated name can still be read, but every row having a popup makes moving down the
- * tree feel like walking through cobwebs — and unlike the builder, this rail is next to a
- * pane that already shows the selected thing's full name in its card header. The name is
- * one click away instead of one hover, and the rail is draggable when several are long.
- * `aria-label` carries the untruncated name so a screen reader is not the thing that pays.
+ * No hover tooltip, unlike the builder's twin. The pane beside this rail already shows the
+ * selected node's full name. `aria-label` carries the untruncated name for screen readers.
  */
 function NodeButton({ active, onClick, marker, label, indent = 0, weight = "" }) {
   const pad = ["pl-2", "pl-5", "pl-8"][indent] || "pl-2";

@@ -5,14 +5,14 @@
  * the walkthrough can be replayed while it is being worked on, and so the
  * dogfood account can see what a new customer sees.
  *
- * ⚠️ IT ENROLS AN ACCOUNT THAT WAS NEVER ENROLLED, which is the one thing
+ * ⚠️ It enrols an account that was never enrolled, which is the one thing
  * enrollTutorial refuses to do. That is deliberate and is why the environment
  * guard below is not optional: in production this endpoint would be a way to
  * lock a paying customer into a tutorial they finished months ago.
  *
- * ⚠️ IT UNDOES WHAT THE TUTORIAL MADE, AND NOTHING ELSE. Three steps are answered
+ * ⚠️ It undoes what the tutorial made, and nothing else. Three steps are answered
  * by real account state rather than by a recorded click, so clearing the progress
- * object alone left the replay skipping them:
+ * object alone would leave the replay skipping them:
  *
  *   - `product_details` reads margin and type off a product, so the step closed
  *     itself the instant it appeared.
@@ -23,7 +23,7 @@
  * So this deletes the products the tutorial scraped (and their images), drops the
  * activation signals, and removes the threads previous runs left behind.
  *
- * ⚠️ IT DOES NOT TOUCH META, LANDING PAGE AUDITS, OR PRODUCTS THE OWNER MADE.
+ * ⚠️ It does not touch Meta, landing page audits, or products the owner made.
  * A real ad connection is real, an audit cost credits, and a hand-entered product
  * is somebody's work — the reset replays the tour, it does not fake an empty
  * account. The Meta step therefore still ticks itself on a connected account,

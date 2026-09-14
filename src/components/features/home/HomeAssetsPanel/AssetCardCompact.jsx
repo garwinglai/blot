@@ -87,15 +87,11 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
   }, [isEditing]);
 
   /**
-   * ⚠️ THE SHAPE IS MEASURED FROM THE FILE, BECAUSE NOTHING SENDS IT. The assets
-   * API returns urls, names and sizes and no dimensions (see
-   * transformAssetForDisplay), so the only honest source for "is this 1:1, 4:5 or
-   * 16:9" is the decoded image itself.
+   * The shape is measured from the decoded file because the assets API sends no
+   * dimensions (see transformAssetForDisplay).
    *
-   * ⚠️ MEASURED THROUGH A REF CALLBACK AS WELL AS onLoad. A cached image can be
-   * complete before React attaches the handler, and onLoad never fires for it —
-   * so scrolling back up a column would leave already-seen cards stuck at the
-   * placeholder square.
+   * ⚠️ Measured through a ref callback as well as onLoad. A cached image can be
+   * complete before React attaches the handler, and onLoad never fires for it.
    */
   const measureImage = useCallback((el) => {
     if (!el?.naturalWidth || !el.naturalHeight) return;
@@ -201,10 +197,8 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
     <div
       className={`flex flex-col rounded-lg group overflow-visible ${showCategoryMenu ? "relative z-[100]" : ""}`}
     >
-      {/* Square until the bytes land. A placeholder is unavoidable — the shape is
-          not knowable before the decode — and 1:1 is the shape most uploads
-          actually are, so it is the guess that moves the fewest cards on arrival.
-          Documents have no shape to measure and stay square for good. */}
+      {/* Square until the file decodes, since 1:1 is the most common upload
+          shape. Documents have no shape to measure and stay square. */}
       <div
         style={{ aspectRatio: ratio ?? 1 }}
         className={`relative bg-silver/30 rounded-lg overflow-visible ${
@@ -274,19 +268,14 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
 
         {/* Top-right: category tag. */}
         {/*
-          ⚠️ z-20, NOT z-10, and the inner menu's own z-50 cannot substitute for it.
-          This wrapper opens a stacking context, so the dropdown inside it is
-          confined to the wrapper's level however high its own z-index goes. At
-          z-10 it tied with the edit button below, which is a LATER sibling at the
-          same level and therefore painted on top — the pencil punched a hole
-          through the open menu, over the "General" row.
+          ⚠️ z-20, not z-10. This wrapper opens a stacking context that confines
+          the dropdown's z-50. At z-10 the edit button below, a later sibling,
+          paints over the open menu.
         */}
         <div className="absolute top-1 right-1 flex items-center gap-0.5 z-20">
           <div ref={menuRef} className="relative">
-            {/* ⚠️ `raised`, NOT `bg-white/90`. White does not flip, so this chip
-                and the pencil below it were a light-mode control that survived
-                into dark mode — a white tab on a dark tile with slate text on
-                it. `raised` is the floating surface in either theme. */}
+            {/* `raised`, not white. White does not flip with the theme, `raised`
+                is the floating surface in either theme. */}
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); setShowCategoryMenu(!showCategoryMenu); }}
@@ -376,8 +365,7 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
                 <DetailItem label="Category" value={currentCategory ? currentCategory[0].toUpperCase() + currentCategory.slice(1) : null} />
                 <DetailItem label="Added" value={asset.date} />
               </dl>
-              {/* Renders nothing for uploads and for anything generated before we
-                  started recording prompts. */}
+              {/* Renders nothing when the asset has no recorded prompt. */}
               <PromptDetail prompt={asset.generationPrompt} className="mt-3" />
             </div>
 

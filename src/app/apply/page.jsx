@@ -2,7 +2,7 @@ import { ApplyPage } from "@/components/features/apply";
 import { APPLY, APPLY_PATH, APPLY_IS_LIVE } from "@/content/apply";
 
 /**
- * ⚠️ FORCE-DARK, SAME AS THE LANDING PAGE, /start, /signup AND /tools, and for
+ * ⚠️ Force-dark, same as the landing page, /start, /signup and /tools, and for
  * the same reason. This is a marketing surface: the dark page is the brand's
  * first impression and a returning customer's saved platform theme must not
  * change what a stranger arriving from an ad sees. The script runs before first
@@ -13,7 +13,7 @@ import { APPLY, APPLY_PATH, APPLY_IS_LIVE } from "@/content/apply";
 const forceDarkScript = `document.documentElement.classList.add('dark');`;
 
 /**
- * ⚠️ `alternates.canonical` IS THE ONE PIECE OF SEO HERE THAT ACTUALLY MATTERS,
+ * ⚠️ `alternates.canonical` is the one piece of SEO here that actually matters,
  * because this page is going to be linked with tracking parameters on the end of
  * it from every channel at once. Without a canonical, /apply?utm_source=ig and
  * /apply?fbclid=... are separate URLs to a crawler, and whatever authority the
@@ -25,13 +25,13 @@ export const metadata = {
   description: APPLY.meta.description,
   alternates: { canonical: APPLY_PATH },
   /**
-   * ⚠️ THE THIRD LOCK, AND THE ONLY ONE THAT STOPS A CRAWLER THAT ALREADY KNOWS
-   * THE URL. Hiding the footer link removes the path in, and dropping the
+   * ⚠️ The third lock, and the only one that stops a crawler that already knows
+   * the URL. Hiding the footer link removes the path in, and dropping the
    * sitemap entry stops us submitting it, but neither helps once someone shares
    * the link publicly or a crawler picks it up from a referrer. noindex is what
    * makes an unlaunched page stay out of search regardless of how it was found.
    *
-   * ⚠️ nofollow RIDES ALONG so the page does not pass authority onward while it
+   * ⚠️ nofollow rides along so the page does not pass authority onward while it
    * is not meant to exist. Both lift together when APPLY_IS_LIVE flips.
    */
   robots: APPLY_IS_LIVE ? undefined : { index: false, follow: false },
@@ -53,17 +53,17 @@ export const metadata = {
 /**
  * Structured data.
  *
- * ⚠️ FAQPage IS THE ONLY SCHEMA HERE WITH A REAL CHANCE OF AN IMPRESSION, which
+ * ⚠️ FAQPage is the only schema here with a real chance of an impression, which
  * is why the FAQ is eight genuine questions rather than three. Google shows FAQ
  * rich results for pages that answer things people actually ask, and "what is the
  * catch" is a real query shape for an offer like this one.
  *
- * ⚠️ NO Offer OR Product SCHEMA, DELIBERATELY. Those describe something for sale
+ * ⚠️ No Offer or Product schema, deliberately. Those describe something for sale
  * at a price, and marking up a giveaway as a $0 product is the kind of thing that
  * earns a structured-data penalty rather than a rich result. WebPage plus FAQPage
  * describes what this actually is.
  *
- * ⚠️ THE ANSWERS ARE THE SAME STRINGS THE PAGE RENDERS. Structured data that does
+ * ⚠️ The answers are the same strings the page renders. Structured data that does
  * not match the visible page is a manual-action risk, so both read from
  * content/apply.js and there is no second copy to drift.
  */

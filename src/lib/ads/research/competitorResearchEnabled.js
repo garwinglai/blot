@@ -2,13 +2,9 @@
  * The competitor-research kill switch.
  *
  * ⚠️ THE RETRIEVAL IS NOT GOOD ENOUGH TO SHOW ANYONE YET, AND THAT IS THE WHOLE
- * REASON THIS EXISTS. Measured on live runs for Blot itself: one run kept 1
- * advertiser out of 71; the next kept Zapier and Helium 10 — workflow automation
- * and Amazon seller software — beside a single real rival, and wrote the
- * report's headline advice about Zapier; the next dropped Madgicx, the one
- * genuine competitor, as "off topic" and kept a personal brand with two ads.
- * Every gate downstream is sound. What feeds them is a keyword search over ad
- * copy, and that cannot tell a peer from a stranger who used the same words.
+ * REASON THIS EXISTS. Every gate downstream is sound. What feeds them is a
+ * keyword search over ad copy, and that cannot reliably tell a peer from a
+ * stranger who used the same words.
  *
  * ⚠️ NOTHING IS DELETED. The engine, the four tables, the report components, the
  * discard ledger and every test stay exactly where they are — this decides only

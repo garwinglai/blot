@@ -8,19 +8,14 @@ const read = (p) => readFileSync(join(process.cwd(), "src", p), "utf8");
  * Every place a person can hand us credentials shows them in the SAME order:
  * email fields first, the "or" rule, then Continue with Google.
  *
- * ⚠️ THIS DRIFTED AND NOTHING FAILED. /signup put Google above the email fields
- * on its own reasoning (most people take it, so do not make them read past the
- * slow path) while the login modal and the admin login had the opposite order.
- * Both looked fine alone. The problem only shows up in sequence: a visitor
- * crosses between them in one session, through "Sign up" in the modal and
- * "Already have an account?" on the page, and meets the same act wearing two
- * shapes minutes apart.
+ * ⚠️ A visitor crosses between these surfaces in one session (through "Sign
+ * up" in the modal, "Already have an account?" on the page), so a mismatch
+ * meets them as the same act wearing two shapes minutes apart. If the order
+ * should change, change it in all three.
  *
- * ⚠️ SOURCE-TEXT ASSERTIONS, ON PURPOSE. The defect is ORDER, and both orders
- * render valid markup. There is also no React testing library here — vitest runs
- * `environment: "node"` deliberately — so there is no render to inspect.
- *
- * If the order should change, change it in all three. That is the whole claim.
+ * Source-text assertions, on purpose: the defect is order, and both orders
+ * render valid markup. There is also no React testing library here — vitest
+ * runs `environment: "node"` — so there is no render to inspect.
  */
 describe("email above Google, on every auth surface", () => {
   const surfaces = {

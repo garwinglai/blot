@@ -20,10 +20,10 @@ import { motion, AnimatePresence } from "motion/react";
  * read as the product speaking, not as a system log line. `text-white` (not
  * text-paper) because contrast on a filled toast must not flip in dark mode.
  *
- * ⚠️ THREE TONES BECAUSE THERE ARE THREE OUTCOMES, and rendering them alike is
+ * ⚠️ Three tones because there are three outcomes, and rendering them alike is
  * how "your ad is live" gets said about an ad Meta disapproved. `default` is
- * the clean win. `warn` is "it worked, and here is what is still stopping it" —
- * the switch moved but nothing delivers yet. `error` is "nothing changed".
+ * the clean win, `warn` is "it worked, and here is what is still stopping it",
+ * `error` is "nothing changed".
  *
  * role="status" + aria-live="polite" so a screen reader announces it without
  * stealing focus mid-task. A warning or a failure holds longer than a

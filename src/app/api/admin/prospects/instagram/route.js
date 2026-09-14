@@ -1,8 +1,8 @@
 /**
  * POST /api/admin/prospects/instagram — resolve one batch of Instagram handles.
  *
- * ⚠️ THIS IS THE ONLY PAID-PER-BUSINESS PATH IN THE FEATURE. One provider call
- * per business, so it is never run automatically — the admin page fires it only
+ * ⚠️ The only paid-per-business path in the feature: one provider call per
+ * business, so it is never run automatically. The admin page fires it only
  * when someone presses the button, and only for as many rows as they asked for.
  *
  * Returns: { attempted, resolved, remaining }

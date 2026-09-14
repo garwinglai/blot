@@ -6,11 +6,10 @@
  *   sets that remain, moves the plan's ad count, and records the change in the
  *   edit ledger.
  *
- * ⚠️ IT IS A ROUTE, NOT A CLIENT-SIDE PATCH, BECAUSE IT SPANS TWO ROWS. The ad
- * set lives on campaign_plans.plan_data and its ads live on
- * creative_cohort_drafts.creatives; the page used to PATCH only the first, which
- * is how deleted ads came back under a different ad set. Both writes are ordered
- * in one place (lib/ads/cohortDraft/manualAdEdit) so no caller can do half of it.
+ * ⚠️ A route, not a client-side patch, because it spans two rows. The ad set lives
+ * on campaign_plans.plan_data and its ads on creative_cohort_drafts.creatives.
+ * Writing only the first brings deleted ads back under a different ad set. Both
+ * writes are ordered in lib/ads/cohortDraft/manualAdEdit so no caller does half.
  *
  * Returns { draft, plan, edit_ledger, ... } — the same envelope as the ads route,
  * so broadcastPlanAdsUpdate fans it out to every cache in one round trip.

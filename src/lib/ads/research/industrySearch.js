@@ -19,8 +19,7 @@
  * beats "health" because a health-and-wellness advertiser writes the former in
  * ad copy and the latter almost never. When changing one of these, the test is
  * whether the returned brands look like the market (compare against the Ad
- * Library UI for the same phrase), never whether the word reads well here. See
- * project_research_keyword_passthrough.
+ * Library UI for the same phrase), never whether the word reads well here.
  */
 
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";

@@ -71,13 +71,11 @@ function hashCustomerRows(rows) {
 
 /**
  * Convert our object-shape hashed rows back into the positional shape
- * ([email, phone?]) that Meta's standard CUSTOM audience upload expects.
- * Used for Phase 1 non-value uploads. Phase 3 will introduce a separate
- * value-based upload path that consumes the object shape directly with an
- * LTV schema column.
+ * ([email, phone?]) that Meta's standard Custom Audience upload expects.
+ * The value-based upload path consumes the object shape directly instead
+ * (see objectsWithLtv), since it needs the LTV column.
  *
- * Also tolerates legacy positional-array rows for backward compatibility
- * during the rollout.
+ * Also tolerates legacy positional-array rows for backward compatibility.
  */
 function hashedRowsToPositionalEmailPhone(rows) {
   const out = [];
@@ -200,7 +198,7 @@ async function buildMetaAudienceSet({
     lookalikeSource = seedLabel;
   } catch (err) {
     // Common: source has <100 matches yet, Meta refuses. Normal — LAL will
-    // be retried at plan-push time (Phase 8) when matching has finished.
+    // be retried at plan-push time, once matching has finished.
     await logEvent({
       level: "info",
       source: "customer-lists",
@@ -308,8 +306,7 @@ export async function POST(request) {
         return NextResponse.json({ error: "customers[] required for CSV source" }, { status: 400 });
       }
       rawCustomers = customers;
-      // CSV path: assume USD for value column. User sees this disclosure in
-      // the ExampleModal. Will be made user-selectable in a later phase.
+      // CSV path: assume USD for value column, disclosed to the user before upload.
       if (customers.some((c) => c.ltv_cents != null)) {
         listCurrency = "USD";
       }
@@ -343,7 +340,7 @@ export async function POST(request) {
           { status: 500 }
         );
       }
-      // ⚠️ GATEWAY, NOT THE ROW. A client-credentials store's token lives 24
+      // ⚠️ Gateway, not the row. A client-credentials store's token lives 24
       // hours, so the stored copy is usually stale. getValidToken mints a fresh
       // one and flags a dead connection for Settings.
       const { token: shopifyToken, error: shopifyTokenError } = await getValidToken(
@@ -487,7 +484,7 @@ export async function POST(request) {
         .update({
           // Keep legacy meta_audience_id populated for backward compat with
           // any code path that still reads it. New readers use the three
-          // phase-3 columns.
+          // dedicated audience-id columns instead.
           meta_audience_id: result.pastCustomersAudienceId,
           past_customers_audience_id: result.pastCustomersAudienceId,
           value_based_audience_id: result.valueBasedAudienceId,

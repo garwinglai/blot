@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { funnelStages, audienceContext } from "../funnelStages";
 import { displayCtr, formatCtr } from "../utils";
 
-// The live ad set on 2026-08-20: 13 clicks of which only 8 went to the site,
-// and Meta's two CTRs disagreeing by nearly 2 points.
+// A real ad set: 13 clicks of which only 8 went to the site, and Meta's two
+// CTRs disagreeing by nearly 2 points.
 const LIVE = {
   impressions: 273,
   reach: 240,
@@ -83,8 +83,8 @@ describe("displayCtr", () => {
 });
 
 describe("an ad nobody clicked through", () => {
-  // Verbatim from Meta for ad 120249882056480214: one reaction, no link clicks,
-  // and NO inline_link_click_ctr field at all — Meta omits it at zero.
+  // Meta's shape for an ad with one reaction and no link clicks. Meta omits
+  // inline_link_click_ctr entirely at zero.
   const NO_LINK_CLICKS = {
     impressions: 40,
     clicks: 1,

@@ -11,8 +11,8 @@ import { startMetaEmbeddedSignup } from "@/lib/integrations/meta/embeddedSignup"
  * during signup). Meta's embedded signup popup re-collects both in a single
  * flow, so the same hook handles both.
  *
- * Robustness mirrors the original MetaAccountGate wiring: the embedded-
- * signup SDK callback is the happy path, but if FB.login falls back to a
+ * Robustness mirrors MetaAccountGate's wiring: the embedded-signup SDK
+ * callback is the happy path, but if FB.login falls back to a
  * full-page redirect (popup blockers, COAI, mobile WebKit) the user returns
  * via the legacy callback page, which postMessages and writes localStorage.
  * Both signals refresh the gate so it flips without a manual reload.

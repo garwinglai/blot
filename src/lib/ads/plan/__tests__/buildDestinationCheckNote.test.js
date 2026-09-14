@@ -91,15 +91,13 @@ describe("a page with problems", () => {
 });
 
 /**
- * A reused read that reads as a fresh one is the failure that makes an owner stop believing the
- * check. Live on nomohaus.com the build reused a 92-minute-old analysis and Blot opened with
- * "three things I caught on your landing page" — no age, no question — because the note asked for
- * the disclosure too gently and it got dropped for more concrete material.
+ * A reused read that reads as a fresh one breaks trust in the check, so the disclosure is stated
+ * as a fact outright rather than left as a soft suggestion the reply might drop.
  *
- * ⚠️ THE ASK IS NAMED OUTRIGHT HERE, AND THAT DOES NOT BREAK THE FACTS-ONLY RULE BELOW. That rule
- * governs the FINDINGS — their order, their length, which to hold back — because Blot is holding
- * the conversation and judges those better than this function can. Whether the owner is asked a
- * question at all is not a matter of phrasing.
+ * ⚠️ The ask is named outright here, and that does not break the facts-only rule below. That rule
+ * governs the findings — order, length, what to hold back — because Blot is holding the
+ * conversation and judges those better than this function can. Whether the owner is asked at all
+ * is not a matter of phrasing.
  */
 describe("a reused read never passes for a fresh one", () => {
   const reused = (analyzed) => buildDestinationCheckNote(
@@ -113,8 +111,8 @@ describe("a reused read never passes for a fresh one", () => {
     }),
   );
 
-  // ⚠️ IN THE LEAD SENTENCE, NOT AS A CAVEAT AFTER THE FINDINGS. Put last, it was read as a
-  // footnote to a frame the first sentence had already set, and dropped.
+  // ⚠️ Must be in the lead sentence, not a caveat after the findings — put last, it
+  // reads as a footnote to a frame the opening line already set.
   it("opens by saying the page was not opened this time", () => {
     const note = reused("2026-08-28T22:13:08Z");
     expect(note).toMatch(/^FACT: you did NOT open/);
@@ -128,11 +126,9 @@ describe("a reused read never passes for a fresh one", () => {
   });
 
   /**
-   * ⚠️ NO "VERIFIED UNCHANGED" CASE EXISTS, AND THAT IS A MEASURED LIMIT RATHER THAN AN OMISSION.
-   * A probe that re-scraped the text and compared content_hash was built to answer this instead of
-   * asking it, and removed the same hour: two identical scrapes of an UNCHANGED page hash
-   * differently, because third-party embeds load intermittently. So the note may state the age and
-   * ask, and may never claim the page was checked.
+   * ⚠️ No "verified unchanged" case exists — a content-hash comparison can't reliably tell,
+   * because third-party embeds make two identical scrapes of an unchanged page hash differently.
+   * The note may state the age and ask; it may never claim the page was checked.
    */
   it("never claims the page was checked, because nothing checks it", () => {
     const note = reused("2026-08-28T22:13:08Z");

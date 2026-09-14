@@ -1,17 +1,17 @@
 /**
  * POST /api/tools/[tool]/start — take the submission, send the link, spend nothing.
  *
- * ⚠️ THIS ROUTE COSTS US ALMOST NOTHING AND THAT IS THE ENTIRE DESIGN. Verifying
- * the address happens BEFORE the analysis, so everything expensive — Firecrawl,
+ * ⚠️ This route costs us almost nothing, and that is the entire design. Verifying
+ * the address happens before the analysis, so everything expensive — Firecrawl,
  * PageSpeed, the vision call — waits behind a click in an inbox somebody actually
  * owns. A fake address gets a row and an email that bounces, not a crawl.
  *
- * ⚠️ THE CAP IS CHECKED HERE, NOT AT RUN TIME. Telling somebody they have already
+ * ⚠️ The cap is checked here, not at run time. Telling somebody they have already
  * used a tool after they have filled in a form, gone to their inbox and clicked a
  * link is the rudest possible moment to say it. They find out before they have
  * spent anything, and the answer names the tools they can still use.
  *
- * ⚠️ THE RAW TOKEN NEVER REACHES THIS RESPONSE. It goes in the email and nowhere
+ * ⚠️ The raw token never reaches this response. It goes in the email and nowhere
  * else — handing it back to the browser would let the submitter start the
  * analysis without ever proving the inbox is theirs, which is the one thing this
  * whole route exists to establish.
@@ -111,10 +111,9 @@ function validateToolInput(toolKey, fields, file, siteUrl) {
 
   if (toolKey === "landing_page") {
     /**
-     * ⚠️ THE PAGE IS THE URL THEY TYPED. There is no separate "page to read"
-     * field any more — one box asked twice for what was nearly always the same
-     * address. Whatever they paste is what Blot opens, so a product page is read
-     * by pasting the product page.
+     * ⚠️ The page is the url they typed. There is one address field, and
+     * whatever they paste is what Blot opens — a product page is read by pasting
+     * the product page.
      *
      * The stored key stays `page_url` rather than collapsing into `website_url`:
      * runFreeTool reads the homepage separately for business context, so the row
@@ -144,11 +143,9 @@ function validateToolInput(toolKey, fields, file, siteUrl) {
     if (!objectiveOk) return { error: "Pick what this campaign is optimizing for." };
 
     /**
-     * ⚠️ THE EXPORT IS REQUIRED, AND THE SERVER SAYS SO RATHER THAN TRUSTING THE
-     * FORM TO. There is no type-it-in path any more: Blot cannot say anything
-     * worth reading about a campaign it has no numbers for. Leaving the old
-     * JSON-only branch in would keep alive a route the UI never exercises and
-     * nothing tests.
+     * ⚠️ The export is required, and the server says so rather than trusting the
+     * form to. Blot cannot say anything worth reading about a campaign it has no
+     * numbers for, so there's no type-it-in path.
      */
     if (!file) return { error: "Add your Ads Manager export." };
 
@@ -161,14 +158,13 @@ function validateToolInput(toolKey, fields, file, siteUrl) {
     }
 
     /**
-     * ⚠️ THE TYPED NUMBERS ARE CHECKED HERE, NOT AT RUN TIME, AND THE DIFFERENCE
-     * IS THE WHOLE FREE RUN. Verification comes before execution, so a submission
-     * that validated only inside diagnoseCampaign would send the email, be
-     * confirmed, consume the one free go on this tool, and only then tell the
-     * owner they had left the daily budget blank.
+     * ⚠️ The typed numbers are checked here, not at run time — verification comes
+     * before execution, so a submission that validated only inside diagnoseCampaign
+     * would send the email, be confirmed, consume the one free go on this tool,
+     * and only then tell the owner they had left the daily budget blank.
      *
-     * Only the TYPED fields, because the delivery and result columns come out of
-     * the file, which is not parsed until the run.
+     * Only the typed fields: the delivery and result columns come out of the
+     * file, which is not parsed until the run.
      */
     const metrics = fields.metrics && typeof fields.metrics === "object" ? fields.metrics : {};
     for (const field of typedFieldsForObjective(objective)) {
@@ -219,7 +215,7 @@ export async function POST(request, { params }) {
   }
 
   // ── Abuse controls. Postgres first: it is the only count shared across instances. ──
-  // ⚠️ ALL THREE COUNTS IN ONE ROUND TRIP. They are independent questions and
+  // ⚠️ All three counts in one round trip. They are independent questions and
   // every one of them has to be answered before we mail anything, so asking them
   // in sequence would put three round trips in front of a form submit for no
   // reason. Postgres is the only place any of these counts is shared across
@@ -247,7 +243,7 @@ export async function POST(request, { params }) {
 
   // ── Park the file, if there is one. ──
   //
-  // ⚠️ THE UPLOAD HAPPENS BEFORE THE ROW SO A FAILED UPLOAD COSTS NOTHING. Written
+  // ⚠️ The upload happens before the row so a failed upload costs nothing. Written
   // under a random key rather than the row id, because the row does not exist yet
   // and inventing an id here to name a path is how a path and a primary key drift
   // apart. The path is stored on the row and deleted the moment the run finishes.
@@ -285,7 +281,7 @@ export async function POST(request, { params }) {
     token: created.token,
   });
 
-  // ⚠️ A SEND FAILURE IS REPORTED, NOT SWALLOWED. The row exists and the token is
+  // ⚠️ A send failure is reported, not swallowed. The row exists and the token is
   // now unreachable — it was never anywhere but that email — so a visitor told
   // "check your inbox" would wait forever for a message that was never sent.
   if (!sent.success) {

@@ -11,26 +11,17 @@ import usePaywallCheckout from "./usePaywallCheckout";
 /**
  * Shown when a spend action is refused because the 7 days are up.
  *
- * ⚠️ IT CLOSES, AND THAT IS DELIBERATE. The gate is on ACTIONS, not on the app:
- * an expired trial can still read their campaigns, open past reports, and pause
- * anything live on Meta. A modal with no way out would imply otherwise and would
- * trap someone whose ads are spending money right now.
+ * ⚠️ It must stay closable. The gate is on spend actions, not the app: an expired
+ * trial can still read campaigns, open reports, and pause ads live on Meta.
  *
- * ⚠️ IT DOES NOT MENTION CREDITS. Someone reading this usually still has a
- * balance — the deadline ran out first — so a credit number here invites the
- * obvious reply, "I have 900 left". The reason is the date, so the date is what
- * it says. OutOfCreditsModal is the one that talks about balances, and the two
- * are raised by different signals for exactly this reason.
+ * It does not mention credits. The user usually still has a balance, the date ran
+ * out first. OutOfCreditsModal covers balances and is raised by a different signal.
  *
- * Checkout is the same flow the onboarding paywall runs (usePaywallCheckout), so
- * the card form opens inline and credits land on confirm rather than waiting for
- * the webhook. Lowest friction: pick a plan, pay, keep going, no page change.
+ * Checkout runs through usePaywallCheckout, so the card form opens inline and
+ * credits land on confirm rather than waiting for the webhook.
  */
 export default function TrialOverModal({ isOpen, onClose }) {
-  // ⚠️ OPENS ON BI-ANNUAL. The reader has just been told their trial ended, so
-  // this is the one moment they are actually comparing terms — and the
-  // cheaper-per-month option is the one worth meeting first. Monthly is one
-  // click away and the switch says so.
+  // Opens on semiannual, the cheaper-per-month term. Monthly is one click away.
   const [interval, setInterval] = useState("semiannual");
   const checkout = usePaywallCheckout({
     onPaid: async () => {
@@ -56,10 +47,9 @@ export default function TrialOverModal({ isOpen, onClose }) {
           already running on Meta keeps running.
         </p>
 
-        {/* One control over both cards, exactly as the landing pricing section
-            does it. A switch drawn inside each card is one choice rendered
-            twice, and it invites the reading that Light and Pro are buyable on
-            different terms. */}
+        {/* One interval control over both cards, as on the landing pricing
+            section. A switch per card would suggest the plans sell on different
+            terms. */}
         <IntervalToggle value={interval} onChange={setInterval} />
 
         <div className="mt-6 grid items-stretch gap-4 sm:grid-cols-2">

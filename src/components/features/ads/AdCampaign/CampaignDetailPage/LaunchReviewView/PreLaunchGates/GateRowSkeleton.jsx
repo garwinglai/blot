@@ -3,15 +3,10 @@
 /**
  * Placeholder rows while the launch checks run.
  *
- * ⚠️ THIS REPLACED A BARE LINE OF TEXT, AND THE SHAPE IS THE POINT. The section
- * used to render "Running launch checks…" with no heading and no rows, so the
- * whole block appeared out of nothing and shoved the page down once the answer
- * arrived. The conversion-event gate reads a pixel's 28-day event history — two
- * Meta calls, several seconds — so this is now the state the owner sees most
- * often on a first load, not a flash.
- *
- * Row count matches the usual gate list, so the reserved space is close to what
- * lands and the page barely moves.
+ * The conversion-event gate reads a pixel's 28-day event history — two Meta
+ * calls, several seconds — so this is the state the owner sees on most first
+ * loads, not a flash. Row count matches the usual gate list, so the reserved
+ * space is close to what lands and the page barely moves.
  */
 export default function GateRowSkeleton({ rows = 4 }) {
   return (

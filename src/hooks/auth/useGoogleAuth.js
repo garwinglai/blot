@@ -9,10 +9,10 @@ export function useGoogleAuth() {
    * @param {string} [next] validated destination to land on after the callback
    * @param {{ mode?: "login"|"signup", from?: string }} [options]
    *
-   * ⚠️ `mode` IS THE ONLY THING SEPARATING SIGN-IN FROM SIGN-UP HERE. Google's
-   * OAuth is sign-in-or-sign-up with no switch either way — `signInWithOAuth`
+   * ⚠️ `mode` is the only thing separating sign-in from sign-up here. Google's
+   * OAuth is sign-in-or-sign-up with no switch either way (`signInWithOAuth`
    * creates the account when there isn't one and silently signs into it when
-   * there is — so the button's promise has to be carried to the server and kept
+   * there is), so the button's promise has to be carried to the server and kept
    * there. The flag rides through Google on the callback URL:
    *
    *   "login"  — refuse and roll back an account this just created, so the Log
@@ -21,16 +21,13 @@ export function useGoogleAuth() {
    *              cannot silently return a customer to their existing account
    *              and let the lead claim overwrite it (rejectExistingOAuthSignup).
    *
-   * ⚠️ NO MODE MEANS NO GUARD, which is why passing one is not optional on any
-   * surface that calls itself sign-up or log-in. An unflagged call is the old
-   * behaviour: whatever Google decides, with nobody checking.
+   * ⚠️ No mode means no guard, so passing one is not optional on any surface
+   * that calls itself sign-up or log-in.
    *
-   * ⚠️ `from` IS WHERE THE MODAL WAS OPENED, WHICH IS NOT `next`. `next` is
-   * where a SUCCESSFUL login lands. A REFUSED one has to go back to the page the
-   * reader was on, and those are different places: log in from /start with no
-   * account and `next` is empty, so the refusal fell through to the landing page
-   * and threw away the onboarding they were halfway into. Reusing `next` for
-   * both would send successful logins to /start too.
+   * ⚠️ `from` is where the modal was opened, which is not `next`. `next` is
+   * where a successful login lands; a refused one has to go back to the page
+   * the reader was on, and those can differ. Reusing `next` for both would send
+   * successful logins to the wrong place too.
    */
   const signInWithGoogle = async (next, options = {}) => {
     setLoading(true);

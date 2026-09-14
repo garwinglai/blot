@@ -1,9 +1,7 @@
 /**
- * Burning text onto a clip. The interesting logic is PLACEMENT, and it is worth testing
- * hard because the failure it prevents was invisible in every other test I wrote: the
- * closing line of a real ad landed across a striped pet pad and a dog, in terracotta, and
- * was the one line nobody could read. Plate-level tests all passed, because each measured
- * the plate and none measured the plate AGAINST THE FOOTAGE.
+ * Burning text onto a clip. The interesting logic is placement, tested against
+ * rendered footage rather than the plate alone — a plate that reads fine on its
+ * own can still land unreadable over busy footage underneath it.
  */
 
 import { describe, it, expect } from "vitest";
@@ -33,10 +31,8 @@ function frameWith({ upper, lower, upperStripes = false, lowerStripes = false })
 }
 
 /**
- * ⚠️ IT USED TO COMPARE EXACTLY TWO BANDS and take the quieter one. Live 2026-08-12 that put
- * "Your dog's pad shouldn't be a biohazard" across the pad and the hand holding it, in
- * terracotta on red-and-white stripes, because BOTH candidates were busy — and choosing the
- * better of two wrong answers is not choosing. It now scans the whole safe area.
+ * ⚠️ Must scan the whole safe area, not just two candidate bands — choosing the
+ * quieter of two busy candidates is not the same as finding a calm one.
  */
 describe("finding a calm strip for the words", () => {
   const BLOCK = 220;

@@ -3,12 +3,9 @@
 /**
  * The one shape a panel draws while its data is in flight.
  *
- * ⚠️ THE CHROME NEVER WAITS. Each panel had grown its own answer to "what shows
- * while this loads" — a centred spinner here, "Loading products..." there, a
- * search box that vanished and came back somewhere else — and the panels then
- * disagreed about how much of themselves to hide. A panel's name, its tabs, its
- * search box and its buttons are known on the first frame and have nothing to
- * wait for, so they paint immediately; only the rows underneath stand in.
+ * ⚠️ The chrome never waits. A panel's name, its tabs, its search box and its
+ * buttons are known on the first frame and have nothing to wait for, so they
+ * paint immediately; only the rows underneath stand in.
  *
  * Flat pulse, no shimmer sweep — same convention as MediaSkeleton and
  * ResearchSkeleton, which is what these were factored out of.
@@ -29,8 +26,8 @@ const LINE_WIDTHS = ["w-2/3", "w-5/12", "w-7/12", "w-1/2", "w-3/5", "w-5/12"];
 /**
  * Rows in a list or table: a thumbnail, a name, a second line.
  *
- * `label` is what a screen reader hears — the part the old "Loading drafts..."
- * spinners did carry, and that a bare pulsing block would otherwise drop.
+ * `label` is what a screen reader hears, which a bare pulsing block would
+ * otherwise drop.
  */
 export function SkeletonRows({ rows = 6, label = "Loading", thumb = true, className = "" }) {
   return (

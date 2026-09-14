@@ -1,31 +1,26 @@
 /**
- * resolveL2Benchmarks — Layer 2 of the v5 benchmark waterfall.
- * Master §6: this brand, all products.
+ * resolveL2Benchmarks — Layer 2 of the benchmark waterfall: this brand,
+ * all products.
  *
  * Reads `product_learnings` aggregate (across ALL products for this user/brand)
- * and applies the same recency × volume gate as L1.
+ * and applies the same recency × volume gate as L1. It does not read the
+ * deprecated branding.learning_signals column.
  *
- * Brand-driven metrics ONLY (master §6 verbatim):
+ * Brand-driven metrics ONLY:
  *   - hook_rate_pct, ctr_pct, cpm_cents
  *
  * Product-driven metrics are explicitly skipped — caller must NOT receive
  * cvr_pct, atc_per_lpv_pct, purchase_per_atc_pct from L2.
  *
  * Returns null when the gate fails — caller falls through to L3.
- *
- * Per master §19: branding.learning_signals is deprecated. L2 reads from
- * product_learnings aggregate, not from the deprecated brand column.
  */
 
 import { passesCiFloor } from "./sampleSizeGates";
 import { FINAL_ASSESSMENTS } from "./learningAssessments";
 
-// Source: master §6 recency gate | confidence: HIGH
 const RECENCY_DAYS = 90;
-// Source: master §6 — L2 needs ≥1 campaign within 90d | confidence: HIGH
 const MIN_RECENT_CAMPAIGNS = 1;
 
-// Source: master §6 — "L2 only applies to brand-driven metrics" | confidence: HIGH
 const BRAND_DRIVEN_METRICS = Object.freeze(["cpm_cents", "ctr_pct", "hook_rate_pct"]);
 
 export async function resolveL2Benchmarks({ supabase, userId, objective } = {}) {

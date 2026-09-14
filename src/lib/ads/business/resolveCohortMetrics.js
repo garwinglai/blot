@@ -8,7 +8,7 @@
  * helper first.
  *
  * Returns null when cohort metrics can't be computed (no Shopify, no product
- * selection, fetch failure). prefillPlanFields + Phase 4 builders degrade
+ * selection, fetch failure). prefillPlanFields and the plan builders degrade
  * gracefully to prospecting-only plans when cohort is null.
  */
 
@@ -38,7 +38,6 @@ export async function resolveCohortMetrics({
   if (!productId || !shopDomain || !shopifyAccessToken) return null;
 
   try {
-    // Customers first — Phase 1 enriches these with total_spent + orders_count.
     const { customers } = await fetchAllCustomers(shopDomain, shopifyAccessToken, userId);
     if (!customers.length) return null;
 
@@ -48,8 +47,6 @@ export async function resolveCohortMetrics({
 
     // Adapt Shopify customer shape into computeProductCohortMetrics's
     // expected input: { id, email, total_spent_cents, orders_count }.
-    // The customers array already carries ltv_cents + orders_count from
-    // Phase 1; we just normalize field names here.
     const customersForCohort = customers.map((c) => ({
       id: c.id,
       email: c.email,

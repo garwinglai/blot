@@ -12,11 +12,9 @@ import { withCopyAt } from "@/lib/ads/cohortDraft/copyFields";
  * The lead headline (copy.headlines[0]) plus the other wordings Meta rotates
  * between (headlines[1..], up to five).
  *
- * ⚠️ THIS FIELD USED TO REBUILD THE ARRAY FROM ITS OWN STRING, and the API's
- * mergeCopy REPLACES a sub-array rather than merging into it. Harmless while
- * every ad had exactly one headline; the moment an ad carries four alternates,
- * one keystroke here deleted them. withCopyAt owns one index and carries the
- * rest through.
+ * ⚠️ Always write through withCopyAt, never rebuild the headlines array from
+ * this field's own string. The API's mergeCopy replaces the sub-array rather
+ * than merging into it, so rebuilding it here would delete any alternates.
  *
  * Char counter targets Meta's display threshold (40 chars on mobile feed).
  * Past 40 chars, Meta truncates with "…" — wasted copy. Over the API max

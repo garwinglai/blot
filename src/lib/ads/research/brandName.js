@@ -1,12 +1,10 @@
 /**
  * A Facebook page name, made fit to print as a company name.
  *
- * ⚠️ A REAL RUN PUT "madgicx.com" ON THE PAGE THREE TIMES. Advertisers name
- * their page after their domain often enough that it is not an edge case, and
- * the report then reads like a scraper's output rather than a document somebody
- * wrote: "madgicx.com · found by 'Meta ad automation platform'". The company is
- * Madgicx. Meta publishes no display name separate from the page name, so the
- * only place to fix it is here.
+ * ⚠️ Advertisers name their page after their domain often enough that it is
+ * not an edge case, and an unfixed report then reads like a scraper's output
+ * rather than a document somebody wrote. Meta publishes no display name
+ * separate from the page name, so the only place to fix it is here.
  *
  * ⚠️ PURE, AND CONSERVATIVE BY DESIGN. Getting this wrong renames a real
  * competitor, which is worse than leaving a domain on screen — so it only fires

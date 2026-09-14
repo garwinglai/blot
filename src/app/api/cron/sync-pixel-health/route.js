@@ -1,5 +1,5 @@
 /**
- * v5 Phase D: weekly pixel-health snapshot cron.
+ * Weekly pixel-health snapshot cron.
  * Runs Mondays 05:00 UTC (per vercel.json) — 1h before the daily sync-metrics
  * cron so any pixel-token issue surfaces in this smaller cron first.
  */

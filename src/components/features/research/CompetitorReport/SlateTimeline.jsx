@@ -5,26 +5,17 @@ import { axisMarks, PROVEN_DAYS, slateRows } from "@/lib/ads/research/slateScale
 /**
  * Who you are up against, as one picture.
  *
- * ⚠️ THIS REPLACED A STAT ROW, A BAR CHART AND A DURABILITY LEGEND. Those were
- * three pieces of chrome answering one question badly: how big is each rival's
- * slate, and how much of it has survived. A bar per ad on a shared time axis
- * carries slate size (bar count), durability (bar length) and creative cadence
- * (where bars cluster) at once, and cadence was not previously drawable at all.
+ * A bar per ad on a shared time axis shows slate size (bar count), durability
+ * (bar length) and creative cadence (where bars cluster) at once.
  *
- * ⚠️ ONE COLOUR, ONE MEANING. Plum marks what has run past ninety days and
- * nothing else. Rivals are told apart by the row they sit on, not by hue, so
- * there is no legend to learn and no palette to keep colourblind-safe.
+ * One colour, one meaning. Plum marks what has run past ninety days and nothing
+ * else. Rivals are told apart by row, not hue, so there is no legend.
  *
- * ⚠️ THE LABELS SIT ABOVE THEIR BARS, NOT BESIDE THEM. A left gutter has to be
- * sized for the longest rival name plus a domain plus the term that found it,
- * and the first real run overflowed straight through the bars.
+ * Labels sit above their bars, not in a left gutter, because a gutter sized for
+ * name plus domain plus search term overflows into the bars.
  *
- * ⚠️ AND WHEN NOTHING CROSSES THE RULE, THE RULE SAYS SO. A live run drew five
- * identical 72-day bars under "90 DAYS · PROVEN FROM HERE RIGHT", with forty per
- * cent of the chart shaded for a zone no ad reached. The shading was a promise
- * the data could not keep, and an empty region reads as missing data rather than
- * as the finding it is. The rule stays — it is the scale anchor and the point —
- * and its caption states the fact instead.
+ * When nothing crosses ninety days, the rule stays as the scale anchor but the
+ * shading is dropped and the caption says nothing reached it.
  */
 const BAR = 20;
 const PITCH = 26;

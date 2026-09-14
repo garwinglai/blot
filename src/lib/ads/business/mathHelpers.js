@@ -147,12 +147,9 @@ export function recommendedLearningDailyCents(cpaCents, eventsPerWeek = 50) {
  * single canonical CPA (the midpoint estimate from the budget cascade).
  *
  * This is the ONE rollup both the chat budget advisor and the plan builder
- * call. Before this existed, the chat advisor ran its own inline funnel and
- * the plan re-ran `computeProfitabilityCheck` on a differently-resolved
- * CPM/CTR/CVR blend — so "projected sales/week", "total spend", and the
- * learning-phase floor could all disagree within one conversation. Feeding
- * every surface the same `cpaCents` (budgetRec.projected_cpa_cents, now the
- * midpoint) means the numbers never diverge.
+ * call. Feeding every surface the same `cpaCents` (budgetRec.projected_cpa_cents,
+ * the midpoint) means "projected sales/week", "total spend", and the
+ * learning-phase floor never disagree within one conversation.
  *
  * @param {Object} p
  * @param {number} p.cpaCents            Canonical projected CPA (midpoint), cents

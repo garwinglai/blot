@@ -54,9 +54,7 @@ describe("computeSupersededRedraftIds", () => {
 
 /**
  * Asking for a new image AND new copy, then redrawing just the image off the
- * card before approving, used to take the copy with it. Those proposals were
- * generated, paid for, and never rejected — collapsing them put them out of
- * reach with no way to get them back short of asking again.
+ * card before approving, must keep the copy. It was generated and never rejected.
  */
 describe("what a superseding card carries forward", () => {
   it("keeps the copy the user hasn't approved when the new card is image-only", () => {

@@ -1,11 +1,7 @@
 /**
- * Owner-approved image prompts for the CHAT path (issue #8, second half).
- *
- * The campaign path has had this since `approved_ad_scenes`: Blot writes the shot,
- * the owner reads it and says go, and only then does anything render. Chat did not.
- * It generated on the model's own prompt, so the first time the owner saw the
- * decision was after the credits were spent — and dogfooding showed the two paths
- * disagreeing in public, one asking permission and one not.
+ * Owner-approved prompts for the CHAT path. Blot writes the shot, the owner reads it
+ * and says go, and only then does anything render. Only reels draft (generate_reel).
+ * Stills render without a draft.
  *
  * ## Why a separate store from approved_ad_scenes
  *
@@ -16,17 +12,17 @@
  *
  * ## The contract
  *
- *     generate_ad (no draft_id)  -> writes a draft, renders NOTHING, returns the prompt
+ *     generate_reel (no draft_id)  -> writes a draft, renders NOTHING, returns the prompt
  *     owner reads it, says go
- *     generate_ad (draft_id)     -> renders THAT text, verbatim
+ *     generate_reel (draft_id)     -> renders THAT text, verbatim
  *
- * An edit is not a pipe to the image model either: it writes a NEW draft and comes
- * back for confirmation, same as `revise` on the campaign beat.
+ * A change is not a pipe to the model either: it writes a NEW draft and comes back
+ * for confirmation.
  *
  * ⚠️ Tool results do not survive into the next turn (toMessages drops them), so a
  * pending draft has to be read back into the prompt every turn or Blot forgets it
- * ever drafted and starts over. That is `renderChatDraftsBlock`, and it is the same
- * remedy as renderAdScenesBlock and renderPriorResearchBlock.
+ * ever drafted and starts over. That is `renderChatDraftsBlock`, the same remedy as
+ * renderAdScenesBlock and renderPriorResearchBlock.
  */
 
 import { createHash } from "crypto";
@@ -61,67 +57,38 @@ function normalizeDraft(raw) {
     // block can name the pending draft without dumping the whole prompt back.
     summary: typeof raw.summary === "string" ? raw.summary : null,
     intent: typeof raw.intent === "string" ? raw.intent : "ad",
-    // ⚠️ THE DRAFT CARRIES ITS OWN PRODUCT. The approval turn is told to pass "draft_id
-    // and nothing else", so without this the render had no product to resolve and either
-    // bounced on the tool's product-required check or fell through to text-to-image —
-    // rendering an approved prompt that says "keep the product exactly as shown" with no
-    // product attached. Ids, never urls: signed urls rotate and a stale one is a broken
-    // image, so the photo is re-resolved fresh at render time.
+    // ⚠️ The approval turn passes only draft_id, so everything the render needs rides on
+    // the draft, and any key left out of this shape is erased on the next read.
+    // Product ids, never urls: signed urls rotate, so the photo is re-resolved at render time.
     product_ids: Array.isArray(raw.product_ids)
       ? raw.product_ids.filter((p) => typeof p === "string" && p).slice(0, 4)
       : [],
-    // ⚠️⚠️ AND ITS ATTACHED REFERENCE, WHICH IS NOT A CATALOG PRODUCT AND HAS NO ID.
-    //
-    // The rule one comment up — ids, never urls — is right for a catalog photo and does
-    // not reach an image the owner dropped into the chat: there is no catalog row to
-    // re-resolve it from. So product_ids came back on the approval turn and the
-    // ATTACHMENT did not, `hasProductPhoto` went false, and the approved text ("keep the
-    // product shown in the provided image exactly as it is") was sent to the image model
-    // with no image at all. generateAdImage's own header warns about exactly this — "a
-    // model told to preserve a product it cannot see invents one" — and the fix it
-    // describes only ever covered the catalog half.
-    //
-    // Live 2026-08-18: the owner attached a photo of a red knit off-shoulder top and
-    // boxy white trousers and approved the shot. What rendered was a draped jersey
-    // one-shoulder top and straight linen trousers — the garment written back out of the
-    // words in the prompt, because the photo never arrived.
-    //
-    // These urls are long-lived signed storage urls and the approval turn is seconds
-    // later, which is why the video draft already stores its starting frame this way.
+    // An image attached in chat has no catalog row to re-resolve from, so its long-lived
+    // signed storage url is kept. Without it, a prompt that says "keep the product shown"
+    // renders with no image and the model invents the product.
     product_image_urls: Array.isArray(raw.product_image_urls)
       ? raw.product_image_urls.filter((u) => typeof u === "string" && u).slice(0, 4)
       : [],
-    // ⚠️ THE VIDEO DRAFT CARRIES ITS OWN STARTING FRAME, for the same reason the
-    // image draft carries its product: the approval turn is told to pass "draft_id
-    // and nothing else", so a frame left out of this shape is gone by the time the
-    // clip renders. Any new key MUST be added here or the next read erases it.
+    // The video draft's starting frame.
     source_image_url: typeof raw.source_image_url === "string" ? raw.source_image_url : null,
-    // ⚠️ AND ITS LENGTH, for the same reason again — but this one changes what the
-    // clip LOOKS like, not just whether it renders. Duration is the beat budget: a
-    // video model interpolates instead of cutting, so a two-beat shot approved at 10s
-    // and rendered at 5s morphs between the beats. The approval turn passes only
-    // draft_id, so a duration left out of this shape silently becomes 5.
+    // Duration is the beat budget. A video model interpolates instead of cutting, so a
+    // two-beat shot approved at 10s and rendered at 5s morphs between the beats.
     duration_sec: Number.isFinite(Number(raw.duration_sec)) && Number(raw.duration_sec) > 0
       ? Number(raw.duration_sec)
       : null,
-    // ⚠️ AND ITS WORDS. The lines are burned onto the clip after the model returns
-    // (see burnTextPlates), so they are part of what the owner approves — the ad they
-    // read about has a hook on it. Dropped here, the approval turn renders the same
-    // footage silently wordless, which is what the campaign path did once already.
+    // The lines burned onto the clip (see burnTextPlates) are part of what the owner
+    // approves. Dropped here, the approved clip renders wordless.
     lines: Array.isArray(raw.lines)
       ? raw.lines.map((l) => String(l || "").trim()).filter(Boolean).slice(0, 3)
       : [],
-    // ⚠️ AND WHETHER IT WAS MEANT TO BE WORDLESS. The defect screen can only call text
-    // unwanted if it knows none was wanted, and the render turn has no headline, callouts
-    // or cta in hand to work it out from — those were arguments to the DRAFTING call.
-    // Dropped here, "no text please" silently becomes "text is fine" on the turn that
-    // actually makes the picture.
+    // Whether the ad was meant to be wordless. The defect screen can only call text
+    // unwanted if it knows none was wanted, and the render turn does not have the
+    // drafting call's headline, callouts or cta to work that out.
     textless: raw.textless === true,
     created_at: typeof raw.created_at === "string" ? raw.created_at : null,
     rendered_at: typeof raw.rendered_at === "string" ? raw.rendered_at : null,
-    // ⚠️ REPLACED BY A NEWER TAKE ON THE SAME SHOT, and therefore no longer awaiting anything.
-    // Not the same as rendered: nothing was generated and nothing was charged. Marking it is
-    // what keeps the approval beat unambiguous — see pendingChatDrafts.
+    // Replaced by a newer take on the same shot, so not awaiting a go. Not the same as
+    // rendered: nothing was generated or charged. See pendingChatDrafts.
     superseded_at: typeof raw.superseded_at === "string" ? raw.superseded_at : null,
   };
 }
@@ -142,12 +109,8 @@ export function pickChatDraft(drafts, id) {
 /**
  * A STABLE identity for "the same clip, redrafted" — used to retire the take a new one replaces.
  *
- * ⚠️ NOT THE SIGNED URL, which is the mistake this function exists to prevent. A product photo is
- * re-signed on every resolve, so two drafts of the SAME photo carry different urls (different
- * token, different iat). Keying on the url meant nothing ever matched, nothing was ever retired,
- * and live 2026-08-13 NINE near-identical shots sat pending while every "go" wrote a tenth
- * instead of rendering. This file already says it two hundred lines up — "Ids, never urls: signed
- * urls rotate" — which is exactly the rule that got broken here.
+ * ⚠️ Not the signed URL. A product photo is re-signed on every resolve, so two drafts of the
+ * same photo carry different urls, nothing matches, and stale takes pile up pending.
  *
  * So: the product id when there is one, else the url's PATH with the query stripped off.
  */
@@ -167,15 +130,9 @@ export function frameKeyOf(draft) {
 /**
  * Drafts the owner has not yet said go to — and has not already replaced.
  *
- * ⚠️ SUPERSEDED ONES MUST BE EXCLUDED, and this is not tidiness. Live 2026-08-13 EIGHT
- * near-identical shots were pending at once (every "change this" wrote a new one and left the
- * old), and "Yes, render it." wrote a NINTH instead of rendering. Told to render the most
- * recent, the model had eight almost identical candidates in front of it and drafted again;
- * before that it printed two raw hash ids at the owner and asked them to pick.
- *
- * Instructing the model harder had already failed twice, so the ambiguity is removed at its
- * source: asking for a change RETIRES the shot it replaced, leaving exactly one thing to say
- * yes to.
+ * ⚠️ Superseded drafts must be excluded. With several near-identical shots pending, a plain
+ * "yes" makes the model draft again or ask the owner to pick between hash ids. Asking for a
+ * change retires the shot it replaced, leaving exactly one thing to say yes to.
  */
 export function pendingChatDrafts(drafts) {
   return (drafts || []).filter((d) => !d.rendered_at && !d.superseded_at);
@@ -211,23 +168,15 @@ export function mergeChatDrafts(existing, incoming) {
  * The pending drafts as a prompt block — Blot's memory of having drafted.
  *
  * ⚠️ Without this the beat cannot complete: on the turn the owner says "go", Blot has
- * no record of the draft and no id to pass, so it drafts again and asks again. The
- * campaign path shipped exactly that loop before renderAdScenesBlock existed.
+ * no record of the draft and no id to pass, so it drafts again and asks again.
  */
 export function renderChatDraftsBlock(drafts) {
   const pending = pendingChatDrafts(drafts);
   if (pending.length === 0) return "";
-  // ⚠️ VIDEO ONLY. Stills stopped drafting on 2026-09-08 — generate_ad renders on the
-  // turn the owner picks an angle, and its schema no longer has a draft_id to pass.
-  //
-  // This filter is not tidying: conversations that were mid-flight when that shipped
-  // still carry a pending image draft in their metadata forever (nothing renders it,
-  // so nothing marks it spent). Left in, this block would keep telling Blot to answer
-  // "go" by calling generate_ad with a draft_id the tool would reject — the exact
-  // never-renders loop the block was written to prevent, pointed the other way.
-  //
-  // Reels still draft: a clip is slow and expensive enough that reading the shot first
-  // is worth the turn, and generate_reel still takes the id.
+  // ⚠️ Video only. generate_ad takes no draft_id, and some conversations still hold a
+  // pending image draft that nothing will ever render. Listing it would tell Blot to
+  // answer "go" with a draft_id the tool rejects. A clip is slow and expensive enough
+  // that reading the shot first is worth the turn.
   const videos = pending.filter((d) => d.intent === "video");
   if (videos.length === 0) return "";
   return draftSection(videos, "clip", "clips", "generate_reel", "VIDEO SHOTS");
@@ -237,15 +186,10 @@ function draftSection(pending, one, many, tool, heading) {
   // Oldest first, so the LAST entry is the one the user read most recently. That
   // ordering is load-bearing — see the newest-wins rule below.
   const newest = pending[pending.length - 1];
-  // ⚠️ THE SUMMARY IS ONLY CARRIED WHEN IT DISAMBIGUATES. With one draft pending
-  // there is nothing to tell apart, so the summary is not memory — it is a script,
-  // sitting one line above "Do NOT describe it to them again". The tool returns had
-  // the same contradiction and lost it: handed the description and told not to
-  // describe, the model described. Live 2026-08-13 that turned "Generate it." into
-  // the same shot narrated a second time and a second request to approve it.
-  //
-  // With several pending it earns its place — the model has to say which is which,
-  // and the alternative is printing raw hash ids at the user (which it has done).
+  // ⚠️ The summary is carried only when it disambiguates. With one draft pending it
+  // reads as a script sitting above "Do NOT describe it to them again", and the model
+  // narrates the shot a second time. With several, the model needs it to tell them
+  // apart without printing raw hash ids.
   const disambiguating = pending.length > 1;
   const lines = pending.map(
     (d) => `- draft_id "${d.id}"${disambiguating && d.summary ? `: ${d.summary}` : ""}`
@@ -256,28 +200,20 @@ function draftSection(pending, one, many, tool, heading) {
     ...lines,
     "You already wrote and showed the user " + (pending.length === 1 ? `this ${one}` : `these ${many}`)
     + ", and nothing has been generated. You cannot see it in the history above, but it is saved.",
-    // ⚠️ THESE ARE EXAMPLES, NOT A PASSWORD. The list used to read
-    // `("go", "do it", "looks good")` with nothing marking it as illustrative, and the
-    // model treated it as the set of valid approvals. Live 2026-08-13: "Generate it.",
-    // "Yes, go ahead." and "Yes. Render it now." were each answered by asking for an
-    // explicit "go" — the user was told, in the UI, which word to say. A bare "go"
-    // then rendered instantly. Three approvals refused for not matching a string.
+    // ⚠️ These are examples, not a password. Unmarked, a list of phrases reads to the
+    // model as the only valid approvals, and it refuses a plain "yes" to ask for "go".
     `If the user's last message MEANS yes, call ${tool} again with that draft_id and `
     + "NOTHING else — that renders the exact text they read. Any wording counts: "
     + "\"go\", \"generate it\", \"yes please\", \"render it now\", a bare \"yes\". Read what they "
     + "meant, not which words they used — there is no phrase they have to say, and asking "
     + "them to approve again in different words is never the right move.",
-    // ⚠️ AN APPROVAL IS NEVER AMBIGUOUS. Live 2026-08-12, two near-identical shots were
-    // pending and "Yes. Render that exact shot now." made Blot stop and ask the user to
-    // choose — by printing the two RAW HASH IDS at them. The user cannot tell
-    // 374d187ae0f1 from b3d1a610212d, and they had only ever been shown one shot. So the
-    // tie is broken here rather than handed to them.
+    // ⚠️ An approval is never ambiguous. The owner has seen one shot on screen and cannot
+    // tell hash ids apart, so the tie is broken here rather than handed to them.
     ...(pending.length > 1
       ? [`An unqualified approval means the MOST RECENT ${one} — that is the one on their `
         + `screen. Render it. Do NOT ask the user which ${one} they meant.`]
       : []),
-    // ⚠️ The id is an internal handle, not something a person can read. Same run also
-    // printed "Draft 374d187ae0f1" into the chat as if it were a choice a human could make.
+    // ⚠️ The id is an internal handle, not something a person can read.
     `NEVER show a draft_id to the user or ask them to pick one — it is an internal handle. `
     + `If you truly must distinguish two ${many}, describe them in plain words.`,
     `If they asked for a change, call ${tool} with the change described and no draft_id: `
@@ -300,11 +236,9 @@ export async function persistChatDrafts({
   const incoming = (Array.isArray(drafts) ? drafts : []).map(normalizeDraft).filter(Boolean);
   if (incoming.length === 0) return { persisted: false, skipped: "no_drafts" };
 
-  // ⚠️ NEVER THROWS. This is called once to park a draft (where the caller checks the
-  // result and reports a failure) and once more AFTER a picture has already rendered,
-  // just to mark the draft spent. In that second position a throw would turn a
-  // successful, already-paid-for image into a tool error, which is the worst possible
-  // trade. So every failure comes back as a flag and the caller decides.
+  // ⚠️ Never throws. It is also called AFTER a render, to mark the draft spent, and a
+  // throw there would turn a successful, paid render into a tool error. Every failure
+  // comes back as a flag and the caller decides.
   try {
     const { data: fresh, error: readErr } = await supabase
       .from("conversations")

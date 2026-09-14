@@ -131,9 +131,9 @@ describe("slateRows", () => {
   });
 
   /**
-   * ⚠️ THE CHART CAPTIONS A ZONE, SO IT HAS TO KNOW WHETHER THE ZONE IS EMPTY. A
-   * live run drew five identical 72-day bars under "90 DAYS · PROVEN FROM HERE
-   * RIGHT", with forty per cent of the chart shaded for a region no ad reached.
+   * ⚠️ THE CHART CAPTIONS A ZONE, SO IT HAS TO KNOW WHETHER THE ZONE IS EMPTY.
+   * A caption like "PROVEN FROM HERE RIGHT" over a region no ad reached is a
+   * chart making a claim the bars don't support.
    */
   describe("how many ads cross the rule", () => {
     it("counts bars and ticks alike", () => {

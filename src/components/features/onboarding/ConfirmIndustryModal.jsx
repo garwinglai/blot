@@ -7,25 +7,15 @@ import IndustryDropdown from "@/components/features/brand/BusinessContextSection
 /**
  * The one question that has to be right before anything runs.
  *
- * ⚠️ IT IS ASKED ONCE, AT THE LAST POSSIBLE MOMENT, AND IT IS NOT OPTIONAL.
- * Meta puts credit, employment, housing and political ads in special categories
- * with their own targeting rules, and Blot declares that category from this
- * label. Getting it wrong is not a worse recommendation, it is a policy
- * violation against a real ad account. Blot's classifier has already guessed
- * from the site, and a guess is exactly what must not be allowed to ride
- * silently into a live campaign.
+ * ⚠️ Blot declares Meta's special ad category (credit, employment, housing,
+ * politics) from this label. A wrong answer is a policy violation on a real ad
+ * account, so the classifier's guess must never ride into a campaign unconfirmed.
  *
- * ⚠️ EVERY DOOR OUT OF ONBOARDING COMES THROUGH HERE — the finish card, the
- * panel's wall, and both Connect buttons — because they all end at the same
- * place. One gate in front of one handler, rather than a gate in front of
- * whichever entry points someone remembered to cover.
+ * Every door out of onboarding comes through this one gate in front of one
+ * handler.
  *
- * ⚠️ AN AI-PREFILLED ANSWER IS NOT A CONFIRMED ONE. IndustryDropdown's
- * `needsConfirmation` mode holds the button until the reader either ticks the
- * box or picks a different answer themselves — a click IS the confirmation, so
- * choosing manually satisfies it without a second step. Handing them a filled
- * field and an enabled button trains them to click past the only question on
- * this page that can get their account banned.
+ * IndustryDropdown's `needsConfirmation` holds the button until the reader ticks
+ * the box or picks an answer themselves. A manual pick counts as confirmation.
  */
 export default function ConfirmIndustryModal({ open, initialIndustry, onConfirm, onClose, busy }) {
   const [industry, setIndustry] = useState(initialIndustry || "");
@@ -34,24 +24,16 @@ export default function ConfirmIndustryModal({ open, initialIndustry, onConfirm,
   const [confirmed, setConfirmed] = useState(false);
 
   /**
-   * ⚠️ THE GUESS IS READ WHEN THE MODAL OPENS, NOT WHEN IT MOUNTS, AND THE
-   * DIFFERENCE IS THE WHOLE BUG. This component is rendered unconditionally by
-   * LeadFlow with only `open` toggling, so it mounts during the ANALYSIS, while
-   * `lead.brand` is still null. `useState(initialIndustry)` therefore captured
-   * "" and never looked again — and the reader was handed an empty "Select
-   * industry..." on top of a classification Blot had already paid a model to
-   * make. The field is only reachable after the read lands, so the answer is
-   * always there by the time it is shown.
+   * ⚠️ The guess is read when the modal opens, not when it mounts. LeadFlow
+   * renders this unconditionally, so it mounts during the analysis while
+   * `lead.brand` is still null, and a useState initializer would capture "".
    *
-   * ⚠️ ON THE TRANSITION, NOT ON EVERY PROP CHANGE. SWR hands back a fresh lead
-   * on each revalidation, and syncing on `initialIndustry` alone would overwrite
-   * a pick the reader had just made by hand with Blot's guess. Their answer has
-   * to win over ours, which is the entire point of asking.
+   * Only on the open transition. SWR hands back a fresh lead on each
+   * revalidation, and syncing on every `initialIndustry` change would overwrite
+   * a pick the reader just made.
    *
-   * ⚠️ `confirmed` RESETS TO FALSE EVERY TIME. A prefilled answer is not a
-   * confirmed one, and carrying a tick over from a previous open would let a
-   * changed guess through unread. See the note above about what this field
-   * declares to Meta.
+   * `confirmed` resets on every open, so a changed guess cannot inherit an old
+   * tick.
    */
   const wasOpen = useRef(false);
   useEffect(() => {

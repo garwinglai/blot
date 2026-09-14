@@ -9,12 +9,11 @@ import ChoicePicker from "./ChoicePicker";
  * the left, the highlighted option's explanation on the right, and Cancel /
  * Continue in the footer.
  *
- * ⚠️ THE SPLIT IS THE POINT. A stacked radio card has to fit its reason under
- * its label, so either the reason gets cut to a line or the list stops being
- * scannable. Meta's own objective picker solves it this way and users arrive
- * already knowing how to read it. Continue stays disabled until something is
- * selected — an enabled button that does nothing teaches people to distrust
- * every other button on the screen.
+ * The split is the point: a stacked radio card has to fit its reason under its
+ * label, so either the reason gets cut to a line or the list stops being
+ * scannable. Continue stays disabled until something is selected, since an
+ * enabled button that does nothing teaches people to distrust every other
+ * button on the screen.
  *
  * @param {Array} options — [{ key, label, sublabel?, media?, icon?, detail?, disabled? }]
  *   `detail` is the right column: { heading, body, goodFor?, media?, facts? }.
@@ -77,12 +76,10 @@ export default function ChoiceModal({
       title={title}
       showCloseButton
       maxWidth="max-w-3xl"
-      // ⚠️ ONE FIXED SIZE, NOT max-h. Sized to content, the box grew and shrank
-      // as you moved between options and between steps — the Continue button
-      // walked up and down the screen under the cursor, and a two-step flow
-      // looked like two different modals. A choice reads as one decision, so it
-      // gets one frame. Capped against short viewports; the body scrolls when a
-      // list outgrows it.
+      // ⚠️ One fixed size, not max-h. Sized to content, the box would grow and
+      // shrink as options change and walk the Continue button under the cursor.
+      // A choice reads as one decision, so it gets one frame; the body scrolls
+      // when a list outgrows it.
       heightClass="h-[min(520px,85vh)]"
       footer={footer}
     >

@@ -5,10 +5,7 @@
  * metric reads (label weight, number size, optional sub) so campaign / ad set /
  * ad surfaces stay visually identical.
  *
- * SIZE IS THE HIERARCHY. Every number in the app used to render at 14px, the
- * same size as a nav label, so a $4,200 budget and a breadcrumb carried equal
- * weight and the product read as a spreadsheet. The three sizes are a ranking,
- * not decoration — pick by how much the number decides:
+ * Size is the hierarchy. Pick by how much the number decides:
  *
  *   lg   the one number a screen is about (total spend, the plan's budget)
  *   md   the headline numbers in a card's stat row — the default

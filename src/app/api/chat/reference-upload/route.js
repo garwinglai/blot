@@ -30,16 +30,11 @@ const SIGNED_URL_TTL = 31536000; // 1 year (match api/assets)
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
 /**
- * Pull a Meta CDN image server-side.
+ * Pulls a Meta CDN image server-side, so it crosses the wire once instead of
+ * proxying into the browser and back up as a second upload.
  *
- * ⚠️ THIS EXISTS TO DELETE A ROUND TRIP THE USER WAS WATCHING. The panel used to
- * fetch the creative through our proxy INTO THE BROWSER, then upload those same
- * bytes back to us — two sequential trips, the whole image crossing the user's
- * connection twice, with a dead screen for the duration. Handing over the url
- * instead makes it one trip, and the CDN hop becomes server-to-server.
- *
- * ⚠️ HOST-ALLOWLISTED, SHARED WITH THE PROXY. A route that fetches whatever url
- * it is handed is an SSRF hole; isMetaCdnUrl is the one list both use.
+ * ⚠️ Host-allowlisted, shared with the proxy: a route that fetches whatever url
+ * it is handed is an SSRF hole. isMetaCdnUrl is the one list both use.
  */
 async function fetchMetaImage(url) {
   if (!isMetaCdnUrl(url)) {

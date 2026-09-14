@@ -4,18 +4,13 @@ import { useId } from "react";
 import { useFieldsReadOnly } from "../ReadOnlyFields";
 
 /**
- * ⚠️ "use client" BECAUSE OF useId, AND IT COSTS NOTHING HERE. Every one of the
- * 21 files that renders this component is already a client component (checked,
- * 2026-09-05), so nothing changes about how it is bundled today. The directive is
- * what stops a Server Component picking it up LATER and failing at build time on
- * a hook it never asked for. TextArea, the sibling primitive, already does this.
+ * ⚠️ "use client" because of useId. Costs nothing today (every caller is
+ * already a client component), but stops a future Server Component from
+ * picking this up and failing at build time on a hook it never asked for.
+ * TextArea, the sibling primitive, does the same.
  *
- * ⚠️ THE LABEL USED TO BE DECORATIVE. It rendered as a `<label>` with no htmlFor
- * next to an `<input>` with no id, so nothing connected them: sighted users
- * inferred the pairing from position, and a screen reader announced "edit text,
- * blank". Verified on a live page before the fix — five identical unnamed boxes.
- * It also weakened autofill, which leans on that association, and meant clicking
- * the label did not focus the field.
+ * The label is bound to the input by id, not merely positioned next to it, so
+ * a screen reader announces it and clicking the label focuses the field.
  *
  * @param {string} [label]  visible label. Bound to the input by id.
  * @param {string} [error]  message under the field. Announced, see aria-describedby.
@@ -33,11 +28,9 @@ export default function Input({
   const showInvalid = !!error || invalid;
 
   /**
-   * ⚠️ CALLED UNCONDITIONALLY, USED CONDITIONALLY. Rules of hooks: it cannot sit
-   * behind `if (label)`. The value is only APPLIED when there is a label to bind
-   * to, which is what keeps this change invisible to the 28 call sites that pass
-   * no label — they render exactly the markup they rendered before, with no id
-   * attribute appearing out of nowhere.
+   * ⚠️ Called unconditionally (rules of hooks forbid `if (label) useId()`), but
+   * only applied when there is a label to bind to, so a call site with no label
+   * renders no id attribute at all.
    */
   const fieldsReadOnly = useFieldsReadOnly();
   const generatedId = useId();
@@ -54,22 +47,19 @@ export default function Input({
       <input
         id={inputId}
         type={type}
-        /* ⚠️ INSIDE A ReadOnlyFields SUBTREE THE FIELD STILL SHOWS AND STILL
-           SELECTS, it just refuses the edit. An explicit `readOnly` prop from
-           the caller wins, so nothing that already sets one changes. */
+        /* ⚠️ Inside a ReadOnlyFields subtree the field still shows and still
+           selects, it just refuses the edit. An explicit `readOnly` prop from
+           the caller wins. */
         readOnly={props.readOnly ?? fieldsReadOnly}
-        // ⚠️ The red border was the ONLY signal that a field was rejected, which
-        // is a colour-only error: invisible to a screen reader and to anyone who
-        // cannot distinguish it. aria-invalid states it, aria-describedby ties
-        // the message below to the field so it is read out on focus rather than
-        // being an orphaned line of red text.
+        // ⚠️ A red border alone is a colour-only error: invisible to a screen
+        // reader and to anyone who cannot distinguish it. aria-invalid states
+        // it, aria-describedby ties the message below to the field so it is
+        // read out on focus.
         aria-invalid={showInvalid || undefined}
         aria-describedby={errorId}
-        // ⚠️ h-9, NOT `py-2`. Padding plus a 1px border came to 38, so a field
-        // next to a 36px button or filter sat 2px proud of its own row — small
-        // enough to look like a mistake rather than a decision. An explicit
-        // height off CONTROL_HEIGHTS is the only thing that stays aligned when
-        // the text size changes. See controlStyles.
+        // ⚠️ h-9, not `py-2`. An explicit height is what stays aligned with a
+        // 36px button or filter beside it when the text size changes. See
+        // controlStyles.
         className={`w-full h-9 px-3 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed ${
           showInvalid ? "border-apricot focus:ring-apricot" : ""
         } ${fieldsReadOnly ? "cursor-default" : ""} ${className}`}

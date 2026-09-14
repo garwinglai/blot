@@ -1,14 +1,14 @@
 /**
  * Build hypothesis for v5 plan_data.
  *
- * Master Section 3: hypothesis = target_cpa_band + expected_bands +
- * profitability_verdict + expected_unit_economics + seasonality_note.
+ * hypothesis = target_cpa_band + expected_bands + profitability_verdict +
+ * expected_unit_economics + seasonality_note.
  *
- * Path C (2026-05-26): bands are resolved at the product level by
- * refreshProductBands and cached on `products.expected_bands`. This function
- * stays SYNC — it accepts the pre-resolved base bands as input, synthesizes
- * the two per-plan metrics (impression count, margin_adjusted_roas), and
- * composes the final hypothesis object.
+ * Path C: bands are resolved at the product level by refreshProductBands and
+ * cached on `products.expected_bands`. This function stays SYNC — it accepts
+ * the pre-resolved base bands as input, synthesizes the two per-plan metrics
+ * (impression count, margin_adjusted_roas), and composes the final hypothesis
+ * object.
  *
  * Profitability inputs (cpm/ctr/cvr) are derived from the bands array
  * (cpm.point, click.point, purchase.point) instead of being passed in
@@ -22,17 +22,16 @@ import { FUNNEL_TAXONOMY_ID, SAAS_FUNNEL_TAXONOMY_ID } from "@/lib/ads/plan/v5/f
 import { describeSeasonality } from "@/lib/ads/business/seasonality";
 import { valuePerResult, whyValueUnknown } from "@/lib/ads/business/valuePerResult";
 
-// Source: Phase B wireframe spread | confidence: LOW
+// Unmeasured guess — confidence: LOW.
 const TARGET_CPA_SPREAD = 0.2;
 
 const VERDICT_STATE = { green: "strong", amber: "tight", red: "weak" };
 
 /**
- * ⚠️ "WEAK" WAS THE ANSWER FOR "WE HAVE NO IDEA", AND THOSE ARE DIFFERENT THINGS.
- * A missing input used to render as a judgment — a campaign nobody could price
- * came back graded weak, which reads as "we ran the numbers and it is bad"
- * rather than "we are missing the one number that decides it". The owner cannot
- * act on the first and can act immediately on the second.
+ * ⚠️ "unknown" and "weak" are different: a missing input must never render as
+ * a judgment. A campaign nobody could price reads as "we're missing the number
+ * that decides it," not "we ran the numbers and it's bad" — the owner can act
+ * on the second and not on the first.
  */
 function profitabilityVerdict(p, unknownReason = null) {
   if (!p) {
@@ -113,11 +112,11 @@ export function buildHypothesis({
   const cpmUsd = pointForMetric(expectedBands, "cpm");
   const cpmCents = cpmUsd != null ? Math.round(cpmUsd * 100) : null;
   const ctrPct = pointForMetric(expectedBands, "click");
-  // The terminal conversion rate. Named `purchase` in the ecom catalog and
-  // `signup` in the signup catalog — same position in the funnel math, so
-  // read whichever this plan's taxonomy actually carries. Reading `purchase`
-  // unconditionally left every SaaS plan with a null CVR, which silently
-  // collapses the whole profitability projection.
+  // The terminal conversion rate: named `purchase` in the ecom catalog and
+  // `signup` in the signup catalog — same position in the funnel math, so read
+  // whichever this plan's taxonomy actually carries. Reading `purchase`
+  // unconditionally gives every SaaS plan a null CVR, silently collapsing the
+  // profitability projection.
   const cvrPct = pointForMetric(
     expectedBands,
     funnelTaxonomyId === SAAS_FUNNEL_TAXONOMY_ID ? "signup" : "purchase",
@@ -161,10 +160,9 @@ export function buildHypothesis({
   const seasonality_note = describeSeasonality({ startDate: launchDate, durationDays });
 
   const grossPerSale = aovCents && marginPercent ? Math.round(aovCents * (marginPercent / 100)) : 0;
-  // ⚠️ THE PROFIT LINE IS PER RESULT, NOT PER SALE, and on a lead campaign those
-  // differ by the close rate. Handing the analyzer a per-sale break-even as the
-  // bar for cost-per-lead is how plan-time and analysis-time ended up grading
-  // the same campaign against different numbers.
+  // ⚠️ THE PROFIT LINE IS PER RESULT, NOT PER SALE — on a lead campaign these
+  // differ by the close rate. A per-sale break-even used as the bar for
+  // cost-per-lead grades the same campaign against two different numbers.
   const grossPerResult = resultValue.cents && marginPercent
     ? Math.round(resultValue.cents * (marginPercent / 100))
     : null;

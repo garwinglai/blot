@@ -1,5 +1,5 @@
 /**
- * Cohort draft API — backs the creative editor (Phase 5C).
+ * Cohort draft API — backs the creative editor.
  *
  * GET /api/cohort-drafts/:planId
  *   Returns { draft } or { draft: null } if none exists yet.

@@ -8,25 +8,19 @@ import { useAnchoredPopover } from "./useAnchoredPopover";
 /**
  * A dropdown that can show what it is offering.
  *
- * ⚠️ A NATIVE <select> CANNOT CARRY A PICTURE OR A REASON, which is why both of these controls read
- * as "two grey boxes with words in them". Choosing a product is choosing a set of economics, and
- * choosing an objective is choosing what Blot will judge the page against — neither is obvious from
- * a bare title. A thumbnail identifies the product at a glance, and one line under each objective
- * says what it is for, so the choice is legible before it is made rather than after.
+ * ⚠️ A native <select> cannot carry a picture or a reason, so a thumbnail
+ * identifies a product at a glance and one line under each objective says what
+ * it is for. Shared by both, so they stay visually identical: one control that
+ * happens to have richer rows.
  *
- * Shared by both, so they stay visually identical: one control that happens to have richer rows.
+ * ⚠️ `value === null` means nothing is chosen, and is not the same as the first
+ * option. Falling back to `options[0]` would show an answer nobody picked,
+ * making a step's tick meaningless (never earned, but always looking answered)
+ * and deciding something on the owner's behalf. Unset renders a dash.
  *
- * ⚠️ `value === null` MEANS NOTHING IS CHOSEN, AND IT IS NOT THE SAME AS THE FIRST OPTION. This used
- * to fall back to `options[0]`, so the control opened already showing "Not for a specific product"
- * as though the owner had picked it. That made the step's tick meaningless — it could never be
- * earned by the default, but the default looked like an answer — and it quietly decided something on
- * their behalf. Unset renders a dash, and "no specific product" is a choice they can actually make.
- *
- * ⚠️ `sublabel` SITS UNDER THE LABEL, NOT BESIDE IT. Beside it, a fixed-width timestamp ate the
- * right end of every row and the labels truncated at the same place — eight past analyses all
- * reading "nomohaus.com/produc…", which identifies nothing. The label is the part that varies and
- * the part being chosen between, so it gets the whole width; the second line is smaller and quieter
- * because it only separates neighbours once the label has already narrowed the field.
+ * `sublabel` sits under the label, not beside it, so the label (the part being
+ * chosen between) gets the whole row width rather than truncating against a
+ * fixed-width second column.
  *
  * @param {Array} options — [{ key, label, sublabel?, media?, description? }]
  * @param {ReactNode} [footer] — an action under the list, e.g. "+ Add a product"
@@ -89,14 +83,9 @@ export default function SelectPopover({
           style={placement(rect, { compact, vw: window.innerWidth, vh: window.innerHeight })}
           className="fixed z-[100] flex flex-col rounded-lg border border-silver bg-paper shadow-lg overflow-hidden"
         >
-          {/*
-            ⚠️ THE SCROLL BELONGS TO THE LIST, NOT TO THE WHOLE POPOVER. With the footer inside the
-            scrolling box, "kept for 30 days" and "+ Add a product" sat below the last row and only
-            appeared once you had scrolled to the bottom — so the retention promise was invisible on
-            exactly the lists long enough to need it, and the one control that ADDS something was
-            hidden behind everything already there. Both are about the list as a whole; they stay put
-            while it moves.
-          */}
+          {/* ⚠️ The scroll belongs to the list, not to the whole popover, so the
+              footer (e.g. "kept for 30 days", "+ Add a product") stays visible
+              rather than requiring a scroll to the bottom to reach it. */}
           <div role="listbox" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto py-1">
             {options.map((o) => {
               const active = o.key === value;

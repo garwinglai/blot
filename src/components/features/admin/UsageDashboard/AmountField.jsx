@@ -4,26 +4,19 @@ import { Input } from "@/components/ui";
 import { PLANS, REFERRAL_REWARD } from "@/lib/billing/creditConfig";
 
 // Roughly: a taste, a month of Light, a month of Pro.
-//
-// ⚠️ DERIVED, NOT TYPED. These were [5000, 13000, 36000] and silently became a
-// 10x over-grant the moment CREDITS_PER_USD moved 1000 -> 100 — the button still
-// said "13,000" and would have handed out ten months of Light. A preset that
-// names a plan has to READ the plan.
+// ⚠️ Read from creditConfig, never hardcoded. A typed number goes stale when the
+// credit peg changes and over-grants.
 const ADD_PRESETS = [REFERRAL_REWARD, PLANS.light.monthlyGrant, PLANS.pro.monthlyGrant];
 
 /**
  * Direction + amount for one credit adjustment.
  *
- * The amount is always typed as a POSITIVE number and `mode` carries the sign.
- * Removal used to work only by typing a minus, which meant the one destructive
- * action on this screen was reachable solely through a hint at the bottom of a
- * helper line — and the admin who owns the screen did not know it existed.
+ * The amount is always a positive number and `mode` carries the sign.
  */
 export default function AmountField({ mode, onModeChange, amount, onAmountChange, purchased }) {
   const removing = mode === "remove";
-  // Removing has exactly one preset worth offering, and it is the balance itself.
-  // The add presets are grant-shaped numbers; against a real balance they are
-  // almost always wrong, and every one of them would be clamped.
+  // Removing offers one preset, the balance itself. Grant-sized presets would
+  // just be clamped.
   const presets = removing ? (purchased > 0 ? [purchased] : []) : ADD_PRESETS;
 
   return (

@@ -21,12 +21,9 @@ const two = () => [brand("b1", "A"), brand("b2", "B")];
 const three = () => [...two(), brand("b3", "C")];
 
 /**
- * ⚠️ SPREAD ACROSS RIVALS, NOT PILED ON ONE. Every fixture here used to hand
- * `b1` all the ads, which is exactly the shape a live run produced when it kept
- * 1 advertiser of 71 — and this file asserted that "not one rival has tested the
- * rest" and "untouched by the whole set" were correct findings about one
- * company. The default fixture is a real set now, and the single-rival case gets
- * its own block below asserting silence.
+ * ⚠️ SPREAD ACROSS RIVALS, NOT PILED ON ONE. These fixtures model a real set
+ * with more than one advertiser; the single-rival case gets its own block
+ * below, asserting silence.
  */
 const set = (n, over = {}) => Array.from(
   { length: n }, (_, i) => ad(i % 2 ? "b2" : "b1", over),
@@ -75,8 +72,8 @@ describe("deriveFindings", () => {
 
   describe("offers", () => {
     /**
-     * ⚠️ THE MEASURED CASE. 21 live ads across three rivals, not one stating a
-     * deal, and the old report rendered it as an empty section.
+     * ⚠️ A category where nobody states a deal must render as its own
+     * finding, not an absent section.
      */
     it("reports a category that sells on no terms at all", () => {
       const [f] = find(deriveFindings(two(), set(6)), "offer_gap");
@@ -85,10 +82,9 @@ describe("deriveFindings", () => {
     });
 
     /**
-     * ⚠️ THE LABEL TAKES THE BARE NOUN AND THE SENTENCE TAKES THE ARTICLE. One
-     * map for both rendered "No a guarantee, a deadline, free shipping or a
-     * bundle" on the first end-to-end render, which is the kind of thing a
-     * reader reads as carelessness about everything else on the page.
+     * ⚠️ THE LABEL TAKES THE BARE NOUN, NOT THE ARTICLE. One shared map for
+     * both would print "No a guarantee, a deadline...", which reads as
+     * carelessness about the whole page.
      */
     it("names only the rungs of the ladder that are empty, in plain English", () => {
       const ads = [...set(4), ...set(2, { offer_kinds: ["discount", "price"] })];
@@ -123,11 +119,8 @@ describe("deriveFindings", () => {
 
   describe("angles", () => {
     /**
-     * ⚠️ THREE RIVALS, NOT TWO, AND TWO WAS THE OLD FLOOR. A live two-rival run
-     * printed "Time saved · 2 of 2" and "Ease of use · 2 of 2" under the words
-     * "most of the set already leads here" — with two rivals every angle is
-     * either 1/2 or 2/2, so both lists fire on every angle and neither carries
-     * information.
+     * ⚠️ THREE RIVALS, NOT TWO. With two rivals every angle is either 1/2 or
+     * 2/2, so both lists fire on every angle and neither carries information.
      */
     it("reports what most of the set has converged on", () => {
       const rows = deriveFindings(three(), [
@@ -173,11 +166,9 @@ describe("deriveFindings", () => {
   });
 
   /**
-   * ⚠️ THE MEASURED RUN THAT PROMPTED THIS. 27 stored ads, every one under 73
-   * days, reported as "27 new ads in 90 days · 27 of 27" — a ratio of 1.0, which
-   * says only that everything we could see is recent. The real finding is that
-   * the set has proved nothing, and it is why the timeline's proven zone was
-   * empty on the same page.
+   * ⚠️ A cadence ratio of 1.0 (everything we can see is recent) says nothing
+   * proved out — it can mean the set has proved nothing, not that it
+   * refreshes fast.
    */
   describe("durability, when nothing has survived the window", () => {
     const rows = () => deriveFindings(two(), set(8, { started_on: daysAgo(40) }));
@@ -210,10 +201,9 @@ describe("deriveFindings", () => {
   });
 
   /**
-   * ⚠️ ONE ADVERTISER IS NOT A MARKET, AND THIS FILE USED TO SAY IT WAS. Live
-   * run a00add42 kept 1 of 71 and rendered "not one rival has tested the rest",
-   * "untouched by the whole set" and "most of the set already leads here" — four
-   * findings, all about one company.
+   * ⚠️ ONE ADVERTISER IS NOT A MARKET. A single rival must not produce
+   * market-wide findings ("not one rival has tested the rest," "most of the
+   * set already leads here") about one company.
    */
   describe("a single rival", () => {
     const one = () => [brand("b1", "A")];

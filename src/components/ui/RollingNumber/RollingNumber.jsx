@@ -27,10 +27,10 @@ function Digit({ digit, delayMs }) {
   }, []);
 
   return (
-    /* ⚠️ aria-hidden: the strip is TEN digits and only one is visible. Without this
-       every reader of the text — screen readers, crawlers, Meta's link scraper — gets
-       all ten per column, which is how "$59/month" reaches a scrape as a 22-digit run.
-       The real value rides on the wrapper's sr-only span. */
+    /* ⚠️ aria-hidden: the strip is ten digits and only one is visible. Without
+       this, every reader of the text (screen readers, crawlers, Meta's link
+       scraper) gets all ten per column. The real value rides on the wrapper's
+       sr-only span. */
     <span
       className="relative inline-block overflow-hidden"
       style={{ height: `${LINE}em`, lineHeight: LINE }}

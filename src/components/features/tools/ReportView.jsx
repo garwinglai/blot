@@ -13,14 +13,13 @@ import { signupPath } from "@/lib/auth/signupPath";
 /**
  * One renderer for all three tools, because all three produce the same thing.
  *
- * ⚠️ THE FINDINGS ARE THE PAGE. Not a teaser, not a blurred list with a signup
- * over it. The whole bet is that showing an owner one piece of real work is a
- * better argument than describing three — so the verification email is the wall
- * and there is not a second one behind it.
+ * The findings are the page, not a teaser or a blurred list with a signup
+ * over it: showing an owner one piece of real work is a better argument than
+ * describing three, so the verification email is the wall and there is no
+ * second one behind it.
  *
- * ⚠️ NO SCORE, ANYWHERE. There is nothing honest to divide by
- * (feedback_no_invented_scores), and a number out of a hundred is the single
- * fastest way to look like every other free scanner on the internet.
+ * No score, anywhere. There is nothing honest to divide by, and a number out
+ * of a hundred is the fastest way to look like every other free scanner.
  */
 
 const TONE = {
@@ -59,10 +58,9 @@ function Finding({ finding }) {
 /**
  * The ad the critique is about.
  *
- * ⚠️ IT SITS ABOVE THE FINDINGS, NOT BESIDE THEM. Everything below is a sentence
+ * It sits above the findings, not beside them: everything below is a sentence
  * about this picture, and a reader who has not seen it yet is reading claims
- * about something they have to imagine. Same reason a page finding carries its
- * own screenshot: the evidence goes with the claim.
+ * about something they have to imagine.
  *
  * Removes itself on failure — a swept upload or a failed prune leaves the row
  * pointing at a blob that is gone, and a broken image under a real critique reads
@@ -153,16 +151,11 @@ export default function ReportView({ run, token }) {
    * A dead page or an unreadable file is a real answer, and the honest thing is
    * to say what happened rather than render an empty report.
    *
-   * ⚠️ THE GUARD TESTS THE FINDINGS ARRAY, NOT JUST THE STATUS, AND THAT IS WHAT
-   * IT WAS MISSING. It used to read `result.status && result.status !== "ok"`,
-   * which is FALSE when status is absent — so a failed run stored as a bare
-   * `{ error }` sailed past it and crashed the page on `findings.length`. The
-   * visitor got a Next.js error screen instead of the sentence saying what went
-   * wrong, on a public page, after clicking a link from their inbox.
-   *
-   * failRun now writes a complete shape, but rows written before that fix still
-   * exist and this renderer is public — so it checks what it is about to use
-   * rather than trusting what it was handed.
+   * The guard tests the findings array, not just the status: a status check
+   * alone is false when status is absent, and a failed run stored as a bare
+   * `{ error }` would sail past it and crash the page on `findings.length`
+   * instead of showing this message. This renderer is public, so it checks
+   * what it is about to use rather than trusting what it was handed.
    */
   if (result.error || !Array.isArray(result.findings) || (result.status && result.status !== "ok")) {
     return (
@@ -214,12 +207,10 @@ export default function ReportView({ run, token }) {
       )}
 
       {/**
-       * ⚠️ THE PAGE READ GETS THE PRODUCT'S OWN REPORT, NOT THIS ONE. It is the
+       * The page read gets the product's own report, not this one: it is the
        * only one of the three whose engine also runs inside the app, so a
-       * stranger and a customer are looking at the same analysis — and the
-       * generic renderer below was quietly dropping Google's speed number, the
-       * effort grade, the cited sources and the above-the-fold comparison. The
-       * other two tools have no signed-in twin and this renderer is theirs.
+       * stranger and a customer look at the same analysis. The other two
+       * tools have no signed-in twin and this renderer is theirs.
        */}
       {run.tool === "landing_page" ? (
         <LandingReport result={result} token={token} />
@@ -255,15 +246,14 @@ export default function ReportView({ run, token }) {
         </>
       )}
 
-      {/* ⚠️ THE ASK COMES AFTER THE WORK, NEVER BEFORE OR BESIDE IT. A signup
-          panel next to the findings turns the report into an ad for itself, which
-          is the exact impression this whole feature exists to avoid. */}
+      {/* The ask comes after the work, never before or beside it: a signup
+          panel next to the findings would turn the report into an ad for
+          itself. */}
       <aside className="mt-14 rounded-xl border border-silver bg-raised p-6 sm:p-8">
         <h2 className="text-xl font-semibold text-ink">{cta.headline}</h2>
-        {/* ⚠️ THE CAVEAT SITS ABOVE THE QUESTION, NOT BELOW THE BUTTON. Under the
-            button it is small print nobody reads; here it is the setup, and the
-            question below becomes the answer to the objection the reader already
-            had. Smaller and quieter than both so it frames rather than competes. */}
+        {/* The caveat sits above the question, not below the button: under
+            the button it is small print nobody reads, here it is the setup
+            for the question below. */}
         <p className="mt-2 text-sm text-slate leading-relaxed">{cta.disclaimer}</p>
         <p className="mt-3 text-ink leading-relaxed">{cta.ask}</p>
         <div className="mt-5 flex flex-wrap items-center gap-4">

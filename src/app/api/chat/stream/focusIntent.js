@@ -2,11 +2,8 @@
  * Which button the owner pressed on a report card, and what that obliges Blot to do.
  *
  * A recommendation card carries two affordances — "Ask Blot" and "Next" — and they mean opposite
- * things. Both send the same item id, so before this the route handed Blot one directive for both
- * and it split the difference: it explained the item, then offered to do it. Observed live on a
- * "read my landing page before you relaunch" task, where pressing Ask Blot produced a paragraph
- * ending in "want me to open it and give you that read now?" — a whole turn spent asking
- * permission to look at a web page the owner had just asked about.
+ * things, though both send the same item id, so each needs its own directive rather than one
+ * blended for both.
  *
  * The line between them is NOT act-versus-explain. It is what needs consent:
  *
@@ -29,8 +26,8 @@ export function parseFocusIntent(value) {
 /**
  * The directive appended to a FOCUSED CHECK block.
  *
- * Returns "" for an unknown intent, which leaves the block's existing wording in charge — the
- * older behaviour, and the safe half, since it never reaches for a tool on its own.
+ * Returns "" for an unknown intent, leaving the block's existing wording in charge — the safe
+ * default, since it never reaches for a tool on its own.
  */
 export function focusIntentLine(intent) {
   if (intent === "explain") {

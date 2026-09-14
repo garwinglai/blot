@@ -2,7 +2,7 @@
  * One batch of advertiser discovery. Keyword-sweeps the Ad Library, dedupes to
  * unique Meta pages, and upserts them.
  *
- * ⚠️ BATCHED BECAUSE OF THE 300s FUNCTION CEILING, NOT FOR TIDINESS. Reaching
+ * ⚠️ Batched because of the 300s function ceiling, not for tidiness. Reaching
  * 1000 unique advertisers takes ~60 provider calls at ~2-4s each; doing that in
  * one request would time out on Vercel and lose every row it had gathered. Each
  * call here does a few pages, upserts what it found, and hands back a cursor —
@@ -23,11 +23,10 @@ const CALLS_PER_BATCH = 6;
 /**
  * Pages to walk per keyword before moving on.
  *
- * ⚠️ RAISED FROM 4 WHEN THE KEYWORDS GOT NARROWER. "sea moss gel" returns 5
- * advertisers where "supplements" returned 30, so the same page depth over a
- * sharper list yields far fewer businesses. Costs nothing on a narrow keyword —
- * the cursor runs out and the sweep moves on by itself — and recovers the volume
- * on the ones that do go deep.
+ * ⚠️ Narrow keywords return far fewer advertisers per page than broad ones
+ * ("sea moss gel" returns 5, "supplements" returns 30), so a deeper walk
+ * recovers volume on narrow keywords. Costs nothing on a keyword that runs
+ * dry early — the cursor runs out and the sweep moves on by itself.
  */
 const PAGES_PER_KEYWORD = 6;
 
@@ -46,7 +45,7 @@ function toProspect(ad, keyword) {
     page_likes: Number.isFinite(s.page_like_count) ? s.page_like_count : null,
     instagram_handle: handle,
     instagram_source: handle ? "ad_library" : null,
-    // ⚠️ OMITTED WHEN ABSENT, never sent as null. upsertProspects spreads this
+    // ⚠️ Omitted when absent, never sent as null. upsertProspects spreads this
     // straight into the row, so a null here would wipe a website an earlier
     // sweep had already found.
     ...(site && { website_url: site }),
@@ -92,7 +91,7 @@ export async function sweepBatch(listId, state = {}, target = 1000) {
     }
     if (byPage.size) {
       const found = [...byPage.values()];
-      // ⚠️ ORDER MATTERS. Membership has a foreign key onto prospect_businesses,
+      // ⚠️ Order matters. Membership has a foreign key onto prospect_businesses,
       // so the business rows must exist before they can be added to the list.
       added += (await upsertProspects(found)).added;
       await addMembers(listId, found);

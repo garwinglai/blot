@@ -40,7 +40,7 @@ export async function GET(_request, { params }) {
   }
   if (!data) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  // ⚠️ REBUILT FROM ROWS. The jsonb columns are still written as a rollback lane
+  // ⚠️ Rebuilt from rows. The jsonb columns are still written as a rollback lane
   // and still hold only the displayed five, so serving `data` directly would
   // keep the old undercount alive on the surface that shows the charts.
   const run = await loadResearchRun(supabase, user.id, data);
@@ -65,7 +65,7 @@ export async function DELETE(_request, { params }) {
   if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!UUID_RE.test(id || "")) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  // ⚠️ READ THE PATHS BEFORE DROPPING THE ROW. Nothing else walks the bucket, so
+  // ⚠️ Read the paths before dropping the row. Nothing else walks the bucket, so
   // a poster whose row went first is an orphan forever. Same order the prune uses.
   const { data: row } = await supabase
     .from("competitor_research_runs")

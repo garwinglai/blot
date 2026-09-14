@@ -114,7 +114,7 @@ function sampleSizeDampenScale(sampleSize) {
  * @param {number} deviation - From deviationRatio (≥ 1.0)
  * @param {Object} [options]
  * @param {number} [options.sampleSize] - Volume metric (impressions for rate
- *   metrics). Without it, falls back to old sample-size-blind behavior.
+ *   metrics). Without it, dampening is sample-size-blind.
  * @param {boolean} [options.isConservativeDirection] - True when past data
  *   deviates in the direction that would yield a larger budget recommendation
  *   (under-budgeting is the worse failure mode).
@@ -183,14 +183,13 @@ export function blendMetric({
 
 /**
  * Resolve CPM/CTR/CVR via Bayesian blending of past calibration with industry.
- * Single source of truth — used by prefillPlanFields and proposePlanDocument.
+ * Single source of truth for this blend.
  *
  * Upper-funnel-only blending: CPM and CTR are calibrated from past account
  * history (matched-objective primary, cross-objective fallback with 0.7×
  * dampen on CTR). CVR is NEVER blended from past Meta campaigns because
  * it's product- and landing-page-specific — past account CVR is a misleading
- * signal for a new product. CVR always returns industry. Future work: pull
- * CVR from Shopify (store-wide conversion rate) when connected.
+ * signal for a new product. CVR always returns industry.
  *
  * @param {Object} args
  * @param {Object|null} args.planCalibrated - Per-plan calibrated metrics payload
@@ -337,8 +336,8 @@ export function resolveCalibratedMetrics({ planCalibrated, industryMetrics, curr
 }
 
 /**
- * Build the calibrated_metrics payload shape consumed by prefillPlanFields and
- * proposePlanDocument. Pure shape conversion from the rollup result.
+ * Build the calibrated_metrics payload shape that resolveCalibratedMetrics
+ * reads. Pure shape conversion from the rollup result.
  *
  * Returns null if there's no usable signal — caller falls back to industry.
  *
@@ -615,10 +614,8 @@ function aggregateRatio(rows, getNumerator, getDenominator) {
  *   to ~70% of past value.
  * - CPM: Lead-Gen audiences are typically narrower and more "click-rich",
  *   which can compress CPM via auction selection bias. Pulling that CPM into
- *   a Sales projection underestimates real-auction cost. Haircut to ~70% of
- *   past value (which raises projected CPM, since lower CPM means cheaper
- *   delivery — wait no, multiplying past CPM by 0.7 lowers it. We want the
- *   opposite: raise the projection. Use a 1/0.7 multiplier for CPM.)
+ *   a Sales projection underestimates real-auction cost, so past CPM is
+ *   multiplied by 1/0.7 to raise the projection.
  *
  * Both haircuts only apply when the contributing campaigns include
  * non-matching objectives (the cross-objective fallback path).
@@ -733,9 +730,8 @@ export function rollupMetricsFromCampaigns({ campaigns, currentObjective } = {})
   // auction with the same creative-quality signals). Pool them across ALL
   // past campaigns, not just objective matches, so users with mixed history
   // get the benefit of their upper-funnel data instead of falling all the
-  // way back to industry medians. CTR gets a 0.7× dampener when contributing
-  // campaigns include non-matching objectives (lead-gen CTR > sales CTR by
-  // typical pattern), CPM doesn't.
+  // way back to industry medians. When contributing campaigns include
+  // non-matching objectives, CTR gets a 0.7× dampener and CPM a 1/0.7 correction.
   let crossObjective = null;
   if (taggedRows.length > 0) {
     // Aggregate across ALL rows for upper-funnel pool — recency-weighted

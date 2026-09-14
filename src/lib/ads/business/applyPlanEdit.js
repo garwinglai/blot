@@ -68,9 +68,8 @@ const REGEN_RULES = {
   "schedule.duration_days": ["budget", "decision_whys", "learning_phase"],
   objective: ["goal", "budget", "decision_whys", "learning_phase", "structure"],
   // audience.type triggers structure regen so switching from "mixed" to "cold"
-  // actually removes the retention ad set (and re-fires viability/budget math
-  // against the new ad set count). Without "structure" the field changed but
-  // the retention ad set stayed, leaving viability stuck on the old shape.
+  // removes the retention ad set and re-fires viability/budget math against the
+  // new ad set count. Without it, viability stays stuck on the old shape.
   "audience.type": ["decision_whys", "learning_phase", "structure"],
   "audience.description": ["decision_whys"],
   "creative_direction.angles": ["decision_whys"],
@@ -216,17 +215,11 @@ export function buildPlanEditPayload({ changes, evaluation, useBlotVersion = fal
     }
   }
 
-  // Adding an ad set EXPLICITLY authors the ad-set array (buildAddAdSet appended
-  // the new set). The PATCH route's "structure" regen rebuilds ad_sets from
-  // scratch via buildCampaignStructure, which would DISCARD that appended set.
-  // A bundled budget_cents change requests "structure" on its own, so stripping
-  // it only from add_ad_set's own rules isn't enough — drop it for the whole
-  // batch whenever an add_ad_set is present. Budget/viability still refresh via
-  // the "budget" + "learning_phase" flags, which read the ad sets, never rebuild.
-  // add_ad_set and set_ad_set_count both EXPLICITLY author the ad-set array; a
-  // "structure" regen (from their own rules or a bundled budget_cents change)
-  // would rebuild the sets from scratch and discard that authored shape. Drop it
-  // for the whole batch — budget/viability still refresh via their own flags.
+  // add_ad_set and set_ad_set_count both explicitly author the ad-set array. The
+  // PATCH route's "structure" regen rebuilds ad_sets from scratch via
+  // buildCampaignStructure and would discard that shape, and a bundled
+  // budget_cents change requests "structure" on its own. So drop it for the whole
+  // batch. Budget and viability still refresh via "budget" and "learning_phase".
   if (changes.some((c) => c.field === "add_ad_set" || c.field === "set_ad_set_count")) {
     regenerateSet.delete("structure");
   }
@@ -242,7 +235,7 @@ export function buildPlanEditPayload({ changes, evaluation, useBlotVersion = fal
         (rc) => rc.field === c.field && rc.isBlotSubstitution
       );
       // Record an override ONLY when the applied value still differs from Blot's.
-      // The card now lets the user adopt Blot's number per row; when they do,
+      // The card lets the user adopt Blot's number per row. When they do,
       // c.new_value equals subst.value and it's not an override signal.
       if (subst && String(subst.value) !== String(c.new_value)) {
         overridesToAppend.push({

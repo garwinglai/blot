@@ -1,5 +1,5 @@
 /**
- * Concrete learning phase projections — replaces LLM-generated prose.
+ * Concrete learning phase projections.
  *
  * Meta's learning phase: ~50 optimization events in a 7-day window.
  * This function computes whether the budget can support that, how long

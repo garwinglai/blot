@@ -1,11 +1,10 @@
 /**
  * The spine, and the gate that lives in it.
  *
- * Issue #8: every ad image used to be rendered from a prompt no human had read.
- * The fix is not a check that seven callers must remember — it is that
- * renderCreative CANNOT run without an approved prompt. These tests pin that,
- * plus the t2i/i2i dispatch and the two destinations, because seven call sites now
- * depend on this one function behaving exactly as they each used to.
+ * The gate is not a check every caller must remember — renderCreative cannot
+ * run without an approved prompt. These tests pin that, plus the t2i/i2i
+ * dispatch and the two destinations, since every call site depends on this one
+ * function behaving exactly as documented.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -233,11 +232,9 @@ describe("the chat destination", () => {
   });
 
   /**
-   * ⚠️ IT USED TO STEP ONTO A SECOND ROW HERE, reading "Saving your image" — a row
-   * that named an action the product deliberately does not take (emitGeneratedImage
-   * writes nothing to the assets library; the card's Save to library does) and that
-   * finished in about a second. Row and advance retired together, so the render's own
-   * row now stays active until the entry exists.
+   * ⚠️ Must not advance to a second row reading "Saving your image" —
+   * emitGeneratedImage writes nothing to the assets library (the card's Save to
+   * library does), so that row would name an action the product never takes.
    */
   it("runs one row, start -> finish, and never advances off it", async () => {
     await chat();

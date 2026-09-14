@@ -132,10 +132,8 @@ describe("how long it has run", () => {
 
 describe("the same creative twice", () => {
   /**
-   * ⚠️ THE BUG A REAL RUN SURFACED. NomoHaus's competitor section showed "2 ads
-   * running" and both were the same cat tree — rankCompetitorAds keys on the ad
-   * COPY, and the two bodies differed by a few words. A section that shows one
-   * creative twice makes the brand look busier than it is.
+   * ⚠️ Two ads sharing one creative but differing by a few words of copy would
+   * double-count and make the brand look busier than it is.
    */
   it("folds two ads that share a creative into one", () => {
     const out = groupByAdvertiser([
@@ -154,9 +152,8 @@ describe("the same creative twice", () => {
   });
 
   /**
-   * ⚠️ WHY A REAL SEARCH RETURNED ONE COMPETITOR. The floor was two ads, and in
-   * a niche keyword most advertisers surface once — so nearly every candidate
-   * was thrown away before the model could judge any of them.
+   * ⚠️ In a niche keyword, most advertisers surface exactly once — a floor of
+   * two throws away nearly every candidate before the model can judge any.
    */
   it("keeps an advertiser that only surfaced once", () => {
     const out = groupByAdvertiser([
@@ -199,9 +196,8 @@ describe("how a brand buys", () => {
 });
 
 /**
- * ⚠️ ALL THREE OF THESE CAME FROM ONE REAL RUN THAT LOOKED BUSIER AND WAS WORSE.
- * Fifteen ads across three brands, and the reader learned less than from the
- * four ads it replaced.
+ * Each of these can make the competitive set look busier while teaching the
+ * reader less.
  */
 describe("what a real run got wrong", () => {
   it("treats one company's two Facebook pages as one advertiser", () => {
@@ -232,10 +228,8 @@ describe("what a real run got wrong", () => {
   });
 
   /**
-   * ⚠️ THE REGRESSION THE LIBRARY FETCH INTRODUCED. We found Rhykin by searching
-   * "pet cooling mat", read their whole page, and showed their five longest
-   * runners — all deshedding combs. True, durable, and about a product the
-   * visitor does not sell.
+   * ⚠️ A brand's longest-running ads can be about a completely different
+   * product line than the one that matched the search.
    */
   it("shows ads about what we searched for, not a brand's oldest campaign", () => {
     const combs = [
@@ -266,9 +260,8 @@ describe("what a real run got wrong", () => {
   });
 
   /**
-   * ⚠️ FIVE ASSETS, ONE CAMPAIGN. Rhykin ran "The #1 Groomer-Approved Solution
-   * for Shedding" as five separate videos at 110 days. Distinct files, so the
-   * creative-url key kept all five, and the reader saw one ad five times.
+   * ⚠️ One campaign can cut several distinct video assets carrying the same
+   * message — url-only dedup would keep every one of them.
    */
   it("folds one message cut into several assets", () => {
     const out = groupByAdvertiser([
@@ -306,9 +299,8 @@ describe("advertisers selling into another market", () => {
   });
 
   /**
-   * ⚠️ .co READS AS A COUNTRY CODE AND IS USED AS A GENERIC ONE. pelsbarn.co is
-   * a real US competitor that showed up in every NomoHaus run; rejecting it to
-   * catch a rarer mistake would be the wrong trade.
+   * ⚠️ .co READS AS A COUNTRY CODE AND IS ALSO USED AS A GENERIC ONE. Rejecting
+   * it to catch a rarer mistake would delete genuine US competitors.
    */
   it("keeps the generic endings that look like country codes", () => {
     for (const d of ["pelsbarn.co", "maelove.io", "brand.ai", "shop.me"]) {
@@ -323,22 +315,16 @@ describe("advertisers selling into another market", () => {
 });
 
 /**
- * ⚠️ IT COUNTS, IT DOES NOT JUDGE. This was `advertisesTheThing`, a boolean gate
- * with a one-fifth threshold applied AFTER the pick — and it deleted Madgicx,
- * the one genuine rival in a live set of three, 27 ads, because their copy reads
- * "Your workflow right now is just a stack of tabs held together by stress" and
- * matches no searched phrase. The keyword-stuffed personal brands it kept say
- * "AI powered ad optimization" outright. A filter that selects for keyword
- * stuffing and against good creative is doing the opposite of its job.
- *
- * The count is still real evidence and still goes to the read gate. What is gone
- * is the threshold, and with it the veto over a model that can read the copy.
+ * ⚠️ IT COUNTS, IT DOES NOT JUDGE. A literal word-match filter selects for
+ * keyword stuffing and against good creative — a genuine rival can describe
+ * their product without the searched jargon, while a keyword-stuffed page can
+ * use all of it. The count is real evidence and goes to the read gate; the
+ * decision stays there, not behind a threshold this function applies itself.
  */
 describe("the on-topic count", () => {
   /**
-   * ⚠️ A BRAND ENTERS THE POOL ON ONE MATCHING AD. Reading its page can then
-   * reveal that ad was the outlier — Rhykin qualified on a cooling mat and
-   * turned out to be running a deshedding comb campaign.
+   * ⚠️ A brand enters the pool on ONE matching ad. Reading its page can then
+   * reveal that ad was the outlier.
    */
   it("counts the ads that mention what we searched for", () => {
     const ads = [
@@ -357,8 +343,8 @@ describe("the on-topic count", () => {
   });
 
   /**
-   * ⚠️ THE MEASURED FAILURE THAT ENDED THE VETO. Real marketing copy matches no
-   * search phrase, and under a threshold that read as "off topic".
+   * ⚠️ Real marketing copy can match no search phrase at all, and a threshold
+   * gate would read that as "off topic".
    */
   it("reports zero for a real rival who simply writes like a marketer", () => {
     const madgicx = [
@@ -399,8 +385,7 @@ describe("cross-term corroboration", () => {
 });
 
 /**
- * The advertorial filter. Lengths here are the real ones measured across the
- * three live Lolliday runs — see MAX_AD_BODY for where they came from.
+ * The advertorial filter — see MAX_AD_BODY for how the threshold was chosen.
  */
 describe("isAdvertorial", () => {
   const withBody = (n) => ({ ad_creative_bodies: ["x".repeat(n)] });
@@ -448,9 +433,6 @@ describe("groupByAdvertiser drops advertorial farms", () => {
   });
 });
 
-/**
- * Every fixture below is copy taken from a real run that beat the old gates.
- */
 describe("page-like ads", () => {
   const body = (text, extra = {}) => ({ ad_creative_bodies: [text], ...extra });
 
@@ -476,9 +458,9 @@ describe("page-like ads", () => {
   });
 
   /**
-   * The measured failure: Rockcastle Florist's oldest ad was a Like Page promo
-   * running 1,863 days, so longevity ordering handed it the first card and it
-   * produced the run's entire longest_days.
+   * A long-running "Like Page" promo would otherwise anchor the whole
+   * durability read: longevity ordering hands it the first card and lets it
+   * set the entire longest_days.
    */
   it("keeps a five-year page promo out of the proven slot", () => {
     const ads = [
@@ -499,10 +481,8 @@ describe("the on-topic gate matches phrases, not loose words", () => {
   const body = (text) => ({ ad_creative_bodies: [text] });
 
   /**
-   * ⚠️ THE ALIBABA REGRESSION. Searching "flower shop" and "flower delivery" put
-   * "shop" and "delivery" into one bag of tokens, and every Alibaba ad says
-   * "Shop smarter" or "Fast 7-day delivery". Two unrelated words carried a
-   * Chinese wholesale marketplace onto an Atlanta florist's report.
+   * ⚠️ Flattening two phrases into one bag of tokens lets each phrase
+   * contribute a word that, together, matches an ad neither phrase describes.
    */
   it("rejects a marketplace that only matches stray words", () => {
     const ads = [
@@ -530,10 +510,9 @@ describe("the on-topic gate matches phrases, not loose words", () => {
 });
 
 /**
- * ⚠️ "shortlist 1 of 10" — nine real Atlanta florists deleted for not owning a
- * website. Requiring a brand domain was meant to catch a quiz funnel; a local
- * business boosts posts or links to its Facebook page, and NOT_A_BRAND_DOMAIN
- * says so in its own comment. The test is the destination's CHARACTER now.
+ * Requiring a brand domain would catch a quiz funnel but also delete real
+ * local businesses that boost posts or link only to Facebook. The test is the
+ * destination's CHARACTER, not whether one exists.
  */
 describe("funnels versus businesses without a website", () => {
   const linked = (...domains) => domains.map((link_domain) => ({ link_domain }));

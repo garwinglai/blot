@@ -1,13 +1,12 @@
 /**
  * Who the search found and did not show, and why.
  *
- * ⚠️ THIS EXISTS BECAUSE A LIVE RUN KEPT 1 OF 71 ADVERTISERS AND LEFT NO RECORD
- * OF THE OTHER 70. `competitor_research_brands.discard_reason` had been on the
- * table since the schema was normalized and had never once been written — 34
- * brand rows, all `kept`. So the only way to see the funnel was to read terminal
- * logs from a run that had already finished, which means the single most
- * important question about this feature ("what is it throwing away?") could not
- * be asked of the data at all.
+ * ⚠️ WITHOUT THIS, THE FUNNEL IS INVISIBLE. `competitor_research_brands.discard_reason`
+ * exists on the table but nothing writes it without a ledger like this — the
+ * only way to see what a run threw away would be to read terminal logs from a
+ * run that has already finished, so the single most important question about
+ * this feature ("what is it throwing away?") could not be asked of the data at
+ * all.
  *
  * ⚠️ A LEDGER, NOT A FILTER. Nothing here changes which advertisers are shown.
  * It records decisions the engine has already made, so that a bad shortlist can
@@ -22,12 +21,9 @@
 /**
  * Why an advertiser did not make the report.
  *
- * ⚠️ THESE ARE THE STAGES THE ENGINE ACTUALLY HAS, and the original seven values
- * on the column were not. That vocabulary (`marketplace`, `single_ad`,
- * `foreign`, `off_topic`, `advertorial`, `recruitment`, `self`) was written from
- * what we imagined the gates would find, before the gates existed; the real
- * pipeline drops advertisers at six places and only one of them (off_topic) has
- * a motive that vocabulary can name.
+ * ⚠️ THESE ARE THE STAGES THE ENGINE ACTUALLY HAS. The real pipeline drops
+ * advertisers at six places and only one of them (off_topic) has a motive that
+ * a hand-picked vocabulary can name.
  * The vision and read gates DO return a reason in principle — the model is asked
  * for a reject list, not an explanation — so `vision_reject` and `read_reject`
  * record which judge said no, which is the honest granularity.
@@ -50,13 +46,13 @@ export const DISCARD_REASONS = Object.freeze({
   /**
    * Their ads do not mention what we searched for.
    *
-   * ⚠️ NOTHING WRITES THIS ANY MORE, DELIBERATELY. It was written by a keyword
-   * veto that ran after the pick and deleted the one genuine rival in a live set
-   * for writing conversational copy — see onTopicCount. The count now reaches
-   * the read gate as a fact and a rejection there is recorded as `read_reject`,
-   * which is the honest label: a model decided, not a word-match. The value
-   * stays in the vocabulary because the database constraint allows it and a
-   * future gate that can actually judge topic may want it.
+   * ⚠️ NOTHING WRITES THIS ANY MORE, DELIBERATELY. A keyword veto used to run
+   * after the pick and could delete a genuine rival for writing conversational
+   * copy — see onTopicCount. The count now reaches the read gate as a fact and
+   * a rejection there is recorded as `read_reject`, which is the honest label:
+   * a model decided, not a word-match. The value stays in the vocabulary
+   * because the database constraint allows it and a future gate that can
+   * actually judge topic may want it.
    */
   OFF_TOPIC: "off_topic",
   /** The creative-vision gate said these ads are not selling the thing. */

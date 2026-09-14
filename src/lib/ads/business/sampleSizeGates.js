@@ -1,16 +1,16 @@
 /**
  * sampleSizeGates — binomial CI floor table for waterfall sample-size gating.
  *
- * Master §6: a metric only earns its layer's confidence label when the
- * underlying denominator clears the CI floor. Below the floor, the layer
- * either falls through or downgrades.
+ * A metric only earns its layer's confidence label when the underlying
+ * denominator clears the CI floor. Below the floor, the layer either falls
+ * through or downgrades.
  *
  * Two tiers:
- *   - "smb"  → ±10% CI floor (the v1 gate; small-business reality)
- *   - "tight" → ±3% CI floor (informational; reserved for v1.1+ A/B math)
+ *   - "smb"  → ±10% CI floor (the gate in use; small-business reality)
+ *   - "tight" → ±3% CI floor (informational)
  */
 
-// Source: master §6 binomial CI math | confidence: HIGH
+// Source: binomial CI math | confidence: HIGH
 export const CI_FLOOR_TABLE = Object.freeze({
   // Rate metrics — denominator is the named count.
   hook_rate_pct:        { smb: 300, tight: 3000, denom: "impressions" },
@@ -19,8 +19,8 @@ export const CI_FLOOR_TABLE = Object.freeze({
   atc_per_lpv_pct:      { smb: 50,  tight: 500,  denom: "lpvs" },
   purchase_per_atc_pct: { smb: 25,  tight: 200,  denom: "atcs" },
 
-  // Source: unified-bands extension 2026-05-26 — same binomial CI math
-  // extrapolated to additional rate metrics in the unified catalog. | confidence: HIGH
+  // Same binomial CI math, applied to the remaining rate metrics in the
+  // unified catalog.
   cpm_cents:            { smb: 500, tight: 5000, denom: "impressions" },
   cpc_cents:            { smb: 100, tight: 1000, denom: "clicks" },
   hold_rate_pct:        { smb: 100, tight: 1000, denom: "video_3sec_views" },

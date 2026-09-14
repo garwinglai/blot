@@ -1,5 +1,5 @@
 /**
- * Industry catalog — single source of truth for Blot's 28 industries.
+ * Industry catalog — single source of truth for Blot's industries.
  *
  * Used by:
  *  - BrandKit / Onboarding industry picker (label + disclaimer + subNiche)
@@ -11,7 +11,7 @@
  *  https://developers.facebook.com/docs/marketing-api/special-ad-category
  *  Values: HOUSING | EMPLOYMENT | CREDIT | ISSUES_ELECTIONS_POLITICS | ONLINE_GAMBLING_AND_GAMING
  *
- * Sub-niche pattern: 5 industries need a follow-up question at campaign
+ * Sub-niche pattern: some industries need a follow-up question at campaign
  * creation time (stored on plan_data, not brand kit) to resolve the correct
  * special_ad_category. subNiche.options[].triggers is the array that merges
  * with the industry's base metaSpecialCategory when selected.
@@ -32,10 +32,8 @@ export const INDUSTRIES = [
     metaSpecialCategory: null,
     restrictedFlags: ["supplements", "weight_loss"],
     disclaimer: "Supplement and weight-loss ads on Meta are restricted — age-gated to 18+ and may require policy approval before delivery. Blot surfaces the exact rules on your plan review.",
-    // No subNiche — supplements/weight-loss are restricted categories handled
-    // via Meta's age-gating + policy-permission flow, NOT special_ad_categories.
-    // Asking a question whose answer changes zero bytes of the API call is
-    // dead UX. The disclaimer above covers awareness.
+    // No subNiche: supplements and weight loss are age-gated restricted categories,
+    // not special_ad_categories, so the answer would not change the API call.
     subNiche: null,
     benchmarksKey: "Health & Wellness",
   },
@@ -147,7 +145,7 @@ export const INDUSTRIES = [
   // ── Media / Creator ────────────────────────────────────────────────────
   { id: "entertainment_media", label: "Entertainment & Media", businessModel: "creator", metaSpecialCategory: null, restrictedFlags: [], disclaimer: null, subNiche: null, benchmarksKey: "Entertainment & Media" },
 
-  // ── Mission / Issue / Regulated (Wave 2 — benchmarks deferred) ────────
+  // ── Mission / Issue / Regulated ───────────────────────────────────────
   {
     id: "nonprofit",
     label: "Nonprofit & Charity",
@@ -222,9 +220,8 @@ const BY_ID = Object.fromEntries(INDUSTRIES.map((i) => [i.id, i]));
 /** Label → industry record. Uses the display label (stored in business_profiles.industry). */
 const BY_LABEL = Object.fromEntries(INDUSTRIES.map((i) => [i.label, i]));
 
-/** Legacy label → industry record. Earlier versions of the picker stored these
- *  labels; we keep a translation map so older brand kits still resolve
- *  correctly until the user re-picks. Only covers labels that have changed. */
+/** Old picker label → current label, so brand kits that stored an old label
+ *  still resolve until the user re-picks. */
 const LEGACY_LABEL_ALIASES = {
   "Fitness & Sports": "Fitness & Sports Equipment",
   "Automotive": "Automotive Services",
@@ -252,7 +249,7 @@ export function getIndustryOptions() {
 /**
  * Resolve Meta special_ad_categories for a campaign.
  * @param {string|null} industryLabel - business_profiles.industry
- * @param {string|null} [subNicheId] - plan_data.sub_niche (for the 5 ambiguous industries)
+ * @param {string|null} [subNicheId] - plan_data.sub_niche (for industries with a subNiche question)
  * @returns {string[]} Meta special_ad_categories array (empty = no restrictions)
  */
 export function resolveMetaSpecialCategories(industryLabel, subNicheId = null) {
@@ -262,7 +259,6 @@ export function resolveMetaSpecialCategories(industryLabel, subNicheId = null) {
   if (!subNicheId || !industry.subNiche) return base;
   const option = industry.subNiche.options.find((o) => o.id === subNicheId);
   if (!option?.triggers?.length) return base;
-  // Merge + dedupe
   return [...new Set([...base, ...option.triggers])];
 }
 
@@ -274,8 +270,7 @@ export function getBusinessModelForIndustry(industryLabel) {
 }
 
 /**
- * Industry → industryBenchmarks.js key. Null means no Wave 1 benchmarks
- * (Wave 2 regulated industries — budget simulator shows "no benchmarks yet").
+ * Industry → industryBenchmarks.js key. Null means the industry has no benchmarks yet.
  */
 export function getBenchmarksKey(industryLabel) {
   return getIndustryByLabel(industryLabel)?.benchmarksKey || null;

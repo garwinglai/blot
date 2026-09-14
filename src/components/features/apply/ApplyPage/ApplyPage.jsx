@@ -12,22 +12,18 @@ import ApplyFaq from "./ApplyFaq";
 /**
  * /apply — the ad spend giveaway.
  *
- * ⚠️ IT DELIBERATELY DOES NOT WEAR TopNav, and that is the one structural
- * difference between this and every other marketing page. A nav bar offers a
- * visitor five other places to go, and the entire job of this page is one form.
- * What it keeps is a wordmark in the corner, which is what a stranger arriving
- * from an ad needs to answer "who is asking me for my phone number".
+ * ⚠️ No TopNav, deliberately: a nav bar offers a visitor five other places to
+ * go, and the entire job of this page is one form. It keeps a wordmark in the
+ * corner, so a stranger arriving from an ad can answer "who is asking me for
+ * my phone number".
  *
- * ⚠️ THE FOOTER STAYS, THOUGH. Privacy Policy, Terms and Your Privacy Choices are
- * required to be reachable from every page (see Footer), and a form collecting
- * names and phone numbers is the last page on the site that should be missing
- * them.
+ * ⚠️ The footer stays. Privacy Policy, Terms and Your Privacy Choices must be
+ * reachable from every page, and a form collecting names and phone numbers is
+ * the last page that should be missing them.
  *
- * ⚠️ THE ORDER IS THE ARGUMENT: offer, then the catch, then who it is for, then
- * the form, then the objections. The catch sits SECOND on purpose. This reader
- * already runs their own ads and has filled in enough lead magnets to assume the
- * worst about a free $3,000, and the fastest way to lose them is to make them
- * scroll past a form to find out what we want in return.
+ * ⚠️ The order is the argument: offer, then the catch, then who it is for,
+ * then the form, then the objections. The catch sits second on purpose, before
+ * this reader can start assuming the worst about a free $3,000.
  */
 export default function ApplyPage() {
   // Re-asserted on mount, exactly as LandingPageV2 and SignupPage do it. The

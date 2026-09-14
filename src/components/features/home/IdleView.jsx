@@ -9,12 +9,10 @@ import HomeFooter from "./HomeFooter";
  * Centered chat block shown on the initial home page (no conversation).
  * Greeting + SuggestivePrompts + ChatInput + Footer.
  *
- * ⚠️ THE WELCOME TUTORIAL IS NOT HERE AND MUST STILL LOCK THIS COMPOSER. The
- * tutorial lives in a conversation, so it normally renders through ActiveView —
- * but there is a window on first load, and a longer one if creating that
- * conversation fails, where no conversation is active and this view is what the
- * owner sees. A composer that works here would be a hole straight through the
- * gate, so `disabled` and `lockLabel` are threaded down from the panel.
+ * ⚠️ The welcome tutorial must still lock this composer. The tutorial renders
+ * through ActiveView, but this view shows on first load and when creating its
+ * conversation fails. `disabled` and `lockLabel` come down from the panel so
+ * this composer is not a way around the gate.
  */
 export default function IdleView({
   userName,
@@ -32,9 +30,8 @@ export default function IdleView({
   disabled = false,
   lockLabel = null,
 }) {
-  // px-2, not pl-2: the block only sits centered while it's narrower than the
-  // column, so once a panel squeezes the chat below max-w-2xl the composer ran
-  // flush against the right border while keeping its left inset.
+  // px-2, not pl-2: once a panel squeezes the chat below max-w-2xl the block is
+  // no longer centered and needs a right inset too.
   return (
     <motion.div
       key="idle"
@@ -45,8 +42,7 @@ export default function IdleView({
       className="@container/idle flex-1 overflow-y-auto px-2"
     >
       {/* min-h-full + justify-center keeps the block vertically centered when
-          it fits and lets it scroll when it doesn't. Plain flex centering with
-          overflow-hidden clipped the top of taller content. */}
+          it fits and lets it scroll when it doesn't, without clipping the top. */}
       <div className="min-h-full flex flex-col items-center justify-center py-6">
         <div className="w-full max-w-2xl min-w-0">
           <HomeGreeting userName={userName} compact={compact} />

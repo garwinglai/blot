@@ -6,8 +6,8 @@
  * This is the edit-path counterpart to runAdaptiveArticulation: the SAME
  * strategist, fed the SAME real inputs (cohort, brand, economics via
  * loadStrategistContext + the original working_draft) — NOT the degraded
- * cohort:null path the deterministic REGEN structure recompute used. The LLM
- * decides; we diff its call against the plan as it stands and surface the delta.
+ * cohort:null deterministic structure recompute. The LLM decides; we diff its
+ * call against the plan as it stands and surface the delta.
  * We never mutate the plan here — suggest only.
  *
  * Dependency-injected (loadContext / runStrategist) so it's unit-testable.

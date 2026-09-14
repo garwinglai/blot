@@ -1,5 +1,5 @@
 /**
- * 7-layer benchmark resolution per master §6.
+ * 7-layer benchmark resolution.
  *
  * L1: this product, this account (resolveL1Benchmarks)
  * L2: this brand, all products — brand-driven metrics only (resolveL2Benchmarks)
@@ -9,11 +9,9 @@
  * L6: industry pooled (industryBenchmarks)
  * L7: cross-industry medians (benchmarks)
  *
- * Phase E §25 wire-map note: this dispatcher prepends L1/L2 ahead of the
- * existing L3-L7 cascade. The legacy `source` strings ("blot_platform",
- * "blot_platform_relaxed", "industry_objective", "industry_external",
- * "industry_cross_industry") stay for backward compat; new layer fields
- * (`layer`, `layerName`, `dataVolume`) are additive.
+ * Results carry both a `source` string ("blot_platform", "blot_platform_relaxed",
+ * "industry_objective", "industry_external", "industry_cross_industry") and the
+ * layer fields (`layer`, `layerName`, `dataVolume`).
  */
 
 import { lookupIndustryBenchmarks, lookupBenchmark } from "@/playbooks/industryBenchmarks";
@@ -110,9 +108,6 @@ export function deriveProductType(industry) {
  * Query platform_benchmarks for an exact dimension match.
  * Returns null if no match or insufficient data.
  */
-// Source: master §7 platform_benchmarks v5 columns | confidence: HIGH
-// margin_tier removed 2026-05-01 — buyer-behavior metrics don't depend on
-// seller margin (see migration 20260501_v5_remove_margin_tier_dim.sql).
 const PLATFORM_SELECT = "campaign_count, median_cpm_cents, p25_cpm_cents, p75_cpm_cents, median_ctr_pct, p25_ctr_pct, p75_ctr_pct, median_cvr_pct, p25_cvr_pct, p75_cvr_pct, median_cpa_cents, p25_cpa_cents, p75_cpa_cents, median_cpc_cents, median_cpl_cents, median_cpp_cents, median_roas, median_frequency, median_lpv_rate_pct, p25_lpv_rate_pct, p75_lpv_rate_pct, median_atc_per_lpv_pct, p25_atc_per_lpv_pct, p75_atc_per_lpv_pct, median_purchase_per_atc_pct, p25_purchase_per_atc_pct, p75_purchase_per_atc_pct, audience_role";
 
 async function queryPlatformBenchmarks(supabase, dims) {
@@ -209,7 +204,7 @@ function formatPlatformResult(row, source, confidence) {
     roas: row.median_roas != null ? Number(row.median_roas) : null,
     frequency: row.median_frequency != null ? Number(row.median_frequency) : null,
     campaignCount: row.campaign_count,
-    // v5 funnel-stage rates (master §7) — null when row predates Phase E aggregator
+    // Funnel-stage rates, null when the row has none
     lpvRatePct: numOrNull(row.median_lpv_rate_pct),
     atcPerLpvPct: numOrNull(row.median_atc_per_lpv_pct),
     purchasePerAtcPct: numOrNull(row.median_purchase_per_atc_pct),
@@ -240,7 +235,7 @@ function numOrNull(v) { return v != null ? Number(v) : null; }
  * Returns the same shape as platform benchmark results.
  */
 function getExternalBenchmarks(industry, objective) {
-  // L5: Industry × objective curated 2025/26 (master §6).
+  // L5: Industry × objective curated 2025/26.
   // Prefer this over the L6 pooled-industry lookup whenever objective is known.
   if (objective) {
     const objBench = lookupBenchmark(industry, objective);
@@ -333,7 +328,7 @@ function pointsOnly(map) {
 // ── Main resolution function ────────────────────────────────────────────────
 
 /**
- * Resolve benchmarks via the 7-layer waterfall (master §6).
+ * Resolve benchmarks via the 7-layer waterfall.
  *
  * @param {Object} args
  * @param {Object} args.supabase - Supabase client (service role for cross-user reads)
@@ -348,7 +343,7 @@ function pointsOnly(map) {
  * @param {string} [args.metaObjective] - Meta-keyed objective (OUTCOME_SALES, etc.) for L1/L2
  * @param {string} [args.optimizationEvent]
  * @param {string} [args.geoRegion]
- * @param {string} [args.audienceRole] - "prospecting" | "retention" | "all" (master §7)
+ * @param {string} [args.audienceRole] - "prospecting" | "retention" | "all"
  * @returns {Promise<{ source, layer, layerName, confidence, cpmCents, ctrPct, cvrPct, cpaCents, roas, campaignCount, perMetric, dataVolume, attributionText }>}
  */
 export async function resolveBenchmarks({
@@ -404,7 +399,7 @@ export async function resolveBenchmarks({
   // smallest bracket). Forcing "0_15" when budget is unstated biases
   // projected CPA toward small-budget campaigns — which run hotter — and
   // that bias cascades into recommended_daily, kill rules, and verdicts.
-  // Same rationale applies to AOV when not on file. resolveProductType ran
+  // Same rationale applies to AOV when not on file. deriveProductType ran
   // earlier so productType always has a default.
   const hasBudget = Number.isFinite(dailyBudgetCents) && dailyBudgetCents > 0;
   const hasAov = Number.isFinite(aovCents) && aovCents > 0;

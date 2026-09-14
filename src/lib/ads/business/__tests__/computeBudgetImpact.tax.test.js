@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { computeBudgetImpact } from "../computeBudgetImpact";
 
 /**
- * computeBudgetImpact had NO test file, and it holds one of the three live
- * break-even derivations that bypass mathHelpers. These cover the tax netting
- * and, just as importantly, that the untaxed path is unchanged.
+ * computeBudgetImpact holds one of the three live break-even derivations that
+ * bypass mathHelpers. These cover the tax netting and, just as importantly,
+ * that the untaxed path is unchanged.
  */
 
 const BASE = {
@@ -41,8 +41,8 @@ describe("computeBudgetImpact — break-even nets out confirmed VAT", () => {
   });
 
   it("lowers the ceiling, so the same CPA can flip from profitable to unprofitable", () => {
-    // A CPA sitting between the gross and net ceilings is the exact case that
-    // was being graded wrong: affordable against the shelf price, a loss in fact.
+    // A CPA between the gross and net ceilings is affordable against the shelf
+    // price but a loss in fact — the case tax-netting has to catch.
     const withCpa = (tax) =>
       computeBudgetImpact({ ...BASE, tax, resolvedBenchmarks: { cpaCents: 3500 } });
 

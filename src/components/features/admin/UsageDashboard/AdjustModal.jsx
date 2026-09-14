@@ -11,9 +11,7 @@ const TABS = [
 ];
 
 /**
- * One account, two things you can hand it. The tabs exist because these are the
- * same decision — "give this person more room" — reached from the same row, and
- * they used to be one screen and one CLI script nobody remembered.
+ * One account, two things you can hand it: credits or free trial days.
  *
  * Each panel owns its own state and submit. Nothing is shared but the user.
  */

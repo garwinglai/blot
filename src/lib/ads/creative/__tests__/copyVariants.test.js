@@ -5,7 +5,7 @@ import {
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 
 /**
- * ⚠️ MANY WORDINGS, ONE ARGUMENT. Every test below exists to keep this from
+ * ⚠️ Many wordings, one argument. Every test below exists to keep this from
  * turning into Dynamic Creative, where five lines become five angles inside one
  * ad and the analyzer can no longer say which argument worked.
  */
@@ -32,7 +32,7 @@ describe("resolveTextVariants", () => {
   });
 
   /**
-   * ⚠️ GATE 1. Quietly running four rewrites of a sentence the advertiser wrote
+   * ⚠️ Gate 1: quietly running four rewrites of a sentence the advertiser wrote
    * and approved is approval theatre — the card says "here is your copy" and
    * Meta serves something they never read.
    */
@@ -48,7 +48,7 @@ describe("resolveTextVariants", () => {
   });
 
   /**
-   * ⚠️ GATE 2, AND THE ONE THAT MATTERS MOST. A human reads the primary
+   * ⚠️ Gate 2, and the one that matters most: a human reads the primary
    * carefully on the approval card. Nobody reads alternate four that carefully,
    * so it is exactly where an invented statistic gets into a paid ad.
    */
@@ -83,7 +83,7 @@ describe("resolveTextVariants", () => {
     expect(dropped[0].reason).toBe("invented_figure");
   });
 
-  /** ⚠️ GATE 3. Two wordings a comma apart teach Meta nothing and burn a slot. */
+  /** ⚠️ Gate 3: two wordings a comma apart teach Meta nothing and burn a slot. */
   it("drops a reworded copy of a line it already kept", () => {
     const { texts, dropped } = resolveTextVariants({
       ...base,
@@ -106,7 +106,7 @@ describe("resolveTextVariants", () => {
     expect(texts).toHaveLength(3);
   });
 
-  /** ⚠️ GATE 4. One over-long alternate must never cost the whole ad. */
+  /** ⚠️ Gate 4: one over-long alternate must never cost the whole ad. */
   it("drops an unshippable alternate instead of letting Meta reject the ad", () => {
     const { texts, dropped } = resolveTextVariants({
       ...base,
@@ -185,7 +185,7 @@ describe("copyWithVariants", () => {
   });
 
   /**
-   * ⚠️ DESCRIPTION SHIPS ALONE ON PURPOSE — it does not render on Stories, Reels
+   * ⚠️ Description ships alone on purpose — it does not render on Stories, Reels
    * or most feed placements, so a second one buys nothing and costs review
    * attention on the approval card.
    */
@@ -227,10 +227,8 @@ describe("copyWithVariants", () => {
 });
 
 /**
- * ⚠️ GATE 5, AND IT RE-OPENS AN OLD WOUND IF IT IS MISSING. The agreed hook is
- * binding by containment — that rule was written after a campaign shipped
- * without the line the owner had just approved. Generating three more bodies
- * puts it back at risk in a new way: the approved line would appear in one
+ * ⚠️ Gate 5: the agreed hook is binding by containment. Generating three more
+ * bodies risks losing it in a new way — the approved line would appear in one
  * impression of four and the other three would open with something nobody saw.
  */
 describe("the agreed hook survives into every variant", () => {
@@ -263,9 +261,9 @@ describe("the agreed hook survives into every variant", () => {
   });
 
   /**
-   * ⚠️ GATE WHERE YOU CAN BE SURE. The writer is allowed to tighten an agreed
-   * hook for rhythm. Once it has, there is no verbatim anchor left, and
-   * demanding one would drop every alternate on every ad with a directed hook.
+   * ⚠️ The writer is allowed to tighten an agreed hook for rhythm. Once it has,
+   * there is no verbatim anchor left, and demanding one would drop every
+   * alternate on every ad with a directed hook.
    */
   it("stops enforcing once the lead itself has reworded the hook", () => {
     const { texts, dropped } = resolveTextVariants({

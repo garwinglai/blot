@@ -6,10 +6,8 @@
  * source + a review date, and staleness is detectable so a human knows when to
  * re-verify.
  *
- * A/B testing is the first consumer (assessABTestViability in ./abTest.js). The
- * shape is deliberately general so other defaults (bid, placements, structure)
- * can move their guidance in here over time — one place Blot cites when it makes
- * the call.
+ * Consumers: assessABTestViability (./abTest.js) and the strategist's structure
+ * guidance (renderStrategyGuidance). One place Blot cites when it makes the call.
  *
  * ⚠ VALUES TO VERIFY (see valuesToVerify): re-read Meta's live Business Help +
  * Advantage+ / A/B test pages each review cycle and update value + lastReviewed.
@@ -51,9 +49,8 @@ export const META_GUIDANCE = {
   },
 
   // Structural strategy posture (Andromeda era) — the guidance the strategist
-  // grounds its structure / audience / budget-control call on. Housed HERE
-  // (dated, cited, refreshable) rather than hardcoded in the decision prompt, so
-  // a refresh updates every decision at once and it can't silently go stale.
+  // grounds its structure / audience / budget-control call on. Kept here, dated
+  // and cited, so a refresh updates every decision at once.
   structure: {
     stance: "broad-creative-diversity",
     principles: [

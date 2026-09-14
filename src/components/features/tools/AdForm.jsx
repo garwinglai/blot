@@ -27,10 +27,9 @@ export default function AdForm() {
       setFileError("That file is over 25MB. A smaller export will go through.");
       return;
     }
-    // ⚠️ A VIDEO OVER ~18MB IS REFUSED HERE RATHER THAN AFTER THE EMAIL. Gemini
-    // takes video inline up to about 18MB, so a 22MB clip would pass the upload,
-    // pass verification, and fail at the one moment the visitor is watching —
-    // having already spent their one free run on this tool.
+    // Refused here rather than after the email: Gemini takes video inline up
+    // to about 18MB, so a larger clip would pass upload and verification and
+    // fail only after the visitor has spent their one free run on this tool.
     if (chosen.type.startsWith("video/") && chosen.size > 18 * 1024 * 1024) {
       setFileError("Videos need to be under about 18MB. A shorter cut or a lower bitrate export will work.");
       return;

@@ -2,26 +2,21 @@
  * WHICH of the owner's past campaigns this plan learns from — and what it says out
  * loud about the ones it does not.
  *
- * ## ⚠️ THE DIAGNOSIS PICKED ITS PAST CAMPAIGN BY BEING THE WORST ONE
+ * ## ⚠️ Selection needs a relevance test and a reliability floor, or it picks by cost
  *
- * `loadPastMetaAdSets` sorts by lifetime spend and returns the top 100. The diagnosis
- * then sorted those by `cost_per_result_cents` descending and spoke the top three —
- * so the campaign Blot planned from was, by construction, the most expensive failure
- * on the account. There was no relevance test, no event-type test, and no reliability
- * floor anywhere on that path.
+ * `loadPastMetaAdSets` sorts by lifetime spend and returns the top 100. Sorting those
+ * by `cost_per_result_cents` descending and speaking the top three plans from whatever
+ * is, by construction, the most expensive failure on the account — with no relevance
+ * test, no event-type test, and no reliability floor. A campaign with one conversion
+ * has no cost per result. It has one conversion.
  *
- * Live 2026-09-11 that produced the owner's second dogfood complaint: an account with
- * two campaigns, and Blot planned from the one that had spent $345.47 for a single
- * lead — then called it "the last leads campaign you ran", a recency claim about a
- * selection made on cost. One conversion is not a cost per lead. It is one conversion.
+ * `relevanceMatcher` weighs past ad sets for relevance, tags each with what is portable
+ * (auction price, creative response, or the whole funnel), and tiers the result on
+ * event volume × freshness — wired into `computeBudgetRecommendation`. This module is
+ * the other half: the deterministic reliability floor, and the accounting of what was
+ * set aside.
  *
- * The budget path already had the answer. `relevanceMatcher` weighs past ad sets for
- * relevance, tags each with what is portable (auction price, creative response, or the
- * whole funnel), and tiers the result on event volume × freshness. It has been wired
- * into `computeBudgetRecommendation` and nothing else. This module is the other half:
- * the deterministic reliability floor, and the accounting of what was set aside.
- *
- * ## ⚠️ AND IT ALWAYS SAYS WHEN IT USED NOTHING
+ * ## ⚠️ And it always says when it used nothing
  *
  * Silently discarding an owner's own campaigns is the worst available outcome. They
  * know that history exists; if Blot never mentions it, the only two readings are that
@@ -50,11 +45,11 @@ export const MAX_SPOKEN = 3;
 /**
  * What a past ad set must have MEASURED for its cost to be this campaign's cost.
  *
- * ⚠️ DERIVED FROM THE OBJECTIVE'S OWN OPTIMIZATION EVENT, never a private map. The
- * optimization events live once, in resolveOptimization.js, and every place that kept
- * its own copy eventually drifted from it — the budget path's hardcoded "PURCHASE" is
- * the one that shipped. This translates that single source into the insight action
- * slug Meta reports conversions under, which is the only extra step.
+ * ⚠️ Derived from the objective's own optimization event, never a private map. The
+ * optimization events live once, in resolveOptimization.js; a private copy here would
+ * drift from it the way the budget path's hardcoded "PURCHASE" once did. This
+ * translates that single source into the insight action slug Meta reports conversions
+ * under, which is the only extra step.
  *
  * ⚠️ A cost-per-lead is not a cost-per-purchase. The whole reason `event_type` exists
  * on past performance is that treating them as one number is how lead-gen costs leak
@@ -79,14 +74,13 @@ export function intendedEventType(objective) {
 /**
  * The new campaign's intent, in the shape `relevanceMatcher` consumes.
  *
- * ⚠️ THE LANDING URL IS SET THREE WAYS ON PURPOSE. `preFilterAdSets` reads
+ * ⚠️ The landing URL is set three ways on purpose. `preFilterAdSets` reads
  * `landing_page_url || product_url`; `detectCleanSegmentRollup` reads
  * `landing_url || landing_page_url`. One value, three keys, so neither reader
  * silently sees nothing and waves every ad set through.
  *
- * ⚠️ AND THE OPTIMIZATION EVENT COMES OFF THE OBJECTIVE, not a constant. The budget
- * path hardcodes PURCHASE, which is why a leads campaign was matched against purchase
- * history there.
+ * ⚠️ And the optimization event comes off the objective, not a constant — a hardcoded
+ * PURCHASE here would match a leads campaign against purchase history.
  */
 export function buildDiagnosisIntent({ product, objective, industry = null, nowIso = null }) {
   const url = product?.product_url || product?.landing_page_url || null;
@@ -115,20 +109,20 @@ export function buildDiagnosisIntent({ product, objective, industry = null, nowI
  * What the owner's own tag says about whether this campaign sold the thing we are
  * about to sell.
  *
- * ## ⚠️ THE TAG IS ASYMMETRIC AND READING IT SYMMETRICALLY WOULD DELETE THE FEATURE
+ * ## ⚠️ The tag is asymmetric, and reading it symmetrically would delete the feature
  *
  * `campaigns.product_id` is set by the "Link a product" modal and by Blot's own build
- * path. In production 16 of 17 Blot-built campaigns carry one and ONE of 94 imported
- * campaigns does, because the Meta import never sets it. So the two directions carry
+ * path. The Meta import never sets it, so on most accounts almost every imported
+ * campaign carries no tag while most Blot-built ones do. The two directions carry
  * completely different weight:
  *
  *   - tagged to THIS product   → a human said so. Strongest product signal available,
  *                                and it beats a landing-URL guess.
  *   - tagged to ANOTHER product → also a human. Hard exclude, and we can name the
  *                                reason in a way the owner recognises.
- *   - no tag at all            → says NOTHING. Ninety-three of ninety-four campaigns
- *                                are here. Treating it as "not this product" would
- *                                throw away essentially all history on every account.
+ *   - no tag at all            → says nothing. Most imported campaigns are here.
+ *                                Treating it as "not this product" would throw away
+ *                                essentially all history on every account.
  *
  * Untagged therefore falls through to the landing-URL inference, and everything built
  * on it is labelled inferred rather than confirmed — because that is what it is.
@@ -169,15 +163,15 @@ function normalizeRow(r) {
 /**
  * Why this ad set's numbers cannot steer a plan. Empty means they can.
  *
- * ⚠️ EACH ENTRY IS A SENTENCE THE OWNER CAN CHECK, not a label. "low spend" tells
+ * ⚠️ Each entry is a sentence the owner can check, not a label. "low spend" tells
  * them nothing; "$24 spent, under the $50 where Meta's numbers start to mean
  * anything" tells them exactly what bar was applied and lets them argue with it.
  */
 export function blockingReasons(row, { currency = "USD", productId = null, productNames = null } = {}) {
   const out = [];
   /**
-   * ⚠️ FIRST, AND IT IS THE ONLY BLOCKER THAT COMES FROM A HUMAN RATHER THAN A
-   * THRESHOLD. Every other reason here is Blot's arithmetic about whether numbers can
+   * ⚠️ Checked first, and it is the only blocker that comes from a human rather than a
+   * threshold. Every other reason here is Blot's arithmetic about whether numbers can
    * be read. This one is the owner telling us, through the Link a product modal, that
    * the campaign sold something else — so it outranks anything we could infer, and it
    * is worth naming the product back to them because that is a fact they can check.
@@ -215,10 +209,10 @@ function caveats(row, { intendedEvent, objective, productId }) {
     out.push(`${row.conversions} results is under Meta's 50, so read it as a direction, not a number`);
   }
   /**
-   * ⚠️ THE DECLARED OBJECTIVE OUTRANKS WHAT HAPPENED TO CONVERT, and it is a different
+   * ⚠️ The declared objective outranks what happened to convert, and it is a different
    * question. `event_type` is whatever Meta counted — a leads campaign that caught one
    * stray purchase reads as event_type "purchase" and is still not a sales campaign.
-   * The objective is what the owner ASKED Meta to go and find, which is what decides
+   * The objective is what the owner asked Meta to go and find, which is what decides
    * whose auction it competed in and which people it was shown to.
    */
   const pastObjective = (row.campaign_objective || "").toUpperCase();
@@ -233,10 +227,11 @@ function caveats(row, { intendedEvent, objective, productId }) {
     out.push(`it measured ${row.event_type}s, not ${intendedEvent}s, so its cost is not this campaign's cost`);
   }
   /**
-   * ⚠️ SAID OUT LOUD BECAUSE IT IS A GUESS. With 93 of 94 imported campaigns untagged,
-   * almost every match on a real account is inferred from where the ads pointed. That
-   * is usually right and it is not the owner's word, so it gets stated as an inference
-   * they can correct rather than presented as a fact about their account.
+   * ⚠️ Said out loud because it is a guess. Most imported campaigns carry no product
+   * tag, so almost every match on a real account is inferred from where the ads
+   * pointed. That is usually right and it is not the owner's word, so it gets stated
+   * as an inference they can correct rather than presented as a fact about their
+   * account.
    */
   if (productId && productVerdict(row, productId) === "inferred") {
     out.push("nobody linked that campaign to a product, so this is read off where its ads pointed — say so, and let them correct it");
@@ -313,11 +308,11 @@ export function selectPastEvidence({
     const verdict = verdictById && row.ad_set_id ? verdictById.get(row.ad_set_id) : null;
     const unmatched = verdictById && (!verdict || !verdict.matched);
     /**
-     * ⚠️ THE OWNER'S PICK OVERRIDES EVERY TEST HERE, AND KEEPS ITS WARNINGS.
+     * ⚠️ The owner's pick overrides every test here, and keeps its warnings.
      *
      * They know their account. If they say a campaign is the fair comparison, it is —
      * the same override `forceUsePastData` already gives the budget path. What must
-     * NOT happen is the warnings disappearing with the block: a thin campaign the
+     * not happen is the warnings disappearing with the block: a thin campaign the
      * owner insisted on is still thin, and the reasons move into the caveats so they
      * are still spoken beside the number.
      */
@@ -358,9 +353,9 @@ export function selectPastEvidence({
   setAside.sort((a, b) => b.spend_cents - a.spend_cents);
 
   /**
-   * ⚠️ READABLE IS ABOUT STATISTICAL POWER, NOT PROVENANCE, and the two must not be
+   * ⚠️ Readable is about statistical power, not provenance, and the two must not be
    * collapsed. An untagged campaign with 400 purchases is a number you can read; the
-   * fact that we inferred its product from a landing URL is a caveat to SPEAK, not a
+   * fact that we inferred its product from a landing URL is a caveat to speak, not a
    * reason to call 400 conversions thin. Tested on the facts rather than on whether
    * the caveat list is empty, so adding a caveat can never silently downgrade a tier.
    */
@@ -374,18 +369,14 @@ export function selectPastEvidence({
     && u.product_match !== "different_product");
 
   /**
-   * ⚠️ THE QUESTION IS ONLY WORTH ASKING WHEN THE OWNER KNOWS SOMETHING WE DO NOT.
-   *
+   * ⚠️ The question is only worth asking when the owner knows something we do not.
    * Two usable campaigns measuring the same event are not a question — average them.
-   * Two measuring DIFFERENT events, or selling different things, genuinely are: only
-   * the owner can say which one this campaign is the sequel to. Anything else is the
-   * interrogation the whole beat overhaul exists to remove.
-   */
-  /**
-   * ⚠️ AND A CONFIRMED TAG ANSWERS THE QUESTION BEFORE IT IS ASKED. If the owner has
-   * already linked a campaign to this product, that IS the answer — asking again would
-   * be asking them to repeat themselves, which is exactly the repetition the beat
-   * overhaul exists to remove.
+   * Two measuring different events, or selling different things, genuinely are: only
+   * the owner can say which one this campaign is the sequel to.
+   *
+   * A confirmed tag answers the question before it is asked. If the owner has already
+   * linked a campaign to this product, that IS the answer — asking again would be
+   * asking them to repeat themselves.
    */
   const spans = new Set(used.map((u) => `${u.campaign_objective || u.event_type || "none"}`));
   const ambiguous = !pinned
@@ -409,9 +400,9 @@ export function selectPastEvidence({
       : used.length === 0 ? "thin"
         : readable.length ? "strong" : "moderate",
     /**
-     * ⚠️ THE ONE THE OWNER ASKED FOR BY NAME. History exists and none of it is being
-     * used: that has to be said out loud, every time, or the only readings left are
-     * that Blot could not see it or did not bother.
+     * ⚠️ History exists and none of it is being used: that has to be said out loud,
+     * every time, or the only readings left are that Blot could not see it or did not
+     * bother.
      */
     found_but_unused: foundButUnused,
     ask_which: ambiguous,
@@ -429,7 +420,7 @@ const MAX_CANDIDATES = 8;
 /**
  * The owner's campaigns as a choosable list — one row per CAMPAIGN, not per ad set.
  *
- * ⚠️ ROLLED UP, BECAUSE THE OWNER NAMED CAMPAIGNS AND WE STORE AD SETS. A campaign
+ * ⚠️ Rolled up, because the owner named campaigns and we store ad sets. A campaign
  * running four ad sets would otherwise appear four times under one name, which is a
  * picker that cannot be answered. Spend and results sum; the detail line carries what
  * they need to choose with, in their own numbers.

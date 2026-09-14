@@ -11,9 +11,8 @@ import { createAdminClient } from "@/services/database/admin";
 
 export const runtime = "nodejs";
 
-// `grant_pro_bonus` is RETIRED — nothing issues it any more. The label stays
-// because this is a read path over history: rows granted before the perk was
-// removed still exist, and dropping the label would render them blank.
+// Nothing issues `grant_pro_bonus` now, but old ledger rows still carry it, and
+// dropping the label would render them blank.
 // The two referral reasons are the two SIDES of one payout and read from
 // opposite ends: `grant_referral` is what you earned for sending the link,
 // `grant_referral_friend` is what you were given for arriving on one.

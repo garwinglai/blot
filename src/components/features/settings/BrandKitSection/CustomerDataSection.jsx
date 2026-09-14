@@ -19,25 +19,16 @@ import { classifyAudienceState } from "@/lib/audiences/state";
 import MetaCustomAudienceTosModal from "./MetaCustomAudienceTosModal";
 
 /**
- * Brand Kit → Customers
+ * Brand Kit → Audience
  *
  * The user's first-party customer data — saved lists and the Meta audiences
  * derived from them (past customers, lookalikes, value-based lookalikes). These
  * are assets Blot reaches for when a strategy calls for retargeting, a lookalike
  * seed, or an exclusion; not a single "default audience" you set and forget.
- * Adds over the intake picker:
- *   - Full-list view (not just "top 3")
- *   - Per-audience status chips (standard / value-based / lookalike)
- *   - Resync (Shopify only) + Upload new + Delete
- *   - Last-synced display
- *
- * The per-list "default" marker still records which list the intake picker
- * pre-selects (harmless convenience), so that mechanic is preserved.
  */
 export default function CustomerDataSection({ onSwitchTab }) {
-  // Lists come from the shared SWR cache so the intake audience picker stays
-  // in sync — adding / deleting / resyncing here mutates the cache and the
-  // intake picker re-renders without a manual reload.
+  // Lists come from the shared SWR cache, so adding, deleting or resyncing here
+  // updates every other consumer without a manual reload.
   const { lists, loading, refresh: refreshLists } = useCustomerLists(true);
   const { audience: defaultAudience, setSection: setDefaultSection } = useCampaignDefaults();
   const [error, setError] = useState(null);
@@ -382,9 +373,7 @@ export default function CustomerDataSection({ onSwitchTab }) {
       )}
 
       {/* Meta connected but Custom Audience Terms not yet accepted for this
-          ad account. We learn this when Meta returns subcode 1870090 on an
-          upload attempt — metaTosUrl gets populated with the account-specific
-          acceptance URL. Buttons above are hidden while this state is active. */}
+          ad account. Buttons above are hidden while metaTosUrl is set. */}
       {metaConnected && metaTosUrl && (
         <ActionBanner
           icon={ExclamationTriangleIcon}
@@ -509,17 +498,14 @@ export default function CustomerDataSection({ onSwitchTab }) {
           if (uploading) return;
           setUploadOpen(false);
           setError(null);
-          // Keep metaTosUrl persisted — the section-level banner surfaces the
-          // accept-terms CTA even after the modal is closed, so the user can
-          // resolve the gate without reopening the upload dialog.
+          // metaTosUrl is kept so the section-level banner still shows the
+          // accept-terms CTA after the modal closes.
         }}
         title="Upload customer list"
         maxWidth="max-w-lg"
         showCloseButton={!uploading}
       >
         <div className="space-y-3">
-          {/* Example table — mirrors the intake ExampleModal so users see one
-              consistent format reference regardless of where they upload from. */}
           <div className="rounded-md border border-slate/20 overflow-hidden">
             <table className="w-full text-[12px] border-collapse">
               <thead>
@@ -691,7 +677,7 @@ function AudienceRow({
   const Icon = isShopify ? ShoppingBagIcon : ArrowUpTrayIcon;
   const lastSynced = isShopify ? formatLastSynced(list.shopify_last_synced_at) : null;
   const built = getBuiltAudiences(list);
-  // Mirror the intake gate: only `ready` audiences are saveable as default.
+  // Only `ready` audiences are saveable as default.
   // If Meta later flips a matching/too_small/failed audience to dead, a saved
   // default would silently seed a broken id into every future plan.
   const stateBadge = renderStateBadge(state);

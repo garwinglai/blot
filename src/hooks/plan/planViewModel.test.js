@@ -280,8 +280,7 @@ describe("buildV4ViewModel", () => {
       })
     );
     // Daily-derived path takes precedence when duration is set, so this still
-    // resolves into the daily form via deriveDailyCents. Keep the assertion in
-    // sync with that behavior.
+    // resolves into the daily form via deriveDailyCents.
     expect(vm.scheduleLabel).toBe("14-day plan · $500/day");
   });
 

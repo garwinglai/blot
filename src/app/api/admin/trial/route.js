@@ -7,7 +7,7 @@
  * the admin PAGES never runs here — `requireAdmin()` is the only thing standing
  * in front of a service-role write that hands out free product.
  *
- * ⚠️ THE EMAIL IS RESOLVED SERVER-SIDE FROM THE userId, NEVER TAKEN FROM THE BODY.
+ * ⚠️ The email is resolved server-side from the userId, never taken from the body.
  * trial_grants is keyed on the normalized email while every admin screen lists
  * people by user_id, so something has to bridge the two. Trusting a client-supplied
  * email would let a malformed (or hand-crafted) request extend a trial for an
@@ -60,7 +60,7 @@ export async function POST(request) {
   const result = await extendTrial({
     email: target.user.email,
     days: delta,
-    // ⚠️ REQUIRED, NOT OPTIONAL. When no trial_grants row exists yet the clock is
+    // ⚠️ Required, not optional. When no trial_grants row exists yet the clock is
     // already reading auth.users.created_at; backfilling the row at now() instead
     // would shove the start date forward and quietly gift a fresh window on top
     // of the comp. See extendTrial.

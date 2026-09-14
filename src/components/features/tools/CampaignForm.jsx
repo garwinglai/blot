@@ -17,17 +17,14 @@ const PLACEHOLDER = {
 };
 
 /**
- * ⚠️ THE EXPORT IS REQUIRED, SO THERE IS NO TYPE-IT-IN PATH ANY MORE. Blot cannot
- * say anything worth reading about a campaign it has no numbers for, and hand
- * typed spend and impressions were both the longest part of this form and the
- * easiest place to fat finger a zero. The trade is real and deliberate: somebody
- * without an export to hand cannot use this tool at all.
+ * The export is required, with no type-it-in path: somebody without an
+ * export to hand cannot use this tool at all, a deliberate trade against hand
+ * typed spend and impressions being the easiest place to fat finger a zero.
  *
- * ⚠️ WHAT REMAINS TYPED IS EXACTLY WHAT META DOES NOT EXPORT — how long it has run,
- * the daily budget, where that budget sits, and how many ad sets and ads there
- * are. Those five decide the learning-phase read, which is the most useful thing
- * this tool says about a campaign under three weeks old, and no CSV has ever
- * carried them.
+ * What remains typed is exactly what Meta does not export: how long it has
+ * run, the daily budget, where that budget sits, and how many ad sets and ads
+ * there are. Those five decide the learning-phase read for a campaign under
+ * three weeks old, and no CSV carries them.
  */
 export default function CampaignForm() {
   const [objective, setObjective] = useState("");
@@ -82,18 +79,11 @@ export default function CampaignForm() {
         return form;
       }}
     >
-      {/* ⚠️ ALWAYS VISIBLE, AND IT USED TO NOT BE. This was nested inside the
-          `objective &&` block below along with the number fields, so the page
-          loaded showing an email box, a website box and a radio group — and the
-          one thing most people came here to do was invisible until they answered
-          something else first.
-
-          The fields down there genuinely depend on the objective: a sales
-          campaign is asked for margin, a lead campaign for close rate. A CSV does
-          not. Its columns are the same whichever objective is picked, so gating
-          it was hiding the fastest path through the form behind an unrelated
-          question. It goes first for the same reason: somebody holding an export
-          should be able to drop it and skip most of what follows. */}
+      {/* Always visible, and first: the fields below genuinely depend on the
+          objective (a sales campaign asks for margin, a lead campaign for
+          close rate), but the CSV's columns are the same whichever objective
+          is picked, so gating it behind that choice would hide the fastest
+          path through the form behind an unrelated question. */}
       <div>
         <span className="block text-sm font-medium text-slate">Ads Manager export</span>
         <p className="mt-1 text-xs text-slate">Export your campaign data from Meta and drop it here.</p>
@@ -139,9 +129,8 @@ export default function CampaignForm() {
         value={objective}
         onChange={(next) => {
           setObjective(next);
-          // ⚠️ CLEARED ON CHANGE. Switching from Sales to Leads leaves a unit
-          // price and a margin behind that the new objective never asks about,
-          // and stale numbers under a changed question are worse than blank ones.
+          // Cleared on change: switching objectives leaves stale numbers behind
+          // for fields the new objective never asks about.
           setValues({});
         }}
       />

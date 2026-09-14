@@ -1,24 +1,18 @@
 /**
- * What each of a pixel's events actually MEANS, as told to us by the owner.
+ * What each of a pixel's events actually means, as told to us by the owner.
  *
- * ⚠️ BLOT CANNOT READ THIS OFF THE NAMES, AND TRYING IS THE ORIGINAL BUG.
+ * ⚠️ Blot cannot read this off the event name. A pixel firing "Lead | Try
+ * Free" 30 times can be 30 button clicks that opened a signup form, not 30
+ * leads — a campaign built on that reading optimizes toward clicks and
+ * reports them as signups. So nothing here infers meaning from a string, and
+ * nothing pre-fills a guess for the owner to rubber-stamp: a confident
+ * suggestion is the decision, because people accept it. Only the owner knows
+ * what their buttons do.
  *
- * A pixel firing "Lead | Try Free" 30 times looks like 30 leads. It was 30
- * button clicks that opened a signup form; the account only exists after OAuth
- * finishes, and the database had zero new rows. A campaign built on that
- * reading optimises toward clicks and reports them as signups — which is
- * exactly the "14 leads, no signups" report that started this work.
- *
- * The word "Lead" is right there in the name and the event is not a lead. So
- * nothing here infers meaning from a string, and nothing pre-fills a guess for
- * the owner to rubber-stamp: a confident suggestion IS the decision, because
- * people accept it. The owner is the only one who knows what their buttons do,
- * so they say, and we store what they said.
- *
- * NOT_A_CONVERSION is a first-class answer, not an escape hatch. Without it the
- * card forces every event onto some Meta enum to let the owner continue, which
- * manufactures the exact mistake above. Most custom events on a real pixel are
- * clicks and page views, and saying so is the correct, complete answer.
+ * NOT_A_CONVERSION is a first-class answer, not an escape hatch. Without it
+ * the card forces every event onto some Meta enum to let the owner continue,
+ * manufacturing the exact mistake above. Most custom events on a real pixel
+ * are clicks and page views, and saying so is the correct, complete answer.
  */
 
 import { canonicalEvent, isStandardEventName } from "@/lib/ads/plan/optimizationEventLabels";
@@ -43,12 +37,11 @@ const TARGET_BY_CANONICAL = Object.freeze(
 /**
  * The owner's answers, keyed canonically.
  *
- * ⚠️ THE ANSWERS ARE KEYED BY THE PIXEL'S RAW NAME ("Lead | Try Free") AND SOME
- * CALLERS ONLY HAVE THE CANONICAL ONE ("LEADTRYFREE"). getPixelEventBreakdown
- * strips to alphanumerics, so the cached volumes and the stored map are two
- * spellings of the same event and a direct lookup silently misses every time —
- * returning "no conversions", which is indistinguishable from the owner having
- * said so. Match the way every other event comparison here matches.
+ * ⚠️ Answers are keyed by the pixel's raw name ("Lead | Try Free") and some
+ * callers only have the canonical one ("LEADTRYFREE") from getPixelEventBreakdown,
+ * which strips to alphanumerics. A direct lookup between the two spellings
+ * silently misses, reading as "no conversions" — indistinguishable from the
+ * owner having said so. Match the way every other event comparison here matches.
  */
 function entriesByCanonical(stored, pixelId) {
   if (!stored || stored.pixel_id !== pixelId) return {};
@@ -79,7 +72,7 @@ export function eventsNeedingMapping(pixelEvents) {
 /**
  * Where this pixel stands: has the owner answered, refused, or neither.
  *
- * ⚠️ "ignored" IS A REAL RESOLUTION. The owner is allowed to decline (no hard
+ * ⚠️ "ignored" is a real resolution. The owner is allowed to decline (no hard
  * blocks), and declining has to be durable — otherwise the card reappears every
  * turn and becomes something to click past rather than something to read.
  *
@@ -109,11 +102,11 @@ export function unmappedEvents(stored, pixelId, pixelEvents) {
  * count toward nothing — an unanswered event is unknown, and guessing it into a
  * bucket is the whole failure mode.
  *
- * ⚠️ MANY-TO-ONE SUMS, AND THAT SUM IS HONEST BUT NOT ACHIEVABLE. Three buttons
- * all meaning "signup" really are 44 signups on the site. Meta still optimises
- * on ONE event name, so it will only ever learn from the biggest of them. Read
- * this total for "is the site converting", and splitCandidates() for "what can
- * Meta actually see".
+ * ⚠️ Many-to-one sums, and that sum is honest but not achievable. Three buttons
+ * all meaning "signup" really are 44 signups on the site, but Meta still
+ * optimizes on one event name, so it only ever learns from the biggest of
+ * them. Read this total for "is the site converting", and splitCandidates()
+ * for "what can Meta actually see".
  */
 export function standardEventVolumes(pixelEvents, stored, pixelId) {
   const entries = entriesByCanonical(stored, pixelId);
@@ -159,13 +152,11 @@ export function splitCandidates(pixelEvents, stored, pixelId) {
 /**
  * True when the pixel records no completed conversion at all.
  *
- * ⚠️ THE MOST IMPORTANT STATE, AND THE ONE NO MAPPING CAN FIX. When every event
- * is a click, there is nothing on the pixel that says a person finished
- * anything. Meta cannot optimise toward an event that never fires, and a
- * campaign built anyway reports clicks as results — numbers in the dashboard,
- * nothing in the database. The answer is not a better mapping, it is firing a
- * real event at the real moment, so Blot has to say that rather than pick the
- * least-bad row.
+ * ⚠️ No mapping can fix this state. When every event is a click, there is
+ * nothing on the pixel that says a person finished anything. Meta cannot
+ * optimize toward an event that never fires, and a campaign built anyway
+ * reports clicks as results. The fix is firing a real event at the real
+ * moment, so Blot has to say that rather than pick the least-bad row.
  */
 export function hasNoConversionEvent(pixelEvents, stored, pixelId) {
   return Object.keys(standardEventVolumes(pixelEvents, stored, pixelId)).length === 0;
@@ -174,13 +165,12 @@ export function hasNoConversionEvent(pixelEvents, stored, pixelId) {
 /**
  * The stored answers for a pixel, found across EVERY integration row.
  *
- * ⚠️ DO NOT RESOLVE THE MAP BY PICKING A ROW. An owner can hold several
- * integration rows for one ad account carrying the same pixel (a re-grant makes
- * a second one), and every rule for choosing "the" row is arbitrary — so the
- * writer picked one, a later read picked the other, and answers that saved
- * perfectly came back as unanswered. The map names the pixel it describes inside
- * its own payload, so searching for that is unambiguous and does not care which
- * row it was written to, or how many rows there are.
+ * ⚠️ Do not resolve the map by picking a row. An owner can hold several
+ * integration rows for one ad account carrying the same pixel (a re-grant
+ * makes a second one), and every rule for choosing "the" row is arbitrary —
+ * a write and a later read can each pick a different one. The map names the
+ * pixel it describes inside its own payload, so searching for that is
+ * unambiguous regardless of which row it was written to.
  *
  * Ties break on the most recently updated answer, which is the one the owner
  * meant.
@@ -213,13 +203,13 @@ export function eventsFromVolumes(volumes) {
 /**
  * The build-time gate: may a Sales or Leads plan be built for this account yet?
  *
- * ⚠️ THIS IS A GATE, NOT A BLOCK, AND THE DIFFERENCE IS THE SKIP BUTTON. It does
- * not force a mapping — it forces a DECISION, one click either way. What it
- * prevents is skipping by ACCIDENT: scrolling past the card and getting a budget
- * sized on industry averages without ever knowing a question was asked. An
- * explicit "skip mapping" passes, because declining is the owner's call.
+ * ⚠️ This is a gate, not a block — the difference is the skip button. It does
+ * not force a mapping, it forces a decision, one click either way. What it
+ * prevents is skipping by accident: scrolling past the card and getting a
+ * budget sized on industry averages without ever knowing a question was
+ * asked. An explicit "skip mapping" passes.
  *
- * Fails OPEN on anything unknown — no pixel, no cached events, upper funnel.
+ * Fails open on anything unknown: no pixel, no cached events, upper funnel.
  * A gate that blocks on missing information punishes people for our gaps.
  *
  * @returns {null | { code, message }} null when the build may proceed.

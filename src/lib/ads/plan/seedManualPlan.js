@@ -18,9 +18,9 @@
  * genuine decision empty, where lib/ads/plan/completeness will report it as
  * missing and the builder will mark it with a ⚠.
  *
- * That now includes the OBJECTIVE. The draft is saved before it is chosen, so
- * the owner can leave and come back to it, and so the choice can be made on the
- * campaign page with the chat beside it rather than in a modal on the way in.
+ * The objective is one of those blanks: the draft saves before it's chosen, so
+ * the owner can leave and return, and pick it on the campaign page with chat
+ * beside it rather than in a modal on the way in.
  *
  * Pure — no IO.
  */
@@ -40,12 +40,11 @@ export function seedManualPlan({ objective = null, product = null, brandName = n
   const productName = product?.title || product?.name || null;
 
   /**
-   * ⚠️ TWO SPELLINGS, TWO HOMES. The plan stores its objective in BLOT form
-   * ("SALES") because resolveOptimization compares against exactly that, while
-   * each campaign entry stores META form ("OUTCOME_SALES"), which is what push
-   * sends and what the brief renders. Writing the same string to both is how a
-   * Traffic plan pushes as link clicks — see buildObjectiveUpdate, which does
-   * this correctly and is the path the objective normally arrives by.
+   * ⚠️ TWO SPELLINGS, TWO HOMES. The plan stores objective in BLOT form
+   * ("SALES") — what resolveOptimization compares against — while each
+   * campaign entry stores META form ("OUTCOME_SALES"), what push sends and
+   * the brief renders. Writing one string to both pushes a Traffic plan as
+   * link clicks. See buildObjectiveUpdate for the normal write path.
    */
   const blotObjective = objective ? normalizeToBlotObjective(objective) : null;
   const metaObjective = objective ? toMetaObjective(objective) : null;

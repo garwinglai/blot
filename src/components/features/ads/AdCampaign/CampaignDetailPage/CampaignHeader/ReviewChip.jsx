@@ -5,24 +5,14 @@ import Tooltip from "@/components/ui/Tooltip";
 import { reviewChipLabel, reviewChipDetail } from "@/lib/ads/adReviewStatus";
 
 /**
- * "2 of 3 ads in review" plus a help icon — beside the campaign's status, not
- * instead of it.
+ * "2 of 3 ads in review" plus a help icon, beside the campaign's status, not
+ * instead of it. A campaign mid-review still spends on ads that already cleared,
+ * so it must never replace "Live on Meta".
  *
- * ⚠️ IT SITS NEXT TO THE STATUS BECAUSE IT IS A DIFFERENT FACT. A campaign
- * mid-review is genuinely live and genuinely spending on whichever ads already
- * cleared; only the ones still queued can't run. Replacing "Live on Meta" with
- * "In review" would tell someone whose money is already moving that nothing is
- * happening yet, which is the one thing a status must never do.
+ * The count is in the label. The explanation sits behind the help icon, which is
+ * a real button so keyboards can reach it. It has no click action.
  *
- * ⚠️ THE COUNT IS IN THE LABEL, THE EXPLANATION IS BEHIND THE ICON. What is
- * visible has to be the part that changes the reader's mind — how many of their
- * ads cannot run yet. What "in review" means, how long Meta takes, and what the
- * remaining ads are doing are all follow-ups, and follow-ups can cost a hover.
- * The help icon is a real button so it is reachable by keyboard, not just by
- * mouse; it has no click action because there is nothing to go to.
- *
- * Renders nothing once everything has cleared, so it appears for the day it is
- * true and then leaves without anyone dismissing it.
+ * Renders nothing once everything has cleared.
  */
 export default function ReviewChip({ summary }) {
   const label = reviewChipLabel(summary);

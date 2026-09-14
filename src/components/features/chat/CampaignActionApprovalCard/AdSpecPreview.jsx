@@ -4,10 +4,8 @@
  * The full ad, as it will exist on Meta, shown before the owner pushes it.
  *
  * A creative refresh happens mid-flight, where there is no plan page to review — chat
- * IS the review surface. The card used to show a 56px thumbnail, the headline, and two
- * clipped lines of body, which meant approving a live Meta write while seeing maybe a
- * third of what was being written. Everything that lands on the ad is here: the image,
- * the complete copy, where the click goes, the button, and which ad set it joins.
+ * IS the review surface. Everything that lands on the ad is here: the image, the
+ * complete copy, where the click goes, the button, and which ad set it joins.
  *
  * Read-only on purpose. Changes happen by talking to Blot, which re-proposes — so
  * there is exactly one path to what ships, and it runs through the conversation.

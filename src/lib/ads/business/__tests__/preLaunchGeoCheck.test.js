@@ -1,13 +1,11 @@
 /**
  * The review checkpoint for an unsettled location.
  *
- * The deal this change made: Blot BUILDS the draft and the creative for a local
- * business whose address it never got, instead of refusing six times and shipping
- * nothing (Lolliday, 2026-08-16). What pays for that leniency is this check — the
- * launch, and only the launch, stops until there is a real location.
- *
- * So these tests are the other half of a bargain. If this file goes green while
- * the blocker is gone, a local campaign can reach Meta with nowhere to run.
+ * Blot builds the draft and the creative for a local business even before it
+ * has a real address. This check is what makes that safe: the launch, and only
+ * the launch, stops until there is a real location. If this file goes green
+ * while the blocker is gone, a local campaign can reach Meta with nowhere to
+ * run.
  */
 
 import { describe, it, expect } from "vitest";

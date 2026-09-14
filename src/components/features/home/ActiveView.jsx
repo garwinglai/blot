@@ -5,9 +5,7 @@ import { ChatHistory, ChatHistorySkeleton } from "@/components/features/chat";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 
 /**
- * Content shown above the chat input when the user is in a conversation.
- * ChatInput and HomeFooter are rendered by the parent layout so they stay fixed during the
- * idle → active transition — only this ChatHistory swaps in for the greeting.
+ * The conversation view. The parent passes the composer in as `footer`.
  */
 export default function ActiveView({
   messages,
@@ -40,22 +38,14 @@ export default function ActiveView({
   assets = [],
   footer = null,
   /**
-   * Rendered above the message list, inside the same scroll container.
-   *
-   * ⚠️ IT IS PART OF THE CONVERSATION, NOT A BANNER OVER IT. The welcome
-   * tutorial's scripted half is derived rather than stored as chat_messages
-   * rows, so it has nothing to interleave — it is what the thread opens with,
-   * and Blot's first real reply lands directly underneath it in the same
-   * column, at the same measure, scrolling as one thing.
+   * Rendered above the message list, inside the same scroll container, so it
+   * scrolls as part of the conversation. The welcome tutorial's scripted opening
+   * is derived, not stored as chat_messages rows, and renders here.
    */
   prelude = null,
   /**
-   * Rendered BELOW the message list, inside the same scroll container.
-   *
-   * ⚠️ THE BOTTOM OF THE THREAD IS A REAL PLACE AND `prelude` CANNOT REACH IT.
-   * The welcome tutorial speaks after the conversation has started — a picked
-   * suggestion, the closing word — and anything it wants to show WHILE that is
-   * arriving has to sit under the last message, where the answer itself will land.
+   * Rendered below the message list, inside the same scroll container. For
+   * anything that must show under the last message while a reply is arriving.
    */
   coda = null,
 }) {
@@ -66,12 +56,9 @@ export default function ActiveView({
   // either the messages or the input region change height.
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-h-0">
-      {/* Top fade. The chat-scope chip ("Chatting with: …") floats over this
-          column as an opaque pill, so a message sitting at that scroll offset
-          had its first line sliced in half behind it — readable text, hidden.
-          Masking the top 2.25rem means anything passing under the chip fades
-          out instead of being chopped, at every scroll position, with no
-          knowledge of whether the chip is showing. */}
+      {/* Top fade. The chat-scope chip floats over this column as an opaque
+          pill. Masking the top 2.25rem fades anything passing under it instead
+          of chopping it, whether or not the chip is showing. */}
       <div
         ref={scrollContainerRef}
         className="flex flex-col flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden [mask-image:linear-gradient(to_bottom,transparent_0,#000_2.25rem)]"

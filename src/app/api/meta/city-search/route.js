@@ -3,13 +3,10 @@
  * GET /api/meta/city-search?q=atlanta — typeahead options for the Region
  * picker's Cities option. Read-only; returns [] for a blank query.
  *
- * ⚠️ A MISSING META CONNECTION IS NOT AN ERROR HERE, and no longer even costs
- * suggestions. Geo lookup is public reference data, so searchCities falls back to
- * the app's own token — a user who has not connected an ad account still gets real
- * cities with real keys. Only if the app token is missing too does this degrade to
- * an empty list, and even then the picker accepts a typed name, because failing
- * hard would put a business back where this whole change started: unable to say
- * where it operates.
+ * A missing Meta connection is not an error here. Geo lookup is public reference
+ * data, so searchCities falls back to the app's own token. Only if the app token is
+ * missing too does this degrade to an empty list, and the picker still accepts a
+ * typed name.
  */
 
 import { NextResponse } from "next/server";

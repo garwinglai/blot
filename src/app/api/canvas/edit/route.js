@@ -65,19 +65,12 @@ export async function POST(request) {
     let result;
     let instruction = null;
     if (action === "reshape") {
-      // Reshape is NOT an instruction edit and must not be treated as one.
-      //
-      // It used to be: the client padded the image out to the target ratio with
-      // flat gray, then sent a paragraph explaining the gray as an ordinary
-      // `prompt`. That put it through the art director below, which cannot tell a
-      // reshape from any other edit — so it rewrote the paragraph and, reading it
-      // as a targeted change, appended the preserve lock: "same framing", on the
-      // one job whose entire point is changing the framing. The results came back
-      // with a hard seam where the padding started, the original's own headline
-      // stranded mid-frame, and props duplicated into the new space.
-      //
-      // The model renders the target ratio natively, so the whole job is the
-      // untouched source plus one fixed instruction.
+      // Reshape is NOT an instruction edit and must not be routed through the
+      // prompt rewriter below, which assumes the framing stays fixed and would
+      // lock it against the very resize being asked for. ⚠️ Never gray-pad the
+      // image and describe the pad in a prompt instead — the model renders the
+      // target ratio natively, so the whole job is the untouched source plus one
+      // fixed instruction.
       //
       // recompose, NOT reframe: this is a person who asked for a 9:16, so they
       // get an ad laid out for 9:16 — elements rescaled and repositioned, text
@@ -116,17 +109,11 @@ export async function POST(request) {
       // Whole-image instruction edit. A model that can SEE the open image decides
       // both things that matter here: whether this is a surgical change (leave
       // everything alone) or a styling one (design it properly), and if styling,
-      // which treatment fits this particular picture.
+      // which treatment fits this particular picture — a keyword match and a fixed
+      // template can't tell those apart or find the negative space themselves.
       //
-      // It replaces a keyword match plus a fixed brand paragraph, which got the
-      // palette right and everything else wrong — "add text, buy 3 get 1 free"
-      // came back as bare type across the middle of an ad whose own headline sat
-      // on staggered highlight blocks. A regex can't tell "add a headline" from
-      // "make the headline bigger", and a fixed paragraph can't see where the
-      // negative space is.
-      //
-      // The template stays as the fallback, so a slow or failed call degrades to
-      // the previous behavior rather than to no edit.
+      // The template stays as the fallback, so a slow or failed call degrades to a
+      // plain edit rather than to no edit at all.
       const brand = await buildBrandKit(supabase, user.id).catch(() => null);
       const directed = await runWithUsageMeter(
         meterForLLM({ userId: user.id, supabase }, "creative"),

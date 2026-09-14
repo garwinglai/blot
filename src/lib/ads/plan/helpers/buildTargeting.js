@@ -76,17 +76,14 @@ export function buildRetentionTargeting({ geo, audiences, pixelId = null }) {
   }
 
   /**
-   * ## ⚠️ THE PEOPLE WHO VISITED, WHEN NOBODY UPLOADED A LIST
+   * ⚠️ Falls back to a website-visitor audience (via the pixel) when nobody has
+   * uploaded a customer list. Meta wants ~1,000 rows at a ~40% match before an
+   * uploaded-list audience is usable, and most owners don't have that — without
+   * this fallback there would be no retargeting at all.
    *
-   * This used to throw, so the only retention audience Blot could build was an uploaded
-   * customer list — and Meta wants ~1,000 rows at a ~40% match before one is usable.
-   * Almost nobody has that, so `buildAudienceAdSets` never added its second ad set and
-   * Blot had no retargeting at all, while `getOrCreateWebsiteAudience` sat in the Meta
-   * services with zero callers and every one of these owners had a pixel with traffic.
-   *
-   * ⚠️ A SENTINEL, NOT AN ID, BECAUSE CREATING IT WRITES TO THEIR AD ACCOUNT. The plan
-   * declares what it wants, the owner approves the plan, and the PUSH creates the
-   * audience. See retentionAudience.js and resolveUnresolvedAudiences.
+   * ⚠️ A sentinel, not an id, because creating it writes to their ad account.
+   * The plan declares what it wants, the owner approves the plan, and push
+   * creates the audience. See retentionAudience.js and resolveUnresolvedAudiences.
    */
   if (pixelId) {
     return {
@@ -104,11 +101,9 @@ export function buildRetentionTargeting({ geo, audiences, pixelId = null }) {
 /**
  * normalizeGeo, but it THROWS on an unresolved geo instead of returning null.
  *
- * ⚠️ THE LAST LINE OF DEFENCE, and it exists because the failure is silent and
- * expensive. A local business whose location was never settled must never reach
- * Meta: the old default turned "I don't know where" into `countries: ["US"]`, so
- * a florist serving one city would have bought impressions in all fifty states
- * and nothing in the plan would have looked wrong.
+ * ⚠️ The last line of defense: a local business whose location was never settled
+ * must never reach Meta as a silent `countries: ["US"]` default — that would
+ * buy impressions in all fifty states with nothing in the plan looking wrong.
  *
  * The review checkpoint (runPreLaunchChecks) is what the owner actually sees and
  * fixes. This is the backstop under it — if a code path ever skips that check, the
@@ -132,7 +127,7 @@ function requireGeo(geo) {
  * Callers that build real targeting must use requireGeo, which throws instead.
  */
 export function normalizeGeo(geo) {
-  // ⚠️ NOT A DEFAULT — a legacy shim. Plans written by the current planner always
+  // ⚠️ Not a default — a legacy shim. Plans written by the current planner always
   // carry a decided geo (build_campaign bounces on an omitted scope), so this only
   // catches rows predating that. New "I don't know" states use type "unresolved",
   // which returns null rather than quietly buying the whole country.
@@ -172,14 +167,11 @@ export function normalizeGeo(geo) {
     // City targeting needs no coordinates, which is why it exists: it is the one
     // local shape available to a business that has never saved an address.
     //
-    // ⚠️ A NAME WITHOUT A KEY IS VALID HERE. This first demanded a resolved Meta
-    // key and returned null without one — but at PLAN time a city legitimately has
-    // only a name, because keys are resolved against Meta at push. So every
-    // Blot-planned city normalized to null, translateAdSet fell through to the
-    // model's own targeting, and a campaign Blot announced as "across Atlanta"
-    // quietly went out targeting the whole state of Georgia (live, 2026-08-17).
-    // A silent substitution, inside the function written to stop silent
-    // substitutions. Keys are push's job; carrying the name is this one's.
+    // ⚠️ A name without a key is valid here. At plan time a city legitimately has
+    // only a name — keys are resolved against Meta at push. Rejecting a name-only
+    // city here means translateAdSet falls through to the model's own targeting,
+    // silently substituting a wider region for what Blot announced. Keys are
+    // push's job; carrying the name is this one's.
     case "cities": {
       const cities = (Array.isArray(geo.cities) ? geo.cities : []).filter((c) => c?.key || c?.name);
       if (!cities.length) return null;
@@ -194,10 +186,10 @@ export function normalizeGeo(geo) {
         custom_locations: [],
       };
     }
-    // ⚠️ NULL IS THE POINT. Blot could not work out where this business operates
+    // ⚠️ Null is the point. Blot could not work out where this business operates
     // and must not invent it. The plan still builds and the creative still
     // renders — only the launch is blocked, by runPreLaunchChecks, which asks the
-    // owner for an address or a city. See project_local_geo_needs_street_address.
+    // owner for an address or a city.
     case "unresolved":
       return null;
     default:

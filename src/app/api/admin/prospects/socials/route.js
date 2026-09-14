@@ -2,9 +2,9 @@
  * POST /api/admin/prospects/socials — read one batch of business websites for
  * their TikTok / LinkedIn / Instagram profiles.
  *
- * ⚠️ ESSENTIALLY FREE. The fetches are plain HTTP, no API. The only spend is a
- * single ScrapeCreators call for a business swept before website_url existed,
- * to recover its url — and that result is cached on the row forever after.
+ * Essentially free: the fetches are plain HTTP, no API. The only spend is a
+ * single ScrapeCreators call to recover a website_url that a swept row is
+ * missing, and that result is cached on the row forever after.
  *
  * Returns { attempted, instagram, tiktok, linkedin, failed, remaining }.
  */

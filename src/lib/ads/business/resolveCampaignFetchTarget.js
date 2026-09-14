@@ -8,11 +8,9 @@
  *   - A Meta numeric ID (string of digits) — when a deep link or external
  *     surface passes the Meta ID directly.
  *
- * The classic bug this resolution avoids: treating "is a UUID" as equivalent
- * to "is a draft" wrongly skipped Meta API fetches for pushed campaigns
- * clicked via their UUID. The fix: a UUID is only a draft when the DB row
- * has no meta_campaign_id. If it has one, resolve UUID → meta_campaign_id
- * and let the live Meta fetch run through the resolved ID.
+ * ⚠️ "Is a UUID" does not mean "is a draft". A UUID is only a draft when the DB
+ * row has no meta_campaign_id. If it has one, resolve UUID → meta_campaign_id
+ * so the live Meta fetch still runs for pushed campaigns.
  *
  * Pure function — no React, no SWR. Deterministic given (campaignId, dbRecord).
  *

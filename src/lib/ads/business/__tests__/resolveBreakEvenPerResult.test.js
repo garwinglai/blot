@@ -14,10 +14,8 @@ describe("resolveBreakEvenPerResult", () => {
   });
 
   /**
-   * The live regression, stated as a test. On a LEADS plan where the owner never
-   * gave a close rate, valuePerResult (without benchmarkCloseRatePct) returns null,
-   * so the old inline recompute produced null and the rules refused to emit — while
-   * the hypothesis in the same plan_data carried 1106.
+   * On a LEADS plan with no close rate, valuePerResult returns null, but the
+   * hypothesis in the same plan_data still carries the break-even.
    */
   it("resolves from the hypothesis when the local recompute has nothing", () => {
     const cents = resolveBreakEvenPerResult({
@@ -51,14 +49,11 @@ describe("resolveBreakEvenPerResult", () => {
 });
 
 /**
- * The contract test that matters: feed the resolver's real output to the real rule
- * builder and assert the rules actually emit. Asserting the resolver alone would
- * have stayed green through the original bug, because the resolver was never the
- * broken half — the wiring between the two was.
+ * Feeds the resolver's real output to the real rule builder and asserts the rules
+ * emit. This pins the wiring between the two, not just the resolver.
  */
 describe("the resolved break-even reaches the scale/pause rules", () => {
   const LEADS_PLAN = {
-    // Both numbers live in plan 6dfaf726 today.
     hypothesisCents: 1106,
     perSaleCents: 4425,
   };

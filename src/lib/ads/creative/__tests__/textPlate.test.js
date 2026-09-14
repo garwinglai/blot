@@ -141,9 +141,8 @@ describe("drawing a plate", () => {
     expect(buf).toBeInstanceOf(Buffer);
   });
 
-  // ⚠️ Replaced the old "upper"/"lower" anchor. Two positions was the whole problem: live, a
-  // hook landed across a striped pet pad because BOTH were busy, and choosing the better of
-  // two wrong answers is not choosing. Placement is now a measured y.
+  // ⚠️ Placement is a measured y, not a fixed "upper"/"lower" anchor — two candidate
+  // positions can both be busy, and choosing the better of two wrong answers is not choosing.
   it("honours a measured y position", async () => {
     const high = await drawTextPlate({ text: "Machine washable", topY: 300 });
     const low = await drawTextPlate({ text: "Machine washable", topY: 900 });
@@ -160,9 +159,9 @@ describe("drawing a plate", () => {
   it("draws a wash behind the words only when asked", async () => {
     const plain = await drawTextPlate({ text: "Machine washable", topY: 400 });
     const washed = await drawTextPlate({ text: "Machine washable", topY: 400, scrim: true });
-    // ⚠️ Only that they DIFFER. An earlier version asserted the washed plate was bigger,
-    // which is an assumption about PNG compression rather than a property of the design — a
-    // smooth gradient can encode smaller than the glyphs it sits behind.
+    // ⚠️ Only that they differ. Asserting the washed plate is bigger would assume
+    // something about PNG compression rather than the design — a smooth gradient
+    // can encode smaller than the glyphs it sits behind.
     expect(plain.equals(washed)).toBe(false);
   });
 

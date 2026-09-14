@@ -21,9 +21,9 @@ function escapeRegex(s) {
  */
 function buildLabels({ products = [], assets = [] }) {
   const labels = [];
-  // ⚠️ `dbId` ONLY, and a product without one is not mentionable. `id` on this shape is the SHOPIFY
-  // id, so the old `p.dbId || p.id` fallback would hand the strategist a non-UUID — silently
-  // breaking the grounding this function exists to provide (see the header: "DB UUIDs, not raw text").
+  // ⚠️ `dbId` only, and a product without one is not mentionable. `id` on this shape is the
+  // Shopify id; falling back to it would hand the strategist a non-UUID and silently break
+  // the grounding this function exists to provide (DB UUIDs, not raw text).
   for (const p of products) {
     if (p?.title && p.dbId) labels.push({ char: "@", label: p.title, id: p.dbId, kind: "product" });
   }

@@ -9,69 +9,62 @@ import AnalysisWait from "./AnalysisWait";
 /**
  * What Blot is doing, while it does it.
  *
- * ⚠️ THE ROWS ARE ALL PRESENT FROM FRAME ONE, greyed, rather than appearing as
+ * ⚠️ The rows are all present from frame one, greyed, rather than appearing as
  * they start. A list that grows tells the visitor nothing about how much is
  * left, so the wait feels open-ended; a list that fills in is a progress bar
  * made of sentences. Same reason the panel chrome paints before its data.
  *
- * ⚠️ A FAILED STEP STAYS ON THE LIST AND SAYS SO. Quietly dropping the landing
- * page row when the page could not be opened would leave someone looking at a
- * report with a missing half and no explanation. One line beats a mystery.
+ * ⚠️ A failed step stays on the list and says so. Quietly dropping the landing
+ * page row when the page couldn't be opened would leave someone looking at a
+ * report with a missing half and no explanation.
  */
 
 /**
- * ⚠️ TWO TRACKS, BECAUSE THE WORK GENUINELY RUNS ON TWO TRACKS. As one flat list
- * this lied: "Reading your landing page" would tick while "Working out what you
- * sell" was still spinning and "Matching you to an industry" had not started,
- * which reads as steps completing at random. Nothing was wrong — the page audit
- * and the brand read are deliberately started at the same time, and the route
- * says why (waiting for the crawl would roughly double the wait). The list was
- * simply drawing concurrent work as a sequence.
+ * ⚠️ Two tracks, because the work genuinely runs on two tracks: the page audit
+ * and the brand read are deliberately started at the same time (waiting for
+ * the crawl would roughly double the wait), so a single flat list ticks steps
+ * out of the order they're written in, reading as random.
  *
- * Serialising the work to match the picture was the wrong fix: it would make the
- * visitor wait twice as long so a list could fill top to bottom. Buffering the
- * events and releasing them in order was worse — it holds a step that genuinely
- * finished in a pending state, and a slow brand read would keep the page row
- * from ever ticking.
+ * Serialising the work to match the picture would make the visitor wait twice
+ * as long so a list could fill top to bottom. Buffering the events and
+ * releasing them in order is worse — it holds a step that genuinely finished
+ * in a pending state, and a slow brand read would keep the page row from ever
+ * ticking.
  *
- * ⚠️ WITHIN A TRACK THE ORDER IS REAL. brand runs crawl → analysis → industry
- * strictly in sequence, and competitors is last because it needs the brand read
- * to know what words to search. So each track fills top to bottom, and only the
- * tracks race each other — which the heading now says out loud.
+ * ⚠️ Within a track the order is real: brand runs crawl → analysis → industry
+ * strictly in sequence, and competitors is last because it needs the brand
+ * read to know what words to search. Only the tracks race each other, which
+ * the heading says out loud.
  */
 export const ANALYSIS_TRACKS = [
   {
     id: "brand",
     label: "Your brand",
     steps: [
-      // ⚠️ "READING YOUR SITE" AND "READING YOUR LANDING PAGE" LOOKED LIKE THE
-      // SAME JOB LISTED TWICE, and a reader asked why. They are different work:
-      // this crawls many pages to learn the business, the other grades ONE page
-      // on whether it converts. The labels now say which is which — the fix is
-      // the label, not a tooltip explaining the label.
+      // ⚠️ "Reading your site" and "Reading your landing page" are different
+      // work, not the same job twice: this crawls many pages to learn the
+      // business, the other grades one page on whether it converts. The
+      // labels say which is which — fix the label, not a tooltip.
       /**
-       * ⚠️ NO SUB-LISTS. Each step used to unfold a nested list of the facts it
-       * was finding — pages read, images counted, the business name. Four rows
-       * carrying twelve smaller rows under them made the panel a wall of grey
-       * type at three sizes, and the reader's eye had nowhere to land. Owner's
-       * call 2026-09-10: the steps alone, set large enough to read across the
-       * room. Remove before adding.
+       * ⚠️ No sub-lists: the steps alone, set large enough to read across the
+       * room. A nested list of the facts each step finds would make the panel
+       * a wall of grey type with nowhere for the eye to land.
        */
       { step: "crawl", label: "Reading your site to learn the business" },
       { step: "analysis", label: "Working out what you sell" },
       { step: "industry", label: "Matching you to an industry" },
-      // ⚠️ A ROW HERE WITH THE FEATURE OFF WOULD NEVER TICK. The analyze stream
-      // does not run the search, so the step emits no event and the checklist
+      // ⚠️ A row here with the feature off would never tick: the analyze stream
+      // doesn't run the search, so the step emits no event and the checklist
       // sits on a permanent spinner. See competitorResearchEnabled.js.
       ...(COMPETITOR_RESEARCH_ENABLED
         ? [{ step: "competitors", label: "Finding who else advertises here" }]
         : []),
     ],
   },
-  // ⚠️ A TRACK HERE WITH THE FEATURE OFF WOULD NEVER TICK, exactly as with
-  // competitors above: the analyze stream does not measure the page, so the step
+  // ⚠️ A track here with the feature off would never tick, exactly as with
+  // competitors above: the analyze stream doesn't measure the page, so the step
   // emits no event and a whole labelled track sits on a permanent spinner — the
-  // most visible possible place for one, since it is a heading rather than a
+  // most visible possible place for one, since it's a heading rather than a
   // row. See landingPageEnabled.js.
   ...(LANDING_PAGE_ENABLED
     ? [{
@@ -81,11 +74,10 @@ export const ANALYSIS_TRACKS = [
       // It is the half that finishes out of turn, so putting it anywhere in that
       // sequence is the bug this structure exists to fix.
       //
-      // ⚠️ "GRADING" WAS A PROMISE THIS STEP STOPPED KEEPING. The pre-signup read
-      // is a load-time measurement now, not a judgement of the page — the full
-      // read moved into the app, where it is not made in front of somebody
-      // watching a checklist for output they are not shown. See readLeadPageSpeed.
-      // Fix the label, not the tooltip.
+      // ⚠️ The pre-signup read is a load-time measurement only, not a judgement
+      // of the page — the full grading read happens later in the app, not in
+      // front of somebody watching a checklist for output they aren't shown.
+      // See readLeadPageSpeed. Fix the label, not the tooltip.
       steps: [{ step: "page", label: "Measuring how fast your page loads" }],
     }]
     : []),
@@ -95,14 +87,14 @@ export const ANALYSIS_TRACKS = [
 export const ANALYSIS_STEPS = ANALYSIS_TRACKS.flatMap((t) => t.steps);
 
 /**
- * ⚠️ ONE LINE, SET BIG. With the sub-lists gone there are three or four rows on
- * this panel and nothing else, so the type is sized for a person glancing at it
- * from a metre away rather than for a dense list that no longer exists.
+ * ⚠️ One line, set big: with no sub-lists there are three or four rows on this
+ * panel and nothing else, so the type is sized for a person glancing at it
+ * from a metre away.
  *
- * ⚠️ A PENDING ROW IS text-slate, NOT AN OPACITY OF IT. Every faded variant on
- * this panel (`text-silver/70`, `/50`) dimmed an already-secondary colour past
- * the point of being readable on the dark ground. The two token steps — slate
- * for not-yet, ink for now-or-done — carry the whole hierarchy.
+ * ⚠️ A pending row is text-slate, not an opacity of it. A faded variant
+ * (`text-silver/70`, `/50`) dims an already-secondary colour past the point of
+ * being readable on the dark ground. The two token steps — slate for not-yet,
+ * ink for now-or-done — carry the whole hierarchy.
  */
 function Row({ label, event, active }) {
   const done = event?.done;
@@ -114,11 +106,11 @@ function Row({ label, event, active }) {
         {failed ? (
           <ExclamationTriangleIcon className="h-5 w-5 text-apricot" />
         ) : done ? (
-          /* ⚠️ THE COMPLETION IS THE ONE MOMENT WORTH ANIMATING, and it earns it
+          /* ⚠️ The completion is the one moment worth animating, and it earns it
              by being rare: four of these in a minute, each marking real work
-             landing. Overshoot then settle, which reads as a thing snapping into
-             place rather than a thing fading in. `key` on the check means it
-             plays when the tick ARRIVES, not on every re-render of a done row. */
+             landing. Overshoot then settle reads as a thing snapping into place
+             rather than fading in. `key` on the check means it plays when the
+             tick arrives, not on every re-render of a done row. */
           <motion.span
             key="done"
             initial={{ scale: 0.4, opacity: 0 }}
@@ -176,25 +168,25 @@ export default function AnalysisChecklist({ progress = [], streaming = false, co
 
   return (
     <div className="space-y-8">
-      {/* ⚠️ ABOVE THE LIST, NOT UNDER IT. The question "how long is this going to
-          take" arrives before the first row has ticked, and an answer the visitor
-          has to scroll past four pending steps to find is an answer they never
-          read. It removes itself when the stream ends. */}
+      {/* ⚠️ Above the list, not under it: the question "how long is this going
+          to take" arrives before the first row has ticked, and an answer the
+          visitor has to scroll past four pending steps to find is an answer
+          they never read. It removes itself when the stream ends. */}
       <AnalysisWait streaming={streaming} />
 
       {ANALYSIS_TRACKS.map((track, i) => {
-        // ⚠️ ACTIVE IS PER TRACK. One active step across the whole list meant
-        // only ever one spinner, so while the page audit and the brand read were
-        // both genuinely running, one of them looked idle.
+        // ⚠️ Active is per track: one active step across the whole list would
+        // mean only ever one spinner, so while the page audit and the brand
+        // read are both genuinely running, one of them would look idle.
         const active = track.steps.find((s) => byStep[s.step] && !byStep[s.step].done)?.step
           || (streaming ? track.steps.find((s) => !byStep[s.step])?.step : null);
 
         return (
           <section key={track.id}>
-            {/* ⚠️ THE HEADING EARNS ITS PLACE ONLY WHEN THERE ARE TWO TRACKS. It
+            {/* ⚠️ The heading earns its place only when there are two tracks: it
                 exists to explain why the lower list can finish before the upper
-                one. With the landing-page track switched off there is one list,
-                and a label over a single list is a label for nothing. */}
+                one. With the landing-page track off there's one list, and a
+                label over a single list is a label for nothing. */}
             {ANALYSIS_TRACKS.length > 1 && (
               <h4 className="mb-2 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wide text-slate">
                 {track.label}
@@ -204,9 +196,8 @@ export default function AnalysisChecklist({ progress = [], streaming = false, co
                 {i > 0 && <span className="font-normal normal-case tracking-normal">at the same time</span>}
               </h4>
             )}
-            {/* No dividers. Three rows with real breathing room read as a list on
-                their own; hairlines between them were chrome for a denser list
-                that no longer exists. */}
+            {/* No dividers: three rows with real breathing room read as a list
+                on their own, and hairlines between them would just be chrome. */}
             <ul>
               {track.steps.map(({ step, label }) => (
                 <Row

@@ -6,7 +6,7 @@
  * the data was not available from any source we could verify; callers
  * must handle that case (typically by hiding the comparison).
  *
- * Reviewed: 2026-04-27. Re-verify quarterly — Meta benchmarks shift fast.
+ * Re-verify quarterly — Meta benchmarks shift fast.
  *
  * Sources (see SOURCES export below for URLs + methodology):
  *   - WS25_TRAFFIC: WordStream Facebook Ads Benchmarks 2025 (Traffic), 554

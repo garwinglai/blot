@@ -6,15 +6,8 @@ import { ArrowUpIcon } from "@heroicons/react/24/outline";
 // Fixed button that fades in once the user scrolls past a screen and
 // smooth-scrolls back to the top.
 //
-// ⚠️ BOTTOM RIGHT. It used to sit bottom LEFT to stay clear of the money-back
-// challenge widget, which owned the bottom right. That offer was retired and the
-// widget deleted on 2026-09-01, so the corner is unambiguously free — the button
-// was already hiding from a neighbour that had moved out, and now there is no
-// neighbour at all.
-//
-// Right is also where it belongs on its own merits — it is the corner a
-// right-handed thumb reaches on a phone, and the one every other site puts this
-// control in, so it costs a reader nothing to find.
+// Bottom right: the corner a right-handed thumb reaches on a phone, and the
+// one every other site puts this control in.
 export default function BackToTop() {
   const [visible, setVisible] = useState(false);
 

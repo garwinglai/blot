@@ -278,11 +278,8 @@ function ConfirmBody({ warning, onConfirm, onClose, busy }) {
 const PIXEL_HELPER_URL = "https://developers.facebook.com/docs/meta-pixel/support/pixel-helper/";
 const EVENTS_MANAGER_URL = "https://business.facebook.com/events_manager2/";
 
-// Two ways to check, and nothing else. The paragraph that used to sit on top of
-// these links explained why a pixel might be quiet — including "it isn't
-// installed yet", which flatly contradicted the sentence above it saying the
-// pixel is firing. Each warning's own `reason` says why it can happen now; this
-// box only has to answer "how would I check?".
+// Two ways to check, and nothing else. Each warning's own `reason` says why the
+// pixel may be quiet. This box only answers "how would I check?".
 function PixelWarningDetail() {
   return (
     <div className="mt-3 rounded-lg border border-ink/10 bg-coal/[0.02] p-3 space-y-1.5">

@@ -45,7 +45,7 @@ describe("bridgeCohortToRows (pure transform)", () => {
     expect(out.adsPerExperimentIndex).toHaveLength(2);
 
     const benefitExp = out.experiments.find((e) => e.angle_id === "benefit");
-    expect(benefitExp.hooks).toBeUndefined(); // hook field removed
+    expect(benefitExp.hooks).toBeUndefined(); // no hooks field on this shape
     expect(benefitExp.headlines.map((h) => h.text)).toEqual(["Head 1", "Head 2"]);
     expect(benefitExp.primary_text.map((p) => p.text)).toEqual(["P1", "P2"]);
     expect(benefitExp.ctas.map((c) => c.text)).toEqual(["SHOP_NOW"]); // deduped
@@ -223,9 +223,8 @@ describe("persistBridge (I/O)", () => {
     expect(result).toEqual({ experiment_count: 0, ad_count: 0 });
   });
 
-  // Regression: generated_ads has no plan_id column — it links to a plan only
-  // through experiment_id. Writing plan_id caused a 500 ("Could not find the
-  // 'plan_id' column of 'generated_ads' in the schema cache") at approve-creatives.
+  // generated_ads has no plan_id column — it links to a plan only through
+  // experiment_id.
   it("does not write plan_id onto generated_ads rows", async () => {
     const creatives = [
       completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H1", primary: "P1", cta: "SHOP_NOW", asset: "asset-A" }),

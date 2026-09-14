@@ -73,9 +73,7 @@ export function resolveBidStrategy({ posture = null, breakEvenCents = null } = {
     };
   }
 
-  // Bid cap (aggressive scale on a proven winner) is intentionally NOT here: it
-  // needs prior conversion-rate data, which a cold launch doesn't have. It
-  // belongs in a future "scale an existing winner" flow, gated on prior CPA.
+  // No bid cap here: it needs prior conversion-rate data a cold launch doesn't have.
 
   return automatic();
 }

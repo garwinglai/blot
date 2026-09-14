@@ -17,13 +17,10 @@ import { countLaunchStructure } from "./utils";
 // campaign already exists in the OLD account, which changes nothing at Meta and
 // leaves the record disagreeing with the thing it is a record of.
 //
-// Compliance ack now lives inside the PreLaunchGates checklist (as a row)
-// rather than as a separate apricot block — one unified pre-flight list.
-//
 // Creatives readiness flows in from the parent (computed off the live
-// cohort_drafts row), not generated_ads. generated_ads was bridged at the
-// approve-creatives moment and goes stale the second the user navigates
-// back to Creatives and edits anything — using it here would falsely show
+// cohort_drafts row), not generated_ads. generated_ads is a frozen snapshot
+// from the approve-creatives bridge and goes stale the moment the user goes
+// back to Creatives and edits anything — reading it here would falsely show
 // the gate as checked.
 export default function LaunchReviewView({
   plan,

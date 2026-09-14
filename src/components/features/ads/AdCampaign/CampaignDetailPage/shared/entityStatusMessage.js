@@ -1,13 +1,10 @@
 /**
  * What to tell the owner after they flip a campaign, an ad set or an ad on or off.
  *
- * ⚠️ "ON" AND "DELIVERING" ARE NOT THE SAME FACT, and this is where that stops
- * being a lie. Switch an ad on while its ad set is paused and Meta stores the
- * ad as ACTIVE and keeps its effective status at ADSET_PAUSED: the toggle is
- * on, the money is not moving, and a plain "Ad is live" would be false. Every
- * case where the switch and the delivery disagree gets its own sentence naming
- * what is actually holding it, because "not delivering" on its own tells the
- * owner nothing they can act on.
+ * ⚠️ "On" and "delivering" are different facts. Switch an ad on while its ad
+ * set is paused and Meta stores it as ACTIVE with effective status
+ * ADSET_PAUSED, so "Ad is live" would be false. Each disagreement gets a
+ * sentence naming what is holding it.
  *
  * Pure, so it can be tested against Meta's real effective_status vocabulary
  * without a network call. Callers pass what Meta returned, never what they
@@ -83,10 +80,8 @@ export function statusToastFor({ level, requested, effectiveStatus }) {
 /**
  * Is the switch itself on, from Meta's own configured_status?
  *
- * ⚠️ NEVER DERIVE THIS FROM effective_status. A perfectly ACTIVE ad set under a
- * paused campaign reads CAMPAIGN_PAUSED, so a toggle wired to effective status
- * snaps itself back off the moment the owner turns it on, and no amount of
- * clicking makes it stick.
+ * ⚠️ Never derive this from effective_status. An ACTIVE ad set under a paused
+ * campaign reads CAMPAIGN_PAUSED, so a toggle wired to it snaps back off.
  */
 export function isSwitchedOn(entity) {
   return entity?.configuredStatus === "ACTIVE";

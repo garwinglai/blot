@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolvePictureWords, ownerTypedWords } from "../ownerPictureWords";
 
-// The real brief, 2026-08-19.
 const SAID = "I want to test 3 angles. Second angle is testing - still losing money on Meta ads? "
   + "let blot anlayze your campaign for free. Third angle is testing our 3 month refund challenge.";
 
@@ -39,9 +38,7 @@ describe("resolvePictureWords", () => {
     expect(resolve({ ownerWords: "still losing money on meta ads?!" }).problem).toBeNull();
   });
 
-  // ⚠️ THERE IS NO LENGTH LIMIT. A 60-character cap used to live here and was removed
-  // 2026-08-19: it was ours and not Meta's, it was never measured, and it bought a
-  // rule nobody had validated by making every headline worse.
+  // ⚠️ There is no length limit here. A cap would be ours, not Meta's, and unvalidated.
   describe("a long line", () => {
     const LONG = "still losing money on Meta ads? let blot anlayze your campaign for free";
 

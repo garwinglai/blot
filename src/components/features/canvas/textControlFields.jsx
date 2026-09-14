@@ -6,10 +6,9 @@ import CanvasFontPicker from "@/components/features/home/CanvasEditor/CanvasFont
 const FONT_SIZES = [16, 20, 24, 32, 40, 48, 64];
 const BORDER_SIZES = [0, 2, 4, 8, 16];
 const ROUNDNESS = [0, 4, 8, 16, 24, 40];
-// Black and white always, because text needs them whatever the brand is. The
-// red/blue/green that used to sit here were Tailwind defaults — three colours no
-// brand in the product actually uses, offered on top of an ad generated in the
-// brand's own palette. Real brand colours go in front of them via `palette`.
+// Black and white always, because text needs them whatever the brand is. Brand
+// colours go in front of them via `palette`. FALLBACK_COLORS only shows when there
+// is no palette.
 const NEUTRALS = ["#1a1a1a", "#ffffff"];
 const FALLBACK_COLORS = [...NEUTRALS, "#ef4444", "#3b82f6", "#22c55e"];
 

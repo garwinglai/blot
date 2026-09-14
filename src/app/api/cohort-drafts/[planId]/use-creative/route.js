@@ -14,10 +14,8 @@
  * image into 4:5 + 9:16 (in parallel) and binds an asset_variants map: hand
  * nano-banana the 1:1 and ask it to recompose THAT image into the new aspect by
  * outpainting the background — same subject + composition, not a new scene.
- * Off by default; see the flag below. A reshape failure falls back to the single
- * 1:1 bind either way, matching the legacy /bind behavior.
- *
- * Mirrors /bind for auth + draft load/save.
+ * Off by default; see the flag below. A reshape failure falls back to the
+ * single 1:1 bind either way.
  */
 
 import { NextResponse } from "next/server";
@@ -49,13 +47,11 @@ const VARIANT_MAX_RETRIES = 1;
 
 // OFF by default — opt in with CREATIVE_MULTI_RATIO_ENABLED=true.
 //
-// Committing an ad used to block on two more nano-banana generations, so the
-// button sat on "Generating sizes…" for a minute or two and burned credits on
-// every click. That cost buys nothing the user can see yet: placements aren't
-// per-shape in the editor, and Meta already adapts a 1:1 across placements at
-// delivery. Bind the approved square + its copy and be done. The reshape isn't
-// deleted — /rows/:adIndex/reframe still makes the 4:5 / 9:16 on demand, which
-// is where it belongs: when someone actually wants those crops.
+// Generating 4:5 + 9:16 here costs two more nano-banana runs per ad and buys
+// nothing the user can see yet: placements aren't per-shape in the editor, and
+// Meta already adapts a 1:1 across placements at delivery. Bind the approved
+// square + its copy and be done — a reshape is still available on demand from
+// the canvas when someone actually wants those crops.
 const multiRatioEnabled = () => process.env.CREATIVE_MULTI_RATIO_ENABLED === "true";
 
 export async function POST(request, { params }) {
@@ -65,7 +61,7 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Adopting a creative re-renders it at the ad's ratio (Fal). Ungated until now.
+    // Adopting a creative re-renders it at the ad's ratio (Fal), a paid op like any other.
     const gate = await spendGate(user, supabase);
     if (gate) return gate;
     const { planId } = await params;

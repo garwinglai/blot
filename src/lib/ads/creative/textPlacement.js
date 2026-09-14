@@ -7,7 +7,7 @@
  *   "allow text to swap between fields, such as showing your headline as
  *    primary text"
  *
- * ## ⚠️ IT MOVES TEXT IN EVERY DIRECTION, NOT JUST THE SAFE ONE
+ * ## ⚠️ It moves text in every direction, not just the safe one
  *
  * Ads Manager's example is the harmless direction — a headline shown as primary
  * text, short copy landing in a long slot. Meta's own help centre is explicit
@@ -17,7 +17,7 @@
  * sourced rather than inferred:
  * https://www.facebook.com/business/help/673914082460621
  *
- * ## ⚠️ IT IS NOT THE WORDING ROTATION, AND IT WAS BRIEFLY SHIPPED AS IF IT WERE
+ * ## ⚠️ It is not the wording rotation
  *
  * Rotating the several wordings Blot writes for one ad is what `asset_feed_spec`
  * does on its own — see services/meta/ads/textRotation.js. This feature sits on
@@ -32,7 +32,7 @@
  *
  * ## So the decision is the copy's shape, not a preference
  *
- * ⚠️ THE HEADLINE SLOT IS THE SHORT ONE. It is the only direction that can
+ * ⚠️ The headline slot is the short one. It is the only direction that can
  * actually break: a headline reads fine as primary text (it is merely brief),
  * but a primary text over `HEADLINE_SLOT_CHARS` in the headline slot is
  * truncated. So the gate is one question — would every line still read where

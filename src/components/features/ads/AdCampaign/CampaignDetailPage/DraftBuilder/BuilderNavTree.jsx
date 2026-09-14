@@ -10,15 +10,13 @@ import NodeMarker from "./NodeMarker";
  * The campaign as a tree: Campaign → Ad set → Ad, the way Meta structures it
  * and the way media buyers read it.
  *
- * ⚠️ IT REPLACED A FOUR-DOT FOOTER, and the reason is what a hand-built
- * campaign needs that a Blot-built one did not. The footer could say "Ad sets ✓"
- * because there was one row for all of them; with several ad sets, some finished
- * and some not, a single dot has to pick one answer and it is wrong for the
- * others. A tree has a row per thing, so every gap has somewhere to live.
+ * A row per ad set and ad, so every gap shows on the thing that has it. With
+ * several ad sets, some finished and some not, one "Ad sets" check would be
+ * wrong for some of them.
  *
- * Selection is by node, and every node maps onto the URL params the app already
- * used (`?step=`, `?adset=`, `?ad=`) so existing deep links and the chat's
- * active-ad scoping keep working untouched.
+ * Selection is by node, and every node maps onto the shared URL params
+ * (`?step=`, `?adset=`, `?ad=`) so deep links and the chat's active-ad scoping
+ * keep working.
  */
 export default function BuilderNavTree({
   planData,
@@ -44,11 +42,10 @@ export default function BuilderNavTree({
 
   return (
     <nav className="self-start sticky top-0 py-1 w-full min-w-0" aria-label="Campaign structure">
-      {/* ⚠️ ABOVE THE TREE AND DELIBERATELY NOT OF IT. Campaign / Ad set / Ad are
-          Meta's own objects, each with a completeness marker because each is a form
-          with fields that can be missing. The plan is Blot's reasoning about them —
-          nothing to fill in, so no marker, and a rule under it rather than a fourth
-          indent level. Given a dot it would read as a fifth thing to complete. */}
+      {/* Above the tree, not in it. Campaign / Ad set / Ad are Meta objects with
+          fields that can be missing, so each has a completeness marker. The
+          strategy is Blot's reasoning with nothing to fill in, so it gets no
+          marker. */}
       <button
         type="button"
         onClick={() => onSelect({ kind: "strategy" })}

@@ -21,17 +21,13 @@ import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 // Meta-legal conversion/optimization events per objective, intersected with what
 // the per-objective builders consume today.
 /**
- * ⚠️ THIS WAS A HAND-KEPT COPY AND IT IS WHY THE STRATEGIST'S MENU WENT STALE.
+ * ⚠️ legalOptionsFor() is the list of options handed to the LLM: whatever
+ * objective+event pair is missing here, Blot cannot choose, silently. Keep
+ * this derived from resolveOptimization so the choice menu and push
+ * validation never disagree.
  *
- * legalOptionsFor() is literally the list of options handed to the LLM, so
- * whatever is missing here Blot cannot choose — no error, it simply never
- * appears. When resolveOptimization's lists grew to Meta's real upper-funnel
- * goals, this file still said Traffic meant link clicks or landing page views,
- * so the editor offered a human four options while the planner knew two. Derive
- * from the same source push validates against and the two cannot part again.
- *
- * The commentary that used to live here on WHY each event is legal (signup-led
- * conversions, the pixel clamp) now sits with the lists in resolveOptimization.
+ * WHY each event is legal (signup-led conversions, the pixel clamp) is
+ * documented with the lists in resolveOptimization.
  */
 const OBJECTIVES = ["OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_ENGAGEMENT"];
 const EVENTS_BY_OBJECTIVE = Object.freeze(

@@ -23,8 +23,8 @@ export async function PATCH(request) {
     }
 
     if (status === "dismissed") {
-      // Stamp WHEN the owner passed on this move (inside signal_data — no schema change) so the
-      // next analysis can read it back and avoid re-pitching a move the owner already declined.
+      // Stamp when the owner passed on this move, inside signal_data, so the next analysis can
+      // read it back and avoid re-pitching a move the owner already declined.
       const { data: existing } = await supabase
         .from("lifecycle_actions").select("signal_data")
         .eq("id", actionId).eq("user_id", user.id).maybeSingle();
@@ -58,7 +58,6 @@ export async function PATCH(request) {
       return NextResponse.json({ error: "Action already executed or not found" }, { status: 409 });
     }
 
-    // Snapshot pre-action metrics
     const { data: action } = await supabase
       .from("lifecycle_actions").select("*")
       .eq("id", actionId).eq("user_id", user.id).single();
@@ -87,7 +86,6 @@ export async function PATCH(request) {
 
       const result = await runLifecycleAction(action, integration.access_token);
 
-      // Update action as executed
       await supabase.from("lifecycle_actions").update({
         status: "executed",
         executed_at: new Date().toISOString(),
@@ -104,7 +102,6 @@ export async function PATCH(request) {
         created_at: new Date().toISOString(),
       });
 
-      // Append audit entry to the linked plan
       const { data: linkedPlan } = await supabase
         .from("campaign_plans")
         .select("id")

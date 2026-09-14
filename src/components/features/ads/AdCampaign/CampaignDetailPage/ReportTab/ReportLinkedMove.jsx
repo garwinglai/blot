@@ -5,18 +5,14 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
 
 /**
- * Two or more moves that are ONE decision, as a single card.
+ * Two or more moves that are one decision, as a single card.
  *
- * ⚠️ THE CARD EXISTS BECAUSE HALF OF THIS ADVICE IS WORSE THAN NONE OF IT. Consolidation
- * arrives as a pause plus a budget move. On separate cards the owner can approve the pause
- * and skip the raise, which deletes that ad set's spend instead of pooling it, or approve
- * the raise and skip the pause, which spends more into the split it was meant to fix. Two
- * of the four outcomes lose money, and one-card-per-action made them equally reachable.
- * Grouping is how the owner gets the choice they actually have: the whole move, or neither.
+ * Half of this advice is worse than none of it. Consolidation arrives as a pause plus a budget
+ * move. The pause alone deletes that ad set's spend instead of pooling it. The raise alone spends
+ * more into the split it was meant to fix. So the owner gets the whole move, or neither.
  *
- * The steps still execute one at a time through chat, each behind its own approval card —
- * the human-in-the-loop gate is untouched. What changes is that the DECISION is presented
- * whole, and "Next" hands Blot the entire group rather than one half of it.
+ * The steps still execute one at a time through chat, each behind its own approval card.
+ * "Next" hands Blot the entire group.
  */
 export default function ReportLinkedMove({ actions, campaignId, onStatusChange }) {
   const [loading, setLoading] = useState(false);
@@ -33,12 +29,8 @@ export default function ReportLinkedMove({ actions, campaignId, onStatusChange }
   const executedCount = steps.filter((a) => a.status === "executed").length;
   const allExecuted = executedCount === steps.length;
   const allCleared = steps.every((a) => a.status === "cleared");
-  /**
-   * ⚠️ THE HALF-DONE STATE IS THE WHOLE POINT, SO IT CANNOT RENDER AS PROGRESS. The owner
-   * ran one step and stopped — which is exactly the outcome this card exists to prevent, and
-   * the moment they most need telling. It is called out in the card rather than shown as a
-   * tidy "1 of 2 complete", because a progress bar reads like things are going fine.
-   */
+  // Half-done is the outcome this card exists to prevent, so it renders as a warning, not as
+  // "1 of 2 complete" progress.
   const partial = executedCount > 0 && !allExecuted;
   const isHistory = allExecuted || allCleared || dismissed;
   const state = allExecuted ? "done" : allCleared ? "cleared" : dismissed ? "dismissed" : "open";

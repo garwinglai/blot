@@ -11,9 +11,9 @@ import { Button } from "@/components/ui/Button";
  * Meta requires a one-time legal acceptance before any custom audience can
  * be created on an ad account. The acceptance happens on Facebook Business
  * Manager (Blot can't accept on the user's behalf). After they accept on
- * Facebook, clicking "I've accepted" here records the timestamp client-side
- * — the server-side flag is set authoritatively only when an actual upload
- * succeeds against Meta (see customer-lists/route.js backfill).
+ * Facebook, clicking "I've accepted" records the click via
+ * /api/integrations/meta/accept-tos. A successful upload also backfills the
+ * flag (see customer-lists/route.js).
  *
  * Self-healing on a lying click: if the user clicks "I've accepted" but
  * hasn't, their next upload returns subcode 1870090, the upload route

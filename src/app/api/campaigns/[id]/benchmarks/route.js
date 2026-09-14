@@ -51,7 +51,7 @@ export async function GET(request, { params }) {
   const dailyBudgetCents = dailyBudgetCentsRaw ? parseInt(dailyBudgetCentsRaw, 10) : null;
 
   // Brand kit / business profile drive industry + AOV bracket.
-  // AOV lives on business_economics now.
+  // AOV lives on business_economics.
   const [{ data: businessProfile }, economics] = await Promise.all([
     supabase
       .from("business_profiles")
@@ -100,7 +100,7 @@ export async function GET(request, { params }) {
   }
 
   // Adapt resolveBenchmarks shape → playbook shape that buildBenchmarks expects.
-  // resolveBenchmarks now exposes per-objective fields (cpcCents, cplCents,
+  // resolveBenchmarks exposes per-objective fields (cpcCents, cplCents,
   // cppCents) so we map directly without overloading cpaCents.
   const benchmarks = {
     ctr_pct: resolved.ctrPct ?? null,

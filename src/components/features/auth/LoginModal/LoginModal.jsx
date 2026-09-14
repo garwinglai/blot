@@ -12,17 +12,15 @@ import AuthErrorHint from "./AuthErrorHint";
 /**
  * Log-in, and only log-in.
  *
- * ⚠️ THE SIGN-UP TAB IS GONE. This used to be one modal with a toggle, and
- * sign-up now lives at /signup for a reason that applies to the toggle too: an
- * overlay gives a visitor a one-tap way out of a decision, and a form that can
- * silently turn into a different form is the same hazard. "Don't have an
- * account?" is a link out, not a mode switch.
+ * ⚠️ No sign-up tab: sign-up lives at /signup. An overlay gives a visitor a
+ * one-tap way out of a decision, and a form that can silently turn into a
+ * different form is the same hazard. "Don't have an account?" is a link out,
+ * not a mode switch.
  *
- * ⚠️ LOG-IN STAYS A MODAL DELIBERATELY. Everyone who opens this is mid-task:
- * they clicked Log in, or the platform bounced them here with an expired session
- * and a `next` they were trying to reach. A full navigation for a password field
- * throws that away. Nobody is being persuaded here, so there is nothing a page
- * would have room for that this does not.
+ * ⚠️ Log-in stays a modal deliberately. Everyone who opens this is mid-task:
+ * they clicked Log in, or the platform bounced them here with an expired
+ * session and a `next` they were trying to reach. A full navigation for a
+ * password field throws that away.
  *
  * It still carries the resend and expired-link flows, because both of those
  * arrive by the same bounce and belong to someone who already has an account.
@@ -36,11 +34,9 @@ import AuthErrorHint from "./AuthErrorHint";
  */
 export default function LoginModal({ isOpen, onClose, authError, next, initialEmail }) {
   /**
-   * ⚠️ READ HERE RATHER THAN PASSED IN, SO EVERY MOUNT SITE GETS IT. This modal
-   * now opens on the landing page, /blog, the free tools and /start, and a
-   * refused Google login has to return to whichever one the reader was on. A
-   * prop would mean four call sites to keep correct and one that silently is
-   * not; the component already knows where it is.
+   * ⚠️ Read here rather than passed in, so every mount site gets it. This
+   * modal opens on the landing page, /blog, the free tools and /start, and a
+   * refused Google login has to return to whichever one the reader was on.
    */
   const pathname = usePathname();
   const { signInWithGoogle, loading: googleLoading, error: googleError } = useGoogleAuth();
@@ -57,12 +53,11 @@ export default function LoginModal({ isOpen, onClose, authError, next, initialEm
   const [resendSuccess, setResendSuccess] = useState(false);
 
   /**
-   * ⚠️ ON OPEN, NOT ON MOUNT, WHICH IS THE WHOLE REASON THIS IS AN EFFECT AND
-   * NOT A `useState` INITIALIZER. This modal is mounted permanently and opened
-   * by a flag, so an initializer runs once — while the reader is still typing
+   * ⚠️ On open, not on mount, which is why this is an effect and not a
+   * `useState` initializer. This modal is mounted permanently and opened by a
+   * flag, so an initializer runs once — while the reader is still typing
    * their password into a signup form, long before we know their address is
-   * taken — and the prefill would silently never happen. Same failure the
-   * industry gate had.
+   * taken — and the prefill would silently never happen.
    *
    * It only ever runs on the transition into open, so it cannot fight someone
    * typing a different address afterwards. `handleClose` clears the field, so

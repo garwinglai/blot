@@ -1,13 +1,9 @@
 "use client";
 
 /**
- * ⚠️ THE LOADING STATE IS THE PAGE'S OWN SHAPE, NOT SkeletonRows. Row skeletons
- * promise rows, and this page has none.
- *
- * ⚠️ AND IT HAS TO BE RE-DRAWN WHEN THE PAGE IS. It used to sketch an axis track and
- * a grid of fifty dots, which were the diagnostic report's figures. Both were deleted
- * with that report, so the skeleton was promising a page that could no longer arrive.
- * What lands now is a title, three fact rows, and the flight bar.
+ * ⚠️ The loading state is the page's own shape, not SkeletonRows — this page
+ * has no rows to promise. Redraw it whenever the page's shape changes: today
+ * that's a title, three fact rows, and the flight bar.
  */
 export function PlanLoading() {
   return (

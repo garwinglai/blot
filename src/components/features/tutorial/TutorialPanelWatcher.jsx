@@ -8,19 +8,13 @@ import { stepKeyForPanel } from "@/lib/tutorial/tutorialSteps";
 /**
  * Ticks a navigation step when its panel actually opens, whichever door was used.
  *
- * ⚠️ THIS EXISTS BECAUSE THERE ARE TWO DOORS AND ONLY ONE OF THEM WAS COUNTING.
- * Every navigation step in the tutorial ("open Brand", "open Products", the
- * three Creatives tabs) can be done from the row in the chat OR from the row in
- * the rail — and the rail is the one the walkthrough just spent a step teaching.
- * Marking the step inside the chat row meant using the rail did nothing, so the
- * owner would follow the instruction, watch the panel open, and find the
- * tutorial still asking. Watching `activePanel` covers both doors, plus the deep
- * links and browser Back that neither row knows about.
+ * Watching `activePanel` counts the chat row, the rail row, deep links, and
+ * browser Back alike. Marking the step inside one row would miss the others.
  *
- * ⚠️ IT MUST LIVE INSIDE WorkspaceProvider, WHICH IS WHY IT IS A COMPONENT AND
- * NOT PART OF TutorialContext. The context sits ABOVE the workspace (applyPanel
- * has to be able to ask it what is unlocked), so it cannot read activePanel.
- * Rendering nothing, one effect, mounted once in the platform layout.
+ * ⚠️ It must live inside WorkspaceProvider, which is why it is a component and
+ * not part of TutorialContext. The context sits above the workspace (applyPanel
+ * asks it what is unlocked), so it cannot read activePanel. Mounted once in the
+ * platform layout.
  */
 export default function TutorialPanelWatcher() {
   const { active, progress, markDone } = useTutorial();

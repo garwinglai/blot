@@ -1,6 +1,6 @@
 /**
- * resolveL1Benchmarks — Layer 1 of the v5 benchmark waterfall.
- * Master §6: this product, this account.
+ * resolveL1Benchmarks — Layer 1 of the benchmark waterfall: this product,
+ * this account.
  *
  * Reads `products.calibrated_metrics` (point estimates from the current
  * calibration cache) plus `product_learnings` rows for this product
@@ -15,9 +15,7 @@
 import { passesCiFloor } from "./sampleSizeGates";
 import { FINAL_ASSESSMENTS } from "./learningAssessments";
 
-// Source: master §6 recency gate | confidence: HIGH
 const RECENCY_DAYS = 90;
-// Source: master §6 — L1 needs ≥1 campaign within 90d | confidence: HIGH
 const MIN_RECENT_CAMPAIGNS = 1;
 
 const METRIC_KEYS = ["cpa_cents", "cpm_cents", "ctr_pct", "cvr_pct", "hook_rate_pct"];

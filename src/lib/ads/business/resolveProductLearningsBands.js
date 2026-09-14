@@ -12,7 +12,7 @@
  *   - ≥3 recent campaigns       → "tight" tier ("confident")
  *
  * Recency gate: 90 days for the threshold check; 365-day lookback for value
- * aggregation. Matches existing L1/L2 conventions.
+ * aggregation. Matches L1/L2 conventions.
  *
  * Captured today (per writeProductLearnings.js → actual_metrics JSONB):
  *   cpa_cents, cpm_cents, ctr_pct, cvr_pct, hook_rate_pct, impressions, clicks,
@@ -31,7 +31,7 @@ import { EVERY_BAND_METRIC } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { FINAL_ASSESSMENTS } from "./learningAssessments";
 import { normalizeObjectiveKey } from "./objectiveKey";
 
-// Source: matches L1/L2 conventions (master §6) | confidence: HIGH
+// Matches L1/L2 conventions.
 const RECENCY_DAYS_THRESHOLD = 90;
 const LOOKBACK_DAYS = 365;
 const CAMPAIGN_FLOOR_SMB = 1;
@@ -49,9 +49,9 @@ const METRIC_EXTRACTORS = Object.freeze({
 
   // Signup funnel: `cvr_pct` is conversion-per-click against whatever the
   // campaign's optimization event was, so on a past LEADS campaign it IS the
-  // signup rate. Rows are already filtered to the matching objective by
-  // normalizeObjectiveKey above, which is what keeps a Sales campaign's
-  // purchase rate from leaking in here as a signup rate.
+  // signup rate. Rows are filtered to the matching objective with
+  // normalizeObjectiveKey, which keeps a Sales campaign's purchase rate from
+  // leaking in here as a signup rate.
   signup: (m) => m?.cvr_pct ?? null,
 
   // Not captured at campaign-rollup grain today.

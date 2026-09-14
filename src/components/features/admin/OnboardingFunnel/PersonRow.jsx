@@ -7,14 +7,11 @@ import CopyButton from "../UsersDashboard/CopyButton";
 /**
  * One person, from the page view to wherever they stopped.
  *
- * ⚠️ THE "STOPPED AT" COLUMN READS THE ACCOUNT FIRST WHEN THERE IS ONE. A
- * claimed lead's own stage froze at signup, so showing it would report a
- * paying customer as "opened the signup form" forever.
+ * "Stopped at" reads the account first when there is one. A claimed lead's own
+ * stage freezes at signup.
  */
 export default function PersonRow({ person }) {
   const { account } = person;
-  // Where they actually are: the post-signup step if they have an account,
-  // otherwise how far the lead got.
   const stopped = account ? account.label : person.stageLabel;
   const finished = Boolean(account?.done);
 

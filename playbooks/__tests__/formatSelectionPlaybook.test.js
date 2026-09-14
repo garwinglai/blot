@@ -1,13 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 /**
- * ⚠️ THE MODULE READS ITS KILL SWITCHES AT LOAD, so every test here loads a fresh
- * copy with the env it wants. Two states matter and BOTH are covered: production,
- * where carousel and video are off and there is no format decision at all, and the
- * multi-format state we get back the moment either switch flips.
- *
- * The tests used to import the module once at the top, which meant they only ever
- * described the state the developer's shell happened to be in.
+ * ⚠️ The module reads its kill switches at load, so every test loads a fresh copy
+ * with the env it wants. Both states are covered: carousel and video off (no format
+ * decision), and the multi-format state when either switch flips.
  */
 async function loadWith(env = {}) {
   vi.resetModules();
@@ -35,10 +31,7 @@ describe("formatSelectionPlaybook — production (video + carousel both off)", (
   });
 
   it("never names a format the drafting step cannot produce", async () => {
-    // ⚠️ THE FAILURE THIS PINS. Live 2026-09-09 the menu offered a carousel, Blot
-    // recommended one for an angle, the owner agreed without registering it, and
-    // propose_ad_scenes — which has no carousel path at all — failed to draft its
-    // shot twice and stalled the campaign with nothing built.
+    // propose_ad_scenes has no carousel path, so offering one stalls the build.
     const { renderFormatMenu, formatEligibility } = await loadWith();
     const text = renderFormatMenu(formatEligibility({ surface: "build" }));
     expect(text).not.toMatch(/- Carousel:/);
@@ -118,12 +111,7 @@ describe("formatSelectionPlaybook — no prescriptive guidance (LLM decides)", (
     expect(text).toMatch(/Do NOT promise to assemble their images/i);
   });
 
-  /**
-   * ⚠️ The menu is the OPTIONS; [FORMAT HISTORY] is what has already been tried.
-   * A prompt block nothing points at goes unread, and that is how every campaign
-   * ended up static — Blot could see its options but not that it had already spent
-   * three ads on one of them.
-   */
+  // A prompt block nothing points at goes unread, so the menu must name [FORMAT HISTORY].
   it("points at the format history so the block is actually read", async () => {
     const { renderFormatMenu, formatEligibility } = await on();
     const text = renderFormatMenu(formatEligibility({ surface: "build" }));
@@ -174,8 +162,7 @@ describe("formatSelectionPlaybook — formatEligibility (the honesty gate)", () 
   });
 
   it("carousel at BUILD ignores asset count — the cards are generated", async () => {
-    // The dogfood bug this pins: assetCount=0 wrongly blocked a carousel whose
-    // cards come from the product seed, not from anything the user uploaded.
+    // Build-time carousel cards come from the product seed, not user uploads.
     const { formatEligibility } = await on();
     expect(formatEligibility({ surface: "build", assetCount: 0 }).carousel).toBe(true);
     expect(formatEligibility({ surface: "build", assetCount: 5 }).carousel).toBe(true);

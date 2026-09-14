@@ -1,11 +1,9 @@
 /**
  * How an account was created.
  *
- * `app_metadata.provider` is the provider from the ORIGINAL signup — it is set
+ * `app_metadata.provider` is the provider from the original signup — it is set
  * once and does not change on later sign-ins, which is what makes it a signup
- * method rather than a login method. Verified against auth.identities: on the
- * one account with two, the email identity predates the google one and provider
- * still reads "email".
+ * method rather than a login method.
  *
  * `providers` accumulates everything since, so an account that signed up one way
  * and linked another is not misreported as single-method.

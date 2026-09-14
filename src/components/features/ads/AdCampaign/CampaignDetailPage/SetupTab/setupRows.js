@@ -1,9 +1,7 @@
 /**
  * Meta's settings, turned into rows a person can read.
  *
- * ⚠️ THESE ARE THE SETTINGS, NOT THE PERFORMANCE. Everything here answers "how is this
- * configured", never "how is it doing" — that is Meta's Data. The split matters because
- * the whole point of this tab is to show what Blot's actions CHANGED, and a number that
+ * Settings, not performance. This tab shows what Blot's actions changed, and a metric that
  * moves on its own every hour cannot show that.
  *
  * Pure functions over the transformed Meta shapes (the transform.js in each services/meta entity folder), so the

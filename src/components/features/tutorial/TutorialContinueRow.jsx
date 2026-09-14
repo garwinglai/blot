@@ -6,28 +6,23 @@ import { useTutorial } from "@/contexts/TutorialContext";
 import { STEP_CONTINUE, continueKeyFor } from "@/lib/tutorial/tutorialSteps";
 
 /**
- * The pause between one section and the next.
+ * The pause between one section and the next: a step's own debrief renders
+ * fully, then waits to be released rather than starting the next section in
+ * the same breath.
  *
- * ⚠️ IT EXISTS BECAUSE FINISHING A STEP USED TO START THE NEXT ONE IN THE SAME
- * BREATH. Opening Brand revealed the Brand debrief and the whole Creatives block
- * together, so an owner who wanted to actually read their brand kit was doing it
- * underneath a paragraph introducing a different panel. The walkthrough now says
- * its piece and then waits to be released. Owner's call 2026-09-10.
+ * It is not a step and must never become one: no dot in the progress row,
+ * no entry in TUTORIAL_STEPS, nothing unlocked. It writes one
+ * `<id>_continue` key so the release survives a reload.
  *
- * ⚠️ IT IS NOT A STEP AND MUST NEVER BECOME ONE. No dot in the progress row, no
- * entry in TUTORIAL_STEPS, nothing unlocked. It writes one `<id>_continue` key so
- * the release survives a reload, and that is the whole of its footprint.
+ * It names the destination rather than saying "Next", which turns it into a
+ * choice the owner can decline for a minute rather than a demand to give up
+ * what they are reading. The labels live in STEP_CONTINUE, beside the gate
+ * they open.
  *
- * ⚠️ IT NAMES THE DESTINATION RATHER THAN SAYING "NEXT". A Next button beside a
- * panel somebody is still reading asks them to give something up for nothing.
- * Naming where it goes is what turns it into a choice they can decline for a
- * minute. The labels live in STEP_CONTINUE, beside the gate they open.
- *
- * ⚠️ IT DISAPPEARS ONCE PRESSED, RATHER THAN TICKING. Every other row in this
- * transcript is a task that stays on screen with a check against it, because the
- * owner did something worth recording. This is a door: leaving a used one behind
- * would put a permanently satisfied button between two sections forever, in a
- * transcript that lives in the chat library.
+ * It disappears once pressed, rather than ticking: this is a door, not a
+ * task, and leaving a used one behind would put a permanently satisfied
+ * button between two sections forever in a transcript that stays in the
+ * chat library.
  */
 export default function TutorialContinueRow({ stepId }) {
   const { progress, markDone } = useTutorial();

@@ -2,18 +2,11 @@ import { resultForRow } from "@/lib/ads/metrics/adResults";
 import { formatMoney } from "@/lib/utils/money";
 
 /**
- * Utility functions for campaign detail formatting
- */
-
-/**
  * Meta money for the campaign tables.
  *
- * ⚠️ CURRENCY IS NOT OPTIONAL IN MEANING, only in argument. Meta bills each ad
- * account in its own currency and reports every figure in it, so a German
- * account's spend is euros. This used to hardcode "$" and rendered €3,400 as
- * "$3,400.00". Callers inside the campaign tree should use `useMoney()` from
- * CurrencyContext, which binds the active account; the bare default here keeps
- * the handful of currency-less callers reading exactly as they did.
+ * ⚠️ Pass the ad account's currency. Meta reports every figure in the account's
+ * own currency, so a German account's spend is euros. Callers inside the
+ * campaign tree should use `useMoney()` from CurrencyContext.
  */
 export function formatCurrency(cents, currency = "USD") {
   return formatMoney(cents, currency, { precision: "exact" });
@@ -48,17 +41,14 @@ export function formatDate(dateString) {
 /**
  * The link CTR to SHOW, straight from Meta. Null when it is genuinely unknown.
  *
- * ⚠️ NEVER FALL BACK TO `ctr`. Meta publishes two rates and they measure
- * different things: `ctr` counts every click — reactions, comments, expands,
- * profile taps — while `inline_link_click_ctr` counts clicks through to the
- * site. A live ad with 40 impressions, ONE reaction and ZERO link clicks came
- * back as `ctr: 2.5, inline_link_clicks: 0` and the old fallback rendered
- * "2.50%" for an ad nobody had clicked. The two are not substitutes.
+ * ⚠️ Never fall back to `ctr`. Meta's `ctr` counts every click (reactions,
+ * comments, expands, profile taps), while `inline_link_click_ctr` counts clicks
+ * through to the site. An ad with one reaction and no link clicks has a nonzero
+ * `ctr`.
  *
- * Meta OMITS the link rate entirely at zero, so absence is not the same as
- * missing: if the ad was served and no one clicked through, 0% is the
- * measurement and the number worth showing. Only a row where we cannot tell
- * (no impressions, or no link-click field at all) returns null.
+ * Meta omits the link rate at zero. If the ad was served and nobody clicked
+ * through, 0% is the measurement. Only a row where we cannot tell (no
+ * impressions, or no link-click field at all) returns null.
  */
 export function displayCtr(insights) {
   if (!insights) return null;
@@ -78,10 +68,8 @@ export function formatCtr(insights) {
 /**
  * Results count for one breakdown row (region, age, day…).
  *
- * ⚠️ THIS SUMMED SUBSTRING MATCHES. `landing_page_view` also matched
- * `omni_landing_page_view` — Meta's alias for the very same views — so every
- * row counted them twice and added the clicks on top. Pass the campaign's
- * objective so a breakdown row counts the same thing the campaign header does.
+ * Pass the campaign's objective so a breakdown row counts the same thing the
+ * campaign header does.
  */
 export function extractResultsFromInsightRow(row, objective) {
   return resultForRow(row?.actions, objective).count;

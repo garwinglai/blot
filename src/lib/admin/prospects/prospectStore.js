@@ -16,9 +16,9 @@ const FIELDS =
 /**
  * Every business in one list, biggest page first.
  *
- * ⚠️ PAGED DELIBERATELY. PostgREST caps an unbounded .select() at 1000 rows and
- * returns them with NO error. The first sweep alone produced 1,014 businesses,
- * so an unpaged read would silently hide rows and look complete doing it.
+ * ⚠️ Paged deliberately. PostgREST caps an unbounded .select() at 1000 rows and
+ * returns them with no error, so an unpaged read would silently hide rows and
+ * look complete doing it.
  *
  * The membership join is `!inner` with an eq filter, which keeps the ordering on
  * the TOP-LEVEL table — ordering inside an embedded resource would sort within
@@ -54,7 +54,7 @@ export async function countProspects(listId) {
   // Separate builders: a Supabase query builder is a single-use thenable.
   const [total, withIg, contacted, needsSocials] = await Promise.all([
     scoped(),
-    // ⚠️ EMPTY STRING IS NOT A HANDLE. resolveInstagram writes "" to mean "we
+    // ⚠️ Empty string is not a handle. resolveInstagram writes "" to mean "we
     // paid to look and there is none", which keeps it out of the retry queue.
     scoped().not("instagram_handle", "is", null).neq("instagram_handle", ""),
     scoped().eq("contacted", true),
@@ -81,7 +81,7 @@ export async function upsertProspects(rows) {
     .from("prospect_businesses").select("page_id").in("page_id", ids);
   const known = new Set((existing || []).map((r) => r.page_id));
 
-  // ⚠️ NEVER OVERWRITE A GOOD HANDLE WITH A BLANK ONE, and never touch the
+  // ⚠️ Never overwrite a good handle with a blank one, and never touch the
   // contact columns. A later keyword surfacing the same advertiser must not
   // null out a handle the paid resolver found, nor un-tick an outreach box.
   const payload = rows.map((r) => {
@@ -131,14 +131,10 @@ function socialsQuery(db, listId) {
 const flatten = (data) => (data || []).map(({ prospect_list_members, ...r }) => r);
 
 /**
- * Businesses in this list whose website has never been read — BEST PROSPECTS FIRST.
+ * Businesses in this list whose website has never been read, best prospects first.
  *
- * ⚠️ NOT "BIGGEST FIRST", AND THAT MISTAKE COST REAL MONEY. Ordering this queue
- * by page_likes seemed obviously right and meant the run began with the largest
- * pages, which are exactly the ones nobody will ever message. Measured on the
- * first list: of the first 200 businesses enriched, 67 were >1M-like giants
- * (AliExpress, SHEIN, Walmart, L'Oréal) and only 19 were in the avatar band. We
- * paid for a website lookup on Amazon.
+ * ⚠️ Not biggest first. Ordering by page_likes alone starts the paid run on the
+ * largest pages (AliExpress, Walmart), which nobody will ever message.
  *
  * So the queue is tiered: everyone inside the avatar band first, everyone else
  * — the giants above it and the sub-500 dormant pages below it — only once the
@@ -167,14 +163,14 @@ export async function listMissingSocials(listId, limit) {
 /**
  * Record what the website said.
  *
- * ⚠️ ALWAYS STAMPS socials_checked_at, EVEN WHEN NOTHING WAS FOUND. Without it
+ * ⚠️ Always stamps socials_checked_at, even when nothing was found. Without it
  * a business with no TikTok is indistinguishable from one we never fetched, and
- * every re-run would re-read all 1,014 sites forever.
+ * every re-run would re-read every site.
  *
- * ⚠️ DOES NOT DEMOTE A VERIFIED INSTAGRAM. A handle from the paid companies
- * lookup was confirmed against the advertiser's own page_id; a website read is
+ * ⚠️ Does not demote a verified Instagram. A handle from the paid companies
+ * lookup was confirmed against the advertiser's own page_id. A website read is
  * strong but unverified, so it fills a gap rather than overwriting a better
- * answer. It DOES replace an ad_library handle, which measured 50% wrong.
+ * answer. It does replace an ad_library handle, which is often wrong.
  */
 export async function setSocials(pageId, { websiteUrl, instagram, tiktok, linkedin, keepInstagram }) {
   const patch = {

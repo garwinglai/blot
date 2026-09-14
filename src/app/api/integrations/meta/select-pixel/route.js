@@ -22,10 +22,8 @@ export async function POST(request) {
       return NextResponse.json({ error: "pixelId is required" }, { status: 400 });
     }
 
-    // Fetch ALL of the user's Meta integration rows (one per granted ad
-    // account). Previously this endpoint grabbed .limit(1) and only looked
-    // for the pixel inside THAT row's ad account — failing validation for
-    // any pixel belonging to a different ad account.
+    // Fetch every Meta integration row (one per granted ad account). The pixel
+    // can belong to any of them, so validating against one row rejects valid picks.
     const { data: integrations, error: fetchError } = await supabase
       .from("user_integrations")
       .select("id, access_token, ad_account_id, metadata")
@@ -76,10 +74,8 @@ export async function POST(request) {
 
     // Dev cleanup: the launch-checks pixel gate honors a metadata flag
     // (__test_force_pixel_missing) that forces the "missing" UI for testing.
-    // Once the user actually picks a pixel they've resolved the scenario, so
-    // strip the flag from every Meta row — keeps the test cycle clean
-    // regardless of which row the launch-checks route happens to pick.
-    // Gated on NODE_ENV so this is a no-op in production.
+    // Picking a pixel resolves that scenario, so strip the flag from every Meta
+    // row. No-op in production.
     if (process.env.NODE_ENV !== "production") {
       const { data: rows } = await supabase
         .from("user_integrations")

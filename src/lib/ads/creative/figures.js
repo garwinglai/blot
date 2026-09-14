@@ -5,30 +5,17 @@
  * fabricated claim actually takes. Anything that names a number a customer would
  * hold us to goes through here, so a guard that checks "is this number backed by
  * something the advertiser said" only ever has one definition to check against.
+ * Lives in its own file, not beside its first caller, so a fix reaches every
+ * caller (copy variants included) instead of drifting between copies.
  *
- * ⚠️ THIS REGEX HAS ALREADY SHIPPED WITH A HOLE ONCE, and that is why it lives in
- * its own file rather than beside its first caller. Live 2026-08-18 a carousel
- * card rendered "ROAS 4.2×" — U+00D7, the multiplication sign, which is what a
- * model writing about a multiple reaches for and what typography wants. The arm
- * that matched multiples only knew the ASCII letter x, so the whole
- * detect-retry-strip chain looked straight past a fabricated performance figure
- * on the one ad whose entire pitch was "we refund you if it doesn't work". A
- * guard that covers one spelling of its target covers nothing.
+ * ⚠️ Multiples must match both the × sign (U+00D7, what a model writing "4.2×"
+ * reaches for) and an ASCII x, with an optional space before either ("3.4 ×").
+ * Written so a bare grid spec stays invisible: "a 3x4 grid" has a word character
+ * after the x, so it is not a multiple and is left alone.
  *
- * The second caller (copy variants) arrived 2026-08-19. Two copies of a regex
- * that has already needed one fix is one copy that silently keeps the bug, so
- * the fix now lands in a single place for everyone.
- *
- * Both the sign and an uppercase X count, and a space may sit before either
- * ("3.4 ×"). Written so a bare grid spec stays invisible: "a 3x4 grid" has a word
- * character after the x, so it is not a multiple and is left alone.
- *
- * ⚠️ THE SAME HOLE, A SECOND TIME, IN A SECOND ALPHABET. The money arm knew only
- * "$", so for a German advertiser "€49" was not a figure at all: the price the
- * owner actually charges never registered as ALLOWED, the invented-figure guard
- * read it as fabricated, and the strip pass pulled the price back out of the ad.
- * A symbol may lead ("€49") or trail ("49 €", which is how most of Europe writes
- * it), so both sides are matched.
+ * ⚠️ Currency must match both symbol-first ("€49") and symbol-last ("49 €", the
+ * European convention), or a price written the second way reads as an
+ * unsupported figure and gets stripped back out of the ad.
  *
  * Pure, dependency-free.
  */
@@ -62,10 +49,9 @@ export const FIGURE_RE = new RegExp(
  * would read as a different, unsupported number, and a fact that genuinely
  * vouches for the claim would fail to.
  *
- * ⚠️ CURRENCY POSITION FOLDS TOO. A brief written as "€49" and an ad rendering
- * it as "49 €" are the same price, and without this fold the guard would read
- * the second as an unsupported figure and strip the real price out of the ad.
- * Both canonicalize to the symbol-first form.
+ * ⚠️ Currency position folds too. A brief written as "€49" and an ad rendering
+ * it as "49 €" are the same price; both canonicalize to the symbol-first form,
+ * or the guard reads one of them as an unsupported figure and strips it.
  *
  * @param {...(string|null|undefined)} texts
  * @returns {string[]}

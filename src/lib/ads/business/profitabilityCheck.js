@@ -2,23 +2,20 @@
  * Profitability check — central viability gate for the strategy phase.
  * Asks: at industry-prior performance, will this campaign make money?
  *
- * ⚠️ `aovCents` MEANS "WHAT ONE CONVERSION IS WORTH", NOT "THE PRODUCT'S PRICE",
- * and the difference was invisible for as long as only SALES campaigns used
- * this. A conversion IS a sale on SALES; on LEADS it is a lead, worth the sale
- * times the rate leads close. Passing a product price here for a lead campaign
- * books every signup as a paying customer — live 2026-08-19 that turned 8
- * signups into $473 and flipped the verdict from unviable to "tight".
+ * ⚠️ `aovCents` means "what one conversion is worth", not "the product's price".
+ * On SALES a conversion is a sale. On LEADS it is a lead, worth the sale times
+ * the close rate. Passing a product price for a lead campaign books every signup
+ * as a paying customer and inflates the verdict.
  *
  * Callers resolve the value with valuePerResult() and pass the result. This
  * function stays objective-blind on purpose: it does funnel arithmetic, and the
  * question of what a result is worth belongs one level up, where the answer can
  * be "we don't know, go and ask".
  *
- * Both jobs the value does come out right once it is the correct unit:
  *   revenue        = conversions × valuePerResult
  *   break-even CPA = valuePerResult × margin
- * The second is exactly the analyzer's own lead formula (gross per sale × close
- * rate), so plan-time and analysis-time finally agree.
+ * The second matches the analyzer's lead formula (gross per sale × close rate),
+ * so plan-time and analysis-time agree.
  *
  * The math:
  *   impressions   = (totalSpend × 1000) / cpm
@@ -93,13 +90,11 @@ export function computeProfitabilityCheck(inputs) {
   const {
     valuePerResultCents, aovCents, marginPercent, cpmCents, ctrPct, cvrPct,
     dailyBudgetCents, durationDays, launchDate,
-    // Both default to the historical behavior: dollars, no tax.
     currency = "USD", tax = null,
   } = inputs || {};
-  // The explicit value wins. `aovCents` stays accepted so the many callers that
-  // only ever run SALES keep working unchanged — for them the two ARE the same
-  // number. A lead-bearing caller passes the resolved value, or passes nothing
-  // and gets null, which is the honest outcome rather than a sale-priced guess.
+  // The explicit value wins. `aovCents` is still accepted for SALES-only callers,
+  // where the two are the same number. A lead-bearing caller passes the resolved
+  // value, or passes nothing and gets null rather than a sale-priced guess.
   const resultValueCents = valuePerResultCents ?? aovCents;
 
   // All inputs are required and must be positive — return null otherwise
@@ -139,9 +134,7 @@ export function computeProfitabilityCheck(inputs) {
 
   // ROAS comparison — independent of budget because revenue scales linearly with spend
   const projectedRoas = revenueCentsExact / totalSpendCents;
-  // Break-even via the canonical mathHelpers (single source of truth). Inputs are
-  // guaranteed positive by the guard above, so these match the prior inline
-  // `100 / marginPercent` and `Math.round(aovCents * margin/100)` exactly.
+  // Break-even via the canonical mathHelpers (single source of truth).
   const breakEvenRoas = calculateBreakEvenROAS(marginPercent);
   const breakEvenCpaCents = calculateBreakEvenCPA(resultValueCents, marginPercent);
 
@@ -264,10 +257,9 @@ function computeAlternatives({
   projectedRoas, greenThreshold, currency = "USD", tax = null,
 }) {
   const alternatives = [];
-  // ⚠️ THIS SUGGESTION IS A SHELF PRICE, SO IT MUST BE RE-GROSSED. Everything
-  // upstream works in NET revenue once VAT is confirmed, but the owner sets a
-  // tax-INCLUSIVE price in their store. Telling a German seller to "raise price
-  // to €35" when their current shelf price is €49 reads as a 29% price CUT.
+  // ⚠️ This suggestion is a shelf price, so it must be re-grossed. Upstream math
+  // is NET of VAT once tax is confirmed, but the owner sets a tax-inclusive store
+  // price. A net suggestion below their shelf price reads as a price cut.
   const toShelf = (netCents) => grossOfTax(netCents, tax);
   const money = (cents) => formatMoney(cents, currency, { precision: "whole" });
 

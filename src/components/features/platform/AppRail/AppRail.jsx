@@ -50,14 +50,11 @@ const EASE = [0.4, 0, 0.2, 1];
  * The whole left side of the app: logo, chat controls, panel nav, the three
  * account-level buttons, and who is signed in.
  *
- * ⚠️ IT USED TO BE THREE SURFACES — a New/History card, the panel nav, and a fixed
- * bottom-left dock — stacked in one column but never quite reading as one thing:
- * three borders, two widths, and a chevron that hid half the destinations behind
- * a label that named nothing. This is one rail, every row is `icon | name`, and
- * hovering it is what shows the names.
+ * One rail: every row is `icon | name`, and hovering it is what shows the
+ * names.
  *
- * ⚠️ IT FLOATS OVER THE WORKSPACE. The layout reserves only RAIL_COLLAPSED_PX, so
- * expanding never reflows the panel or the chat under it. See railMetrics.js.
+ * ⚠️ It floats over the workspace. The layout reserves only RAIL_COLLAPSED_PX,
+ * so expanding never reflows the panel or the chat under it. See railMetrics.js.
  */
 export default function AppRail() {
   const { activePanel, openPanel, closePanel, triggerNewChat, triggerLibrary, newChatSignal } = useWorkspace();
@@ -65,41 +62,40 @@ export default function AppRail() {
    * The welcome tutorial's third step is "hover the menu on the left", so the
    * rail is where the walkthrough first becomes physical.
    *
-   * ⚠️ THE HOVER ITSELF IS THE STEP, AND IT IS RECORDED THE FIRST TIME THE RAIL
-   * IS ALLOWED TO OPEN. Before that step the rail deliberately does not expand —
+   * ⚠️ The hover itself is the step, recorded the first time the rail is
+   * allowed to open. Before that step the rail deliberately does not expand —
    * a menu that slides open while Blot is still explaining the chat is a
-   * distraction, and the "hover me" instruction lands better against a rail that
-   * has never moved.
+   * distraction, and the "hover me" instruction lands better against a rail
+   * that has never moved.
    */
   const { settling: tutorialSettling, isUnlocked, finaleShown, enrolled } = useTutorial();
 
   /**
    * The walkthrough's last instruction, and whether it has been followed.
    *
-   * ⚠️ THE GLOW HAS TO STOP WHEN THEY DO THE THING. `finaleShown` is session
-   * state that never goes back down, so the ring sat on New chat for the rest of
-   * the visit — including inside the fresh chat it had just asked for, where it
-   * is a menu row lit for something already done. Owner's report 2026-09-10.
+   * ⚠️ The glow has to stop when they do the thing. `finaleShown` is session
+   * state that never goes back down, so without this the ring would sit on New
+   * chat for the rest of the visit — including inside the fresh chat it had
+   * just asked for, where it would be a menu row lit for something already done.
    *
-   * ⚠️ THE SIGNAL AT THE MOMENT IT LIT, NOT A BOOLEAN. `newChatSignal` is a
-   * counter the workspace bumps on every new chat, so comparing against the value
-   * captured when the ending appeared answers "have they started one SINCE" — and
-   * it covers both doors, the row itself and the button in Blot's last message,
-   * because both go through triggerNewChat.
+   * ⚠️ The signal at the moment it lit, not a boolean: `newChatSignal` is a
+   * counter the workspace bumps on every new chat, so comparing against the
+   * value captured when the ending appeared answers "have they started one
+   * since" — and it covers both doors, the row itself and the button in
+   * Blot's last message, since both go through triggerNewChat.
    */
   const litAtRef = useRef(null);
   if (finaleShown && litAtRef.current === null) litAtRef.current = newChatSignal;
   const askingForNewChat = enrolled && finaleShown && litAtRef.current === newChatSignal;
   /**
-   * ⚠️ SETTLING COUNTS AS LOCKED, BECAUSE THE ALTERNATIVE IS THE WHOLE NAV
-   * POPPING SHUT. `isUnlocked` fails open while nothing has answered — the right
-   * default everywhere else — but on a first landing that paints the full menu
-   * for a moment and then collapses it to a padlock, next to a chat column that
-   * is already showing the walkthrough loading. One screen, one state.
+   * ⚠️ Settling counts as locked, because the alternative is the whole nav
+   * popping shut: `isUnlocked` fails open while nothing has answered, the
+   * right default everywhere else, but on a first landing that would paint
+   * the full menu for a moment and then collapse it to a padlock.
    *
-   * ⚠️ SAFE ONLY BECAUSE `settling` ALWAYS ENDS. It needs a live tutorial or a
-   * hint that one fetch resolves, so nothing here can strand an ordinary account
-   * behind a locked rail. See isTutorialSettling.
+   * ⚠️ Safe only because `settling` always ends: it needs a live tutorial or a
+   * hint that one fetch resolves, so nothing here can strand an ordinary
+   * account behind a locked rail. See isTutorialSettling.
    */
   const isLocked = useCallback(
     (feature) => tutorialSettling || !isUnlocked(feature),
@@ -125,26 +121,10 @@ export default function AppRail() {
   const expanded = (hovered || focused || openMenus.size > 0) && railUnlocked;
   const rail = useMemo(() => ({ expanded, setMenuOpen }), [expanded, setMenuOpen]);
 
-  /**
-   * ⚠️ THE `rail_hover` STEP AND ITS markDone EFFECT WENT TOGETHER, 2026-09-10.
-   * The walkthrough used to spend a step teaching people to hover a menu, which
-   * is a gesture they already know, in the flow where they are deciding whether
-   * this thing respects their time. The rail now unlocks on the first step
-   * instead (see TUTORIAL_STEPS) and the tour gets on with the profile.
-   */
-
   const handlePanelClick = (panelId) => {
     if (activePanel === panelId) closePanel();
     else openPanel(panelId);
   };
-
-  /**
-   * ⚠️ THE "HOVER ME" BEACON WENT WITH THE STEP IT BELONGED TO. It was a blurred
-   * ring hung off the rail's outer edge for the one step that asked the owner to
-   * find the menu, and with that step gone it had no condition left that could
-   * ever be true. The rail's per-row TutorialGlow is untouched and is still how
-   * the walkthrough says "click this one".
-   */
 
   return (
     <RailProvider value={rail}>
@@ -155,10 +135,10 @@ export default function AppRail() {
         // Keyboard users never hover. Focus is the same idea for them, and without
         // it tabbing into the rail walks a column of unlabelled icons.
         //
-        // ⚠️ :focus-visible, NOT PLAIN FOCUS. A mouse click focuses the button it
-        // lands on, so honouring every focus left the rail pinned open after every
-        // click on a nav row — it stayed 216px wide, covering the left of the panel
-        // that had just opened, until you clicked somewhere else.
+        // ⚠️ :focus-visible, not plain focus. A mouse click focuses the button it
+        // lands on, so honouring every focus would leave the rail pinned open
+        // after every click on a nav row — 216px wide, covering the left of the
+        // panel that had just opened, until you clicked somewhere else.
         onFocus={(e) => {
           if (e.target.matches?.(":focus-visible")) setFocused(true);
         }}
@@ -172,19 +152,19 @@ export default function AppRail() {
         // expanded rail is never underneath them, and stays below modals (z-100).
         // No overflow clipping: the dropdowns open out of this element.
         //
-        // ⚠️ `bg-sand`, THE SUNKEN TIER — IT WAS `bg-paper` AND HAD TO MOVE. The
-        // panel is flush against this element now (RAIL_GUTTER_REM is 0), and two
-        // adjacent full-height surfaces painting the SAME colour do not read as a
-        // nav beside a panel, they read as one plane with a stray line down it.
-        // The rail is chrome, so it takes the ground the chat already paints and
-        // the panel keeps `paper` as the one lifted plane between them. With no
-        // panel open the rail and the chat are deliberately one continuous
-        // surface, which is the /start conversation's look.
-        // ⚠️ NO OPACITY ON THE NAV ITSELF WHILE IT IS LOCKED. This used to carry
-        // `opacity-40`, and TutorialRailLock is a CHILD of this element — so the
-        // dim applied to the overlay's own mark and label as well, which is the
-        // one thing on screen that had to stay legible. The overlay's scrim does
-        // the muting now, over content that is still painted at full strength.
+        // ⚠️ `bg-sand`, the sunken tier: the panel is flush against this element
+        // (RAIL_GUTTER_REM is 0), and two adjacent full-height surfaces painting
+        // the same colour don't read as a nav beside a panel, they read as one
+        // plane with a stray line down it. The rail is chrome, so it takes the
+        // ground the chat already paints and the panel keeps `paper` as the one
+        // lifted plane between them. With no panel open the rail and the chat
+        // are deliberately one continuous surface, which is the /start
+        // conversation's look.
+        // ⚠️ No opacity on the nav itself while it's locked: TutorialRailLock is
+        // a child of this element, so dimming the nav would dim the overlay's own
+        // mark and label too, the one thing on screen that has to stay legible.
+        // The overlay's scrim does the muting, over content painted at full
+        // strength.
         className="absolute inset-y-0 left-0 z-[80] flex flex-col border-r border-slate/20 bg-sand"
       >
         {/* One statement over the whole nav while the tutorial has it shut,
@@ -194,22 +174,22 @@ export default function AppRail() {
 
         <RailLogo />
 
-        {/* ⚠️ BOTH ARE LOCKED DURING THE TUTORIAL, AND New chat IS THE ONE THAT
-            MATTERS. The walkthrough lives in one thread whose script is derived
+        {/* ⚠️ Both are locked during the tutorial, and New chat is the one that
+            matters. The walkthrough lives in one thread whose script is derived
             from that thread being open, so a fresh chat would strand the owner
             in an empty conversation with a composer they cannot type in. */}
         <div className="flex flex-col gap-0.5 px-1.5 pb-1.5">
-          {/* ⚠️ THE LAST THING THE WALKTHROUGH ASKS FOR IS A FRESH THREAD, and
+          {/* ⚠️ The last thing the walkthrough asks for is a fresh thread, and
               this is the only pointer it gets. The step glows are driven by
-              `highlightFeatures`, which returns the CURRENT step's features and
-              is therefore empty once the tour is over — so the one instruction
+              `highlightFeatures`, which returns the current step's features and
+              is therefore empty once the tour is over, so the one instruction
               that lands after the ending needs its own condition.
 
-              ⚠️ IT FOLLOWS THE CLOSING WORD, NOT THE THIRD TICK. Ticking the last
-              task no longer ends the tour by itself; the owner presses "Completed
-              tasks" in the dock and Blot's last line is "try starting a new chat
-              from the left menu". Glowing before that was a menu row lighting up
-              for an instruction nobody had been given. */}
+              ⚠️ It follows the owner pressing "Completed tasks" in the dock,
+              not the third tick, since Blot's last line ("try starting a new
+              chat from the left menu") only appears at that point — glowing any
+              earlier would light a menu row for an instruction nobody had been
+              given yet. */}
           <RailRow
             icon={ChatBubbleOvalLeftIcon}
             label="New chat"
@@ -240,21 +220,21 @@ export default function AppRail() {
                 icon={item.icon}
                 label={item.label}
                 locked={locked}
-                // ⚠️ THE GLOW IS THE WALKTHROUGH'S ONLY POINTER, and only the
+                // ⚠️ The glow is the walkthrough's only pointer, and only the
                 // current step's rows can paint it — TutorialGlow matches against
                 // that step's feature set, which is usually one row and is two on
                 // Creatives. See tutorialSteps.highlightFeatures.
                 overlay={<TutorialGlow feature={item.id} />}
                 active={activePanel === item.id || !!item.also?.includes(activePanel)}
                 onClick={() => handlePanelClick(item.id)}
-                // ⚠️ THE HOVER IS THE HEAD START, AND IT WAS BEING THROWN AWAY.
-                // Reaching a row means crossing the rail to read the names, which
-                // is a few hundred milliseconds of advance notice that used to buy
-                // nothing: the chunk fetch and the first request both waited for
-                // the click and then ran in series behind a skeleton. Focus counts
-                // too, or keyboard users get none of it. See panelWarmup.js.
-                // A locked row is not about to be clicked, so warming its chunk
-                // is a download nobody asked for.
+                // ⚠️ The hover is the head start: reaching a row means crossing
+                // the rail to read the names, a few hundred milliseconds of
+                // advance notice this spends warming the chunk and the first
+                // request instead of leaving them to run in series behind a
+                // skeleton after the click. Focus counts too, or keyboard users
+                // get none of it. See panelWarmup.js. A locked row is not about
+                // to be clicked, so warming its chunk is a download nobody asked
+                // for.
                 onMouseEnter={locked ? undefined : () => warmPanel(item.id)}
                 onFocus={locked ? undefined : () => warmPanel(item.id)}
               />
@@ -269,17 +249,14 @@ export default function AppRail() {
             is closed, and nothing at all once the trial ends. */}
         <TrialRailRow />
 
-        {/* ⚠️ THE REQUEST BUTTON IS ABOVE THIS GROUP, NOT IN IT. Notifications
+        {/* ⚠️ The request button is above this group, not in it. Notifications
             and Feedback are quiet rows you reach for when something is wrong;
-            a feature request is the one thing here we want people to volunteer.
-            It gets its own surface and the gap below it, or it is a third grey
-            row nobody sees.
+            a feature request is the one thing here we want people to
+            volunteer. It gets its own surface and the gap below it, or it's a
+            third grey row nobody sees.
 
-            ⚠️ USAGE IS NOT MISSING, IT MOVED. Credit balance is account admin,
-            not a destination, and it had a whole row plus a popover that only
-            repeated the bars the billing tab already draws. It is one row in
-            the account menu now — see RailUserMenu — and the rail is a row
-            shorter for it. */}
+            Credit balance lives in the account menu (RailUserMenu), not here:
+            it's account admin, not a destination. */}
         <div className="shrink-0 border-t border-slate/15 px-1.5 pt-2 pb-1.5">
           <FeatureRequestButton />
           <div className="mt-2 flex flex-col gap-0.5">
@@ -288,13 +265,13 @@ export default function AppRail() {
           </div>
         </div>
 
-        {/* ⚠️ `relative z-20` LIFTS THE ACCOUNT ROW ABOVE TutorialRailLock, and
-            that is a safety rule rather than a layout preference. Sign out and
-            the route to billing live behind this row, and the welcome tutorial
-            must never be able to cover either — every trial ends, and stranding
-            someone between an expired trial and the payment screen is worse than
-            a tutorial nobody finishes. Structural rather than a bottom-N guess
-            on the overlay, which would drift the first time this row changes
+        {/* ⚠️ `relative z-20` lifts the account row above TutorialRailLock, a
+            safety rule rather than a layout preference. Sign out and the route
+            to billing live behind this row, and the welcome tutorial must never
+            be able to cover either — every trial ends, and stranding someone
+            between an expired trial and the payment screen is worse than a
+            tutorial nobody finishes. Structural rather than a bottom-N guess on
+            the overlay, which would drift the first time this row changes
             height. Same reasoning as ALWAYS_OPEN in tutorialSteps. */}
         <div className="relative z-20 shrink-0 border-t border-slate/15 px-1.5 py-1.5 bg-sand">
           <RailUserMenu />

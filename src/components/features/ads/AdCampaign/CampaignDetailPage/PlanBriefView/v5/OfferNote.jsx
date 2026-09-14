@@ -2,12 +2,10 @@
 
 // The offer (the deal the ads run), shown as a footer on the product card.
 //
-// ⚠️ IT IS NOT A META SETTING, AT ANY LEVEL. Meta has no campaign-level offer
-// field, and nothing under services/meta reads `plan_data.offer` — it feeds the
-// creative copy and the economics only. (Meta's own `offer_id` is a different,
-// legacy, ad-creative thing.) So it sits with the product whose price it moves,
-// not in the Campaign setup table beside objective and budget, where every other
-// row is a field that gets written to Meta.
+// ⚠️ Not a Meta setting at any level. Nothing under services/meta reads
+// `plan_data.offer`. It feeds the creative copy and the economics only, so it
+// sits with the product whose price it moves, not in the Campaign setup table
+// where every row is a field written to Meta.
 //
 // Read-only by design: the offer changes in chat, so Blot recomputes the
 // economics in the same turn instead of leaving a stale margin on screen.

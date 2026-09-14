@@ -49,13 +49,10 @@ export default function PlanAdSetCard({
    * keys its valid events off this. The conversion event is per ad set in Meta,
    * so it lives on this card.
    *
-   * ⚠️ THIS ROW USED TO BE HIDDEN FOR LEADS, ON THE BELIEF THAT "the event is
-   * fixed to Lead". It is not: push has accepted CompleteRegistration and
-   * Subscribe for months (LEADS_CONVERSION_EVENTS), and a signup-led business
-   * optimising on a form-fill LEAD is measuring the wrong thing. Hiding the row
-   * meant the correct value could never be entered by hand no matter how many
-   * layers of code carried it. It shows for every objective that has more than
-   * one legal event, which is all of them.
+   * ⚠️ Shown for LEADS too. The LEADS event is not fixed to Lead: push accepts
+   * CompleteRegistration and Subscribe (LEADS_CONVERSION_EVENTS), and a
+   * signup-led business optimising on a form-fill LEAD measures the wrong thing.
+   * The row shows for every objective with more than one legal event.
    */
   const metaObjective = planData?.campaigns?.[0]?.objective || null;
   const showOptEvent = !!metaObjective && optimizationEventOptions(metaObjective).length > 1;

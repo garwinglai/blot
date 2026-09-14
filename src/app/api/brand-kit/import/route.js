@@ -8,7 +8,6 @@ import { spendGate, hasCompletedOnboarding } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
-// Price matching deferred — runs after user selects images to import
 import { fetchAndSaveLogo, persistBrandKit } from "@/services/brand/persistBrandKit";
 import { paletteFromLogoUrl } from "@/services/brand/logoPalette";
 import { saveImageToAssets } from "@/services/assets";
@@ -16,7 +15,7 @@ import { saveImageToAssets } from "@/services/assets";
 /**
  * Map AI-generated categories to our simplified category system
  * AI returns: product, hero, lifestyle, screenshot, decorative, stock, logo
- * We use: logo, product, lifestyle, general
+ * We use: product, lifestyle, screenshot, general
  */
 function mapToStandardCategory(aiCategory) {
   switch (aiCategory) {
@@ -25,14 +24,9 @@ function mapToStandardCategory(aiCategory) {
     case "hero":
       return "lifestyle"; // Hero images are lifestyle shots
     case "lifestyle":
-      return "lifestyle"; // Lifestyle shots stay lifestyle
-    /**
-     * ⚠️ KEPT AS ITSELF, WAS FLATTENED TO "product". Flattening was right when
-     * nothing downstream read "screenshot" — but productAssets.js now counts it as a
-     * product picture everywhere the old string was checked, so the honest value
-     * behaves identically and is finally worth storing. It is also the only way a
-     * software business's assets are distinguishable from a shampoo bottle's.
-     */
+      return "lifestyle";
+    // productAssets.js counts "screenshot" as a product picture, and keeping it
+    // distinct is how a software business's assets differ from a physical product's.
     case "screenshot":
       return "screenshot";
     case "decorative":
@@ -47,15 +41,13 @@ function mapToStandardCategory(aiCategory) {
  * Merge the logo's own colours with Firecrawl's CSS extraction and the model's
  * read, in that order.
  *
- * ⚠️ THE LOGO GOES FIRST — see the long note on mergeColors in
- * analyzeBrandFromUrl.js, which this mirrors. CSS extraction is measured but it
- * measures the theme, not the brand, and it was coming back wrong. A monochrome
- * logo yields [] and this falls through to exactly what it did before.
+ * ⚠️ The logo goes first. This mirrors mergeColors in analyzeBrandFromUrl.js.
+ * CSS extraction measures the site theme, not the brand. A monochrome logo
+ * yields [] and the CSS and model colours are used instead.
  */
 function mergeExtractedColors(logoColors, firecrawlColors, aiColors) {
-  // ⚠️ DEDUPED, because a logo colour and the CSS primary are frequently the
-  // same colour and LeadBrandMarks keys its swatches by hex — two identical
-  // keys is a React crash, not a cosmetic repeat.
+  // ⚠️ Deduped, because a logo colour and the CSS primary are often the same
+  // and LeadBrandMarks keys its swatches by hex. Duplicate keys crash React.
   const fcColors = [];
   for (const c of [
     ...(Array.isArray(logoColors) ? logoColors : []),
@@ -179,17 +171,14 @@ function isJunkName(name) {
     'placeholder', 'default', 'untitled'
   ];
 
-  // Check camera patterns
   if (cameraPatterns.some(pattern => pattern.test(name))) {
     return true;
   }
 
-  // Check page context words
   if (pageWords.includes(lowerName)) {
     return true;
   }
 
-  // Check generic words
   if (genericWords.includes(lowerName)) {
     return true;
   }
@@ -214,7 +203,7 @@ function generateDescriptiveImageName(imageData, imageUrl, index) {
   const categoryMap = {
     'product': 'Product',
     'hero': 'Lifestyle',        // Map hero → Lifestyle
-    'lifestyle': 'Lifestyle',   // Keep lifestyle → Lifestyle
+    'lifestyle': 'Lifestyle',
     'screenshot': 'Screenshot',
   };
   const categoryPrefix = categoryMap[imageData.category] || 'Product';
@@ -243,8 +232,7 @@ function generateDescriptiveImageName(imageData, imageUrl, index) {
 
 
 /**
- * Classify product images with AI and return metadata for user selection.
- * Images are NOT saved to assets here — the user selects which to import on the frontend.
+ * Classify product images with AI and return their metadata. The caller saves them.
  */
 async function classifyImagesForSelection(allImages, analysis, prefilteredImages = null) {
   if (allImages.length === 0) {
@@ -265,7 +253,6 @@ async function classifyImagesForSelection(allImages, analysis, prefilteredImages
     prefilteredImages,
   );
 
-  // Return classified image metadata for frontend selection (not saved yet)
   const classifiedImages = images.map((img, index) => ({
     url: img.url,
     category: mapToStandardCategory(img.category),
@@ -290,12 +277,8 @@ export async function POST(request) {
   // user has finished onboarding — keyed off the server-side onboarding flag, not
   // the request body, so it can't be spoofed.
   //
-  // FREE HAS TO MEAN FREE ON BOTH SIDES. This used to waive only the gate, so a
-  // zero-balance user could start the import and then be charged for it anyway —
-  // the import bills ~7 credits (2 scrapes + 4 LLM calls), which is 2% of the
-  // signup grant spent before the user has typed a word. A new
-  // account must land on its full grant, so the same flag now also comps the
-  // meter: we still record what it cost US, we just don't bill THEM.
+  // Free has to mean free on both sides. The same flag also comps the meter below,
+  // so the cost is still recorded but a new account keeps its full grant.
   const onboardingDone = user ? await hasCompletedOnboarding(user.id, supabase) : true;
   if (user && onboardingDone) {
     const gate = await spendGate(user, supabase);
@@ -428,10 +411,8 @@ export async function POST(request) {
         send({ type: "progress", step: "analysis", status: "Analyzing brand content..." });
         const phase2Start = Date.now();
 
-        // ⚠️ NO CALLER PASSES skip_images ANY MORE — onboarding stopped on 2026-09-09,
-        // when the import started SAVING what it classifies. The flag stays because it
-        // is the right escape hatch for a caller that genuinely only wants the text
-        // analysis, and honouring it costs one boolean.
+        // No caller passes skip_images today. It stays as an escape hatch for a
+        // caller that only wants the text analysis.
         const hasImages = !skipImages && crawlResult.allImages && crawlResult.allImages.length > 0;
 
         // Visual profile already started via onHomepageReady callback — runs in parallel with Phase 1 Steps 2-3.
@@ -526,18 +507,11 @@ export async function POST(request) {
         const { classifiedImages, photography_style } = imageClassResult;
 
         /**
-         * ⚠️⚠️ THEY ARE SAVED NOW. Until 2026-09-09 this line was the end of the road:
-         * the crawl found the images, we paid Firecrawl for the pages and Claude for the
-         * vision call, streamed the results to a frontend that has no selection UI, and
-         * dropped every one of them. The comment above said "not saved to assets yet"
-         * and there was no yet — nothing ever consumed `classified_images` to save it.
+         * Classified images are saved here. The classified_images event is a
+         * notification, not a handoff for the client to save.
          *
-         * ⚠️ THE EVENT IS STILL SENT, because the onboarding banner counts it for its
-         * progress line. It is a notification now, not a handoff.
-         *
-         * ⚠️ ALLSETTLED, NOT ALL. One dead image URL must not cost the other nine, and
-         * none of them may cost the brand kit — the import's actual job is the analysis
-         * below, and a picture that failed to download is not a reason to fail it.
+         * ⚠️ allSettled, not all. One dead image URL must not cost the other images,
+         * and none of them may fail the brand kit save below.
          */
         if (classifiedImages.length > 0) {
           send({ type: "classified_images", images: classifiedImages });
@@ -552,11 +526,9 @@ export async function POST(request) {
                 category: img.category,
                 description: img.description || null,
                 sourceUrl: img.url,
-                // ⚠️ NO productId, and that is the honest answer rather than an omission.
-                // These come off a crawl of the whole site with nothing tying any of them
-                // to a catalogue row, so they land in the library where the owner can see
-                // and @-mention them. What makes an image reachable BY PRODUCT is
-                // assets.product_id, which only a path that knows the product can set.
+                // No productId on purpose. A site-wide crawl ties nothing to a catalogue
+                // row, so these land in the library. Only a path that knows the product
+                // sets assets.product_id.
                 sortOrder: i,
               }),
             ),
@@ -573,15 +545,12 @@ export async function POST(request) {
         }
         console.log(`[Brand Import] Phase 3 (images+logo): ${((Date.now() - phase3Start) / 1000).toFixed(1)}s`);
 
-        // ── Phase 4: Price matching + benchmarks + DB saves (parallel) ──
+        // ── Phase 4: Benchmarks + DB saves ──
         send({ type: "progress", step: "saving", status: "Saving to brand kit..." });
         const phase4Start = Date.now();
 
-        // ⚠️ THE WRITES MOVED TO services/brand/persistBrandKit.js, which the
-        // pre-signup claim also calls. A visitor at /start has their brand read
-        // before they have an account, and at signup that stored JSON has to land
-        // in exactly these columns — two copies of "how a brand kit is stored" is
-        // how a claimed account ends up subtly different from an imported one.
+        // persistBrandKit is shared with the pre-signup claim, so a claimed account
+        // stores its brand kit in exactly the same columns as an imported one.
         await persistBrandKit({
           supabase,
           userId: user.id,
@@ -594,13 +563,10 @@ export async function POST(request) {
           homepageScreenshotUrl: crawlResult.homepage.screenshot || null,
           photographyStyle: photography_style,
           hasProductImages: classifiedImages.length > 0,
-          // ⚠️ NO businessProfileId, DELIBERATELY. persistBrandKit resolves it via
-          // ensureBusinessProfile, which also creates the BRANDING row when it is
-          // missing — and it can be missing while the profile exists, because
-          // Shopify hydration creates the profile on its own. Passing a
-          // pre-fetched id here would skip that check, and the symptom is a brand
-          // kit that saves its business row and silently drops every colour, font
-          // and voice field. The read it saves is one query.
+          // ⚠️ No businessProfileId, on purpose. persistBrandKit then resolves it via
+          // ensureBusinessProfile, which also creates a missing BRANDING row (Shopify
+          // hydration can create the profile alone). Passing an id skips that check,
+          // and every colour, font and voice field is silently dropped.
         });
         console.log(`[Brand Import] Phase 4 (save+prices+benchmarks): ${((Date.now() - phase4Start) / 1000).toFixed(1)}s`);
 

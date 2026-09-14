@@ -20,20 +20,15 @@ import AddAdButton from "./AddAdButton";
 /**
  * Creatives step (post-approve, pre-launch).
  *
- * Chat-driven editor (Phase B2+). The user works in chat with Blot; the
- * tab is a mirror of the underlying cohort_drafts.
+ * Chat-driven editor. The user works in chat with Blot; the tab is a mirror of
+ * the underlying cohort_drafts.
  *
- *   - Screen 1 (CreativeHeroState): cohort_drafts empty — directs user into
- *     chat as the sole work surface
- *   - Screen 2/3 (CreativeStagedView): cohort has rows — 2-col layout
- *     (angle nav + preview with label pointers). Same shell renders
- *     empty/in-progress/complete states; the preview swaps placeholders
- *     for real values and the label pointers flip to green checks as
- *     fields fill.
+ *   - CreativeHeroState: cohort_drafts empty, directs the user into chat
+ *   - CreativeStagedView: cohort has rows, 2-col layout (ad nav + preview).
+ *     The same shell renders empty, in-progress, and complete states.
  *
- * Source of truth stays creative_cohort_drafts. The bridge to
- * creative_experiments + generated_ads (for Meta push) happens at
- * approve-creatives in Phase C.
+ * Source of truth is creative_cohort_drafts. The bridge to
+ * creative_experiments + generated_ads (for Meta) runs at push.
  */
 export default function CreativesTab({ campaign, hideNav = false }) {
   const { plan, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
@@ -41,7 +36,7 @@ export default function CreativesTab({ campaign, hideNav = false }) {
   const { products } = useProducts();
   const { draft: cohortDraft, isLoading: cohortLoading, addAd, deleteAd } = useCohortDraft(plan?.id);
   // "Add ad" renders in the campaign header (page-title row) via this slot, so
-  // it doesn't eat a content row. Hook must run before the early returns below.
+  // it doesn't eat a content row.
   const headerActionEl = useHeaderActionSlot();
   // Hooks must all run before the early returns below.
   const [addingAd, setAddingAd] = useState(false);
@@ -65,7 +60,7 @@ export default function CreativesTab({ campaign, hideNav = false }) {
   // to the live Meta ad anyway, so showing them editable would mislead.
   const readOnly = plan.status === "pushed";
 
-  // Pre-seed window: runBatch just kicked off but hasn't written the first
+  // Pre-seed window: generation has started but hasn't written the first
   // row yet. Show the generic generating state for the few seconds before
   // rows appear. Once rows exist (even partial), flip to the staged view
   // so each ad streams into the nav as it completes.

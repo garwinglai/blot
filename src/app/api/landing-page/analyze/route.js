@@ -3,23 +3,17 @@
  *
  * Body: { url, productId?, objective?, forceFresh? }
  *
- * ⚠️ THE READ, THE STORE AND THE TWO CONTEXT LOADS ALL LIVE IN pageAuditStore NOW, because this
- * route stopped being the only place that wants them. The campaign build and the chat re-read tool
- * do the same four things, and a second copy of "what counts as this user's product record" is how
- * the panel and the build end up comparing a page against different prices.
+ * The store and the context loads live in pageAuditStore, shared with the campaign build and the
+ * chat re-read tool, so every surface compares a page against the same product record.
  *
- * ⚠️ THIS SURFACE NEVER REUSES A STORED READ. The owner clicked Analyze; handing them a report
- * from last Tuesday because the words match would be answering a different question from the one
- * the button asks. Reuse belongs where the read is a step inside something else.
+ * This surface never reuses a stored read. The owner clicked Analyze, so they get a fresh read.
  *
- * ⚠️ THE METER SCOPE IS WHAT MAKES THE SCRAPE BILLABLE, and it is easy to leave off because
- * nothing fails without it. scrapeLandingPage calls recordScrapeUsage, which debits against the
- * AMBIENT meter in AsyncLocalStorage — with no scope open it finds none, the two Firecrawl page
- * charges silently vanish, and an audit costs us money at no charge with a completely normal
- * looking response. The LLM call passes its meter explicitly on top of this.
+ * ⚠️ runWithUsageMeter is what bills the scrape. scrapeLandingPage calls recordScrapeUsage, which
+ * debits the ambient AsyncLocalStorage meter. With no scope open the Firecrawl charges silently
+ * vanish. The LLM call passes its meter explicitly on top of this.
  *
- * ⚠️ A DEAD LINK IS NOT BILLED FOR THE READ IT NEVER DID. auditLandingPage returns before the model
- * call on a 404, so the row is written with status 'dead' and only the scrape is charged.
+ * A dead link is not billed for the model read. auditLandingPage returns before the model call on
+ * a 404, so the row is written with status 'dead' and only the scrape is charged.
  */
 
 import { NextResponse } from "next/server";
@@ -33,11 +27,7 @@ import { storeAudit, loadAuditBusiness, loadAuditProduct, typicalOrder } from "@
 // A cold PageSpeed pass can run to 35s, on top of two Firecrawl scrapes and a vision call.
 export const maxDuration = 300;
 
-/**
- * Re-exported so the existing unit test keeps its import, and because this is where anyone
- * reading the analyze route would go looking for it. The definition lives with the product load
- * it belongs to.
- */
+/** Re-exported for the unit test. The definition lives in pageAuditStore with the product load. */
 export { typicalOrder };
 
 export async function POST(request) {
@@ -53,13 +43,10 @@ export async function POST(request) {
     return NextResponse.json({ error: "Enter the address of the page you want me to look at." }, { status: 400 });
   }
 
-  // ⚠️ THE PRODUCT COMES FROM THE RECORD, NEVER FROM THE CLIENT. The entire value of the match
-  // check is catching "your record says $34.95, the page says $37.00" — a price posted by the
-  // browser could be anything, and one read off the page would simply agree with the page.
-  // ⚠️ THE BRAND KIT WAS LOADED FOR CHAT AND NOT FOR THE AUDIT, which is how the one surface whose
-  // whole job is judging a page ended up as the only one that did not know whose business it was.
-  // Live on blot.dev that produced "put $59/month on the first screen" for a SaaS free trial —
-  // right for a checkout, wrong for a trial signup, and unknowable from a price and an objective.
+  // ⚠️ The product comes from the record, never from the client. The match check exists to catch
+  // "your record says $34.95, the page says $37.00", and a client-posted price could be anything.
+  // The business is loaded so the audit knows what kind of business it is judging. A SaaS trial
+  // page and a checkout need different advice.
   const [product, business] = await Promise.all([
     loadAuditProduct(supabase, user.id, productId),
     loadAuditBusiness(supabase, user.id),
@@ -75,14 +62,11 @@ export async function POST(request) {
         objective: typeof objective === "string" && objective.trim() ? objective.trim() : null,
         meter: meterForLLM({ userId: user.id, supabase }, "page_audit"),
         forceFresh: !!forceFresh,
-        // ⚠️ CANCELLING HAS TO STOP THE SPENDING, NOT JUST THE WAITING. Next aborts this when the
-        // browser drops the connection, which is exactly what the panel's Cancel button does. Passed
-        // down to the vision call — the expensive half — so a cancelled read stops costing money
-        // instead of running to completion for a report nobody will see.
+        // Next aborts this when the browser drops the connection, which is what the panel's Cancel
+        // button does. Passed down to the vision call so a cancelled read stops spending.
         abortSignal: request.signal,
-        // ⚠️ THE CALLER'S CLIENT, NOT THE ADMIN ONE. Every path in the page-shots bucket starts
-        // with the owner's user id and the bucket's RLS checks exactly that, so writing through
-        // their own session is what makes a wrong folder impossible rather than merely unlikely.
+        // ⚠️ The caller's client, not the admin one. Page-shots bucket paths start with the owner's
+        // user id and the bucket's RLS checks exactly that, so a wrong folder is impossible.
         storage: { supabase, userId: user.id },
       }),
     );

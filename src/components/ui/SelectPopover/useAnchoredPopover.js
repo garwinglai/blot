@@ -5,12 +5,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 /**
  * The shared machinery behind a popover that is portalled out of its panel.
  *
- * ⚠️ A PORTALLED LIST HAS TO BE TOLD EVERYTHING ITS ANCHOR KNOWS. Escaping the
- * panel's two clipping ancestors is the point, and the price is that the list no
- * longer inherits position, no longer counts as "inside" the control for a
- * click-outside test, and — the one that bit — no longer disappears when its own
- * surface is hidden. Three separate ways to get it wrong, all silent. Both
- * popovers in the Research panel need the same three answers, so they share one.
+ * ⚠️ A portalled list has to be told everything its anchor knows. Escaping the
+ * panel's clipping ancestors means the list no longer inherits position, no
+ * longer counts as "inside" the control for a click-outside test, and no
+ * longer disappears when its own surface is hidden. All three fail silently.
  */
 export function useAnchoredPopover() {
   const [open, setOpen] = useState(false);
@@ -38,13 +36,10 @@ export function useAnchoredPopover() {
   }, [open]);
 
   /**
-   * ⚠️ IT CLOSES WHEN ITS ANCHOR STOPS BEING VISIBLE, AND THAT IS NOT OPTIONAL
-   * ONCE IT IS PORTALLED. The Research panel keeps both tabs mounted and toggles
-   * `display`, and a portal lives in <body> — so a product list left open on one
-   * tab kept floating over the OTHER tab after switching, an "Add a product"
-   * button hovering over the Ad Library. The same is true of switching panels.
-   * An IntersectionObserver fires for a display:none ancestor, which neither
-   * scroll nor resize does.
+   * ⚠️ Closes when its anchor stops being visible. A portal lives in <body>, so
+   * a tabbed panel that keeps tabs mounted and toggles `display` would leave a
+   * list floating over whatever is now showing. An IntersectionObserver fires
+   * for a display:none ancestor, which neither scroll nor resize does.
    */
   useEffect(() => {
     if (!open) return undefined;
@@ -58,10 +53,9 @@ export function useAnchoredPopover() {
   }, [open, close]);
 
   /**
-   * ⚠️ THE OUTSIDE CHECK HAS TO KNOW ABOUT THE PORTAL. Testing the anchor alone
-   * counts a mousedown on a row as "outside": the popover unmounts before the
-   * click lands and choosing anything does nothing at all. Both halves of the
-   * control are the control.
+   * ⚠️ The outside check has to know about the portal. Testing the anchor alone
+   * counts a mousedown on a row as "outside", unmounting the popover before the
+   * click lands. Both halves (anchor and portalled list) are the control.
    */
   useEffect(() => {
     if (!open) return undefined;

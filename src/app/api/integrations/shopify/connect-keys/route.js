@@ -4,23 +4,15 @@
  * Connect a Shopify store with a client ID + secret the merchant generated in
  * their own Dev Dashboard, instead of the OAuth round trip.
  *
- * ⚠️ THIS EXISTS BECAUSE OAUTH CANNOT REACH A REAL MERCHANT TODAY. The Partner
- * app has no distribution method, and the only one that serves many stores is
- * Public — App Store review, App Bridge, and billing App-Store-originated
- * merchants through Shopify rather than Stripe. See tokenGrant.js for the whole
- * argument. This route is the half-day path to the same product and order data.
+ * OAuth cannot reach a real merchant because the Partner app has no distribution
+ * method. See tokenGrant.js.
  *
- * ⚠️ THE AUTHED CLIENT WRITES HERE, NOT THE SERVICE KEY. user_integrations has
- * own-row RLS policies for insert/update/delete, and this request has a session,
- * so RLS is free enforcement. The OAuth callback reaches for createAdminClient
- * only because the code exchange happens with no session attached; copying that
- * choice into a route that has one would discard a real safety net.
+ * ⚠️ Writes with the authed client, not the service key. user_integrations has
+ * own-row RLS for insert/update/delete, so RLS enforces ownership here. The OAuth
+ * callback uses createAdminClient only because it runs with no session.
  *
- * ⚠️ VALIDATE BY ACTUALLY CALLING SHOPIFY, NEVER BY INSPECTING THE STRINGS. A
- * client ID that looks well-formed and a client ID that works are different
- * facts, and only one of them matters to somebody staring at a Connect button.
- * We mint a token and read the shop before writing a row, so a stored connection
- * is always one that has already worked at least once.
+ * Keys are validated by minting a token against Shopify before any row is
+ * written, so a stored connection has always worked at least once.
  */
 
 import { NextResponse } from "next/server";
@@ -81,27 +73,16 @@ export async function POST(request) {
 
   const granted = minted.scope ? minted.scope.split(",").map((s) => s.trim()).filter(Boolean) : [];
 
-  /**
-   * ⚠️ AN EMPTY SCOPE STRING MEANS "SHOPIFY DID NOT SAY", NOT "NOTHING GRANTED".
-   * Treating silence as absence would greet a perfectly configured store with
-   * "one permission is missing" and send them back to re-do a step they got
-   * right. We only claim something is missing when Shopify actually enumerated
-   * the scopes and ours was not among them.
-   */
+  // ⚠️ An empty scope string means Shopify did not enumerate scopes, not that
+  // nothing was granted. Only report a missing scope when Shopify listed scopes
+  // and ours was not among them.
   const scopeKnown = granted.length > 0;
   const missing = scopeKnown ? REQUIRED_SCOPES.filter((s) => !granted.includes(s)) : [];
 
-  /**
-   * 2. Read the shop, for its name, currency and numeric id.
-   *
-   * ⚠️ A FAILURE HERE DOES NOT BLOCK THE CONNECTION, AND THAT IS THE LESSON FROM
-   * THE OAUTH PATH. Shopify already told us the grant is good and which scopes it
-   * carries; /shop.json is a convenience call for display fields. Refusing the
-   * whole connection because one endpoint was unhappy would reproduce exactly the
-   * failure we just spent a day diagnosing — a merchant who did everything right
-   * and cannot connect. So we fall back to the shop domain as the identity and
-   * save anyway.
-   */
+  // 2. Read the shop for its name, currency and numeric id. A failure here does
+  //    not block the connection. The token grant already proved the keys work,
+  //    and /shop.json only supplies display fields, so fall back to the shop
+  //    domain as the identity and save anyway.
   let shopInfo = null;
   try {
     const client = createShopifyClient(shop, minted.accessToken);
@@ -129,14 +110,9 @@ export async function POST(request) {
     name: shopInfo?.name || shop.replace(/\.myshopify\.com$/, ""),
   };
 
-  /**
-   * ⚠️ A MISSING SCOPE IS REPORTED, NOT REFUSED, AND THAT IS DELIBERATE. Somebody
-   * who ticked read_products but not read_orders has a working connection that
-   * imports products and cannot compute AOV. Rejecting it would throw away the
-   * half that works and send them back through the whole walkthrough; saving it
-   * and naming the gap lets them fix one checkbox. The connection is real either
-   * way, so the row gets written either way.
-   */
+  // A missing scope is reported, not refused. A store with read_products but not
+  // read_orders still imports products, and naming the gap lets the owner fix
+  // one checkbox.
 
   // 3. Replace whatever was there. Same shape the OAuth callback writes, so
   //    every downstream reader (products, orders, revenue, hydration) is

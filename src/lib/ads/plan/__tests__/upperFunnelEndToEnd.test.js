@@ -7,13 +7,13 @@ import { optimizationEventOptions, resolveAdSetOptimization } from "../resolveOp
 
 /**
  * The expanded upper-funnel goals have to survive FOUR gates before they reach
- * Meta, and each one used to hold its own copy of the list:
+ * Meta:
  *
  *   1. OPTIMIZATION_EVENTS  — the zod enum the strategist's answer is parsed against
  *   2. legalOptionsFor()    — the menu the LLM is actually shown
  *   3. isLegalChoice()      — the post-choice validator
  *   4. buildUpperFunnelPlan — which SILENTLY clamps an unknown event to the
- *                             objective's default, so a missing entry produced a
+ *                             objective's default, so a missing entry produces a
  *                             plausible wrong plan instead of an error
  *
  * A value absent from any one of them is a value Blot cannot choose, with no

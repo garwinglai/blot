@@ -5,22 +5,12 @@ import Image from "next/image";
 /**
  * What fills the chat column while the walkthrough is being got ready.
  *
- * ⚠️ IT EXISTS TO REPLACE THREE SCREENS WITH ONE. Landing on /home out of /start
- * used to show the ordinary composer and its suggested prompts (nothing had
- * answered yet), then an empty thread (the tutorial conversation was being
- * created and navigated to), then the walkthrough — so the first thing a new
- * owner saw was the product flickering between two states it was never supposed
- * to be in. One honest card for the whole wait is both calmer and more truthful.
+ * One card covers the whole wait, so a new owner arriving from /start does not
+ * see the idle composer and an empty thread flash by before the walkthrough.
  *
- * ⚠️ IT NAMES WHAT IS COMING, NOT WHAT IS HAPPENING. "Loading" over a blank chat
- * says nothing about why the screen they were promised is not here; "Setting up
- * your walkthrough" is the same wait with the answer attached. The line under it
- * is what makes the wait feel bought rather than spent.
- *
- * ⚠️ BOTH LOGOS RENDER AND CSS PICKS ONE — the same trick as RailLogo and
- * BlotLockMark. The `.dark` class is set pre-paint by the layout's theme script,
- * so branching in JS here would flash the wrong mark on exactly the load this
- * component exists to keep calm.
+ * ⚠️ Both logos render and CSS picks one, same as RailLogo and BlotLockMark. The
+ * `.dark` class is set pre-paint by the layout's theme script, so branching in JS
+ * would flash the wrong mark on first load.
  */
 export default function TutorialLoading() {
   const imgProps = {
@@ -36,9 +26,8 @@ export default function TutorialLoading() {
       role="status"
       aria-live="polite"
     >
-      {/* ⚠️ THE PULSE IS ON THE MARK, NOT A SPINNER BESIDE IT. A spinner is the
-          house style for "a request is in flight"; this is the product opening,
-          which wants to read as Blot arriving rather than as a job running. */}
+      {/* The pulse is on the mark rather than a spinner, so this reads as Blot
+          arriving, not as a request in flight. */}
       <span className="relative grid h-[34px] w-[34px] place-items-center motion-safe:animate-pulse">
         <Image
           {...imgProps}

@@ -30,8 +30,7 @@ describe("RevenueDashboard", () => {
     expect(html).toContain(">Sub balance<");
     expect(html).toContain(">Credit balance<");
     expect(html).toContain("124,191");
-    // The old single column summed them; 124,191 + 0 collided, so assert the
-    // sum of a DIFFERENT pair can't be what's rendered.
+    // A nonzero pair, so a summed column would show up as 1,700.
     const both = render([{ ...user, subBalance: 500, creditBalance: 1200 }]);
     expect(both).toContain("500");
     expect(both).toContain("1,200");

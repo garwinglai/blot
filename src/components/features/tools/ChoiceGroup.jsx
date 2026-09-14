@@ -3,23 +3,15 @@
 /**
  * A radio group. Options only, no explanations.
  *
- * ⚠️ THE OPTION HINTS ARE GONE FROM THE UI ON PURPOSE, AND THEY STILL EXIST IN
- * THE DATA. These are Meta's own objective names shown to people who already run
- * Meta ads — telling them that Sales means "people buy on my website" is
- * explaining the basics at somebody who has been buying traffic for three years,
- * which is the fastest way to read like a toy. OBJECTIVE_OPTIONS keeps `hint`
- * because the AD CRITIQUE PROMPT uses it to state the job in words, where the
- * reader is a model rather than an owner.
+ * Option hints are gone from the UI on purpose but stay in OBJECTIVE_OPTIONS:
+ * these are Meta's own objective names shown to people who already run Meta
+ * ads, so explaining what "Sales" means reads like a toy. The hint still
+ * feeds the ad critique prompt, where the reader is a model, not an owner.
  *
- * ⚠️ A DROPDOWN WOULD HAVE BEEN SMALLER AND WORSE. The objective decides what
- * "good" means in every analysis under it — an awareness ad judged as a sales ad
- * gets told off for a missing price it was never meant to carry — so this is the
- * one field where a wrong answer quietly ruins the output. Six visible options
- * are answered correctly more often than six hidden behind a collapsed select.
- *
- * ⚠️ NOTHING IS PRE-SELECTED. A default here is a guess about somebody's business
- * that they will not notice we made, and "Sales" pre-filled is exactly the guess
- * that reads a lead-gen campaign as ecommerce. Better to make them answer.
+ * Not a dropdown: the objective decides what "good" means in every analysis
+ * under it, so a wrong answer here quietly ruins the output. Nothing is
+ * pre-selected, since a default is a guess about somebody's business they
+ * will not notice we made.
  */
 export default function ChoiceGroup({ label, options, value, onChange, columns = 2 }) {
   return (

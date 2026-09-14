@@ -2,13 +2,8 @@
  * GET /api/landing-page/audits/:id/shot?viewport=mobile|desktop&section=3
  *   — the one screen of the page a finding is about.
  *
- * ⚠️ THIS REPLACED A PERMANENT SCREENSHOT COLUMN, AND THAT IS THE POINT. A full page pinned beside
- * the findings spent a third of the panel showing mostly parts of the page no finding was about,
- * and the owner had to match a card to a place themselves. Evidence belongs WITH the claim: open a
- * finding, see the screen it is about.
- *
- * ⚠️ NEVER TAKES A URL FROM THE CLIENT, same as the /page route. The id resolves a stored path off
- * the row; RLS plus the explicit user_id match decide whether the caller owns it.
+ * ⚠️ Never takes a URL from the client, same as the /page route. The id resolves a stored path off
+ * the row, and RLS plus the explicit user_id match decide whether the caller owns it.
  *
  * Absence is normal here and must never read as an error: a whole-page finding has no section, an
  * old audit has no stored shot, and a finding can point past a truncated capture. All three render

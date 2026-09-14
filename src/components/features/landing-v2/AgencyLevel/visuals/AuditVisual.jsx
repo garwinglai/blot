@@ -7,32 +7,24 @@ import { VisualCard, CardBody, Dot } from "./VisualChrome";
  * The reader's page on the left, at a size you can actually read, and what Blot
  * found on the right.
  *
- * ⚠️ A PHONE OR A BROWSER, DEPENDING ON THE ROOM. The reader is auditing their
- * own shop, and which frame that shop belongs in is not a detail — showing a
- * phone on a 1280px screen makes the audit feel like it is about somebody else's
- * traffic. Both frames are below; the container query at the bottom picks one.
+ * A phone or a browser, depending on the room. The reader is auditing their own
+ * shop, so showing a phone on a wide screen would make the audit feel like it's
+ * about somebody else's traffic. Both frames are below; the container query at
+ * the bottom picks one, shrinking to 128px below 400px to leave the checks
+ * column room.
  *
- * ⚠️ IT SHRINKS BELOW 400px, AND THAT IS NOT TIMIDITY. At 320 the card has
- * 240px inside it: a 168px phone leaves the checks an 80px column, every value
- * wraps to three lines, and the card needs 405px of height to say four short
- * things. 128px there costs the phone a little and saves the card ~100px.
+ * The phone is sized to be read, not just recognized (220px): a card arguing
+ * that Blot reads pages should not render its own example too small to read.
+ * If a future change needs room, take it from the checks column, not the phone.
  *
- * ⚠️ THE PHONE IS THE POINT AND IT IS SIZED LIKE IT. It spent two rounds at
- * 132-180px, where the product shot was a thumbnail and the price and button
- * were 8px squints — a card arguing that Blot READS pages, rendered too small to
- * read. It is 220px now and everything inside it went up with it. If a future
- * change needs room, take it from the checks column, not from the phone.
+ * The photo is generated (scripts/gen-agency-visuals.mjs); everything with
+ * letters in it is real markup, since an image model asked for "a screenshot of
+ * a product page" returns garbled small text.
  *
- * ⚠️ THE PHOTO IS GENERATED, THE UI AROUND IT IS DOM. Asking an image model for
- * "a screenshot of a product page" returns garbled small text, which is the worst
- * possible flaw in this particular card. So Fal made the pack
- * (scripts/gen-agency-visuals.mjs) and everything with letters in it is real
- * markup — legible at this size, correct in both themes, and editable.
- *
- * ⚠️ EVERY CHECK ON THE RIGHT POINTS AT SOMETHING VISIBLE ON THE LEFT. Load time
- * and the buy button are above the fold in the phone; the price and the reviews
- * are below it. A reader who looks twice finds the picture and the list
- * agreeing, which is the difference between a diagram and two decorations.
+ * ⚠️ Every check on the right must point at something visible on the left.
+ * Load time and the buy button are above the fold in the phone; price and
+ * reviews are below it. Change one without the other and the list stops
+ * describing the picture beside it.
  */
 function PhonePage() {
   return (
@@ -82,22 +74,19 @@ function PhonePage() {
  * The same page in a browser window, for when the card is wide enough to show
  * one.
  *
- * ⚠️ TWO FRAMES, ONE PAGE, AND THE FINDINGS DO NOT CHANGE BETWEEN THEM. This is
- * ridgeline.co at two viewports, not two different sites: the buy button clears
- * the fold in both and the price and reviews miss it in both. If a future edit
- * makes the desktop layout pass a check the phone fails, the checks list stops
- * describing the picture beside it and the card quietly becomes decoration.
+ * ⚠️ Two frames, one page: this is ridgeline.co at two viewports, not two
+ * different sites. The buy button clears the fold in both, price and reviews
+ * miss it in both. A layout change that makes one frame pass a check the other
+ * fails leaves the checks list describing only one of the two pictures.
  *
- * ⚠️ THE HERO IS WIDE AND THE PRICE IS STILL BELOW THE FOLD, WHICH IS THE WHOLE
- * POINT. A big hero image with the buy column beside it is exactly the layout
- * that pushes price and reviews off the first screen — it is a real and very
- * common mistake, not a strawman built to fail the audit.
+ * The hero is wide and the price is still below the fold on purpose. A big
+ * hero image with the buy column beside it is a real, common layout mistake,
+ * not a strawman.
  *
- * ⚠️ SWAPPED ON A CONTAINER QUERY, LIKE THE REST OF THE BAND. The trigger is
- * whether this card is wide enough to hold a browser window beside the findings,
- * which is a fact about the card and not about the window — at 768 the tab list
- * takes its share back and the card is only 415px, so it shows the phone there
- * even though the visitor is plainly on a desktop.
+ * Swapped on a container query, like the rest of the band, because the trigger
+ * is whether this card is wide enough to hold a browser window, not the
+ * viewport. At 768 the tab list takes its share back and this card shows the
+ * phone even on desktop.
  */
 function DesktopPage() {
   return (
@@ -166,16 +155,11 @@ function DesktopPage() {
   );
 }
 
-// ⚠️ MIXED VERDICTS, ON PURPOSE. An audit that only finds faults reads as a
-// sales tactic and one that only finds praise is not an audit. It is also the
-// honest shape of a real result: most pages are mostly fine.
+// ⚠️ Mixed verdicts, on purpose. An audit that only finds faults reads as a
+// sales tactic, and one that only finds praise is not an audit.
 //
-// ⚠️ FOUR, NOT FIVE. Price and Reviews were separate rows carrying the identical
-// verdict — "Below the fold" twice in a five-item list reads as padding.
-//
-// ⚠️ "1.9s" IS THE ONLY NUMBER, and it is a measurement of the reader's own page
-// rather than a result we are claiming. That rule is written down in
-// VisualChrome.
+// "1.9s" is the only number, and it's a measurement of the reader's own page,
+// not a result being claimed (see the no-numbers rule in VisualChrome).
 const CHECKS = [
   { tone: "good", k: "Load time", v: "1.9s" },
   { tone: "good", k: "Buy button", v: "Above the fold" },
@@ -186,12 +170,10 @@ const CHECKS = [
 export default function AuditVisual() {
   return (
     <VisualCard caption="Brand audited" className="@container">
-      {/* ⚠️ justify-start IS LOAD-BEARING. CardBody centres on its MAIN axis,
-          which is vertical while it is a column — flipping it to flex-row turns
-          that same rule into horizontal centring, which parked the phone in the
-          middle of the card with a wide margin to its left. items-center keeps
-          the vertical centring that was wanted; justify-start puts the pair back
-          against the left edge. */}
+      {/* ⚠️ justify-start is load-bearing. CardBody's justify-* centers on the
+          main axis, which flips to horizontal once flex-row is set here, so
+          dropping justify-start would center the phone with a wide left
+          margin instead of pinning it to the edge. */}
       <CardBody className="flex-row items-start justify-start gap-4 sm:gap-5 md:gap-7">
         <div className="shrink-0 @[500px]:hidden">
           <PhonePage />

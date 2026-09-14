@@ -50,9 +50,7 @@ describe("describeOnboarding", () => {
   it("resolves survey codes to the labels the user was shown", () => {
     const { survey } = describeOnboarding(stalledAtPaywall);
     // Labels come from surveyOptions.js and are the exact strings the user was
-    // shown, so a rename there has to land here too. "Organic: Instagram" is the
-    // current wording: the sources are grouped by paid versus organic now, which
-    // is the distinction the acquisition mix is read for.
+    // shown, so a rename there has to land here too.
     expect(survey.acquisitionSource).toBe("Organic: Instagram");
     expect(survey.adsManagedBy).toBe("I do");
     expect(survey.monthlyAdBudget).toBe("Under $1,000");
@@ -88,10 +86,8 @@ describe("describeOnboarding", () => {
   });
 
   it("shifts a position stored before the name step existed", () => {
-    // The name step went in at position 2, so a stored step 6 that used to mean
-    // the paywall now means the brand review. Two accounts were mid-flight when
-    // it shipped; both had already stopped. Documented so the one-step slide is
-    // a known consequence rather than a mystery.
+    // The name step sits at position 2, so a stored step 6 reads as the brand
+    // review, one step earlier than before that step existed.
     const o = describeOnboarding({
       onboarding_state: { currentStep: 6, businessConfirmed: true },
     });
@@ -108,8 +104,7 @@ describe("describeOnboarding", () => {
   });
 
   it("puts an unreviewed brand back on the review, never past it", () => {
-    // Old step numbering could strand someone on the paywall without the brand
-    // review that sets special_ad_categories.
+    // A stored step must not skip the brand review that sets special_ad_categories.
     const o = describeOnboarding({
       onboarding_state: { currentStep: 6, businessConfirmed: false },
     });

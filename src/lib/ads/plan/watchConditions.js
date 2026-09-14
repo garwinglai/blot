@@ -62,11 +62,11 @@ export const PLAN_BASIS_TRIGGERS = new Set(["deadline_approaching"]);
 // (whole dollars read cleaner); a cost-per-result can be sub-dollar (a 45¢ click),
 // so keep cents there. Never renders "$0" for a real sub-dollar cost.
 /**
- * ⚠️ EXACT, NOT ROUNDED. This used to round to whole dollars above $10, so an $11.06
- * break-even printed as "$11" — beside a strategy page rendering the same number as
- * $11.06, which reads as two different bars for one thing. Rounding a THRESHOLD is
- * also how "raise the budget under $7.37" becomes "under $7". formatMoney drops
- * trailing zeros on its own, so a whole amount still reads as "$84", not "$84.00".
+ * ⚠️ EXACT, NOT ROUNDED. This value is both displayed and used as a decision
+ * threshold ("raise the budget under $X") — rounding it would make the display
+ * disagree with the strategy page's own number, and would silently shift the
+ * threshold. formatMoney drops trailing zeros on its own, so a whole amount
+ * still reads as "$84", not "$84.00".
  */
 function money(cents) {
   if (cents == null || !Number.isFinite(cents)) return null;
@@ -90,10 +90,10 @@ function dormantCondition() {
 // folded in so the deadline is one more thing the living plan watches. Static
 // from plan economics — the live perf-aware call still happens in Analyze.
 /**
- * ⚠️ A BARE VERB PHRASE, LIKE EVERY OTHER `decision`. Two of these branches used to
- * open with "Blot leans toward", and the strategy page renders every decision as
- * "Blot will {decision}" — so the deadline row read "Blot will Blot leans toward
- * extending". The contract is that `decision` completes that sentence.
+ * ⚠️ A BARE VERB PHRASE, LIKE EVERY OTHER `decision`. The strategy page renders
+ * every decision as "Blot will {decision}", so a branch that opens with its own
+ * subject (e.g. "Blot leans toward...") reads as "Blot will Blot leans toward
+ * ...". `decision` must complete that sentence.
  */
 function deadlineDecision({ projectedCpaCents, breakEvenCpaCents }) {
   if (!projectedCpaCents || !breakEvenCpaCents) {
@@ -258,11 +258,10 @@ export function deriveWatchConditions({
   const input = {
     breakEvenCpaCents, expectedCostPerResultCents, projectedWeeklyResults,
     endDate, projectedCpaCents, dailyBudgetCents, durationDays,
-    // ⚠️ WHAT ONE RESULT IS CALLED. conversionConditions said "cost per sale" and
-    // "enough sales" on every conversion objective, so a LEADS plan read its per-LEAD
-    // break-even under sale wording — the per-sale/per-lead confusion this codebase
-    // has fixed three times elsewhere. The prose reaches the owner twice, on the
-    // strategy page and in living_state.watching_for, so it has to say the right noun.
+    // ⚠️ WHAT ONE RESULT IS CALLED. Getting this wrong shows a LEADS plan's
+    // per-lead break-even as "cost per sale" — and the prose reaches the owner
+    // twice, on the strategy page and in living_state.watching_for, so it has
+    // to say the right noun both times.
     resultNoun: blot === "LEADS" ? "lead" : blot === "APP_PROMOTION" ? "install" : "sale",
   };
   return UPPER_FUNNEL.has(blot)

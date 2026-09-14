@@ -27,10 +27,9 @@ export default function AdAccountSelectorModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   /**
-   * ⚠️ THE FIRST OF THREE DIALOGS, AND THE HOLD HAS TO START HERE. Picking an
-   * account is what makes `metaConnected` true, so the walkthrough would start
-   * speaking the moment this one is answered and carry on behind the pixel dialog
-   * that follows it. Holding from here covers the whole chain. See useMetaModalHold.
+   * ⚠️ The walkthrough hold starts here, at the first of three dialogs. Picking an
+   * account makes `metaConnected` true, so a later start lets Blot speak behind
+   * the pixel dialog. See useMetaModalHold.
    */
   useMetaModalHold(Boolean(integration && adAccounts?.length));
 
@@ -86,10 +85,8 @@ export default function AdAccountSelectorModal({
         return;
       }
 
-      // Ad account is now saved — close this modal and hand off directly to
-      // the pixel selector. No interstitial success screen: the user already
-      // knows they picked an account by being here, and the next decision is
-      // about pixels, not a summary of the previous step.
+      // Saved. Hand off straight to the pixel selector, with no success screen
+      // in between.
       onSelect?.();
       onConnectPixel?.();
     } catch (err) {
@@ -131,8 +128,8 @@ export default function AdAccountSelectorModal({
         </div>
         </div>
 
-        {/* The picker is the only view now. On successful save, handleSave
-            closes this modal and opens PixelSelectorModal directly. */}
+        {/* On successful save, handleSave closes this modal and opens
+            PixelSelectorModal directly. */}
         <>
             <div className="px-6">
             {/* Selection toolbar — quiet, right-aligned, low contrast */}

@@ -323,7 +323,7 @@ export async function POST(request) {
         ? extraMetadata.selectedAdAccountId
         : null;
     /**
-     * ⚠️ AND IT BECOMES THEIR DEFAULT, so the picker is a question asked once rather than
+     * ⚠️ And it becomes their default, so the picker is a question asked once rather than
      * once per campaign. Fire and forget: a failed write costs one more picker, never the
      * turn. See rememberDefaultAdAccount.
      */
@@ -422,9 +422,9 @@ export async function POST(request) {
       }).catch(() => null);
       dogfoodLog(`[perf] classifyMode ${Date.now() - tClassify}ms (pre-flight)`);
       // Default to CONVERSE when the classifier's verdict is missing or empty.
-      // The pre-existing `hasProductMention ? PLAN : CONVERSE` fallback was
-      // surprising users — a bare @-mention answering "which one?" would
-      // route into auto plan-start. Plan intent is now LLM-judged via the
+      // Don't fall back to PLAN on a bare product mention — a plain @-mention
+      // answering "which one?" auto-starting a plan reads as the chat assuming
+      // intent the user never stated. Plan intent is LLM-judged via the
       // propose_campaign_start tool, which surfaces an inline button the
       // user clicks to enter the planning flow (human-in-the-loop).
       earlyClassifiedMode = earlyClassification?.mode || MODES.CONVERSE;
@@ -551,19 +551,16 @@ export async function POST(request) {
     let brandContextForUnified = "";
     let knowledgeBlocksForUnified = "";
 
-    // Load brandKit + meta integration unconditionally. Both dispatch paths
-    // (campaign-pinned analyst and unified Blot) consume them — previously
-    // these were only loaded in the unified path, which meant campaign-pinned
-    // creative-phase turns went through runBlot with brandKit=null and an
-    // empty businessContext. Blot rationally concluded "no brand kit on
-    // file" because the prompt had nothing to say otherwise. Loading them
-    // here keeps both paths honest.
+    // Load brandKit + meta integration unconditionally — both dispatch paths
+    // (campaign-pinned analyst and unified Blot) consume them. Skipping this for
+    // either path leaves brandKit null and businessContext empty, and Blot reads
+    // that as "no brand kit on file" rather than as a load that didn't happen.
     {
       const [kit, metaRes] = await Promise.all([
         buildBrandKit(supabase, user.id),
         // Canonical resolver — the same one the campaign-actions execute path uses — so the
-        // chat read and the Meta write target the identical account. The prior inline query
-        // used maybeSingle(), which returns null when a user has multiple active meta
+        // chat read and the Meta write target the identical account. ⚠️ Do not swap in a plain
+        // maybeSingle() query here: it returns null when a user has multiple active meta
         // integrations, silently starving tool-time Meta calls (e.g. set_account_spend_cap).
         getMetaIntegration(),
       ]);
@@ -676,10 +673,10 @@ export async function POST(request) {
     // ── Notification → chat directive ──
     // Clicking a proactive notification opens this chat with the recommendation in metadata.
     // Inject the situation + a tool-forcing directive so Blot surfaces the approval card
-    // immediately instead of paraphrasing. (Ported from the legacy buildCampaignAnalystRoute.)
+    // immediately instead of paraphrasing.
     if (notificationCtx) {
       const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
-      // Notifications are now severe warnings only (a campaign stopped delivering,
+      // Notifications are severe warnings only (a campaign stopped delivering,
       // spending with no conversions, an account/ad issue). Surface the exact
       // condition that fired — trigger_key + observed value when present — so Blot
       // explains THIS problem and what to check, grounded on the campaign data.
@@ -706,7 +703,7 @@ export async function POST(request) {
         const sd = rec.signal_data || {};
         const move = sd.title || rec.action_type;
         /**
-         * ⚠️ A LINKED MOVE MUST REACH CHAT WHOLE, OR THE CARD'S PROMISE BREAKS HERE.
+         * ⚠️ A linked move must reach chat whole, or the card's promise breaks here.
          * The report renders a group as one decision ("both steps go together"), and the
          * owner presses Next on it — but this block loads exactly one row, so without the
          * siblings Blot would run the one step it was handed, say it was done, and leave
@@ -784,9 +781,8 @@ export async function POST(request) {
           // which is per-step, and each step still surfaces its own approval card.
           const groupLine = buildLinkedStepsDirective(groupSteps);
           // The move is sound but never named an ad set, and this campaign has several. The
-          // guard keeps it at campaign level rather than dropping it (it used to drop it in
-          // silence), on the condition that the missing fact gets settled HERE — so the
-          // "never ask which entity" rule below has to be lifted for exactly this one fact.
+          // guard keeps it at campaign level and requires the missing fact to be settled HERE
+          // — so the "never ask which entity" rule below has to be lifted for exactly this one fact.
           const adSetChoiceLine = sd.needs_adset_choice
             ? `\n⚠️ This move does not name an ad set yet, and this campaign has more than one. That single fact is the only thing missing, so settle it before you build: say which ad set you would put it in and why, from the campaign data above, and let them confirm or pick another. Do NOT ask which campaign — it is this one — and do NOT guess the ad set silently.`
             : "";
@@ -821,13 +817,13 @@ export async function POST(request) {
         /**
          * The page read this card came out of.
          *
-         * ⚠️ WITHOUT IT, BLOT DISCUSSES A PAGE FIX FROM ITS TITLE. "Put the price above the fold" is
+         * ⚠️ Without it, Blot discusses a page fix from its title. "Put the price above the fold" is
          * all the card carries, so asked "why does that matter?" the only honest answer is generic
          * — and the tempting one is invented page detail stated with the report's authority. The
          * analyzer stamps `page_audit_id` on exactly the cards that came out of a read, so this
          * loads the findings themselves.
          *
-         * ⚠️ ONLY WITH AN ID. assembleLandingContext falls back to the owner's most RECENT audit
+         * ⚠️ Only with an id. assembleLandingContext falls back to the owner's most RECENT audit
          * when given none — correct in the panel, where they are looking at it, and wrong here: it
          * would attach an unrelated page's findings to a card that is not about a page at all.
          */
@@ -899,9 +895,8 @@ export async function POST(request) {
       knowledgeBlocksForUnified += actionHandoffDirective;
     }
 
-    // NO speculative web search here. Blot's own `web_search` tool is the single
-    // path — see the note on webSearchTool. This used to pre-fetch on the
-    // classifier's `needs_web_search` guess and inject the results into the prompt.
+    // No speculative web search here. Blot's own `web_search` tool is the single
+    // path — see the note on webSearchTool.
     // Deterministic multi-action detection — see shared/multiActionDetector.js
     const multiActionDirective = buildMultiActionDirective(content);
     knowledgeBlocksForUnified += multiActionDirective;
@@ -1077,7 +1072,7 @@ export async function POST(request) {
             && extraMetadata?.selectedCampaignId
             && extraMetadata?.selectedIntent
             /**
-             * ⚠️ EXCEPT THE PLANNING BASELINE, WHICH IS NOT A CAMPAIGN IN SCOPE.
+             * ⚠️ Except the planning baseline, which is not a campaign in scope.
              *
              * That picker asks which of their PAST campaigns a plan should be read
              * against. Assembling campaign context for it would set hasCampaignContext,
@@ -1149,9 +1144,9 @@ export async function POST(request) {
           // creatives_approved status are in the chat-driven creative editor
           // flow. Those route through runBlot (creative strategist persona,
           // cohort-editing tools) instead of the analyst path. Live/pushed
-          // campaigns keep the legacy analyst path with its strict data-
-          // grounded persona. Loader returns null when not in creative phase,
-          // making this query effectively free on analyst turns.
+          // campaigns keep the strict data-grounded analyst persona. Loader
+          // returns null when not in creative phase, making this query
+          // effectively free on analyst turns.
           //
           // The campaign pin is written onto the conversation the plan was BUILT
           // in. A user who comes back in a different thread and opens the same

@@ -5,10 +5,8 @@
  */
 
 // Borderless cell — reveals as editable on hover/focus. Same look across cells.
-// ⚠️ THE RESTING STATE CARRIES THE BORDER TOO (transparent). Without it the box
-// is 2px shorter until you click it, and the row jumps as you enter and leave a
-// field. Every cell that swaps between a resting span and an input uses this on
-// BOTH halves for that reason.
+// ⚠️ The resting state carries a transparent border too. Use this on both the
+// resting span and the input, or the row jumps 2px when a field is entered.
 export const CELL =
   "w-full px-1.5 py-1 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus:border-plum focus:bg-paper focus:ring-1 focus:ring-plum/15 outline-none transition-colors";
 

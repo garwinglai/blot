@@ -2,26 +2,17 @@
  * Where does the PERSON in this ad come from — the advertiser's own photo, a
  * generated one they have approved, or a question we still owe them?
  *
- * ⚠️ WHY THIS EXISTS. Dogfooded 2026-08-15 on a real event-design studio: the
- * "the person" register drew a smiling woman in the doorway of a venue and the
- * ad said "We set up. We take down." She does not exist. The studio has no
- * founder photo on file, so the pipeline invented an owner and presented her as
- * one.
+ * ⚠️ A "never invent a founder" rule stated as prose in a brief gets compressed
+ * away like any other brief instruction, and the validity gate cannot catch it:
+ * its checks are all rendering defects (garbled type, a foreign logo), and an
+ * invented person renders perfectly. What is false is the claim, not the pixels
+ * — which also makes it the failure a human reviewer is most likely to approve.
  *
- * The register already said "never invent a founder" in plain words. That rule
- * was prose in a long brief and got compressed away, the same way three other
- * rules did that day. And the validity gate could not catch it either: every one
- * of its checks is a RENDERING defect (garbled type, clipped copy, a foreign
- * logo) and this image is rendered perfectly. What is false is the claim, not
- * the pixels — which also makes it the one failure a human reviewer is most
- * likely to approve, because it looks great.
- *
- * ⚠️ THE FIX IS CONSENT, NOT PROHIBITION — owner's call, 2026-08-15. A generated
- * person is perfectly legitimate in an ad when the advertiser has chosen it; what
- * is not legitimate is us deciding that on their behalf and never mentioning it.
- * So this never blocks. It resolves to one of three states and the "ask" state is
- * a question Blot puts to the user ONCE, at the moment a shot actually needs a
- * person — not a checklist item every campaign has to walk past.
+ * ⚠️ The fix is consent, not prohibition. A generated person is legitimate in an
+ * ad when the advertiser has chosen it; what is not legitimate is deciding that
+ * on their behalf and never mentioning it. So this never blocks — it resolves to
+ * one of three states, and "ask" is a question Blot puts to the user ONCE, at the
+ * moment a shot actually needs a person, not a checklist every campaign walks past.
  *
  * Pure — no IO, fully unit-testable.
  */

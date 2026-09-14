@@ -251,10 +251,9 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
     }
   }, [commit, clearTransient]);
 
-  // Reshape to an aspect ratio. The source goes to the model UNTOUCHED and the
-  // model renders the new shape natively. It used to be padded out to the target
-  // with flat gray first, which is what produced the seam: the model kept the
-  // real pixels as a hard-edged rectangle and painted around them.
+  // Reshape to an aspect ratio. ⚠️ The source goes to the model untouched and the
+  // model renders the new shape natively. Padding it with flat gray first leaves a
+  // hard seam where the real pixels end.
   //
   // The ask snaps to the nearest ratio the model actually renders, so the label
   // on the result is the shape of the file rather than the shape that was asked
@@ -267,13 +266,11 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
   }, [runEdit]);
 
   // Prompt edit — nano-banana localizes from the instruction. A typed reshape
-  // ("change to 4:5", "make it square") routes to outpaint instead.
+  // ("change to 4:5", "make it square") routes to applyReshape instead.
   //
   // `referenceUrl` is the optional second image the user attached in the panel.
   // It goes to the model alongside the source so "match this style" / "put this
-  // product on the table" has something to point at. Reshape ignores it — an
-  // outpaint fills empty canvas from the photo itself, and a second image there
-  // just gives the model something else to paint in.
+  // product on the table" has something to point at. Reshape ignores it.
   const applyEdit = useCallback((sourceUrl, prompt, referenceUrl = null) => {
     const text = (prompt || "").trim();
     if (!text || !stateRef.current.activeId) return;
@@ -371,10 +368,8 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
       content: "Your text",
       transform: { x: Math.round((act.width - width) / 2), y: Math.round(act.height * 0.45), width, rotation: 0, scaleX: 1, scaleY: 1 },
       style: {
-        // The brand's own type and ink when we know them. A new text layer used
-        // to land as black Inter on an ad whose every other element came out of
-        // the art director in the brand's palette, so the first thing anyone had
-        // to do after adding text was restyle it.
+        // The brand's own type and ink when we know them, so new text matches
+        // the ad.
         fontSize,
         fontFamily: brandStyleRef.current?.font || "Inter, sans-serif",
         fontWeight: "700",

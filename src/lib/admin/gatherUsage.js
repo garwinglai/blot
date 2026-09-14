@@ -13,15 +13,12 @@ import { trialState } from "@/lib/billing/trial";
 /**
  * Every auth user, keyed by id.
  *
- * ⚠️ PAGINATED ON PURPOSE. listUsers defaults to 50 per page and returns the
- * first page silently — the same shape of truncation as the PostgREST 1000-row
- * cap, and just as invisible. At today's headcount one page covers it, which is
- * exactly why an unpaginated version would survive review and then quietly start
- * hiding accounts.
+ * ⚠️ Paginated on purpose. listUsers defaults to 50 per page and silently
+ * returns only the first page, so an unpaginated call quietly hides accounts
+ * once the headcount grows.
  *
- * One listUsers beats the per-row getUserById this page used to do: it costs a
- * fixed number of calls instead of one per unidentified user, and it carries
- * `created_at`, which the trial clock needs as its fallback start date.
+ * listUsers also carries `created_at`, which the trial clock needs as its
+ * fallback start date, in a fixed number of calls.
  */
 async function fetchAuthUsers(admin) {
   const byId = new Map();
@@ -37,7 +34,7 @@ async function fetchAuthUsers(admin) {
 /**
  * Trial rows keyed by normalized email.
  *
- * ⚠️ THE KEY IS THE NORMALIZED EMAIL AND THE LOOKUP MUST NORMALIZE TOO. The
+ * ⚠️ The key is the normalized email, so the lookup must normalize too. The
  * table stores "you@gmail.com" for an account that signed up as "You+tag@
  * googlemail.com"; matching on the raw address would show that person a fresh
  * 7-day trial while the gate reads their real, older row.

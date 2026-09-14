@@ -1,16 +1,12 @@
 /**
  * The two ways a campaign gets built, named once.
  *
- * ⚠️ THE SECOND OPTION IS NOT A LESSER ONE, AND THE COPY MUST NOT IMPLY IT IS.
- * It exists for the advertiser who has run campaigns in Ads Manager and does
- * not yet want to hand the whole thing over. Framing it as "the manual fallback"
- * would tell exactly that person they picked the wrong product. Both options end
- * in the same draft, on the same screen, with Blot in the same chat.
+ * The second option is not a lesser one, and the copy must not imply it is. It
+ * serves the advertiser who has used Ads Manager and does not yet want to hand
+ * everything over. Both options end in the same draft, with Blot in the same chat.
  *
- * TWO SURFACES ASK THIS QUESTION and both read this list: the "+ Campaign"
- * modal (MethodChoiceModal) and the card Blot puts up when the owner asks for a
- * campaign in chat (BuildMethodChoice). One list, so the same fork can never be
- * offered under two different names.
+ * Two surfaces read this list: the "+ Campaign" modal (MethodChoiceModal) and
+ * Blot's card in chat (BuildMethodChoice), so the fork always has one set of names.
  */
 export const CAMPAIGN_METHODS = [
   {

@@ -1,34 +1,26 @@
 /**
- * WHICH pixel Blot reads from, and what to say when that is not decided.
+ * Which pixel Blot reads from, and what to say when that is not decided.
  *
- * ## ⚠️ "I CAN'T SEE YOUR PIXEL" WAS NEVER TRUE. IT MEANT "NOBODY PINNED ONE."
- *
- * The goal beat read exactly one place — `integration.metadata.pixel_id`, the pixel a
- * PLAN pinned at build time. An owner who has never finished a build has no pinned
- * pixel, so a perfectly readable account with three live pixels on it produced a null,
- * and null rendered as "I can't see your pixel, so I'm going on what you sell".
- *
- * The owner reported it twice, and it is the worst sentence available on that turn:
- * the goal beat is where they find out whether this thing can look anything up, and it
- * opens by being wrong about their own account.
- *
- * Absence and ambiguity are DIFFERENT FACTS and they need different sentences:
+ * ⚠️ Absence and ambiguity are different facts and need different sentences.
+ * A pixel_id that was never pinned by a plan is not the same as an account
+ * with no pixel at all — collapsing them reads as "I can't see your pixel"
+ * on a perfectly readable account:
  *
  *   not_connected  no Meta at all              say so, offer to connect, carry on asking
  *   none           connected, nothing assigned  say so — this one really is blind
  *   read           one pixel, or one pinned     just read it, say nothing about choosing
- *   choose         several, none pinned         NAME THEM and ask which
+ *   choose         several, none pinned         name them and ask which
  *
- * ⚠️ ONE PIXEL IS NOT A CHOICE. Asking "which of your 1 pixels" is the interrogation
- * this beat exists to avoid; with one candidate the answer is already decided and Blot
- * should simply read it.
+ * ⚠️ One pixel is not a choice. Asking "which of your 1 pixels" is the
+ * interrogation this beat exists to avoid; with one candidate the answer is
+ * already decided and Blot should simply read it.
  *
- * ⚠️ THE LISTING COSTS A GRAPH CALL, SO IT ONLY RUNS WHEN IT CAN CHANGE THE ANSWER —
- * a pinned pixel short-circuits before any network work. Pixels assigned to an ad
- * account are also only the ones ASSIGNED to it; a pixel owned by the business and never
- * assigned stays invisible, permanently, and no wider lookup exists
- * (see [[project_pixel_discovery_and_events]]). So "none" means none we are allowed to
- * see, and the copy must not promise otherwise.
+ * ⚠️ The listing costs a Graph call, so it only runs when it can change the
+ * answer — a pinned pixel short-circuits before any network work. Pixels
+ * assigned to an ad account are also only the ones assigned to it; a pixel
+ * owned by the business and never assigned stays invisible, permanently, and
+ * no wider lookup exists. So "none" means none we are allowed to see, and the
+ * copy must not promise otherwise.
  */
 
 import { rowsForUser, pickPixelId } from "./pixelIntegrationRows";
@@ -44,9 +36,9 @@ export const PIXEL_STATE = {
 /**
  * How long since it last fired, in plain words.
  *
- * ⚠️ THIS IS THE WHOLE POINT OF SHOWING THE LIST. "Pixel A / Pixel B / Pixel C" is not a
- * question anyone can answer; "one fired an hour ago, two have been silent since March"
- * answers it for them. A picker that does not carry the deciding fact is a form field.
+ * ⚠️ This is the whole point of showing the list. "Pixel A / Pixel B / Pixel C"
+ * is not a question anyone can answer; "one fired an hour ago, two have been
+ * silent since March" answers it for them.
  */
 export function describePixel(p, now = Date.now()) {
   const status = computePixelStatus(p?.last_fired_time || null);
@@ -85,10 +77,10 @@ export async function resolvePixelChoice({ integration, rows = null, listPixels,
   if (!integration?.access_token) return { state: PIXEL_STATE.NOT_CONNECTED };
 
   /**
-   * ⚠️ ACROSS EVERY ROW, NOT THIS ONE'S METADATA. The multi-account model is one row PER
-   * AD ACCOUNT, and `pickPixelId` prefers a pixel somebody has actually MEASURED over
-   * whichever row happens to be first — row age picked a different business's pixel once
-   * already (see pixelIntegrationRows).
+   * ⚠️ Across every row, not just this one's metadata. The multi-account
+   * model is one row per ad account, and `pickPixelId` prefers a pixel
+   * somebody has actually measured over whichever row happens to be first
+   * (see pixelIntegrationRows).
    */
   const pinned = pickPixelId(rows && rows.length ? rows : [integration]);
   if (pinned) return { state: PIXEL_STATE.READ, pixelId: pinned, pinned: true };
@@ -98,9 +90,9 @@ export async function resolvePixelChoice({ integration, rows = null, listPixels,
     found = await listPixels(integration.access_token, integration.ad_account_id) || [];
   } catch {
     /**
-     * ⚠️ A FAILED LOOKUP IS NOT AN EMPTY ACCOUNT. Returning `none` here would put the
-     * original false sentence back in Blot's mouth by a different route, so a listing
-     * that threw reports as unknown and the caller says it could not check.
+     * ⚠️ A failed lookup is not an empty account. Returning `none` here would
+     * misreport it the same way as the pinned-vs-absent bug above, so a
+     * listing that threw reports as unknown instead.
      */
     return { state: PIXEL_STATE.NONE, unreadable: true, pixels: [] };
   }
@@ -123,10 +115,10 @@ export async function resolvePixelChoiceForUser({ supabase, userId, integration,
   let rows = null;
   if (supabase && userId) {
     /**
-     * ⚠️ try/catch, NOT `.catch()`. A PostgREST builder is a THENABLE, not a Promise — it
-     * implements `then` and nothing else — so `.catch()` on it is undefined and throws a
-     * TypeError that reads nothing like a database problem. Every other call site in the
-     * repo awaits it bare; this one must too.
+     * ⚠️ try/catch, not `.catch()`. A PostgREST builder is a thenable, not a
+     * Promise — it implements `then` and nothing else, so `.catch()` on it
+     * is undefined and throws a TypeError that reads nothing like a database
+     * problem.
      */
     try {
       const { data } = await rowsForUser(supabase, userId, "id, metadata");

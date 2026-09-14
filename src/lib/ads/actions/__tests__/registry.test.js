@@ -11,8 +11,8 @@ import {
 const sorted = (set) => [...set].sort();
 
 describe("action registry — derived sets (single source for reason + guard)", () => {
-  // Parity with the previously-hardcoded guard/reason sets. If a registry flag changes, this
-  // catches the downstream effect on what the analyzer may emit and how the guard gates it.
+  // If a registry flag changes, this catches the downstream effect on what the analyzer may
+  // emit and how the guard gates it.
   it("RECOMMENDABLE = the analyzer's emit vocabulary (promote_winner folded out)", () => {
     expect(sorted(RECOMMENDABLE_ACTION_KEYS)).toEqual(
       sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "refresh_creative", "placement_edit"])),
@@ -48,7 +48,7 @@ describe("action registry — honesty invariants", () => {
     expect(pw.advisory).toBe(true);
     expect(pw.chat).toBeUndefined();
     expect(pw.executor).toBeNull();
-    expect(pw.recommendable).toBeFalsy(); // folded into scale_budget — no longer surfaced
+    expect(pw.recommendable).toBeFalsy(); // folded into scale_budget
   });
   it("refresh_creative resets learning (feeds the analyzer's learning-cost guidance)", () => {
     // Adding a fresh ad to a live ad set is a Meta significant edit → restarts learning.

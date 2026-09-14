@@ -121,8 +121,8 @@ describe("marketStats", () => {
 
 describe("formatHeadline", () => {
   /**
-   * The case that killed the format chart: a real category running nothing but
-   * statics drew one segment at 100%, which is a stat wearing a chart's chrome.
+   * A single-format category drawn as a chart is one segment at 100% — a stat
+   * wearing a chart's chrome. That's why this renders as a phrase instead.
    */
   it("names what an all-one-format category is NOT running", () => {
     expect(formatHeadline({ formats: { video: 0, image: 21, carousel: 0 } }))

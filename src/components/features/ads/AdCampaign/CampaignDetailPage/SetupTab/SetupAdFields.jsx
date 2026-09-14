@@ -14,18 +14,11 @@ const PRIMARY_SIZE = 208;
  * Destination, Headline, Primary text, Button, Description — rather than a list of
  * label/value rows.
  *
- * ⚠️ SAME SHAPE, AND HONESTLY NON-EDITABLE, WHICH IS A REAL TENSION AND NOT A DODGE.
- * The draft's fields write into plan_data, where nothing is real until push. Meta does not
- * edit a live creative in place — changing an ad's copy means creating a NEW creative, a
- * different operation with its own consequences (the ad re-enters review, the ad set's
- * learning resets). So the fields keep the draft's exact anatomy and reading order, and
- * every input is readOnly on a muted ground with no focus ring, with one line at the top
- * saying why. Identical chrome that silently swallowed a keystroke would be worse than a
- * different layout; the layout is what makes it recognisable, the ground is what makes it
- * truthful.
+ * Read-only, because Meta does not edit a live creative in place. Changing copy means a new
+ * creative, which re-enters review and resets the ad set's learning. Fields sit on a muted
+ * ground with no focus ring so they do not look typeable.
  *
- * Char counters stay, because they are still true of the copy that is live: a headline
- * over 40 characters is being truncated on the feed right now, and that is worth seeing.
+ * Char counters stay because they still apply to live copy, which Meta truncates on the feed.
  */
 export default function SetupAdFields({ ad, onReplace }) {
   const c = ad?.creative || {};

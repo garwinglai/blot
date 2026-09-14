@@ -1,10 +1,9 @@
 /**
- * The advertiser's logo, resolved for the image model (issue #8).
+ * The advertiser's logo, resolved for the image model.
  *
- * A replicated ad shipped wearing the reference brand's logo because nothing ever
- * sent the model the user's mark. These pin the two things that make the fix safe:
- * it resolves a FRESH url (Fal fetches server-side, and stored signed urls expire),
- * and it returns null rather than a stand-in when there is no logo.
+ * These pin the two things that keep this safe: it resolves a fresh url (Fal
+ * fetches server-side, and stored signed urls expire), and it returns null
+ * rather than a stand-in when there is no logo.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";

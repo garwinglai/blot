@@ -7,19 +7,19 @@
  * than a new /status sub-route, because there is nothing else about an ad set
  * you would ever POST to a different address.
  *
- * ⚠️ THIS SPENDS MONEY IN ONE DIRECTION AND STOPS COLLECTING IT IN THE OTHER,
- * so it never answers from the request it just sent. It writes, reads the
- * entity back, and returns Meta's own two statuses: what the switch is set to
- * (configured) and what Meta is actually doing (effective). They disagree all
- * the time — an ad set switched on under a paused campaign is configured ACTIVE
- * and effectively CAMPAIGN_PAUSED — and the caller needs both to tell the owner
- * the truth instead of a cheerful "done".
+ * ⚠️ This spends money turning something on and stops collecting it turning
+ * something off, so it never answers from the request it just sent. It writes,
+ * reads the entity back, and returns Meta's own two statuses: what the switch
+ * is set to (configured) and what Meta is actually doing (effective). They
+ * disagree all the time — an ad set switched on under a paused campaign is
+ * configured ACTIVE and effectively CAMPAIGN_PAUSED — and the caller needs
+ * both to tell the owner the truth instead of a cheerful "done".
  *
- * ⚠️ THE TOKEN IS THE AUTHORIZATION BOUNDARY, same as every other route on this
+ * ⚠️ The token is the authorization boundary, same as every other route on this
  * surface. A Meta access token cannot write to an ad account the person doesn't
  * administer; Meta answers code 200 and handleMetaError turns that into a 403.
  * We deliberately do NOT additionally match the entity's account against
- * `integration.ad_account_id` — that column holds ONE of the user's ad accounts
+ * `integration.ad_account_id` — that column holds one of the user's ad accounts
  * (there is a row per account), so matching on it would reject legitimate writes
  * to every account but the first.
  */

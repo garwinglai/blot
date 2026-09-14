@@ -8,8 +8,8 @@
  * carries it; the canonical campaigns[] / AdSetSchema shape does not), so
  * scanning it silently under-reports for campaigns[]-shaped plans.
  *
- * This mirrors push.js resolveOptimization, the authority on what Meta actually
- * requires at launch:
+ * This mirrors resolveOptimization (lib/ads/plan/resolveOptimization.js), the
+ * authority on what Meta actually requires at launch:
  *
  *   Sales                → OFFSITE_CONVERSIONS + pixel (push throws without one)
  *   Leads → Website      → OFFSITE_CONVERSIONS + pixel (push throws without one)
@@ -35,11 +35,11 @@ export function planNeedsPixel(planData) {
   const pinnedPixelId = getPlanPixelId(planData);
 
   // Sales always optimizes for an on-site conversion. Leads needs a pixel only
-  // on the WEBSITE path. Destination is per-ad-set now, so a pixel is required
+  // on the WEBSITE path. Destination is per-ad-set, so a pixel is required
   // when the plan default is WEBSITE OR any single ad set runs website leads (a
   // mixed campaign — one form ad set, one website ad set). Instant-form ad sets
   // capture the lead inside Meta (LEAD_GENERATION), so they need no pixel.
-  // Mirrors push.js resolveAdSetOptimization, the launch-time authority.
+  // Mirrors resolveAdSetOptimization, the launch-time authority.
   const isWebsiteLeads =
     objective === "OUTCOME_LEADS" &&
     (getPlanLeadDestination(planData) === "WEBSITE" ||

@@ -16,19 +16,13 @@ export default function Footer() {
 
         <p className="text-sm text-slate">Developed by Blot Studios.</p>
 
-        {/* The giveaway. ⚠️ HIDDEN UNTIL APPLY_IS_LIVE IS FLIPPED — see
-            content/apply.js, which is the one switch for the footer link, the
-            sitemap entry and the page's noindex together.
+        {/* The giveaway. ⚠️ Hidden until APPLY_IS_LIVE in content/apply.js, the
+            one switch for the footer link, the sitemap entry and the page's
+            noindex together.
 
-            ⚠️ ABOVE THE LEGAL LINKS AND IN THE BODY TEXT SIZE, NOT DOWN IN THE
-            xs ROW WITH PRIVACY AND TERMS. Those are links people go looking for;
-            this is an offer, and dropped in beside "Your Privacy Choices" it
-            reads as boilerplate nobody clicks.
-
-            It is also the only internal link on the site pointing at /apply,
-            which is what gets the page crawled at all: it sits in the footer of
-            every marketing page (landing, blog, tools), so a crawler that reaches
-            any of them finds it. */}
+            It sits above the legal row at body size because it is an offer, and
+            beside the legal links it reads as boilerplate. It is the only
+            internal link to /apply, which is how crawlers find the page. */}
         {APPLY_IS_LIVE && (
           <Link
             href={APPLY_PATH}

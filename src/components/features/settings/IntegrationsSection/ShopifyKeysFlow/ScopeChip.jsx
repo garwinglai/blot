@@ -5,10 +5,8 @@ import { useState } from "react";
 /**
  * One permission name, click to copy.
  *
- * ⚠️ IT IS A COPY BUTTON BECAUSE THE VALUE HAS TO BE EXACT. `read_products` is
- * typed into Shopify's scopes box by hand otherwise, and a person who types
- * `read_product` gets a connection that authenticates, saves, and imports
- * nothing. Removing the typo removes the whole failure mode.
+ * A copy button because the value has to be exact. A typo like `read_product`
+ * gives a connection that authenticates, saves, and imports nothing.
  */
 export default function ScopeChip({ value }) {
   const [copied, setCopied] = useState(false);

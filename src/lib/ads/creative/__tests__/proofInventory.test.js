@@ -6,7 +6,7 @@ import {
 import { resolveShotMenu, renderShotMenuBlock } from "../shotMenu";
 
 /**
- * ⚠️ OWNER-STATED, NEVER INFERRED. A model asked for "5,000+ businesses trust us"
+ * ⚠️ Owner-stated, never inferred. A model asked for "5,000+ businesses trust us"
  * with nothing in front of it writes it, fluently, and a fabricated customer count in
  * a paid ad is the invented review in a new costume: rendered perfectly, false in the
  * sentence, invisible to a gate that only checks pixels.
@@ -52,7 +52,7 @@ describe("resolveProofInventory", () => {
   });
 
   /**
-   * ⚠️ "3 customer review(s) on file" IS NOT AN AD LINE. It exists so a business with
+   * ⚠️ "3 customer review(s) on file" is not an ad line. It exists so a business with
    * reviews still reaches the proof shot; printing it would be a fact about the
    * account, not about the product.
    */
@@ -94,8 +94,8 @@ describe("the proof shot on the menu", () => {
     expect(menu.available.map((r) => r.name)).toContain("proof on the wall");
   });
 
-  // ⚠️ A WRONG ASK IS WORSE THAN NO ASK. Attributing the gate by flag rather than by
-  // shot told the owner to go and find a customer review when the shot wanted a
+  // ⚠️ A wrong ask is worse than no ask. Attributing the gate by flag rather than by
+  // shot would tell the owner to go find a customer review when the shot wants a
   // certification.
   it("asks for the evidence THAT shot needs, not whichever gate is off", () => {
     const menu = resolveShotMenu({ brandKit: blot, allowProof: false, allowPersonIdentity: false });

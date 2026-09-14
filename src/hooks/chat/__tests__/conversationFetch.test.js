@@ -18,10 +18,8 @@ describe("fetchConversation", () => {
     });
   });
 
-  // ⚠️ THE DEAD END. The route answers a missing conversation with 404 and a
-  // body of { error: "Conversation not found" }. Parsed as data, that is a
-  // successful result with no `messages`, so useChat's sync effect bails every
-  // render and the panel sits on an empty chat with no error and no retry.
+  // A 404 body parsed as data would be a successful result with no `messages`,
+  // leaving the panel on an empty chat with no error and no retry.
   it("throws instead of handing a 404 body back as data", async () => {
     mockFetch({
       ok: false,

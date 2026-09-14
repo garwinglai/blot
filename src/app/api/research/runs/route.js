@@ -1,7 +1,7 @@
 /**
  * GET /api/research/runs — this owner's competitor research, newest first.
  *
- * ⚠️ THE PRUNE LIVES HERE, AND THAT IS THE WHOLE RETENTION MECHANISM. The panel
+ * ⚠️ The prune lives here, and that is the whole retention mechanism. The panel
  * tells the owner their research is kept for 30 days, so something has to make
  * that true. Doing it on read means no cron and no new infrastructure, and it is
  * correct for everyone who ever opens the panel. Deliberately best-effort: a
@@ -9,8 +9,8 @@
  * /api/landing-page/audits, on purpose — two retention mechanisms that behave
  * differently would be two promises to keep.
  *
- * A LIGHT PROJECTION. The list needs a label, a date and enough to say how big
- * the set was. It does NOT need thirty full reports with their brands, their ads
+ * A light projection. The list needs a label, a date and enough to say how big
+ * the set was. It does not need thirty full reports with their brands, their ads
  * and their prose — that is megabytes of jsonb to draw a dropdown. The detail
  * route loads one when it is opened.
  */
@@ -33,9 +33,9 @@ import { spendGate } from "@/lib/billing/creditGate";
 // calls and up to 25 thumbnail copies. Comfortably past the default.
 export const maxDuration = 300;
 
-// ⚠️ brand_count IS A COLUMN NOW, NOT A READ THROUGH THE MARKET BLOB. It used
-// to be dug out of `market.brands`, which meant listing fifty runs de-TOASTed
-// fifty jsonb documents to draw a dropdown that shows one number.
+// ⚠️ brand_count is a column, not a read through the market blob — pulling it out
+// of `market.brands` would de-TOAST fifty jsonb documents to draw a dropdown
+// that shows one number.
 const LIST_FIELDS =
   "id, subject, subject_key, product_id, country, status, source, keywords,"
   + " brand_count, ad_count, duration_ms, created_at";
@@ -49,7 +49,7 @@ export async function GET() {
 
   await pruneResearchRuns(supabase, user.id);
 
-  // ⚠️ ALWAYS BOUNDED. An unbounded .select() truncates at 1000 rows with no
+  // ⚠️ Always bounded. An unbounded .select() truncates at 1000 rows with no
   // error, so the limit is what makes "newest 50" a decision rather than an
   // accident of PostgREST's default.
   const { data, error } = await supabase
@@ -67,15 +67,13 @@ export async function GET() {
   const runs = data || [];
 
   /**
-   * ⚠️ THE NEWEST RUN TRAVELS IN FULL, AND ONLY THE NEWEST. Opening the panel
-   * used to cost two round trips in series — this list, then the detail of
-   * whatever it said was newest — because the id the second call needs only
-   * exists once the first has answered. Measured warm: 265ms then 274ms of
-   * nothing on screen, and far worse on a cold route. The panel opens on the
-   * newest run almost every time, so sending it here collapses that to one call
-   * for the case that actually happens.
+   * ⚠️ The newest run travels in full, and only the newest. The id the detail
+   * call needs only exists once the list has answered, so fetching it separately
+   * costs two round trips in series. The panel opens on the newest run almost
+   * every time, so sending it here collapses that to one call for the case that
+   * actually happens.
    *
-   * It is ONE row, not thirty: the projection above still exists precisely so
+   * It is one row, not thirty: the projection above still exists precisely so
    * the list does not carry every report's ads and prose. Picking an older run
    * from the history is a normal detail fetch.
    */
@@ -87,7 +85,7 @@ export async function GET() {
       .eq("id", runs[0].id)
       .eq("user_id", user.id)
       .maybeSingle();
-    // ⚠️ THE PAYLOAD IS REBUILT FROM ROWS, NOT READ OFF THE ROW. The jsonb
+    // ⚠️ The payload is rebuilt from rows, not read off the row. The jsonb
     // columns still exist and still hold the displayed five, so returning the
     // row as-is would silently keep serving the old shape and the old counts.
     latest = newest ? await loadResearchRun(supabase, user.id, newest) : null;
@@ -99,13 +97,13 @@ export async function GET() {
 /**
  * POST /api/research/runs — run new research, streaming progress as it works.
  *
- * ⚠️ THE RESPONSE IS A STREAM OF JSON LINES, NOT JSON. A run takes 40 to 120
+ * ⚠️ The response is a stream of JSON lines, not JSON. A run takes 40 to 120
  * seconds and the search terms Blot picks are the thing worth watching, so the
  * body is newline-delimited events ending in exactly one `{done, run}` or
  * `{error}`. See services/research/runResearch.js for why errors travel in the
  * body rather than in a status.
  *
- * ⚠️ THE GATES RUN BEFORE THE STREAM OPENS. Auth, credit and validation
+ * ⚠️ The gates run before the stream opens. Auth, credit and validation
  * failures are ordinary status codes because nothing has been flushed yet, and
  * a 402 in particular has to stay a 402 — the out-of-credits modal reads the
  * status, not the body.
@@ -115,7 +113,7 @@ export async function POST(request) {
   if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   /**
-   * ⚠️ THE SERVER REFUSES, NOT JUST THE PANEL. Hiding the tab while this route
+   * ⚠️ The server refuses, not just the panel. Hiding the tab while this route
    * still spends is a cosmetic fix — a stale tab, a bookmarked deep link or a
    * direct POST would all still run a paid search. 503 rather than 404 because
    * the route exists and will answer again. See competitorResearchEnabled.js.
@@ -135,7 +133,7 @@ export async function POST(request) {
     : "US";
 
   /**
-   * ⚠️ ONLY THE PAGE ID IS TRUSTED, AND EVEN IT IS ONLY A STRING. These come
+   * ⚠️ Only the page id is trusted, and even it is only a string. These come
    * from our own /companies lookup, but a POST body is a POST body: anything
    * shaped like a competitor could arrive here. The id is all that reaches the
    * Ad Library, and the name is only ever displayed.
@@ -149,7 +147,7 @@ export async function POST(request) {
     .slice(0, MAX_NAMED);
 
   /**
-   * ⚠️ CLEANED WITH THE SAME RULES THE FIELD USES, NOT TRUSTED. Each keyword is
+   * ⚠️ Cleaned with the same rules the field uses, not trusted. Each keyword is
    * one paid Ad Library call, so the cap is a spend limit rather than a tidiness
    * rule — and a client that trims differently, or does not exist, must not be
    * able to hand us twenty phrases to search.
@@ -160,7 +158,7 @@ export async function POST(request) {
   // rather than a leak.
   const { data: product } = productId
     /**
-     * ⚠️ THE TYPE AND DESCRIPTION COME TOO, BECAUSE THE TITLE IS OFTEN TWO WORDS.
+     * ⚠️ The type and description come too, because the title is often two words.
      * "flower service" tells the term picker the trade and nothing else; the
      * description is where "installations for weddings and events" lives, and
      * that is what separates a florist from a flower delivery service.

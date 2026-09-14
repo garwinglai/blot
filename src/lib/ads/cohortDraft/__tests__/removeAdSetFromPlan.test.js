@@ -2,13 +2,9 @@ import { describe, it, expect } from "vitest";
 
 import { removeAdSetFromPlan } from "../manualAdEdit";
 
-/**
- * The bug this covers: removing an ad set only ever edited plan_data, so the ads
- * on the cohort row kept an ad_set_index pointing at a set that no longer
- * existed. getCreativeAdSetIndex clamped them into a surviving set and the
- * "deleted" ads reappeared under it. Each test below is one half of the fix —
- * this set's ads are GONE, and the ones after it SHIFT DOWN.
- */
+// Removing an ad set must also remove its ads on the cohort row and shift the
+// remaining ads' ad_set_index down, or getCreativeAdSetIndex's clamp re-homes
+// the "deleted" ads into a surviving set.
 
 function planData({ adSets = 2 } = {}) {
   return {

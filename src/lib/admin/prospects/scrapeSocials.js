@@ -7,18 +7,14 @@
 import { extractSocials } from "./extractSocials";
 
 /**
- * ⚠️ HOSTS WHOSE FOOTER BELONGS TO THE PLATFORM, NOT THE ADVERTISER.
+ * ⚠️ Hosts whose footer belongs to the platform, not the advertiser.
  *
- * Caught live 2026-09-02: "Unparalleled Roofing, LLC" advertises straight to its
- * Thumbtack listing, so reading that page returned instagram `thumbtack` — a
- * real, working link to a company that is not the prospect. Every marketplace,
- * directory, link-in-bio and booking host has the same shape: their socials sit
- * in the footer of a page about somebody else's business.
+ * An advertiser whose ads point at its Thumbtack listing would otherwise return
+ * instagram `thumbtack`. Every marketplace, directory, link-in-bio and booking
+ * host has the same shape: their socials sit in the footer of a page about
+ * somebody else's business. We keep the url but do not read socials off it.
  *
- * A small business advertising through a marketplace is common, so this is not
- * an edge case. We still keep the url; we just refuse to read socials off it.
- *
- * ⚠️ myshopify.com IS NOT HERE ON PURPOSE — that IS the merchant's own store.
+ * ⚠️ myshopify.com is not here on purpose. That is the merchant's own store.
  */
 const THIRD_PARTY = [
   "thumbtack.com", "yelp.com", "angi.com", "angieslist.com", "homeadvisor.com",
@@ -81,7 +77,7 @@ export async function scrapeSocials(websiteUrl) {
 
   try {
     const found = extractSocials(await getHtml(websiteUrl));
-    // ⚠️ A STRIPPED LANDING PAGE OFTEN HAS NO FOOTER. Ads point at /offer or
+    // ⚠️ A stripped landing page often has no footer. Ads point at /offer or
     // /lp-2, which carry the pixel and nothing else, while the homepage has the
     // full footer. One retry at the root is worth it — it is still free.
     if (!found.instagram && !found.tiktok && !found.linkedin) {

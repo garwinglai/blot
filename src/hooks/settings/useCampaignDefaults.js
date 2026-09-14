@@ -8,9 +8,8 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  * Read + write the user's account-level campaign defaults (geo, pixel,
  * audience) stored in business_profiles.campaign_defaults JSONB.
  *
- * Mirrors the same JSONB the strategist intake "Save as default" checkbox
- * writes to, so a default set here is honored by future strategist flows
- * exactly the same as one set inline during intake.
+ * Blot reads the same JSONB when planning, so a default set here applies to
+ * future campaigns.
  *
  * setSection(section, value): pass value=null to clear a section.
  */

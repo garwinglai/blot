@@ -8,11 +8,10 @@ import CharCounter from "./CharCounter";
 import { withCopyAt } from "@/lib/ads/cohortDraft/copyFields";
 
 /**
- * ⚠️ THE DESCRIPTION SHIPS ALONE ON PURPOSE — no variant list here. It does not
+ * ⚠️ Description ships alone on purpose, no variant list here. It doesn't
  * render on Stories, Reels or most feed placements, so a second one buys close
- * to no impressions while costing a slot's worth of review attention. It still
- * routes through withCopyAt so editing it cannot flatten the headline and body
- * wordings alongside it.
+ * to no impressions. Still routes through withCopyAt so editing it can't
+ * flatten the headline and body wordings alongside it.
  */
 
 export default function DescriptionField({ planId, adIndex, creative, onSaved, onPreviewChange }) {

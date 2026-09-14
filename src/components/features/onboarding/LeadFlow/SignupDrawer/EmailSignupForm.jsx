@@ -8,20 +8,18 @@ import { PASSWORD_RULE_HINT } from "@/lib/utils/authErrors";
 /**
  * The email half of the drawer, revealed only once it is asked for.
  *
- * ⚠️ IT CALLS THE SHARED HOOK, IT DOES NOT TALK TO SUPABASE. `useEmailAuth` is
- * the one place signup is wired, and it carries work that is invisible from here
- * — the emailRedirectTo callback URL, the empty-`identities` check that turns a
- * silent no-op into "email_exists", and the shared error vocabulary. A local
- * `supabase.auth.signUp` would look identical and quietly lose all three.
+ * ⚠️ Calls the shared hook, does not talk to Supabase directly. `useEmailAuth`
+ * carries work invisible from here — the emailRedirectTo callback URL, the
+ * empty-`identities` check that turns a silent no-op into "email_exists", and
+ * the shared error vocabulary. A local `supabase.auth.signUp` would look
+ * identical and quietly lose all three.
  *
- * ⚠️ PREFILLED FROM THE LEAD, BECAUSE THEY ALREADY TYPED IT. Asking for the same
- * address twice in one flow is the clearest possible signal that the thing they
- * just spent two minutes with was not paying attention. Editable, not locked:
- * the address they used to save their place is not necessarily the one they want
- * on the account.
+ * ⚠️ Prefilled from the lead, since they already typed it, but editable: the
+ * address used to save their place isn't necessarily the one they want on the
+ * account.
  *
- * ⚠️ FOCUS LANDS ON THE FIELD THEY STILL HAVE TO FILL. With the address already
- * in place that is the password, and starting on a filled box would make the
+ * Focus lands on the field they still have to fill. With the address already
+ * in place that's the password, and starting on a filled box would make the
  * reveal feel like it had done nothing.
  *
  * @param {object} props
@@ -47,10 +45,10 @@ export default function EmailSignupForm({ initialEmail, next, disabled, onSent, 
     if (result?.needsConfirmation) onSent(email);
   };
 
-  // ⚠️ THE GAP IS SIZED FOR THE FOCUS RING, NOT FOR THE BOXES. `Input` focuses
-  // with `ring-2`, which paints 2px OUTSIDE each field, so a 10px gap leaves 6px
-  // of real space between a focused field and its neighbour and reads as the
-  // highlight touching the box above it. 12px keeps them apart.
+  // ⚠️ The gap is sized for the focus ring, not the boxes: `Input` focuses with
+  // `ring-2`, a box-shadow painted 2px outside each field, so a 10px gap leaves
+  // only 6px of real space and reads as the highlight touching the box above
+  // it. 12px keeps them apart.
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
       <Input
@@ -73,10 +71,10 @@ export default function EmailSignupForm({ initialEmail, next, disabled, onSent, 
           autoFocus={Boolean(initialEmail)}
           aria-describedby={hintId}
         />
-        {/* ⚠️ STATED BEFORE IT IS ENFORCED. Two of the three rules are knowable
+        {/* ⚠️ Stated before it's enforced: two of the three rules are knowable
             in advance, so making someone submit to discover them is a round
-            trip we chose to charge them. The third (breach reuse) cannot be
-            printed as a rule and is why the error path still has work to do. */}
+            trip we chose to charge them. The third (breach reuse) can't be
+            printed as a rule, which is why the error path still has work to do. */}
         <p id={hintId} className="mt-1.5 text-xs text-slate">
           {PASSWORD_RULE_HINT}
         </p>
@@ -94,24 +92,20 @@ export default function EmailSignupForm({ initialEmail, next, disabled, onSent, 
       {error && (
         <div className="pt-1">
           <p className="text-sm text-apricot">{error.message}</p>
-          {/* ⚠️ THE WAY OUT APPEARS ONLY WHEN IT IS THE ANSWER. "Already have an
-              account?" used to sit under this form permanently, which is one
-              more thing to read on a screen whose whole point is two buttons.
-              "An account with this email already exists" with no way out beneath
-              it is a dead end, though, so this is bound to the errors it
-              actually resolves rather than shown to everyone in advance.
+          {/* ⚠️ The way out appears only when it's the answer, bound to the
+              errors it actually resolves rather than shown to everyone in
+              advance — "An account with this email already exists" with no way
+              out beneath it would be a dead end.
 
-              ⚠️ TWO CODES, ONE DEAD END. GoTrue reports a taken address as
+              ⚠️ Two codes, one dead end: GoTrue reports a taken address as
               `email_exists` while email confirmation is on and
-              `user_already_exists` when it is off, and that setting lives in the
-              Supabase dashboard rather than in this repo — so binding the way
-              out to one of them means a toggle nobody deployed can remove it.
+              `user_already_exists` when it's off, and that setting lives in the
+              Supabase dashboard rather than in this repo, so binding the way
+              out to only one of them means a toggle nobody deployed can remove it.
 
-              ⚠️ A BUTTON, NOT A LINK, AND THAT IS THE FIX. It pointed at
-              `/?login=1` — the LANDING PAGE — so the one reader who has proven
-              they are a customer was navigated out of the analysis they had
-              spent twenty minutes on to log in somewhere else. The modal opens
-              here, over the report, carrying the address they just typed. */}
+              ⚠️ A button, not a link: it opens the log-in modal here, over the
+              report, carrying the address they just typed, rather than
+              navigating the reader away from the analysis they came for. */}
           {(error.code === "email_exists" || error.code === "user_already_exists") && (
             <button
               type="button"

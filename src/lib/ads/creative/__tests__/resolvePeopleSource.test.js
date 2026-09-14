@@ -59,11 +59,8 @@ describe("canDepictPerson", () => {
     expect(canDepictPerson(null)).toBe(false);
   });
 
-  /**
-   * The live case this was built from: an event-design studio with 11 assets,
-   * none of them a person, never asked. The register that drew a fictional owner
-   * must not be reachable for this account until they answer.
-   */
+  // A register that draws a fictional owner must not be reachable for an
+  // account with no person on file until they've been asked.
   it("blocks the shot that invented a founder for Lolliday", () => {
     const lolliday = resolvePeopleSource({
       assets: Array.from({ length: 11 }, (_, i) => ({ id: `x${i}`, asset_category: i < 5 ? "lifestyle" : null })),

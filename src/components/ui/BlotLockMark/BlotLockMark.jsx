@@ -6,22 +6,17 @@ import { LockClosedIcon } from "@heroicons/react/24/solid";
 /**
  * The Blot mark with a lock on its corner: "this part of Blot is not open yet".
  *
- * ⚠️ ONE MARK, TWO SURFACES, WHICH IS WHY IT IS A PRIMITIVE. The welcome
- * tutorial locks the composer and the whole left nav, and those two overlays have
- * to be recognisably the same statement — a padlock in one place and a Blot mark
- * in the other reads as two unrelated failures rather than one gate.
+ * One mark, shared by the composer lock and the rail lock, so the two overlays
+ * read as one gate rather than two unrelated failures.
  *
- * ⚠️ BOTH LOGOS RENDER AND CSS PICKS ONE. The `.dark` class is set pre-paint by
- * the layout's theme script, so `.logo-light` / `.logo-dark` resolve before the
- * first frame. Branching in JS would flash the wrong mark on load. Same trick as
- * RailLogo.
+ * ⚠️ Both logos render and CSS picks one. The `.dark` class is set pre-paint by
+ * the layout's theme script, so branching in JS would flash the wrong mark on
+ * load. Same trick as RailLogo.
  *
- * ⚠️ EXCEPT ON A SURFACE THAT IS DARK IN BOTH THEMES, WHICH IS WHAT `onDark` IS
- * FOR. The composer overlay is `bg-coal/80` whatever the theme, so following the
- * theme there puts the black mark on a near-black panel in light mode — invisible,
- * and the one time the owner most needs to see what is holding the box shut. The
- * rail lock is `bg-sand/80` and does follow the theme, which is why this is a prop
- * rather than a change to the mark itself.
+ * ⚠️ `onDark` is for a surface that is dark in both themes (the composer
+ * overlay, `bg-coal/80`). Following the theme there would put the black mark on
+ * a near-black panel in light mode. The rail lock (`bg-sand/80`) does follow the
+ * theme, so it passes no `onDark`.
  */
 export default function BlotLockMark({ size = 22, onDark = false }) {
   // The badge scales with the mark so this reads the same at 22px in a composer

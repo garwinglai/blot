@@ -1,8 +1,8 @@
 /**
  * The video kill switch.
  *
- * Video ads are coming soon and must not be offered or built in production, but none
- * of the video code is deleted — it is being finished on another branch. There
+ * Video ads are gated behind VIDEO_ADS_ENABLED and must not be offered or built
+ * while it is off, even though the video code itself ships on this branch. There
  * are FOUR independent ways a clip can enter a campaign, which is why this is one
  * switch and not a rule repeated in four prompts:
  *
@@ -38,11 +38,9 @@ describe("the format menu", () => {
   });
 
   /**
-   * ⚠️ CAROUSEL IS OFF NOW TOO, and it used to be unconditional here. It was turned
-   * off on 2026-09-09 after a live campaign stalled: Blot recommended a carousel for
-   * one of two angles, the art director's structured output was rejected twice on
-   * the multi-card brief, and propose_ad_scenes — which has no carousel path at all
-   * — returned draft_failed. One ad approved, nothing built.
+   * ⚠️ Carousel needs its own switch, separate from video: propose_ad_scenes has
+   * no carousel path at all, so offering it as a format risks a multi-card brief
+   * the art director's structured output rejects, and nothing gets built.
    */
   it("only lists carousel when its own switch is on", () => {
     expect(AVAILABLE_AD_FORMATS.includes("carousel")).toBe(CAROUSEL_ADS_ENABLED);
@@ -56,8 +54,8 @@ describe("the format menu", () => {
 });
 
 describe("resolveBuildableFormat", () => {
-  // ⚠️ THE ONE THAT PROTECTS SPEND. The schemas stop a NEW plan asking for a clip.
-  // A plan drafted before the switch still carries "video" in the database, and
+  // ⚠️ Protects spend. The schemas stop a new plan asking for a clip, but a plan
+  // drafted before the switch flipped still carries "video" in the database, and
   // rebuilding it would render a clip nobody supports and bill ~$1.50-$2.00 for it.
   it("degrades a stored video format to image while the switch is off", () => {
     expect(resolveBuildableFormat("video")).toBe(VIDEO_ADS_ENABLED ? "video" : "image");
@@ -73,8 +71,7 @@ describe("resolveBuildableFormat", () => {
 
   // Same protection as video, same reason: plans drafted before the carousel switch
   // still carry "carousel", and honouring one is how a format nothing can draft
-  // reaches the build. This is the coercion that catches the stalled 2026-09-09 plan
-  // if anyone rebuilds it.
+  // reaches the build.
   it("degrades a stored carousel format to image while its switch is off", () => {
     expect(resolveBuildableFormat("carousel")).toBe(CAROUSEL_ADS_ENABLED ? "carousel" : "image");
     expect(resolveBuildableFormat(" Carousel ")).toBe(CAROUSEL_ADS_ENABLED ? "carousel" : "image");
@@ -104,10 +101,9 @@ describe("what Blot says when asked for a video", () => {
   });
 
   /**
-   * ⚠️ THE GATE IS ON MAKING, NOT ON HAVING. This reply used to say "there is no way to
-   * make one today" and forbid mentioning video at all — right about generation, wrong
-   * about an advertiser who already owns a clip, and a false answer costs them a format
-   * they have footage for. Owner's steer 2026-08-19.
+   * ⚠️ The gate is on making, not on having. Forbidding mention of video outright
+   * would be right about generation and wrong about an advertiser who already owns
+   * a clip, costing them a format they have footage for.
    */
   it("still lets an advertiser bring their own clip", () => {
     expect(VIDEO_COMING_SOON_REPLY).toMatch(/their own clip/i);
@@ -159,11 +155,10 @@ describe("every path that could choose a video", () => {
     expect(/VIDEO AND UGC ADS ARE COMING SOON/.test(BLOT_BEHAVIOR)).toBe(!VIDEO_ADS_ENABLED);
   });
 
-  // ⚠️ SAID ONCE. BLOT_BEHAVIOR and PLANNING_BLOCK ship in the SAME prompt
-  // (buildSimplePrompt.js). planningBlocks.js used to carry its own copy of the
-  // rule — dead, never interpolated, and one wiring change away from handing the
-  // model the same instruction twice, which is how Blot starts reciting a policy
-  // at someone instead of answering them.
+  // ⚠️ Said once. BLOT_BEHAVIOR and PLANNING_BLOCK ship in the same prompt
+  // (buildSimplePrompt.js), so a copy of the rule in both is one wiring change
+  // away from handing the model the same instruction twice — which is how Blot
+  // starts reciting a policy at someone instead of answering them.
   it("says it in exactly one place, not in both blocks of the same prompt", async () => {
     const { PLANNING_BLOCK } = await import("@/lib/ai/agents/blot/simple/planningBlocks");
     expect(PLANNING_BLOCK).not.toMatch(/COMING SOON/i);

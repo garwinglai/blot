@@ -7,13 +7,10 @@ import { useState, useRef, useCallback, useEffect } from "react";
  * buffer at a readable pace instead of painting each batch the instant it
  * lands, so the reply types out rather than jumping in blocks.
  *
- * ⚠️ THE PACE IS PER SECOND, NOT PER FRAME, AND THAT IS A BUG FIX NOT A
- * REFACTOR. This used to reveal a fixed 2 characters per animation frame and
- * call it "120 chars/sec", which is only true at 60Hz. Every ProMotion Mac,
- * every 120Hz phone and every gaming monitor ran the same code at 240 chars/sec
- * — twice the intended speed, on exactly the machines the people evaluating
- * Blot are using. Anything measured in "per frame" is measured in a unit the
- * display picks.
+ * ⚠️ The pace is per second, not per frame. Anything measured in "per frame" is
+ * measured in a unit the display picks: at 120Hz (every ProMotion Mac, many
+ * phones and gaming monitors), a per-frame rate runs at double the intended
+ * speed.
  *
  * The rate is proportional: aim to clear whatever is buffered in LAG_SECONDS,
  * held between a floor and a ceiling. That gives three behaviours from one
@@ -22,14 +19,13 @@ import { useState, useRef, useCallback, useEffect } from "react";
  */
 
 /**
- * ⚠️ THE CEILING IS THE WHOLE POINT AND IT COSTS A TAIL. Sustained display
- * speed cannot be slower than the model's output speed forever — text would
- * pile up without bound — so a ceiling below the model's ~200-400 chars/sec
- * means the reveal finishes AFTER the stream does. OVERFLOW_CHARS is the price
- * cap on that: it is how far behind the reveal is ever allowed to get, so the
- * worst-case wait after the model stops is OVERFLOW_CHARS / MAX_CPS ≈ 2.7s.
- * Raise the ceiling to shorten the tail, lower it to slow the typing; those are
- * the same dial and there is no setting that does both.
+ * ⚠️ The ceiling is the whole point, and it costs a tail. Sustained display
+ * speed cannot stay below the model's output speed forever or text piles up
+ * without bound, so a ceiling below the model's ~200-400 chars/sec means the
+ * reveal finishes after the stream does. OVERFLOW_CHARS caps how far behind the
+ * reveal is ever allowed to get, so the worst-case wait after the model stops
+ * is OVERFLOW_CHARS / MAX_CPS ≈ 2.7s. Raising the ceiling shortens the tail;
+ * lowering it slows the typing. Same dial, no setting does both.
  */
 const MIN_CPS = 55; // floor: the gentle pace when the buffer is nearly empty
 const MAX_CPS = 150; // ceiling: ~25 words/sec, the readable body speed

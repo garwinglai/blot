@@ -6,10 +6,8 @@ import { SelectDropdown, Button, Input } from "@/components/ui";
 /**
  * Which saved sweep you are looking at, plus creating and removing them.
  *
- * ⚠️ DELETING A LIST KEEPS THE BUSINESSES. Only the membership rows cascade, so
- * the advertisers and every outreach box you ticked survive in any other list
- * that holds them. The confirm text says so, because "delete list" reasonably
- * reads as "lose the 1,000 businesses in it".
+ * Deleting a list keeps the businesses. Only membership rows cascade, so the
+ * advertisers and their outreach ticks survive. The confirm text says so.
  */
 export default function ListPicker({ lists, activeId, onSelect, onCreate, onDelete, busy }) {
   const [naming, setNaming] = useState(false);

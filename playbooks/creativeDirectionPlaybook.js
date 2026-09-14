@@ -36,9 +36,8 @@ export const PLAYBOOK_META = {
  * @returns {string}
  */
 export function getCreativeDirectionBlock() {
-  // Synthesize hook patterns into a compact reference
   const hookSummary = Object.entries(HOOK_PATTERNS_BY_ANGLE)
-    .slice(0, 4) // Top 4 angles
+    .slice(0, 4)
     .map(([angle, patterns]) => `  ${angle}: ${patterns.join(", ")}`)
     .join("\n");
 

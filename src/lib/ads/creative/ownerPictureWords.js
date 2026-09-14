@@ -1,29 +1,16 @@
 /**
  * Whose words go on the picture.
  *
- * ⚠️ THEIRS, WHEN THEY WROTE THEM. Live 2026-08-19 the brief read "second angle is
- * testing - still losing money on Meta ads? let blot analyze your campaign for
- * free". Blot repeated that back verbatim twice, the owner approved it, and the
- * drafted shot then read "Stop wasting your Meta budget" — a line they never wrote,
- * missing the free analysis that was the whole hook. Their words survived three
- * turns and were replaced at the last one.
+ * ⚠️ Theirs, when they wrote them. Once an owner's exact line is confirmed, a later
+ * art-direction step must not quietly write its own replacement — the picture has
+ * to carry the words the owner approved, not a paraphrase.
  *
- * It was not a length problem. Nothing had ever asked whether the owner already
- * wrote the line, so the art-direction step wrote its own and no check noticed the
- * difference.
+ * ## No length limit, on purpose
  *
- * ## There is no length limit, and there was never a reason for one
- *
- * A 60-character cap used to live here, mirrored as a zod max on on_image_text. It
- * was ours, not Meta's — Meta retired its 20% text rule in 2021 and has never read
- * the letters inside an image at all. The number was a guess at where image models
- * start garbling type, it was never measured, and its cost was paid on every ad:
- * the headline got worse so a rule nobody had validated could hold. A headline
- * should be the best one for the ad. Length is a craft decision the art direction
- * makes, not a boundary this file enforces.
- *
- * What survives is the part that was actually load-bearing: an owner's line must be
- * one they typed, and a line already put to them is binding. Neither needs a cap.
+ * Meta does not read the letters inside an image and imposes no length rule. A
+ * length cap here would be ours alone, unvalidated, and would degrade the headline
+ * to satisfy a boundary nobody measured. Length is a craft decision the art
+ * direction makes; this file only checks whose words they are, never how long.
  *
  * Pure — no IO.
  */
@@ -69,18 +56,10 @@ export function carriesLine(line, agreed) {
  *
  * ## Three sources, in the order they were agreed
  *
- * ⚠️ AND THE MIDDLE ONE WAS MISSING. Live 2026-08-19 Blot put three headlines to the
- * owner in the angles beat, the owner agreed, and propose_ad_scenes then ran for the
- * first time 41 seconds later and wrote its own. Only ONE line survived the trip —
- * ad 2's, because the owner had typed it themselves. Blot's own agreed line had
- * nothing carrying it, so the owner approved "Run your ads through Blot for 3 months.
- * If you don't earn back your subscription fee, we refund it." and got "Don't earn
- * back your sub fee? We refund it."
- *
- * `hook` is that line: the schema calls it "the approved opening line this ad's copy
- * leads with", it is agreed in the angles beat, and it was already being passed here.
- * It just was not being read. A line the owner has agreed to outranks one written
- * after they agreed, whoever wrote it.
+ * ⚠️ `hook` is the middle source and must be checked, not just carried. It is "the
+ * approved opening line this ad's copy leads with," agreed in the angles beat
+ * before propose_ad_scenes runs. A line the owner has already agreed to outranks
+ * one written afterward by the art-direction step, whoever wrote the later one.
  *
  * @param {Object} args
  * @param {string|null} args.ownerWords — what the model says the owner wrote

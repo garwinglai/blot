@@ -1,16 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { renderAdScenesBlock } from "../approvedScenes";
 
-/**
- * ⚠️ THE BLOCK WAS SILENT ON THE TURN THAT MATTERED. With nothing drafted it
- * returned "", so on the one turn where Blot had no shots and was about to invent
- * three, the prompt said nothing about the state of the beat.
- *
- * Live 2026-08-18: three pictures were described in prose, the owner said "Great,
- * build it", and propose_ad_scenes ran for the first time 19 seconds later. The
- * refund ad came back as a different picture, so the owner was asked to approve a
- * second time — the redundancy they reported.
- */
+// On a campaign-building turn with no shots drafted yet, the block must say so
+// instead of staying silent, or Blot describes a picture in prose without ever
+// calling propose_ad_scenes, then drafts a different one when it finally does.
 describe("renderAdScenesBlock — nothing drafted yet", () => {
   it("states the empty beat on a campaign-building turn", () => {
     const block = renderAdScenesBlock([], { building: true });

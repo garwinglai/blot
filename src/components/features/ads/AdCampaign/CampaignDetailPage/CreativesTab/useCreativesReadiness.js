@@ -6,9 +6,8 @@ import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
  * Compute whether the cohort draft is ready for approve-creatives. Used by
  * the builder's footer to gate the launch button.
  *
- * Chat-driven editor model (Phase B6+): readiness is derived from
- * creative_cohort_drafts, not from generated_ads (which now only exist
- * post-bridge at approve-creatives time).
+ * Readiness is derived from creative_cohort_drafts. generated_ads doesn't
+ * exist until the push-time bridge, so it can't answer this.
  *
  * Returns:
  *   ready:           cohort has ≥1 creative AND every one is `complete`

@@ -75,23 +75,14 @@ export async function POST(request) {
       const results = { products: null, revenue: null, traffic: null, brand: null, basketAov: null };
 
       try {
-        // Five parallel fetches — each independent via allSettled.
+        // Five parallel fetches, each independent via allSettled. See
+        // hydrateBasketAovs for why basketAov runs during onboarding too.
         //
-        // basketAov is meaningful for SETTINGS re-sync (existing products in
-        // DB get their products.aov_cents refreshed from real basket totals).
-        // For first-time ONBOARDING, products aren't in DB yet at this point
-        // (they're inserted later by /api/onboarding/select-products), so
-        // syncProductBasketAovs returns updated:0 — non-issue, the same
-        // helper runs again from select-products to catch onboarding's case.
-        //
-        // The line-item fetch here is INTENTIONALLY separate from the
-        // revenue fetch above. fetchRevenueOverview pulls customer fields
-        // for the recentOrders display but excludes line_items;
-        // fetchOrdersWithLineItems is the inverse (line_items but no
-        // customer to avoid PCD 403 errors). They're not 1:1 swappable
-        // without UI regressions, so we accept two parallel API calls in
-        // exchange for not regressing the existing recentOrders view.
-        // Latency is wall-clock max(both), not sum.
+        // The line-item fetch is deliberately separate from the revenue fetch.
+        // fetchRevenueOverview pulls customer fields for recentOrders but no
+        // line_items, and fetchOrdersWithLineItems pulls line_items with no
+        // customer fields (to avoid Protected Customer Data 403s). They are not
+        // swappable.
         const [productsResult, revenueResult, trafficResult, brandResult, basketAovResult] = await Promise.allSettled([
           hydrateProducts(shop, token, user.id, supabase, send, mode),
           hydrateRevenue(shop, token, currency, user.id, bp?.id, supabase, send),
@@ -313,7 +304,6 @@ async function hydrateShopBrand(shop, token, userId, bpId, supabase, send, mode 
   const primaryBg = brand.colors?.primary?.[0]?.background;
   const secondaryBg = brand.colors?.secondary?.[0]?.background;
 
-  // Check for existing brand data
   const { data: existingLogo } = await supabase
     .from("assets")
     .select("id, storage_path")

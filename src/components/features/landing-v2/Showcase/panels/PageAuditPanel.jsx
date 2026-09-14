@@ -6,9 +6,9 @@ import { PanelHeader, ApprovalFooter } from "./PanelChrome";
 // reader who signs up meets the same words. Copy that only exists on the landing
 // page is copy that will be wrong within a month.
 //
-// ⚠️ NO SCORE. The real audit deliberately has no 0-100 number — it would be
-// invented weights wearing the clothes of a measurement — and putting one here
-// would advertise a feature the product refuses to build.
+// ⚠️ No score. The real audit deliberately has no 0-100 number, since it would
+// be invented weights wearing the clothes of a measurement, and putting one
+// here would advertise a feature the product refuses to build.
 const FINDINGS = [
   {
     tone: "bad",

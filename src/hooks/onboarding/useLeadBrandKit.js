@@ -11,37 +11,22 @@ import {
 /**
  * The lead's brand read, wearing useBrandKit's clothes.
  *
- * ⚠️ THIS EXISTS SO THE PANEL AT /start CAN REUSE THE REAL TABS. BusinessTab,
- * VoiceTab and AvatarTab take a `brandKit` PROP and are otherwise pure — they
- * call no hooks of their own — so anything with the same shape drives them. That
- * turns "build a read-only preview of a brand kit" into a hook, and means the
- * pre-signup view and the signed-in view can never drift into showing different
- * fields or wording the same field differently.
+ * This lets the /start panel reuse the real tabs. BusinessTab, VoiceTab and
+ * AvatarTab take a `brandKit` prop and call no hooks of their own, so anything
+ * with the same shape drives them, and the pre-signup and signed-in views cannot
+ * drift apart.
  *
- * ⚠️ IT IS A PREVIEW AGAIN, AND THAT IS A REVERSAL. It shipped editable, on the
- * reasoning that someone watching Blot call their business the wrong thing with
- * no way to fix it has learned something worse than if it had never guessed.
- * Owner's call 2026-09-10: not before signup. What /start is for is showing a
- * stranger what Blot found; a screen full of live form fields asks them to do
- * work for an account they have not opened, and it puts a text box that writes
- * to our database in front of anyone on the internet. The panel says where the
- * editing happens instead.
+ * The /start panel passes `readOnly: true`: before signup it shows what Blot
+ * found and does not ask a stranger to edit. The write path (`queue`, `flush`,
+ * the overlay) stays intact so `readOnly: false` turns editing back on. Only the
+ * returned updaters become no-ops.
  *
- * ⚠️ THE WRITE PATH STILL EXISTS AND IS DELIBERATELY LEFT INTACT. `queue`,
- * `flush` and the overlay below are untouched, and passing `readOnly: false`
- * brings the whole thing back. Only the updaters this returns are swapped for
- * no-ops. Deleting the machinery would make turning it back on a rebuild
- * rather than a flag.
+ * ⚠️ The no-ops are not the security boundary. They stop this component writing.
+ * The route is what stops a script writing.
  *
- * ⚠️ AND THE NO-OPS ARE NOT THE SECURITY BOUNDARY. They stop this component
- * writing; the route is what stops a script writing. Same rule as
- * ReadOnlyFields, which handles the other half — what the fields LOOK like.
- *
- * ⚠️ THE OVERLAY IS NEVER CLEARED. What the visitor typed stays on screen for
- * the session, and the server copy converges underneath it. Clearing it on a
- * successful save hands control back to SWR's cache, which is a round trip
- * behind — and the visible symptom is a textarea flashing back to the old
- * sentence a beat after you stop typing.
+ * ⚠️ The overlay is never cleared. Clearing it on a successful save hands control
+ * back to SWR's cache, which is a round trip behind, and a textarea flashes back
+ * to the old text a beat after typing stops.
  *
  * The mapping itself lives in lib/onboarding/leadBrandShape.js, pure and tested:
  * a renamed key on either side produces an empty FIELD rather than an error, and
@@ -105,15 +90,10 @@ export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
   const feedstockSetter = (field) => (readOnly ? noop : setFeedstock(field));
 
   /**
-   * ⚠️ WITHHELD IS NOT THE SAME AS MISSING, AND CONFLATING THEM PUT A LIE ON
-   * SCREEN. leadStore.toPublicBrand empties `pain_points` and `use_cases` before
-   * the row reaches the browser, because they are what signing up buys. Every
-   * consumer that asks "is this array empty?" then concludes Blot found nothing
-   * — and ScrapeGapsBanner said exactly that, in a banner sitting directly above
-   * a lock reading "PAIN POINTS 6 · USE CASES 7".
-   *
-   * The counts are already on the row for the lock, so the answer is here too.
-   * Anything that reasons about emptiness can check this first.
+   * ⚠️ Withheld is not missing. leadStore.toPublicBrand empties `pain_points`
+   * and `use_cases` before the row reaches the browser, because signing up
+   * unlocks them. An empty array there does not mean Blot found nothing.
+   * Anything that reasons about emptiness checks this list first.
    */
   const withheld = [
     ...(lead?.brand?.feedstock?.locked_pain_points > 0 ? ["painPoints"] : []),
@@ -126,9 +106,8 @@ export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
     error: null,
     saveStatus,
 
-    // ⚠️ `saveStatus` STAYS "saved" IN READ-ONLY, which is true — there is
-    // nothing to save — and is what keeps a "Saving..." indicator from
-    // appearing on a panel that never writes.
+    // `saveStatus` stays "saved" in read-only, which keeps a "Saving..."
+    // indicator off a panel that never writes.
     business: useMemo(() => leadBusiness(analysis, lead), [analysis, lead]),
     updateBusiness: useCallback(
       (next) => (readOnly ? undefined : queue("analysis", businessPatch(next))),

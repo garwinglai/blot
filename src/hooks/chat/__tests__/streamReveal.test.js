@@ -2,13 +2,11 @@ import { describe, it, expect } from "vitest";
 import { revealRate } from "../useStreamReveal";
 
 /**
- * The reveal pace, pinned as characters per SECOND.
+ * The reveal pace, pinned as characters per second, not per frame.
  *
- * ⚠️ THE REGRESSION THESE GUARD AGAINST IS "PER FRAME". The original hook
- * revealed a fixed number of characters per animation frame, so a 120Hz display
- * typed at double the documented speed. Any future tuning that reintroduces a
- * per-frame constant breaks the frame-rate test below, which is the one that
- * actually matters — the rest is taste.
+ * ⚠️ A per-frame constant would type twice as fast on a 120Hz display as on
+ * 60Hz. The frame-rate test below is the one that actually matters here; the
+ * rest is taste.
  */
 describe("revealRate", () => {
   it("holds a floor when the buffer is nearly empty", () => {
@@ -51,13 +49,13 @@ describe("frame rate independence", () => {
   it("reveals the same amount per second at 60Hz and 120Hz", () => {
     expect(revealedInOneSecond(60, 200)).toBeCloseTo(revealedInOneSecond(120, 200), 6);
     expect(revealedInOneSecond(60, 20)).toBeCloseTo(revealedInOneSecond(120, 20), 6);
-    // The old rule scaled with the display: 2 chars/frame is 120/sec at 60Hz
-    // and 240/sec at 120Hz. This is 150 either way.
+    // A per-frame rate would scale with the display: 2 chars/frame is 120/sec
+    // at 60Hz and 240/sec at 120Hz. This is 150 either way.
     expect(revealedInOneSecond(120, 200)).toBeCloseTo(150, 6);
   });
 
   it("is slower than the old 2-chars-per-frame rule on a ProMotion display", () => {
-    // The old hook: 2 chars/frame at 120Hz = 240 chars/sec before catch-up.
+    // 2 chars/frame at 120Hz is 240 chars/sec before catch-up.
     expect(revealedInOneSecond(120, 300)).toBeLessThan(240);
   });
 });

@@ -10,12 +10,9 @@ import { buildPieces, CONFETTI_MS } from "./confettiPieces";
  * Blot marks raining down. Plays once on mount, then unmounts itself so nothing
  * keeps ticking behind the page.
  *
- * ⚠️ MOUNTING IS THE TRIGGER, AND THE CALLER OWNS "ONCE". This used to hold its
- * own sessionStorage guard, from when it lived in the welcome overlay and there
- * was no other way to stop it replaying. There is now: the welcome tutorial
- * mounts it on the locked-to-unlocked transition and never again. Keeping a
- * second guard here would have meant a celebration that silently did not happen
- * because something unrelated had already used the key this session.
+ * ⚠️ Mounting is the trigger, and the caller owns "once" (no internal guard
+ * here). The welcome tutorial, for example, mounts it on the locked-to-unlocked
+ * transition and never again.
  *
  * The pieces are built in an effect rather than at render because they are
  * randomised, so a server pass would hydrate into different positions.

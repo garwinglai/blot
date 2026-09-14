@@ -63,7 +63,6 @@ export async function POST() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get Shopify integration to revoke token
     const { data: integration } = await supabase
       .from("user_integrations")
       .select("id, access_token, metadata")
@@ -84,7 +83,6 @@ export async function POST() {
       );
     }
 
-    // Delete integration record
     const { error: deleteError } = await supabase
       .from("user_integrations")
       .delete()

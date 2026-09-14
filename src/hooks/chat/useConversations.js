@@ -21,24 +21,16 @@ const PAGE_SIZE = 30;
 export function useConversations(initialId = null) {
   const router = useRouter();
   /**
-   * ⚠️ THE URL ONLY. THIS MUST NOT READ sessionStorage, AND IT USED TO.
+   * ⚠️ Must read the URL only, never sessionStorage, in this initializer. A
+   * `useState` initialiser runs during render, on the server as well as the
+   * client, so a `typeof window !== "undefined"` branch here would return a
+   * different value in each, which is a hydration mismatch: the server renders
+   * the idle composer, the client hydrates the active conversation, and React
+   * throws away the tree.
    *
-   * A `useState` initialiser runs DURING RENDER, on the server as well as the
-   * client, so a `typeof window !== "undefined"` branch here returns a different
-   * value in each — which is the textbook hydration mismatch React names in its
-   * own error text. It only bites on a FULL page load of a URL with no id while
-   * the key happens to be set: the server renders the idle composer, the client
-   * hydrates the active conversation, and React throws away the tree.
-   *
-   * That combination was rare until the welcome tutorial's dev reset began doing
-   * `location.href = "/home"` with a live `blot:pendingConvId` behind it, which
-   * is exactly it. Reported 2026-09-07 as "Hydration failed" on the chat panel.
-   *
-   * The recovery it was doing is not lost — the effect below already reads the
-   * same key and does the same thing, one tick later, which is where a browser
-   * API belongs. The cost is a single frame of the idle view on a soft remount,
-   * cross-faded by AnimatePresence, and that frame is what correct hydration
-   * looks like.
+   * The effect below reads the same key and recovers it one tick later, which
+   * is where a browser API belongs. The cost is a single frame of the idle view
+   * on a soft remount, cross-faded by AnimatePresence.
    */
   const [currentId, setCurrentId] = useState(initialId);
   const navigatingToRef = useRef(null);
@@ -59,19 +51,14 @@ export function useConversations(initialId = null) {
     }
     // Router may remount with stale params before URL updates; recover from sessionStorage.
     //
-    // ⚠️ ONLY WHEN THE ADDRESS BAR STILL NAMES THAT CONVERSATION, AND THAT CHECK
-    // IS THE WHOLE DIFFERENCE BETWEEN THE REMOUNT THIS RECOVERS AND THE LOAD IT
-    // USED TO HIJACK. navigateToConversation writes the key and `/home/<id>` in
-    // the same breath, so a soft remount with stale params has the id in the URL
-    // and nothing but `useParams` disagreeing — that one is worth recovering. A
-    // FULL LOAD of a bare `/home` is the opposite case wearing the same clothes:
-    // the URL agrees there is no conversation open, and the leftover key is only
-    // what this tab happened to be reading before. sessionStorage outlives a
-    // sign-out, and signing back in lands on exactly that URL — so the first
-    // thing after a login was being dragged back into the last thread this tab
-    // had seen, under a URL that said `/home`, with the chat column painting an
-    // empty conversation while that stale id was fetched. Reported 2026-09-08 as
-    // "logging in shows a blank screen with just the composer".
+    // ⚠️ Only recover when the address bar still names that conversation.
+    // navigateToConversation writes the key and `/home/<id>` in the same breath,
+    // so a soft remount with stale params has the id in the URL and only
+    // `useParams` disagreeing, which is worth recovering. A full load of a bare
+    // `/home` is the opposite case: the URL agrees no conversation is open, and
+    // the leftover key is just what this tab was reading last. sessionStorage
+    // outlives a sign-out, so without this check, signing back in would land on
+    // a URL that says `/home` but pull in the last thread this tab had open.
     //
     // The key is consumed either way: a stale one must not survive to do this
     // again on the next remount.

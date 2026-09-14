@@ -64,36 +64,24 @@ export default function Modal({
     };
   }, [isOpen]);
 
-  // ⚠️ THE PORTAL WAITS FOR MOUNT, AND THIS IS NOT DEFENSIVE PADDING.
-  // The return used to be `typeof document !== "undefined" ? createPortal(...) : null`
-  // — the exact server/client branch React's hydration error names as its first
-  // cause. The server has no `document`, so it rendered NOTHING here; the client
-  // rendered a portal on its very first pass. Any page with a modal already open
-  // at SSR (`/?next=…` opens the login modal) hydrated a tree the server never
-  // sent and React tore the subtree down and rebuilt it.
-  //
-  // Gating on state instead means the first CLIENT render also returns null,
-  // matching the server exactly, and the portal appears in the commit after
-  // hydration. Same visible result, no mismatch.
+  // ⚠️ The portal waits for `mounted` state, not a `typeof document` check.
+  // Branching directly on `typeof document` renders nothing on the server but a
+  // portal on the client's very first pass, which is a server/client mismatch
+  // React's hydration error flags. Gating on state means the first client render
+  // also returns null, matching the server, and the portal appears in the
+  // commit after hydration. Matters whenever a modal can already be open at SSR
+  // (e.g. `/?next=…` opening the login modal).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
   if (!isOpen || !mounted) return null;
 
-  // ⚠️ black, NOT coal. A scrim has one job: make the ground DARKER than the
-  // floating surface so the surface reads as floating. coal (#2a2a2e) is one of
-  // the palette's two FIXED anchors — it does not flip with the theme — so on a
-  // dark page (sand #0b0a0e) `bg-coal/80` LIGHTENS the ground to #242428, which
-  // is 7 levels off the modal's own raised #2b2934. The modal and the scrim
-  // became the same colour and the box stopped having an edge.
-  //
-  // black/70 darkens whatever is behind it in both themes: #030304 on the dark
-  // page, still a proper dim on the light one. Same class of bug as a coal
-  // button on a raised surface; pick a scrim by what it must do to the ground,
-  // not from the surface ramp.
-  //
-  // The 20% default below has the same flaw but is a far milder dose and rides
-  // on a blur, so it is left alone rather than swept in here.
+  // ⚠️ black, not coal. A scrim's job is to make the ground darker than the
+  // floating surface. coal (#2a2a2e) is a fixed anchor that does not flip with
+  // the theme, so on a dark page `bg-coal/80` lightens the ground instead of
+  // darkening it, and the modal loses its edge against the scrim. black/70
+  // darkens the ground in both themes. Pick a scrim by what it must do to the
+  // ground, not from the surface ramp.
   const backdropClass = darkBackdrop
     ? "bg-black/70"
     : "bg-coal/20 backdrop-blur-sm";

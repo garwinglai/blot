@@ -1,17 +1,10 @@
 /**
  * renderVideo — THE one path from an approved shot to a rendered clip.
  *
- * ## Why this exists
- *
- * renderCreative closed this exact hole for images (issue #8): a gate written at
- * seven call sites is a gate that drifts, so it is enforced structurally instead —
- * the function throws if it is not handed an approved prompt. Video had no such
- * door. `generateReel` and `referenceToVideo` were reachable directly, with no
- * approval of any kind.
- *
- * That gap costs more than the image one did. A still is roughly $0.04; a clip is
- * $0.56 to $2.00. An unreviewed video is 10-50x the wasted spend of an unreviewed
- * picture, and it takes minutes rather than seconds to find out it was wrong.
+ * ⚠️ Enforces the same structural gate as renderCreative, and it matters more
+ * here: a still is roughly $0.04, a clip is $0.56 to $2.00. `generateReel` and
+ * `referenceToVideo` must never be called directly with an unapproved shot —
+ * this function throws if it is not handed one.
  *
  * ## The script is part of what gets approved
  *
@@ -206,12 +199,10 @@ export async function renderVideo({
           // from the frame's own header bytes (same helper the exact-replication path
           // uses); an unmeasurable frame passes nothing rather than guessing.
           //
-          // ⚠️ Sending the RIGHT ratio is not what makes a clip look right in the UI.
-          // Seedance i2v already followed the source frame — a 2048x2048 photo came
-          // back as a 960x960 clip with aspect_ratio 9:16 requested. The black bars
-          // that looked like letterboxing were GeneratedVideoCard forcing a 9:16 box
-          // around a square clip. Check the mp4's real dimensions before believing a
-          // screenshot.
+          // ⚠️ Seedance i2v follows the source frame's own shape regardless of the
+          // aspect_ratio requested, so a mismatch does not fail loudly — it renders
+          // at the frame's ratio and the player's box (not the clip) supplies any
+          // letterboxing. Check the mp4's real dimensions, not what the UI shows.
           aspectRatio: aspectRatio || (await measureImageRatio(imageUrl)) || undefined,
           ...(generateAudio !== undefined ? { generateAudio } : {}),
           ...(timeoutMs != null ? { timeoutMs } : {}),

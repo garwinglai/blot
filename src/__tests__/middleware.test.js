@@ -133,11 +133,8 @@ describe("middleware — unconfirmed email", () => {
   });
 });
 
-/**
- * ⚠️ AN OUTAGE IS NOT A SIGN-OUT. Both arrive as a null user, and middleware
- * used to say "You were signed out" for either — pointing someone at a password
- * problem they do not have while their session cookie sat there, valid.
- */
+// ⚠️ An outage and a sign-out both arrive as a null user. Middleware must tell
+// them apart, or an outage gets reported to the user as their own sign-out.
 describe("middleware — the auth service is unreachable", () => {
   it("still refuses the guarded page, but says the service was unreachable", async () => {
     state.authFailure = "error";
@@ -185,25 +182,20 @@ describe("middleware — pass-through", () => {
   });
 });
 
-/**
- * ⚠️ THE FAILURE THESE PREVENT IS INVISIBLE IN DEVELOPMENT AND SILENT IN
- * PRODUCTION. The catch-all at the end of middleware used to 307 BotID's
- * verification endpoints to the landing page, so the challenge never completed
- * and `checkBotId()` answered `isBot: true` for real people — a 403 on
- * `/api/onboarding/lead` that stopped every new visitor at step one. Local dev
- * always reports `isBot: false`, so nothing about it shows up until it ships.
- */
+// ⚠️ The catch-all must not redirect BotID's verification endpoints to the
+// landing page. If it does, the challenge never completes and `checkBotId()`
+// answers `isBot: true` for real people, 403ing them at `/api/onboarding/lead`.
+// Local dev always reports `isBot: false`, so this only shows up in production.
 describe("middleware — BotID's challenge path", () => {
-  // The regression. These carry no dot, so the static-asset hatch never saw
-  // them and they fell all the way through to the catch-all redirect.
+  // These paths carry no dot, so the static-asset hatch must not be what exempts them.
   it("lets the dotless verification endpoints through instead of redirecting them", async () => {
     for (const path of [BOTID_PROXY_PREFIX, `${BOTID_PROXY_PREFIX}/fp`, `${BOTID_PROXY_PREFIX}/xhr`]) {
       expect((await middleware(request(path))).headers.get("location")).toBeNull();
     }
   });
 
-  // These two always worked, but only because their names end in `.js`.
-  // Tightening the static-asset hatch must not take BotID down with it.
+  // These two pass via the static-asset hatch (their names end in `.js`), not the
+  // BotID exemption. Tightening that hatch must not take BotID down with it.
   it("lets the script fetches through on their own merit, not on the dot in their name", async () => {
     for (const path of [`${BOTID_PROXY_PREFIX}/a-4-a/c.js`, `${BOTID_PROXY_PREFIX}/p.js`]) {
       expect((await middleware(request(path))).headers.get("location")).toBeNull();
@@ -214,13 +206,10 @@ describe("middleware — BotID's challenge path", () => {
    * The exemption is a prefix match on a path-segment boundary, not a
    * `startsWith`, so it cannot be widened by appending to the last segment.
    *
-   * ⚠️ THIS ASSERTS THE FUNCTION, NOT THE DEPLOYED BEHAVIOUR. `config.matcher`
+   * ⚠️ This asserts the function, not the deployed behavior. `config.matcher`
    * excludes the prefix by its first UUID alone, so in production a near-miss
-   * like this never reaches middleware at all and answers 404 rather than this
-   * redirect. Nothing is exposed by that — no route exists under the prefix
-   * except BotID's own rewrites, and the app's only catch-all lives under
-   * /home, which a path starting with a UUID can never reach — but the two
-   * layers do disagree here on purpose, and the matcher is the wider one.
+   * like this never reaches middleware and 404s instead of hitting this
+   * redirect. The two layers disagree here on purpose; the matcher is wider.
    */
   it("does not exempt a path that merely starts with the same characters", async () => {
     const res = await middleware(request(`${BOTID_PROXY_PREFIX}-decoy/fp`));

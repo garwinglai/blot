@@ -3,11 +3,11 @@ import { resolveShotMenu, renderShotMenuBlock } from "../shotMenu";
 import { ALL_REGISTER_NAMES } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 
 /**
- * ⚠️ THE CHOOSER WAS CHOOSING BLIND. `register`'s schema offers 28 bare labels pooled
- * from all four business types, with no descriptions and no mark of which belong to
- * this advertiser. Live 2026-08-19 a chat product shipped two flat fields of type and
- * never reached for `conversation`, whose own text says "Strong when the product IS a
- * conversation" — a sentence that only ever reached artDirectAd, after the pick.
+ * ⚠️ `register`'s schema offers 28 bare labels pooled from all four business
+ * types, with no descriptions and no mark of which belong to this advertiser.
+ * Without a menu scoped to the business and carrying its own guidance, a shot
+ * like `conversation` — "Strong when the product IS a conversation" — never
+ * gets picked because the model never sees why it fits.
  */
 const blot = {
   industry: "Technology & SaaS",
@@ -39,7 +39,7 @@ describe("resolveShotMenu", () => {
     expect(available.every((r) => r.guidance.length > 0)).toBe(true);
   });
 
-  // ⚠️ SHOWN, NOT HIDDEN. Dropping a gated shot silently is why nobody ever learns it
+  // ⚠️ Shown, not hidden. Dropping a gated shot silently is why nobody ever learns it
   // exists, and the ask is what turns missing evidence into something Blot can fix.
   it("names a gated shot and what it needs, rather than hiding it", () => {
     const { available, unavailable } = resolveShotMenu({

@@ -277,9 +277,7 @@ export async function PATCH(request) {
 
     // Bust strategist context cache for any conversation owned by this user
     // when product economics changed. Without this, the strategist's 1h TTL
-    // serves pre-edit values (the bug where Blot quoted business_econ even
-    // though product had values — those values had been freshly saved but
-    // the cached context still held the old null/0). Fire-and-forget.
+    // can keep serving pre-edit values. Fire-and-forget.
     if ("price_cents" in updates || "aov_cents" in updates || "margin_percent" in updates) {
       bustStrategistProductCache(supabase, user.id).catch((e) =>
         console.warn("[Products] cache bust failed:", e.message)
@@ -287,7 +285,7 @@ export async function PATCH(request) {
     }
   }
 
-  // ⚠️ UNLINK RUNS FIRST, AND THE ORDER IS THE WHOLE POINT. A product holds one
+  // ⚠️ Unlink runs first, and the order is the whole point. A product holds one
   // image, so changing it sends the old ids to unlink and the new one to link in
   // the same call. Linked-then-unlinked, a caller that passed the same id in
   // both lists would null out the image it had just chosen.

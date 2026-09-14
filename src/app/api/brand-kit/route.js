@@ -93,7 +93,7 @@ async function buildBrandKitResponse(supabase, userId, businessProfileId) {
     tagline: branding.tagline || "",
     value_props: branding.value_props || [],
     words_to_avoid: branding.words_to_avoid || [],
-    // Phase 8 — angle feedstock for the LLM creative pipeline.
+    // Angle feedstock for the LLM creative pipeline.
     pain_points: branding.pain_points || [],
     use_cases: branding.use_cases || [],
     brand_story: branding.brand_story || "",
@@ -165,7 +165,7 @@ export async function POST(request) {
       tagline,
       value_props,
       words_to_avoid,
-      // Phase 8 — angle feedstock
+      // Angle feedstock
       pain_points,
       use_cases,
       brand_story,
@@ -202,9 +202,9 @@ export async function POST(request) {
       // The intake geo step sends a nested object after the user picks a place
       // from Google autocomplete; the brand kit settings form may send either.
       const addr = business.address ?? business;
-      // Prefer the primary key when it's PRESENT (even if null) — `??` would
+      // Prefer the primary key when it's PRESENT (even if null). `??` would
       // coalesce an explicit null away, so clearing an address (Remove sends
-      // lat:null) left the coordinate columns un-updated → orphaned coords.
+      // lat:null) would leave orphaned coordinates.
       if (addr.line1 !== undefined) businessUpdate.address_line1 = addr.line1;
       else if (addr.address_line1 !== undefined) businessUpdate.address_line1 = addr.address_line1;
       if (addr.line2 !== undefined) businessUpdate.address_line2 = addr.line2;
@@ -271,8 +271,8 @@ export async function POST(request) {
     if (tagline !== undefined) brandingUpdate.tagline = tagline;
     if (value_props !== undefined) brandingUpdate.value_props = value_props;
     if (words_to_avoid !== undefined) brandingUpdate.words_to_avoid = words_to_avoid;
-    // Phase 8 — feedstock fields. Each is independent so partial updates
-    // from the panel don't clobber sibling fields.
+    // Feedstock fields. Each is independent so partial updates from the panel
+    // don't clobber sibling fields.
     if (pain_points !== undefined) brandingUpdate.pain_points = pain_points;
     if (use_cases !== undefined) brandingUpdate.use_cases = use_cases;
     if (brand_story !== undefined) brandingUpdate.brand_story = brand_story;
@@ -280,7 +280,6 @@ export async function POST(request) {
     if (restricted_topics !== undefined) brandingUpdate.restricted_topics = restricted_topics;
     if (brand_voice_examples !== undefined) brandingUpdate.brand_voice_examples = brand_voice_examples;
 
-    // Update branding record
     const { error: updateError } = await supabase
       .from("branding")
       .update(brandingUpdate)

@@ -36,11 +36,9 @@ describe("reachedStage", () => {
   });
 
   /**
-   * ⚠️ THE CASE THIS FUNCTION EXISTS FOR. Closing the signup form rewrites the
-   * stage backwards to `done`, and correcting a website rewrites it to
-   * `identify`. Someone sitting on `identify` with a finished industry answer
-   * got much further than the column claims, and they are the most chaseable
-   * person in the table.
+   * The stage column moves backwards: closing the signup form rewrites it to
+   * `done`, and correcting a website rewrites it to `identify`. A row with an
+   * industry answer reached `done` whatever the column says.
    */
   it("does not believe a stage that has moved backwards", () => {
     const row = lead({ stage: "identify", email: "a@b.com", identity: {}, industry: "Pets" });
@@ -81,16 +79,9 @@ describe("rollupLeadFunnel", () => {
   });
 
   /**
-   * ⚠️ THE BUG THAT STARTED ALL THIS, AND THE REASON COMPLETION IS DERIVED.
-   *
-   * scripts/finish-stranded-onboarding.mjs set onboarding_completed on three
-   * accounts sitting on step 2 and step 6, deliberately — retiring /onboarding
-   * left them with no route that could flip it, and the flag gates credits. The
-   * decision was right; counting those accounts as conversions was not. Every
-   * report said 10 of 10 finished when 7 had.
-   *
-   * If this test starts failing because the funnel trusts the column again, the
-   * number on the dashboard is wrong and it is wrong in the flattering direction.
+   * Completion is derived from businessConfirmed, not onboarding_completed. Some
+   * accounts had the flag set by hand to unblock credits, and counting them
+   * would inflate the funnel.
    */
   it("does not count an account that was marked complete by hand", () => {
     const { funnel, people } = rollupLeadFunnel({
@@ -159,10 +150,8 @@ describe("rollupLeadFunnel", () => {
   });
 
   /**
-   * ⚠️ A CLAIMED LEAD WHOSE PROFILE IS GONE IS A DELETED ACCOUNT, NOT AN
-   * ABANDONED SIGNUP. Their stage froze at `signup` when they converted, so
-   * without this they land in "To chase" — a list you would go and email about
-   * an onboarding they actually completed.
+   * A claimed lead whose profile is gone is a deleted account, not an abandoned
+   * signup. Their stage froze at `signup` when they converted.
    */
   it("tells a deleted account apart from someone who bailed at the signup form", () => {
     const { people, funnel } = rollupLeadFunnel({

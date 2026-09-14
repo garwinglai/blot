@@ -20,7 +20,7 @@ describe("readWordingResults", () => {
   });
 
   /**
-   * ⚠️ META RETURNS ONE ROW PER WORDING PER DAY. Overwriting instead of summing
+   * ⚠️ Meta returns one row per wording per day. Overwriting instead of summing
    * would report a long-running ad's last day as its whole life.
    */
   it("sums the days a wording ran rather than keeping the last one", () => {
@@ -76,8 +76,8 @@ describe("readWordingResults", () => {
 });
 
 /**
- * ⚠️ A WORDING WITH 200 IMPRESSIONS AND ONE CLICK HAS A 0.5% CTR THAT MEANS
- * NOTHING, and a model shown that number without the caveat will explain it
+ * ⚠️ A wording with 200 impressions and one click has a 0.5% CTR that means
+ * nothing, and a model shown that number without the caveat will explain it
  * confidently. The floor is the honest part of the calculation.
  */
 describe("whether a comparison can be read at all", () => {
@@ -93,7 +93,7 @@ describe("whether a comparison can be read at all", () => {
   });
 
   /**
-   * ⚠️ EVERY WORDING CLEARS THE FLOOR, NOT THE LEADER ALONE. 40,000 against 80
+   * ⚠️ Every wording clears the floor, not the leader alone. 40,000 against 80
    * is not a comparison — it is Meta saying it stopped serving the second one.
    */
   it("holds every wording to the floor, not just the leader", () => {
@@ -144,7 +144,7 @@ describe("formatWordingResults", () => {
   });
 
   /**
-   * ⚠️ SILENCE READS AS "NO DIFFERENCE". A thin comparison has to say it is thin,
+   * ⚠️ Silence reads as "no difference". A thin comparison has to say it is thin,
    * out loud, or the analyst fills the gap with a confident sentence.
    */
   it("says outright when there is not enough delivery to call it", () => {

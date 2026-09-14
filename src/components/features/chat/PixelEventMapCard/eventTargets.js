@@ -4,23 +4,18 @@ import { NOT_A_CONVERSION } from "@/lib/ads/pixel/pixelEventMap";
 /**
  * The right-hand column: what a pixel event can be told to mean.
  *
- * ⚠️ ONLY SALES AND LEADS APPEAR, AND THAT IS NOT AN OVERSIGHT. A pixel event
- * describes something a person did on the site. Reach, Impressions and ThruPlay
- * are delivery goals Meta computes from ad serving — no pixel event maps to
- * them, and offering one invites an answer that can never be pushed
- * (conversionTarget only ships a custom event on Sales and Leads).
+ * ⚠️ Only Sales and Leads appear. Reach, Impressions and ThruPlay are delivery
+ * goals Meta computes from ad serving, no pixel event maps to them, and
+ * conversionTarget only ships a custom event on Sales and Leads.
  *
  * The lists come from optimizationEventOptions so this cannot drift from what
- * push validates against. Eight hand-kept copies of these lists have already
- * gone stale in this codebase; this is not becoming a ninth.
+ * push validates against.
  */
 
 /**
- * ⚠️ EVERY DESCRIPTION DRAWS THE LINE AT COMPLETION, BECAUSE THAT IS THE LINE
- * THAT GETS CROSSED. "Lead | Try Free" fires when someone clicks to start, and
- * reading it as a lead is what reported 30 signups against an empty database.
- * The word "after" is doing real work in each of these — a definition alone
- * ("a registration") is exactly what lets a click get filed as a conversion.
+ * ⚠️ Every description draws the line at completion. Events like "Lead | Try
+ * Free" fire on the click to start, and the word "after" is what stops a click
+ * being filed as a conversion.
  */
 const INFO = {
   PURCHASE: "After they pay. Not when they reach checkout.",
@@ -52,12 +47,8 @@ export const TARGET_GROUPS = [
     options: [{
       event: NOT_A_CONVERSION,
       label: "Just a click or a view",
-      /**
-       * ⚠️ A FIRST-CLASS ANSWER. Without it every row must be forced onto some
-       * Meta event to enable Save, which manufactures the exact mistake this
-       * card exists to prevent. On most real pixels this is the correct answer
-       * for most events.
-       */
+      // A first-class answer. Without it every row must be forced onto some
+      // Meta event to enable Save, which is the mistake this card prevents.
       info: "They clicked or looked. Nothing was finished. Most events are this one.",
     }],
   },

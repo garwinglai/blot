@@ -8,12 +8,11 @@ import { objectiveChoices } from "@/lib/ads/plan/objectiveOptions";
  * The objective, asked ON THE CAMPAIGN PAGE rather than in a modal on the way
  * to it.
  *
- * ⚠️ THIS WAS A STEP IN THE CREATE FLOW AND IT WAS THE WRONG PLACE FOR IT. Every
- * other decision in a campaign is one the owner can turn to Blot about mid-way,
- * because the chat is right there beside the form. A modal covers the chat, so
- * the one question with the widest blast radius — it re-derives the conversion
- * event, decides whether a pixel is needed, and changes what every ad set below
- * means — was the single question nobody could ask about.
+ * ⚠️ A modal would cover the chat, and this is the one question with the
+ * widest blast radius — it re-derives the conversion event, decides whether a
+ * pixel is needed, and changes what every ad set below means. Every other
+ * campaign decision the owner can turn to Blot about mid-way because the chat
+ * sits right beside the form; this one needs that same access most of all.
  *
  * So the draft is created without one and lands here. Same list and same
  * explanations the editor uses (objectiveOptions), rendered from the same

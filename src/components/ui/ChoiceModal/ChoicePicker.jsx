@@ -7,12 +7,11 @@ import ChoiceDetail from "./ChoiceDetail";
  * The body of a "pick one of these": the list on the left, the highlighted
  * option's reason on the right.
  *
- * ⚠️ IT LIVES APART FROM ChoiceModal BECAUSE THE SAME CHOICE IS SOMETIMES NOT A
- * MODAL. Picking a campaign's objective is the clearest case: a modal there
- * covers the chat, and "which objective fits what I sell?" is exactly the
- * question the owner should be able to ask Blot while looking at the options.
- * So that one renders on the campaign page itself, from this component, and the
- * modal version stays identical because it is the same component.
+ * ⚠️ Lives apart from ChoiceModal because the same choice is sometimes not a
+ * modal. Picking a campaign's objective renders on the campaign page itself
+ * (a modal there would cover the chat, and the owner should be able to ask
+ * Blot about the options while looking at them), reusing this component so the
+ * two stay identical.
  *
  * @param {Array} options — [{ key, label, sublabel?, media?, icon?, detail?, disabled? }]
  * @param {ReactNode} [leftFooter] — under the list, e.g. "+ Product"

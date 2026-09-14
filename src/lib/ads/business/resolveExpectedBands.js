@@ -7,10 +7,10 @@
  *
  *   Tier 1a  resolveProductLearningsBands (per-campaign grain, this product)
  *   Tier 1b  resolveProductLearningsBands (per-campaign grain, brand-wide fallback)
- *   Tier 2   researchBenchmarkBands       (LLM + web search, cached 90d)
+ *   Tier 2   researchBenchmarkBands       (LLM research, cached 90d)
  *   Tier 3   tier3_unavailable sentinel   (band with null low/high)
  *
- * Architecture (Path C):
+ * Architecture:
  *   This function resolves BASE bands (13 metrics) at the (product × context)
  *   grain. The result is cached on `products.expected_bands` by the refresh
  *   service. Per-plan synthetic bands (impression count, margin_adjusted_roas)

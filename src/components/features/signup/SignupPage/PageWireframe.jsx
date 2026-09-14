@@ -1,19 +1,9 @@
 /**
  * A landing page, drawn rather than photographed.
  *
- * ⚠️ ABSTRACT ON PURPOSE, and this is the load-bearing decision in the whole
- * left column. The obvious version of an "audit tile" is a real screenshot of a
- * real brand's page with our verdict stamped across it. That is a fabricated
- * record: a review that never happened, of a page whose owner never asked, shown
- * to a stranger on the one page where we are asking them to trust us.
- *
- * A wireframe says the true thing instead — this is the SHAPE of what comes back
- * — and claims nothing about whose page it was. It also survives contact with a
- * skeptical reader, which a fake screenshot does not: nobody looks at six grey
- * bars and wonders whether we had permission.
- *
- * The blocks are a hero band, a headline, two lines of body, a button, and two
- * cards, because that is the skeleton of almost every page Blot actually opens.
+ * Abstract on purpose: a real screenshot of a real brand's page would claim a
+ * review that never happened on a page whose owner never asked. A wireframe
+ * shows the shape of what comes back without claiming whose page it was.
  */
 export default function PageWireframe() {
   return (
@@ -33,8 +23,7 @@ export default function PageWireframe() {
       <div className="h-[2px] w-full rounded-full bg-silver/30" />
       <div className="h-[2px] w-[70%] rounded-full bg-silver/30" />
 
-      {/* the button, the only coloured thing, because on a real page it is the
-          only thing that matters */}
+      {/* the button, the only coloured thing */}
       <div className="mt-[1px] h-[5px] w-[22px] rounded-full bg-plum/70" />
 
       {/* two cards below the fold */}

@@ -1,8 +1,6 @@
 /**
  * Phased budget pacing: Phase 1 (learning) + remaining runway.
- * Phase 1 targets 50 events/week at seasonally adjusted CPA.
- *
- * REVIEW CADENCE: Quarterly. Next review: 2026-07-06.
+ * Phase 1 targets 50 events/week at seasonally adjusted CPA. All amounts in cents.
  */
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";

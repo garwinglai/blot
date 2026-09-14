@@ -18,8 +18,8 @@ describe("what an offer costs", () => {
   });
 
   /**
-   * ⚠️ NULL IS NOT ZERO. An offer whose cost nobody stated is UNKNOWN, and pricing unknown
-   * as free is exactly how an unconfirmed model estimate became a break-even.
+   * ⚠️ Null is not zero. An offer whose cost nobody stated is unknown, and
+   * pricing unknown as free turns an unconfirmed estimate into a break-even.
    */
   it("reports an unstated cost as unknown, never as free", () => {
     expect(marginCost(offer("something vague", null))).toBeNull();
@@ -39,10 +39,10 @@ describe("what an offer costs", () => {
 });
 
 /**
- * ## ⚠️ FULL PRICE IS OPTION ZERO, ALWAYS
+ * ## ⚠️ Full price is option zero, always
  *
- * It costs nothing, it is what most of these businesses should pick, and a list without
- * it quietly reframes the question as "which discount".
+ * It costs nothing, it is what most of these businesses should pick, and a list
+ * without it quietly reframes the question as "which discount".
  */
 describe("pricing the options", () => {
   const build = (over = {}) => buildOfferOptions({
@@ -111,10 +111,10 @@ describe("pricing the options", () => {
 });
 
 /**
- * ## ⚠️ ONE VARIABLE AT A TIME
+ * ## ⚠️ One variable at a time
  *
- * A campaign whose ad sets differ by angle is measuring angles. Make the offer differ too
- * and every result has two explanations and settles neither.
+ * A campaign whose ad sets differ by angle is measuring angles. Make the offer
+ * differ too and every result has two explanations and settles neither.
  */
 describe("whether the offer may be the tested variable", () => {
   it("refuses while the angles are what varies, and says why", () => {

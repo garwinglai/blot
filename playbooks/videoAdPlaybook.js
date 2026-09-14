@@ -1,43 +1,24 @@
 /**
  * What a video AD is, as opposed to a moving picture.
  *
- * ## Why this exists
- *
- * Dogfooding 2026-08-11: asked for a reel of a pet pad, Blot produced a 5-second
- * slow push-in on the product against a white wall. It rendered cleanly, showed the
- * real product, and was worthless — nothing happened, nothing was demonstrated, and
- * there was no reason to keep watching. Worse, the push-in ran PAST the product: by
- * 3.2s the edges were cropped and the last frame was abstract red and blue stripes.
- * Five seconds of texture.
- *
- * That was not a model quality problem. The tool asked for a `motion_prompt` and got
- * exactly what it asked for. A camera move is not an ad, so the INPUT has to be the ad.
+ * A camera move is not an ad, so the shot description has to carry the ad.
  *
  * ## One continuous action, because the model interpolates
  *
- * The clip that finally worked still smeared a dog into the pet mat at 3.15s. That
- * shot asked for three beats in five seconds, and a video model does not cut — it
- * interpolates every frame between what it is given, so a beat it cannot reach
+ * A video model does not cut. It interpolates every frame, so a beat it cannot reach
  * smoothly becomes a morph. See `too_many_beats`: the fix is fewer beats or more
  * seconds, not a better prompt.
  *
  * ## The clip sells with the PICTURE. The words are a layer on top of it
  *
- * ⚠️ THIS SECTION ONCE READ "no burned-in marketing text", which was wrong twice over —
- * the renderer burns a timed hook onto every clip, and the owner prefers it that way
- * (call 2026-08-12, after watching both). The real rule is in CAPTION_FACTS: a title
- * card reads as a commercial, a few timed words read as a reel.
- *
- * What survives is the part about the SHOT: the picture has to carry the argument on its
- * own, because a clip that only makes sense once words explain it is a slideshow with a
- * video behind it. And the model is never asked for type — it cannot hold it steady.
+ * The renderer burns a few timed lines onto every clip (see CAPTION_FACTS). The shot
+ * itself must still carry the argument without them, and the model is never asked for
+ * type because it cannot hold it steady.
  *
  * ## What is FACT here and what is not
  *
- * Per the same design note as formatSelectionPlaybook: this module does NOT decide
- * what the ad should argue. Which pain, which hook, which scene, whether to lead
- * with the problem or the product — that is the LLM's judgment from the real
- * product and the real audience, and a static rule would pre-bias every decision.
+ * This module does NOT decide what the ad should argue (which pain, hook or scene).
+ * That is the LLM's judgment, and a static rule would pre-bias every decision.
  *
  * What lives here is the two things the model must NOT get creative about:
  *   1. PLATFORM FACTS — safe zones, ratio, sound, duration. Measured, sourced, dated.
@@ -62,9 +43,8 @@ export const PLAYBOOK_META = {
       kind: "meta_first_party",
     },
     {
-      // ⚠️ READ THE QUALIFIER, it is the whole fact: "that do not look NATIVE". This was
-      // once shortened to "no brand text", which is a different and wrong claim — see
-      // CAPTION_FACTS for the distinction between a title card and a creator-style caption.
+      // ⚠️ The qualifier "that do not look native" is the whole fact. It is not "no brand
+      // text". See CAPTION_FACTS for title card vs creator-style caption.
       what: "Text-heavy creative sees lower auction reach; Meta does not reward brand text overlays that do not look native; a clip that could pass as an organic Reel outperforms one that opens like a commercial",
       url: "https://adlibrary.com/posts/meta-ad-creative-best-practices",
       kind: "practitioner_consensus",
@@ -77,10 +57,8 @@ export const PLAYBOOK_META = {
     {
       what: "Reels safe zone 14% top / 35% bottom / 6% sides (269 / 672 / 65 px on 1080x1920); 40% bottom when the ad carries a disclaimer",
       url: "https://www.facebook.com/business/help/188534925073536",
-      // ⚠️ The percentages are consistently reported across many third-party guides
-      // restating Meta's spec; Meta's own help pages state the zones but are not
-      // reliably scrapeable. Treat the NUMBERS as high-confidence and re-verify at
-      // the next review rather than as a first-party quote.
+      // The percentages are consistently restated by third-party guides; Meta's own
+      // help pages are not reliably scrapeable. High confidence, not a first-party quote.
       kind: "widely_restated",
     },
   ],
@@ -103,20 +81,13 @@ export const REELS_SAFE_ZONE = {
 /**
  * What may be put on top of a clip, and what may not.
  *
- * ⚠️ THIS USED TO BE A TWO-WAY SPLIT — brandedOverlay (never) vs spokenCaptions (always) —
- * and that split was wrong in a way that had the codebase contradicting itself: the
- * campaign path burns a timed hook / proof / ask onto every clip, which the old shape
- * called a "brandedOverlay" and forbade. One of them had to be a lie.
- *
- * The source says text-HEAVY creative gets lower reach and that Meta does not reward brand
- * text "that does not look native" — which is not a rule against words, it is a rule
- * against a COMMERCIAL. So the real line is not text vs no text. It is:
+ * Meta penalizes text-heavy creative and brand text "that does not look native". That is
+ * a rule against a commercial, not against words. The line is:
  *
  *   a full-frame title card / boxed banner  →  reads as an ad, don't
- *   a few timed words the way a creator captions their own reel  →  fine, and it is what
- *     reels actually look like
+ *   a few timed words the way a creator captions their own reel  →  fine
  *
- * Owner call 2026-08-12, after watching both: the plated version read better.
+ * The campaign path burns a timed hook / proof / ask onto every clip.
  */
 export const CAPTION_FACTS = {
   // A slate, a boxed banner, a logo lockup, a price flash — the commercial tells.
@@ -130,9 +101,8 @@ export const CAPTION_FACTS = {
   spokenCaptions: { burn: true, why: "raises completion rate and CTR; Meta recommends captions on Reels ads" },
   falEndpoints: ["veed/subtitles", "fal-ai/auto-caption"],
   approxCostPerMinuteUsd: 0.10,
-  // ⚠️ The one thing that is never negotiable, and it is a CAPABILITY fact, not taste:
-  // no video model holds type steady, so the words are drawn in post and the model is
-  // never asked for them. See textPlate.js.
+  // ⚠️ A capability fact, not taste: no video model holds type steady, so the words are
+  // drawn in post and the model is never asked for them. See textPlate.js.
   neverAskTheModelForText: true,
 };
 
@@ -140,12 +110,11 @@ export const CAPTION_FACTS = {
 export const DURATION_BOUNDS_SEC = { min: 5, recommendedMax: 15 };
 
 /**
- * ⚠️ THE FACT THAT DECIDES THE RENDER PATH, and the one most likely to be missed.
+ * ⚠️ The fact that decides the render path.
  *
- * Image-to-video animates a starting frame, so the OUTPUT INHERITS THAT FRAME'S
- * SHAPE. A square product photo therefore cannot become a 9:16 ad through i2v —
- * verified live: a 2048x2048 photo came back as a 960x960 clip no matter what
- * aspect_ratio asked for. And 9:16 is what earns Reels delivery.
+ * Image-to-video animates a starting frame, so the output inherits that frame's
+ * shape regardless of aspect_ratio. A square product photo cannot become a 9:16 ad
+ * through i2v, and 9:16 is what earns Reels delivery.
  *
  * Reference-to-video takes the product as a tracked reference and GENERATES the
  * scene around it, so it can compose a real product into a vertical frame with room
@@ -169,24 +138,20 @@ export const RENDER_PATH_FACTS = {
 };
 
 /**
- * ⚠️ TWO KINDS OF AD CLIP, and they cannot be held to the same bar.
+ * Two kinds of ad clip, held to different bars.
  *
  *   "scene"          built from scratch around the product (chat, reference-to-video).
- *                    Nothing has been approved yet, so the full bar applies: it must
- *                    demonstrate something, in one place, looking like a real post.
+ *                    The full bar applies: it must demonstrate something, in one place,
+ *                    looking like a real post.
  *
- *   "approved_frame" animating an ad STILL the owner already approved (the plan-side
- *                    build and refresh, image-to-video). That still already carries the
- *                    angle, the hook and the art director's whole scene — it went
- *                    through the picture gate a moment earlier. And i2v cannot add an
- *                    action: you cannot walk a dog into a designed poster. So
- *                    camera-only motion is INHERENT here rather than lazy, and the
- *                    "must demonstrate" and "must look un-designed" checks do not
- *                    apply.
+ *   "approved_frame" animating an ad still the owner already approved (the plan-side
+ *                    build and refresh, image-to-video). The still already carries the
+ *                    angle and scene, and i2v cannot add an action, so camera-only motion
+ *                    is inherent and the "must demonstrate" and "must look un-designed"
+ *                    checks do not apply.
  *
- * ⚠️ What still applies in BOTH is the product staying whole. A push-in crops the
- * product out of its own ad whether or not the frame was approved — that is what the
- * first live clip did, and an approved still does not make a cropped last frame better.
+ * ⚠️ Both modes require the product to stay whole. A push-in crops it out of the last
+ * frame either way.
  */
 export const CLIP_MODES = ["scene", "approved_frame"];
 
@@ -198,15 +163,11 @@ const SCENE_ONLY_FAILURES = new Set([
 ]);
 
 /**
- * The ONE motion for animating an approved still, shared by the campaign build and the
- * creative refresh so the two cannot drift apart — and so it cannot drift away from the
- * bar in this file, which the test suite asserts.
+ * The one motion for animating an approved still, shared by the campaign build and the
+ * creative refresh so the two cannot drift apart. The test suite holds it to this file's bar.
  *
- * ⚠️ IT PULLS BACK, IT DOES NOT PUSH IN. This constant used to read "the camera slowly
- * pushes in on the product with a gentle parallax", which is precisely the shot that
- * came back worthless from the chat path: a push-in runs PAST the product, and the last
- * frame — the one the viewer is left holding — was abstract fabric. Easing back ends
- * wide on the whole product instead, which is what the clean live render did.
+ * ⚠️ It pulls back, it does not push in. A push-in runs past the product and ends on
+ * texture. Easing back ends wide on the whole product.
  */
 export const APPROVED_FRAME_MOTION =
   "Slow, premium pull-back: the camera eases back from the product to reveal the whole "
@@ -216,25 +177,18 @@ export const APPROVED_FRAME_MOTION =
 
 /**
  * Failures a shot can be read for BEFORE it renders — the only moment they cost
- * nothing. Each is a property of the described shot, not a matter of taste, and each
- * one has been seen in real output.
+ * nothing. Each is a property of the described shot, not a matter of taste.
  *
- * These are REASONS TO REWRITE, never hard blocks (see feedback: no hard blocks).
- * Blot names the problem, proposes the fix, and the owner still decides.
+ * These are reasons to rewrite, never hard blocks. Blot names the problem, proposes
+ * the fix, and the owner still decides.
  */
 export const SHOT_FAILURES = [
   {
     id: "product_lost_in_frame",
-    // The live failure that prompted this file.
     test: "Does the move end ON the product, still recognisable — rather than past it?",
     why: "A push-in that runs past the product ends on texture. The last frame is what the viewer is left holding, and abstract fabric sells nothing.",
-    // ⚠️ "ENDS ON IT" IS NOT "ENTIRELY VISIBLE", and conflating them cost an ad its ending.
-    // Live 2026-08-13 the shot asked to lower the pad INTO an open drum and also to keep it
-    // "whole and centered in frame the entire time" — which cannot both happen, because going
-    // into a cavity means being partly hidden by it. The model obeyed visibility and rendered
-    // the pad hovering flat above a CLOSED machine: no demonstration, and physically odd.
-    // The rule is about the SUBJECT of the last frame, never about forbidding the product from
-    // entering the thing the ad is about.
+    // ⚠️ "Ends on it" is not "entirely visible". The rule is about the subject of the last
+    // frame, never about forbidding the product from entering what the ad is about.
     fix: "Give the move an end point where the product is still the subject — going into the drum, held at its mouth, resting on the floor. It may be partly hidden by what it is going into; what it must not be is cropped out or pushed past.",
   },
   {
@@ -245,17 +199,10 @@ export const SHOT_FAILURES = [
   },
   {
     id: "needs_words_to_work",
-    // ⚠️ THE REVERSAL, owner call 2026-08-11 and backed by delivery data. This check
-    // used to REQUIRE on-screen text. It now requires the opposite. A reel that reads
-    // as an organic post outperforms one that opens like a commercial, text-heavy
-    // creative gets lower auction reach, and Meta does not reward brand text that
-    // does not look native. The ad unit ALREADY has a copy layer — primary text and
-    // headline, outside the video — so the clip never had to carry words.
+    // ⚠️ This checks the SHOT, not the ad. Short timed lines are burned on afterwards
+    // (see CAPTION_FACTS), and the ad unit has primary text and headline outside the
+    // video. The picture must still carry the argument without words.
     test: "Would this clip still sell if no words appeared at all?",
-    // ⚠️ NOT "no text on the ad" — see CAPTION_FACTS. Short timed lines ARE burned on
-    // afterwards, and the owner prefers them. This check is about the SHOT: the picture
-    // has to carry the argument on its own, because the words are a layer on top of it
-    // and a clip that needs them to make sense is a slideshow with a video behind it.
     why: "The argument has to be visible in what happens on screen. Text is added afterwards as a few timed lines, so a shot that only works once words explain it has nothing to explain.",
     fix: "Make the picture do the arguing: show the problem happening and the product solving it. Never describe text INSIDE the shot — no model holds type steady, and the words are drawn on in post.",
   },
@@ -267,8 +214,7 @@ export const SHOT_FAILURES = [
   },
   {
     id: "message_under_the_ui",
-    // Still live, but now it is about SUBTITLES and any incidental words, not a
-    // headline card: Meta's own UI eats the top 14% and bottom 35%.
+    // About subtitles and any incidental words: Meta's own UI eats the top 14% and bottom 35%.
     test: "If anything readable appears (subtitles, a label), does it clear the safe zone?",
     why: "Meta's interface covers the top 14% and bottom 35% of a Reel. Anything there is hidden, not read.",
     fix: "Keep readable elements in the middle band.",
@@ -288,26 +234,16 @@ export const SHOT_FAILURES = [
   {
     id: "visibility_contradiction",
     test: "Does the shot put the product INTO something and also demand it stay fully visible the whole time?",
-    // ⚠️ THE SHOT CANNOT OBEY BOTH, so the model picks one — and live 2026-08-13 it picked
-    // visibility: asked to lower a pad into an open drum AND to keep it "whole and centered in
-    // frame the entire time", it rendered the pad hovering flat above a CLOSED machine. The
-    // demonstration, which was the entire point of the ad, silently did not happen.
-    //
-    // ⚠️ AND REWORDING THE TOOL'S DESCRIPTION DID NOT FIX IT. The next draft copied the same
-    // clause straight back out of the conversation, because an in-context precedent beats a
-    // schema note. Hence a check: a contradiction must not become a draft the owner approves.
+    // ⚠️ The model cannot obey both and tends to drop the action. A check rather than a tool
+    // description note, because an in-context precedent in the conversation beats a schema note.
     why: "Going into a container means being partly hidden by it. A shot that also demands full visibility throughout is asking for two incompatible things, and the model resolves it by never completing the action — the product hovers outside the thing it was supposed to go into.",
     fix: "Keep the action, drop the always-visible clause. Say where it ENDS instead: 'ending with the pad settling inside the drum'. Being partly hidden by what it enters is correct; what matters is that the product is still the subject of the last frame.",
   },
   {
     id: "implied_cut",
     test: "Does the shot ask for a RESULT that takes time the clip does not have — something washed, dried, cleaned, emptied or finished on screen?",
-    // ⚠️ Live 2026-08-12. Blot wrote "a hand lifts the pad and drops it into an open washing
-    // machine nearby ... ending on the pad clean and back on the floor" and every existing
-    // check passed it: two beats at 10s is within budget, and no location word appears
-    // ("washing machine nearby" claims the same room). But a wash cannot happen in ten
-    // seconds of continuous footage. The model does not skip the wait — it MORPHS the pad
-    // out of the drum and back onto the floor, which is the artifact the owner called AI slop.
+    // ⚠️ Beat and location checks can both pass a shot like this. The model does not skip
+    // the wait, it morphs the product from one state to the other.
     why: "A wash, a dry or a clean-up is a TIME JUMP, and a cut is the only way to show one. The model cannot cut, so it morphs the product from one state into the other and the seam is the artifact. More seconds make it worse, not better: they give the morph longer to be visible.",
     fix: "Show the action, not the outcome. End the moment the pad goes into the drum — the viewer completes the wash themselves. Never ask for the same object before AND after in one clip.",
   },
@@ -319,16 +255,6 @@ export const SHOT_FAILURES = [
   },
   {
     id: "too_many_beats",
-    // ⚠️ THE CAUSE OF THE ONE REMAINING GLITCH, diagnosed 2026-08-11. The clip that
-    // finally worked still broke at 3.15s, where the dog and the pad smeared into
-    // each other. The shot asked for THREE beats in five seconds: dog on the pad,
-    // hand carries it to the machine, dog back on the clean pad.
-    //
-    // VIDEO MODELS DO NOT CUT. They interpolate every frame between what they are
-    // given, so an implied cut becomes a morph — the model has to invent a
-    // continuous path from "dog on pad" to "pad at the washing machine", and that
-    // path is the artifact. The fix is not a better model or a longer prompt; it is
-    // fewer beats, or more seconds to spend on them.
     test: "How many separate beats does this shot ask for, and is there time for them?",
     why: "A video model interpolates rather than cuts, so every beat change it cannot reach smoothly becomes a morph. Three beats in five seconds is roughly 1.6s each, which is not enough to move a subject across a room without smearing.",
     fix: "Cut to ONE continuous action for a 5s clip, or ask for 10s if the ad genuinely needs two beats. A glitch does more damage than the beat was worth: it also makes the test unreadable, because a clip that underperforms cannot be blamed on the angle or on the artifact.",
@@ -336,36 +262,18 @@ export const SHOT_FAILURES = [
 ];
 
 /**
- * ⚠️ THE HARDEST THING TO ASK FOR, and the thing that actually broke both glitched
- * clips: a subject LEAVING, or the location CHANGING.
- *
- * Diagnosed 2026-08-12 after buying more seconds did not help. The 10s version put the
- * dog on the pad in a living room, then moved to a laundry room, then back — and at
- * 4.18s it read as the DOG BEING PUT INTO THE WASHING MACHINE. Worse than slop for a
- * pet brand.
- *
- * The model interpolates continuously, so it cannot cut a subject out of frame or cut
- * to another room. It has to invent a path, and the path is the artifact. Seconds do
- * not buy a cut; nothing does. The only fix is to not ask:
+ * A subject leaving the frame, or the location changing. The model interpolates
+ * continuously, so it cannot cut a subject out or cut to another room. It invents a
+ * path, and the path is the artifact. Seconds do not buy a cut. The only fix:
  *
  *   ONE subject. ONE place. Something happens.
- *
- * A dog settling onto the pad in a living room is a clean 5s clip. A hand dropping the
- * pad into a machine is a clean 5s clip. Both in one take is the thing that morphs, and
- * either one alone makes the argument.
  */
 /**
  * A place the scene MOVES TO — not merely a place it is set in.
  *
- * ⚠️ THIS USED TO MATCH THE BARE ROOM NAME, and live 2026-08-12 that rejected the best
- * shot we have. "In a laundry room, a hand lowers the pad into the open drum" is ONE
- * subject in ONE place doing ONE thing — the clip that actually rendered clean — and it
- * was flagged for a location change because the words "laundry room" appear in it. Blot
- * then talked itself into weaker creative to satisfy the check: holding the pad OVER the
- * machine instead of putting it in, which demonstrates nothing.
- *
- * A false positive here is not a harmless extra warning. It costs the ad its best shot.
- * So the pattern requires a preposition of MOVEMENT before the place.
+ * ⚠️ The pattern requires a preposition of movement before the place. Matching the bare
+ * room name flags "In a laundry room, a hand lowers the pad into the drum", a good shot,
+ * and pushes Blot toward weaker creative to satisfy the check.
  */
 const LOCATION_WORDS = new RegExp(
   "\\b(?:to|into|toward|towards|through|out to|over to|down to|back (?:in|into|to))\\s+"
@@ -392,18 +300,11 @@ export const BEATS_PER_5_SEC = 1;
 export function countBeats(shotText) {
   const text = typeof shotText === "string" ? shotText.toLowerCase() : "";
   if (!text.trim()) return 0;
-  // ⚠️ "then" is not the only sequencer, and assuming it was is how a FOUR-beat shot
-  // passed at 10s: Blot wrote "picks it up, walks it to the laundry room, and drops it
-  // into a washing machine. The clip ends back in the living room" — comma-chained, no
-  // "then" anywhere. Comma/and-chained action verbs count, and so does an ending that
-  // relocates.
+  // ⚠️ "then" is not the only sequencer. Comma/and-chained action verbs count, and so
+  // does an ending that relocates.
   const sequencers = text.match(/\b(then|after that|afterwards|next,|followed by|finally|before cutting|cut to)\b/g) || [];
   const chained = text.match(/,\s*(?:and\s+)?(?:walks?|carries|takes|drops?|lifts?|opens?|closes?|places?|sets?|returns?|steps?|moves?|brings?)\b/g) || [];
-  // ⚠️ CONJUGATIONS, AGAIN. This read `ends?|finishes?|closes?`, which matches "ends"
-  // but NOT "ending" — and "ending on the pad clean and back on the floor" is exactly how
-  // a shot gets written. Live 2026-08-12 that undercounted a three-beat shot as two, so it
-  // sailed through at 10s: the same class of bug as the camera-verb patterns above, in the
-  // same file, caught the same way (by reading a real shot rather than the diff).
+  // ⚠️ Match every conjugation ("ending", not just "ends"), or a relocating end goes uncounted.
   const relocatingEnd = /\b(?:end|ends|ending|finish|finishes|finishing|close|closes|closing)\b[^.]*\b(?:back (?:in|at|on)|in the \w+ room|outside)\b/i.test(text) ? 1 : 0;
   return 1 + sequencers.length + chained.length + relocatingEnd;
 }
@@ -467,8 +368,7 @@ export function unaddressedFailures(shotText, { durationSec, mode = "scene" } = 
   if (!text.trim()) return SHOT_FAILURES.map((f) => f.id).filter(applies);
   const missing = [];
 
-  // ⚠️ INVERTED from the original check, which REQUIRED on-screen text. A shot that
-  // leans on burned-in words is now the failure: the picture has to carry it.
+  // A shot that leans on burned-in words fails: the picture has to carry it.
   if (/\b(text|words?|headline|title card|overlay|caption card|on-?screen text)\b/.test(text)
       && /\breads?\b|\bsays?\b|"/.test(text)) {
     missing.push("needs_words_to_work");
@@ -479,11 +379,7 @@ export function unaddressedFailures(shotText, { durationSec, mode = "scene" } = 
     missing.push("reads_as_a_commercial");
   }
   // A move that only pushes/zooms in, with no action described.
-  // ⚠️ CONJUGATIONS. These patterns were written in the bare stem — `push[- ]?in` and
-  // `\bdrift\b` — which match "push-in" and "drift" but NOT "pushes in" or "drifts",
-  // the way anyone actually writes a shot. Two of this file's own tests caught it: the
-  // real slop constant said "the camera slowly pushes in" and sailed straight through.
-  // Every verb here takes an optional s/es/ing tail.
+  // ⚠️ Every verb takes an optional s/es/ing tail. A bare stem misses "pushes in" and "drifts".
   const hasAction = /\b(?:lift|drop|toss|fold|wash|pour|open|close|place|set|shake|press|wipe|walk|sit|run|hold|jump|climb|settle|curl|peel|zip|unzip|scoop|carry|reach|tuck|shut)(?:s|es|ing)?\b/i.test(text);
   const onlyCamera = /\b(?:push(?:es|ing)?[- ]?in|zoom|dolly|pan|orbit|drift|glide|track|crane|pull[- ]?back|ease)(?:s|es|ing)?\b/i.test(text);
   if (onlyCamera && !hasAction) missing.push("motion_without_purpose");
@@ -492,25 +388,20 @@ export function unaddressedFailures(shotText, { durationSec, mode = "scene" } = 
   const pushesIn = /\b(?:push(?:es|ing)?[- ]?in|zoom(?:s|ing)?[- ]?in|move(?:s|ing)?\s+in(?:to)?\s+(?:on|toward))\b/i.test(text);
   const staysWhole = /\b(?:ends?|ending|stops?|stopping)\b[^.]*\b(?:on|at|with)\b|\b(?:whole|full(?:\s+product)?|entire|entirely|all of it|never cropped)\b/i.test(text);
   if (pushesIn && !staysWhole) missing.push("product_lost_in_frame");
-  // ⚠️ Beats vs seconds. The model interpolates, so a beat it cannot reach smoothly
-  // becomes a morph — which is what glitched the otherwise-good pet-pad clip.
+  // Beats vs seconds. The model interpolates, so a beat it cannot reach smoothly becomes a morph.
   if (countBeats(text) > beatBudget(durationSec)) missing.push("too_many_beats");
   // ⚠️ And this one no amount of seconds fixes — see LOCATION_WORDS above.
   if (LOCATION_WORDS.test(text) || EXIT_WORDS.test(text)) missing.push("location_or_subject_change");
-  // ⚠️ A RESULT the clip cannot reach in real time — see `implied_cut`. Ordered on
-  // PURPOSE: the state word has to come AFTER the product goes in, or "the clean pad is
-  // lifted into the machine" (a perfectly renderable single action, and a good shot)
-  // would be rejected for containing the word "clean".
+  // ⚠️ A result the clip cannot reach in real time, see `implied_cut`. The state word must
+  // come AFTER the product goes in, or "the clean pad is lifted into the machine" gets rejected.
   const goesIn = /\b(?:in|into|inside)\s+(?:an?\s+|the\s+)?(?:open\s+)?(?:washing machine|washer|dryer|wash|laundry|drum|dishwasher|sink|tub|bag|box|basket|hamper|drawer|cupboard)\b/i.exec(text);
   if (goesIn) {
     const after = text.slice(goesIn.index + goesIn[0].length);
     if (/\b(?:clean|cleaned|spotless|fresh|dry|dried|like new|brand new|as good as new)\b/i.test(after)) {
       missing.push("implied_cut");
     }
-    // ⚠️ AND the shot must not ALSO demand the product stay fully visible throughout — see
-    // `visibility_contradiction`. "the whole pad IN THE DRUM" is fine and wanted; it is the
-    // ALWAYS qualifier ("the entire time", "throughout") that makes the two impossible together,
-    // so the always-ness is what this matches rather than the word "whole".
+    // ⚠️ See `visibility_contradiction`. Match the always qualifier ("the entire time",
+    // "throughout"), not the word "whole", so "the whole pad in the drum" stays legal.
     if (/\bin frame\b[^.]*\b(?:entire time|whole time|throughout|at all times|entire clip|start to finish)\b/i.test(text)
       || /\b(?:entire time|whole time|throughout|at all times)\b[^.]*\bin frame\b/i.test(text)) {
       missing.push("visibility_contradiction");

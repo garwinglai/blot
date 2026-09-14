@@ -65,16 +65,11 @@ export async function GET(request) {
  */
 async function aggregateDirectly(admin, period) {
   // Get campaign-level aggregates with at least 7 days and 10 conversions.
-  // Phase E: NOTE — campaign_metrics_daily does not currently store LPV/ATC/IC
-  // counts as scalar columns. Phase D added outbound_clicks + video_3_sec_watched
-  // but the per-stage event counts that would let us compute lpv_rate_pct,
-  // atc_per_lpv_pct, purchase_per_atc_pct live in Meta's `actions` arrays, not
-  // here. The funnel-stage rate columns on platform_benchmarks therefore stay
-  // NULL after this aggregator run; they populate when Phase F's analyzer
-  // pipeline surfaces stage-level counts at campaign-day grain. Master §7
-  // schema columns exist (Phase A); aggregator-side population deferred. |
-  // confidence: HIGH (the deferral; the columns themselves are HIGH-confidence
-  // platform aggregates).
+  // campaign_metrics_daily does not store LPV/ATC/IC counts as scalar columns —
+  // those per-stage counts live in Meta's `actions` arrays, not here. So the
+  // funnel-stage rate columns on platform_benchmarks (lpv_rate_pct etc.) stay
+  // NULL after this aggregator runs, until something surfaces stage-level
+  // counts at campaign-day grain.
   const { data: rawMetrics, error } = await admin
     .from("campaign_metrics_daily")
     .select("user_id, campaign_id, spend_cents, impressions, reach, clicks, conversions, conversion_value_cents, frequency, link_clicks, purchases, leads")
@@ -160,8 +155,8 @@ async function aggregateDirectly(admin, period) {
     }
   }
 
-  // Build dimension buckets. v5 includes audience_role (master §7); margin_tier
-  // was removed 2026-05-01 — every metric this table aggregates is buyer-behavior
+  // Build dimension buckets. audience_role is one of them; margin_tier
+  // deliberately is not — every metric this table aggregates is buyer-behavior
   // or Meta-delivery driven, not seller-economics driven. Margin influences
   // decisions downstream of this table, not the data itself.
   const buckets = new Map();
@@ -174,9 +169,9 @@ async function aggregateDirectly(admin, period) {
     const dailyBudgetCents = planData?.daily_budget_cents || Math.round(campaign.spend_cents / campaign.days);
     const aovCents = planData?.aov_cents || null;
 
-    // Phase E: derive audience_role per campaign. v1 default 'all' until
-    // per-ad-set role attribution lands; first ad set's role wins when
-    // plan_data carries an audience.ad_sets[] array.
+    // Derive audience_role per campaign. Defaults to 'all' until per-ad-set
+    // role attribution lands; first ad set's role wins when plan_data carries
+    // an audience.ad_sets[] array.
     const audienceRole = planData?.audience?.ad_sets?.[0]?.role || "all";
 
     const dimKey = [
@@ -220,8 +215,7 @@ async function aggregateDirectly(admin, period) {
     const cpps = bucket.campaigns.map((c) => c.cpp_cents);
     const roases = bucket.campaigns.map((c) => c.roas);
     const freqs = bucket.campaigns.map((c) => c.frequency);
-    // Phase E: per-stage funnel rates left as NULL for now per master §7
-    // schema deferral note above. Phase F populates these via the analyzer.
+    // Per-stage funnel rates stay NULL here — see the note above.
 
     const row = {
       ad_platform: bucket.ad_platform,
@@ -282,9 +276,7 @@ async function aggregateDirectly(admin, period) {
       p25_frequency: percentile(freqs, 25),
       p75_frequency: percentile(freqs, 75),
 
-      // Phase E v5 funnel-stage rates: schema columns exist (Phase A) but
-      // aggregator population deferred to Phase F (LPV/ATC/IC scalar counts
-      // not in campaign_metrics_daily today). Master §7.
+      // Funnel-stage rates (LPV/ATC/purchase) stay NULL — see the note above.
       median_lpv_rate_pct: null, p25_lpv_rate_pct: null, p75_lpv_rate_pct: null,
       median_atc_per_lpv_pct: null, p25_atc_per_lpv_pct: null, p75_atc_per_lpv_pct: null,
       median_purchase_per_atc_pct: null, p25_purchase_per_atc_pct: null, p75_purchase_per_atc_pct: null,
@@ -295,8 +287,9 @@ async function aggregateDirectly(admin, period) {
 
     const { error: upsertError } = await admin
       .from("platform_benchmarks")
-      // onConflict matches platform_benchmarks_v5_bucket_key — 10 columns
-      // after margin_tier removal (20260501_v5_remove_margin_tier_dim.sql).
+      // ⚠️ onConflict must list exactly the columns of the platform_benchmarks
+      // unique constraint (currently 10, with no margin_tier) or the upsert
+      // stops deduping buckets.
       .upsert(row, {
         onConflict: "ad_platform,industry,product_type,aov_bracket,daily_budget_bracket,objective,optimization_event,geo_region,audience_role,period",
       });

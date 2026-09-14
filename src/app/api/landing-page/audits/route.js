@@ -1,13 +1,12 @@
 /**
  * GET /api/landing-page/audits — this user's page reads, newest first.
  *
- * ⚠️ THE PRUNE LIVES HERE, AND THAT IS THE WHOLE RETENTION MECHANISM. The panel tells the owner
- * their audits are kept for 30 days, so something has to make that true. Doing it on read means no
- * cron and no new infrastructure, and it is correct for everyone who ever opens the panel. It is
- * deliberately best-effort: a failed delete must never cost someone their history list.
+ * ⚠️ The prune on read is the whole retention mechanism. The panel promises audits are kept for
+ * 30 days, and there is no cron. It is best-effort: a failed delete must never cost someone their
+ * history list.
  *
- * A LIGHT PROJECTION ON PURPOSE. The dropdown needs a label and a date, not thirty full reports
- * with their prose and findings. The detail route loads one when it is opened.
+ * A light projection on purpose. The dropdown needs a label and a date, and the detail route loads
+ * the full report when one is opened.
  */
 
 import { NextResponse } from "next/server";
@@ -52,13 +51,9 @@ export async function GET() {
 /**
  * Drop this user's expired audits, pictures included.
  *
- * ⚠️ SELECT THE PATHS FIRST. Deleting the rows first would leave the blobs with nothing pointing at
- * them, and nothing else walks the bucket — an orphan created here is an orphan forever. The order
- * is the whole point of this function existing rather than a delete inline.
- *
- * ⚠️ BLOBS BEFORE ROWS, AND THE FAILURE MODES ARE NOT SYMMETRICAL. A blob deleted whose row survives
- * costs one screenshot on one old report, and the next pass takes the row anyway. A row deleted
- * whose blob survives costs storage forever. So the recoverable order is this one.
+ * ⚠️ Select the paths first, then delete blobs before rows. Nothing else walks the bucket, so a
+ * blob whose row is gone is orphaned forever. A blob deleted whose row survives costs one
+ * screenshot, and the next pass takes the row anyway.
  *
  * Best-effort throughout: a failed prune must never cost someone their history list.
  */

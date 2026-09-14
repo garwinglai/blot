@@ -64,15 +64,15 @@ export async function POST(request, { params }) {
   try {
     const { id: planId } = await params;
     const raw = await request.json().catch(() => ({}));
-    // Slice B: the creative-tab editor sends the ads to apply the changes to.
-    // Absent → legacy plan-level save (the launch review). Present → per-ad save.
+    // The creative-tab editor sends the ads to apply the changes to.
+    // Absent → plan-level save. Present → per-ad save.
     const adIndices = Array.isArray(raw.adIndices)
       ? raw.adIndices.filter((n) => Number.isInteger(n) && n >= 0)
       : null;
     const perAd = Array.isArray(adIndices) && adIndices.length > 0;
     // The editor sends ONLY the fields changed this session (`changes`). We merge
     // them onto each picked ad's own form, so each ad keeps its untouched fields.
-    // Legacy callers sent the full spec at the top level → treat that as the merge.
+    // A full spec sent at the top level is treated as the changes.
     const changesRaw = raw.changes && typeof raw.changes === "object" ? raw.changes : (perAd ? raw : null);
 
     const { user, error: authError, supabase } = await getAuthUser();
@@ -93,7 +93,7 @@ export async function POST(request, { params }) {
       return NextResponse.json({ success: true, needsPrivacy, appliedTo: adIndices });
     }
 
-    // ── Plan-level path (legacy): full spec is the campaign default ──
+    // ── Plan-level path: full spec is the campaign default ──
     if (getPlanLeadDestination(plan.plan_data) !== "INSTANT_FORM") {
       return NextResponse.json({ error: "This plan isn't set to an Instant Form." }, { status: 400 });
     }

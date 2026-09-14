@@ -12,11 +12,8 @@ import { initConsoleCapture } from "@/lib/utils/consoleCapture";
 /**
  * Feedback: one row, then pick note or bug.
  *
- * ⚠️ IT USED TO OWN THE BOTTOM-LEFT DOCK — a fixed card holding this button, the
- * notification bell and the usage meter, floating beside the sidebar at z-[90].
- * That card is gone; the three are rows in the one rail now, and this component
- * is just its own button again. The console capture came with it, because it has
- * to be running before the bug report that reads it is opened.
+ * Console capture starts here because it has to be running before the bug
+ * report that reads it is opened.
  */
 export default function FeedbackButton() {
   const [modalType, setModalType] = useState(null);

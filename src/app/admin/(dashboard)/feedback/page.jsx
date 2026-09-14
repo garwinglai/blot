@@ -4,8 +4,8 @@ import FeedbackDashboard from "@/components/features/admin/FeedbackDashboard";
 export const metadata = { title: "Feedback | Admin | Blot" };
 export const dynamic = "force-dynamic";
 
-// ⚠️ AN UNBOUNDED .select() TRUNCATES AT 1000 ROWS WITH NO ERROR (PostgREST's
-// cap), so the limit is explicit and smaller than that. Newest first, because the
+// ⚠️ An unbounded .select() truncates at 1000 rows with no error (PostgREST's
+// cap), so the limit here is explicit and smaller than that. Newest first, because the
 // question this page answers is "what are people asking for now".
 const MAX_ROWS = 500;
 

@@ -10,28 +10,17 @@ import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, res
 // Meta: the owner resolves it in chat (Blot records it with record_analysis_outcome and feeds it
 // into the next analysis). The card shows only the directive + its state; reasoning rides into chat.
 
-// What the OWNER's message bubble reads: a question a person would actually ask, plus the title of
-// the card they clicked (see withTopic) and nothing else.
-//
-// It used to paste the card's whole body in ("Tell me about this: {title}. {the entire detail
-// paragraph}"), which put a briefing document in the owner's own mouth. That was never needed:
-// the card sends ledgerItemId alongside, the route looks the row up, and the title, detail and
-// signal data reach Blot as a FOCUSED CHECK block either way. The long message was a duplicate of
-// context Blot already had, shown only to the one person who did not need it.
-//
-// Terse also matters for the reply. A short opener elicits a short answer; anything like "walk me
-// through it" literally asks for a walkthrough, which is the over-explaining we don't want.
+// What the owner's message bubble reads: a short question plus the card title (see withTopic).
+// The card sends ledgerItemId, so the route already hands Blot the title, detail and signal data.
+// A short opener also gets a short answer.
 const SEED = "Okay, I'm ready. What's next?";
 
 export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
   const { openPanel } = useWorkspace();
   /**
-   * The read this card came out of.
-   *
-   * ⚠️ A PAGE FIX IS THE ONE MOVE THE CARD CANNOT DESCRIBE. "Put the price above the fold" is a
-   * sentence; what the owner needs is their own page on screen with the spot marked, which is the
-   * Landing panel and already exists. Stamped by the analyzer (never by the model — an invented id
-   * renders a button that opens nothing), so its absence just means this card is not about a page.
+   * The page read this card came out of, opened in the Landing panel.
+   * ⚠️ Stamped by the analyzer, never by the model. An invented id renders a button that opens
+   * nothing. Absent means the card is not about a page.
    */
   const pageAuditId = item.signal_data?.page_audit_id || null;
   const [loading, setLoading] = useState(false);
@@ -39,12 +28,9 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState(null);
   /**
-   * The tick, held locally until the refetch catches up.
-   *
-   * ⚠️ A CHECKBOX THAT WAITS FOR A ROUND-TRIP READS AS BROKEN. `onStatusChange` revalidates the
-   * whole health payload, which is several hundred milliseconds — and a check that does not fill in
-   * when you click it gets clicked again. Same reason the dismiss above keeps its own flag. null
-   * means "no local opinion, use the row".
+   * The tick, held locally until the refetch catches up. `onStatusChange` revalidates the whole
+   * health payload, and a check that does not fill in on click gets clicked again.
+   * null means no local opinion, use the row.
    */
   const [tickedLocal, setTickedLocal] = useState(null);
 
@@ -60,15 +46,10 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
 
   /**
    * Whether this card's check is the owner's to click.
-   *
-   * ⚠️ NOT ON A QUESTION. Its value IS the answer, so a question ticked off without one silently
-   * loses the fact the card exists to capture. Answered in chat, or passed on — never ticked.
-   *
-   * ⚠️ AND NOT ON A CARD BLOT COMPLETED. record_analysis_outcome may have written a durable fact
-   * and a monitor note alongside the completion; reopening the card would leave that fact orphaned,
-   * still true and no longer explained by anything. The owner's own tick stays reversible, which is
-   * what a checkbox promises. The route enforces both — this just doesn't offer what would be
-   * refused.
+   * Not on a question: its value is the answer, and ticking it off loses that fact.
+   * Not on a card Blot completed: record_analysis_outcome may have written a durable fact with it,
+   * and reopening the card would orphan that fact. Only the owner's own tick is reversible.
+   * The route enforces both. This only hides what would be refused.
    */
   const ownerTicked = tickedLocal === true || item.signal_data?.completed_by === "owner";
   const canTick = item.kind !== "question" && !isCleared && !isDismissed && (!resolved || ownerTicked);
@@ -118,16 +99,9 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
   }
 
   /**
-   * Tick it off, or untick it.
-   *
-   * ⚠️ NO CONFIRM ON THE WAY IN, BECAUSE IT IS REVERSIBLE. A modal on a checkbox is the tax that
-   * makes people stop using the checkbox, and the honest reason to show one — "you cannot undo
-   * this" — is not true here: the same click puts it back (the route allows it only for a tick the
-   * owner made themselves, never for one Blot recorded from a real answer).
-   *
+   * Tick it off, or untick it. No confirm, because the same click puts it back.
    * The reanalyze nudge fires for the same reason record_analysis_outcome raises it: a finished
-   * task changes the read once Meta's numbers catch up, and it should not matter which way the
-   * owner said so.
+   * task changes the read once Meta's numbers catch up.
    */
   async function handleToggleDone() {
     const next = resolved ? "open" : "completed";
@@ -158,9 +132,7 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
           <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />
         ) : (
           <>
-            {/* Its own line, not a fourth control in the row below. Next / Not now / Ask Blot is
-                already the widest a 300px card gets, and this is a place to look rather than a
-                decision about the card. */}
+            {/* Its own line. The Next / Not now / Ask Blot row is already as wide as a 300px card allows. */}
             {pageAuditId && (
               <button
                 type="button"

@@ -20,14 +20,13 @@ import { scopeCampaignFacts } from "@/services/analysis/onDemand/analyzeCampaign
 const ALLOWED_WINDOWS = new Set(["maximum", "last_7d", "last_14d", "last_30d", "last_90d"]);
 
 export async function GET(request, { params }) {
-  // `supabase` is destructured for the gate — this route used the admin client
-  // for its own reads and never needed the user's client before.
+  // `supabase` is only for the gate. The route's own reads use the admin client.
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Scoping a report reads the landing page (Firecrawl + vision). Ungated until now.
+  // Scoping a report reads the landing page (Firecrawl + vision), so it is gated.
   const gate = await spendGate(user, supabase);
   if (gate) return gate;
 

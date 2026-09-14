@@ -12,12 +12,7 @@ import {
   findStoredMap,
 } from "../pixelEventMap";
 
-/**
- * The live dogfood pixel (1111146234549821), read from Meta on 2026-08-21.
- * Every custom event here fires on a BUTTON CLICK. The account only exists once
- * OAuth finishes, so none of them is a signup — the database had zero new rows
- * while these counted 50. This fixture is the bug that started the work.
- */
+// Every custom event in this fixture fires on a button click, not a signup.
 const LIVE = [
   { name: "PageView", count: 5680, standard: true },
   { name: "Lead | Try Free", count: 30, standard: false },
@@ -72,7 +67,7 @@ describe("resolution state", () => {
     expect(mappingState(stored({}, { ignored_at: "2026-08-21T00:00:00Z" }), PIXEL, LIVE)).toBe("ignored");
   });
 
-  /** ⚠️ Answers describe ONE pixel. Switching pixels invalidates all of them. */
+  // Answers describe one pixel; switching pixels invalidates all of them.
   it("throws away answers given for a different pixel", () => {
     const entries = Object.fromEntries(LIVE.filter((e) => !e.standard).map((e) => [e.name, NOT_A_CONVERSION]));
     expect(mappingState({ pixel_id: "px_other", entries }, PIXEL, LIVE)).toBe("unresolved");
@@ -96,12 +91,8 @@ describe("volumes strategy actually runs on", () => {
     expect(v).toEqual({ COMPLETE_REGISTRATION: 30 });
   });
 
-  /**
-   * ⚠️ THE CASE THE WHOLE FEATURE EXISTS FOR. Every event is a click, so the
-   * pixel records no completed conversion. The honest volume is nothing — not
-   * 30, not 47 — because guessing one of these into a bucket is what reported
-   * button clicks as signups.
-   */
+  // Every event here is a click, so the honest volume is nothing — guessing
+  // one into a bucket is what reports clicks as signups.
   it("reports NOTHING when every event is a click", () => {
     const entries = Object.fromEntries(LIVE.filter((e) => !e.standard).map((e) => [e.name, NOT_A_CONVERSION]));
     expect(standardEventVolumes(LIVE, stored(entries), PIXEL)).toEqual({});
@@ -145,13 +136,11 @@ describe("legal answers", () => {
 });
 
 /**
- * ⚠️ THE STORED ANSWERS AND THE CACHED COUNTS ARE TWO SPELLINGS OF ONE EVENT.
- * The card saves the pixel's RAW name ("Lead | Try Free"). getPixelEventBreakdown
- * strips to alphanumerics, so the strategist's cached volumes arrive as
- * "LEADTRYFREE". A direct lookup missed every time and returned {} — which reads
- * as "this pixel has no conversions", indistinguishable from the owner having
- * said exactly that. It briefly produced the RIGHT answer on the dogfood pixel
- * for the WRONG reason, which is how it nearly shipped.
+ * ⚠️ The stored answers and the cached counts are two spellings of one event.
+ * The card saves the pixel's raw name ("Lead | Try Free"); getPixelEventBreakdown
+ * strips to alphanumerics, so cached volumes arrive as "LEADTRYFREE". A lookup
+ * that doesn't bridge both spellings silently returns {}, indistinguishable
+ * from the owner having said "no conversions".
  */
 describe("answers match however the event name is spelled", () => {
   const CANONICAL = [{ name: "LEADTRYFREE", count: 30, standard: false }];
@@ -217,15 +206,9 @@ describe("the build gate", () => {
   });
 });
 
-/**
- * ⚠️ THE OWNER'S ANSWERS SAVED PERFECTLY AND CAME BACK AS UNANSWERED — TWICE.
- *
- * A re-grant leaves a SECOND integration row for the same ad account carrying the
- * same pixel. Every rule for choosing "the" row is arbitrary, so the writer picked
- * one and a later read picked the other, with nothing logged either time. The map
- * names the pixel it describes inside its own payload, so search for that instead
- * of choosing a row.
- */
+// A re-grant can leave a second integration row for the same ad account and
+// pixel. Since picking "the" row is arbitrary, findStoredMap searches by the
+// pixel_id inside the map payload instead of choosing a row.
 describe("finding the answers when there are duplicate integration rows", () => {
   const withMap = (pixel_id, entries, updated_at) => ({ metadata: { pixel_event_map: { pixel_id, entries, updated_at } } });
 

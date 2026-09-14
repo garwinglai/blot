@@ -39,11 +39,9 @@ const gtWalsheim = localFont({
   display: "swap",
 });
 
-// ⚠️ THE DESCRIPTION IS THE GREY LINE UNDER THE SHARE CARD, not a second
-// title. It used to be "AI Marketing Assistant App | Blot" — title phrasing,
-// pipe and all, sitting directly beneath a card that already says who we are,
-// so the preview spent its only sentence repeating itself. The title carries
-// the positioning; the description gets to say what the thing actually does.
+// ⚠️ The description is the grey line under the share card, not a second
+// title. The title carries the positioning; the description gets to say what
+// the thing actually does.
 const TITLE = "An AI agent to automate Meta Ads";
 const DESCRIPTION =
   "Blot plans, builds, and manages your Meta ads, then tells you what to change and why. You approve every move.";

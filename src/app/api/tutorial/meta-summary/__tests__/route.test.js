@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 /**
- * ⚠️ WHAT IS GUARDED HERE IS A CLAIM ABOUT SOMEBODY'S ACCOUNT. This route feeds
+ * ⚠️ What is guarded here is a claim about somebody's account. This route feeds
  * one sentence in the welcome tutorial — "No pixel detected on that account. Set
  * up your Meta pixel for accurate tracking." — and getting it wrong tells an
  * owner who has just connected a working pixel to go and do it again, in the
@@ -64,9 +64,9 @@ describe("the pixel the welcome tutorial reports", () => {
   });
 
   /**
-   * ⚠️ THE ROW READ AND THE ROW HOLDING THE PIXEL ARE ROUTINELY DIFFERENT.
+   * ⚠️ The row read and the row holding the pixel are routinely different.
    * getMetaIntegration takes `integrations[0]` from an unordered query, while
-   * select-pixel writes the pixel to whichever row's ad account actually OWNS
+   * select-pixel writes the pixel to whichever row's ad account actually owns
    * it — so on a connection with more than one ad account, reading only the
    * first row reports "no pixel" over a pixel that is plainly connected.
    */
@@ -88,14 +88,14 @@ describe("the pixel the welcome tutorial reports", () => {
     mockState.rows = [{ metadata: {} }];
     const data = await body();
     expect(data.pixelName).toBeNull();
-    // ⚠️ AND connected STAYS TRUE. That is what lets the step tell "we asked and
+    // ⚠️ And connected stays true. That is what lets the step tell "we asked and
     // there is none" apart from "we have not asked yet" — see the pixel line in
     // TutorialStepBlock, which says nothing at all until this is true.
     expect(data.connected).toBe(true);
   });
 
   /**
-   * ⚠️ A DISCONNECTED READ MUST NOT READ AS "NO PIXEL". `connected: false` is
+   * ⚠️ A disconnected read must not read as "no pixel". `connected: false` is
    * what the step checks before making any claim, so this shape is the
    * difference between silence and an accusation.
    */

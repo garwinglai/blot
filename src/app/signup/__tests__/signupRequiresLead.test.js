@@ -11,7 +11,7 @@ const leadFlow = readFileSync(
 /**
  * /start is the onboarding, so /signup cannot be a way around it.
  *
- * ⚠️ SOURCE-TEXT ASSERTIONS, for the same reason claimLanding.test.js uses them:
+ * ⚠️ Source-text assertions, for the same reason claimLanding.test.js uses them:
  * the failure has no wrong output to catch. An account created here without a
  * lead looks perfectly healthy — it just has no website, no brand read and no
  * survey, and no flow left that will ever ask for them.
@@ -23,7 +23,7 @@ describe("/signup cannot be entered without a lead", () => {
   });
 
   /**
-   * ⚠️ THE TWO HALVES MUST AGREE OR THE OUTAGE PATH IS A REDIRECT LOOP. LeadFlow
+   * ⚠️ The two halves must agree or the outage path is a redirect loop. LeadFlow
    * bounces to /signup when the lead store answers 5xx; /signup bounces back to
    * /start when there is no lead. `fallback=1` is the only thing breaking the
    * cycle, so neither side may drop it without the other.

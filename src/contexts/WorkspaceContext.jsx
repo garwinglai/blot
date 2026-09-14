@@ -11,30 +11,24 @@ import {
 
 const WorkspaceContext = createContext(null);
 
-// "docs" is deliberately absent — Guides is switched off for now. The panel and
-// its guides still exist on disk; dropping the id here is the single gate that
-// blocks every way in (deep link ?panel=docs, GuideLink, DocsPanel's own nav),
-// because applyPanel and the URL-restore effect both check this list. Put "docs"
-// back to turn Guides on again.
+// "docs" is deliberately absent, which switches Guides off. applyPanel and the
+// URL-restore effect both check this list, so it blocks every way in (deep link
+// ?panel=docs, GuideLink, DocsPanel's own nav). Add "docs" to turn Guides on.
 const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "landing", "integrations", "settings", "plan"];
 
-// The sidebar panels stay mounted once opened — hiding them via display:none
+// The sidebar panels stay mounted once opened. Hiding them via display:none
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
-// re-opening is instant. Other panels (chat-card / deep-link openers) mount and
-// unmount as before.
+// re-opening is instant. Other panels mount and unmount.
 const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "brandkit", "landing"]);
 
 /**
- * "plan" is an ALIAS for the Campaigns panel's draft view, not a panel.
+ * "plan" is an alias for the Campaigns panel's draft view, not a panel.
  *
- * The Plans panel merged into Campaigns, but "plan" is the id in every deep
- * link the app has ever emitted (`?panel=plan&cid=…`), in the chat's View Draft
- * pill, and in a dozen chat cards. Rewriting it here means every one of those
- * keeps landing on the right screen — and means there is exactly one place that
- * knows the two used to be separate.
+ * "plan" is the id in deep links (`?panel=plan&cid=…`), the chat's View Draft
+ * pill, and many chat cards, so it is rewritten here in one place.
  *
- * ⚠️ IT STAYS IN VALID_PANELS. That list is what the URL restore checks, so
- * dropping the id would make old links open nothing at all.
+ * ⚠️ It stays in VALID_PANELS. That list is what the URL restore checks, so
+ * dropping the id would make those links open nothing.
  */
 function resolvePanel(panel, data) {
   if (panel !== "plan") return { panel, data };
@@ -48,15 +42,12 @@ function resolvePanel(panel, data) {
 
 export function WorkspaceProvider({ children }) {
   /**
-   * ⚠️ THE WELCOME TUTORIAL'S GATE, READ HERE BECAUSE applyPanel BELOW IS THE
-   * ONLY DOOR. Every way a panel can open — a rail click, a chat card, a deep
-   * link, browser Back, a notification — converges on that one function, so
-   * asking the question there is what makes the lock real rather than six
-   * disabled buttons with the URL still working behind them.
+   * ⚠️ The welcome tutorial's gate, read here because applyPanel below is the
+   * only door. Every way a panel can open (rail click, chat card, deep link,
+   * browser Back, notification) converges on that one function.
    *
    * `isUnlocked` answers true for every feature on an account with no tutorial
-   * running, which is every account that existed before this shipped. See
-   * TutorialContext.
+   * running. See TutorialContext.
    */
   const { isUnlocked } = useTutorial();
   const isUnlockedRef = useRef(isUnlocked);
@@ -76,10 +67,9 @@ export function WorkspaceProvider({ children }) {
   // Monotonic counter incremented on every openPanel call WHERE THE CALLER
   // PASSED EXPLICIT DATA. Consumers (e.g. ProductManagementPanel re-applying
   // a searchQuery prefill) key effects off this so repeat clicks on the same
-  // row with the same panelData reference still re-trigger the prefill —
-  // object identity alone can't distinguish "user clicked the same row again"
-  // from "no change". Sidebar-style openPanel("products") calls (no data
-  // arg) do NOT bump this, preserving any local panel state the user has.
+  // row with the same panelData reference still re-trigger the prefill.
+  // Sidebar-style openPanel("products") calls (no data arg) do NOT bump this,
+  // preserving any local panel state the user has.
   const [openTick, setOpenTick] = useState(0);
   // Persistent panels that have been opened at least once this session. Used
   // by ContextPanel to know which panels to keep mounted in the DOM.
@@ -95,28 +85,25 @@ export function WorkspaceProvider({ children }) {
   // updates on new chat and on switches that use history.replaceState (which
   // does not re-fire Next's route params). null = a fresh, unsaved chat.
   const [activeConversationId, setActiveConversationId] = useState(null);
-  // Panel→chat bridge: a panel (e.g. the Plan list) asks the chat to switch to
-  // a specific conversation. useChatOrchestration consumes this {seq, id}
-  // signal — seq bumps so re-requesting the same conversation still fires.
+  // Panel→chat bridge: a panel asks the chat to switch to a specific
+  // conversation. useChatOrchestration consumes this {seq, id} signal, and seq
+  // bumps so re-requesting the same conversation still fires.
   const [openConvRequest, setOpenConvRequest] = useState(null);
   /**
    * Back/forward trail — { back, forward, current }, browser semantics. All the
    * transition rules live in lib/workspace/panelTrail so they're testable on
    * their own; this holds the state and replays what they hand back.
    *
-   * ⚠️ IT IS THE WHOLE WORKSPACE'S TRAIL NOW, NOT THE PANEL STACK. An entry is a
-   * PLACE — { panel, data, convId, view } — so a chat switch, a panel open, a
-   * sub-view and a panel's own search are all steps on one line the owner walks,
-   * exactly as a browser's history is one line across every kind of link. It
-   * used to record { panel, data } alone, which made every action a panel took
-   * on itself invisible: two different Ad Library searches were the same place.
+   * It is the whole workspace's trail, not a panel stack. An entry is a place,
+   * { panel, data, convId, view }, so a chat switch, a panel open, a sub-view
+   * and a panel's own search are all steps on one line, like browser history.
    */
   const [trail, setTrail] = useState(EMPTY_TRAIL);
   /**
    * The instruction a panel is being handed to replay one of its own steps —
    * { seq, panel, view }. Bumped ONLY by back/forward, never by a live action.
    *
-   * ⚠️ A COUNTER, NOT THE VIEW ALONE. Stepping back to a place whose view is
+   * ⚠️ A counter, not the view alone. Stepping back to a place whose view is
    * null is a real instruction ("clear your search") and is indistinguishable
    * from "nothing to replay" by value, so the panel keys its effect off `seq`.
    */
@@ -125,7 +112,7 @@ export function WorkspaceProvider({ children }) {
 
   // Ref mirror so callbacks can read latest panelDataByPanel without being
   // re-created on every change (which would invalidate downstream useCallback
-  // deps for the 30+ consumers).
+  // deps for every consumer).
   const panelDataByPanelRef = useRef(panelDataByPanel);
   useEffect(() => { panelDataByPanelRef.current = panelDataByPanel; });
 
@@ -135,16 +122,12 @@ export function WorkspaceProvider({ children }) {
   /**
    * The query string syncUrl last wrote.
    *
-   * ⚠️ THE APP ROUTER ROUTES history.replaceState BACK THROUGH useSearchParams,
+   * ⚠️ The App Router routes history.replaceState back through useSearchParams,
    * so every panel open re-enters the restore effect below carrying the URL it
-   * just wrote — and that effect rebuilds panelData FROM THE URL. Every key the
-   * URL was never asked to hold is deleted a tick after it is set: the
-   * generating page's `building` (the page opened and then fell back to the
-   * list), the create flow's method, a campaign's name on the chip.
-   *
-   * Skipping our own echo is the whole fix. A real URL change — a deep link,
-   * browser Back, another surface's own replaceState (the campaign page's tab,
-   * the plan's ad/adset) — differs from what we wrote and restores as before.
+   * just wrote, and that effect rebuilds panelData from the URL. Without skipping
+   * our own echo, every key the URL does not hold is deleted a tick after it is
+   * set. A real URL change (deep link, browser Back, another surface's own
+   * replaceState) differs from what we wrote and still restores.
    */
   const lastSyncedSearchRef = useRef(null);
 
@@ -174,16 +157,13 @@ export function WorkspaceProvider({ children }) {
       // exactly as a click would — see resolvePanel.
       const { panel, data: next } = resolvePanel(rawPanel, restored);
       /**
-       * ⚠️ THE SECOND HALF OF THE TUTORIAL'S LOCK, AND IT IS NOT OPTIONAL. This
-       * effect writes activePanel DIRECTLY rather than through applyPanel — it
-       * is a restore, not a step — so the guard there does not cover it, and a
-       * bookmarked `/home?panel=campaigns` would walk straight past the gate on
-       * the first paint. Checked on the RESOLVED panel, because `?panel=plan`
-       * resolves to Campaigns and it is Campaigns that is locked.
+       * ⚠️ The second half of the tutorial's lock. This effect writes activePanel
+       * directly rather than through applyPanel, so without this a bookmarked
+       * `/home?panel=campaigns` would skip the gate. Checked on the resolved
+       * panel, because `?panel=plan` resolves to Campaigns.
        *
-       * Deliberately leaves the parameter in the URL. Rewriting it here would
-       * fight the restore on the very first frame of a session, and the
-       * workspace is locked anyway.
+       * Leaves the parameter in the URL. Rewriting it here would fight the
+       * restore on the first frame of a session.
        */
       if (!isUnlockedRef.current(panel)) return;
       setActivePanel(panel);
@@ -192,10 +172,8 @@ export function WorkspaceProvider({ children }) {
       // as the current place so the first real navigation has something to go back
       // to, but never push it onto the back stack.
       //
-      // ⚠️ MERGED INTO THE PLACE, NOT SUBSTITUTED FOR IT. A place carries the chat
-      // and the panel's own view as well as the panel; replacing the whole entry
-      // here would drop the conversation the owner is in, and Back would then
-      // offer to return them to a chat it thinks they were never in.
+      // ⚠️ Merged into the place, not substituted for it. Replacing the whole entry
+      // would drop the conversation the owner is in.
       setTrail((t) => land(t, { ...(t.current || EMPTY_PLACE), panel, data: next, view: null }));
       // Reconcile the chat scope to the panel being restored (name backfills from the detail page).
       setChatScope(deriveChatScope(panel, next));
@@ -251,15 +229,13 @@ export function WorkspaceProvider({ children }) {
   const applyPanel = useCallback((rawPanel, rawData, { record = true } = {}) => {
     if (!VALID_PANELS.includes(rawPanel)) return;
     /**
-     * ⚠️ THE ONE PLACE THE WELCOME TUTORIAL'S LOCK IS ENFORCED. Read through a
-     * ref rather than taken as a dependency: this callback is the identity 30+
-     * consumers hold in their own useCallback deps, and re-creating it every
-     * time a step ticks would invalidate all of them for a value that changes
-     * eight times in an account's life.
+     * ⚠️ Where the welcome tutorial's lock is enforced. Read through a ref rather
+     * than taken as a dependency, because consumers hold this callback in their
+     * own useCallback deps and re-creating it on every step tick would
+     * invalidate all of them.
      *
-     * ⚠️ IT RETURNS SILENTLY AND WRITES NOTHING — no trail entry, no URL. A
-     * refused open must leave no trace, or Back would walk into a panel the
-     * owner was never allowed to reach.
+     * ⚠️ A refused open returns silently and writes no trail entry and no URL, or
+     * Back would walk into a panel the owner was never allowed to reach.
      */
     if (!isUnlockedRef.current(rawPanel)) return;
     // "plan" resolves to the Campaigns panel's draft view — see resolvePanel.
@@ -267,8 +243,8 @@ export function WorkspaceProvider({ children }) {
     // scope all record the panel the user actually ends up on.
     const { panel, data } =
       rawData === undefined && rawPanel === "plan"
-        // A bare openPanel("plan") is the old "show me my plans" — send it to
-        // the Drafts tab rather than restoring whatever draft was last open.
+        // A bare openPanel("plan") goes to the Drafts tab rather than restoring
+        // whatever draft was last open.
         ? resolvePanel(rawPanel, {})
         : resolvePanel(rawPanel, rawData);
     // Preserve the panel's existing data when caller omits the data arg — this
@@ -277,15 +253,10 @@ export function WorkspaceProvider({ children }) {
     const nextData = data === undefined
       ? (panelDataByPanelRef.current[panel] ?? {})
       : (data ?? {});
-    // `record: false` is the back/forward escape hatch — a replay must not push
-    // the view it just left, or a step would bounce between two places forever.
-    //
-    // ⚠️ THE PANEL'S OWN VIEW IS DROPPED WHEN THE PANEL CHANGES, AND KEPT WHEN IT
-    // DOES NOT. A view belongs to one panel — the Ad Library's search term means
-    // nothing on Campaigns — so carrying it across would make two visits to
-    // Campaigns look like different places for a reason nobody can see. Keeping
-    // it within a panel is what lets a sub-view change (a tab) stack a step
-    // without also claiming the search was cleared.
+    // ⚠️ The panel's own view is dropped when the panel changes and kept when it
+    // does not. A view belongs to one panel (the Ad Library's search term means
+    // nothing on Campaigns), and keeping it within a panel lets a sub-view change
+    // stack a step without claiming the search was cleared.
     setTrail((t) => {
       const base = t.current || EMPTY_PLACE;
       const entry = { ...base, panel, data: nextData, view: base.panel === panel ? base.view : null };
@@ -311,11 +282,10 @@ export function WorkspaceProvider({ children }) {
   /**
    * The conversation a back/forward step is steering the chat to.
    *
-   * ⚠️ IT IS HOW A REPLAY IS TOLD APART FROM A CHOICE. The chat mirrors its
-   * current conversation back through setActiveConversationId whatever moved it,
-   * so without this the switch that Back just asked for would arrive looking
-   * exactly like the owner picking a chat from the library — and stack a step
-   * back to the place they had only just left. Consumed on arrival.
+   * ⚠️ How a replay is told apart from a choice. The chat mirrors its current
+   * conversation back through setActiveConversationId whatever moved it, so
+   * without this a switch Back asked for would stack a step back to the place
+   * just left. Consumed on arrival.
    */
   const replayConvRef = useRef(null);
   const activeConversationIdRef = useRef(null);
@@ -377,14 +347,12 @@ export function WorkspaceProvider({ children }) {
    *                conversation's results restoring, a replay landing). Updates
    *                where the owner is without claiming they moved.
    *
-   * ⚠️ BOTH REFUSE A VIEW FROM A PANEL THE OWNER HAS LEFT. A search can take 45
-   * seconds; it can land long after the owner opened Campaigns, and writing its
-   * view onto the current place would file the Ad Library's search term against
-   * a campaign and corrupt every step taken after it.
+   * ⚠️ Both refuse a view from a panel the owner has left. A search can take 45
+   * seconds and land after the owner opened Campaigns, which would file its
+   * search term against a campaign.
    *
-   * ⚠️ NEITHER RE-RENDERS THE PANEL. The panel already has this state — it is
-   * telling the trail, not being told. Only back/forward push a view the other
-   * way, through viewReplay.
+   * Neither re-renders the panel. The panel is telling the trail, not being
+   * told. Only back/forward push a view the other way, through viewReplay.
    */
   const recordView = useCallback((panel, view) => {
     setTrail((t) => {
@@ -405,12 +373,11 @@ export function WorkspaceProvider({ children }) {
   /**
    * The chat's conversation, mirrored in and recorded as a step.
    *
-   * ⚠️ A NULL CONVERSATION IS NOT AN ADDRESS, IN EITHER DIRECTION. A fresh chat
+   * ⚠️ A null conversation is not an address, in either direction. A fresh chat
    * has no id until its first message saves, so `null → id` is one conversation
-   * gaining an identity rather than a move between two; and `id → null` (New
-   * chat) leads somewhere that will not exist by the time anyone walks back to
-   * it. Both LAND instead of stacking. Recording them would put a step on the
-   * stack that openConversation refuses to open, and Back would go dead.
+   * gaining an identity, and `id → null` (New chat) leads somewhere that will not
+   * exist later. Both land instead of stacking, because openConversation refuses
+   * to open a null step and Back would go dead.
    */
   const syncActiveConversation = useCallback((id) => {
     const next = id ?? null;
@@ -429,27 +396,20 @@ export function WorkspaceProvider({ children }) {
     });
   }, []);
 
-  // Wipe the whole trail. Nothing in normal use calls this any more: closing a
-  // panel is a place, not the end of the walk. Kept for the one case that really
-  // does end a session's history — clearChatScope's explicit "drop this context".
+  // Wipe the whole trail. Only clearChatScope's explicit "drop this context"
+  // calls this. Closing a panel is a place, not the end of the walk.
   const resetPanelTrail = useCallback(() => {
     setTrail((t) => (t === EMPTY_TRAIL ? t : clearTrail()));
   }, []);
 
   /**
-   * ⚠️ CLOSING IS A PLACE NOW, NOT THE END OF THE TRAIL. It used to clear both
-   * stacks, on the reasoning that the trail was the panel stack and a closed
-   * panel meant there was no stack. The trail covers the chat as well now, so
-   * clearing here would throw away every conversation step behind it — and the
-   * owner would lose their way back for having tidied the screen. Recording the
-   * close instead means Back reopens the panel they just shut, which is what a
-   * browser would do.
+   * ⚠️ Closing is a place, not the end of the trail. The trail covers the chat as
+   * well, so clearing it here would throw away every conversation step behind
+   * it. Recording the close means Back reopens the panel just shut.
    */
   const closePanel = useCallback(() => {
     setActivePanel(null);
-    // Keep panelDataByPanel + openedPanels — persistent panels stay warm. (The
-    // Plans panel still reopens to its list; that reset lives in openPanel so it
-    // covers every open path, not just close→reopen.)
+    // Keep panelDataByPanel + openedPanels so persistent panels stay warm.
     setChatScope(null);
     setTrail((t) => {
       const base = t.current;
@@ -487,27 +447,13 @@ export function WorkspaceProvider({ children }) {
   }, [syncUrl, resetPanelTrail]);
 
   /**
-   * ⚠️ THE `checklistPrefill` BRIDGE IS GONE WITH THE CHECKLIST THAT OWNED IT.
-   * It carried { key, prompt } from the Getting Started pill to the composer so
-   * the item could be ticked when the message was actually sent. Its one other
-   * caller (the Report tab's "ask Blot" CTA) uses the `blot:chat-prefill` window
-   * event, which useChatOrchestration has always listened for and which every
-   * other panel already uses.
-   */
-
-  /**
    * The address chat is sending to the Landing Page analyzer — set by OpenPageAnalysisCard,
    * consumed once by AnalyzeForm.
    *
-   * ⚠️ STATE, NOT panelData, AND NOT A URL PARAM. A panelData key the URL is never asked to hold is
-   * DELETED a tick after it is set: the restore effect above rebuilds panelData from the query
-   * string on every echo of our own replaceState. Giving it a query param instead would put the
-   * owner's address in their address bar and re-fill the form on every refresh, long after they
-   * moved on. A one-shot value held here, cleared on consumption, has neither problem.
-   *
-   * ⚠️ AND NOT A WINDOW EVENT EITHER. The panel is lazily imported, so the first open races the
-   * dispatch — the form would not be mounted to hear it. A value that WAITS to be read cannot
-   * arrive early.
+   * ⚠️ State, not panelData, a URL param or a window event. A panelData key the URL does not
+   * hold is deleted a tick after it is set (see the restore effect above). A query param would
+   * re-fill the form on every refresh. The panel is lazily imported, so an event would fire before
+   * the form mounts. A one-shot value held here, cleared on consumption, avoids all three.
    */
   const [landingPrefill, setLandingPrefill] = useState(null);
   const clearLandingPrefill = useCallback(() => setLandingPrefill(null), []);
@@ -516,59 +462,37 @@ export function WorkspaceProvider({ children }) {
    * A competitor ad the owner clicked, on its way into the composer — set by
    * CompetitorAdCard, consumed once by useChatInput.
    *
-   * ⚠️ IT CARRIES A URL TO FETCH, NOT AN IMAGE. Meta's creative urls are signed
-   * and expire in days, and the image models fetch reference urls themselves, so
-   * the composer has to pull the bytes through our proxy and re-host them before
-   * they are worth anything. Same payload the DRAG path already builds
-   * (researchDragData), so both routes end up in one place.
+   * ⚠️ It carries a URL to fetch, not an image. Meta's creative urls are signed
+   * and expire in days, so the composer pulls the bytes through our proxy and
+   * re-hosts them. Same payload the drag path builds (researchDragData).
    *
-   * ⚠️ STATE, NOT panelData, AND NOT A WINDOW EVENT — the same two reasons as
-   * landingPrefill above. A panelData key the URL never holds is deleted a tick
-   * after it is set, and an event dispatched at a lazily-imported consumer
-   * arrives before it is mounted. A value that WAITS to be read cannot arrive
-   * early.
+   * ⚠️ State, not panelData and not a window event, for the same reasons as
+   * landingPrefill above.
    */
   const [adToCopy, setAdToCopy] = useState(null);
   const clearAdToCopy = useCallback(() => setAdToCopy(null), []);
 
-  /**
-   * ⚠️ THE FIRST-RUN TOUR IS NOT AN OVERLAY ANY MORE AND THIS STATE IS GONE WITH
-   * IT. `welcomeActive`, `welcomeFromClaim`, the `?welcome=1` reader and the
-   * sessionStorage key all lived here to raise a card that covered the chat
-   * column. The welcome tutorial IS the chat now: a real conversation titled
-   * "Welcome tutorial" whose scripted half renders from lib/tutorial. What used
-   * to be "is the tour up" is `useTutorial().active`, which is answered by the
-   * database rather than by a URL parameter — so it survives a reload, a second
-   * device, and a session that never went through /auth/callback at all.
-   *
-   * `?welcome=1` is still sent by the callback and is now simply ignored. It
-   * costs nothing, and stripping it would put a history write on the first paint
-   * of /home for no one's benefit.
-   */
-
   const [newChatSignal, setNewChatSignal] = useState(0);
   /**
-   * ⚠️ LOCKED DURING THE TUTORIAL. The walkthrough lives in one conversation and
-   * its script is derived from that conversation being the one on screen, so
-   * starting a fresh chat mid-tour would leave the owner in an empty thread with
-   * a composer they are not allowed to type in and no way back.
+   * ⚠️ Locked during the tutorial. The walkthrough's script is derived from its
+   * conversation being on screen, so a fresh chat mid-tour would strand the owner
+   * in an empty thread with no way back.
    */
   const triggerNewChat = useCallback(() => {
     if (!isUnlockedRef.current(FEATURE.NEW_CHAT)) return;
     setNewChatSignal((s) => s + 1);
   }, []);
 
-  // Chat-history bridge — the chat-history button (rendered beside the sidebar,
-  // outside the chat panel's tree) bumps this signal; useChatOrchestration
-  // listens and opens the HomeChatLibrary modal. Locked during the tutorial for
-  // the same reason as New chat.
+  // Chat-history bridge. The chat-history button (outside the chat panel's tree)
+  // bumps this signal, and the chat opens the HomeChatLibrary modal. Locked
+  // during the tutorial for the same reason as New chat.
   const [librarySignal, setLibrarySignal] = useState(0);
   const triggerLibrary = useCallback(() => {
     if (!isUnlockedRef.current(FEATURE.HISTORY)) return;
     setLibrarySignal((s) => s + 1);
   }, []);
 
-  // Producer for the panel→chat bridge (PlanPanel's openPlan calls this).
+  // Producer for the panel→chat bridge.
   const openConversation = useCallback((id) => {
     if (!id) return;
     setOpenConvRequest((prev) => ({ seq: (prev?.seq || 0) + 1, id }));
@@ -600,10 +524,8 @@ export function WorkspaceProvider({ children }) {
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
       canvasModal, openCanvasModal, closeCanvasModal,
       chatScope, newChatSignal, librarySignal, isUnlocked,
-      // ⚠️ THE CHAT STILL CALLS THIS setActiveConversationId AND STILL JUST
-      // MIRRORS ITS id IN. It is the trail's recorder underneath, which is why
-      // no chat code had to learn about back/forward: the one funnel every
-      // conversation change already went through is the one that stacks the step.
+      // ⚠️ The chat calls this setActiveConversationId and just mirrors its id in.
+      // Underneath it is the trail's recorder, so chat code needs no back/forward logic.
       activeConversationId, setActiveConversationId: syncActiveConversation,
       openConvRequest, openConversation,
       landingPrefill, setLandingPrefill, clearLandingPrefill,
@@ -638,8 +560,7 @@ export function useWorkspace() {
       closeCanvasModal: () => {},
       clearChatScope: () => {},
       setChatScopeCampaignName: () => {},
-      // Same reasoning as TutorialContext's fallback: outside the provider the
-      // answer is "nothing is locked", never "everything is".
+      // Outside the provider nothing is locked, matching TutorialContext's fallback.
       isUnlocked: () => true,
       triggerLibrary: () => {},
       setActiveConversationId: () => {},

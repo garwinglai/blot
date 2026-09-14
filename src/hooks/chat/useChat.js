@@ -14,21 +14,16 @@ import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
 
 /**
- * Hook for managing chat messages within a conversation
- * @param {string|null} conversationId - Active conversation ID
- */
-/**
  * The list ChatHistory renders, from the two halves the hook keeps separately.
  *
- * ⚠️ IDS MUST BE UNIQUE ACROSS THE RESULT, AND THAT IS THE POINT OF THIS
- * FUNCTION. ChatHistory keys on `message.id`, so one repeat is a React "two
- * children with the same key" error and a message that may render twice or not
- * at all. The halves are *supposed* to be disjoint — loadOlder filters its page
- * against the window — but that check runs once, at fetch time, while the window
- * is replaced from the SWR cache afterwards and independently of it. Any overlap
- * appearing later had nothing watching for it.
+ * ⚠️ Ids must be unique across the result. ChatHistory keys on `message.id`, so
+ * one repeat is a React "two children with the same key" error and a message
+ * that may render twice or not at all. The halves are *supposed* to be
+ * disjoint — loadOlder filters its page against the window — but that check
+ * runs once, at fetch time, while the window is replaced from the SWR cache
+ * afterwards and independently of it.
  *
- * ⚠️ THE WINDOW WINS. It carries the streaming, optimistic and just-persisted
+ * ⚠️ The window wins. It carries the streaming, optimistic and just-persisted
  * state; the older copy is a plain historical row.
  *
  * @param {Array} olderMessages Earlier pages, oldest first.
@@ -115,12 +110,11 @@ export function useChat(conversationId) {
     const isSwitch = prevConvId && prevConvId !== conversationId;
 
     if (!conversationId || isSwitch) {
-      // We intentionally DON'T evict the leaving conversation's SWR cache.
+      // Intentionally don't evict the leaving conversation's SWR cache.
       // Keeping it warm lets a revisit paint its messages instantly from
       // cache; SWR revalidates on remount (the key becomes active again) so
       // anything the server finished while the user was away still lands
-      // (stale-while-revalidate). The old eviction forced blank → spinner →
-      // refetch on every revisit.
+      // (stale-while-revalidate).
 
       // Drop any older-message pages we paged in for the conversation we're
       // leaving — the next conversation rebuilds its own scrollback window.
@@ -132,7 +126,7 @@ export function useChat(conversationId) {
       abortControllerRef.current = null;
       activeSendRef.current = false;
 
-      // Reset ALL per-conversation state — always clear messages on switch
+      // Reset all per-conversation state — always clear messages on switch
       // so stale messages from the previous conversation don't block SWR sync
       setMessages([]);
       resetReveal();
@@ -504,17 +498,16 @@ export function useChat(conversationId) {
           onChunk: (chunk) => {
             if (isStale()) return;
             if (!streamedContent) setThinkingStep(null);
-            // A FINISHED checklist goes away the moment Blot starts talking — on
-            // EVERY chunk, not just the turn's first. A tool that runs mid-reply
-            // puts its checklist up long after the first chunk was spent, so a
-            // first-chunk-only dismissal left it sitting beside the answer. See
+            // A finished checklist goes away the moment Blot starts talking, on
+            // every chunk, not just the turn's first — a tool that runs mid-reply
+            // puts its checklist up long after the first chunk was spent. See
             // pipelineVisibility for why the client owns this call, and why calling
             // it every chunk costs nothing.
             //
-            // ⚠️ thinkingStep stays on the first chunk. It is the checklist's HEADER,
-            // and a tool running while text streams still needs to name itself —
-            // clearing it here would relabel a live image generation "Building your
-            // plan" (ThinkingIndicator's fallback).
+            // ⚠️ thinkingStep stays on the first chunk. It is the checklist's
+            // header, and a tool running while text streams still needs to name
+            // itself — clearing it here would relabel a live image generation
+            // "Building your plan" (ThinkingIndicator's fallback).
             setPipelineSteps(pipelineStepsWhileTalking);
             streamedContent += chunk;
             setRevealTarget(streamedContent);
@@ -538,37 +531,34 @@ export function useChat(conversationId) {
               setLatestPlanMessageId(message.id);
               setPlanRevising(false);
               /**
-               * ⚠️ THIS IS THE INSTANT A campaign_plans ROW EXISTS, AS FAR AS THE
-               * BROWSER IS CONCERNED. The row is written server-side mid-stream
+               * ⚠️ This is the instant a campaign_plans row exists, as far as the
+               * browser is concerned. The row is written server-side mid-stream
                * (see api/chat/stream), so no client fetch knows about it until
                * something asks — and the welcome tutorial's "Draft a campaign"
-               * item is derived from exactly that row. Without this it stayed
-               * unticked through the whole ad build, with the owner looking at
-               * the plan it was asking them to make.
+               * item is derived from exactly that row.
                */
               globalMutate("tutorial");
             }
             /**
-             * ⚠️ THE ANALYSIS SIGNAL IS RECORDED SERVER-SIDE, INSIDE A TOOL, so
-             * nothing in this tree would ever learn it happened. analyze_ad_performance
-             * writes it (see lib/tutorial/taskSignals) and this is the first moment
-             * the browser is back in the loop.
+             * ⚠️ The analysis signal is recorded server-side, inside a tool, so
+             * nothing in this tree would otherwise learn it happened.
+             * analyze_ad_performance writes it (see lib/tutorial/taskSignals) and
+             * this is the first moment the browser is back in the loop.
              *
-             * ⚠️ CAMPAIGN-PINNED THREADS ONLY, WHICH IS THE WHOLE POINT OF THE
-             * CHECK. That tool exists only on the analyst persona, which only runs
-             * when the conversation carries a campaign_id — so revalidating on
-             * every finished turn everywhere would spend a request per turn to
-             * learn nothing in the overwhelming majority of them.
+             * ⚠️ Campaign-pinned threads only. That tool exists only on the
+             * analyst persona, which only runs when the conversation carries a
+             * campaign_id, so revalidating on every finished turn everywhere would
+             * spend a request per turn to learn nothing in most of them.
              */
             if (conversationMetaRef.current?.campaign_id) {
               globalMutate("tutorial");
             }
             // Optimistically update SWR cache so sync effect doesn't overwrite with stale data.
             //
-            // ⚠️ ONLY IF IT IS NOT ALREADY THERE. A revalidation that lands
+            // ⚠️ Only if it is not already there. A revalidation that lands
             // between the stream finishing and this running already has the
-            // persisted row, and appending on top of it put the same id in the
-            // cache twice — which the sync effect below then copies into
+            // persisted row, and appending on top of it would put the same id in
+            // the cache twice — which the sync effect below then copies into
             // `messages` wholesale, and React renders as two children with the
             // same key.
             mutateRef.current(
@@ -582,13 +572,9 @@ export function useChat(conversationId) {
             );
             // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
             mutateRef.current();
-            // No reconciliation loop here on purpose. `done` now arrives only
-            // after the row is committed, so `message` IS the real row and the
-            // revalidation above cannot race it. This used to retry the fetch
-            // with backoff hunting for a row that the server was writing in the
-            // background — which papered over a stranded approval card, but
-            // silently gave up when the write never landed at all, and the reply
-            // was then missing from history for good.
+            // No reconciliation loop here on purpose. `done` arrives only after
+            // the row is committed, so `message` is the real row and the
+            // revalidation above cannot race it.
             // If this turn saved a business address to the Brand Kit (address card,
             // "Save as default"), the server committed the write before streaming.
             // Revalidate the shared brand-kit cache so a persistently-mounted
@@ -791,7 +777,7 @@ export function useChat(conversationId) {
    * server — it exists so a refused action leaves a visible trace in the
    * conversation instead of only a modal that can be dismissed into silence.
    *
-   * ⚠️ NARROW ON PURPOSE, RATHER THAN EXPOSING setMessages. Handing the raw
+   * ⚠️ Narrow on purpose, rather than exposing setMessages. Handing the raw
    * setter out would let any caller rewrite history in a hook whose entire job is
    * keeping the thread consistent with chat_messages. This can only append, and
    * only a notice.

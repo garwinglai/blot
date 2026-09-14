@@ -1,5 +1,5 @@
 /**
- * POST /api/campaign-actions/execute — Phase 4E.
+ * POST /api/campaign-actions/execute
  *
  * Executes pause/resume/scale/duplicate/revert on Meta after HITL approval.
  * Also logs dismissals (action_type='dismissed') with a user-picked snooze.
@@ -9,8 +9,7 @@
  *   - adset/ad: campaign_metrics_daily.entity_id + user_id → parent campaign
  *   - Fallback for adset: plan_data.campaigns[].ad_sets[].meta_adset_id
  *
- * Every successful mutation writes a decision_log row (using the columns
- * added in the Phase 4E migration). Scale additionally appends to
+ * Every mutation attempt writes a decision_log row. Scale additionally appends to
  * plan_data.scaling_history and mirrors the new budget into
  * plan_data.campaigns[].ad_sets[].budget_cents. Duplicate clones the source
  * plan into a new draft campaign_plans row.
@@ -224,11 +223,10 @@ export async function POST(request) {
     executed_at: errorMessage ? null : startedAt,
   });
 
-  // Creative memory: a refresh ad born in chat never existed in generated_ads, so the
-  // analyzer's live-ad → angle/hook join (fetchCreativeAngles) drew a blank for exactly
-  // the creatives Blot itself chose to test. Record the pushed ad against its Meta id so
-  // the NEXT analysis can attribute the result to the angle that earned it. Best-effort:
-  // the ad is already live, so a bookkeeping failure must never surface as a failed push.
+  // Creative memory: a refresh ad added from chat has no generated_ads row, so record it
+  // against its Meta id. The analyzer's live-ad → angle/hook join (fetchCreativeAngles)
+  // can then attribute the result to its angle. Best-effort: the ad is already live, so
+  // a bookkeeping failure must never surface as a failed push.
   if (!errorMessage && action_type === "add_creative" && result?.adId) {
     try {
       await recordRefreshCreative({
@@ -289,13 +287,10 @@ export async function POST(request) {
     action: action_type,
     entity_type,
     entity_id,
-    // ⚠️ THE CLIENT CANNOT WORK THIS OUT AND NEEDS IT TO REFRESH ANYTHING. Pausing an ad
-    // gives the caller an AD id; every campaign-scoped view it should now re-read is keyed
-    // by the CAMPAIGN (`adsets?campaignId=…`, `ads?campaignId=…`), so a client matching on
-    // what it sent revalidates nothing and the Setup tab keeps showing the old value until a
-    // reload. verifyOwnership already resolved the parent above — returning it costs nothing
-    // and is the only place that answer exists. Null for account-level actions, which have
-    // no campaign parent.
+    // ⚠️ The client needs the parent campaign to refresh anything. Campaign-scoped views are
+    // keyed by the CAMPAIGN (`adsets?campaignId=…`, `ads?campaignId=…`), so a client matching
+    // on the ad id it sent revalidates nothing. Only verifyOwnership knows the parent. Null
+    // for account-level actions.
     campaign_id: parentMetaCampaignId || null,
     result,
     ...(newPlanId && { new_plan_id: newPlanId }),
@@ -414,15 +409,12 @@ function findAdSetInPlan(planData, metaAdSetId) {
 async function executeStatusChange({
   supabase, userId, accessToken,
   entity_type, entity_id, campaignRow, status,
-  resumeSchedule = null,       // Phase 4I.2: { resume_at, resume_reason } on timed pauses
-  clearResumeSchedule = false, // Phase 4I.2: true on resume to null out the schedule
+  resumeSchedule = null,       // { resume_at, resume_reason } on timed pauses
+  clearResumeSchedule = false, // true on resume to null out the schedule
 }) {
   if (entity_type === "campaign") {
     await updateCampaign(accessToken, entity_id, { status });
-    // Sync local Blot campaigns.status + any scheduled-resume columns. The
-    // resume_at / resume_reason fields are additive (Phase 4I.2 migration);
-    // writing them only when we have a schedule or are clearing one keeps
-    // normal pauses untouched.
+    // Sync local Blot campaigns.status + any scheduled-resume columns.
     if (campaignRow?.id) {
       const localStatus = status === "PAUSED" ? "paused" : "live";
       const patch = { status: localStatus, updated_at: new Date().toISOString() };
@@ -479,7 +471,7 @@ async function executeArchive({ supabase, userId, accessToken, entity_type, enti
 // ── Edit ad set settings (first lever: placements) ──────────────────────────
 // Placements (targeting.publisher_platforms / positions) ARE editable in place — a Meta
 // "significant edit", so the ad set re-enters learning. (The conversion event is NOT editable in
-// place — immutable on a published ad set, verified live — so it's advisory, handled elsewhere.)
+// place, it is immutable on a published ad set.)
 // Meta replaces targeting wholesale on update, so we read the LIVE targeting, apply the placement
 // change to the full spec, validate, write, then read back to confirm.
 
@@ -586,14 +578,11 @@ async function executeAddCreative({ accessToken, adAccountId, entity_id, actionP
 // One generated_ads row per creative Blot adds to a live ad set, keyed by the Meta ad
 // id it became. That id is the join every downstream read already uses:
 //   - the analyzer's creative genome (live ad → angle / hook / image)
-//   - per-ad trajectory, which can now say WHICH idea is fatiguing, not just which ad
+//   - per-ad trajectory, which can say WHICH idea is fatiguing, not just which ad
 // The angle/hook come from propose_creative (Blot names them when it commits), so the
-// record carries strategy, not just pixels. No schema change: meta_ad_id is an existing
-// column and everything else rides in metadata JSONB. NOTE the `angle` COLUMN in
-// 20260210_v2_pipeline_columns.sql was never applied to this database — verified live —
-// so angle lives in metadata only. Readers must not select a bare `angle` column:
-// PostgREST fails the WHOLE query on an unknown column, which would take the existing
-// experiment_id genome down with it.
+// record carries strategy, not just pixels. Everything but meta_ad_id rides in metadata
+// JSONB. ⚠️ There is no `angle` column in the live database, so readers must not select
+// one: PostgREST fails the WHOLE query on an unknown column.
 
 async function recordRefreshCreative({ supabase, userId, result, actionParams, parentMetaCampaignId }) {
   const p = actionParams || {};
@@ -695,7 +684,7 @@ async function executeScale({
     throw new Error(`Cannot scale budget on entity_type=${entity_type}`);
   }
 
-  // Persist scaling_history + mirror plan budget (Q5 drift sync)
+  // Persist scaling_history + mirror plan budget
   if (plan_id) {
     await appendScalingHistoryAndSyncPlan(supabase, userId, plan_id, {
       entity_type, entity_id,
@@ -735,7 +724,6 @@ async function appendScalingHistoryAndSyncPlan(supabase, userId, planId, entry) 
     reverted_at: null,
   });
 
-  // Mirror the new budget into the plan (Q5 drift sync).
   const updatedPlanData = {
     ...planData,
     scaling_history: history,
@@ -745,8 +733,7 @@ async function appendScalingHistoryAndSyncPlan(supabase, userId, planId, entry) 
     syncAdSetBudget(updatedPlanData, entry.entity_id, entry.new_budget_cents);
   } else if (entry.entity_type === "campaign") {
     // CBO: budget lives on the campaign entry. Match by campaign_role order
-    // or by meta_campaign_id. The plan already persists meta_campaign_id via
-    // the push route (4B).
+    // or by meta_campaign_id, which the push route persists on the plan.
     syncCampaignBudget(updatedPlanData, entry.entity_id, entry.new_budget_cents);
   }
 

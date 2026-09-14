@@ -2,9 +2,8 @@ import { describe, it, expect } from "vitest";
 import { deriveGeoNameToken, deriveGeoSummary } from "../geoSummary";
 import { geoLabel } from "../../naming";
 
-// The live plan, 2026-08-13: a florist at 675 Ponce De Leon Ave NE, Atlanta,
-// targeting 15 miles. The brief said "Within 15 mi of your business". The ad set
-// was named "Prospecting — US".
+// A local business targeting a 15-mile radius — the ad set name must not
+// fall back to the country.
 const ATLANTA_LOCAL = {
   countries: [],
   regions: [],

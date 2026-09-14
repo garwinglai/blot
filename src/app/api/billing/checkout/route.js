@@ -50,9 +50,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Billing is not configured yet." }, { status: 503 });
   }
 
-  // `plan` selects which subscription price to buy (defaults to pro for back-compat
-  // with the single-plan client). Only paid plans are checkout-able. `interval`
-  // defaults to monthly so an older client that doesn't send it is unaffected.
+  // `plan` selects which subscription price to buy. Only paid plans are checkout-able.
   const { type, amountUsd, plan = "pro", interval = "monthly" } = await request.json();
   const admin = createAdminClient();
 

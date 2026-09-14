@@ -3,29 +3,23 @@
 /**
  * "That Google account is already ours."
  *
- * ⚠️ IT IS AN ALERT WITH A WAY OUT, NOT A REDIRECT. The obvious version of this
- * guard signs the person into the account we found and says nothing, which is
- * the bug it was written to fix. The second-most obvious version bounces them
- * straight into the log-in modal — also wrong, because it decides for them: the
- * reader may have been deliberately opening a SECOND account (a new business, a
- * work address next to a personal one) and picked the wrong Google account by
- * reflex. Both intentions are legitimate, so both doors stay open and the reader
- * chooses.
+ * ⚠️ An alert with a way out, not a redirect. Signing the person straight into
+ * the account we found would say nothing; bouncing them into log-in decides
+ * for them. The reader may be deliberately opening a second account (a new
+ * business, a work address next to a personal one) and picked the wrong
+ * Google account by reflex, so both doors stay open and the reader chooses.
  *
- * ⚠️ IT NAMES THE ADDRESS. "An account already exists" without saying which one
- * is unanswerable when the reader has three Google accounts, and the address is
- * the only part of this they can act on. It comes back from /auth/callback,
- * because Google's account chooser is the only place that knew which one they
- * picked and neither signup surface ever saw it.
+ * ⚠️ It names the address. "An account already exists" without saying which
+ * one is unanswerable when the reader has three Google accounts. It comes
+ * back from /auth/callback, the only place that knows which account they
+ * picked.
  *
- * ⚠️ IT LIVES IN features/auth, NOT NEXT TO EITHER FORM THAT USES IT. Both
- * signup surfaces hit the same refusal — the /start drawer and /signup — and the
- * first version of this sat inside the drawer's own folder, which is how the
- * second surface would have got a near-copy with slightly different wording for
- * the identical dead end.
+ * ⚠️ Lives in features/auth, not next to either form that uses it: both
+ * signup surfaces (/start's drawer and /signup) hit the same refusal and
+ * share this rather than each keeping a near-copy.
  *
- * ⚠️ APRICOT, NOT RED, AND NOT A DIALOG. Nothing has gone wrong and nothing has
- * been lost. They are one click from either destination.
+ * ⚠️ Apricot, not red, and not a dialog. Nothing has gone wrong and nothing
+ * has been lost. They are one click from either destination.
  */
 export default function ExistingAccountNotice({ email, onLogin }) {
   // No margin of its own: it sits in a slot the caller positions, and a margin

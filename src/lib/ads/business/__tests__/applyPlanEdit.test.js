@@ -153,15 +153,8 @@ describe("buildPlanEditPayload — semantic field translation (chat ⇄ brief pa
       changes: [{ field: "objective", new_value: "OUTCOME_LEADS" }],
       planData: samplePlan(),
     });
-    /**
-     * ⚠️ TWO SPELLINGS, TWO HOMES. This asserted Meta form at BOTH levels, and
-     * that was the bug: push reads plan_data.objective through
-     * toPlatformObjective, a Blot→Meta table whose miss case returns
-     * OUTCOME_LEADS — so a Sales plan carrying "OUTCOME_SALES" would have
-     * launched as Leads. resolveOptimization compares against "SALES" too, and
-     * matched nothing. The plan level is Blot form; the campaign copy is Meta
-     * form, which is what push sends and the brief renders.
-     */
+    // The plan-level field stays Blot form ("LEADS"); the campaign copy is Meta
+    // form ("OUTCOME_LEADS"), which is what push sends and the brief renders.
     expect(updates.objective).toBe("LEADS");
     expect(updates.campaigns[0].objective).toBe("OUTCOME_LEADS");
   });

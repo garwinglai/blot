@@ -42,9 +42,9 @@ export function routeObjective(objective, input) {
 }
 
 /**
- * Thrown when the intake objective is outside Phase 4 V1's supported set.
- * The intake UI should catch this and redirect the user (via the Chunk 8
- * guardrail) rather than surface a raw error.
+ * Thrown when the intake objective is outside the supported set.
+ * The intake UI should catch this and redirect the user rather than surface
+ * a raw error.
  */
 export class UnsupportedObjectiveError extends Error {
   constructor(message) {

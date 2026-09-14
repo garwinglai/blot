@@ -14,15 +14,10 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // ⚠️ THE STATUS IN THIS TABLE IS A COPY, AND IT GOES STALE THE MOMENT SOMEONE
-    // touches the campaign in Ads Manager. Nothing on the plan surfaces refreshed
-    // it — the owner paused a campaign on Meta and Blot kept saying "Live on
-    // Meta", on the plans list and inside the plan, indefinitely. Only the
-    // Campaigns page was honest, because it reads Meta directly.
-    //
-    // So the read that every plan surface goes through refreshes first. Bounded
-    // and fail-open: a slow or broken Meta answers with the stored status rather
-    // than an error page, because a slightly old status still beats no list.
+    // ⚠️ campaigns.status is a copy that goes stale when someone edits the campaign
+    // in Ads Manager, and every plan surface reads it through here, so refresh it
+    // from Meta first. Bounded and fail-open: a slow or broken Meta answers with the
+    // stored status rather than an error page.
     await refreshMetaStatuses(supabase, user.id);
 
     const { data: campaigns, error } = await supabase

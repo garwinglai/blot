@@ -117,11 +117,9 @@ describe("angleSplit", () => {
   });
 
   /**
-   * ⚠️ TWO RIVALS IS ALSO TOO FEW, AND THE FLOOR USED TO BE TWO. A live run
-   * printed "Time saved · 2 of 2" and "Ease of use · 2 of 2" under "most of the
-   * set already leads here": with two rivals every angle is 1/2 or 2/2, so both
-   * lists fire on every angle and neither carries information. Three is the
-   * smallest set where "most" can exclude somebody.
+   * ⚠️ TWO RIVALS IS ALSO TOO FEW. With two rivals every angle is 1/2 or 2/2,
+   * so both lists fire on every angle and neither carries information. Three
+   * is the smallest set where "most" can exclude somebody.
    */
   describe("two rivals cannot converge", () => {
     const pair = angleMatrix([
@@ -164,9 +162,9 @@ describe("offerTable", () => {
 
   /**
    * ⚠️ THE MODEL COPIES THE AD'S OWN CASING, so one promotion across four ads
-   * comes back as "Free Shipping" and "Free shipping". Measured live on a
-   * five-brand run: an exact-string Set kept both and the row read as two
-   * offers. The first spelling wins so the advertiser's own words survive.
+   * can come back as "Free Shipping" and "Free shipping" — an exact-string Set
+   * would keep both and read as two offers. The first spelling wins so the
+   * advertiser's own words survive.
    */
   it("folds offers that differ only in casing or spacing", () => {
     const rows = offerTable([

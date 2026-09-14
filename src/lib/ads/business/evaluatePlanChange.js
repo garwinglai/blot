@@ -96,7 +96,7 @@ export function evaluatePlanChange({ plan, brandKit, proposedChanges }) {
     }
   }
 
-  // ── Cascade: detect downstream changes (Phase 4B) ──
+  // ── Cascade: detect downstream changes ──
   // Cascades are for fields OTHER than the one the user edited. Drop any cascade
   // on a concept the user just set — re-deriving their field either restates it
   // (redundant) or contradicts it (confusing: "you set Add to Cart" → "step up to

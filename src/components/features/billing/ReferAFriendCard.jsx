@@ -16,8 +16,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * silently fails to arrive, or quietly disappears, is what turns a referral
  * program into a support thread — the terms belong on the card, not in a FAQ.
  */
-// Defaults read config rather than literals — a hardcoded copy silently went
-// stale when the credit unit was rescaled.
+// Defaults read creditConfig so the copy always matches the real rewards.
 export default function ReferAFriendCard({
   link,
   rewardCredits = REFERRAL_REWARD,

@@ -10,16 +10,12 @@
 /**
  * Every active Meta row for this user, in a STABLE order.
  *
- * ⚠️ AN UNORDERED SELECT IS NOT A STABLE ORDER. Postgres rewrites a row at a new
- * heap position every time it is updated, so `rows[0]` and a bare `.find()` return
- * different rows on different requests once anything touches the table. This
- * account genuinely has two rows carrying the same pixel (one per granted ad
- * account, plus a duplicate), so the read could load its state from one row while
- * the save wrote to another — the answer stored fine and the card still showed
- * "unmapped", with nothing logged anywhere.
- *
- * Ordering by `created_at` fixes it because, unlike `updated_at` or heap order, it
- * never changes.
+ * ⚠️ An unordered select is not a stable order. Postgres can rewrite a row to
+ * a new heap position on update, so `rows[0]` or a bare `.find()` can return a
+ * different row on different requests once anything touches the table. With
+ * pixel data duplicated across rows, a read and a write can silently land on
+ * different ones. Ordering by `created_at` fixes it: unlike `updated_at` or
+ * heap order, it never changes.
  */
 export function rowsForUser(supabase, userId, columns) {
   return supabase
@@ -37,13 +33,11 @@ export function rowsForUser(supabase, userId, columns) {
 /**
  * WHICH pixel the card should ask about.
  *
- * ⚠️ NOT "THE FIRST ROW THAT NAMES ONE". This account has four integration rows,
- * and the oldest belongs to an entirely different business — so the card opened
- * asking about that pixel's events while every live campaign runs on another. The
- * owner would have answered a real questionnaire about the wrong pixel, saved it,
- * and seen nothing change.
+ * ⚠️ Not simply "the first row that names one" — the oldest row can belong to
+ * a different business than the one running live campaigns, so picking by
+ * row age can point the card at the wrong pixel entirely.
  *
- * A pixel someone has recently MEASURED is a pixel in play: the volume cache only
+ * A pixel someone has recently measured is a pixel in play: the volume cache only
  * fills for a pixel a plan or an analysis actually asked about. That is a far
  * better signal of "the one that matters" than row age, and it needs no context
  * threaded in from the caller.
@@ -60,10 +54,10 @@ export function pickPixelId(rows) {
 /**
  * The row to store this pixel's answers on.
  *
- * ⚠️ A ROW THAT ALREADY HOLDS ANSWERS FOR THIS PIXEL WINS EVERYTHING ELSE, so an
- * edit lands on top of the previous answer instead of leaving two copies on two
- * rows for the reader to choose between. Reads no longer depend on this choice at
- * all (see findStoredMap) — this only keeps the write tidy.
+ * ⚠️ A row that already holds answers for this pixel wins over every other
+ * candidate, so an edit lands on top of the previous answer instead of leaving
+ * two copies on two rows. Reads don't depend on this choice (see
+ * findStoredMap) — this only keeps the write tidy.
  */
 export function owningRow(rows, pixelId) {
   const list = rows || [];

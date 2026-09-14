@@ -18,7 +18,7 @@
  *       • RAISE the budget → sustain the floor and keep optimizing.
  *
  * This is the deterministic facts + option construction. The LLM narrates the
- * tradeoff and confirms one with the user (per surface-the-LLM) — it never
+ * tradeoff and confirms one with the user — it never
  * invents the numbers. This is what a naive `monthly ÷ 30` throws away.
  *
  * @param {Object} p

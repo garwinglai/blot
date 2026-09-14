@@ -6,18 +6,12 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
 /**
  * City targeting for the Region picker.
  *
- * ⚠️ WHY THIS OPTION EXISTS. Local targeting used to mean one thing — a radius
- * around a saved street address — so a business that had never saved one could
- * not say where it operates at all. Live on 2026-08-16 an Atlanta event studio
- * was asked for its address six times and got no campaign. A city needs no
- * address and no coordinates, and for most service businesses it is also the
- * truer answer: they serve a metro, not a ring around their office.
+ * A city needs no street address and no coordinates, so a business that never
+ * saved an address can still say where it operates. Most service businesses serve
+ * a metro, not a ring around their office.
  *
- * ⚠️ IT STAYS USABLE WITHOUT META CONNECTED. The search is a convenience that
- * attaches Meta's city key up front; with no connection the user can still add a
- * city by name and push resolves the key at launch. Refusing to accept a typed
- * city when Meta happens to be disconnected would rebuild the dead end this
- * option was added to remove.
+ * ⚠️ It stays usable without Meta connected. The search only attaches Meta's city
+ * key up front. A city added by name gets its key resolved at push.
  */
 export default function CitiesPanel({ selectedCities, onAdd, onRemove, disabled }) {
   const [query, setQuery] = useState("");
@@ -29,9 +23,8 @@ export default function CitiesPanel({ selectedCities, onAdd, onRemove, disabled 
 
   useEffect(() => {
     const q = query.trim();
-    // ⚠️ CLEAR THE FLAG ON THE WAY OUT TOO. Deleting back to one character used to
-    // leave `searching` true forever, so the spinner span the rest of the session
-    // and the "Add …" fallback could never appear again.
+    // Clear `searching` on short queries too, or the spinner sticks and the
+    // "Add …" fallback never appears.
     if (q.length < 2) { setResults([]); setSearching(false); return undefined; }
     const mine = ++seq.current;
     // Set before the debounce, not inside it: the wait is part of what the user is

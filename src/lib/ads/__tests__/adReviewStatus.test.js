@@ -7,12 +7,12 @@ const detail = (ads) => reviewChipDetail(summarizeAdReview(ads));
 
 describe("summarizeAdReview", () => {
   /**
-   * ⚠️ THE CASE THE WHOLE THING EXISTS FOR, taken from a live probe: campaign
-   * ACTIVE, ad set ACTIVE, and one of three ads PENDING_REVIEW while the other
-   * two deliver. There is no campaign-level review status to read, so a chip
-   * driven off the campaign would report nothing in review while an ad sat
-   * queued — and a chip saying "Meta is reviewing this campaign" would tell
-   * someone whose other two ads are already spending that nothing is running.
+   * ⚠️ The case this exists for: campaign ACTIVE, ad set ACTIVE, and one of
+   * three ads PENDING_REVIEW while the other two deliver. There is no
+   * campaign-level review status to read, so a chip driven off the campaign
+   * would report nothing in review while an ad sat queued — and a chip saying
+   * "Meta is reviewing this campaign" would tell someone whose other two ads
+   * are already spending that nothing is running.
    */
   it("counts the ads in review, not the campaign", () => {
     const s = summarizeAdReview([ad("ACTIVE"), ad("PENDING_REVIEW"), ad("ACTIVE")]);
@@ -57,7 +57,7 @@ describe("summarizeAdReview", () => {
   });
 
   /**
-   * ⚠️ A REJECTION IS NOT A WAIT. Time does not fix it, so it must never be
+   * ⚠️ A rejection is not a wait. Time does not fix it, so it must never be
    * folded into "up to 24 hours" — that would have someone waiting out a clock
    * on an ad Meta has already refused.
    */
@@ -65,9 +65,9 @@ describe("summarizeAdReview", () => {
     expect(label([ad("DISAPPROVED"), ad("ACTIVE"), ad("ACTIVE")])).toBe("1 of 3 ads rejected");
     expect(label([ad("DISAPPROVED")])).toBe("Ad rejected");
     expect(label([ad("DISAPPROVED"), ad("DISAPPROVED")])).toBe("All 2 ads rejected");
-    // ⚠️ THE GUARD HAS TO COVER THE TOOLTIP TOO. The timing moved behind the
-    // help icon, so this is now the surface where a clock could wrongly appear
-    // on something time does not fix.
+    // ⚠️ The guard has to cover the tooltip too. The timing lives behind the
+    // help icon, so this is the surface where a clock could wrongly appear on
+    // something time does not fix.
     for (const text of [
       label([ad("DISAPPROVED")]),
       label([ad("DISAPPROVED"), ad("ACTIVE")]),
@@ -79,8 +79,8 @@ describe("summarizeAdReview", () => {
     }
   });
 
-  // The chip shrank, so the detail carries what the label used to. It still has
-  // to answer "how long" and say what the ads NOT in the queue are doing.
+  // The detail has to answer "how long" and say what the ads not in the queue
+  // are doing, since the label itself no longer carries that.
   it("explains the wait and accounts for every other ad", () => {
     expect(detail([ad("PENDING_REVIEW"), ad("ACTIVE"), ad("ACTIVE")]))
       .toBe("Meta checks new ads before they can run, usually within 24 hours. 2 ads are already delivering.");

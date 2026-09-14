@@ -9,8 +9,8 @@ import { ArrowRightIcon, ChatBubbleLeftIcon } from "@heroicons/react/24/outline"
 // and checklist lists. Without the frame the three controls float in the page
 // and the eye has to work out which description belongs to which button.
 //
-// `variant` mirrors the report card: primary is the filled action, quiet is the
-// plain-text dismiss, ask carries the chat icon.
+// `variant`: primary is the filled action, quiet is the plain-text dismiss,
+// ask carries the chat icon.
 function Chip({ label, variant }) {
   if (variant === "primary") {
     return (

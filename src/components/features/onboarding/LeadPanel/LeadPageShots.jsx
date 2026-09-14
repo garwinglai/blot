@@ -3,37 +3,13 @@
 /**
  * The two pictures the read was written from.
  *
- * ⚠️ THE CAPTURE URLS, NOT THE STORED SHOTS. The signed-in panel renders through
- * SectionShot, which fetches `/api/landing-page/audits/{id}/shot` — an
- * authenticated route, against a row in the page-shots bucket keyed by user
- * folder. Before signup there is no audit id and no folder, so neither exists.
- * What does exist is `shot_sources`: the two full-page captures on the scrape
- * host, which are plain images anyone can load. Same evidence, different door.
+ * ⚠️ These use the capture URLs in `shot_sources`, not the stored shots. The
+ * signed-in panel's SectionShot route needs an audit id and a user folder, and
+ * neither exists before signup.
  *
- * ⚠️ WHY IT MATTERS THAT THEY ARE HERE AT ALL. The visitor is being told what is
- * wrong with a page, by something that has never shown them it looked. Seeing
- * their own homepage rendered on a phone and a desktop is the difference between
- * a verdict and a claim — and it is the same reason the audit keeps its
- * screenshots for thirty days after signup.
- *
- * ⚠️ THE TOP OF THE PAGE, NOT THE WHOLE THING. A full-page capture runs to
- * five thousand pixels; scaled to fit it is an unreadable ribbon. Each frame
- * crops to the first screen, which is the one that decides whether anybody
- * scrolls and what nearly every finding is about anyway.
- *
- * ⚠️ EACH DEVICE GETS ITS OWN SHAPE, AND THAT IS THE WHOLE FIX. The captures are
- * 360x5008 and 1920x5689 — a phone-width ribbon and a desktop-width one. Both
- * used to go into the same landscape box at `w-full`, which UPSCALED the phone
- * capture about twice its size and cropped it to roughly the top 130 pixels: the
- * announcement bar and three nav icons at cartoon scale, which read as a broken
- * screenshot rather than as their homepage. The desktop one looked fine in the
- * same box only because 1920 was being scaled DOWN.
- *
- * The frames are viewport aspect ratios, not pixel sizes, so each shows its own
- * first screen at whatever width the column happens to be and neither is ever
- * enlarged past its capture. The phone tile being tall and narrow next to a wide
- * short desktop one is the honest shape of the comparison — same reasoning as
- * FirstScreen in the signed-in report, which matches heights for the same cause.
+ * Each frame crops to the first screen at its own device's aspect ratio. A
+ * full-page capture scaled to fit is an unreadable ribbon, and a phone capture in
+ * a landscape box gets upscaled and cropped to its nav bar.
  */
 
 /**

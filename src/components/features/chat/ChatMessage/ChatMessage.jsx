@@ -90,25 +90,20 @@ function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
 }
 
 
-// ⚠️ RETUNED WHEN THE USER BUBBLE LEFT COAL FOR bg-card. These used to be the
-// -on-dark set, correctly, because coal is a FIXED anchor that does not flip and
-// a themed token painted on it is a light-mode bug. `bg-card` DOES flip
-// (#1f1d26 dark, #ffffff light), so the bug is now the other way round: the
-// -on-dark sweep and the bright fills were built for a permanently dark ground
-// and measure 1.8-2.0 on a white bubble. Every one of these is now the themed
-// member of its pair, which is the same set the AI's prose uses — the two sit on
-// the same ramp now, so they can. Measured on bg-card, both themes: product
-// 5.09 dark / 4.84 light, asset 5.09 / 5.35, unresolved 8.58 / 5.30. See
-// globals.css above .brand-sweep-text before changing the bubble's surface —
-// these numbers are a property of THAT token, not of these classes.
+// ⚠️ Tuned for `bg-card`, which flips with theme (#1f1d26 dark / #ffffff
+// light) — unlike coal, a fixed anchor. These are the same themed colors the
+// AI's prose uses, measured against bg-card: product 5.09 dark / 4.84 light,
+// asset 5.09 / 5.35, unresolved 8.58 / 5.30. See globals.css above
+// .brand-sweep-text before changing the bubble's surface — these numbers are a
+// property of that token, not of these classes.
 const USER_MENTION_COLORS = {
   product: "brand-sweep-text font-semibold",
   asset: "text-plum",
   unresolved: "text-apricot-deep/90 underline decoration-dotted decoration-apricot-deep/60 underline-offset-2",
 };
 
-// Phase 4I.4: plain-English verb for the user-facing message when the
-// campaign picker was opened for a specific action.
+// Plain-English verb for the user-facing message when the campaign picker
+// was opened for a specific action.
 const INTENT_MESSAGE_VERB = {
   pause: "Pause",
   resume: "Resume",
@@ -332,9 +327,8 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   );
 }
 
-// Render the assistant prose. The legacy deterministic strategist cards
-// (setup, profit) were removed with the phase-machine — planning is now
-// purely chat-driven, so this just renders the message prose.
+// Render the assistant prose. No deterministic strategist cards — planning
+// is chat-driven, so this renders only the message prose.
 function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) {
   const content = message.content || "";
   return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
@@ -344,12 +338,11 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const isUser = message?.role === "user";
 
   // Hooks run BEFORE any early return, always. This component returns early for
-  // a thinking indicator, a missing message, and a hidden user message, and
-  // these three used to sit below all of that — so a render that took an early
-  // exit called three fewer hooks than one that didn't. React identifies hook
-  // state by call ORDER, so the moment a single mounted message crosses one of
-  // those branches (a streaming message finishing its thinking phase is exactly
-  // that) the slots shift underneath it and state is read from the wrong hook.
+  // a thinking indicator, a missing message, and a hidden user message. React
+  // identifies hook state by call ORDER, so an early return that skips hooks
+  // shifts every hook's identity the moment a single mounted message crosses
+  // one of those branches — a streaming message finishing its thinking phase
+  // is exactly that.
   const [localCascaded, setLocalCascaded] = useState(null);
   const [rejected, setRejected] = useState(false);
   const { openPanel } = useWorkspace();
@@ -372,23 +365,17 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     if (message.metadata?._hidden) return null;
     return (
       <div className="py-2 flex justify-end">
-        {/* ⚠️ bg-card, NOT bg-coal, AND THE RADIUS IS MIRRORED. coal is a fixed
-            dark anchor that does not flip with the theme — fine when the bubble
-            was the only dark thing in a light column, wrong now that the chat
-            column IS dark (see WorkspaceShell), where coal is barely a step off
-            the ground in dark and is an inverted blob in light. The square
-            corner moves bottom-left to bottom-right so the tail still points at
-            the speaker's own side.
+        {/* ⚠️ bg-card, not bg-coal. coal is a fixed dark anchor that does not
+            flip with the theme, and the chat column itself is dark (see
+            WorkspaceShell), so coal reads as barely a step off the ground in
+            dark and an inverted blob in light. The square corner sits
+            bottom-right so the tail points at the speaker's own side.
 
-            ⚠️ bg-card RATHER THAN THE bg-raised THE ONBOARDING TRANSCRIPT USES,
-            and the difference is measured, not taste. That transcript carries
-            plain sentences; this bubble carries @product and #asset mentions,
-            and on raised (#2b2934) plum falls to 4.37 — under the 4.5 floor the
-            whole palette is built to hold. On card it is 5.09, which is the
-            surface every ramp in globals.css was measured against. card is also
-            what the ramp means: cards and inputs, where raised is popovers and
-            modals. In light the two tokens are the same #ffffff, so this
-            is a dark-mode decision only.
+            ⚠️ bg-card, not bg-raised: this bubble carries @product and #asset
+            mentions, and on raised (#2b2934) plum falls to 4.37, under the 4.5
+            floor the palette is built to hold. On card it's 5.09, the surface
+            every ramp in globals.css is measured against. In light mode both
+            tokens are #ffffff, so this only matters in dark.
 
             Anything styled for the inside of this bubble lives in
             USER_MENTION_COLORS. */}
@@ -426,12 +413,10 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const shouldShowBusinessAddressChoice =
     hasBusinessAddressChoice && !businessAddressResolution && !hiddenChoiceMessageIds?.has(message.id);
   /**
-   * ⚠️ THE CARD STAYS INTERACTIVE AFTER THE CONVERSATION MOVES ON. Unlike the
-   * other choices, this one is deliberately NOT hidden once the user types past
-   * it: they are allowed to keep talking and come back to map later, and the
-   * card is the only place the mapping can be done. Hiding it would strand them
-   * with a question Blot keeps referring to and no way to answer it. The card
-   * locks itself once saved or skipped.
+   * ⚠️ The card stays interactive after the conversation moves on. Unlike the
+   * other choices, it is deliberately NOT hidden once the user types past it —
+   * they can come back to map later, and this is the only place to do it. The
+   * card locks itself once saved or skipped.
    */
   const hasPixelEventMap = message.metadata?.prompt_for_choice?.type === "pixel_event_map";
   const shouldShowProductSelectionChoice =
@@ -475,11 +460,11 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   };
 
   /**
-   * ⚠️ A WALKTHROUGH ANSWER REPLACES THE PROSE, IT DOES NOT SIT BESIDE IT. The row
-   * stores one or two sentences as its text — the history the model reads, and the
-   * fallback for anything that does not know the marker — while the rendered block
-   * is built from the script. Rendering both would say the opening line twice.
-   * See lib/tutorial/choiceMessage.js.
+   * ⚠️ A walkthrough answer replaces the prose, it does not sit beside it. The
+   * row stores one or two sentences as its text (the history the model reads,
+   * and the fallback for anything that doesn't know the marker), while the
+   * rendered block is built from the script. Rendering both would say the
+   * opening line twice. See lib/tutorial/choiceMessage.js.
    */
   const choiceId = choiceIdOf(message);
   if (choiceId) {
@@ -573,12 +558,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             hasMore={message.metadata?.prompt_for_choice?.has_more}
             adAccountId={message.metadata?.prompt_for_choice?.ad_account_id}
             onSelect={({ id, name }) => {
-              // Phase 4I.4: when the picker was opened for a specific action
-              // (intent set on the prompt_for_choice), ship the selected
-              // campaign + intent through extraMetadata so the stream route
-              // assembles its context and calls the real action tool. Without
-              // an intent, open the campaign's Blot's Analysis panel and let the
-              // user run the report from the Analyze/Reanalyze button.
+              // When the picker was opened for a specific action (intent set on
+              // the prompt_for_choice), ship the selected campaign + intent
+              // through extraMetadata so the stream route assembles its context
+              // and calls the real action tool. Without an intent, open the
+              // campaign's Blot's Analysis panel and let the user run the report
+              // from the Analyze/Reanalyze button.
               const intent = message.metadata?.prompt_for_choice?.intent;
               const replyText = message.metadata?.prompt_for_choice?.reply_text;
               if (replyText) {
@@ -618,10 +603,10 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // Scope the next turn to the chosen account. selectedAdAccountId rides
               // extraMetadata into the stream route, which stores it on the conversation.
               //
-              // ⚠️ THE REPLY IS THE ASKING TOOL'S TO CHOOSE. This used to always send
-              // "Show me campaigns in X" — correct for the analyst, and a derailment
-              // when the question came from campaign planning, where the owner would
-              // pick an account and get a campaign list instead of their plan.
+              // ⚠️ The reply is the asking tool's to choose. A hardcoded "Show me
+              // campaigns in X" is correct for the analyst, but a derailment during
+              // campaign planning, where picking an account should not produce a
+              // campaign list instead of the plan.
               const replyText =
                 message.metadata?.prompt_for_choice?.reply_text?.replace("{name}", name)
                 || `Show me campaigns in ${name}`;
@@ -685,7 +670,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
           <p className="mt-3 text-xs text-slate italic">Revising plan...</p>
         )}
-        {/* The landing-page check speaks through Blot's reply now (buildDestinationCheckNote),
+        {/* The landing-page check speaks through Blot's reply (buildDestinationCheckNote),
             not a card under the plan. The full list stays on the Review step. */}
         {message.metadata?.page_analysis_offer && (
           <OpenPageAnalysisCard offer={message.metadata.page_analysis_offer} />
@@ -698,9 +683,8 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           // When the error maps to a known integration-missing state (Meta not
           // connected, no products, brand kit not set, etc.), the LLM's prose
           // already explains the situation conversationally — just render the
-          // panel-link CTA inline so the user has a clear next step. Skipping
-          // the red "Couldn't complete" card avoids the duplicate-response UX
-          // we saw on the "how are my ads doing?" flow.
+          // panel-link CTA inline so the user has a clear next step, and skip
+          // the red "Couldn't complete" card that would duplicate that message.
           // For unrecognized errors (no panel-link match), surface the card
           // so the user sees the technical reason — those are real bugs.
           const link = getPanelLink(message.metadata.tool_error.error);
@@ -806,12 +790,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           onRefetchMessages={onRefetchMessages}
         />
       )}
-      {/*
-        CreativePlanApprovalCard branch removed (2026-05-26). Angle approval
-        is fully chat-native: Blot proposes angles in prose, user agrees in
-        chat, confirm_creative_plan tool fires and starts generation
-        immediately. No card surface.
-      */}
       {pendingAction && pendingAction.action === "propose_ad_regeneration" && (
         <AdRegenerationApprovalCard
           pendingAction={pendingAction}

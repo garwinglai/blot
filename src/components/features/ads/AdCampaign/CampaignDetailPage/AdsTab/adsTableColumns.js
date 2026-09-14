@@ -6,8 +6,7 @@ import { objectiveMetricLabel, objectiveMetricValue, isSwitchedOn, displayCtr } 
 export function buildAdsColumns(objective) {
   return [
     { id: "name", label: "Ad name", align: "left", accessor: (ad) => ad.name || "", filterable: true, sortable: true },
-    // ⚠️ SORTS THE SWITCH, NOT THE DELIVERY. See the same note on the ad sets
-    // columns: the cell shows On/Off, so that is what the sort has to order by.
+    // ⚠️ Sorts the On/Off switch shown in the cell, not Meta's effective status.
     { id: "status", label: "Status", align: "left", accessor: (ad) => (isSwitchedOn(ad) ? "On" : "Off"), filterable: true, sortable: true, filterType: "select" },
     { id: "spend", label: "Spend", align: "right", accessor: (ad) => ad.insights?.spend ?? null, sortable: true },
     { id: "efficiency", label: objectiveMetricLabel(objective), align: "right", accessor: (ad) => objectiveMetricValue(ad.insights, objective), sortable: true },

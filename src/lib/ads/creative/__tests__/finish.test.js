@@ -22,9 +22,9 @@ describe("the finish menu", () => {
     }
   });
 
-  // ⚠️ POSITIVE PHRASING ONLY. A named exclusion is still a named thing and
-  // diffusion models draw it — the measured lesson that put "no generic person at a
-  // laptop" in the SaaS craft line and produced a person at a laptop.
+  // ⚠️ Positive phrasing only. A named exclusion is still a named thing and
+  // diffusion models draw it — "no generic person at a laptop" produces a
+  // person at a laptop.
   it("no direction names something to avoid", () => {
     const forbidden = /\b(no|not|never|avoid|without|don't|dont)\b/i;
     for (const f of FINISHES) {
@@ -32,9 +32,9 @@ describe("the finish menu", () => {
     }
   });
 
-  // ⚠️ CRAFT, NOT SUBJECT. CRAFT_BY_TYPE.saas once opened "Real photographic
-  // hardware — an actual screen, laptop or phone" and put a laptop in every software
-  // ad this repo produced. A finish must never name a thing to put in the frame.
+  // ⚠️ Craft, not subject. A finish must never name a thing to put in the frame —
+  // "real photographic hardware" reads fine, but "an actual screen, laptop or
+  // phone" puts a laptop in every software ad.
   it("no direction names a subject", () => {
     const subjects = /\b(laptop|phone|screen|desk|person|people|office|product shot|hands)\b/i;
     for (const f of FINISHES) {
@@ -52,8 +52,8 @@ describe("awareness bands", () => {
     }
   });
 
-  // ⚠️⚠️ THE POINT OF THE FILE. "Everything comes back too cinematic" is this line.
-  // The produced look stays available and stops being what you get by default.
+  // ⚠️ The point of the file: the produced look stays available and stops being
+  // what you get by default.
   it("the produced look is reachable from most_aware only", () => {
     for (const stage of AWARENESS_STAGES) {
       const has = finishBandForAwareness(stage).includes("campaign");
@@ -75,10 +75,8 @@ describe("awareness bands", () => {
 });
 
 /**
- * ⚠️ THE USER-PICK CASES ARE GONE, and so is the surface they tested. The Creative Studio
- * was the only thing that could pass `requested`; it has been deleted, so that branch had
- * no caller and `FINISH_AUTO` shaped a dropdown nothing rendered. What survives here is the
- * half that still does work: a deterministic STARTING POINT that spreads a cohort.
+ * resolveFinish is a deterministic starting point that spreads a cohort, not a
+ * user pick — nothing calls it with a requested finish.
  */
 describe("resolveFinish, now a starting point rather than the decision", () => {
   it("rotates within the band so a set is not one finish repeated", () => {
@@ -103,14 +101,9 @@ describe("resolveFinish, now a starting point rather than the decision", () => {
 });
 
 /**
- * THE MENU. Until 2026-09-08 exactly one finish reached the brief and nobody chose it: the
- * user surface was deleted so `requested` was always null, and a chat one-off always runs at
- * adIndex 0 so the rotation was a constant. Five finishes existed, three were reachable, and
- * `studio` and `campaign` were reachable by nothing at all.
- *
- * The pick now belongs to the model that can see the product, on the same contract the shot
- * menu already has: nothing removed, misfits shown WITH the reason, rotation demoted to a
- * starting point.
+ * The pick belongs to the model that can see the product, on the same contract
+ * the shot menu has: nothing removed, misfits shown with the reason, rotation
+ * demoted to a starting point.
  */
 describe("partitionFinishesByAwareness", () => {
   it("never removes a finish — every one is either a fit or a stretch", () => {

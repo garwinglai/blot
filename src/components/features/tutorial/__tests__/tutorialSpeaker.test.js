@@ -17,11 +17,8 @@ const html = () =>
  */
 describe("the mark on Blot's tutorial blocks", () => {
   /**
-   * ⚠️ BOTH LOGOS SHIP AND CSS PICKS ONE. The theme class is set pre-paint, so
-   * branching in JS would flash the wrong mark on load. The failure mode this
-   * guards is the ink mark being drawn on the near-black dark ground, where it is
-   * invisible — and a missing avatar looks like a layout bug, not a theme bug, so
-   * it gets debugged in the wrong place.
+   * Both logos ship and CSS picks one: the theme class is set pre-paint, so
+   * branching in JS would flash the wrong mark on load.
    */
   it("ships a light and a dark mark rather than choosing in JS", () => {
     const markup = html();
@@ -29,21 +26,16 @@ describe("the mark on Blot's tutorial blocks", () => {
     expect(markup).toContain("logo-dark");
   });
 
-  /**
-   * ⚠️ DECORATIVE, AND IT HAS TO SAY SO. The prose beside it already names the
-   * speaker, so an announced logo on every step is nine interruptions telling a
-   * screen reader user something the words have already said.
-   */
+  /** Decorative: the prose beside it already names the speaker. */
   it("hides the mark from screen readers", () => {
     expect(html()).toContain('aria-hidden="true"');
   });
 
   /**
-   * ⚠️ THE GUTTER AND THE MARK ARE ONE MEASUREMENT IN TWO FILES, which is exactly
-   * how a column drifts. Anything that is NOT Blot speaking (the section
-   * headings) has to line up with the text using TUTORIAL_GUTTER, so growing the
-   * mark without growing the gutter leaves those headings hanging off the left of
-   * every paragraph. Nothing about that throws.
+   * The gutter and the mark are one measurement in two files: anything that
+   * is not Blot speaking lines up with the text using TUTORIAL_GUTTER, so
+   * growing the mark without growing the gutter leaves those headings
+   * hanging off the left of every paragraph.
    */
   it("keeps the gutter equal to the mark plus its gap", () => {
     const src = read("TutorialSpeaker.jsx");
@@ -55,13 +47,7 @@ describe("the mark on Blot's tutorial blocks", () => {
     expect(gutter).toBe(size + gap);
   });
 
-  /**
-   * ⚠️ EVERY BLOCK BLOT SPEAKS IN, OR THE UNMARKED ONE READS AS SOMEBODY ELSE.
-   * There are only two, and the outro is the one most likely to be forgotten: it
-   * is written months apart from the steps and sits below the seam where the real
-   * conversation begins, which is precisely where an unattributed paragraph is
-   * most confusing.
-   */
+  /** Every block Blot speaks in, or the unmarked one reads as somebody else. */
   it("marks the step blocks and the outro", () => {
     for (const file of ["TutorialStepBlock.jsx", "TutorialOutro.jsx"]) {
       expect(read(file), file).toMatch(/<TutorialSpeaker>/);
@@ -69,9 +55,8 @@ describe("the mark on Blot's tutorial blocks", () => {
   });
 
   /**
-   * ⚠️ THE HEADINGS SHARE THE COLUMN WITHOUT TAKING A MARK. They are chapter
-   * dividers, not Blot talking, so a mark would claim the words are spoken. They
-   * still have to sit on the text's left edge.
+   * The headings share the column without taking a mark: they are chapter
+   * dividers, not Blot talking, but still sit on the text's left edge.
    */
   it("indents the section headings without marking them", () => {
     const src = read("TutorialSectionHeader.jsx");

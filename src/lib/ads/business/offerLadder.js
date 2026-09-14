@@ -1,25 +1,24 @@
 /**
  * What each offer on the table would cost, priced against the same break-even.
  *
- * ## ⚠️ THE OFFER IS THE ONE DECISION NOBODY EVER MADE
+ * ## ⚠️ The offer is the one decision nobody ever made
  *
- * Nothing in the product asks what promotion the owner already runs. Blot DERIVES one as
+ * Nothing in the product asks what promotion the owner already runs. Blot derives one as
  * a single line inside the angles message, and its `margin_impact_pct_points` is a model
  * estimate that `applyOfferToEconomics` then feeds into break-even in both resolution
  * points. So a number the owner never saw, never confirmed and never chose sets the
- * ceiling on what a sale is allowed to cost. Live, three ads once all carried one refund
- * line nobody had agreed to.
+ * ceiling on what a sale is allowed to cost.
  *
- * ## ⚠️ IT PRICES OPTIONS. IT DOES NOT RANK THEM, AND IT MUST NOT.
+ * ## ⚠️ It prices options. It does not rank them, and it must not.
  *
  * There is no table here saying 20% off is "strong" and free shipping is "weak". A
  * strength ladder written by us is the prescriptive playbook this repo keeps deleting:
  * what an offer is worth depends on the margin, the price, the awareness of the buyer and
  * what the competition is already doing, and we know one of those four. So strength is
- * DERIVED FROM THE ARITHMETIC — an offer is as strong as the margin it gives away — and
+ * derived from the arithmetic — an offer is as strong as the margin it gives away — and
  * the choice between them stays with Blot, who can see the rest.
  *
- * ## ⚠️ FULL PRICE IS ALWAYS ON THE TABLE
+ * ## ⚠️ Full price is always on the table
  *
  * It is the only option that costs nothing, it is what most of these businesses should
  * pick, and an options list that omits it quietly frames "which discount" as the
@@ -35,15 +34,15 @@ import { normalizeOffer } from "@/lib/ads/strategy/strategyShape";
 /**
  * How much of the margin this offer hands over, in points.
  *
- * ⚠️ NULL IS NOT ZERO. An offer whose cost nobody has stated is UNKNOWN, and treating
- * unknown as free is exactly how an unconfirmed estimate became a break-even. The caller
- * marks these `needs_confirmation` rather than pricing them as though they were free.
+ * ⚠️ Null is not zero. An offer whose cost nobody has stated is unknown, and treating
+ * unknown as free lets an unconfirmed estimate quietly become a break-even input. The
+ * caller marks these `needs_confirmation` rather than pricing them as though free.
  */
 export function marginCost(offer) {
   const o = normalizeOffer(offer);
   if (!o) return 0;
   /**
-   * ⚠️ NO `Number()` COERCION HERE. `Number(null)` is 0 and `Number.isFinite(0)` is true,
+   * ⚠️ No `Number()` coercion here. `Number(null)` is 0 and `Number.isFinite(0)` is true,
    * so coercing first turns the exact case this function exists to catch — a cost nobody
    * stated — into a confident "costs nothing". normalizeOffer has already reduced both
    * fields to a finite number or null, so read them as they are.
@@ -90,7 +89,7 @@ function priceOption({ offer, product, projectedCpaCents, currency, confirmedDes
     is_full_price: normalized == null,
     margin_points_given_up: marginCost(offer),
     /**
-     * ⚠️ AN UNCONFIRMED COST MAKES THE WHOLE ROW PROVISIONAL, including its break-even.
+     * ⚠️ An unconfirmed cost makes the whole row provisional, including its break-even.
      * Showing a firm figure computed from a guess is worse than showing no figure: the
      * owner has no way to tell which of the two they are looking at.
      */
@@ -107,9 +106,9 @@ function priceOption({ offer, product, projectedCpaCents, currency, confirmedDes
 /**
  * Every offer worth putting to the owner, each with what it does to the money.
  *
- * ⚠️ CANDIDATES COME FROM THE CALLER, NOT FROM HERE. The page audit finds what they
+ * ⚠️ Candidates come from the caller, not from here. The page audit finds what they
  * already run; Blot proposes alternatives from what it knows about the business. This
- * function's job is that they are all priced the SAME way, so the comparison is real.
+ * function's job is that they are all priced the same way, so the comparison is real.
  *
  * @param {Object[]} args.candidates  raw offers — phrases or structured objects
  * @param {string[]} args.confirmedDescriptions offers whose cost the OWNER stated
@@ -160,11 +159,11 @@ export function buildOfferOptions({
 /**
  * May the offer be the thing this campaign TESTS?
  *
- * ⚠️ ONE VARIABLE AT A TIME, AND THE ANGLES ARE ALREADY IT. A campaign whose ad sets
+ * ⚠️ One variable at a time, and the angles are already it. A campaign whose ad sets
  * differ by angle is measuring angles; make the offer differ too and every result has two
  * explanations and settles neither. `offerMatchesAngle` exists for the same reason one
  * level down — an "offer" that is really one of the angles turns the variable into a
- * constant, which is how three ads ended up carrying one refund line.
+ * constant.
  *
  * At these budgets the arithmetic closes the argument on its own: ~50 conversions a week
  * funds ONE ad set out of the learning phase, so splitting the spend across offer arms

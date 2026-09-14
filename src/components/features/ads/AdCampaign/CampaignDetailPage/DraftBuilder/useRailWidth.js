@@ -13,9 +13,9 @@ const STORAGE_KEY = "builderRailWidth";
 /**
  * The draggable width of the builder's structure rail, persisted across visits.
  *
- * Lifted out of PlanAdSetsTab, which had the same drag with its own key —
- * two rails in the same panel remembering two different widths made resizing
- * one feel like it had failed when the other reappeared at its old size.
+ * Shared across surfaces, not reimplemented per component: two rails in the
+ * same panel remembering different widths makes resizing one feel like it
+ * failed when the other reappears at its own size.
  */
 export function useRailWidth() {
   const [railWidth, setRailWidth] = useState(() => {

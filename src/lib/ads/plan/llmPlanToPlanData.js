@@ -73,8 +73,7 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
   // when a budget_recommendation with sale numbers exists (it can, if the
   // product carries economics). This is the CHOKEPOINT: every plan_data flows
   // through here, and the `?? computeBudgetRec` fallbacks below would otherwise
-  // pull those sale CPAs back in and defeat the decision-context null (the exact
-  // leak seen in dogfood: a Traffic plan showing a $34 target / $49 break-even).
+  // pull those sale CPAs back in and defeat the decision-context null.
   const upperFunnel = isUpperFunnelObjective(llmPlan.campaigns[0]?.objective);
 
   // Derive plan-level totals from sum of campaign budgets
@@ -308,13 +307,11 @@ function translateAdSet(adset, idx, savedGeo, geoUnresolved = false) {
     // The NAME is derived, not quoted from the model.
     //
     // Geo is a fact we already hold (savedGeo, three lines up, is the whole
-    // reason targeting is trustworthy on this path). Letting the model assert it
-    // in free text meant the name could contradict the targeting beside it, and
-    // it did: a florist targeting 15 miles of Atlanta got an ad set called
-    // "Prospecting — US", and that string is what transform.js sends to Meta.
-    // Right targeting, wrong label, and the label is what the owner reads in Ads
-    // Manager. Same composition as the deterministic builders, so both paths
-    // produce one vocabulary.
+    // reason targeting is trustworthy on this path). Letting the model assert
+    // the name in free text risks it contradicting the targeting beside it —
+    // right targeting, wrong label, and the label is what the owner reads in
+    // Ads Manager (and what transform.js sends to Meta). Same composition as
+    // the deterministic builders, so both paths produce one vocabulary.
     name: buildAdSetLabel(adset.audience_role, geo),
     role: adset.audience_role || "cold",
     audience_type: adset.audience_role || "cold",

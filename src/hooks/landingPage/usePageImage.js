@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 /**
  * One authenticated image from the audit routes, as an object URL plus its headers.
  *
- * ⚠️ NOT `<img src="/api/...">`, AND NOT SWR. These routes answer with image BYTES and put the
+ * ⚠️ Not `<img src="/api/...">`, and not SWR. These routes answer with image bytes and put the
  * geometry a caller needs — the render width, the section height — in headers, so the response has
  * to be read rather than handed to the browser. Fetching to a blob is what makes those headers
  * reachable at all.
  *
- * ⚠️ THE OBJECT URL IS REVOKED ON THE WAY OUT. A page audit can draw a dozen of these (a crop per
+ * ⚠️ The object URL is revoked on the way out. A page audit can draw a dozen of these (a crop per
  * finding, plus both full pages) and each one holds its blob in memory until it is released.
  * Skipping this leaks the whole page image every time the owner opens a different audit.
  *

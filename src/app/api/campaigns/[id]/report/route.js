@@ -86,12 +86,10 @@ export async function POST(request, { params }) {
           metaCampaignId,
           onEvent: send,
           timeZone,
-          // ⚠️ THIS IS THE "DID MY FIX WORK" SIGNAL. A campaign analysed before and
-          // being analysed again is someone checking on a change they made, and the
-          // commonest change a report provokes is fixing a slow landing page. Serving
-          // them the stored reading there would say their work did nothing, so a
-          // re-check re-measures for real. The cron never sets this; only this route,
-          // which is the only door a person clicks.
+          // ⚠️ A re-check re-measures for real. Analysing a campaign again usually
+          // means checking a change the owner made (often a slow landing page), and
+          // the stored reading would say their work did nothing. Only this route sets
+          // it, the cron never does.
           isRecheck: !!cooldown.lastAnalyzedAt,
         });
         // result.ok === false carries a user-facing message (e.g. no data yet).

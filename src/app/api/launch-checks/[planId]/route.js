@@ -62,7 +62,7 @@ export async function GET(_request, { params }) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Launch checks read the destination page (Firecrawl + vision). Ungated until now.
+    // Launch checks read the destination page (Firecrawl + vision), so they are credit-gated.
     const gate = await spendGate(user, supabase);
     if (gate) return gate;
     const { planId } = await params;
@@ -86,12 +86,9 @@ export async function GET(_request, { params }) {
     }
 
     // ── Integration row (Meta account)
-    // Embedded signup writes one row per granted ad account, so a user with
-    // multiple accounts has multiple active rows. Don't use .maybeSingle() —
-    // it errors when more than one row matches, which would silently make
-    // the gate read "not connected" even though Meta is fully linked.
-    // Prefer a row with an ad_account_id; fall back to any active row (so
-    // the "no accounts selected" state still surfaces correctly).
+    // ⚠️ Embedded signup writes one row per granted ad account. .maybeSingle()
+    // errors when more than one row matches, which would make the gate read
+    // "not connected" for a fully linked multi-account user.
     const { data: integrationRows, error: integrationErr } = await supabase
       .from("user_integrations")
       .select("*")
@@ -103,7 +100,8 @@ export async function GET(_request, { params }) {
     }
     // Resolve the SAME account push will launch on: honor the account pinned
     // to this plan (Review account picker) so the gate detail matches reality,
-    // then fall back to the first connected account.
+    // then any row with an ad account, then any active row (so the "no accounts
+    // selected" state still surfaces).
     const pinnedAccountId = getPlanAdAccountId(plan.plan_data);
     const integration =
       (integrationRows || []).find((r) => r.ad_account_id === pinnedAccountId) ||
@@ -111,7 +109,7 @@ export async function GET(_request, { params }) {
       (integrationRows || [])[0] ||
       null;
 
-    // ── Run the hard gates (2 sync + 2 async)
+    // ── Run the gates
     const metaAccount = checkMetaAccountConnected(integration);
     const fbPage = checkFacebookPageSelected(integration, plan.plan_data?.identity);
 
@@ -183,8 +181,6 @@ export async function GET(_request, { params }) {
       .maybeSingle();
     const leadForm = checkLeadForm({ planData: plan.plan_data, creatives: cohort?.creatives || null });
 
-    // Only surface hard, blocking gates — soft advisories are dropped so the
-    // launch review shows just the gaps the user must fulfill.
     // Which pixel event counts as a result. Blocks only when the standard event
     // has never fired AND the pixel offers something else it could be — see
     // checkConversionEvent for why a soft warning was not enough.
@@ -202,16 +198,17 @@ export async function GET(_request, { params }) {
       console.error("[launch-checks] conversion-event gate failed:", err?.message);
     }
 
+    // Only hard, blocking gates. Soft results are dropped so the launch review
+    // shows just the gaps the user must fill.
     const gates = [metaAccount, fbPage, fundingSource, pixelGate, conversionEvent, leadForm].filter(
       (g) => g.severity === "hard",
     );
 
     // ── Everything that does NOT block the launch ────────────────────────
     // One builder owns all of it (pixel blind spot, Instagram identity, the landing page and
-    // whether it's still the page these ads point at). Previously these lived in three places
-    // firing at three different times, so Review could read "All clear" while a check it
-    // couldn't see held something serious. Never blocks, and never breaks the gates: a failure
-    // leaves the lists empty rather than failing the whole response.
+    // whether it's still the page these ads point at), so Review never reads "All clear" while
+    // another check holds something serious. A failure leaves the lists empty rather than
+    // failing the whole response.
     const { data: instagramIntegration } = await supabase
       .from("user_integrations")
       .select("metadata")

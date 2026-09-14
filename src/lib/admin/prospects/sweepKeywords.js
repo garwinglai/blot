@@ -2,30 +2,19 @@
  * Seed keywords for the advertiser sweep. A plain ordered list — no model
  * chooses these, the sweep walks the array from index 0.
  *
- * ⚠️ EVERY KEYWORD HERE WAS MEASURED, and the number beside it is the share of
- * advertisers it returned that fall in Blot's avatar band (500-150k page likes,
- * i.e. plausibly $50-200k/mo owner-operators rather than Amazon). Measured
- * 2026-09-02 against the live Ad Library, one page per keyword.
+ * ⚠️ The number beside each keyword is the measured share of advertisers it
+ * returns that fall in Blot's avatar band (500-150k page likes, i.e. plausibly
+ * $50-200k/mo owner-operators rather than Amazon).
  *
- * ⚠️ THE ORDER IS THE QUALITY CONTROL. The sweep stops as soon as it hits the
- * target count, so the best-measured keywords run first and the marginal ones at
- * the bottom only get used if volume demands it. Adding a keyword in the middle
- * silently downgrades everything after it — append, or re-measure.
+ * ⚠️ The order is the quality control. The sweep stops as soon as it hits the
+ * target count, so the best-measured keywords run first. Adding a keyword in
+ * the middle silently downgrades everything after it — append, or re-measure.
  *
- * ⚠️ NARROW BEATS BROAD, AND IT IS NOT CLOSE. The first sweep used category
- * words and they were the worst performers in the whole list, because giant
- * advertisers run so many ads that they own every broad term:
+ * ⚠️ Narrow product terms beat broad category terms: a broad term like "protein
+ * powder" or "vitamins" is owned by giant advertisers who run so many ads they
+ * fill the results. Add specific products, not categories.
  *
- *     weight loss 20%   protein powder 39%   vitamins 42%   skincare serum 52%
- *     scalp serum 95%   creatine gummies 92%  self tanner 90%  gua sha 82%
- *
- * Same category, same market — the difference is entirely specificity. "toddler
- * shoes" returned SHEIN at 2.2M likes and scored 20%. Those broad terms are
- * deliberately deleted rather than reordered; they cost a call and return
- * Walmart. If you add keywords, add SPECIFIC PRODUCTS, not categories.
- *
- * Weighted toward product (37) over service (12) by request. The service terms
- * that survived are the strongest performers from the first live sweep.
+ * Weighted toward product (37) over service (12) by request.
  */
 
 export const SWEEP_KEYWORDS = [
@@ -95,13 +84,3 @@ export const SWEEP_KEYWORDS = [
   "beard oil",            // 60%
   "colostrum supplement", // 60%
 ];
-
-/**
- * DELETED, WITH CAUSE — do not re-add without re-measuring:
- *   weight loss 20% · toddler shoes 20% (SHEIN) · protein powder 39% ·
- *   vitamins 42% · slow feeder bowl 45% · meal prep containers 45% ·
- *   hot sauce 46% · acne patches 47% · blue light glasses 50% ·
- *   skincare serum 52% · matcha powder 52% · body scrub 53% · packing cubes 55% ·
- *   travel backpack 56% · garden planter 56% · espresso machine 57% ·
- *   loose leaf tea 57% · massage gun (returned zero advertisers)
- */

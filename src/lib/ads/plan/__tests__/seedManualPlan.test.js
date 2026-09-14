@@ -39,8 +39,8 @@ describe("seedManualPlan", () => {
   });
 
   /**
-   * ⚠️ TWO SPELLINGS, TWO HOMES. resolveOptimization compares the PLAN's
-   * objective against the Blot form; push sends the CAMPAIGN's, which is the
+   * ⚠️ Two spellings, two homes. resolveOptimization compares the plan's
+   * objective against the Blot form; push sends the campaign's, which is the
    * Meta form. Writing one string to both is how a Traffic plan pushes as link
    * clicks.
    */
@@ -96,10 +96,10 @@ describe("seedManualPlan", () => {
     expect(pd.margin_percent).toBe(62);
   });
 
-  // ⚠️ `id` on the product shape the API returns is the SHOPIFY id, not the row UUID. This used to
-  // read `product.dbId || product.id`, so a product arriving without a dbId wrote a non-UUID into
-  // product_focus.product_id — which does not throw, it just makes every later lookup resolve to
-  // nothing. A plan silently detached from its product is worse than one that admits it has none.
+  // ⚠️ `id` on the product shape the API returns is the SHOPIFY id, not the row UUID. Falling back
+  // to it would write a non-UUID into product_focus.product_id — which does not throw, it just
+  // makes every later lookup resolve to nothing. A plan silently detached from its product is
+  // worse than one that admits it has none.
   it("never falls back to the Shopify id when the row id is missing", () => {
     const pd = seedManualPlan({
       objective: "OUTCOME_SALES",

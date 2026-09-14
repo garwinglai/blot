@@ -9,13 +9,8 @@ import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 /**
  * Optimization-event editor — the conversion event Meta optimizes toward.
  *
- * ⚠️ THE OPTIONS COME FROM resolveOptimization, NOT FROM A LIST KEPT HERE. This
- * file used to hold its own copy and the two drifted apart: Leads was given a
- * single option (Lead) long after push started accepting CompleteRegistration
- * and Subscribe, and Sales was offered a "Link click" that validSalesEvent
- * silently coerced back to Purchase. A menu that disagrees with what push
- * accepts is a value that dies at the last inch, after surviving every layer of
- * code beneath it.
+ * ⚠️ The options come from resolveOptimization, not a list kept here. A menu that
+ * disagrees with what push accepts saves a value push later coerces or drops.
  */
 const EVENT_COPY = {
   PURCHASE: { label: "Purchase", desc: "A completed sale. The strongest signal, and it needs about 50 a week for Meta to learn from." },
@@ -37,13 +32,9 @@ const EVENT_COPY = {
 export default function OptimizationEventEditor({ isOpen, onClose, objective, currentEvent, onSave }) {
   const options = optimizationEventOptions(objective);
   /**
-   * ⚠️ AN UNSET ROW OPENS WITH NOTHING SELECTED. This used to seed
-   * defaultOptimizationEvent, so a row deliberately cleared by an objective
-   * change opened with Purchase (or Link click) already ticked — and the owner
-   * closing the modal, or hitting save on the pre-tick, recorded a decision they
-   * never made. That is the same silent default the launch gate exists to catch,
-   * arriving through the menu instead. Blank means blank; the default is push's
-   * last-resort fallback, not a suggestion wearing a radio button.
+   * ⚠️ An unset row opens with nothing selected. Pre-ticking a default (such as
+   * defaultOptimizationEvent) lets the owner save a decision they never made, the
+   * silent default the launch gate exists to catch.
    */
   const [event, setEvent] = useSeedOnOpen(isOpen, currentEvent || "");
 

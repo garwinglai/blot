@@ -1,22 +1,13 @@
 /**
  * Everything true about a campaign that does NOT block its launch, in one shape, from one place.
- *
- * Why this exists: Blot answered "is this ready?" in four places at three different times. The
- * pixel-event warning only appeared after the owner clicked Launch. The landing-page result was
- * frozen at plan-build and went stale the moment they edited the destination. The Instagram
- * warning lived at push only. Nothing knew the whole picture, so Review could say "All clear"
- * while a check it couldn't see was holding something serious.
- *
- * So: one builder, called when the owner opens Review, returning
+ * Called when the owner opens Review, so Review never says "All clear" while a check it can't
+ * see is holding something serious. Returns
  *   advisories — real, costly, NOT blocking. The owner decides.
  *   verified    — what Blot checked and found fine. The receipts, and the only trace a passing
  *                 check leaves anywhere.
  *
- * Blockers stay where they are (the launch-checks gates own those, each with its own fix-it UI).
- * Push keeps running its own copy at click time, because things change between Review and the
- * click — but it should now be confirming what the owner already saw, never breaking news.
- *
- * Adding the next check means adding one entry here, not a fifth system.
+ * Blockers live in the launch-checks gates, each with its own fix-it UI. Push re-runs its own
+ * checks at click time because things change between Review and the click.
  */
 
 import { checkOptimizationEventTracked } from "./preLaunchChecks";
@@ -90,8 +81,7 @@ function destinationEntries(planData) {
       verified: [{
         id: "landing_page",
         title: "Your landing page",
-        // The receipt for a check the owner can't otherwise see. Every build reads the page now,
-        // so there is only ever one thing this can say.
+        // The receipt for a check the owner can't otherwise see.
         detail: "It sells what these ads promise. Nothing stood out.",
         url: check.url,
       }],
@@ -120,8 +110,7 @@ function destinationEntries(planData) {
       // No URL in the prose: the row renders `url` as its own link right below this line, and
       // printing a long product URL twice in three lines is most of what the card looks like.
       why: "Blot read this page before building the plan.",
-      // The model writes each half as a sentence, so it already ends in punctuation — joining
-      // with ". " gave every finding a double full stop on the Review step.
+      // The model writes each half as a sentence that may already end in punctuation.
       steps: findings.map((f) => joinSentences(f.issue, f.fix)),
       url: check.url,
     }],
@@ -172,8 +161,7 @@ export async function buildPreLaunchAdvisories({ planData, integration, instagra
   }
 
   // ── Instagram identity ──
-  // Was push-only, so the owner met it as a dialog after committing. Pure function, no API call,
-  // so surfacing it here costs nothing.
+  // Pure function, no API call.
   const igIdentity = resolveInstagramIdentity({
     metaMetadata: integration?.metadata,
     instagramIntegration,

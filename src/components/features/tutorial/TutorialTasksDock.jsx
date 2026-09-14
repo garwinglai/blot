@@ -10,11 +10,10 @@ import { useTutorialTasks } from "./useTutorialTasks";
 
 /**
  * Shared with the preview inside the last tutorial step, so that on unlock the
- * two are ONE box that moves rather than two that swap. See TutorialUnlockCard.
+ * two are one box that moves rather than two that swap. See TutorialUnlockCard.
  *
- * ⚠️ ONLY ONE OF THEM MAY BE MOUNTED AT A TIME. Both are driven off the same
- * tutorial state (`active` there, `composerLocked` here, and composerLocked IS
- * tutorialActive), so they hand over in a single commit and motion measures the
+ * ⚠️ Only one of them may be mounted at a time. Both are driven off the same
+ * tutorial state, so they hand over in a single commit and motion measures the
  * old position before it goes.
  */
 export const TASKS_LAYOUT_ID = "tutorial-tasks-card";
@@ -22,42 +21,27 @@ export const TASKS_LAYOUT_ID = "tutorial-tasks-card";
 /**
  * The three things worth doing first, stacked above the composer.
  *
- * ⚠️ THIS THREAD ONLY. The caller mounts it exclusively in the "Welcome
- * tutorial" conversation, so New chat is a clean composer with nothing above it.
- * A permanent to-do list over every chat would be the floating checklist again,
- * which is the thing this project deleted.
+ * ⚠️ This thread only. The caller mounts it exclusively in the "Welcome
+ * tutorial" conversation, so New chat stays a clean composer with nothing above
+ * it.
  *
- * ⚠️ THE DOCK STAYS WHEN THE LAST ONE TICKS, AND USED TO LEAVE. It vanished on
- * the third tick and dropped the congratulations into the transcript at the same
- * moment — so the record of what the owner had just done disappeared underneath a
- * summary of it, arriving on top of whatever they were reading. The heading turns
- * into a button instead, and the closing word waits to be asked for. Owner's call
- * 2026-09-10. See TASKS_DONE_LABEL.
+ * The dock stays on screen once the last item ticks; the heading turns into a
+ * button and the closing word waits to be asked for. See TASKS_DONE_LABEL.
  *
- * ⚠️ EVERY ACTION LIVES BEHIND THE ROW'S OWN CHEVRON. Expanded by default, three
- * rows of title, body, steps and buttons pushed the composer most of the way
- * down the screen — on the one screen whose entire job is getting the owner to
- * type something. Collapsed, the dock is a list of names and the actions are one
- * click away.
+ * Every action lives behind the row's own chevron, collapsed by default, since
+ * this is the one screen whose entire job is getting the owner to type
+ * something.
  *
- * ⚠️ THE PROMPTS FILL THE COMPOSER, THEY DO NOT SEND. Every one of them starts a
- * turn that costs credits and, in the campaign case, produces a plan. Pressing a
- * suggestion is not consent to spend, and the owner should see the words before
- * they go. `stampOnSend` is what ticks the item afterwards — see the panel.
+ * The prompts fill the composer, they do not send. Each one starts a turn that
+ * costs credits and, in the campaign case, produces a plan, so pressing a
+ * suggestion is not consent to spend. A row ticks on its `signal`, evidence the
+ * work actually happened, never on the send itself.
  */
 /**
- * One suggestion, as a single press.
+ * One suggestion, as a single press. Clicking ticks the row and Blot answers in
+ * the conversation. See TutorialChoiceMessage.
  *
- * ⚠️ IT USED TO EXPAND AND THAT WAS THE WRONG PLACE FOR THE ANSWER. Each row
- * opened a drawer of steps and a prompt button, so the explanation lived in a
- * strip above the composer, in 11px grey, competing with the chat it was telling
- * people to use. Clicking now ticks the row and Blot answers IN THE CONVERSATION,
- * where it can take the room it needs and stays in the transcript afterwards.
- * Owner's call 2026-09-10. See TutorialChoiceMessage.
- *
- * ⚠️ NO CHEVRON, BECAUSE THERE IS NOTHING TO OPEN. A disclosure arrow on a row
- * that navigates instead of expanding is a promise about what the click does,
- * and it would be the wrong one.
+ * No chevron, because there is nothing to open, only somewhere to go.
  */
 function TaskRow({ task, done, onPick }) {
   return (
@@ -84,33 +68,24 @@ function TaskRow({ task, done, onPick }) {
 }
 
 export default function TutorialTasksDock() {
-  // ⚠️ `refresh`, NOT `mutate`. The context renames SWR's mutate on the way out
-  // (`refresh: mutate`) and its no-provider fallback only defines `refresh` — so
-  // destructuring `mutate` here silently yielded undefined and this poll threw a
-  // TypeError every 15 seconds instead of revalidating anything.
+  // ⚠️ `refresh`, not `mutate`. The context renames SWR's mutate on the way out
+  // (`refresh: mutate`), and its no-provider fallback only defines `refresh`.
   const { tasks, refresh, markTask, finaleShown, showFinale } = useTutorial();
 
   // "Analyze a campaign you are running" is not advice for someone with no
-  // campaigns. It appears when they have one, which is also when it becomes the
-  // most valuable of the three. See useTutorialTasks for how that is decided —
-  // the rule is shared with the preview inside the last tutorial step.
+  // campaigns. See useTutorialTasks for how that is decided; the rule is shared
+  // with the preview inside the last tutorial step.
   const visible = useTutorialTasks();
   const remaining = visible.filter((t) => !tasks?.[t.signal]).length;
   const allDone = remaining === 0;
 
   /**
-   * ⚠️ TWO OF THESE THREE FINISH SERVER-SIDE, WHERE THIS TREE CANNOT HEAR IT.
-   * `first_campaign_created` is a campaign_plans row existing and
-   * `campaign_analyzed` is an analysis having run — both land during work the
-   * owner is watching happen somewhere else, in the campaign panel. TutorialContext
-   * stops polling the moment the tutorial completes (deliberately: nothing else
-   * needs it), which is exactly when this dock starts mattering, so a finished plan
-   * sat here unticked until the window happened to lose and regain focus.
-   *
-   * ⚠️ SCOPED TO THIS COMPONENT RATHER THAN TURNING THE CONTEXT'S POLL BACK ON.
-   * The context is mounted app-wide; the dock is mounted only in the welcome
-   * tutorial's thread and only until the last item ticks. Polling here costs
-   * nothing anywhere else and stops on its own.
+   * ⚠️ Two of these three finish server-side, where this tree cannot hear it:
+   * `first_campaign_created` and `campaign_analyzed` land during work the owner
+   * is watching happen elsewhere, in the campaign panel. TutorialContext stops
+   * polling once the tutorial completes, which is exactly when this dock starts
+   * mattering, so it polls on its own here instead of reviving the context's
+   * poll app-wide.
    */
   useEffect(() => {
     if (allDone) return undefined;
@@ -119,25 +94,16 @@ export default function TutorialTasksDock() {
   }, [allDone, refresh]);
 
   /**
-   * ⚠️ IT LANDS OPEN, EVERY TIME, AND THE COLLAPSE IS NOT REMEMBERED. It used to
-   * persist to localStorage, which sounds helpful and is not: collapsing it once
-   * while poking around meant it arrived collapsed forever after, including on
-   * the run that actually matters — the one right after the tour, where these
-   * three items are the entire point of the screen. A collapsed row is easy to
-   * ignore, and ignoring it is the one outcome this exists to prevent. Collapsing
-   * still works, it just does not outlive the visit.
+   * ⚠️ Lands open every time. Persisting the collapse would let one idle click
+   * leave the dock collapsed forever after, including on the visit right after
+   * the tour where these three items are the entire point of the screen.
    */
   const [open, setOpen] = useState(true);
 
   return (
     <AnimatePresence>
-      {/* ⚠️ IT LEAVES ON THE PRESS, NOT ON THE THIRD TICK, AND THE DIFFERENCE IS
-          the whole reason it was made to stay. Vanishing when the last row ticked
-          took the record of what the owner had done out from under them at the
-          same moment the summary arrived. Vanishing when they ask for the ending
-          is the list getting out of the way of the thing they asked for — and the
-          closing word replaces it in the transcript below. Owner's call
-          2026-09-10. */}
+      {/* Leaves on the press (showFinale), not on the third tick, so the record of
+          what the owner did stays up until they ask for the ending. */}
       {visible.length > 0 && !finaleShown && (
         <motion.div
           layoutId={TASKS_LAYOUT_ID}
@@ -145,10 +111,9 @@ export default function TutorialTasksDock() {
           transition={{ duration: 0.45, ease: [0.25, 0.1, 0.25, 1] }}
           className="mb-2 overflow-hidden rounded-lg border border-slate/20 bg-raised/70"
         >
-          {/* ⚠️ `pr-2.5` IS THE RING'S CLEARANCE, NOT A SPACING CHOICE. The dock is
-              `overflow-hidden` (the layout animation and the exit collapse both
-              need it), and the glow spills 3px and blurs 6 — so anything less
-              than 9px here clips the halo flat against the right edge. */}
+          {/* ⚠️ `pr-2.5` is the ring's clearance, not a spacing choice. The dock is
+              `overflow-hidden`, and the glow spills 3px and blurs 6, so anything
+              less than 9px here clips the halo flat against the right edge. */}
           <motion.div layout="position" className="flex items-center gap-2 pr-2.5">
             <button
               type="button"
@@ -161,38 +126,29 @@ export default function TutorialTasksDock() {
                   ? TUTORIAL_TASKS_TITLE
                   : `${remaining} suggested ${remaining === 1 ? "thing" : "things"} to try`}
               </span>
-              {/* ⚠️ FLIPPED. It pointed up when the menu was open, which is the
-                  convention for "press to collapse" and reads backwards on a strip
-                  that opens UPWARD out of the composer. Owner's call 2026-09-10. */}
+              {/* Flipped from the usual convention: this strip opens upward out of
+                  the composer, so pointing up for "open" reads backwards here. */}
               <ChevronDownIcon
                 className={`h-3.5 w-3.5 shrink-0 text-slate transition-transform ${open ? "" : "rotate-180"}`}
               />
             </button>
 
-            {/* ⚠️ THE ONE THING LEFT TO PRESS, AND IT ONLY EXISTS ONCE THERE IS
-                NOTHING ELSE. It sits in the heading rather than under the rows
-                because it is about the list, not a fourth item in it. Pressed, it
-                stays as a ticked label: the tour is over and re-announcing it
-                would be the congratulations arriving twice.
+            {/* Sits in the heading rather than under the rows, since it is about
+                the whole list, not a fourth item in it.
 
-                ⚠️ `rounded-md` ON THE WRAPPER AS WELL AS ON THE BUTTON. The ring
-                is positioned against this box and takes `border-radius: inherit`,
-                so without a radius on the POSITIONED PARENT it paints a
+                ⚠️ `rounded-md` on the wrapper as well as the button. The ring is
+                positioned against this box and takes `border-radius: inherit`,
+                so without a radius on the positioned parent it paints a
                 sharp-cornered rectangle behind a rounded button. Same trap
                 RailRow documents. */}
             {allDone && (
               <div className="relative shrink-0 rounded-md">
-                {/* ⚠️ THE WALKTHROUGH'S OWN "GO HERE NEXT" SIGNAL, NOT A NEW ONE.
-                    The same ring lights every row the tour is waiting on, so a
-                    second kind of flash invented for this one button would be a
-                    new thing to learn at the very end of learning things. It
-                    carries the plum/apricot/grape gradient and survives reduced
-                    motion as a still glow. See tutorial-glow-ring in globals.css.
+                {/* The walkthrough's own "go here next" ring (see tutorial-glow-ring
+                    in globals.css), not a new signal invented for this button.
 
-                    ⚠️ IT ONLY READS BEHIND AN OPAQUE FILL. The ring paints across
-                    its whole box, so over a translucent button it washes the
-                    label instead of haloing it — which is why this is the solid
-                    plum rather than the plum/10 tint it started as. */}
+                    ⚠️ Only reads behind an opaque fill. The ring paints across its
+                    whole box and washes a translucent button instead of haloing
+                    it, which is why this is solid plum rather than a tint. */}
                 {!finaleShown && <span className="tutorial-glow-ring" aria-hidden="true" />}
                 <button
                   type="button"

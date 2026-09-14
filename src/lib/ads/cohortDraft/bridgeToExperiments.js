@@ -85,8 +85,8 @@ export function bridgeCohortToRows(creatives, planData = null) {
       ctas,
       // persona is unset in the chat-driven flow; downstream code tolerates null.
       persona_inferred: null,
-      // Stash the human-readable angle label on metadata so v5 backfill at
-      // push time can render it in the analyzer attribution layer.
+      // Stash the human-readable angle label on metadata so downstream reads
+      // (push, analysis) can render it without a join.
       metadata: angleObj?.label
         ? { angle_label: angleObj.label, awareness: angleObj.awareness || null }
         : null,
@@ -101,7 +101,7 @@ export function bridgeCohortToRows(creatives, planData = null) {
         // this local id, so they group into the SAME Meta ad set (plan_data.ad_sets
         // at that position). push.js maps `local_ad_set_${i}` → the i-th Meta ad set.
         ad_set_id_local: `local_ad_set_${getCreativeAdSetIndex(c, planData)}`,
-        // Per-ad Instant Form (Slice B): carry the per-ad form SPEC so push can
+        // Per-ad Instant Form: carry the per-ad form SPEC so push can
         // create + attach a form for THIS creative's CTA. Null → push falls back
         // to the campaign default spec. lead_form_id is legacy (pre-created forms
         // on old plans); still carried so those keep working.
@@ -123,7 +123,7 @@ export function bridgeCohortToRows(creatives, planData = null) {
         text_placement: c.text_placement || null,
         angle_id: angleId,
         /**
-         * ⚠️ WHAT THIS AD WAS BETTING. Carried here so persistBridge can put it on the
+         * ⚠️ What this ad was betting. Carried here so persistBridge can put it on the
          * row — without it a live ad can never be compared against the campaigns around
          * it, and that loss is permanent once the spend happens. See adStrategyStamp.
          */
@@ -188,8 +188,8 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
   //    3858258) — which silently drops every ad while the campaign + ad set
   //    still create. A SIGNED url carries a token that grants Meta the fetch.
   //    Long TTL (the bridge re-runs on every push, so these are always fresh,
-  //    but the margin covers a delayed retry). resolveAssetMedia owns the TTL
-  //    now — one year, matching resolveProductImages / buildBrandKit.
+  //    but the margin covers a delayed retry). resolveAssetMedia sets the TTL
+  //    at one year, matching resolveProductImages / buildBrandKit.
   // Collect the primary asset_id AND every per-ratio variant asset_id so Meta
   // gets a signed URL for each aspect. Placement asset customization (in push)
   // serves the 4:5 to feeds and the 9:16 to Stories/Reels, so those variants
@@ -266,8 +266,7 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
         : null;
 
       // Media type: carousel wins; else derive from the bound asset (video vs
-      // image). Slice 2 promotes this to a real column; metadata keeps it
-      // migration-free for now.
+      // image). Lives in metadata, not a column, to avoid a migration.
       let mediaType;
       if (isCarousel) mediaType = "carousel";
       else if (ad.asset_id) mediaType = mediaById[ad.asset_id]?.isVideo ? "video" : "image";
@@ -303,10 +302,10 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           text_placement: ad.text_placement || null,
           source: "cohort_bridge",
           /**
-           * ⚠️ THE BET, SPREAD LAST SO IT CANNOT BE SHADOWED. angle_id already exists
+           * ⚠️ The bet, spread last so it cannot be shadowed. angle_id already exists
            * above and the stamp deliberately does not carry one — the stamp's own key is
            * `angle_key`, which is stable, while `angle_id` is the paraphrase-sensitive
-           * slug kept for the existing join. Both, on purpose, until every reader moves.
+           * slug kept for the existing join. Both are kept on purpose.
            */
           ...(ad.strategy_stamp || {}),
         },

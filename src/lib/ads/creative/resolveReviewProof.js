@@ -1,12 +1,11 @@
 /**
  * Is there a REAL customer quote this ad could be built around?
  *
- * ⚠️ WHY THIS IS A GATE AND NOT A PROMPT RULE. Both format guides consulted on
- * 2026-08-15 name the testimonial static as a top-performing format, and both say
- * the same thing about what makes it work: specificity. "Lost 11 lbs in 6 weeks"
- * converts, "amazing product" does not. Which means the register is only worth
- * having if the words in it are a real customer's — and a model asked for a
- * specific testimonial with no reviews in front of it will write one, fluently.
+ * ⚠️ WHY THIS IS A GATE AND NOT A PROMPT RULE. A testimonial static only converts
+ * when it is specific ("lost 11 lbs in 6 weeks", not "amazing product"), which
+ * means the register is only worth having if the words in it are a real
+ * customer's — and a model asked for a specific testimonial with no reviews in
+ * front of it will write one, fluently.
  *
  * That failure is the invented founder again, one step worse. A fabricated owner
  * misrepresents the advertiser; a fabricated review misrepresents a CUSTOMER, is

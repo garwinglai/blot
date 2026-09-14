@@ -37,13 +37,11 @@ const CHROME_HEIGHT_PX = 36;
 const VIEWPORT_MARGIN_PX = 12;
 
 /**
- * ⚠️ EVERY COLOUR BELOW IS PICKED FOR `coal`, NOT FOR THE PAGE THEME.
+ * ⚠️ Every colour below is picked for `coal`, not for the page theme.
  *
  * coal is a fixed dark anchor that never flips, so a themed token painted on it
- * is a light-mode bug. That is what this dropdown had: `text-slate` resolves to
- * #685F54 in light mode and measured 2.3:1 on coal, so the row subtitles, the
- * section header and "See more" were all unreadable with light mode on — and
- * `bg-slate/20` barely lifted, so hover had almost no feedback either.
+ * is a light-mode bug — `text-slate` resolves to #685F54 in light mode, which
+ * measures 2.3:1 on coal and is unreadable.
  *
  * cream is the other fixed anchor, so the ramp holds in both themes:
  *   text-cream      13.7:1   row title

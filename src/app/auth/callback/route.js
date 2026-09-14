@@ -11,12 +11,10 @@ import { rejectExistingOAuthSignup } from "@/lib/auth/rejectExistingOAuthSignup"
 import { sendConversion } from "@/services/meta/conversionsApi";
 
 /**
- * ⚠️ RAISED BECAUSE THIS ROUTE NOW CLAIMS A LEAD, which downloads a logo and two
- * page screenshots and writes a brand kit. Measured at a few seconds, but it is
- * real work on the redirect out of signup and the default ceiling was set when
- * this route only granted credits. It is the right trade: those few seconds buy
- * a correct destination, and the alternative — claiming afterwards — is what put
- * finished accounts back into onboarding.
+ * ⚠️ This route claims a lead, which downloads a logo and two page screenshots
+ * and writes a brand kit — real work on the redirect out of signup, worth the
+ * higher ceiling. The alternative, claiming afterwards, is what put finished
+ * accounts back into onboarding.
  */
 export const maxDuration = 120;
 
@@ -34,8 +32,8 @@ export async function GET(request) {
       } = await supabase.auth.getUser();
 
       /**
-       * ⚠️ THIS RUNS BEFORE ANYTHING IS PROVISIONED, AND THAT ORDERING IS THE
-       * WHOLE TRICK. `?mode=login` means the person came from the log-in modal,
+       * ⚠️ This runs before anything is provisioned, and that ordering is the
+       * whole trick. `?mode=login` means the person came from the log-in modal,
        * where "Continue with Google" is a promise that no account is being
        * created. Google cannot keep that promise on its own — OAuth signs up
        * whoever is not already there — so we keep it here, above the credit
@@ -55,20 +53,20 @@ export async function GET(request) {
       }
 
       /**
-       * ⚠️ THE SAME PROMISE, FROM THE OTHER DIRECTION, AND IT BELONGS AT THE SAME
-       * HEIGHT. `?mode=signup` means the person came from the sign-up drawer,
-       * where "Continue with Google" says an account is being CREATED. OAuth
+       * ⚠️ The same promise, from the other direction, and it belongs at the same
+       * height. `?mode=signup` means the person came from the sign-up drawer,
+       * where "Continue with Google" says an account is being created. OAuth
        * keeps that promise for a stranger and quietly breaks it for a customer:
        * an address that already has an account is signed straight into it, and
        * nothing on screen ever says so. Someone who meant to open a second
        * account was returned to their first one instead.
        *
-       * ⚠️ ABOVE THE CLAIM, WHICH IS THE PART THAT DESTROYED DATA. The lead
+       * ⚠️ Above the claim, which is the part that can destroy data. The lead
        * cookie is still in the browser here, so an established account allowed
        * past this line has a brand new /start analysis copied over its existing
        * brand kit, industry and survey answers by claimLeadForUser below.
        *
-       * ⚠️ IT REFUSES, IT DOES NOT DELETE — see the file for why that asymmetry
+       * ⚠️ It refuses, it does not delete — see the file for why that asymmetry
        * against the log-in guard above is deliberate.
        */
       if (mode === "signup") {
@@ -79,10 +77,10 @@ export async function GET(request) {
             from: searchParams.get("from"),
             error: "account_exists",
             /**
-             * ⚠️ THE ADDRESS RIDES BACK, AND ONLY THE SERVER KNOWS IT. Which
+             * ⚠️ The address rides back, and only the server knows it. Which
              * Google account they picked is decided inside Google's own account
              * chooser, so the page they came from cannot name it — and "an
-             * account already exists" without saying WHICH one is the version of
+             * account already exists" without saying which one is the version of
              * this message that helps nobody. It is the reader's own address, in
              * their own browser, and /start strips it from the URL the moment it
              * has been read.
@@ -143,23 +141,21 @@ export async function GET(request) {
       }
 
       /**
-       * ⚠️ THE CLAIM RUNS HERE, ABOVE THE DESTINATION DECISION, AND THE ORDER IS
-       * THE ENTIRE REASON IT MOVED. This callback routes on
-       * `onboarding_completed`, and the claim is what SETS it — someone who just
-       * spent twenty minutes on /start answering the website, the business
-       * confirmation, the survey and the industry has finished onboarding, they
-       * just finished it before the account existed. Claiming afterwards (which
-       * is what ClaimLead in the platform layout does) lands after the decision
-       * has already been made, so they were being sent to /onboarding and asked
-       * to do all of it a second time.
+       * ⚠️ The claim runs here, above the destination decision. This callback
+       * routes on `onboarding_completed`, and the claim is what sets it — someone
+       * who just spent twenty minutes on /start answering the website, the
+       * business confirmation, the survey and the industry has finished
+       * onboarding before the account even existed. Claiming later (what
+       * ClaimLead in the platform layout does) would land after the routing
+       * decision is already made.
        *
-       * ⚠️ IT NEVER BLOCKS THE LOGIN. claimLeadForUser swallows its own failures
-       * and this catches whatever escapes; the worst case is the slower path we
-       * had before, where ClaimLead picks it up on the next page load.
+       * ⚠️ It never blocks the login. claimLeadForUser swallows its own failures
+       * and this catches whatever escapes; the worst case is the slower path
+       * where ClaimLead picks it up on the next page load.
        */
       const leadToken = request.cookies.get(LEAD_COOKIE)?.value;
       let claimedLead = false;
-      // ⚠️ REFUSED IS NOT THE SAME AS CLAIMED-AND-DONE. The claim turns away an
+      // ⚠️ Refused is not the same as claimed-and-done. The claim turns away an
       // account that already has a business rather than overwriting it, and a
       // lead nobody has taken is still worth the cookie it is reached by — see
       // the deletion at the foot of this handler.
@@ -182,29 +178,25 @@ export async function GET(request) {
         destination = safeRedirect(next, "/home");
       } else {
         /**
-         * ⚠️ THERE IS NO SECOND ONBOARDING TO SEND ANYONE TO. /start is the
+         * ⚠️ There is no second onboarding to send anyone to. /start is the
          * onboarding and it finishes before the account exists, so every account
-         * arrives done — this used to read `onboarding_completed` and route to
-         * /onboarding when it was false, and that route is gone.
+         * arrives done.
          *
-         * `?welcome=1` is what raises the first-run screen. The old flow set a
-         * sessionStorage key on the last step of OnboardingFlow, which this path
-         * never touches; a URL parameter survives the redirect that
-         * sessionStorage set on the server could not.
+         * `?welcome=1` is what raises the first-run screen — a URL parameter
+         * survives the redirect in a way a sessionStorage key set on the server
+         * could not.
          */
         destination = claimedLead ? "/home?welcome=1" : "/home";
       }
 
       /**
-       * ⚠️ AN ACCOUNT WITH NO LEAD IS STILL FINISHED, AND THIS IS WHAT SAYS SO.
+       * ⚠️ An account with no lead is still finished, and this is what says so.
        * The claim writes `onboarding_completed` for everyone who came through
        * /start; this covers the only other way in, the `?fallback=1` outage path
-       * at /signup. Leaving the flag false used to mean "send them to
-       * /onboarding" and now means something worse — the flag ALSO gates credits
-       * (lib/billing/creditGate.js treats onboarding-time scraping as free and
-       * the same action later as metered) and hides the Getting Started
-       * checklist. An account stuck at false would sit outside both, forever,
-       * with no flow left that could ever flip it.
+       * at /signup. Leaving the flag false would strand the account: the flag
+       * also gates credits (lib/billing/creditGate.js treats onboarding-time
+       * scraping as free and the same action later as metered) and hides the
+       * Getting Started checklist, and no other flow can ever flip it.
        *
        * They arrive with no website on file, which the checklist's first item
        * ("Review brand kit") is where they fix.
@@ -224,38 +216,29 @@ export async function GET(request) {
       }
 
       /**
-       * ⚠️ EVERYTHING BELOW IS TRUE OF A NEW ACCOUNT REGARDLESS OF WHERE IT IS
-       * BEING SENT, WHICH IS WHY IT SITS OUTSIDE THE ROUTING DECISION ABOVE.
-       * Both of these used to live inside the `else`, so a signup that arrived
-       * carrying a `next` — a stranger bounced off a guarded page, or anyone who
-       * reached /start or /signup with one attached — was never counted and never
-       * attributed. The account was real; only our record of it was missing.
+       * ⚠️ Everything below is true of a new account regardless of where it is
+       * being sent, so it has to sit outside the routing decision above — a
+       * signup that arrives carrying a `next` (a stranger bounced off a guarded
+       * page, or anyone who reached /start or /signup with one attached) still
+       * has to be counted and attributed.
        */
       let clearAttribution = false;
       if (isNewUser) {
         /**
-         * ⚠️ THE ONE MOMENT AN ACCOUNT ACTUALLY EXISTS, REPORTED FROM HERE.
+         * ⚠️ The one moment an account actually exists, reported from here via
+         * CAPI — never through a query string. A signup is a fact only this
+         * server holds; carrying it to the browser through something like
+         * `?signup=1` lets a client-side URL rule re-fire on every history
+         * change or panel open, and anything that bookmarks, shares or re-visits
+         * that URL reports an account that was never created.
          *
-         * This used to append `?signup=1` to the destination and let a Meta
-         * Events Manager URL rule turn that into a Lead. It counted one signup as
-         * FIVE: Meta's rule engine re-reads the address bar on every history
-         * change, and WorkspaceContext performs one on every panel open, so a new
-         * account clicking around /home re-fired it repeatedly. Measured
-         * 2026-09-05 — 5 leads against 2 landing page views and 1 real account,
-         * pricing the campaign at $4.94 per signup against a true $24.71.
-         *
-         * ⚠️ THE PARAMETER IS GONE, NOT FIXED. A signup is a fact only this
-         * server holds; carrying it to the browser through a query string means
-         * anything that bookmarks, shares or re-visits that URL reports an
-         * account that was never created. That channel WAS the bug.
-         *
-         * ⚠️ `after()` IS WHAT MAKES IT FREE. The callback returns its redirect
+         * ⚠️ `after()` is what makes it free. The callback returns its redirect
          * first and the POST runs once the response is sent, so this costs the
          * person signing up nothing. It is best-effort rather than a durable
          * queue — the right trade while a lost marketing event is worth far less
          * than a slower signup. Revisit at hundreds of signups a day.
          *
-         * ⚠️ `event_id` IS THE USER ID, NEVER A RANDOM VALUE. It is how Meta
+         * ⚠️ `event_id` is the user id, never a random value. It is how Meta
          * collapses a duplicate, so it has to be stable for this conversion — a
          * retry, or a browser event added later for match quality, must dedupe
          * against it rather than count twice.
@@ -282,7 +265,7 @@ export async function GET(request) {
         /**
          * Stamp the account with where this person actually came from.
          *
-         * ⚠️ WRITTEN ONCE, ON THE NEW-ACCOUNT TURN, AND NEVER AGAIN. It answers
+         * ⚠️ Written once, on the new-account turn, and never again. It answers
          * "which ad introduced this user", which is a fact about the signup, not
          * about their latest session — overwriting it later would quietly
          * re-attribute every existing customer to whatever they last clicked.
@@ -307,7 +290,7 @@ export async function GET(request) {
       // The lead has an owner now. Leaving the cookie would hand the next person
       // on a shared browser a claimed row to try to claim again.
       //
-      // ⚠️ A REFUSED CLAIM IS THE EXCEPTION: the row is still unclaimed and still
+      // ⚠️ A refused claim is the exception: the row is still unclaimed and still
       // belongs to whoever creates the account it was meant for, so the cookie is
       // the only way back to it.
       if (leadToken && !refusedLead) clearLeadCookie(response);
@@ -345,14 +328,14 @@ function absoluteUrl(request, origin, destination) {
 /**
  * Send a refused sign-in back where it came from with no session left behind.
  *
- * ⚠️ THE COOKIE DELETIONS ARE NOT BELT-AND-BRACES. `signOut()` wrote its
+ * ⚠️ The cookie deletions are not belt-and-braces. `signOut()` wrote its
  * clearances through `next/headers`, and this handler returns a redirect it
  * built itself — exactly the ambiguity `services/database/route.js` was written
  * to avoid. Naming the cookies on the response we actually return is the only
  * version of this that cannot leave a browser holding a session for an account
  * it is not supposed to be in.
  *
- * ⚠️ THE ERROR CODE IS A PARAMETER BECAUSE THERE ARE TWO REFUSALS NOW, and they
+ * ⚠️ The error code is a parameter because there are two refusals, and they
  * are opposites: `email_not_found` is a log-in for an account that does not
  * exist, `account_exists` is a sign-up for one that already does. Both land back
  * on the page the reader was on and both leave nothing behind, which is why they
@@ -374,11 +357,11 @@ function signedOutRedirect(request, origin, { next, from, error, params: extra }
   }
 
   /**
-   * ⚠️ BACK TO THE PAGE THE LOG-IN WAS OPENED ON, NOT ALWAYS THE LANDING PAGE.
-   * This hardcoded "/" until /start grew a log-in link, and then a stranger who
-   * mis-clicked Log in on the onboarding flow was refused correctly and dumped
-   * on the marketing page — losing the flow they were in, which is the exact
-   * mistake the link exists to undo. safeRedirect keeps it a local path.
+   * ⚠️ Back to the page the log-in was opened on, not always the landing page.
+   * A stranger who mis-clicks Log in mid-flow (e.g. on /start) and gets refused
+   * must land back where they were, not dumped on the marketing page — losing the
+   * flow they were in is the exact mistake this link exists to undo. safeRedirect
+   * keeps it a local path.
    */
   const dest = safeRedirect(from, "/");
 

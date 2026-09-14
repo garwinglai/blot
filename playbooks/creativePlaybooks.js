@@ -1,6 +1,6 @@
 /**
- * Creative playbooks — Phase C interfaces + stubs.
- * Awareness levels (Schwartz), hook patterns, archetypes, 5-part CTA.
+ * Creative playbooks — hook patterns and headline formulas by angle, plus
+ * awareness level (Schwartz) and archetype types.
  *
  * @typedef {"unaware" | "problem_aware" | "solution_aware" | "product_aware" | "most_aware"} AwarenessLevel
  * @typedef {"ugc" | "testimonial" | "demo" | "lifestyle" | "product_shot" | "talking_head"} CreativeArchetype
@@ -23,7 +23,6 @@ export const PLAYBOOK_META = {
 /**
  * Hook patterns by creative angle — Ogilvy + Hormozi-aligned.
  * Each angle maps to proven patterns for opening lines (Meta primary text).
- * @see ANGLE_TYPES in src/lib/ads/pipeline/angles/angleTypes.js
  */
 export const HOOK_PATTERNS_BY_ANGLE = {
   benefit: [

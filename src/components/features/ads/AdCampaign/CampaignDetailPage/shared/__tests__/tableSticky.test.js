@@ -7,15 +7,8 @@ const px = (s, pattern) => {
 };
 
 describe("pinned table columns", () => {
-  /**
-   * ⚠️ THE TWO PINNED COLUMNS MUST OVERLAP, NEVER MEET EXACTLY. Making the
-   * offset equal the width is right on paper and wrong on screen: browsers
-   * resolve table columns to fractional widths, so a column occupying 83.5px
-   * beside a neighbour pinned at 84px leaves half a pixel of the scrolling
-   * columns showing through, and the ad names underneath flicker up the seam as
-   * the table moves. The name column is pinned one pixel early and the switch
-   * column's higher z-index hides the overlap.
-   */
+  // The pinned columns must overlap, never meet exactly. Fractional column
+  // widths otherwise leave a half-pixel seam.
   it("pins the name column inside the switch column, not flush against it", () => {
     const width = px(STICKY_SWITCH_COL, /\bw-\[(\d+)px\]/);
     const offset = px(STICKY_NAME_COL, /left-\[(\d+)px\]/);
@@ -35,21 +28,13 @@ describe("pinned table columns", () => {
     expect(minWidth).toBe(width);
   });
 
-  /**
-   * ⚠️ THE SECOND GUARD, AND THE ONE THAT DOESN'T DEPEND ON ARITHMETIC AT ALL.
-   * The name column paints its own fill well to the left of where it starts, so
-   * whatever the sub-pixel maths does, what sits behind the seam is card
-   * colour rather than a scrolling ad name.
-   */
+  // The name column paints its fill left of where it starts, so the seam shows
+  // card colour whatever the sub-pixel maths does.
   it("extends the name column's fill left across the seam", () => {
     expect(STICKY_NAME_COL).toMatch(/shadow-\[-\d+px_0_0_0_var\(--color-card\)/);
   });
 
-  /**
-   * ⚠️ TAILWIND SCANS SOURCE TEXT. A class composed at runtime from a constant
-   * generates no CSS, so the column would silently collapse to its content
-   * width and take the offset's correctness with it. These have to be literals.
-   */
+  // Tailwind scans source text, so a class composed at runtime generates no CSS.
   it("spells its widths out as literal class names", () => {
     expect(STICKY_SWITCH_COL).not.toMatch(/\$\{/);
     expect(STICKY_NAME_COL).not.toMatch(/\$\{/);

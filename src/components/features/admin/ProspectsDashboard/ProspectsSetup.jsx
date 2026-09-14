@@ -1,11 +1,6 @@
 /**
- * Shown when the prospects tables are not in the database yet.
- *
- * ⚠️ THIS REPLACES A NEXT.JS RUNTIME ERROR PAGE. The raw failure was
- * "listLists: Could not find the table 'public.prospect_lists' in the schema
- * cache" over a stack trace — technically accurate and useless, because the fix
- * is a file to paste, not a line of code to read. Naming the file is the whole
- * point of this component.
+ * Shown when the prospects tables are not in the database yet. Names the
+ * migration file to run instead of showing a runtime error.
  */
 export default function ProspectsSetup({ file }) {
   return (

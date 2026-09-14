@@ -78,13 +78,12 @@ export async function GET(request) {
   // edge and silently misbehaves in some supabase-js versions. Each branch
   // here is single-level, parses unambiguously, and merges client-side.
   //
-  // Continuation criterion is now operation_status (Meta's authoritative
-  // "still matching?" flag), not match_count. The old match_count gate
-  // misclassified privacy-floored audiences: real match could be 50, capped
-  // to row_count, look "ready" — even when delivery_status was 300.
-  // operation_status === 441 means matching in progress; any other value
-  // (or 200 specifically) means Meta is done, regardless of how big the
-  // result ended up.
+  // Continuation criterion is operation_status (Meta's authoritative "still
+  // matching?" flag), not match_count — a privacy-floored audience can report
+  // a match_count capped to row_count and look "ready" even while
+  // delivery_status is still 300. operation_status === 441 means matching in
+  // progress; any other value (or 200 specifically) means Meta is done,
+  // regardless of how big the result ended up.
   const SELECT_FIELDS =
     "id, user_id, name, status, meta_match_count, meta_delivery_status, meta_operation_status, meta_match_count_is_floor, row_count, past_customers_audience_id, created_at, updated_at";
   const [uploadingRes, uploadedRes] = await Promise.all([
@@ -189,9 +188,7 @@ export async function GET(request) {
         // When Meta returns the privacy floor (1000/1000 for audiences below
         // the disclosure threshold), the real match could be anywhere from 0
         // to 999. Store match_count as null in that case — the is_floor flag
-        // carries the truth ("matched, exact hidden"). Old approach stored
-        // the 1000 sentinel (or row_count cap) and downstream code couldn't
-        // tell truth from floor.
+        // carries the truth ("matched, exact hidden").
         const raw = details.approximateCount;
         const isFloor = details.approximateCountIsPrivacyFloor === true;
         let freshCount;
@@ -303,8 +300,7 @@ async function fireAudienceReadyNotification(adminClient, { userId, list, matchC
     : `Meta finished matching ${matchCount?.toLocaleString?.() ?? matchCount} customers from your list. Ready to use for your next campaign — or update an existing plan that's still cold-only.`;
 
   // Dedup on metadata.list_id — stable identifier, not affected by name
-  // collisions or body-text drift. Requires the notifications.metadata
-  // column added in 20260511_notifications_metadata.sql.
+  // collisions or body-text drift. Requires the notifications.metadata column.
   const { data: existing } = await adminClient
     .from("notifications")
     .select("id")

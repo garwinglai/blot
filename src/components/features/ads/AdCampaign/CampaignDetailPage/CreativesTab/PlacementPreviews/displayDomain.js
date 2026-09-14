@@ -2,15 +2,11 @@
  * The domain Meta shows in an ad's link row, derived from where the ad actually
  * goes.
  *
- * ⚠️ NO FALLBACK ON PURPOSE. This used to read the brand's domain and fall back
- * to the literal string "yourbrand.com", which broke twice over: the preview
- * showed a plausible-looking domain that was not the ad's destination, and an
- * unset destination was indistinguishable from a real one. A NomoHaus ad whose
- * Destination read nomohaus.com previewed as YOURBRAND.COM, so the preview could
- * not help catch a wrong destination — the exact thing it exists to show.
- *
- * An empty result is the honest answer and callers must render it as something
- * the owner has to fix, never as a domain.
+ * ⚠️ NO FALLBACK ON PURPOSE. A plausible-looking placeholder domain would be
+ * indistinguishable from a real destination, defeating the one surface that
+ * exists to show where an ad actually goes. An empty result is the honest
+ * answer and callers must render it as something the owner has to fix, never
+ * as a domain.
  *
  * @param {string|null|undefined} destinationUrl — the ad's landing url
  * @returns {string} the bare host, uppercase-free, or "" when there is none

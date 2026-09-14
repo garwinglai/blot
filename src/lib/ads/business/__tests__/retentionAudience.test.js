@@ -7,13 +7,8 @@ import {
 const LIVE_PIXEL = { id: "px1", status: "active", recency: "fired today" };
 
 /**
- * ## ⚠️ THE ONLY RETENTION AUDIENCE BLOT COULD BUILD WAS ONE ALMOST NOBODY HAS
- *
- * `buildAudienceAdSets` adds its second ad set only when an UPLOADED customer list has a
- * Meta audience id. Meta needs roughly 1,000 rows at a ~40% match before such a list is
- * usable, so for most owners the retention arm silently never appeared — while
- * `getOrCreateWebsiteAudience` sat in the Meta services with zero callers and everyone
- * running ads had a pixel with traffic on it.
+ * A customer list needs roughly 1,000 rows at a ~40% match before Meta can use it, so
+ * most owners have none. Website visitors from a live pixel are the fallback.
  */
 describe("which retention audience this account can build", () => {
   it("prefers a customer list, because a buyer is not a browser", () => {
@@ -49,11 +44,9 @@ describe("which retention audience this account can build", () => {
 });
 
 /**
- * ## ⚠️ THE PLAN DECLARES THE AUDIENCE. THE PUSH CREATES IT.
- *
- * Creating a custom audience writes to the owner's ad account, which is the kind of
- * change this product requires approval for. So a plan carries an intent with no id, the
- * owner approves the plan, and the push resolves it.
+ * The plan declares the audience and the push creates it. Creating a custom audience
+ * writes to the owner's ad account, which needs approval, so a plan carries an intent
+ * with no id until the approved plan is pushed.
  */
 describe("the unresolved-audience sentinel", () => {
   it("carries what to build and what to call it, but no id", () => {
@@ -73,11 +66,8 @@ describe("the unresolved-audience sentinel", () => {
 });
 
 /**
- * ## ⚠️ A SECOND AD SET IS NOT FREE
- *
- * ~50 conversions a week per ad set is what leaving the learning phase costs. Splitting a
- * budget that funds one across two leaves both unreadable, so "we could retarget" is not
- * a reason to retarget.
+ * A second ad set is not free. Leaving learning takes ~50 conversions a week per ad set,
+ * so splitting a budget that funds one across two leaves both unreadable.
  */
 describe("whether a second ad set is worth the split", () => {
   const src = RETENTION_SOURCE.WEBSITE_VISITORS;
@@ -114,11 +104,8 @@ describe("whether a second ad set is worth the split", () => {
 });
 
 /**
- * ## ⚠️ ONE AWARENESS WRITE, NOT TWO
- *
- * The creative already records awareness per ad. A retention ad set constrains that
- * existing field rather than introducing a second one — two fields meaning awareness is
- * precisely the bug that left the awareness guidance dead for months.
+ * The creative records awareness per ad. A retention ad set constrains that existing
+ * field rather than adding a second awareness field.
  */
 describe("reconciling retention with awareness", () => {
   it("floors a retargeting ad set above the cold stages", () => {

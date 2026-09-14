@@ -78,10 +78,8 @@ export default function ProductRow({ product, images = [], onChangeImage, select
   const aovCents = aov.trim() === "" ? null : Math.round(parseFloat(aov || 0) * 100);
   const marginPct = Math.round(parseFloat(margin || 0));
   const productId = product.shopify_product_id || product.id;
-  // ⚠️ ONE IMAGE. A product's picture is the one Blot builds every ad from, and
-  // the generators already take the first asset by sort_order — so the row shows
-  // that one and "Change image" replaces it. Legacy products that carry extras
-  // converge to one the first time their image is changed.
+  // ⚠️ One image. Blot builds ads from the first asset by sort_order, so the row
+  // shows that one and "Change image" replaces it.
   const primary = images[0];
   const profitDollars = marginPct > 0 && priceCents > 0 ? ((priceCents * marginPct) / 10000).toFixed(2) : null;
 
@@ -111,7 +109,7 @@ export default function ProductRow({ product, images = [], onChangeImage, select
     if (!mountedRef.current) { mountedRef.current = true; return; }
     // Only autosave changes the user made by hand. Without this, a revalidation
     // that resets local state (effect above) would PATCH stale/blank values and
-    // overwrite economics saved by chat (the AOV/type null-out bug).
+    // overwrite economics saved by chat.
     if (!userEditedRef.current) return;
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
@@ -128,10 +126,9 @@ export default function ProductRow({ product, images = [], onChangeImage, select
   }, [showImagePopover]);
 
   const handleDragStart = (e) => {
-    // ⚠️ THE ROW UUID, AND NOTHING ELSE. Whatever is dropped here comes back as `img.productId` and
-    // is matched against the catalog in useChatInput. This used to fall back through
-    // `shopify_product_id` to `id` — both the SHOPIFY id on this shape — so a product that ever
-    // lacked `dbId` would drag a token that resolves to no product and grounds nothing.
+    // ⚠️ The row UUID (`dbId`) only. It comes back as `img.productId` and is matched
+    // against the catalog in useChatInput. `shopify_product_id` and `id` on this
+    // shape are not the row UUID and resolve to no product.
     e.dataTransfer.setData(
       "application/json",
       JSON.stringify({ type: "product", productId: product.dbId, title: name || "Product", images: images || [] })
@@ -149,10 +146,8 @@ export default function ProductRow({ product, images = [], onChangeImage, select
 
   return (
     <div className="border-b border-slate/10 group relative">
-      {/* Draggable, but wearing the ordinary cursor. A grab hand on every row
-          read as "this is a handle" when the row is mostly a set of fields —
-          and the browser shows its own drag cursor once a drag actually starts,
-          so nothing is lost by keeping the pointer plain at rest. */}
+      {/* Draggable, but with the ordinary cursor. The row is mostly fields, and
+          the browser shows its own drag cursor once a drag starts. */}
       <div
         draggable
         onDragStart={handleDragStart}
@@ -254,10 +249,8 @@ export default function ProductRow({ product, images = [], onChangeImage, select
             {description.trim() ? "View description" : "+ Description"}
           </button>
         </div>
-        {/* ⚠️ THE RESTING LINK WEARS THE INPUT'S BOX. It used to be a bare <p>
-            with no vertical padding and no border, so clicking it grew the row
-            by 4px and clicking away shrank it again — the line moved under the
-            cursor every time. Both halves use CELL now, so the swap is invisible. */}
+        {/* ⚠️ The resting link and the input both use CELL, so swapping between
+            them does not change the row height. */}
         <div className="flex items-center gap-0.5 min-w-0">
           {/* Ahead of the address, not after it: the URL truncates, so a control
               parked on its right edge sits at a distance that changes per row. */}

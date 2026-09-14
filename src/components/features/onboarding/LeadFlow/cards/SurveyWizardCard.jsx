@@ -6,22 +6,18 @@ import { Input } from "@/components/ui";
 /**
  * One survey question, answered by tapping.
  *
- * ⚠️ THE OPTIONS COME FROM lib/onboarding/surveyOptions.js, WHICH THE SIGNED-IN
- * FLOW ALREADY USES. A second list of budget bands here would mean the answer a
- * visitor gives before signup and the answer the account stores are in different
- * vocabularies, and the two stop being comparable the first time anyone groups
- * by them.
+ * ⚠️ Options come from lib/onboarding/surveyOptions.js, which the signed-in
+ * flow also uses. A second list of budget bands here would put the answer a
+ * visitor gives before signup and the answer the account stores in different
+ * vocabularies.
  *
- * ⚠️ TAPPING AN OPTION SUBMITS IT. There is no Continue button under a single
- * question, because a second click to confirm the first is a click that exists
- * only to be a click. The exception is the free-text branch, which needs
- * somewhere to type before it can be sent.
+ * ⚠️ Tapping an option submits it. No Continue button, since a second click to
+ * confirm the first exists only to be a click. The free-text branch is the
+ * exception: it needs somewhere to type before it can be sent.
  *
- * ⚠️ FULL-WIDTH ROWS, NOT PILLS. Wrapped pills put the options in reading order
- * only by accident: they reflow by width, so "Under $1,000" and "More than
- * $30,000" can end up side by side and a ranked list stops looking ranked. Rows
- * keep one answer per line in the order they were written, give a phone a target
- * worth tapping, and stop a long label from being the only one on its row.
+ * ⚠️ Full-width rows, not pills: wrapped pills reflow by width, so "Under
+ * $1,000" and "More than $30,000" can end up side by side and a ranked list
+ * stops looking ranked. Rows keep one answer per line in order.
  */
 export default function SurveyWizardCard({ question, index, total, onAnswer, busy }) {
   const [pendingOther, setPendingOther] = useState(null);

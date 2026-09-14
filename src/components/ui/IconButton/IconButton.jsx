@@ -1,18 +1,12 @@
 import { ICON_BUTTON_SIZES, BUTTON_VARIANTS } from "../controlStyles";
 
 /**
- * A button whose whole label is its icon.
+ * A button whose whole label is its icon. Sizes are fixed squares off the
+ * shared scale, and the icon is sized by the button rather than by the caller,
+ * so icon buttons in the same row line up.
  *
- * ⚠️ THIS EXISTS BECAUSE THE SQUARE ONES DRIFTED FURTHEST. Panels had a close
- * button at `p-1 rounded-md`, a delete at `p-1.5 rounded`, a refresh at
- * `w-9 h-9 rounded-lg`, an expand at `w-7 h-9` (not square at all), and a chip
- * clear at `rounded-full p-0.5` — nine treatments for one kind of control, half
- * of them sized by padding so no two lined up in the same row. Sizes here are
- * fixed squares off the shared scale, and the icon is sized by the button
- * rather than by the caller.
- *
- * ⚠️ `label` IS REQUIRED AND BECOMES `aria-label`. An icon-only button has no
- * accessible name otherwise, and it also gets the tooltip — the same string
+ * ⚠️ `label` is required and becomes `aria-label`. An icon-only button has no
+ * accessible name otherwise, and it also gets the tooltip, so the same string
  * says the same thing to a screen reader and to a pointer.
  *
  * `variant="surface"` is the one that sits ON an image (a delete on a creative

@@ -13,35 +13,26 @@ import { SIGNUP } from "@/content/signup";
 /**
  * The right third: the only thing on this page a visitor can do.
  *
- * ⚠️ SIGN-UP ONLY. There is no mode toggle here and there must not be one. This
- * page exists because a modal is one X away from nothing, and a form that can
- * quietly become a different form is the same problem wearing a different hat —
- * someone who came to create an account should never end up looking at a
- * sign-in form they did not ask for. Returning users get a link out to the
- * modal, which is where log-in lives.
+ * Sign-up only, with no mode toggle: someone who came to create an account
+ * must never end up looking at a sign-in form they did not ask for. Returning
+ * users get a link out to the login modal instead.
  *
- * ⚠️ EMAIL FIRST, GOOGLE UNDER THE RULE — THE SAME ORDER AS EVERY OTHER AUTH
- * SURFACE. LoginModal and AdminLoginPage both put the email fields directly
- * under the heading and Google below the "or", and this page used to be the one
- * exception, on the argument that most people take Google and should not read
- * past the slow path to find the fast one. That argument is real, but it is not
- * worth showing a visitor two different shapes for the same act inside one
- * session: they arrive here from the login modal's "Sign up" link and go back
- * out through "Already have an account?", so the two forms are seen minutes
- * apart. One order, everywhere. If this ever flips back, flip all three.
+ * Email first, Google under the "or" rule, the same order as every other auth
+ * surface (LoginModal, AdminLoginPage). A visitor crosses between these
+ * surfaces in one session, so a mismatched order shows the same act two
+ * different shapes minutes apart. If this ever changes, change it in all
+ * three.
  */
 /**
  * @param {"page"|"modal"} [props.variant="page"] where this is being rendered.
- *   ⚠️ ONE FORM, TWO FRAMES, RATHER THAN TWO FORMS. /signup renders the page
- *   variant; /start opens the modal one over the analysis so the visitor never
- *   leaves the report they are being asked to pay for with an account. Copying
- *   the form would mean two places to wire auth, two places to fix a bug, and
- *   two subtly different promises above the same button.
+ *   One form, two frames, rather than two forms: /signup renders the page
+ *   variant, /start opens the modal variant over the analysis so the visitor
+ *   never leaves the report to create an account.
  *
  *   The modal variant drops the full-height centering, the `bg-paper` ground,
- *   the seam border and the home link — all four belong to a column that owns a
- *   whole screen, and inside a dialog they fight the dialog's own chrome. Every
- *   other line is identical, deliberately.
+ *   the seam border and the home link, since those belong to a column that
+ *   owns a whole screen and would fight the dialog's own chrome. Every other
+ *   line is identical, deliberately.
  */
 export default function SignupForm({ initialEmail = null, hasAnalysis = false, variant = "page" }) {
   const isModal = variant === "modal";
@@ -53,12 +44,11 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
   const { signUp, loading: emailLoading, error: emailError } = useEmailAuth();
 
   /**
-   * ⚠️ /auth/callback CAN BOUNCE BACK TO THIS PAGE IN BOTH DIRECTIONS, so it has
-   * to be able to answer both. `account_exists` is a sign-up refused because the
-   * address already has an account; `email_not_found` is the log-in modal below
-   * refused because it does not. The page's own front door lets either through —
-   * see app/signup/page.jsx, which would otherwise redirect the bounce to /start
-   * and eat the message.
+   * /auth/callback can bounce back to this page in both directions:
+   * `account_exists` is a sign-up refused because the address already has an
+   * account, `email_not_found` is the log-in modal below refused because it
+   * does not. app/signup/page.jsx has to let either bounce through, or it
+   * redirects to /start and eats the message.
    */
   const authError = searchParams.get("error");
 
@@ -66,22 +56,20 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
    * The Google sign-up /auth/callback turned away, held in state because the
    * address is stripped from the URL a tick later and this has to outlive it.
    *
-   * ⚠️ NO SETTER, DELIBERATELY. Unlike the /start drawer there is nothing here
-   * to close, so the notice stands until the reader acts on it. `useState` is
-   * still the right tool rather than a value derived from `searchParams`: this
-   * has to survive the URL being rewritten below, and depending on whether Next
-   * re-reads its params after a manual `replaceState` is the kind of subtlety
-   * that breaks on an upgrade with no test to catch it.
+   * No setter, deliberately: unlike the /start drawer there is nothing here to
+   * close, so the notice stands until the reader acts on it. `useState` rather
+   * than a value derived from `searchParams`, since this has to survive the
+   * URL being rewritten below.
    */
   const [signupRefusal] = useState(() =>
     authError === "account_exists" ? { email: searchParams.get("email") || "" } : null,
   );
   /**
-   * ⚠️ EVERY BOUNCE OPENS THE MODAL EXCEPT THE SIGN-UP REFUSAL, which is the
-   * same rule /start follows. The others belong to someone who was trying to log
-   * in, so opening the log-in form finishes their sentence. `account_exists`
-   * belongs to someone who was trying to sign up and may have meant it, so it
-   * gets the notice and both doors stay open.
+   * Every bounce opens the modal except the sign-up refusal, the same rule
+   * /start follows. The others belong to someone who was trying to log in, so
+   * opening the log-in form finishes their sentence. `account_exists` belongs
+   * to someone who was trying to sign up and may have meant it, so it gets the
+   * notice instead and both doors stay open.
    */
   const [loginOpen, setLoginOpen] = useState(Boolean(authError) && !signupRefusal);
   // Which address the log-in form opens on, set by whichever dead end sent them
@@ -94,11 +82,11 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
   };
 
   /**
-   * ⚠️ THE ADDRESS COMES OFF THE URL THE MOMENT IT HAS BEEN READ. /auth/callback
-   * has to send it through the address bar — Google's account chooser is the only
-   * thing that knew which account was picked — but there is no reason for
-   * someone's email to survive in their history or in a link they paste to a
-   * colleague. Not a router.push: that would remount and lose the state above.
+   * The address comes off the URL as soon as it has been read. /auth/callback
+   * has to send it through the address bar, since Google's account chooser is
+   * the only thing that knew which account was picked, but it should not
+   * survive in browser history or a pasted link. Not a router.push: that would
+   * remount and lose the state above.
    */
   useEffect(() => {
     if (!authError) return;
@@ -109,11 +97,9 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
   }, [authError]);
 
   /**
-   * ⚠️ PREFILLED FROM THE LEAD, BECAUSE THEY ALREADY TYPED IT. Asking for the
-   * same address twice in one flow is the clearest possible signal that the
-   * thing they just spent two minutes with was not paying attention. Editable,
-   * not locked: the address they used to save their place is not necessarily
-   * the one they want on the account.
+   * Prefilled from the lead, since they already typed it. Editable, not
+   * locked: the address they used to save their place is not necessarily the
+   * one they want on the account.
    */
   const [email, setEmail] = useState(initialEmail || "");
   const [password, setPassword] = useState("");
@@ -129,11 +115,9 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
     if (result?.needsConfirmation) setSent(true);
   };
 
-  // ⚠️ The seam needs a line. sand (#0b0a0e) beside paper (#151419) is one step
-  // on the surface ramp, which is the right relationship — the form is the
-  // raised half — but ten levels of value is not enough to read as an edge
-  // across a full-height boundary. The hairline is what makes it a split rather
-  // than a smudge.
+  // The seam needs a line: sand beside paper is only one step on the surface
+  // ramp, not enough contrast to read as an edge across a full-height
+  // boundary without the hairline.
   return (
     <div
       className={isModal
@@ -163,11 +147,10 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
           {hasAnalysis ? SIGNUP.form.sub : SIGNUP.form.subFallback}
         </p>
 
-        {/* ⚠️ ABOVE THE FORM, BECAUSE IT CHANGES WHICH CONTROL IS THE RIGHT ONE.
-            It is also the one thing on this page allowed to break the 390x844
-            fit noted in SignupPage: it appears only for someone we have just
-            turned away, and a refusal they have to scroll to is worse than a
-            page that scrolls. */}
+        {/* Above the form, because it changes which control is the right one.
+            It is also the one thing on this page allowed to break the
+            390x844 fit noted in SignupPage: a refusal someone has to scroll
+            to is worse than a page that scrolls. */}
         {signupRefusal && (
           <div className="mt-5">
             <ExistingAccountNotice email={signupRefusal.email} onLogin={openLogin} />
@@ -203,13 +186,12 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
             {emailError && (
               <div className="mt-4 text-center">
                 <p className="text-sm text-apricot">{emailError.message}</p>
-                {/* ⚠️ THE WAY OUT APPEARS ONLY WHEN IT IS THE ANSWER, and it is
-                    bound to BOTH of GoTrue's names for a taken address:
-                    `email_exists` while email confirmation is on and
-                    `user_already_exists` when it is off. That setting lives in
-                    the Supabase dashboard rather than in this repo, so binding
-                    it to one code means a toggle nobody deployed can silently
-                    turn "log in instead" into a dead end. */}
+                {/* Bound to both of GoTrue's names for a taken address:
+                    `email_exists` while email confirmation is on,
+                    `user_already_exists` when it is off. That setting lives
+                    in the Supabase dashboard, not this repo, so binding to
+                    only one code risks "log in instead" silently going dead
+                    if the toggle changes. */}
                 {(emailError.code === "email_exists" ||
                   emailError.code === "user_already_exists") && (
                   <button
@@ -234,12 +216,11 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
               <button
                 type="button"
                 /**
-                 * ⚠️ `mode: "signup"` IS WHAT MAKES THIS BUTTON MEAN WHAT IT
-                 * SAYS. Google's OAuth is sign-in-or-sign-up with no switch, so
-                 * without it an address that already has an account is signed
-                 * straight in and nothing on screen ever says so — on a page
-                 * whose entire content is the word "Sign up". `from` is where
-                 * the refusal comes back to. See
+                 * `mode: "signup"` is what makes this button mean what it
+                 * says. Google's OAuth is sign-in-or-sign-up with no switch,
+                 * so without it an address that already has an account is
+                 * signed straight in with nothing on screen saying so. `from`
+                 * is where the refusal comes back to. See
                  * lib/auth/rejectExistingOAuthSignup.js.
                  */
                 onClick={() => signInWithGoogle(next, { mode: "signup", from: pathname })}
@@ -257,14 +238,10 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
           </>
         )}
 
-        {/* ⚠️ IT OPENS THE MODAL HERE, IT DOES NOT NAVIGATE TO "/?login=1".
-            Log-in still lives in a modal rather than on this page, which was
-            always the reasoning — but it used to be delivered by sending the
-            reader to the LANDING PAGE carrying an instruction to open it there,
-            which is a marketing page, a repaint and a lost `next` away from
-            what they asked for. It also left one screen with two log-in
-            controls behaving differently, since the refusal notice above opens
-            the modal in place. */}
+        {/* Opens the modal here rather than navigating to "/?login=1": the
+            landing page is a marketing page, a repaint and a lost `next` away
+            from what they asked for, and the refusal notice above already
+            opens the modal in place. */}
         <p className="mt-4 text-center text-sm text-slate sm:mt-6">
           Already have an account?{" "}
           <button
@@ -283,12 +260,10 @@ export default function SignupForm({ initialEmail = null, hasAnalysis = false, v
         </p>
       </div>
 
-      {/* ⚠️ THE SAME MODAL THE REST OF THE SITE USES, NOT A SECOND FORM. It
-          carries the things this page would otherwise have to grow its own
-          versions of: Google sent with mode=login so /auth/callback rolls back
-          an account it would silently have created, "No account found with that
-          email" on the way back, and the resend flow for an unconfirmed
-          address. */}
+      {/* The same modal the rest of the site uses, not a second form: it
+          carries mode=login (so /auth/callback rolls back an account it
+          would otherwise silently create), the "No account found" message,
+          and the resend flow for an unconfirmed address. */}
       <LoginModal
         isOpen={loginOpen}
         onClose={() => setLoginOpen(false)}

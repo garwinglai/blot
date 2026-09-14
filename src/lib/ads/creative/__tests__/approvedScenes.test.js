@@ -1,5 +1,5 @@
 /**
- * Owner-approved image prompts, and the invalidation that keeps them honest (#8).
+ * Owner-approved image prompts, and the invalidation that keeps them honest.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -180,10 +180,9 @@ describe("mergeApprovedScenes", () => {
     expect(merged).toHaveLength(1);
   });
 
-  // ⚠️ THE APPROVAL THAT NEVER LANDED. Approving does not change the scene text or
-  // the hash — it adds a timestamp. When those were the only two fields compared,
-  // "the owner said go" reported no change, the write was skipped, and approved_at
-  // stayed null. The build then bounced as unapproved and Blot re-drafted the shots.
+  // ⚠️ Approving does not change the scene text or the hash — only the timestamp.
+  // Comparing text and hash alone would report no change on an approval, skip the
+  // write, and leave approved_at null, so the build keeps bouncing as unapproved.
   it("treats stamping approval on unchanged text as a CHANGE", () => {
     const draft = scene({ approved_at: null });
     const { merged, changed } = mergeApprovedScenes([draft], [{ ...draft, approved_at: "2026-08-11T00:00:00.000Z" }]);

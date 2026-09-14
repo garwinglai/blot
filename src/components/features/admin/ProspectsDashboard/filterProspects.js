@@ -1,14 +1,10 @@
 /**
  * Per-column filters for the prospects table.
  *
- * ⚠️ THE SIZE BANDS ARE NOT ARBITRARY — they come from reading the first sweep
- * (1,014 businesses, 2026-09-02). 64% of it was ICP-shaped and the rest was
- * noise of three distinct kinds, so the bands are cut to isolate them:
- *   under 500   — 133 rows, too small or dormant, probably not spending
- *   500-150k    — 647 rows, the actual avatar ($50-200k/mo owner-operators)
- *   over 1M     —  67 rows, Amazon / SHEIN / Walmart / L'Oréal / Temu, who have
- *                  in-house teams and will never buy
- * "Right size" is the band worth working, and it is the whole point of the filter.
+ * Size bands, by page likes:
+ *   under 500  : too small or dormant, probably not spending
+ *   500-150k   : the avatar ($50-200k/mo owner-operators). "Right size".
+ *   over 1M    : giant brands with in-house teams, will never buy
  */
 
 export const SIZE_BANDS = [
@@ -65,7 +61,7 @@ function igMatches(handle, state) {
 
 const boolMatches = (v, state) => state === "all" || (state === "yes" ? Boolean(v) : !v);
 
-/** Apply every active filter. Pure, so it is cheap to test and cheap to run. */
+/** Apply every active filter. Pure. */
 export function filterProspects(rows, f = EMPTY_FILTERS) {
   const q = f.page_name.trim().toLowerCase();
   return rows.filter((r) =>

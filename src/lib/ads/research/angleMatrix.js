@@ -68,12 +68,9 @@ export function angleMatrix(brands = [], now = Date.now()) {
  * The two lists worth acting on: what the category has converged on, and what
  * only one rival is trying.
  *
- * ⚠️ CONVERGENCE IS UNREPORTABLE BELOW THREE RIVALS, AND TWO WAS NOT ENOUGH.
- * The floor used to be two, and a live two-rival run printed "Time saved · 2 of
- * 2" and "Ease of use · 2 of 2" under the words "most of the set already leads
- * here". With two rivals every angle is either 1/2 or 2/2, so both lists fire on
- * every angle and neither carries information — the arithmetic is right and the
- * finding is empty. Three is the smallest set where "most" excludes anybody.
+ * ⚠️ CONVERGENCE IS UNREPORTABLE BELOW THREE RIVALS. With two, every angle is
+ * either 1/2 or 2/2, so both lists fire on every angle and neither carries
+ * information. Three is the smallest set where "most" excludes anybody.
  *
  * ⚠️ AN ANGLE NOBODY RUNS CANNOT BE COUNTED, ONLY GUESSED, so this never claims
  * one. What it reports is the angles a SINGLE rival is running while the rest do
@@ -96,9 +93,9 @@ export function angleSplit(matrix = [], brandCount = 0) {
  * ⚠️ DEDUPED CASE-INSENSITIVELY, BECAUSE THE MODEL COPIES THE AD'S OWN CASING.
  * It is told to report the deal in the ad's terms, so one brand running the same
  * promotion across four ads returns "Free Shipping" and "Free shipping" — an
- * exact-string Set keeps both and the row reads as two different offers.
- * Measured on a live five-brand run. The FIRST spelling wins, so the row still
- * shows the advertiser's own words rather than a lowercased version of them.
+ * exact-string Set keeps both and the row reads as two different offers. The
+ * FIRST spelling wins, so the row still shows the advertiser's own words rather
+ * than a lowercased version of them.
  *
  * ⚠️ AND ONLY CASING. "Free Shipping Over $100" and "Free Shipping Over $98" are
  * genuinely different offers and both belong on the page.
@@ -140,9 +137,8 @@ export function hookMix(brands = []) {
  *
  * ⚠️ THE EMPTY ROWS ARE THE FINDING, WHICH IS WHY THIS RETURNS THEM. `offerTable`
  * above lists what advertisers wrote and drops anyone who wrote nothing, so a
- * category where NOBODY states a deal renders as an absent section — measured on
- * a live three-rival set of 21 ads with zero offers, which was the strongest
- * thing in the run. Every kind gets a row here whether or not anyone runs it.
+ * category where NOBODY states a deal would otherwise render as an absent
+ * section. Every kind gets a row here whether or not anyone runs it.
  *
  * ⚠️ COUNTED OVER TAGGED ADS ONLY. Only the displayed slice is labelled, so an
  * untagged library ad has no opinion about offers and must not be read as "no".
@@ -184,11 +180,10 @@ export function offerGrid(brands = []) {
     empty: rows.filter((r) => r.count === 0).map((r) => r.label),
     tagged: list.reduce((n, b) => n + b.tagged, 0),
     /**
-     * ⚠️ HOW MANY ADVERTISERS THE COLUMNS ACTUALLY REPRESENT. A live run drew
-     * this grid for ONE rival and captioned it "those rows are empty across the
-     * whole set" — a market claim about one company. The grid is still worth
-     * drawing for one advertiser; the sentence underneath it is not the same
-     * sentence, so the caller has to be able to tell.
+     * ⚠️ HOW MANY ADVERTISERS THE COLUMNS ACTUALLY REPRESENT. A caption like
+     * "those rows are empty across the whole set" is a market claim, which only
+     * holds with several rivals — the caller needs this count to know whether
+     * it can say that.
      */
     rivals: list.filter((b) => b.tagged).length,
   };

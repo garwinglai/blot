@@ -7,24 +7,24 @@
  * leaves behind: the panel is what they open at step 6, and the products are
  * what the draft campaign at the end is actually about.
  *
- * ⚠️ THE METER SCOPE IS WHAT MAKES THE FIRECRAWL PAGES BILLABLE, and nothing
+ * ⚠️ The meter scope is what makes the Firecrawl pages billable, and nothing
  * fails without it. scrapePage and scrapeMultiplePages both call
- * recordScrapeUsage, which debits against the AMBIENT meter in
+ * recordScrapeUsage, which debits against the ambient meter in
  * AsyncLocalStorage. With no scope open they find none, up to six page charges
  * silently vanish, and the response looks completely normal. Same trap the
  * landing-page analyze route documents.
  *
- * ⚠️ IT REFUSES TO RUN OVER A CATALOGUE THAT ALREADY EXISTS. Someone who
+ * ⚠️ It refuses to run over a catalogue that already exists. Someone who
  * connected Shopify during onboarding arrives here with real products carrying
  * real costs and margins, and guessed rows scraped off the storefront beside
  * them would be a downgrade dressed as help.
  *
- * ⚠️ TWO CALLERS NOW, AND THE PATH STILL SAYS "tutorial". The Products panel's Add
- * menu calls it as well since 2026-09-09, passing `allow_existing` so the refusal
- * above does not answer a deliberate click with silence — that caller wants more
- * products and can see the ones it already has. It was not renamed because the
- * tutorial's own fetch is pinned to this path; the name is history, the contract
- * below is the truth.
+ * ⚠️ Two callers now, and the path still says "tutorial". The Products panel's
+ * Add menu calls it too, passing `allow_existing` so the refusal above does not
+ * answer a deliberate click with silence — that caller wants more products and
+ * can see the ones it already has. The tutorial's own fetch is pinned to this
+ * path, so the route was not renamed; the contract below is what matters, not
+ * the name.
  */
 
 import { NextResponse } from "next/server";
@@ -37,10 +37,10 @@ import { scrapeSoftwareProduct } from "@/services/products/scrapeSoftwareProduct
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { saveImageToAssets } from "@/services/assets";
 
-// ⚠️ UP TO THIRTEEN FIRECRAWL PAGES ON THE CRAWL BRANCH, and they are fetched
-// CONCURRENTLY (see scrapeMultiplePages), so raising the product cap from three to
-// ten moved the page charge and barely moved the clock. The storefront branch,
-// which is what most stores answer on, is still one request either way.
+// ⚠️ Up to thirteen Firecrawl pages on the crawl branch, fetched concurrently
+// (see scrapeMultiplePages), so the page charge scales with the product cap
+// while the clock stays nearly flat. The storefront branch, which is what most
+// stores answer on, is still one request either way.
 export const maxDuration = 300;
 
 export async function POST(request) {
@@ -62,14 +62,13 @@ export async function POST(request) {
   }
 
   /**
-   * ⚠️ THE PRODUCTS PANEL CALLS THIS TOO NOW — 2026-09-09, when the Add menu's Shopify
-   * option became a Scrape option. That caller arrives with a catalogue already on
-   * screen, so the refusal below would answer every click with silence.
+   * ⚠️ The Products panel calls this too. That caller arrives with a catalogue
+   * already on screen, so the refusal below would answer every click with silence.
    *
-   * `allow_existing` opens the door for it and nothing else: the tutorial still passes
-   * nothing and still refuses, because someone who connected Shopify during onboarding
-   * has real products with real costs and margins, and guessed rows beside them are a
-   * downgrade dressed as help.
+   * `allow_existing` opens the door for it and nothing else: the tutorial still
+   * passes nothing and still refuses, because someone who connected Shopify during
+   * onboarding has real products with real costs and margins, and guessed rows
+   * beside them are a downgrade dressed as help.
    */
   let allowExisting = false;
   try {
@@ -87,14 +86,14 @@ export async function POST(request) {
   }
 
   /**
-   * ⚠️ SOFTWARE TAKES A DIFFERENT ROAD, AND USED TO TAKE NONE. scrapeSiteProducts asks a
-   * storefront API for a catalogue and then crawls for `/product/` links — a SaaS answers
-   * neither, so this route wrote nothing for one and the business reached the ad path with
-   * no product and no picture. That is why every interface in a SaaS ad was invented.
+   * ⚠️ Software takes a different road. scrapeSiteProducts asks a storefront API
+   * for a catalogue and then crawls for `/product/` links — a SaaS answers
+   * neither, so this route would write nothing for one and the business would
+   * reach the ad path with no product and no picture.
    *
-   * The branch is taken on the business type rather than on an empty result, because
-   * running the catalogue crawl first would spend up to three Firecrawl pages to learn what
-   * the industry already says.
+   * The branch is taken on the business type rather than on an empty result,
+   * because running the catalogue crawl first would spend up to three Firecrawl
+   * pages to learn what the industry already says.
    */
   const isSoftware = ["saas", "app"].includes(
     resolveBusinessType({
@@ -123,7 +122,7 @@ export async function POST(request) {
   }
 
   /**
-   * ⚠️ THE SAME TITLE TWICE IS THE PANEL CALLER'S FOOTGUN. Scraped ids are minted from
+   * ⚠️ The same title twice is the panel caller's footgun. Scraped ids are minted from
    * a timestamp, so nothing upserts and a second click would silently double the
    * catalogue. Titles are what the owner actually reads, so they are what dedupes.
    */
@@ -137,7 +136,7 @@ export async function POST(request) {
   if (!found.length) return NextResponse.json({ count: 0, duplicates });
 
   /**
-   * ⚠️ `manual-` PREFIXED IDS, BECAUSE THESE ARE NOT SHOPIFY ROWS. The column is
+   * ⚠️ `manual-` prefixed ids, because these are not Shopify rows. The column is
    * `shopify_product_id` and it is the upsert key for the real Shopify import.
    * Scraped rows must never collide with it, or reconnecting Shopify later would
    * overwrite a guess onto a real product. Same convention the manual
@@ -152,13 +151,13 @@ export async function POST(request) {
     price_cents: p.priceCents ?? 0,
     margin_percent: 0,
     /**
-     * ⚠️ A DEFAULT, NOT A READING, AND IT IS THE ONE FIELD WE CAN HONESTLY
-     * DEFAULT. Everything reaching here came off a storefront with a catalogue,
+     * ⚠️ A default, not a reading, and it is the one field we can honestly
+     * default. Everything reaching here came off a storefront with a catalogue,
      * prices and a checkout — Shopify's or WooCommerce's product feed, or a
      * JSON-LD Product node — which is physical commerce in the overwhelming
      * majority of cases. Getting it wrong costs one click in the Products panel.
      *
-     * ⚠️ NOT MAPPED FROM SHOPIFY'S OWN `product_type`. That column is free text
+     * ⚠️ Not mapped from Shopify's own `product_type`. That column is free text
      * ("Shorts", "Snowboards"), not our four-value enum, and normalizeProductType
      * correctly discards it — so importing it would write a value every reader
      * then treats as null.
@@ -167,7 +166,7 @@ export async function POST(request) {
      * somebody keeps after costs, and inventing one would put a fabricated
      * number under every break-even Blot reports.
      *
-     * ⚠️ SOFTWARE IS THE ONE CASE WE KNOW ISN'T PHYSICAL. It reached here through
+     * ⚠️ Software is the one case we know isn't physical. It reached here through
      * the software branch above, so the reasoning that makes "physical_product"
      * honest for a storefront row is exactly what rules it out here.
      * "subscription" is the right default of the four: it selects the signup
@@ -208,10 +207,7 @@ export async function POST(request) {
         userId: user.id,
         supabase,
         /**
-         * ⚠️ "screenshot" HAD NEVER BEEN WRITTEN ONCE before this. The column has
-         * carried the value since the classifier was built, and across the whole
-         * database it sat at zero against 198 "lifestyle" — so nothing downstream
-         * had a reason to read it. It is written truthfully here, and
+         * ⚠️ "screenshot" is a real category value here, not a placeholder —
          * productAssets.js is what makes it count as a product picture.
          */
         category: isSoftware ? "screenshot" : "product",

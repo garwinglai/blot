@@ -11,18 +11,11 @@ import CitiesPanel from "@/components/features/ads/RegionPicker/CitiesPanel";
  * to. The `or` divider is the whole point: these are two ways to answer one
  * question, and a business needs to supply exactly one of them.
  *
- * ⚠️ THIS IS NOT THE RETIRED REGION PICKER. That control pinned a standing region
- * that overrode Blot's per-campaign judgement, and was removed on purpose. Where a
- * given campaign runs is still Blot's call, each time. What this stores is a FACT
- * — the same durable business data as the address above it. A florist serves metro
- * Atlanta whether or not they are running ads this week.
+ * ⚠️ This stores a fact about the business, not a standing campaign region.
+ * Where a given campaign runs stays Blot's call each time.
  *
- * ⚠️ WHY IT EXISTS. Local targeting used to require a street address, so a business
- * without one could not be targeted at all: live on 2026-08-16 an Atlanta studio
- * was asked for its address six times and got no campaign, while the word "Atlanta"
- * sat in its own scraped description the entire time. Blot reads that city now, and
- * writes back what it worked out, so the next campaign starts from a known fact
- * instead of re-deriving it from prose — or asking again.
+ * It lets a local business with no street address be targeted. Blot also writes
+ * back the area it infers, so the next campaign starts from a known fact.
  *
  * Writes the same campaign_defaults.geo.intent slot Blot writes, so the owner's
  * edit and Blot's inference stay one setting rather than two that can disagree.
@@ -38,12 +31,9 @@ export default function ServiceAreaField() {
 
   const keyOf = (c) => `${(c.name || "").toLowerCase()}|${(c.region || "").toLowerCase()}`;
   const savedKeys = new Set(savedCities.map(keyOf));
-  // ⚠️ ADDITIONS ONLY. The Save button used to appear on any difference from the
-  // saved set, which meant deleting a city armed a button the owner then had to
-  // press to make the deletion real — an easy way to think you removed somewhere
-  // you no longer serve and still be advertising there. Removals commit
-  // immediately (below); the button exists purely to confirm additions, which is
-  // the one case where the owner may still be mid-thought.
+  // Additions only. Removals commit immediately (below), so the Save button
+  // confirms additions alone. A deletion that waits on Save can leave the owner
+  // still advertising somewhere they think they removed.
   const additions = cities.filter((c) => !savedKeys.has(keyOf(c)));
 
   const persist = async (list) => {

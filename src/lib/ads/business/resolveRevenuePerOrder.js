@@ -7,40 +7,30 @@
  *
  * Cascade (highest signal first):
  *   1. Measured/override AOV — ad-attributed revenue per order from a comparable
- *      past Meta campaign (Phase 2) or an explicit per-plan override. Truest, and
- *      the only lever that raises break-even above unit price today.
- *   2. Stated lifetime value — SUBSCRIPTION PRODUCTS ONLY. See below.
- *   3. product.price_cents — the ADVERTISED UNIT PRICE. THE DEFAULT.
+ *      past Meta campaign or an explicit per-plan override. Truest, and the only
+ *      lever that raises break-even above unit price.
+ *   2. Stated lifetime value — subscription products only. See below.
+ *   3. product.price_cents — the advertised unit price. The default.
  *   4. product.aov_cents (any source) when there's no price — last resort so a
  *      priceless product still has economics.
  *   5. null — caller surfaces the gap (product_pricing intake card).
  *
- * WHY SUBSCRIPTIONS GET AN LTV STEP:
- * for a one-off product, unit price IS what one cold conversion is worth. For a
- * subscription it is not — a subscriber acquired at $59/mo who stays eight
- * months is worth $472, and pricing acquisition off one billing period sets a
- * break-even roughly 8x too low. That doesn't overspend, it UNDERSPENDS: the
- * plan reads as unprofitable at CPAs that are actually fine, and the campaign
- * gets throttled or never launches.
+ * Why subscriptions get an LTV step: a subscriber acquired at $59/mo who stays
+ * eight months is worth $472, so pricing acquisition off one billing period sets
+ * break-even far too low and the plan reads as unprofitable at CPAs that are fine.
+ * LTV is only used when the OWNER STATED IT (business_economics.ltv_cents), never
+ * inferred from an assumed retention curve. With no stated LTV, a subscription
+ * falls through to unit price, a conservative floor.
  *
- * The same discipline as basket AOV applies, though. A lifetime value is only
- * used when the OWNER STATED IT (business_economics.ltv_cents). We never infer
- * one from an assumed retention curve — that would fabricate the single number
- * the entire break-even rests on. With no stated LTV, a subscription falls
- * through to unit price: a conservative floor, and honestly labelled as one.
+ * Why unit price and not the product AOV (even user_manual): break-even is the max
+ * CPA for ONE cold conversion, a first-time order worth the advertised price. The
+ * product `aov_cents` is a store/basket average dominated by returning and
+ * multi-item buyers, and not ad-attributed. Basket upside is earned by measured
+ * data (step 1), not assumed. Mirrors effectiveAov in strategist/resolvers.js so
+ * plan-build and strategist-phase math agree.
  *
- * WHY UNIT PRICE IS THE DEFAULT, not the product AOV (even user_manual):
- * break-even is the max CPA to acquire ONE cold conversion — a first-time,
- * single-intent order worth the advertised price, not the store's average basket.
- * The product-level `aov_cents` (shopify_basket OR user_manual) is a store/basket
- * average: dominated by returning + multi-item buyers, confounded (the order may
- * be driven by OTHER items), and not ad-attributed. A hand-entered AOV doesn't
- * rescue it — still the overall average, the wrong population for cold. Basket
- * upside is EARNED by measured data (step 1), not assumed. Mirror of effectiveAov
- * in strategist/resolvers.js so plan-build and strategist-phase math agree.
- *
- * STILL NO BUSINESS_ECONOMICS / ACCOUNT-WIDE AOV FALLBACK (would inflate a
- * low-priced item's revenue in a high-AOV catalog).
+ * No business_economics / account-wide AOV fallback: it would inflate a
+ * low-priced item's revenue in a high-AOV catalog.
  */
 
 /**

@@ -1,14 +1,14 @@
 import ToolShell from "@/components/features/tools/ToolShell";
 
 /**
- * ⚠️ FORCE-DARK, SAME AS THE LANDING PAGE, /start AND /signup, AND FOR THE SAME
- * REASON. These are marketing surfaces: the dark page is the brand's first
+ * ⚠️ Force-dark, same as the landing page, /start and /signup, and for the same
+ * reason. These are marketing surfaces: the dark page is the brand's first
  * impression, and a returning customer's saved platform theme must not change
  * what a stranger sees. The script runs before first paint so the page never
  * flashes light and repaints, and it lives here rather than in the root layout,
  * which is shared with /auth, /blog and /admin.
  *
- * ⚠️ IT IS A LAYOUT, NOT A PER-PAGE SCRIPT, so a client-side navigation between
+ * ⚠️ It is a layout, not a per-page script, so a client-side navigation between
  * /tools and /tools/ad cannot land on a half-themed page.
  */
 const forceDarkScript = `document.documentElement.classList.add('dark');`;

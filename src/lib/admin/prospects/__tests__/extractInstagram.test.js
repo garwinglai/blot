@@ -3,7 +3,7 @@ import { extractInstagramHandle } from "../extractInstagram";
 
 describe("extractInstagramHandle", () => {
   it("reads an Instagram-native advertiser's profile uri, stripping Meta's _u/ prefix", () => {
-    // Shape observed live 2026-09-02: an IG-first advertiser's "page" is an IG profile.
+    // An IG-first advertiser's "page" is an IG profile.
     expect(extractInstagramHandle({ page_profile_uri: "https://www.instagram.com/_u/lisamarienap" }))
       .toBe("lisamarienap");
   });
@@ -19,8 +19,7 @@ describe("extractInstagramHandle", () => {
   });
 
   it("never invents a handle from a Facebook alias", () => {
-    // The measured trap: alias-guessing was right 1/10 and produced live links
-    // to real but wrong accounts (cerave -> ceraveusa, whatnot -> lisamarienap).
+    // Alias-guessing links to real but wrong accounts (cerave -> ceraveusa).
     expect(extractInstagramHandle({ page_profile_uri: "https://www.facebook.com/ceraveusa/" })).toBeNull();
   });
 

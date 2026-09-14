@@ -1,20 +1,17 @@
 /**
  * Where a portalled dropdown goes, given where its trigger ended up.
  *
- * ⚠️ PURE, AND TAKING THE VIEWPORT AS AN ARGUMENT, so the arithmetic can be
+ * ⚠️ Pure, and takes the viewport as an argument, so the arithmetic can be
  * tested. It is the one part of the portal that can be wrong in a way nobody
  * notices until a list opens off the bottom of someone's laptop screen.
  *
- * ⚠️ THE COMPACT FORM HANGS OFF THE TRIGGER'S RIGHT EDGE. That is how it is used
- * — a quiet control at the right end of a header — and a 320px list opening
- * rightwards from there starts off the side of the panel and, in a narrow
- * window, off the screen entirely.
+ * The compact form hangs off the trigger's right edge, since it is used as a
+ * quiet control at the right end of a header where opening rightwards would
+ * run past the panel edge.
  *
- * ⚠️ AND IT FLIPS UP WHEN THERE IS NO ROOM BELOW. The form's own select sits
- * halfway down the panel, so on a short window the rows past the fold were
- * simply unreachable — the same failure the portal was added to fix, rotated
- * ninety degrees. Whichever side has more room wins, and the list is capped to
- * that room so the footer stays visible rather than being pushed off the end.
+ * Flips up when there is no room below. Whichever side has more room wins, and
+ * the list is capped to that room so the footer stays visible rather than
+ * being pushed off the end.
  */
 
 /** How tall the list wants to be. Below this, opening upwards is worth it. */

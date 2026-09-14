@@ -3,16 +3,10 @@
  *
  * ## Why the words are not in the video
  *
- * Researched 2026-08-12, and the answer is not a matter of taste: NO video model holds
- * text steady. Kling 3.0 is the best of them and manages 1-3 words on a physical object;
- * Veo 3.1 and Seedance shift, blur and distort type as the shot moves. The head-to-head
- * comparisons' own recommendation is to generate the clip without text and add it in post,
- * and that is what every tool in this category does — Arcads, Creatify and Captions.ai all
- * composite captions and hooks after generation.
- *
- * We saw the failure ourselves before reading any of that: a generated frame carried
- * "Machine washable. Just toss it in." with a hand-drawn arrow, and by 3.15s the arrow was
- * gone and the lettering had drifted.
+ * No video model holds text steady across a shot — the best manage a couple of words
+ * on a physical object before type shifts, blurs or drifts as the frame moves. Every
+ * tool in this category (Arcads, Creatify, Captions.ai included) generates the clip
+ * without text and composites captions after.
  *
  * ## The real reason this wins, though, is CAPABILITY
  *
@@ -59,7 +53,7 @@ export function readingTimeSec(text) {
 /**
  * Lay a sequence of lines out over a clip.
  *
- * ⚠️ IT NEVER OVERRUNS THE CLIP, and it never silently drops a line: if the lines need
+ * ⚠️ Never overruns the clip, and never silently drops a line: if the lines need
  * more time than the clip has, every plate is scaled down proportionally and `tight` is
  * set, so the caller can say "that is a lot of words for five seconds" instead of shipping
  * an ad whose CTA never appears. Two plates competing for the last second is worse than
@@ -146,9 +140,8 @@ function fitLines(ctx, text, band, { maxLines = 3, startPx = 96, minPx = 44, wei
  * @param {Object} args
  * @param {string} args.text
  * @param {string} [args.color] — brand accent; falls back to a near-black that reads on most footage.
- * @param {number} [args.topY] — where the block starts, chosen by measuring the footage.
- *   ⚠️ Replaces the old "upper"|"lower" anchor, which only ever offered two positions and put
- *   a hook straight across a striped pet pad because both of them were busy.
+ * @param {number} [args.topY] — where the block starts, chosen by measuring the footage
+ *   rather than a fixed upper/lower anchor, so a plate can land on whichever strip is calm.
  * @param {boolean} [args.scrim] — lay a soft wash behind the words. Set when the calmest strip
  *   available is still busy enough that type alone will not hold.
  * @param {number} [args.width]
@@ -180,10 +173,9 @@ export async function drawTextPlate({
     ? band.y + Math.round(band.height * 0.18)
     : Math.max(band.y, Math.min(topY, band.y + band.height - blockHeight));
 
-  // ⚠️ A WASH, NOT A BOX. Only drawn when the footage behind is too busy for type alone —
-  // live, "biohazard" in terracotta over red-and-white stripes was unreadable. A soft
-  // horizontal gradient keeps contrast without adding a hard-edged banner, which is the
-  // fastest way to make a reel look like an ad.
+  // ⚠️ A wash, not a box. Only drawn when the footage behind is too busy for type alone
+  // to stay readable. A soft horizontal gradient keeps contrast without adding a
+  // hard-edged banner, which is the fastest way to make a reel look like an ad.
   if (scrim) {
     const pad = Math.round(fit.size * 0.5);
     const g = ctx.createLinearGradient(0, top - pad, 0, top + blockHeight + pad);
@@ -194,7 +186,7 @@ export async function drawTextPlate({
     ctx.fillRect(0, top - pad, width, blockHeight + pad * 2);
   }
 
-  // ⚠️ A SHADOW, NOT A BOX. Ad text needs to survive whatever footage is behind it, and a
+  // ⚠️ A shadow, not a box. Ad text needs to survive whatever footage is behind it, and a
   // filled panel is the single fastest way to make a reel look like an ad. A soft drop
   // shadow holds contrast over both a bright laundry room and a dark floor without adding
   // a graphic element the eye reads as a banner.

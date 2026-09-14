@@ -1,14 +1,10 @@
 /**
- * The email path's dead end, and it takes over the whole drawer.
+ * The email path's end state. It replaces the whole drawer.
  *
- * ⚠️ THE FORM GOES AWAY ENTIRELY. Leaving the fields up under a confirmation
- * message invites a second submit, which returns "email_exists" and reads as a
- * failure to someone who just succeeded. There is exactly one thing left to do
- * and it is not on this screen, so nothing on this screen should look actionable.
+ * The form is gone on purpose. A second submit returns "email_exists", which
+ * reads as a failure to someone who just succeeded.
  *
- * ⚠️ IT NAMES THE ADDRESS. "Check your email" with no address beside it is
- * unanswerable when the confirmation does not arrive: the reader cannot tell a
- * slow send from a typo. Printing what we sent to makes a typo self-evident.
+ * It names the address so a typo is visible when the confirmation never arrives.
  */
 export default function SignupSent({ email }) {
   return (

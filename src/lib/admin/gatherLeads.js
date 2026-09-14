@@ -1,18 +1,15 @@
 /**
  * Everything the Onboarding tab shows, read once per table and folded in memory.
  *
- * ⚠️ THIS IS THE ONLY PLACE `onboarding_leads` IS ENUMERATED, AND IT IS
- * DELIBERATELY NOT IN lib/onboarding/leadStore.js. That module is the access
- * surface a VISITOR's request reaches, and its rule — every lookup is by token —
- * is what stops one person reading another's row. A list function living there
- * would be one import away from a public route. Here it sits behind the admin
- * layout's session guard, next to gatherUsers.js, which reads user_profiles the
- * same way for the same reason.
+ * ⚠️ This is the only place `onboarding_leads` is enumerated, and it must stay
+ * out of lib/onboarding/leadStore.js. That module is what a visitor's request
+ * reaches, and its rule (every lookup is by token) stops one person reading
+ * another's row. A list function there would be one import away from a public
+ * route. Here it sits behind the admin layout's session guard.
  *
- * ⚠️ THE BIG JSONB COLUMNS ARE NOT SELECTED. `brand`, `audit`, `competitors` and
- * `transcript` are the paid-for analysis, and they are megabytes across a real
- * table — none of which this page renders. `identity` and `industry` come along
- * because reachedStage needs them to tell how far somebody actually got.
+ * The big JSONB columns (`brand`, `audit`, `competitors`, `transcript`) are not
+ * selected. They are megabytes across the table and this page renders none of
+ * them. `identity` and `industry` come along because reachedStage needs them.
  */
 
 import { fetchAllRows } from "./fetchAllRows";

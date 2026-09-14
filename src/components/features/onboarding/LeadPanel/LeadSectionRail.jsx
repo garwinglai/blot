@@ -5,16 +5,11 @@ import { useEffect, useState } from "react";
 /**
  * The vertical section list down the left of the brand kit, like a file rail.
  *
- * ⚠️ IT SCROLLS, IT DOES NOT SWITCH. Tabs would hide two thirds of what Blot
- * just found behind a click, on the one screen whose entire job is showing a
- * stranger how much it learned about them in a minute. Everything stays on one
- * page and the rail is a way to jump, not a way to filter.
+ * It scrolls, it does not switch. Tabs would hide most of what Blot found behind
+ * a click, so everything stays on one page and the rail jumps.
  *
- * ⚠️ THE ACTIVE ITEM FOLLOWS THE SCROLL, not just the last click. Someone who
- * scrolls past three sections and looks left needs the rail to agree with what
- * is on screen, or it stops being a map. IntersectionObserver rather than a
- * scroll handler: the browser does the maths off the main thread, and there is
- * no listener to throttle.
+ * The active item follows the scroll, not just the last click, so the rail
+ * matches what is on screen. IntersectionObserver keeps that off the main thread.
  */
 export default function LeadSectionRail({ sections, containerRef }) {
   const [active, setActive] = useState(sections[0]?.id);

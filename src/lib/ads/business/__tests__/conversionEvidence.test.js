@@ -16,9 +16,9 @@ const adSet = (over = {}) => ({
 
 describe("pixelSignal", () => {
   /**
-   * ⚠️ RESOLVED VOLUMES ONLY, NEVER RAW NAMES. A live pixel fires "Lead | Try Free"
-   * thirty times and not one is a lead — it fires on the click. These counts have
-   * already been through the owner's own mapping.
+   * ⚠️ Resolved volumes only, never raw event names. A live pixel fires
+   * "Lead | Try Free" thirty times and not one is a lead — it fires on the
+   * click. These counts have already been through the owner's own mapping.
    */
   it("separates money changing hands from details being collected", () => {
     expect(pixelSignal({ PURCHASE: 120, LEAD: 4 })).toEqual({
@@ -45,9 +45,9 @@ describe("pixelSignal", () => {
 
 describe("pastObjectives", () => {
   /**
-   * ⚠️ BY THE DECLARED OBJECTIVE, not by what happened to convert. A leads campaign that
-   * caught one stray purchase is still a leads campaign — that is what the owner asked
-   * Meta to go and find.
+   * ⚠️ By the declared objective, not by what happened to convert. A leads
+   * campaign that caught one stray purchase is still a leads campaign — that is
+   * what the owner asked Meta to go and find.
    */
   it("groups their history by what each campaign asked Meta for", () => {
     const out = pastObjectives([
@@ -73,10 +73,10 @@ describe("pastObjectives", () => {
 /**
  * ## What the goal beat may NOT claim
  *
- * ⚠️ ABSENCE IS A FIRST-CLASS ANSWER HERE. Most owners at this beat have no Meta
- * connection and no history, and that is exactly when a model asked to "read how this
- * business converts" invents a reading. Naming the gap is what turns a confident guess
- * into "I can't see your pixel, so I'm going on what you sell".
+ * ⚠️ Absence is a first-class answer here. Most owners at this beat have no Meta
+ * connection and no history, and that is exactly when a model asked to "read how
+ * this business converts" invents a reading. Naming the gap is what turns a
+ * confident guess into "I can't see your pixel, so I'm going on what you sell".
  */
 describe("buildConversionEvidence", () => {
   it("hands over the pixel and the history when both are there", () => {
@@ -134,15 +134,12 @@ describe("buildConversionEvidence", () => {
 });
 
 /**
- * ## ⚠️ CONNECTED TWICE IS NOT DISCONNECTED
+ * ## ⚠️ Connected twice is not disconnected
  *
- * resolveAdAccount refuses to GUESS between several accounts, which is right — planning
- * one business's campaign off another's numbers produces a read that is real, specific
- * and about somebody else. The first version of the goal-beat tool turned that refusal
- * into "no Meta account connected". Live 2026-09-12 an owner with TWO accounts and 45
- * imported campaigns was told "I can't see your Meta account or pixel" in the first
- * message and again in the second, and eight minutes later the same conversation asked
- * which of their two accounts to use.
+ * resolveAdAccount refuses to guess between several accounts, which is right —
+ * planning one business's campaign off another's numbers produces a read that
+ * is real, specific, and about somebody else. That refusal must read as "ask
+ * which account", never as "no Meta account connected".
  */
 describe("an owner with more than one ad account", () => {
   it("is never told their account is not connected", () => {
@@ -171,12 +168,11 @@ describe("an owner with more than one ad account", () => {
 });
 
 /**
- * ## ⚠️ SEVERAL PIXELS IS NOT BLINDNESS
+ * ## ⚠️ Several pixels is not blindness
  *
- * The old branch fired on a null pixel and said one thing: "the pixel could not be read".
- * Nothing pins a pixel until a BUILD finishes, so an owner who has never completed one
- * was told that about an account carrying three live pixels. Reported twice by the owner:
- * "blot keeps saying it can't read the pixel - when in fact there are pixels."
+ * Nothing pins a pixel until a build finishes, so an account with several live
+ * pixels and no build yet must be asked which one, never told the pixel could
+ * not be read.
  */
 describe("which pixel to read from", () => {
   const withChoice = (choice, over = {}) => buildConversionEvidence({
@@ -236,13 +232,11 @@ describe("which pixel to read from", () => {
 });
 
 /**
- * ## ⚠️ THE GOAL BEAT RECOMMENDED AN OBJECTIVE AND THEN ARGUED AGAINST IT
+ * ## ⚠️ The goal beat must not recommend an objective and then argue against it
  *
- * Live 2026-09-12, with the budget rung correctly ahead of the goal rung: Blot
- * recommended Leads at $50/day, the owner agreed, and the very next message said "$50/day
- * is below what this campaign needs to work properly... the recommended floor is
- * $945/day". Both true. In that order it reads as a reversal, and the owner has just
- * agreed to something Blot no longer seems to believe.
+ * Recommending an objective and budget, then telling the owner in the very next
+ * message that the budget they just agreed to is too low, reads as a reversal —
+ * both statements can be true and still land as Blot changing its mind.
  */
 describe("sizing the objective to the budget they already named", () => {
   it("says how many results a week this budget buys at their own cost", () => {
@@ -265,7 +259,7 @@ describe("sizing the objective to the budget they already named", () => {
     expect(reachAtBudget({ costPerResultCents: 3500, dailyBudgetCents: null })).toBeNull();
   });
 
-  /** ⚠️ THEIR OWN NUMBERS OR NONE. Never a category estimate wearing their history. */
+  /** ⚠️ Their own numbers or none. Never a category estimate wearing their history. */
   it("prices each past objective from what it really cost them", () => {
     const out = pastObjectives(
       [adSet({ campaign_objective: "Leads", spend_cents: 35000, conversions: 10 })],
@@ -294,9 +288,9 @@ describe("sizing the objective to the budget they already named", () => {
   });
 
   /**
-   * ⚠️ NAMING THE GAP IS WHAT STOPS THE REVERSAL. With no past cost per result there is
-   * no honest way to say whether the budget reaches the learning floor, and the
-   * projection that could say it runs two rungs later.
+   * ⚠️ Naming the gap is what stops the reversal. With no past cost per result
+   * there is no honest way to say whether the budget reaches the learning
+   * floor, and the projection that could say it runs two rungs later.
    */
   it("tells Blot to say the budget is unpriced rather than reverse itself later", () => {
     const e = buildConversionEvidence({

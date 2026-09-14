@@ -4,11 +4,11 @@ import PageWireframe from "./PageWireframe";
 /**
  * The two non-image tiles in the rising wall.
  *
- * ⚠️ THEY ARE WIDE WHERE THE ADS ARE TALL, and the contrast is the point. A
+ * They are wide where the ads are tall, and the contrast is the point. A
  * column of nothing but 4:5 ads reads as a moodboard, which says Blot makes
  * pictures. Breaking that rhythm with a landing page read and a campaign
- * decision says the pictures are one output of three, and it does it without a
- * caption explaining the wall.
+ * decision says the pictures are one output of three, without a caption
+ * explaining the wall.
  *
  * Both speak in the first person, the way Blot speaks everywhere else in the
  * product ("I checked how your ads are doing"). A verdict in a card with no

@@ -1,17 +1,17 @@
 /**
  * GET /api/tools/creative?token=… — the ad the critique is about.
  *
- * ⚠️ A CRITIQUE WITHOUT THE CREATIVE IS UNREADABLE. "The headline disappears
+ * ⚠️ A critique without the creative is unreadable. "The headline disappears
  * against the background" and "the product is not clear until the second beat"
  * are claims about something the reader has to be able to look at. Same call the
  * landing page findings make with their screenshots: evidence sits with the
  * claim, or the claim is just an assertion.
  *
- * ⚠️ NEVER TAKES A PATH FROM THE CLIENT. It takes the run's token and resolves
+ * ⚠️ Never takes a path from the client. It takes the run's token and resolves
  * the stored path off the row. A route that accepted a bucket path would be an
  * arbitrary-object reader for a private bucket holding other people's uploads.
  *
- * ⚠️ IT SERVES ONLY WHAT THE RUN ITSELF DECLARED. The content type comes from the
+ * ⚠️ It serves only what the run itself declared. The content type comes from the
  * row's own `input.mime_type` — which for an image was set by sniffing the actual
  * bytes, not by trusting the browser — and anything outside the allowed list is
  * refused rather than echoed back. Serving an attacker-chosen content type off
@@ -64,7 +64,7 @@ export async function GET(request) {
   return new NextResponse(Buffer.from(await data.arrayBuffer()), {
     headers: {
       "Content-Type": mime,
-      // ⚠️ PRIVATE, NOT public. The URL carries a live credential and the file is
+      // ⚠️ Private, not public. The URL carries a live credential and the file is
       // somebody's unreleased ad, so a shared cache holding it would serve one
       // stranger's creative to another.
       "Cache-Control": "private, max-age=3600, immutable",

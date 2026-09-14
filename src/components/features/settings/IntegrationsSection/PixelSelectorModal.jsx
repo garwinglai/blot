@@ -9,21 +9,15 @@ import PixelStatusBadge from "./PixelStatusBadge";
 import MissingPixelHint from "./MissingPixelHint";
 
 /**
- * ⚠️ NO SHORTCUT TO CAMPAIGNS DURING THE WELCOME TUTORIAL — the same rule
- * MetaConnectedModal holds, and this is the second door into it. The walkthrough's
- * next step teaches the owner to reach Campaigns themselves, from the rail or the
- * row in chat, so a button here skips the step it exists to teach. The modal stays:
- * confirming the pixel saved is the whole reason it appears. Done is the only way
- * out while the tutorial is running.
+ * ⚠️ No shortcut to Campaigns during the welcome tutorial, same rule as
+ * MetaConnectedModal. Done is the only way out while the tutorial runs.
  *
- * ⚠️ THE RULE LIVES IN THE MODAL, NOT IN THE CALLER, so a second caller cannot
- * reintroduce the shortcut by passing the prop. SavedScreen already renders Done
- * full-width when there is nothing to go to, so withholding the callback is the
- * whole change.
+ * The rule lives here, not in the caller, so no caller can reintroduce the
+ * shortcut by passing the prop. SavedScreen renders Done full-width when
+ * onGoToCampaigns is null.
  *
- * ⚠️ AND THE WALKTHROUGH WAITS FOR THIS TO CLOSE. `metaConnected` went true
- * several clicks ago, back when the ad account landed, so Blot's next response
- * used to type itself out behind this dialog. See useMetaModalHold.
+ * The walkthrough waits for this to close, since `metaConnected` is already
+ * true once the ad account is saved. See useMetaModalHold.
  */
 export default function PixelSelectorModal({ integration, onSelect, onGoToCampaigns, onClose }) {
   const { active: tutorialActive } = useTutorial();

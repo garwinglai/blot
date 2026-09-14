@@ -8,10 +8,9 @@ export default function AdvancedDetails({ vm, v5, auditLog }) {
   const [tab, setTab] = useState("reasoning");
   if (!vm && !v5) return null;
 
-  // Strategist-v5 plans expose the new flat surfaces (decisionNotes, campaigns,
-  // CPA math) on `v5`. Older v4 plans only have `vm`. Each tab picks the
-  // richer source when available; v4 path stays untouched for legacy plans
-  // still on disk.
+  // Strategist plans expose flat surfaces (decisionNotes, campaigns, CPA math)
+  // on `v5`. Older plans only have `vm`. Each tab picks the richer source when
+  // available.
   const useV5 = !!v5 && (Array.isArray(v5.campaigns) && v5.campaigns.length > 0
     || (v5.decisionNotes?.length ?? 0) > 0
     || v5.targetCpaCents != null);
@@ -81,8 +80,7 @@ function decisionTitle(entry, currency = "USD") {
     case "optimization_goal":
       return `Optimization goal: ${optGoalLabelTitle(out)}`;
     case "ads_per_ad_set": {
-      // Phase 4 builders use this single key with output shape:
-      // { prospecting: N, retention: N | null }
+      // Output shape: { prospecting: N, retention: N | null }
       if (out && typeof out === "object") {
         const p = out.prospecting ?? null;
         const r = out.retention ?? null;
@@ -263,7 +261,7 @@ function ReasoningTab({ vm }) {
 
 // ── Change history tab — live read from campaign_plans.audit_log ───────
 
-// Reads the plan's audit_log JSONB array (master §25 wire map). Each
+// Reads the plan's audit_log JSONB array. Each
 // entry already carries timestamp + type + actor metadata; this tab
 // renders newest-first with type-aware formatting.
 const ACTOR_OF_TYPE = {
@@ -582,13 +580,10 @@ function countryLabel(code) {
 
 // ── Reasoning tab (v5 / strategist) ──────────────────────────────────
 //
-// Strategist plans don't carry the v4 decision-entries array. They carry:
+// Strategist plans carry no decision-entries array. They carry:
 //   - target / break-even / expected CPA at the plan root
 //   - decisionNotes : strategist heads-up cards { key, severity, title, detail }
 //   - restraintReasons : { not_doing, reason } pairs
-//
-// We surface the same "what did Blot decide and why" content the v4 reasoning
-// tab provided, sourced from these fields.
 
 function buildReasoningSummaryV5(v5, currency = "USD") {
   const lines = [];
@@ -710,9 +705,7 @@ function ReasoningTabV5({ v5 }) {
   );
 }
 
-// Plain-English label for the cascade's projected_source enum
-// (computeBudgetRecommendation). Kept in sync with legendNoteFor in
-// ExpectedOutcomes.jsx — both describe the same source codes.
+// Plain-English label for the expected-CPA projected_source enum.
 function expectedCpaSourceLabel(source) {
   if (!source) return null;
   switch (source) {
@@ -732,10 +725,9 @@ function expectedCpaSourceLabel(source) {
 
 // ── Meta hierarchy tab (v5 / strategist) ─────────────────────────────
 //
-// The new schema is multi-campaign-capable: pd.campaigns[] each with an
-// ad_sets[] inside. Fields also moved: optimization_goal is gone, only
-// optimization_event remains; targeting is a flat block with countries /
-// regions / age_min / age_max instead of geo_locations + age_range.
+// Multi-campaign: pd.campaigns[] each with an ad_sets[] inside. Ad sets carry
+// optimization_event (no optimization_goal), and targeting is a flat block with
+// countries / regions / age_min / age_max.
 
 function buildMetaSpecV5(v5, currency = "USD") {
   const lines = [];

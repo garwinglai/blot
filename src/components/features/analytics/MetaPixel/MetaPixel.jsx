@@ -12,25 +12,21 @@ const PIXEL_ID = "1111146234549821";
  * binding request, not a preference we may weigh, and our privacy notice says so
  * in as many words.
  *
- * So the guard wraps the LOADER, not the events. Guarding only fbq('track')
+ * So the guard wraps the loader, not the events. Guarding only fbq('track')
  * would still fetch fbevents.js and hand Meta the reader's IP and referring URL
  * before we got around to noticing they had opted out. With the signal set,
  * nothing leaves the page at all.
  *
- * There is no <noscript> fallback pixel any more. The standard Meta install ships
- * one and it used to sit here, but it fires from markup: it cannot read the
- * signal, so it would track precisely the readers we promise not to. It only
- * ever reached visitors with JavaScript off, who cannot use the product anyway,
- * so keeping the promise costs nothing.
+ * No <noscript> fallback pixel: it fires from markup, so it cannot read the
+ * signal and would track precisely the readers we promise not to. It would
+ * only ever reach visitors with JavaScript off, who cannot use the product
+ * anyway, so skipping it costs nothing.
  *
- * ⚠️ PRODUCTION ONLY, AND IT DID NOT USED TO BE. With no environment guard the
- * pixel loaded on localhost and on every preview deploy, so development traffic
- * counted as real: the dogfood pixel logged 5,838 PageViews, an unknown share of
- * them the team reloading their own dev server. That inflates the denominator of
- * every rate the analyst computes — a site-wide conversion rate measured against
- * developer refreshes reads as a website that cannot convert.
+ * ⚠️ Production only. Without the guard, dev and preview traffic counts as
+ * real pageviews and inflates the denominator of every rate the analyst
+ * computes.
  *
- * Written as a BLOCKLIST rather than an allowlist on purpose. Requiring
+ * Written as a blocklist rather than an allowlist on purpose. Requiring
  * VERCEL_ENV === "production" would silently disable all measurement anywhere
  * that variable is missing, and losing production tracking is far worse than
  * including a stray environment. So: block what we can positively identify as

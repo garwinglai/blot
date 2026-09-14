@@ -5,15 +5,10 @@
  * layout doesn't jump when the real messages land. Revisits render from the
  * warm SWR cache and never see this.
  *
- * ⚠️ THE BARS ARE 15% AND THAT NUMBER IS MEASURED AGAINST THE DARK GROUND, NOT
- * PICKED. Chat paints `sand`, which in dark is #0b0a0e — near the floor, with
- * almost nothing left underneath. `slate` at 10% landed 5.6 ΔL* above it, and
- * the pulse halves that at the bottom of every cycle, so the whole skeleton
- * spent half its time under 3 ΔL* — close enough to invisible that a load read
- * as a black column with a composer stuck to the bottom of it, which is what
- * this component exists to stop. 15% is 9.1 ΔL* at the top of the cycle and 4.1
- * at the trough, so it stays legible throughout. Light mode moves the same way
- * (6.1 ΔL* below sand), so one value is right in both themes.
+ * ⚠️ The bars are `slate/15`, measured against chat's `sand` ground, which is
+ * near black in dark mode. The pulse halves the contrast at its trough: 10% drops
+ * under 3 ΔL* there and reads as invisible, 15% stays at about 4. The same value
+ * works in light mode.
  */
 function Line({ w }) {
   return <div className={`h-3 rounded bg-slate/15 ${w}`} />;

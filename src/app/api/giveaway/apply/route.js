@@ -3,17 +3,17 @@
  * person filling it in does not have an account and is not being asked to make
  * one.
  *
- * ⚠️ THE EMAIL IS SENT EVEN WHEN THE DATABASE WRITE FAILS, AND THAT IS THE WHOLE
- * DESIGN. This form will carry paid traffic to collect a small number of
+ * ⚠️ The email is sent even when the database write fails, and that is the whole
+ * design. This form will carry paid traffic to collect a small number of
  * genuinely valuable applications, and the cost of losing one is far higher than
  * the cost of a duplicate in an inbox. So the row is best effort and the email is
  * the receipt: if the migration was never applied, or the secret key is wrong, or
  * Postgres is down, the applicant still lands in team@blot.dev flagged NOT SAVED.
  * The only failure that returns an error to the browser is one where BOTH failed.
  *
- * ⚠️ `/api/giveaway/apply` IS DECLARED IN src/instrumentation-client.js. It calls
+ * ⚠️ `/api/giveaway/apply` is declared in src/instrumentation-client.js. It calls
  * checkBotId() below, and a route that checks without being declared rejects
- * EVERY request in production, real people included — and cannot be caught
+ * every request in production, real people included — and cannot be caught
  * locally, because local dev always answers isBot: false. The pair is asserted by
  * src/app/api/__tests__/botIdCoverage.test.js. Never remove one without the other.
  */
@@ -34,7 +34,7 @@ const PER_IP_HOURLY = 3;
 const PER_IP_DAILY = 8;
 
 /**
- * ⚠️ THE SAME DEFINITION THE FORM USES, imported from lib/utils/webUrl for
+ * ⚠️ The same definition the form uses, imported from lib/utils/webUrl for
  * exactly that reason. A second, subtly different rule here is how someone gets
  * told their working address is invalid, or worse passes the form and fails here.
  *
@@ -69,7 +69,7 @@ function cleanSource(raw) {
 export async function POST(request) {
   try {
     /**
-     * ⚠️ FIRST, BEFORE THE BODY IS EVEN READ. This form is going to be promoted
+     * ⚠️ First, before the body is even read. This form is going to be promoted
      * hard, and a public form behind a giveaway is the most scraped shape on the
      * internet. The per-IP counters below are a ceiling on damage, not a defence:
      * a botnet has as many addresses as it likes. This is the actual gate.
@@ -90,7 +90,7 @@ export async function POST(request) {
     const currentArr = typeof body.currentArr === "string" ? body.currentArr : "";
 
     /**
-     * ⚠️ EVERY MESSAGE BELOW NAMES THE FIELD, because this form is longer than
+     * ⚠️ Every message below names the field, because this form is longer than
      * the rest of the site's and a generic "check your details" makes someone
      * re-read six inputs to find the one we did not like. The form validates the
      * same rules before it posts, so anyone reaching these has either turned off
@@ -119,7 +119,7 @@ export async function POST(request) {
     }
 
     /**
-     * ⚠️ THE THREE CONFIRMATIONS ARE CHECKED HERE AND CONSTRAINED IN THE DATABASE,
+     * ⚠️ The three confirmations are checked here and constrained in the database,
      * which is belt and braces on purpose. They are the eligibility gates and the
      * case-study consent, which is half of what we are actually paid in for this
      * offer. An application that did not tick all three is not an application we
@@ -160,7 +160,7 @@ export async function POST(request) {
     });
 
     /**
-     * ⚠️ A DUPLICATE IS A SUCCESS, NOT AN ERROR, and it returns before the email.
+     * ⚠️ A duplicate is a success, not an error, and it returns before the email.
      * Someone who applied last week and forgot, or who double-clicked, should see
      * the same thank-you page rather than being told off. Nothing is written and
      * nothing is mailed, so a refresh loop cannot flood the inbox — which is the

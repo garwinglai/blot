@@ -26,13 +26,7 @@ describe("reading", () => {
   });
 });
 
-/**
- * ⚠️ THE REGRESSION THIS FILE EXISTS FOR. Every editor field used to rebuild its
- * array from a single string, and the API's mergeCopy REPLACES a sub-array. One
- * keystroke in the headline box would delete the other four wordings Meta was
- * rotating between — silently, with no undo, and with nothing on screen that had
- * ever shown they were there.
- */
+// Editing one wording must not delete the others in the same field.
 describe("editing one wording", () => {
   it("does not delete the other wordings of the same field", () => {
     const next = withCopyAt(copy(), "headline", 0, "Edited headline");

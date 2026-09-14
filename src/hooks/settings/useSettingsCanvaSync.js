@@ -59,7 +59,6 @@ export default function useSettingsCanvaSync() {
         });
         setStatus("done");
       } else {
-        // No conflict — auto-apply Canva data
         await applyCanvaData(canvaData, { useColors: canvaHasColors, useFonts: canvaHasFonts });
         setStatus("done");
       }

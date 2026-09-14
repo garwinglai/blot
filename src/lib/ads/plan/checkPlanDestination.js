@@ -1,53 +1,30 @@
 /**
- * checkPlanDestination — OPEN the page the ads will point at, BEFORE the owner approves.
+ * checkPlanDestination — open the page the ads will point at, before the owner approves.
  *
  * Blot would otherwise push a campaign at a destination it has never looked at: the URL rides
- * through the plan as a string and nothing ever fetches it. That is the one check an agency
- * always does, and it is the cheapest money Blot can save — a dead link or a page selling
+ * through the plan as a string and nothing ever fetches it. A dead link or a page selling
  * something else wastes the entire budget no targeting or creative can rescue.
  *
- * ⚠️ THIS FILE NO LONGER READS PAGES. It used to carry its own reader: a text-only fetch, its own
- * findings schema, its own severity rubric, and an escalation to vision on doubt. That reader is
- * gone and this now delegates to auditLandingPage — the same engine the Landing Page panel runs —
- * through pageAuditStore. What is left here is the part that is genuinely about a PLAN: which URL
- * these ads point at, whether there is a page at all, and how a page read turns into the notes on
- * the brief the owner approves.
+ * Delegates to auditLandingPage (the same engine the Landing Page panel runs) through
+ * pageAuditStore. This file only owns what's genuinely about the PLAN: which URL these ads
+ * point at, whether there is a page at all, and how a page read turns into the decision_notes
+ * on the brief the owner approves.
  *
- * ⚠️ AND THAT IS A REVERSAL OF A DELIBERATE DECISION, so here is why it is safe now. Vision-first
- * at build time was tried and retired, because it paid for the expensive read on every build to
- * produce, most of the time, layout advice arriving at the exact moment the owner is least able to
- * act on it: thumb over the Launch button, told in the same breath that none of it blocks the
- * launch. Advice like that teaches the owner to skim the channel it arrives on, and the one
- * finding that WAS fatal gets skimmed with it.
+ * ⚠️ A page read within the last week is reused, not re-fetched. A reused read must always say
+ * how old it is and offer to look again (buildDestinationCheckNote) — only the owner knows
+ * whether they've edited the page since.
  *
- * TWO THINGS CHANGED. First, the advice now has somewhere to live: the read is stored as a real
- * landing_page_audits row, and the owner opens the whole thing from a pill above the message box
- * whenever they want it. Nothing is dumped into the launch moment — only the fatal findings and a
- * count reach the chat reply, exactly as before. Second, the read is REUSED. A page analysed in
- * the last week is not read again, so the common case (a second campaign for the same product)
- * costs nothing at all, which is a better trade than the cheap read it replaces.
+ * Fails open everywhere and never blocks: findings surface as decision_notes (same
+ * {key,severity,title,detail} shape as deriveClampNotes), so the owner decides. The outcome is
+ * stamped on the plan either way (`destination_check`), including a clean read, because "your
+ * page is fine" and "nobody opened your page" have to look different to the owner.
  *
- * The old reader's rubric survives inside auditLandingPage — the two lists were already the same
- * five defects, because the audit's was adapted from this one.
+ * Surfaces in three places: Blot's own reply (buildDestinationCheckNote) at build time, the
+ * Review step's advisories, and the full analysis behind the "View Page Analysis" pill.
  *
- * REUSE IS NEVER SILENT. The owner is the only person who knows whether they edited the page since,
- * so a reused read is named with its age in the reply and Blot offers to look again. That is what
- * makes a week-long window honest rather than a stale answer with a confident tone.
- *
- * WHERE IT SURFACES: Blot's own reply (buildDestinationCheckNote) at build time, the Review step's
- * advisories when the owner goes there, and — new — the full analysis behind the pill, which is the
- * only one of the three that carries the whole read rather than the launch-relevant slice of it.
- *
- * Fails open everywhere and never blocks: findings surface as decision_notes on the brief the
- * owner approves (same {key,severity,title,detail} shape as deriveClampNotes), so the owner
- * decides.
- *
- * The OUTCOME is stamped on the plan either way (`destination_check`), including a clean read,
- * because "your page is fine" and "nobody opened your page" have to look different to the owner.
- *
- * ⚠️ NOT RUN FOR A CAMPAIGN THE OWNER BUILDS BY HAND. This is reached only from
- * proposePlanDocument, which is the Blot-authored path; a manual draft starts at seedManualPlan
- * (pure, no IO) and deliberately leaves every judgment to the owner, including this one.
+ * ⚠️ Not run for a campaign the owner builds by hand. This is reached only from
+ * proposePlanDocument (the Blot-authored path); a manual draft starts at seedManualPlan (pure,
+ * no IO) and deliberately leaves this judgment to the owner too.
  */
 
 import { isWebUrl, normalizeWebUrl } from "@/services/analysis/onDemand/landingPage";
@@ -69,8 +46,7 @@ import { getPlanLandingUrl, getPlanLeadDestination, getPlanProduct, getPlanProdu
  * rest.
  */
 const MAX_FINDINGS = 3;
-// clampSentence + FINDING_CHARS moved to pageAnalysisBrief, where every surface that turns a page
-// read into findings can reach them. Re-exported here because this file is where they used to live.
+// Defined in pageAnalysisBrief; re-exported here for backward compatibility.
 export { clampSentence };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -109,11 +85,9 @@ export function isCritical(f) {
 /**
  * Which of the read's findings interrupt the launch.
  *
- * ⚠️ EVERY CRITICAL SURVIVES, WHATEVER THE CAP. A flat slice(0, 3) on a page with four fatal
- * defects drops one of them, and "the campaign cannot work against this page" is not a thing to
- * lose to a display limit. The cap applies to the rest, which is where it belongs: those are worth
- * saying and not worth crowding out the launch decision, and the full list is one click away in
- * the analysis either way.
+ * ⚠️ Every critical survives, whatever the cap. A flat slice(0, 3) on a page with four fatal
+ * defects would drop one of them, and "the campaign cannot work against this page" is not a
+ * thing to lose to a display limit. The cap applies only to the rest.
  */
 export function keepForLaunch(findings, cap = MAX_FINDINGS) {
   const criticals = findings.filter(isCritical);
@@ -150,45 +124,32 @@ export function buildDestinationCheckNote(planData) {
   // carry this, and whether the owner can go and read the whole thing. Those are facts about the
   // world rather than sentences to write, so they belong here.
   //
-  // ⚠️ THE PILL IS NAMED ONLY WHEN THERE IS A ROW BEHIND IT. Telling an owner to press a button
-  // that is not on their screen — which is what happens on a read that never got stored — is worse
-  // than saying nothing, because the next true instruction gets the same credence.
+  // ⚠️ The pill is named only when there's a row behind it — telling an owner to press a button
+  // that isn't on their screen is worse than saying nothing.
   const OPENABLE = check.audit_id
     ? " The whole analysis is saved, and they open it with the \"View Page Analysis\" button just above the message box, which shows every finding on the part of the page it is about."
     : "";
   const SURFACE = `Nothing in the chat shows the owner any of this on its own — your reply is the only place they hear it.${OPENABLE} The Review step before launch lists all of it whenever they go there.`;
 
   /**
-   * ⚠️ THE AGE OF A REUSED READ IS THE OWNER'S DECISION TO MAKE, NOT BLOT'S. Blot cannot know
-   * whether they edited the page since, and a week-old read presented as a fresh one is the exact
-   * failure that would make them stop believing the check. So a reused read always says how old it
-   * is and always offers to look again.
+   * ⚠️ The age of a reused read is the owner's decision to make, not Blot's. Blot cannot know
+   * whether they edited the page since, and a week-old read presented as a fresh one would break
+   * trust in the check. So a reused read always states its age and explicitly offers to look
+   * again, as a fact stated outright rather than a soft suggestion the reply might drop.
    *
-   * ⚠️ AND THIS NAMES THE ASK OUTRIGHT, WHICH THE REST OF THIS FUNCTION DELIBERATELY DOES NOT.
-   * The FACTS-ONLY rule below is about the FINDINGS: how many to lead with, how long the reply
-   * should be, what to hold back — judgments Blot is holding the conversation and better placed to
-   * make. Whether the owner is asked a question is not one of those. Shipped as a soft fact ("that
-   * question is worth putting to them") it was simply dropped: live on nomohaus.com the build
-   * reused a 92-minute-old read and opened with "three things I caught on your landing page", which
-   * reads as a fresh look at a page nothing had opened in an hour and a half.
-   */
-  /**
-   * ⚠️ THE CORRECTION HAS TO COME FIRST, NOT AS A CAVEAT AFTER THE FINDINGS. This opened with "you
-   * read {url} before building this" in both cases and put the reuse disclosure at the end, and the
-   * model read it the way anyone reads: top down, taking the lead sentence as the frame. Live on
-   * nomohaus.com it opened its reply with "three things I caught on your landing page" — the exact
-   * claim the first sentence had licensed and the last one was supposed to take back.
+   * ⚠️ The correction has to come first, not as a caveat after the findings — the model reads
+   * top down and anchors on the lead sentence, so a reuse disclosure placed at the end can be
+   * overridden by an opening line like "you read {url} before building this."
    */
   const age = ageInWords(check.analyzed_at, check.checked_at);
   /**
-   * ⚠️ NOTHING HERE VERIFIES THE PAGE IS STILL CURRENT, AND IT CANNOT BE MADE TO CHEAPLY. A probe
-   * that re-scraped the text and compared `content_hash` was built and removed the same hour: a
-   * real store's page text is not deterministic between reads (see landingPage.js). So the age is
-   * stated, the question is asked, and neither may be dressed up as a check that happened.
+   * ⚠️ Nothing here verifies the page is still current, and it can't be made to cheaply — a real
+   * store's page text is not deterministic between reads (see landingPage.js), so a content-hash
+   * comparison can't reliably detect an edit. State the age, ask the question, and never dress
+   * either up as a check that happened.
    *
-   * ⚠️ THIS SENTENCE IS BEST-EFFORT AND THE MODEL HAS DROPPED IT THREE TIMES. The disclosure that
-   * MUST hold is the one on the pill and in the report, which is deterministic. Do not add a fourth
-   * wording here expecting a different result.
+   * ⚠️ This sentence is best-effort — the model may still drop it. The disclosure that must hold
+   * is the one on the pill and in the report, which is deterministic; don't chase a wording fix here.
    */
   const LEAD = check.reused
     ? `you did NOT open ${check.url} this time. You built this against the analysis you already had, read ${age}, and nothing has looked at the page since`
@@ -214,12 +175,10 @@ export function buildDestinationCheckNote(planData) {
     // way" and it had no number in hand to notice the clash.
     const count = all.length === 1 ? "1 thing" : `${all.length} things`;
     /**
-     * ⚠️ "AND NOTHING ELSE" IS A CLAIM, AND IT IS ONLY TRUE WHEN THIS IS THE WHOLE READ. The
-     * launch slice keeps every critical but caps the rest (keepForLaunch), so a thorough read of a
-     * weak page can hold more than arrives here. Said unconditionally, Blot states a count as if
-     * it were everything, and the owner who opens the analysis finds findings Blot never mentioned
-     * and reasonably wonders what else it decided not to say. The count is a fact either way; what
-     * changes is which count it is.
+     * ⚠️ "And nothing else" is a claim, true only when this is the whole read. The launch slice
+     * keeps every critical but caps the rest (keepForLaunch), so a weak page's full read can hold
+     * more than arrives here — stated unconditionally, the owner who opens the analysis would find
+     * findings Blot never mentioned.
      */
     const scope = check.total_findings > all.length
       ? ` — the ones that bear on the launch, out of ${check.total_findings} in the full analysis`
@@ -241,8 +200,7 @@ export function buildDestinationCheckNote(planData) {
   return `FACT: you tried to open ${check.url} before building this and ${why}. So nothing has confirmed this page works, and nobody has looked at it. ${SURFACE}`;
 }
 
-// The age of a reused read, shared with the pill and the report so all three say the same thing.
-// Re-exported because this file is where it used to live.
+// Defined in lib/utils/ageInWords; re-exported here for backward compatibility.
 export { ageInWords };
 
 function buildCampaignSummary(planData, objective) {
@@ -311,14 +269,10 @@ export async function checkPlanDestination({
   const raw = getPlanLandingUrl(planData) || businessUrl || null;
   if (!raw) {
     /**
-     * ⚠️ NAME WHICH SOURCE WAS EMPTY, NOT JUST THAT BOTH WERE. This branch is the one that hid a
-     * real bug for a whole build cycle: `businessUrl` was arriving null on EVERY plan because its
-     * caller read key names that do not exist on the objects it was handed (see
-     * resolveBusinessHomepage), and the log said only "no landing URL and no business URL" — which
-     * reads as a fact about the account rather than a fact about the code. A log that names the two
-     * sources separately makes "the business has no website" and "the lookup is broken" different
-     * sentences. deriveClampNotes now raises this to the owner too, so it is no longer silent
-     * anywhere.
+     * ⚠️ Name which source was empty, not just that both were. A merged "no landing URL and no
+     * business URL" log reads as a fact about the account rather than about the code. Naming the
+     * two sources separately keeps "the business has no website" distinguishable from "the lookup
+     * is broken" (see resolveBusinessHomepage).
      */
     dogfoodLog(
       "[BLOT DOGFOOD] plan destination check: SKIPPED — nothing to open."
@@ -367,18 +321,18 @@ export async function checkPlanDestination({
       userId,
       url,
       product: campaign,
-      // ⚠️ ONLY WHEN IT IS THE ROW'S OWN ID. product_focus.product_id has held the Shopify id on
-      // older plans, and filing an audit under one would either fail the foreign key or, worse,
-      // point at somebody else's row. A null here costs the analysis its product link and nothing
-      // else — the match check ran off `campaign` above regardless.
+      // ⚠️ Only when it is the row's own id — product_focus.product_id has held the Shopify id on
+      // older plans, and filing an audit under one would either fail the foreign key or point at
+      // somebody else's row. A null here costs only the analysis's product link; the match check
+      // runs off `campaign` above regardless.
       productId: productId && UUID_RE.test(productId) ? productId : null,
       business: business || (await loadAuditBusiness(supabase, userId)),
       objective,
       meter,
       /**
-       * ⚠️ THE SHORT SPEED WAIT, BECAUSE NOBODY HERE CAME TO LOOK AT A PAGE. The panel holds for a
-       * cold PageSpeed pass because the owner clicked Analyze and is watching it. Here they are
-       * waiting on a CAMPAIGN, and a report with no speed section is a better trade than a build
+       * ⚠️ Short speed wait, because nobody here came to look at a page. The panel holds for a
+       * cold PageSpeed pass because the owner clicked Analyze and is watching it. Here they're
+       * waiting on a campaign, and a report with no speed section is a better trade than a build
        * that takes half a minute longer to arrive.
        */
       speedWait: ROUTINE_WAIT_MS,

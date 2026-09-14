@@ -6,11 +6,8 @@
  * a `campaign_plans` row (the plan_data being edited). They have to be created
  * together or the app has a plan nothing can open, or a campaign with no plan.
  *
- * ⚠️ THIS USED TO BE INLINE IN proposePlanDocument, WHERE ONLY BLOT COULD REACH
- * IT. Hand-built campaigns need exactly the same pair, and a second copy of a
- * two-table insert is a guarantee that one of them eventually drifts — a column
- * added on one path and forgotten on the other is silent until something reads
- * it. One writer, both callers.
+ * Used by the manual/hand-built draft path. Blot's own build (proposePlanDocument)
+ * writes its own pair inline, to support multiple campaigns per plan.
  *
  * Server-side only (takes an authed supabase client).
  */

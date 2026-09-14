@@ -123,38 +123,29 @@ export function AddressAutocomplete({
   const [editing, setEditing] = useState(!value);
   // Buffered pick — commits to onSelect only when user clicks Save.
   const [pending, setPending] = useState(null);
-  // Snapshot of the last truthy value the parent gave us. Used as a revert
-  // target for Cancel so a transient parent re-render (e.g. autosave
-  // revalidation briefly yielding an empty address) can't erase the
-  // displayed address. The snapshot only grows forward — once we've seen
-  // a real address, Cancel will always return to it even if `value` is
-  // momentarily falsy.
+  // Snapshot of the last truthy value the parent gave us, so a transient
+  // parent re-render (e.g. autosave revalidation briefly yielding an empty
+  // address) can't erase the displayed address. Only grows forward.
   const [snapshot, setSnapshot] = useState(value || "");
   useEffect(() => {
     if (value) setSnapshot(value);
   }, [value]);
   const displayValue = value || snapshot;
 
-  // ⚠️ `editing` starts from whether there WAS a value at mount, and the brand kit
-  // loads async — so on a cold render the address is absent, the field opens in
-  // edit mode, and when the real address arrives moments later nothing switches it
-  // back. The owner sees an empty box above a saved address. Only the none →
-  // present transition is watched, so a user who deliberately clicked Edit is
-  // never yanked out of it. LocalPanel already does exactly this; this component
-  // was the copy that missed it.
+  // ⚠️ `editing` starts from whether there WAS a value at mount, but a value that
+  // loads in async (e.g. brand kit) must still close the editor. Only the
+  // none → present transition is watched, so a user who deliberately clicked
+  // Edit is never yanked out of it. Same pattern as LocalPanel.
   const prevValue = useRef(value);
   useEffect(() => {
     if (value && !prevValue.current) setEditing(false);
     prevValue.current = value;
   }, [value]);
 
-  // ⚠️ THE DEAD STATE: not editing, and nothing to display. The read-only row
-  // needs a value to render, so this falls through to the editing markup — but the
-  // effect that mounts the Google widget early-returns while `editing` is false,
-  // so the container stays empty and the user gets an inert box with no input, no
-  // address and no way forward. Whatever produced it (a value that never arrived,
-  // a save that committed nothing), reopening the editor is always the right
-  // recovery, so make the state unreachable rather than trusting nothing lands in it.
+  // ⚠️ Not editing and nothing to display is a dead state: the read-only row
+  // needs a value, and the widget-mount effect early-returns while `editing` is
+  // false, so the user would get an inert box with no way forward. Reopening the
+  // editor is always the right recovery, so make the state unreachable.
   useEffect(() => {
     if (!editing && !displayValue) setEditing(true);
   }, [editing, displayValue]);
@@ -291,16 +282,11 @@ export function AddressAutocomplete({
 
     return () => {
       cancelled = true;
-      // ⚠️ REMOVE ONLY WHAT WE ADDED. This used to call
-      // `container.replaceChildren()`, which wipes every child of that node —
-      // and React reuses the node. Leaving edit mode renders the read-only row
-      // into the SAME div (same element type, same position, so reconciliation
-      // keeps the DOM node), React inserts the pin, address and Edit button, and
-      // then this cleanup runs after commit and deletes all three. The result was
-      // an empty bordered box sitting over a perfectly good saved address — it
-      // only looked right after a reload, because a reload has no prior edit
-      // session and therefore no cleanup to run. Diagnosed 2026-08-17 from two
-      // screenshots with identical state and different DOM.
+      // ⚠️ Remove only `el`, never `container.replaceChildren()`. The widget and
+      // display rows once shared a DOM node across the edit/display switch, and
+      // a wholesale wipe here deleted the display row's own contents along with
+      // the widget. Distinct keys below now stop the node sharing too, but this
+      // stays precise as a second guard.
       const el = elementRef.current;
       if (el?.parentNode === container) container.removeChild(el);
       elementRef.current = null;
@@ -308,16 +294,11 @@ export function AddressAutocomplete({
   }, [editing, surface]);
 
   /**
-   * ⚠️ SNAPSHOT BEFORE COMMITTING, or the row goes blank on save. The autoCommit
-   * path has always done this; this one did not, so after clicking Save the
-   * component held no local copy of the address and depended entirely on the
-   * parent's `value` coming back. Brand Kit's save is optimistic and debounced, so
-   * for that gap `displayValue` is empty, the read-only row can't render, and the
-   * field falls through to the blank autocomplete — the address visibly vanishes
-   * and only a page refresh brings it back. Reported live 2026-08-17.
-   *
-   * Keeping the two commit paths symmetrical is the actual fix; the parent's value
-   * then only ever confirms what is already on screen.
+   * ⚠️ Snapshot before committing, or the row goes blank on save. Without a
+   * local copy, this depends entirely on the parent's `value` coming back — and
+   * a debounced, optimistic save (Brand Kit) leaves a gap where `displayValue`
+   * is empty and the row falls through to the blank autocomplete. The parent's
+   * value then only ever confirms what is already on screen.
    */
   const handleSave = () => {
     if (pending) {
@@ -347,12 +328,9 @@ export function AddressAutocomplete({
   // real business data and the flow must not dead-end — but the copy no longer
   // implies it will work for targeting.
   //
-  // ⚠️ IT USED TO SAY "Type your address and save", FULL STOP. That reads as "this
-  // works". It does not: radius targeting needs coordinates, a typed line has
-  // none, and the campaign would come back asking for a location the owner had
-  // just entered — the loop reported on 2026-08-16. Naming the limit and pointing
-  // at the control that does work (cities, which need no coordinates) is the
-  // difference between a degraded path and a confusing one.
+  // ⚠️ A typed line has no coordinates, so it cannot back radius targeting. The
+  // copy below names that limit and points at cities (which need none) rather
+  // than implying the typed address will work for targeting.
   if (loadFailed) {
     return (
       <div className={className}>
@@ -395,19 +373,14 @@ export function AddressAutocomplete({
   if (!editing && displayValue) {
     return (
       <div className={className}>
-        {/* ⚠️ `min-w-0` IS LOAD-BEARING, not tidiness. A flex child defaults to
-            min-width:auto, so `flex-1 truncate` can resolve to zero width inside a
-            constrained row — and because truncate sets overflow:hidden, a zero-width
-            item hides its text COMPLETELY rather than clipping it with an ellipsis.
-            The row then renders as an empty box with a saved address inside it,
-            which is exactly what was reported on 2026-08-17: the diagnostic showed
-            editing=false and a 41-character value while the field looked blank. */}
-        {/* ⚠️ KEYED SO REACT NEVER REUSES THIS NODE for the widget container below.
-            Both branches render a div in the same slot, so reconciliation keeps the
-            same DOM element across the edit → display switch — which is how an
-            imperative `replaceChildren` in the widget's cleanup came to delete this
-            row's contents. The cleanup is precise now; distinct keys mean React
-            can't hand the two a shared node in the first place. */}
+        {/* ⚠️ `min-w-0` is load-bearing, not tidiness. A flex child defaults to
+            min-width:auto, so `flex-1 truncate` can resolve to zero width in a
+            constrained row, and because truncate sets overflow:hidden, a
+            zero-width item hides its text completely rather than clipping it
+            with an ellipsis. */}
+        {/* ⚠️ Keyed so React never reuses this node for the widget container
+            below. Both branches render a div in the same slot; distinct keys
+            stop React handing the two a shared DOM node across the switch. */}
         <div
           key="address-display"
           className={`flex items-center gap-2 px-3 py-2 rounded-lg border bg-paper ${verified ? "border-slate/20" : "border-amber/50/40"}`}
@@ -424,12 +397,9 @@ export function AddressAutocomplete({
             Edit
           </button>
         </div>
-        {/* ⚠️ AN ADDRESS WITHOUT COORDINATES CANNOT TARGET ANYTHING, and until now it
-            looked identical to one that could. It is stored as a street line with
-            no lat/lng — which happens when the Places widget failed and the user
-            typed it — so a radius has no centre and the campaign comes back saying
-            it has no location, about the address sitting right there on screen.
-            Saying so here is what stops that from reading like a bug in Blot. */}
+        {/* ⚠️ An address without coordinates cannot target anything, and looks
+            identical on screen to one that can. This happens when the Places
+            widget failed and the user typed the address by hand. */}
         {!verified && (
           <p className="mt-1.5 text-[11px] text-amber-deep leading-snug">
             We couldn&apos;t pin this address to a map, so it can&apos;t be used to target a radius.

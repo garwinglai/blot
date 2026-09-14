@@ -1,18 +1,12 @@
 import { MENU_ITEM_SIZES } from "../controlStyles";
 
 /**
- * One row in a popover menu.
+ * One row in a popover menu, shared so every menu in the product looks the same
+ * regardless of where it opens.
  *
- * ⚠️ FIVE TREATMENTS FOR ONE ROW. The upload-sources popover ran `px-3 py-2
- * text-xs`, the products Add menu the same but with its own icon colour, the
- * assets category filter `px-3 py-1.5 text-xs`, the card's category menu `px-2
- * py-1 text-[10px]`, and each marked the selected row differently — `bg-coal/5`
- * in one, `bg-slate/20` in another. Menus that open a few hundred pixels apart
- * looked like they came from different products.
- *
- * ⚠️ SELECTED IS NOT HOVER. A row that is currently chosen keeps its tint when
- * the pointer is elsewhere, so `selected` sets the background rather than
- * relying on the hover state the way two of these used to.
+ * `selected` is not hover: a row that is currently chosen keeps its tint when
+ * the pointer is elsewhere, so it sets the background directly rather than
+ * relying on the hover state.
  */
 export default function MenuItem({
   children,

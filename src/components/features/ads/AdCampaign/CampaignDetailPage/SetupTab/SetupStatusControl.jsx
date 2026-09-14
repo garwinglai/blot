@@ -11,16 +11,10 @@ const NOUN = { campaign: "campaign", adset: "ad set", ad: "ad" };
 /**
  * What a Status row can offer, from the two statuses Meta reports.
  *
- * ⚠️ IT READS `configuredStatus`, NOT `effectiveStatus`, AND THE DIFFERENCE IS THE WHOLE
- * POINT. Meta's effective status folds in the parents: an ad set nobody touched reads
- * CAMPAIGN_PAUSED when its campaign is off. Driving the button off that would offer
- * "Resume" on an ad set already switched on — the click succeeds on Meta, changes nothing
- * anyone can see, and reads as a broken product. The configured status is this entity's OWN
- * switch, which is the only thing this button owns. When the two disagree there is no
- * button, just a line naming the parent, because the fix is one level up.
- *
- * Exported for its own test: `held` is easy to miss by hand and was true of every ad set and
- * ad on the dogfood account the day this was written.
+ * ⚠️ It reads `configuredStatus`, not `effectiveStatus`. Effective status folds in the parents,
+ * so an ad set that is switched on reads CAMPAIGN_PAUSED when its campaign is off. A button
+ * driven by that would offer a Resume that changes nothing. When the two disagree there is no
+ * button, just a line naming the parent.
  *
  * @returns {{kind: "held"|"pause"|"resume"|"none", parent?: "campaign"|"adset"}}
  */

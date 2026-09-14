@@ -53,8 +53,7 @@ describe("the term the search box opens with", () => {
 
   /**
    * ⚠️ THE INDUSTRY DROPDOWN AND ITS LABEL-DERIVED QUERY ARE GONE. Leaving the
-   * derivation on disk invites someone to wire a search back to it, which is the
-   * exact bug this file replaced.
+   * derivation on disk invites someone to wire a search back to it.
    */
   it("no longer derives a query from the label", () => {
     const src = readFileSync(join(process.cwd(), "src/lib/ads/research/industrySearch.js"), "utf8");

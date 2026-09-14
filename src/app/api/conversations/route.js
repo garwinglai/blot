@@ -22,8 +22,8 @@ async function tryBuildProactivePendingAction({ supabase, userId, notificationTy
   if (!match) return null;
   const [, action, entity_type, entity_id] = match;
 
-  // Phase 4I.2: resume ApprovalCard. Loaded from campaigns.resume_reason so
-  // the user sees the context they set when they paused.
+  // Resume ApprovalCard: loaded from campaigns.resume_reason so the user
+  // sees the context they set when they paused.
   if (action === "resume") {
     if (entity_type !== "campaign") return null;
     const { data: camp } = await supabase
@@ -40,7 +40,7 @@ async function tryBuildProactivePendingAction({ supabase, userId, notificationTy
 
     // Compute real dormancy from the latest day of spend so the warning is
     // user-specific — same check resumeEntity.js uses at tool-call time.
-    // No signal → no warning (per the 4I.1 "silence over hedging" rule).
+    // No signal → no warning — silence over a hedged guess.
     const warnings = [];
     const { data: lastSpendRows } = await supabase
       .from("campaign_metrics_daily")
@@ -176,9 +176,9 @@ async function tryBuildProactivePendingAction({ supabase, userId, notificationTy
  * any other assistant message, and doesn't carry the template-y bold
  * title banner the previous format produced.
  *
- * Some notification bodies historically prefix with "Blot recommends this
- * based on your campaign data." — strip that so the user gets the signal,
- * not the boilerplate. Leaves everything else untouched.
+ * Some stored notification bodies still carry a "Blot recommends this
+ * based on your campaign data." prefix — strip that so the user gets the
+ * signal, not the boilerplate. Leaves everything else untouched.
  */
 function buildNotificationGreeting({ title, body }) {
   const cleaned = (body || "")
@@ -383,10 +383,9 @@ export async function POST(request) {
     }
 
     // Clean up abandoned conversations: created >1 min ago with zero
-    // chat_messages. The earlier `title IS NULL` heuristic was unsafe — the
-    // strategist branch never sets a title, so titled-less-but-busy convs
-    // (real campaign work) were being deleted by FK cascade. We now check
-    // for actual messages so only truly orphaned rows get cleared.
+    // chat_messages. ⚠️ Check actual messages, not title — the strategist
+    // branch never sets a title, so a `title IS NULL` check would delete
+    // titled-less-but-busy conversations (real campaign work) via FK cascade.
     (async () => {
       try {
         const cutoff = new Date(Date.now() - 60000).toISOString();
@@ -414,14 +413,14 @@ export async function POST(request) {
     /**
      * The welcome tutorial's thread.
      *
-     * ⚠️ THE TITLE IS SET HERE, ON THE ROW, AND THAT IS WHAT PROTECTS IT. The
+     * ⚠️ The title is set here, on the row, and that is what protects it. The
      * chat stream route only generates a title when `conversation.title` is
      * empty (see shouldGenerateTitle), so writing it at creation means the
      * owner's first real message cannot rename the thread to "I have $100/day
      * to spend". A PATCH after the fact would race that generation.
      *
-     * ⚠️ THE FLAG IS WHAT MAKES THE THREE ACTIVATION ITEMS THIS THREAD'S AND NOT
-     * EVERY THREAD'S. The chat panel mounts them only when the open
+     * ⚠️ The flag is what makes the three activation items this thread's and not
+     * every thread's. The chat panel mounts them only when the open
      * conversation carries it, so New chat is a clean composer.
      */
     if (isTutorial) {
@@ -465,7 +464,7 @@ export async function POST(request) {
 
     // Insert initial assistant message when created from a notification
     if (notificationTitle && conversation) {
-      // Phase 4E: when the notification is a proactive-tool-backed type
+      // When the notification is a proactive-tool-backed type
       // (recommend_revert:*, recommend_scale:*, etc.), pre-render the
       // ApprovalCard directly by attaching a pending_action to the greeting
       // message metadata. The ChatMessage component routes on pending_action

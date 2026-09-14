@@ -11,16 +11,12 @@ import { setTrialDockAnchor, useTrialDocked } from "./trialDock";
  * Where the trial countdown goes to live once you close the floating pill: the
  * last row above the divider that starts the notifications group.
  *
- * ⚠️ THE WRAPPER IS ALWAYS MOUNTED, THE ROW IS NOT. The pill has to know where to
- * fly BEFORE the row exists, so this keeps a zero-height element in the rail's
- * layout from the first paint and grows the row inside it on landing. Rendering
- * nothing until docked would leave the pill measuring an element that is not
- * there yet, and the flight would have nowhere to aim.
+ * ⚠️ The wrapper is always mounted, the row is not. The pill measures the wrapper
+ * before the row exists, so it stays in layout at zero height and the row grows
+ * inside it on landing. Rendering nothing until docked leaves the flight no target.
  *
- * ⚠️ IT HIDES ON EXPIRY, WHICH IS THE OPPOSITE OF THE PILL. Once the trial is over
- * the pill loses its X and becomes the permanent route to a plan (see
- * TrialCountdownPill), so a rail row too would be a second copy of the same news
- * in a quieter place.
+ * Hidden on expiry. The expired pill is the permanent route to a plan (see
+ * TrialCountdownPill), so a row here would duplicate it.
  *
  * Collapsed the row is the number alone — the rail is 48px wide and there is room
  * for exactly one glyph, so the countdown IS the icon. Expanded it says what the

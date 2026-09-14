@@ -79,10 +79,8 @@ export default function AdRegenerationApprovalCard({
   const [accepted, setAccepted] = useState(() =>
     new Set((payload.changes || []).map((c, i) => (c?.unchanged ? null : i)).filter((i) => i != null)),
   );
-  // A SET, not one index. Redrafting the headline used to disable every other
-  // row, so wanting another swing at two of four parts meant waiting out the
-  // first before starting the second. Each row is its own request, so each runs
-  // on its own.
+  // A set, not one index. Each row is its own request, so several can redraft
+  // at once.
   const [redrafting, setRedrafting] = useState(() => new Set());
   // Picture rows that have already been handed to chat. Their button is spent:
   // the turn is running, and a second click would start a second one.
@@ -96,8 +94,8 @@ export default function AdRegenerationApprovalCard({
   const isApplied = appliedStatus === "applied";
   const isKept = appliedStatus === "kept_as_is";
   const busy = phase === "applying";
-  // Dismissing is a round trip too (persist the status, refetch the thread). It
-  // used to run with no feedback at all, which reads as a frozen button.
+  // Dismissing is a round trip too (persist the status, refetch the thread), so
+  // it gets its own busy state.
   const keeping = phase === "keeping";
   const locked = busy || keeping;
   // Approving mid-redraft would write a row that is about to be replaced, so
@@ -137,9 +135,9 @@ export default function AdRegenerationApprovalCard({
     const current = changesRef.current;
     if (!current[index]) return;
     const next = current.map((c, i) => (i === index ? replacement : c));
-    // Advanced HERE, not on the next render. Now that two rows can be in flight
-    // at once, two responses can land before React re-renders, and the second
-    // one reading a pre-first-response ref would drop the first row's result.
+    // Advanced HERE, not on the next render. Two rows can be in flight at once,
+    // so two responses can land before React re-renders, and the second one
+    // reading a stale ref would drop the first row's result.
     changesRef.current = next;
     setChanges(next);
     // A redrafted row comes back checked: the user asked for it. Unless it came
@@ -153,11 +151,10 @@ export default function AdRegenerationApprovalCard({
     persistChanges(next);
   }, [persistChanges]);
 
-  // Absorb what the superseded card was still holding. Redrawing just the image
-  // off a card that also proposed a new headline used to collapse the headline
-  // with it: generated, never rejected, no longer reachable. Merged into this
-  // card's own state and persisted once, so a reload doesn't lose them again and
-  // Approve writes the whole set the user was looking at.
+  // Absorb what the superseded card was still holding, so redrawing just the
+  // image off a card that also proposed a new headline keeps the headline.
+  // Merged into this card's own state and persisted once, so a reload keeps them
+  // and Approve writes the whole set the user was looking at.
   const inheritedKey = (inheritedChanges || []).map(partKey).join("|");
   useEffect(() => {
     if (!inheritedKey || superseded || appliedStatus) return;
@@ -385,14 +382,11 @@ export default function AdRegenerationApprovalCard({
                 checked={accepted.has(i)}
                 disabled={locked || redrafting.has(i)}
                 redrafting={redrafting.has(i)}
-                // Two orderings, one hole. The new card inherits this card's
-                // rows as they are PERSISTED, so a redraft still in flight when
-                // that card lands is lost: this card collapses, the response
-                // arrives against no rows, and the new card carries the version
-                // from before. Rather than race it, the two are kept apart.
-                // Handing a picture to chat waits for rows to settle, and once
-                // it's handed over this card starts no new work. Nothing is
-                // lost either way: the copy rows carry over, and they can be
+                // The new card inherits this card's rows as they are PERSISTED,
+                // so a redraft still in flight when that card lands would be
+                // lost. The two paths are kept apart: handing a picture to chat
+                // waits for rows to settle, and once it's handed over this card
+                // starts no new work. The copy rows carry over and can be
                 // redrafted on the card that replaces this one.
                 redraftBlocked={change.kind === "media" ? anyRedrafting : redrawPending}
                 spent={handedOff.has(i)}
@@ -510,11 +504,8 @@ function ChangeRow({ change, checked, disabled, redrafting, spent, redraftBlocke
   return (
     <Wrapper
       className={`flex gap-2.5 p-2 rounded-md border transition-colors ${
-        // A row that's working reads as the loudest thing on the card. It used
-        // to say "Drafting another take…" in the same grey as everything else,
-        // which on a four-row card is easy to miss entirely — and a redraft can
-        // run for a while, so "did that button do anything?" is the wrong
-        // question to leave someone holding.
+        // A row that's working reads as the loudest thing on the card, since a
+        // redraft can run for a while.
         redrafting
           ? "border-plum/50 bg-plum/[0.07]"
           : unchanged

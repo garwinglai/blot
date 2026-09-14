@@ -1,20 +1,12 @@
 /**
  * The review step must refuse anything the launch would refuse.
  *
- * ⚠️ THE BUG THIS LOCKS, AND WHY IT IS A CLASS RATHER THAN AN INCIDENT.
- *
- * Dogfooded 2026-08-17: a Lolliday plan passed every pre-launch check, then died
- * mid-push on `Ad set "Prospecting — Atlanta" runs an Instant Form but has no
- * form yet`. Nothing was wrong with that error — the plan genuinely could not
- * launch. What was wrong is WHERE it was discovered. The requirement lived only
- * inside push, and review had a hand-written mirror (planNeedsPixel, whose own
- * comment called push "the launch-time authority") that had never been taught
- * about lead forms.
- *
- * Two implementations of "what does this ad set need" cannot be kept in sync by
- * discipline. So review now runs push's OWN resolver. These tests assert that
- * relationship rather than a list of messages: whatever the resolver refuses,
- * the review blocks — including codes nobody has written copy for.
+ * ⚠️ Review runs push's own resolver (resolveAdSetOptimization) rather than a
+ * separate hand-maintained mirror of what an ad set needs — two implementations
+ * of that question cannot be kept in sync by discipline alone. These tests
+ * assert that relationship rather than a list of messages: whatever the
+ * resolver refuses, the review blocks, including codes nobody has written
+ * copy for.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -67,7 +59,7 @@ describe("review blocks what the launch would reject", () => {
     expect(r.blockers.some((b) => b.type === "setup_page_missing")).toBe(true);
   });
 
-  // ⚠️ ONE PROBLEM, ONE BLOCKER. A four-ad-set plan all missing the same form is
+  // ⚠️ One problem, one blocker. A four-ad-set plan all missing the same form is
   // one thing for the owner to go and fix, and four identical rows on the review
   // panel reads as four separate failures.
   it("does not repeat the same blocker once per ad set", async () => {
@@ -94,10 +86,9 @@ describe("review blocks what the launch would reject", () => {
 });
 
 describe("setupBlockerFor", () => {
-  // ⚠️ AN UNKNOWN CODE MUST STILL BLOCK. The failure mode to avoid is someone
-  // adding a launch requirement to the resolver, forgetting the review copy, and
-  // thereby creating a requirement that launch enforces and review ignores —
-  // which is precisely the bug this whole module exists to prevent.
+  // ⚠️ An unknown code must still block. Otherwise adding a launch requirement
+  // to the resolver without also writing review copy for it creates a
+  // requirement that launch enforces and review silently ignores.
   it("blocks on a code it has no copy for, carrying the raw reason", () => {
     const b = setupBlockerFor(new PlanSetupError("something_new", "Ad set needs a thing."));
     expect(b.type).toBe("setup_something_new");

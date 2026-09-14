@@ -10,21 +10,19 @@ import WebsiteClaimModal from "./WebsiteClaimModal";
 /**
  * Step one, and the only form in the flow.
  *
- * ⚠️ THE WEBSITE FIELD IS type="text", NOT type="url", AND THAT IS THE WHOLE
- * REASON BARE DOMAINS WORK. Native HTML5 url validation requires a scheme, so
- * inside a form `<input type="url">` silently blocks "acme.com" with a browser
- * tooltip before the submit handler ever runs. The server has always accepted a
- * bare domain — normalizeWebUrl prepends https:// — so the input was refusing
- * addresses the API was happy with. inputMode keeps the phone keyboard.
+ * ⚠️ The website field is type="text", not type="url": native HTML5 url
+ * validation requires a scheme, so `<input type="url">` silently blocks
+ * "acme.com" with a browser tooltip before the submit handler runs, while the
+ * server (normalizeWebUrl prepends https://) accepts a bare domain fine.
+ * inputMode keeps the phone keyboard.
  *
- * ⚠️ VALIDATION USES THE SAME DEFINITION THE API DOES — isWebUrl/normalizeWebUrl
- * live in lib/utils/webUrl precisely so both sides can import them. A stricter
- * rule here tells someone their working address is invalid; a looser one hands
- * them a spinner and a failure instead of a sentence.
+ * ⚠️ Validation uses the same definition the API does — isWebUrl/normalizeWebUrl
+ * live in lib/utils/webUrl so both sides import them. A stricter rule here
+ * tells someone their working address is invalid; a looser one hands them a
+ * spinner and a failure instead of a sentence.
  *
- * ⚠️ THE FIELDS PREFILL FROM THE LEAD. Someone who corrects their address, or
- * comes back to a half-finished session, must never find their own answers
- * missing — an empty form is indistinguishable from work that was thrown away.
+ * The fields prefill from the lead: someone correcting their address, or
+ * resuming a half-finished session, must never find their own answers missing.
  */
 export default function StartCard({
   onSubmit, onLogin, busy, error, initialEmail, initialSite, existingAccount, existingWebsite,
@@ -46,24 +44,22 @@ export default function StartCard({
   };
 
   /**
-   * ⚠️ THE WHOLE POINT OF ASKING FOR THE WEBSITE FIRST. Reading their site is the
-   * ten seconds this form ends in, and everything that read needs is on screen
-   * the moment they leave this field — so it starts here, while they type their
-   * email, instead of after the click. By the time they submit, /identify has an
-   * answer waiting on the row and returns in a round trip. See the route.
+   * ⚠️ The whole point of asking for the website first: everything the read
+   * needs is on screen the moment they leave this field, so it starts here,
+   * while they type their email, instead of after the click. By the time they
+   * submit, /identify has an answer waiting on the row. See the route.
    *
-   * ⚠️ FIRE AND FORGET, AND THE FAILURE PATH IS "NOTHING HAPPENS". No state, no
-   * error, no spinner: a warm that does not land just means the click pays for
+   * ⚠️ Fire and forget, and the failure path is "nothing happens". No state, no
+   * error, no spinner: a warm that doesn't land just means the click pays for
    * the page the way it always did. The button must never wait on this.
    *
-   * ⚠️ ON BLUR, NOT ON EVERY KEYSTROKE. A debounce would fire at "acme.co" on the
-   * way to "acme.com" — a real address, a real Firecrawl page, and the wrong
-   * business. Leaving the field is the first moment the visitor has told us they
-   * are done typing it.
+   * ⚠️ On blur, not on every keystroke: a debounce would fire at "acme.co" on
+   * the way to "acme.com" — a real address, a real Firecrawl page, and the
+   * wrong business.
    *
-   * The ref is what stops clicking back into the field and out again from asking
-   * twice for the same address; the route holds the same guard for the case where
-   * the two requests race.
+   * The ref is what stops clicking back into the field and out again from
+   * asking twice for the same address; the route holds the same guard for the
+   * case where the two requests race.
    */
   const warmedRef = useRef(null);
   const warmSite = () => {
@@ -90,12 +86,10 @@ export default function StartCard({
       <h1 className="mt-8 text-[28px] font-bold leading-tight tracking-tight text-ink">
         Let&apos;s audit your brand and see if it&apos;s ready for Meta ads
       </h1>
-      {/* ⚠️ NO SUBHEADER. The list of what Blot judges lived here and was cut —
-          the two labelled fields say what is being asked for, and the button
-          says what happens next. Anything more is explaining a form that does
-          not need explaining. If a claim about what Blot reads is ever wanted
-          again, it belongs after the analysis where it can be checked, not
-          before it as a promise. */}
+      {/* ⚠️ No subheader: the two labelled fields say what's being asked for
+          and the button says what happens next. A claim about what Blot reads
+          belongs after the analysis where it can be checked, not before it as
+          a promise. */}
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-4">
         <Input
@@ -131,34 +125,30 @@ export default function StartCard({
           disabled={busy}
           className="flex w-full items-center justify-center gap-2 rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {/* ⚠️ THE SPINNER MATTERS MORE HERE THAN ON MOST BUTTONS. This hop can
-              take ten seconds against a slow site, on the first screen a stranger
-              has ever seen, with nothing else on it moving. Changed text alone
-              reads as a button that fired once and stopped. Ring colours come
-              from the prop rather than className — see LoadingSpinner. */}
+          {/* ⚠️ The spinner matters more here than on most buttons: this hop can
+              take ten seconds against a slow site, on the first screen a
+              stranger has ever seen, with nothing else on it moving. Changed
+              text alone reads as a button that fired once and stopped. Ring
+              colours come from the prop rather than className — see
+              LoadingSpinner. */}
           {busy && <LoadingSpinner size="xs" colorClass="border-paper/30 border-t-paper" />}
-          {/* ⚠️ "Looking for", NOT "Reading". This button only covers the hop
-              that FINDS the site and identifies the business — the actual read
-              happens later, on the split screen, where the checklist narrates
-              it. Saying "reading" here promised work that had not started, and
-              then the next screen said it again. */}
+          {/* ⚠️ "Looking for", not "Reading": this button only covers the hop
+              that finds the site and identifies the business. The actual read
+              happens later, on the split screen, where the checklist narrates it. */}
           {busy ? "Looking for your site" : "Analyze my brand"}
         </button>
       </form>
 
-      {/* ⚠️ UNCONDITIONAL, UNLIKE THE TWO NOTICES BELOW. Those appear only once
-          we have discovered an account, which is after a submit — and the person
-          who needs this has not submitted anything: they clicked "Start for
-          free" meaning "log in" and are now looking at a form asking for a
-          website they set up months ago. The only moment it helps is before they
-          fill anything in.
+      {/* ⚠️ Unconditional, unlike the two notices below, which appear only after
+          a submit discovers an account. The person who needs this link hasn't
+          submitted anything: they clicked "Start for free" meaning "log in".
 
-          ⚠️ IT OPENS THE MODAL RATHER THAN LINKING TO "/?login=1" LIKE THE
-          NOTICES BELOW DO. Those two already know the reader has an account, so
-          sending them to the landing page costs nothing. This one is a guess
-          about a stranger mid-form, and a navigation would throw away whatever
-          they had typed to act on it. Log-in is a modal everywhere else on the
-          site for the same reason — see useAuthGate. */}
+          ⚠️ Opens the modal rather than linking to "/?login=1" like the notices
+          below do. Those two already know the reader has an account, so sending
+          them to the landing page costs nothing; this one is a guess about a
+          stranger mid-form, and a navigation would throw away whatever they had
+          typed. Log-in is a modal everywhere else on the site for the same
+          reason — see useAuthGate. */}
       <p className="mt-5 text-center text-sm text-slate">
         Have an account?{" "}
         <button
@@ -170,11 +160,9 @@ export default function StartCard({
         </button>
       </p>
 
-      {/* ⚠️ A KNOWN ADDRESS IS NOT AN ERROR, IT IS A DIFFERENT DOOR. Walking a
-          returning customer through an onboarding they finished months ago, and
-          ending it at a sign-up form that will reject their address, is the
-          worst version of this page. They get told plainly and pointed at
-          log-in, with the address carried over. */}
+      {/* ⚠️ A known address is not an error, it's a different door: they get
+          told plainly and pointed at log-in, with the address carried over,
+          rather than being walked through a sign-up form that will reject it. */}
       {existingAccount ? (
         <div className="mt-4 rounded-md border border-silver/40 bg-raised p-4">
           <p className="text-sm text-ink">You already have a Blot account.</p>
@@ -192,15 +180,15 @@ export default function StartCard({
         </div>
       ) : null}
 
-      {/* ⚠️ ONE WEBSITE, ONE ACCOUNT — THERE IS NO "CONTINUE ANYWAY" HERE AND
-          THAT IS DELIBERATE (owner's call, 2026-08-31). The two exits are the
-          two things the reader can actually be: the owner, who logs in, or
-          someone who thinks a stranger claimed their site, who talks to a human.
+      {/* ⚠️ One website, one account: no "continue anyway" here, deliberately.
+          The two exits are the two things the reader can actually be — the
+          owner, who logs in, or someone who thinks a stranger claimed their
+          site, who talks to a human.
 
-          ⚠️ THE LOG-IN LINK CARRIES NO EMAIL. The address they typed is the one
-          we just confirmed has NO account, so prefilling it would hand them a
-          login that cannot succeed. We do not know whose account this is, and
-          deliberately do not say — see websiteHasAccount. */}
+          ⚠️ The log-in link carries no email. The address they typed is the one
+          just confirmed has no account, so prefilling it would hand them a
+          login that can't succeed. We don't know whose account this is, and
+          deliberately don't say — see websiteHasAccount. */}
       {existingWebsite ? (
         <div className="mt-4 rounded-md border border-silver/40 bg-raised p-4">
           <p className="text-sm text-ink">

@@ -3,35 +3,22 @@ import RisingTiles from "./RisingTiles";
 import StatsRow from "./StatsRow";
 
 /**
- * The phone version of the proof half: the bottom third of the screen.
+ * The phone version of the proof half: the top third of the screen, above the
+ * form. A bottom border closes the band off from the form below it.
  *
- * ⚠️ IT IS THE TOP THIRD AND THE FORM IS THE BOTTOM TWO (user call 2026-08-30;
- * it was the other way round first). A third of the screen is small enough that
- * it reads as a masthead over the form rather than as a wall in front of it, and
- * the form still opens fully on screen underneath. The rule is a BOTTOM border
- * for the same reason: it closes the band off from the form below it.
+ * The form stays first in the source and is moved by `order` (see SignupPage).
+ * This band's title is an h2 and must not be read before the form's h1,
+ * whatever the paint order says.
  *
- * ⚠️ The form stays FIRST in the source and is moved by `order` — see
- * SignupPage. This band's title is an h2 and must not be read before the form's
- * h1, whatever the paint order says.
+ * Two columns of ad tiles, not three: a third column leaves each tile too
+ * narrow to read as a picture. Wide tiles (landing page read, campaign
+ * decision) are dropped rather than squeezed; they still carry the desktop
+ * half.
  *
- * ⚠️ TWO COLUMNS, ADS ONLY. Three columns of a 4:5 tile inside 342px of usable
- * width leaves each one about 100px across, at which point the pictures stop
- * being pictures — and these are the argument. The wide tiles (a landing page
- * read, a campaign decision) are dropped rather than squeezed: an AnalysisTile
- * at this width has roughly 65px left for its verdict after the wireframe, which
- * is not a card, it is a hint that one exists. They still carry the desktop half.
- *
- * ⚠️ THIS BAND IS THE 1fr ROW, SO EVERY PIXEL ADDED HERE COSTS THREE OF PAGE
- * HEIGHT. The rows are 1fr/2fr against min-h-screen, so the container grows to
- * 3x whatever this needs — the form row has slack, this one has none. Measured
- * at 390x844 the band is 281px inside a 281px row. The extra top padding for the
- * title was paid for by taking it out of `pb` and the wall's margins, not by
- * adding it: adding 8px here made the page 862 tall and pushed the last stats
- * row under the fold.
- *
- * The wall itself takes whatever is left after the title and the numbers, rather
- * than a fixed height that clips on a small phone and floats on a large one.
+ * This band is the 1fr row against a 1fr/2fr grid on min-h-screen, so any
+ * height added here costs 3x that in page height. Give the wall whatever
+ * space is left after the title and numbers rather than a fixed height, or it
+ * clips on a small phone and floats on a large one.
  */
 export default function ProofBand() {
   const ads = SIGNUP.tiles.filter((tile) => tile.kind === "ad");

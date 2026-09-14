@@ -5,15 +5,13 @@ import {
 } from "../directionAfterDraft";
 
 /**
- * ⚠️ TWO LIVE FAILURES, ONE DEFECT. Blot understood both requests perfectly and said
- * so, then skipped the work — so the old word-list gate was solving a problem that
- * never existed, and missed the bigger case because "copy" and "branding" are on no
- * list. What is checked now is whether the claimed redraw actually happened.
+ * ⚠️ What matters is whether the claimed redraw actually happened, not whether
+ * the owner's wording matched some list of redraw verbs — "copy" and "branding"
+ * describe a redraw request just as well as any word a list would enumerate.
  */
 const user = (at) => ({ role: "user", content: "x", created_at: at });
 const shot = (ad_index, drafted_at) => ({ ad_index, drafted_at });
 
-// conv f54c1e75, verbatim timings.
 const REPLICATION = {
   history: [user("2026-08-19T05:49:05.000Z"), user("2026-08-19T05:53:56.000Z"), user("2026-08-19T05:55:21.000Z")],
   scenes: [shot(0, "2026-08-19T05:49:44.500Z"), shot(1, "2026-08-19T05:49:44.500Z")],
@@ -30,7 +28,7 @@ describe("redrawsThatNeverHappened", () => {
     expect(redrawsThatNeverHappened(redrawn, REPLICATION.history, [0])).toEqual([]);
   });
 
-  // ⚠️ THE COMMON CASE, and it must stay silent. Every confirm has an owner message
+  // ⚠️ The common case, and it must stay silent. Every confirm has an owner message
   // after the draft — that is what "looks good" IS.
   it("says nothing about a plain approval, where nothing was claimed", () => {
     expect(redrawsThatNeverHappened(REPLICATION.scenes, REPLICATION.history, [])).toEqual([]);
@@ -44,7 +42,7 @@ describe("redrawsThatNeverHappened", () => {
   });
 
   /**
-   * ⚠️ FAILS OPEN. A check that cannot run must never block a legitimate approval —
+   * ⚠️ Fails open. A check that cannot run must never block a legitimate approval —
    * same contract as ownerQuote and shotWasOnTheRecord.
    */
   it("fails open without the timestamps to judge on", () => {
@@ -56,7 +54,7 @@ describe("redrawsThatNeverHappened", () => {
     expect(redrawsThatNeverHappened(null, REPLICATION.history, [0])).toEqual([]);
   });
 
-  // ⚠️ NO VOCABULARY, and that is the point. The owner's wording never reaches this.
+  // ⚠️ No vocabulary, and that is the point. The owner's wording never reaches this.
   it("does not depend on what the owner said", () => {
     const odd = REPLICATION.history.map((m) => ({ ...m, content: "zzz qqq" }));
     expect(redrawsThatNeverHappened(REPLICATION.scenes, odd, [0])).toEqual([0]);
@@ -64,10 +62,6 @@ describe("redrawsThatNeverHappened", () => {
 });
 
 describe("scenesDraftedAfterOwnerSpoke", () => {
-  /**
-   * The live sequence, 2026-08-18. Blot described three pictures it had not
-   * drafted, the owner approved them, and the art director ran 19 seconds later.
-   */
   it("catches a shot drafted after the owner said build it", () => {
     const scenes = [
       { ad_index: 0, drafted_at: "2026-08-18T23:06:01.780Z" },

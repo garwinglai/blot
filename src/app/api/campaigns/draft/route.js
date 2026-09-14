@@ -1,17 +1,14 @@
 /**
  * POST /api/campaigns/draft — start a HAND-BUILT campaign.
  *
- * The rows it creates are the same pair a Blot-authored plan has always been
- * (see createCampaignDraft), so a manual draft flows through one draft list,
- * one builder, and one push.
+ * The rows it creates are the same pair a Blot-authored plan has (see
+ * createCampaignDraft), so a manual draft flows through one draft list, one
+ * builder, and one push.
  *
- * ⚠️ THE BLOT PATH DOES NOT COME THROUGH HERE, AND MUST NOT. Blot creates the
- * campaign itself when its plan is ready (proposePlanDocument), and that tool
- * refuses to build when a draft already exists in the conversation — so
- * pre-creating an empty row for it would either produce two campaigns or make
- * Blot hand back the empty one instead of building. Choosing "Blot builds it"
- * hands Blot the product and starts the chat; nothing is written until there is
- * a plan worth writing.
+ * ⚠️ The Blot path must not come through here. Blot creates the campaign itself
+ * when its plan is ready (proposePlanDocument), and that tool refuses to build
+ * when a draft already exists in the conversation, so pre-creating an empty row
+ * would produce two campaigns or make Blot hand back the empty one.
  *
  * Body: { product_id?, brand_name?, objective? }
  * Returns: { campaign_id, plan_id }
@@ -43,11 +40,9 @@ export async function POST(request) {
       ? body.product_id
       : null;
 
-    // ⚠️ VALIDATED AGAINST THE SAME LIST THE PICKER OFFERS. App promotion is not
-    // on it, and the push rejects it — accepting one here would walk someone
-    // through building a whole campaign that can never launch. An ABSENT
-    // objective is fine (the normal case): the page asks for it, and
-    // completeness reports it missing until it is answered.
+    // ⚠️ Validated against the same list the picker offers. The push rejects
+    // anything else (app promotion, say), so accepting it here would build a
+    // campaign that can never launch. An absent objective is the normal case.
     if (objective && !VALID_OBJECTIVES.has(objective)) {
       return NextResponse.json({ error: "That campaign objective isn't supported" }, { status: 400 });
     }

@@ -1,6 +1,6 @@
 /**
- * Phase 4C: turn accumulated product_learnings into decisional inputs for the
- * next campaign plan.
+ * Turn accumulated product_learnings into decisional inputs for the next
+ * campaign plan.
  *
  * Inputs: pastLearnings rows (already filtered to completed/early-stop), the
  * new campaign's projected CPA (the Bayesian prior), and the Meta objective.
@@ -16,7 +16,7 @@
  *     with a hit-target campaign for this product, excluding angles that were in
  *     the most-recent decisive loser.
  *   - audiencePriorities: ranked list of prior winning audience types, with
- *     decisive losers excluded. Consumed by buildAudienceConfig.
+ *     decisive losers excluded.
  *   - learningSummary: small payload the plan brief can render verbatim, with
  *     real numbers (no fabricated percentages).
  *
@@ -89,8 +89,8 @@ function confidenceLabel(effectivePastWeight, totalWeightedEvents, allSuccess) {
  *   real probabilistic forecast derived from Bayesian-blended CPM/CTR/CVR.
  * @param {number|null} [opts.breakEvenCpaCents] - Break-even CPA. Used only as
  *   a last-resort fallback when no projected CPA is available. Not a real prior
- *   (it's a business constraint) — included for backward compatibility.
- * @param {string|null} [opts.objective] - Meta objective (reserved — future filtering)
+ *   (it's a business constraint).
+ * @param {string|null} [opts.objective] - Meta objective, picks the summary's cost label
  * @returns {{
  *   expectedCpaCents: number|null,
  *   expectedCpaConfidence: "high"|"med"|"low"|null,
@@ -122,8 +122,8 @@ export function applyProductLearnings(pastLearnings, opts = {}) {
   if (!pastLearnings?.length) return empty;
 
   // Prior selection: projected CPA is the correct Bayesian prior. Break-even is
-  // a business constraint (max allowable), kept only as backward-compat fallback
-  // when predictions aren't available. When neither exists and we have product
+  // a business constraint (max allowable), used only as a fallback when
+  // predictions aren't available. When neither exists and we have product
   // history, we return the raw historical average — pastWeight effectively 1.0.
   const priorCpaCents = opts.projectedCpaCents || opts.breakEvenCpaCents || null;
   const rows = pastLearnings.filter((r) => r?.actual_metrics?.cpa_cents);
@@ -180,8 +180,8 @@ export function applyProductLearnings(pastLearnings, opts = {}) {
 
   // ── Suggested angle ──
   // Pick the angle from the completed campaign with the lowest CPA (excluding
-  // decisive losers). Also exclude any angle that appears in the MOST-RECENT
-  // decisive loser's losing_angles — if it just lost hard, don't re-run it.
+  // decisive losers). Also exclude any angle the most-recent decisive loser ran
+  // (its winning_angles). If it just lost hard, don't re-run it.
   let suggestedAngle = null;
   let suggestedAngleRationale = null;
   let bestCpaCents = null;

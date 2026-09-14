@@ -35,8 +35,8 @@ beforeEach(() => {
 });
 
 /**
- * ⚠️ THE GATE. A clip is $0.56-$2.00 against ~$0.04 for a still and takes minutes,
- * so an unreviewed video wastes 10-50x what an unreviewed picture does.
+ * ⚠️ A clip is $0.56-$2.00 against ~$0.04 for a still and takes minutes, so an
+ * unreviewed video wastes 10-50x what an unreviewed picture does.
  */
 describe("the gate", () => {
   it("throws without an approved shot, before anything is called", async () => {
@@ -58,8 +58,8 @@ describe("the gate", () => {
       .toThrow(/without an approved script/);
   });
 
-  // The script is spokesperson voice, not a testimonial: the original fixture here
-  // said "I got this for my dog", which the presenter guard now correctly refuses.
+  // The script is spokesperson voice, not a testimonial — "I got this for my
+  // dog" is exactly what the presenter guard exists to refuse.
   it("allows a speaking clip once the script is approved", () => {
     expect(assertApprovedShot({ approvedPrompt: SHOT, approvedScript: "It goes straight in the wash", intent: "ugc" }))
       .toBe(SHOT);
@@ -198,9 +198,9 @@ describe("destination", () => {
 });
 
 /**
- * ⚠️ aspect_ratio is the OUTPUT CANVAS, not a crop. Asking for 9:16 around a square
- * product photo PADS it — the first live Ellie Pad clip came back with black bars top
- * and bottom, which no feed placement can use. The frame decides the shape.
+ * ⚠️ aspect_ratio is the output canvas, not a crop. Asking for 9:16 around a
+ * square product photo pads it with black bars top and bottom, which no feed
+ * placement can use. The frame decides the shape.
  */
 describe("the frame decides the shape", () => {
   it("sends the frame's measured ratio, not a hardcoded vertical", async () => {
@@ -237,7 +237,7 @@ describe("the frame decides the shape", () => {
 });
 
 /**
- * ⚠️ The one place owner approval is NOT the whole gate. A generated presenter has
+ * ⚠️ The one place owner approval is not the whole gate. A generated presenter has
  * never used the product, so a first-person claim of using it is the fake testimonial
  * 16 CFR 465 prohibits — and the owner saying yes to the line does not make it lawful.
  */
@@ -290,7 +290,7 @@ describe("a presenter may present, but may not testify", () => {
 });
 
 /**
- * ⚠️ The words are burned on AFTER the model, for every path, so none of them can forget.
+ * ⚠️ The words are burned on after the model, for every path, so none of them can forget.
  * No video model holds type — see burnTextPlates — and a generated frame could only ever
  * carry ONE line for a whole clip anyway.
  */
@@ -323,7 +323,7 @@ describe("the ad's words", () => {
     expect(burnTextPlates).not.toHaveBeenCalled();
   });
 
-  // ⚠️ THE CLIP IS ALREADY PAID FOR. A caption failure must cost the words, not the ad.
+  // ⚠️ The clip is already paid for. A caption failure must cost the words, not the ad.
   it("ships the clip without words when the burn fails", async () => {
     burnTextPlates.mockResolvedValue({ ok: false, error: "no ffmpeg", reason: "tooling_unavailable" });
     const out = await withLines();

@@ -9,19 +9,15 @@ import { TUTORIAL_FINALE } from "@/lib/tutorial/tutorialScript";
 /**
  * The one moment the walkthrough is allowed to congratulate itself.
  *
- * ⚠️ IT SHOWS ONCE AND LEAVES ON ITS OWN. A dismissible banner over a workspace
- * somebody has just been handed is one more thing to close; a card that appears,
- * says the thing, and goes is the same information with no chore attached. Three
- * seconds is long enough to read four words.
+ * It shows once and leaves on its own, rather than a dismissible banner that
+ * is one more thing to close.
  *
- * ⚠️ IT DOES NOT BLOCK ANYTHING. No backdrop and `pointer-events-none`, because
- * the point of this instant is that the product is finally usable. An overlay
- * that swallows the first click after unlocking the chat would undo the thing it
- * is celebrating.
+ * It does not block anything: no backdrop and `pointer-events-none`, since
+ * the point of this instant is that the product is finally usable.
  *
- * ⚠️ IT IS NOT THE CONFETTI. That fires on the FIRST pick, when the gate comes
- * off and the chat opens. This fires when all three have been tried, which is a
- * different and later moment. Both exist because the owner earns two things.
+ * It is not the confetti. That fires on the first pick, when the gate comes
+ * off and the chat opens. This fires when all three have been tried, a
+ * different and later moment.
  */
 export default function TutorialCompleteOverlay({ show }) {
   const [visible, setVisible] = useState(false);

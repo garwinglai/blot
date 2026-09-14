@@ -1,11 +1,8 @@
-// Search across every guide, built FROM the guides rather than beside them.
+// Search across every guide, built from the guides themselves.
 //
-// The obvious alternative is a keyword list per guide, which rots the first time
-// someone edits a sentence and never tells you. Guides are static trees of
-// primitives with no state, so calling the component and walking what it returns
-// gives the real text, section by section: a section that exists is always
-// findable, and one that gets cut can never leave a dead result behind. Same
-// reasoning as GuideToc reading the rendered DOM instead of a hand-kept array.
+// Guides are static trees of primitives with no state, so calling the component
+// and walking what it returns gives the real text, section by section. A
+// hand-kept keyword list would silently rot when a sentence changes.
 //
 // Results are per SECTION, not per guide, so a hit lands on the paragraph that
 // matched instead of the top of a long page.

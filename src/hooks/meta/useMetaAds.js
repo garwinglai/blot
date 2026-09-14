@@ -36,24 +36,18 @@ export function preloadMetaAds(options = {}) {
  * @param {string} options.datePreset - Date preset for insights
  * @param {boolean} options.includeInsights - Include performance insights (default: true)
  * @param {number} options.refreshInterval - Poll Meta this often, in ms. 0 (the
- *   default) never polls. Intended for a caller watching something that changes
- *   on Meta's schedule rather than the user's — an ad in review clears when Meta
- *   says so, and nobody should have to click to find out. SWR pauses the poll
- *   while the tab is hidden, and callers are expected to pass 0 again the moment
- *   they stop caring, so this never becomes a background drip.
+ *   default) never polls. For state that changes on Meta's schedule, like an ad
+ *   in review. SWR pauses the poll while the tab is hidden. Callers pass 0 again
+ *   once they stop watching, so this never becomes a background drip.
  * @returns {Object} SWR response with ads
  */
 export function useMetaAds(options = {}) {
   const url = buildAdsUrl(options);
 
-  // ⚠️ REVALIDATE ON FOCUS. This backs on/off switches, and Blot is not the only
-  // thing that moves them: people pause a campaign in Ads Manager, tab back
-  // here, and the switch was still showing what Meta said before they left,
-  // offering to resume something that is already running. Focus is the exact
-  // moment that stale answer becomes visible, so it is the moment to re-ask.
-  // Throttled to 30s (SWR defaults to 5s) because a campaign page holds several
-  // of these keys at once and alt-tabbing is no reason to spend a burst of
-  // Meta's rate limit.
+  // ⚠️ Revalidate on focus. This backs on/off switches that people also flip in
+  // Ads Manager, so tabbing back must re-ask Meta or the switch shows stale state.
+  // Throttled to 30s (SWR default is 5s) because a campaign page holds several of
+  // these keys and alt-tabbing should not burn Meta's rate limit.
   const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
     revalidateOnFocus: true,
     focusThrottleInterval: 30_000,

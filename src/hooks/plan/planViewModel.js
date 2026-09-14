@@ -2,20 +2,17 @@ import { PLAN_VERSION, PLAN_VERSION_V5 } from "@/lib/ads/plan/planDataSchema";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 
 /**
- * View-model layer for Phase 4 v4.0 + v5 plan_data. Pure functions — safe to
- * call from hooks, server components, or tests. Camel-cased output for React
- * ergonomics; the underlying plan_data stays snake_case (DB convention).
+ * View-model layer for v4.0 and v5 plan_data. Pure functions, safe to call from
+ * hooks, server components, or tests. Output is camelCased. The underlying
+ * plan_data stays snake_case.
  *
- * v5 plans carry all v4 fields (campaign, ad_sets_v4, economics, cohort,
- * product, audit) for backward compat per master doc Section 3, so the v4
- * view model renders them unchanged. The native v5 surfaces (hypothesis,
- * test_structure, audience.ad_sets, branch_points, ownership, restraint,
- * source_inputs_snapshot, playbook_versions) are returned by buildV5ViewModel
- * and rendered by the Phase C UI.
+ * v5 plans also carry all v4 fields (campaign, ad_sets_v4, economics, cohort,
+ * product, audit), so the v4 view model renders them unchanged. The native v5
+ * surfaces are returned by buildV5ViewModel.
  */
 
 export function isV4Plan(pd) {
-  // Accept v5 too — v5 plans carry the v4 fragment additively for backward compat.
+  // v5 plans carry the v4 fragment too, so they count here.
   return pd?.plan_version === PLAN_VERSION || pd?.plan_version === PLAN_VERSION_V5;
 }
 
@@ -37,10 +34,7 @@ export function getAdSetByRole(pd, role) {
   return adSets.find((a) => a?.role === role) || null;
 }
 
-/**
- * Returns the v4 view-model, or null when plan_data isn't v4. The shape is
- * the contract Phase 5 UI components will read against.
- */
+/** Returns the v4 view-model, or null when plan_data isn't v4. */
 export function buildV4ViewModel(pd) {
   if (!isV4Plan(pd)) return null;
 
@@ -58,10 +52,6 @@ export function buildV4ViewModel(pd) {
   const totalSpendCents = dailyCents != null && durationDays != null
     ? dailyCents * durationDays
     : null;
-  // Single-source format for the header line. Three flavors:
-  //   - duration set + daily budget → "14-day plan · $500/day"
-  //   - no end date (ongoing) + daily budget → "$500/day, runs until paused"
-  //   - lifetime budget without daily breakdown → "$7,000 lifetime over 14 days"
   const scheduleLabel = formatScheduleLabel({
     durationDays,
     dailyCents,
@@ -95,11 +85,9 @@ export function buildV4ViewModel(pd) {
     retentionEnabled: !!retention,
     adSetCount: adSets.length,
 
-    // Surfaces feeding getAdAndAngleCounts. Without these on the vm,
-    // StrategyParagraph's shim fed null to the helper and the helper's
-    // 0 → fallback path in StrategyParagraph fabricated angle counts
-    // ("5 angles") that disagreed with what CreativeTab + creativePhase
-    // server-side both correctly derived.
+    // StrategyParagraph feeds these to getAdAndAngleCounts. Without them its
+    // fallback invents angle counts that disagree with CreativeTab and the
+    // server-side creative phase.
     creativeCapacity: pd.creative_capacity || null,
     testStructure: pd.test_structure || null,
 
@@ -186,7 +174,7 @@ function deriveDailyCents(campaign, durationDays) {
  * undefined) so JSON shape stays predictable.
  *
  * Two generations of v5 plan_data coexist on disk:
- *   - "first-wave" v5 — the doc-driven shape with nested `hypothesis`,
+ *   - "first-wave" v5, with nested `hypothesis`,
  *     `test_structure`, `audience.ad_sets`, `branch_points`, `ownership`,
  *     `restraint`, `playbook_versions`, `source_inputs_snapshot`.
  *   - "strategist v5" (current) — written by llmPlanToPlanData. Flat

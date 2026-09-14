@@ -71,13 +71,11 @@ function AddImageButton({ onClick, disabled }) {
  * Canvas studio — the canvas shows immediately. "Add image" appends an asset to
  * the history; click any thumbnail to make it the active image AI works on, or
  * X to remove it. Editing is a single instruction box — describe the change and
- * the model localizes it. In-memory session, no schema changes.
+ * the model localizes it.
  */
 export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null, adEdit = null, proposalEdit = null, onClose }) {
   // The brand's own type and palette, so text added here matches the ads this
-  // editor opens. The font picker was already plumbed all the way to FontField
-  // and fed a hardcoded empty array, and a new text layer landed as black Inter
-  // on an ad built in the brand's colours.
+  // editor opens.
   const { colors: rawColors, typography } = useBrandKit();
   const fonts = useMemo(() => brandFonts(typography), [typography]);
   const palette = useMemo(() => brandColors(rawColors), [rawColors]);
@@ -409,9 +407,8 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         </p>
       </div>
 
-      {/* Editing a chat creative: this is an isolated canvas for just that image.
-          Reassure the user their own workspace is safe and one click away.
-          Dismissible — they only need to read it once. */}
+      {/* Editing a creative: how to save it back or discard. Dismissible, since
+          the user only needs to read it once. */}
       {(chatEdit || adEdit) && !noteDismissed && (
         <div className="shrink-0 flex items-start gap-2 rounded-lg bg-plum/8 border border-plum/15 px-3 py-2 text-[12px] text-ink/80 leading-snug">
           <span className="min-w-0">
@@ -551,9 +548,8 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         </div>
 
         {/* Right side panel — AI edit stays put, image details take the leftover
-            height and scroll on their own. The whole column used to scroll, so a
-            long prompt on the active image pushed the instruction box and Apply
-            button off the top. The outer overflow is only a safety net for a
+            height and scroll on their own, so a long prompt cannot push the Apply
+            button out of view. The outer overflow is only a safety net for a
             viewport too short for the AI panel itself. */}
         <div className="shrink-0 w-[244px] flex flex-col min-h-0 overflow-y-auto border-l border-slate/15 pl-3">
           <AIEditPanel

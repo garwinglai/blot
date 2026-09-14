@@ -2,9 +2,6 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { mutate } from "swr";
 import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 
-/**
- * Hook for handling brand import from URL with streaming progress
- */
 export function useImportBrand() {
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState(null);
@@ -14,7 +11,6 @@ export function useImportBrand() {
   const intervalRef = useRef(null);
   const abortControllerRef = useRef(null);
 
-  // Cleanup interval + abort on unmount
   useEffect(() => {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
@@ -45,7 +41,6 @@ export function useImportBrand() {
     abortControllerRef.current = new AbortController();
     const { signal } = abortControllerRef.current;
 
-    // Start live timer
     startTimeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
       setElapsedSeconds(Math.floor((Date.now() - startTimeRef.current) / 1000));

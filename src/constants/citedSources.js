@@ -1,22 +1,20 @@
 /**
  * The references a finding is allowed to cite, by key.
  *
- * ⚠️ AN ALLOWLIST, NOT FREE TEXT, AND THAT IS THE WHOLE POINT. A model-typed URL is WORSE than an
- * uncited statistic: it looks verified until the owner clicks it and lands on a 404, and by then the
- * damage is to everything else in the report. Models invent citations fluently and confidently.
+ * ⚠️ An allowlist, not free text. A model-typed URL is worse than an uncited
+ * statistic: it looks verified until the owner clicks it and lands on a 404.
+ * Blot names a key and we own the link; anything outside this map renders as
+ * plain text with no link, so a number it cannot cite is a number it cannot
+ * state.
  *
- * So Blot names a key and we own the link. Anything outside this map renders as plain text with no
- * link — which, combined with the ban on inventing rates, means a number it cannot cite is a number
- * it cannot state.
+ * Deliberately small. These are the pages the speed thresholds already come
+ * from, so they are facts Blot is genuinely working from. Add to it only when
+ * there is a real, checked source, never to let a finding through.
  *
- * Deliberately small. These are the pages the speed thresholds already come from, so they are facts
- * Blot is genuinely working from rather than decoration. Add to it when there is a real source we
- * have checked, never to let a finding through.
- *
- * ⚠️ PLAIN DATA IN ITS OWN FILE BECAUSE BOTH SIDES NEED IT. The schema and the prompt read it on the
- * server; the card that draws the tag reads it in the browser. It sat next to the analysis brief
- * first, which reaches sharp through two imports — one client component away from bundling a native
- * module into the panel.
+ * ⚠️ Plain data in its own file because both sides need it: the schema and
+ * prompt read it on the server, the card that draws the tag reads it in the
+ * browser. Keeping it out of files that pull in server-only modules keeps it
+ * safe to import from a client component.
  */
 
 export const CITED_SOURCES = {

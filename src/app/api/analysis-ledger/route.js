@@ -1,19 +1,13 @@
 /**
  * Analysis Ledger API Route
- * PATCH /api/analysis-ledger — the two things the owner can do to a card WITHOUT talking to Blot:
+ * PATCH /api/analysis-ledger — the two things the owner can do to a card without talking to Blot:
  * pass on it ("Not now"), or tick it off.
  *
- * ⚠️ TICKING OFF USED TO BE CHAT-ONLY, WHICH MADE A TO-DO LIST YOU COULD NOT TICK. Completions were
- * `record_analysis_outcome`'s alone, so a card the owner had already dealt with — often days
- * earlier, often in thirty seconds — could only be cleared by opening a conversation and telling
- * Blot about it. The card LOOKS like a checkbox; the whole column reads as a checklist. It should
- * behave like one.
+ * Chat is the richer path and stays for that: it captures the answer to a question, a durable
+ * fact, and the metric to watch afterwards. This route is the plain "done" — and it is
+ * deliberately reversible for the same reason a checkbox is: the click is one pixel from Not now.
  *
- * Chat is still the richer path and stays: it captures the answer to a question, a durable fact, and
- * the metric to watch afterwards. This route is the plain "done" — and it is deliberately reversible
- * for exactly the same reason a checkbox is: the click is one pixel from Not now.
- *
- * A QUESTION cannot be completed here. Its value IS the answer, and a question ticked off without
+ * A question cannot be completed here. Its value IS the answer, and a question ticked off without
  * one is a fact silently lost — that is what dismiss is for.
  */
 
@@ -43,7 +37,7 @@ export async function PATCH(request) {
     }
 
     /**
-     * ⚠️ ONLY THE OWNER'S OWN TICK CAN BE UNDONE HERE. `completed_by` is stamped below, so a card
+     * ⚠️ Only the owner's own tick can be undone here. `completed_by` is stamped below, so a card
      * Blot completed from a real answer (record_analysis_outcome, which may also have written a
      * durable fact and a monitor note) cannot be reopened by a stray click — reopening it would
      * leave that fact orphaned, still true, and no longer explained by any card.

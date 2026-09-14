@@ -6,12 +6,10 @@
 // CTA accepts either an href (external link) or an onClick (in-app action),
 // with optional loading state for async actions.
 //
-// ⚠️ `locked` (the plan is already pushed) STRIPS EVERY ACTION, AND IT IS
-// ENFORCED HERE ON PURPOSE. Callers spread the raw gate object — `<GateRow
-// {...gate} />` — and that object carries its own `cta` from the checks API, so
-// a gate that merely declined to pass one still renders the API's. Post-push
-// this list is a record of what shipped, not a to-do; the account-level repairs
-// (a deleted pixel, a lapsed card) belong to the live campaign's own surfaces.
+// ⚠️ `locked` (the plan is already pushed) strips every action, and it must be
+// enforced here. Callers spread the raw gate object (`<GateRow {...gate} />`),
+// which carries its own `cta` from the checks API, so a caller that passes no
+// cta still renders the API's.
 export default function GateRow({
   title,
   detail,

@@ -1,17 +1,15 @@
 /**
  * GET /api/landing-page/audits/:id/page?viewport=mobile|desktop — the audited page as one image.
  *
- * ⚠️ NEVER TAKES A URL FROM THE CLIENT. It resolves the picture off the STORED audit row, which is
- * what keeps this from being an open image proxy anyone could point anywhere. The id and a viewport
- * name are the only inputs, and RLS plus the explicit user_id match decide whether the caller owns it.
+ * ⚠️ Never takes a URL from the client. It resolves the picture off the stored audit row, which
+ * keeps this from being an open image proxy. The id and a viewport name are the only inputs, and
+ * RLS plus the explicit user_id match decide whether the caller owns it.
  *
- * ⚠️ ONE IMAGE, NOT THE MODEL'S TILES. See renderFullPage — the tile cap is a token budget and
- * would cut a real page off two thirds of the way down.
+ * One image, not the model's tiles. See renderFullPage. The tile cap is a token budget and would
+ * cut a real page off partway down.
  *
- * ⚠️ THE STORED SHOT FIRST, THE CAPTURE HOST ONLY AS A FALLBACK. Firecrawl expires its screenshot
- * links within days, so re-fetching one was a viewer that quietly stopped working on every audit
- * older than about a week. Rows written before the bucket existed still take the old path, which is
- * why it is kept — but it can only ever serve mobile, because that is the only URL those rows have.
+ * The stored shot comes first. Firecrawl expires its screenshot links within days, so the capture
+ * host is only a fallback for rows with no stored shot, and it can only serve mobile.
  *
  * The metadata the client needs to turn a finding's section number into a scroll position rides in
  * headers rather than a second round trip: the image IS the response body.
@@ -47,17 +45,15 @@ export async function GET(request, { params }) {
     return image(stored.bytes, stored, storedViewports(data.shot_paths));
   }
 
-  // ⚠️ ONLY MOBILE CAN FALL BACK. `screenshot_url` is the phone capture — see landingPage.js, where
-  // the flat field is deliberately the money viewport. Serving it for a desktop request would hand
-  // back a phone render labelled desktop, which is worse than handing back nothing.
+  // ⚠️ Only mobile can fall back. `screenshot_url` is the phone capture (see landingPage.js).
+  // Serving it for a desktop request would return a phone render labelled desktop.
   if (viewport !== DEFAULT_VIEWPORT || !data.screenshot_url) {
     return NextResponse.json({ error: "No screenshot for this analysis." }, { status: 404 });
   }
 
   const page = await renderFullPage(data.screenshot_url, DEFAULT_VIEWPORT);
-  // ⚠️ 410, NOT 500. The capture host expires its URLs, so this is the EXPECTED end state of an old
-  // audit rather than a failure — the client shows the findings without the viewer instead of an
-  // error, because the analysis is still perfectly good without the picture.
+  // 410, not 500. The capture host expires its URLs, so this is the expected end state of an old
+  // audit. The client shows the findings without the viewer instead of an error.
   if (!page) return NextResponse.json({ error: "The screenshot for this analysis has expired." }, { status: 410 });
 
   return image(Buffer.from(page.image), page, [DEFAULT_VIEWPORT]);

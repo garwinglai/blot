@@ -55,12 +55,8 @@ export default function useIntegrationActions() {
     // selector should never auto-fire for those connections. Surface a
     // confirmation modal that points the user at the Campaigns panel.
     if (meta?.connection_method === "embedded_signup") {
-      // ⚠️ THE MODAL SHOWS DURING THE TUTORIAL TOO, and it used to be suppressed
-      // here. Confirming the connection worked is the reason it exists, and
-      // hiding it left the owner staring at a closed popup wondering whether it
-      // took. What must not appear mid-tutorial is its shortcut to Campaigns —
-      // that skips the step the walkthrough is about to teach — so the modal
-      // itself hides that button instead. See MetaConnectedModal.
+      // The modal shows during the tutorial too, since confirming the connection
+      // is its purpose. MetaConnectedModal hides its Campaigns shortcut instead.
       setMetaConnectedAccount({
         businessName: meta.business_name || null,
         adAccountName: meta.ad_account_name || null,
@@ -86,12 +82,9 @@ export default function useIntegrationActions() {
     if (integration) setConnecting((prev) => ({ ...prev, [integration]: false }));
 
     /**
-     * ⚠️ WE CLOSE IT, BECAUSE IT OFTEN CANNOT CLOSE ITSELF. The callback page
-     * calls window.close(), but a provider that sends Cross-Origin-Opener-Policy
-     * on its consent screen severs the popup from its opener for good, and a
-     * severed window is refused when it tries. That is why the page has a "you
-     * can close this window" fallback, and why people were closing it by hand.
-     * The handle we kept still works from this side more often than not.
+     * ⚠️ Close the popup from this side. A provider that sends
+     * Cross-Origin-Opener-Policy severs the popup from its opener, and then the
+     * callback page's own window.close() is refused.
      */
     closeOAuthPopup(popupRef.current);
     popupRef.current = null;
@@ -116,9 +109,8 @@ export default function useIntegrationActions() {
         undefined,
         { revalidate: true },
       );
-      // Revalidate the welcome tutorial so its last step ("Connect Meta")
-      // ticks over immediately rather than waiting for its own poll. The
-      // floating checklist this used to refresh is gone; same idea, one reader.
+      // Revalidate the welcome tutorial so its Connect Meta step ticks over
+      // immediately rather than waiting for its own poll.
       mutate("tutorial");
     }
 
@@ -128,9 +120,6 @@ export default function useIntegrationActions() {
     if (integration === "shopify" && !error && status !== "setup_required") {
       startShopifyHydration();
       setShopifyHydrationOpen(true);
-      // Notify in-app listeners (intake brand-economics step) so they can
-      // refetch brand kit and surface the freshly-synced AOV without the
-      // user having to navigate away from intake.
       window.dispatchEvent(new CustomEvent("shopify-connected"));
     }
 
@@ -240,10 +229,8 @@ export default function useIntegrationActions() {
     const popupUrl = connectUrl;
 
     /**
-     * ⚠️ EVERY CALLER REACHES HERE FROM A CLICK, AND THAT IS LOAD-BEARING. A
-     * browser refuses a popup opened after an await, so a flow with async work to
-     * do (Shopify has to look the store up) shows its result and takes a second
-     * click rather than opening a window nobody is asking for any more.
+     * ⚠️ Every caller must reach here straight from a click, with no await
+     * before this line. Browsers refuse a popup opened after an await.
      */
     const popup = openOAuthPopup(`${integration.id}_oauth`, popupUrl);
     popupRef.current = popup;
@@ -266,12 +253,10 @@ export default function useIntegrationActions() {
       clearInterval(checkClosed);
       setConnecting((prev) => ({ ...prev, [integration.id]: false }));
       /**
-       * ⚠️ REFETCH ON CLOSE, NOT ONLY ON THE MESSAGE. postMessage needs an opener
-       * the provider's COOP header may have severed, and the localStorage fallback
-       * needs the callback page to have run at all. Both can miss, and when they
-       * did the connection was already saved server-side while the page went on
-       * showing "Connect" until somebody reloaded it. A closed popup is the one
-       * signal that survives either failure, so it is the one we refresh on.
+       * ⚠️ Refetch on close, not only on the message. postMessage needs an opener
+       * that COOP may have severed, and the localStorage fallback needs the
+       * callback page to have run. A closed popup survives both failures, so the
+       * card does not keep showing "Connect" after a saved connection.
        */
       refetch();
     }, 500);
@@ -327,7 +312,7 @@ export default function useIntegrationActions() {
     }
   }, [refetch]);
 
-  // Handle account selection complete — user chooses next step from success screen
+  // Handle account selection complete
   const handleAccountSelected = useCallback(() => {
     setAccountSelector(null);
     refetch();

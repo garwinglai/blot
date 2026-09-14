@@ -21,20 +21,19 @@ import { LoginModal } from "@/components/features/auth";
 /**
  * Pre-signup onboarding: one form, one confirmation, then Blot works.
  *
- * ⚠️ THE PHASE IS DERIVED FROM THE ROW, NOT HELD IN STATE. Someone refreshes
+ * ⚠️ The phase is derived from the row, not held in state. Someone refreshes
  * mid-analysis, or comes back tomorrow from the email, and lands exactly where
- * they were — because `lead.stage` is what decides, and the server wrote it. A
+ * they were, because `lead.stage` is what decides and the server wrote it. A
  * local step counter would put them back on step one with an analysis they
  * already paid for sitting unreachable in the database.
  *
- * ⚠️ THIS IS WHERE "SIGN UP" LANDS NOW. useAuthGate.openSignup points every CTA
- * on the site here, and the account form at /signup is the LAST step rather than
- * the first. Reverting that one line in useAuthGate takes the whole project out
- * of the path without touching anything else.
+ * ⚠️ This is where "sign up" lands now: useAuthGate.openSignup points every CTA
+ * on the site here, and the account form at /signup is the last step rather
+ * than the first.
  *
- * ⚠️ IT WORKS SIGNED IN TOO. Someone who creates their account midway through
+ * ⚠️ It works signed in too. Someone who creates their account midway through
  * (to connect Meta) comes straight back here to finish, which is why /start is
- * public but deliberately NOT in middleware's signed-in bounce.
+ * public but deliberately not in middleware's signed-in bounce.
  */
 /**
  * @param {Object|null} [initialLead] the lead app/start/page.jsx already read
@@ -50,11 +49,11 @@ export default function LeadFlow({ initialLead = null }) {
   const params = useSearchParams();
   const next = params.get("next");
   /**
-   * ⚠️ THE MODAL OPENS ON `error`, NOT ON `next`, AND THAT DISTINCTION IS THE
-   * WHOLE REASON THIS IS NOT useAuthGate. That hook opens on `error || next ||
-   * login=1`, which is right on the landing page and wrong here: signupPath()
-   * sends every "Sign up" click to `/start?next=...`, so borrowing the hook
-   * would greet everyone who chose SIGN UP with the LOG IN modal.
+   * ⚠️ The modal opens on `error`, not on `next`, which is the whole reason
+   * this is not useAuthGate. That hook opens on `error || next || login=1`,
+   * which is right on the landing page and wrong here: signupPath() sends every
+   * "Sign up" click to `/start?next=...`, so borrowing the hook would greet
+   * everyone who chose sign up with the log in modal.
    *
    * `error` is how a refused Google log-in gets back here — /auth/callback
    * returns to `from` carrying `error=email_not_found`, which is what puts "No
@@ -62,14 +61,13 @@ export default function LeadFlow({ initialLead = null }) {
    */
   const authError = params.get("error");
   /**
-   * ⚠️ `account_exists` IS THE ONE REFUSAL THAT MUST NOT OPEN THE MODAL BY
-   * ITSELF, and the exception is the point of the whole guard. Every other error
-   * here belongs to someone who was definitely trying to log in, so opening the
-   * log-in form is finishing their sentence. This one belongs to someone who was
-   * definitely trying to SIGN UP and may have meant it — a second business, a
-   * work address beside a personal one — and simply picked the wrong Google
-   * account out of the chooser. Opening a log-in form over that decides for
-   * them. They get the alert, and both doors stay open.
+   * ⚠️ `account_exists` is the one refusal that must not open the modal by
+   * itself. Every other error here belongs to someone who was trying to log in,
+   * so opening the log-in form finishes their sentence. This one belongs to
+   * someone who may have genuinely meant to sign up again — a second business,
+   * a work address beside a personal one — and just picked the wrong Google
+   * account. Opening a log-in form over that decides for them, so they get the
+   * alert instead and both doors stay open.
    */
   const refusedSignup = authError === "account_exists";
   const [loginOpen, setLoginOpen] = useState(Boolean(authError) && !refusedSignup);
@@ -93,16 +91,11 @@ export default function LeadFlow({ initialLead = null }) {
   // "keep going" can re-submit it with the override rather than re-asking.
   const [existingWebsite, setExistingWebsite] = useState(null);
   /**
-   * ⚠️ WITHOUT THIS, CORRECTING THE ADDRESS BOUNCED TO AN EMPTY FORM. Answering
-   * "no, fix the address" with a DIFFERENT site makes the server clear `identity`
-   * — correctly, since the old read is about someone else's business — and the
-   * phase below is derived from `identity`, so the whole screen fell back to
-   * step one mid-request. The visitor watched their confirmation card vanish,
-   * saw a blank email and website field, and read "Looking for your site" over a
-   * form that appeared to have nothing in it.
-   *
-   * Holding the phase at "confirm" for the duration keeps them on the card they
-   * are actually interacting with, with its own loading state.
+   * ⚠️ Without this, correcting the address bounces to an empty form: answering
+   * "no, fix the address" with a different site clears `identity` on the
+   * server, and the phase below is derived from `identity` — so the screen
+   * would fall back to step one mid-request. Holding the phase at "confirm" for
+   * the duration keeps them on the card they're actually interacting with.
    */
   const [correcting, setCorrecting] = useState(false);
 
@@ -111,17 +104,15 @@ export default function LeadFlow({ initialLead = null }) {
   const [pendingSite, setPendingSite] = useState(null);
 
   /**
-   * ⚠️ SIGNING UP IS A PHASE OF THIS PAGE, NOT A NAVIGATION TO ANOTHER ONE.
+   * ⚠️ Signing up is a phase of this page, not a navigation to another one.
+   * Pushing /signup would unmount this whole tree — the panel, the transcript,
+   * the analysis — and paint a different page from scratch, so no animation
+   * could cross the remount. Rendering the form in place keeps both columns
+   * mounted, so the chat becomes the form and the report becomes the examples.
    *
-   * Pushing /signup unmounts this whole tree — the panel, the transcript, the
-   * analysis — and paints a different page from scratch. That is the blink: no
-   * animation can cross a remount, because there is nothing left on either side
-   * of it to animate. Rendering the form in place keeps both columns mounted, so
-   * the chat can become the form and the report can become the examples.
-   *
-   * ⚠️ PROGRESS IS STILL TRACKED, IN TWO PLACES, AND NEITHER IS THE ROUTE.
-   *   1. `lead.stage` goes to "signup" — the durable record, on the row, exactly
-   *      how every other step in this flow is tracked. Queryable later.
+   * ⚠️ Progress is tracked in two places, neither of which is the route:
+   *   1. `lead.stage` goes to "signup" — the durable record on the row, exactly
+   *      how every other step in this flow is tracked.
    *   2. `?step=signup` via pushState — a real URL for analytics and a real
    *      history entry, so browser-back returns to the analysis instead of
    *      leaving the flow. pushState rather than router.push because Next would
@@ -134,56 +125,41 @@ export default function LeadFlow({ initialLead = null }) {
   const stage = lead?.stage;
 
   /**
-   * ⚠️ THE SPLIT VIEW IS AN ALLOW-LIST, NOT A FALLBACK, AND THAT IS THE FIX FOR
-   * "IT FLASHED THE CHAT THEN BOUNCED BACK TO IS THIS YOUR WEBSITE".
-   *
-   * This used to read "anything that is not confirm_site means we are working",
-   * which is true for a first run and wrong for a resumed one. Re-entering the
-   * same email and site resumes the previous row — and that row is at stage
-   * `done`, with an identity already on it. The old rule sent it straight to the
-   * split view, then `identify` reset the stage to `confirm_site` a moment later
-   * and threw the visitor back to the confirmation card.
-   *
-   * Listing the stages that come AFTER confirmation makes the guarantee
-   * structural: there is no route into the conversation that does not pass
-   * through the visitor saying yes, this is my website. A stage this does not
-   * recognise resolves to the confirmation card, which is the safe screen —
-   * asking twice costs a click, and starting a paid analysis of a site nobody
-   * confirmed costs money and trust.
+   * ⚠️ An allow-list, not a fallback: listing the stages that come after
+   * confirmation makes the guarantee structural, since there is no route into
+   * the conversation that skips the visitor saying yes, this is my website. A
+   * stage this does not recognise resolves to the confirmation card, the safe
+   * screen — asking twice costs a click, and starting a paid analysis of a site
+   * nobody confirmed costs money and trust.
    */
   const CONFIRMED_STAGES = ["analyzing", "done", "signup"];
   const derivedPhase = !lead || !lead.identity
     ? "start"
     : CONFIRMED_STAGES.includes(stage) ? "working" : "confirm";
   /**
-   * ⚠️ SIGNING UP IS NO LONGER A PHASE OF THIS SCREEN. It used to swap both
-   * columns for a signup page — an in-place swap rather than a navigation, but
-   * visually indistinguishable from leaving, which hid the analysis behind the
-   * form asking them to pay for it. It is a drawer inside the chat column now
-   * (see SignupDrawer), so the report neither moves nor dims. The `signingUp`
-   * flag survives because it still drives `?step=signup` and the back button,
-   * which is what makes browser-back close the drawer.
+   * ⚠️ Signing up is a drawer inside the chat column (SignupDrawer), so the
+   * report never moves or dims. `signingUp` still drives `?step=signup` and the
+   * back button, which is what makes browser-back close the drawer.
    */
   const phase = correcting ? "confirm" : derivedPhase;
 
   /**
-   * ⚠️ THIS IS THE ONLY RECORD THAT SOMEBODY WHO NEVER TYPED ANYTHING WAS EVER
-   * HERE. It mints their row and their cookie at the top of the funnel, so the
-   * email they enter a minute later lands on the SAME row and the whole journey
-   * reads as one person. Without it the people who look at the form and leave —
-   * the largest group in onboarding — leave no trace at all.
+   * ⚠️ The only record that somebody who never typed anything was ever here: it
+   * mints their row and cookie at the top of the funnel, so the email they
+   * enter a minute later lands on the same row and the journey reads as one
+   * person.
    *
-   * ⚠️ FIRE-AND-FORGET, AND IT MUST STAY THAT WAY. Nothing on screen waits for
-   * it, nothing branches on the answer, and a failure is swallowed: measuring
-   * the funnel must never be able to stop somebody walking down it.
+   * ⚠️ Fire-and-forget, and it must stay that way: nothing on screen waits for
+   * it, nothing branches on the answer, and a failure is swallowed, since
+   * measuring the funnel must never stop somebody walking down it.
    *
-   * ⚠️ GUARDED BY A REF, NOT BY `lead`. React Strict Mode runs effects twice in
+   * ⚠️ Guarded by a ref, not by `lead`. React Strict Mode runs effects twice in
    * development, and the route is only idempotent for a visitor who already has
    * the cookie — which the second run, firing before the first response has set
    * it, would not. The ref is what stops one page load minting two rows.
    *
    * The `initialLead` check is the server's answer from the httpOnly cookie, so
-   * a returning visitor mid-flow never re-arrives. A CLAIMED lead also arrives
+   * a returning visitor mid-flow never re-arrives. A claimed lead also arrives
    * here as null (app/start/page.jsx withholds it on purpose), which is why the
    * route re-checks the cookie rather than trusting this.
    */
@@ -195,12 +171,12 @@ export default function LeadFlow({ initialLead = null }) {
   }, [initialLead]);
 
   /**
-   * ⚠️ THE ADDRESS COMES OFF THE URL THE MOMENT IT HAS BEEN READ. /auth/callback
+   * ⚠️ The address comes off the URL the moment it's been read. /auth/callback
    * has to send it through the address bar — Google's account chooser is the
-   * only place that knew which account was picked, and this page never saw it —
-   * but there is no reason for someone's email to survive in their history, in
-   * a bookmark, or in whatever they paste to a colleague. `step` stays, because
-   * the popstate handler below reads it to reopen the drawer.
+   * only place that knew which account was picked, and this page never saw it
+   * — but there's no reason for someone's email to survive in their history,
+   * in a bookmark, or in whatever they paste to a colleague. `step` stays,
+   * since the popstate handler below reads it to reopen the drawer.
    *
    * Not a router.push: that would remount the whole flow and restart the read.
    */
@@ -228,14 +204,12 @@ export default function LeadFlow({ initialLead = null }) {
   useEffect(() => {
     if (phase !== "working" || startedRef.current) return;
     /**
-     * ⚠️ A FINISHED LEAD DOES NOT REOPEN THE STREAM. The route already refuses
-     * to redo the work — it short-circuits and replays "done" events — but the
-     * request still cost a round trip during which the checklist sat empty and
-     * then ticked itself in again. To the person reloading, a replayed
-     * narration is indistinguishable from the analysis running twice.
-     *
-     * The answers are on the row. progressFromLead reads them, and the panel
-     * paints a finished checklist on the first frame.
+     * ⚠️ A finished lead does not reopen the stream. The route already
+     * short-circuits and replays "done" events instead of redoing the work,
+     * but the round trip would still leave the checklist empty for a moment
+     * before ticking itself back in — indistinguishable from the analysis
+     * running twice. progressFromLead reads the answers straight off the row
+     * instead, so the panel paints a finished checklist on the first frame.
      */
     if (lead?.stage === "done") { startedRef.current = true; return; }
     startedRef.current = true;
@@ -253,9 +227,9 @@ export default function LeadFlow({ initialLead = null }) {
   const signupHref = next ? `/signup?next=${encodeURIComponent(next)}` : "/signup";
 
   const handleStart = async ({ email, websiteUrl }) => {
-    // ⚠️ HELD SO THE INTERSTITIAL CAN NAME THEIR DOMAIN. The lead row does not
+    // ⚠️ Held so the interstitial can name their domain: the lead row doesn't
     // exist yet on the first submit, so `lead.websiteUrl` is null for the whole
-    // wait — which is exactly the window LookingForSite is on screen for.
+    // wait, which is exactly the window LookingForSite is on screen for.
     setPendingSite(websiteUrl);
     setBusy(true);
     setError(null);
@@ -283,21 +257,16 @@ export default function LeadFlow({ initialLead = null }) {
 
     if (created.error) {
       /**
-       * ⚠️ A BROKEN LEAD STORE MUST NEVER COST SOMEONE THEIR SIGNUP.
-       *
-       * Every "Sign up" on the site now lands on this page, so this form sits
-       * directly in front of the only thing that actually matters commercially.
-       * If the row cannot be written — the migration is not applied, the
-       * database is having a moment, whatever — the onboarding-first experience
-       * is simply unavailable, and the right answer is to hand the visitor the
-       * plain account form rather than a sentence apologising at them.
+       * ⚠️ A broken lead store must never cost someone their signup. Every
+       * "Sign up" on the site lands on this page, so if the row can't be
+       * written, the right answer is the plain account form, not an apology.
        *
        * 4xx is different and stays here: a rejected email or a rate limit is
        * about what they typed, and bouncing them to /signup would look like the
        * page ignored them.
        */
-      // ⚠️ `fallback=1` IS REQUIRED NOW. /signup turns away anyone with no lead
-      // and sends them back here, so without this marker a lead-store outage is
+      // ⚠️ `fallback=1` is required: /signup turns away anyone with no lead and
+      // sends them back here, so without this marker a lead-store outage becomes
       // a redirect loop between the two pages rather than a degraded signup.
       if (created.status >= 500) {
         return router.push(`${signupHref}${signupHref.includes("?") ? "&" : "?"}fallback=1`);
@@ -306,13 +275,11 @@ export default function LeadFlow({ initialLead = null }) {
       return setBusy(false);
     }
     /**
-     * ⚠️ A RESUMED LEAD THAT ALREADY KNOWS THE SITE IS NOT RE-IDENTIFIED. The
-     * resume lookup is bounded to the same email AND the same website, so the
+     * ⚠️ A resumed lead that already knows the site is not re-identified: the
+     * resume lookup is bounded to the same email and the same website, so the
      * stored identity is still about the site they just typed. Re-reading it
-     * spends another Firecrawl page and ten more seconds to learn what is
-     * already on the row — and it was the second half of the flash above,
-     * because it rewound the stage to `confirm_site` for a lead that had long
-     * since passed it.
+     * would spend another Firecrawl page and ten more seconds to learn what's
+     * already on the row.
      */
     if (created.resumed && created.lead?.identity) return setBusy(false);
 
@@ -353,15 +320,13 @@ export default function LeadFlow({ initialLead = null }) {
   };
 
   /**
-   * ⚠️ EVERY DOOR OUT OF THE FLOW COMES THROUGH HERE — the finish card, the
-   * panel's signup wall, and both Connect buttons, because connecting an ad
-   * account needs an account to connect it to. One handler, so the industry gate
-   * sits in front of all four rather than in front of whichever ones someone
-   * remembered to cover.
+   * ⚠️ Every door out of the flow comes through here — the finish card, the
+   * panel's signup wall, and both Connect buttons — since connecting an ad
+   * account needs an account to connect it to. One handler puts the industry
+   * gate in front of all of them.
    *
-   * ⚠️ THE GATE IS SKIPPED ONCE ANSWERED. Asking again on the second exit would
-   * make a policy question feel like a toll booth, and someone who has answered
-   * it once has confirmed it for the account they are about to create.
+   * ⚠️ The gate is skipped once answered: asking again on the second exit would
+   * make a policy question feel like a toll booth.
    */
   const [gateOpen, setGateOpen] = useState(false);
 
@@ -375,11 +340,9 @@ export default function LeadFlow({ initialLead = null }) {
   };
 
   /**
-   * ⚠️ THE LOG-IN FORM OPENS OVER THE REPORT, IT IS NEVER NAVIGATED TO. Both
-   * dead ends in the drawer used to hand the reader a link to the landing page,
-   * which threw away the analysis they had spent twenty minutes on to show them
-   * a password field. The one reader who has PROVED they are already a customer
-   * is the last one who should be made to find their way back.
+   * ⚠️ The log-in form opens over the report, never navigated to: a reader
+   * who's proven they already have an account is the last one who should lose
+   * the analysis they came for while finding their way back to it.
    */
   const openLogin = (email) => {
     setLoginEmail(email || "");
@@ -412,13 +375,11 @@ export default function LeadFlow({ initialLead = null }) {
   };
 
   /**
-   * ⚠️ THIS SHOULD NEVER RENDER ON /start ANY MORE, AND IT IS KEPT ANYWAY. The
-   * route reads the cookie on the server and hands the answer down, so SWR
-   * starts populated and `loading` is false on the first frame — which is what
-   * turned "click Start for free, watch a spinner" into "click, see the form".
-   * The branch survives for the case the server read threw and sent nothing, and
-   * because a component that assumes a prop is always present breaks silently
-   * the day someone renders it somewhere else.
+   * ⚠️ Should never render on /start: the route reads the cookie on the server
+   * and hands the answer down, so SWR starts populated and `loading` is false
+   * on the first frame. The branch survives for the case the server read threw
+   * and sent nothing, and because a component that assumes a prop is always
+   * present breaks silently the day someone renders it somewhere else.
    */
   if (loading) {
     return (
@@ -428,14 +389,13 @@ export default function LeadFlow({ initialLead = null }) {
     );
   }
 
-  // ⚠️ 2/3 REPORT, 1/3 CONVERSATION. The panel is what the visitor came for and
-  // it holds a full brand kit and a page report; the chat is a series of short
-  // lines and one card at a time. An even split gave the report half the room it
-  // needed and left the conversation column mostly empty.
-  // ⚠️ "signup" RENDERS THE SAME TWO COLUMNS. It is a change of what is IN them,
-  // not a different screen — that is the whole reason the transition can be
-  // animated. Falling through to the centered card here would drop the visitor
-  // back on step one.
+  // ⚠️ 2/3 report, 1/3 conversation: the panel is what the visitor came for and
+  // holds a full brand kit and a page report, while the chat is a series of
+  // short lines and one card at a time.
+  // ⚠️ "signup" renders the same two columns, a change of what's in them rather
+  // than a different screen, which is why the transition can be animated.
+  // Falling through to the centered card here would drop the visitor back on
+  // step one.
   if (phase === "working") {
     return (
       <div className="grid h-full grid-cols-1 bg-sand lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -443,10 +403,8 @@ export default function LeadFlow({ initialLead = null }) {
           initial={{ opacity: 0, x: -12 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.35, ease: [0.25, 0.1, 0.25, 1] }}
-          /* ⚠️ ALWAYS THE REPORT NOW. This column used to cross-fade to /signup's
-             proof wall while the visitor created an account, which meant the
-             analysis they were signing up FOR left the screen at the moment they
-             were asked to pay for it. Signing up is a dialog over this. */
+          /* ⚠️ Always the report: signing up is a dialog over this column, so the
+             analysis never leaves the screen at the moment it's being asked for. */
           className="min-h-0 bg-paper"
         >
           <LeadPanel
@@ -458,12 +416,12 @@ export default function LeadFlow({ initialLead = null }) {
           />
         </motion.div>
 
-        {/* ⚠️ `relative` AND `lg:overflow-hidden` ARE WHAT MAKE THE DRAWER A
-            CHAT-COLUMN THING. The drawer is `lg:absolute inset-0`, so this is
-            the box it measures itself against, and the clip is what keeps its
-            travel inside the column instead of painting over the report on the
-            way up. Below `lg` it goes `fixed` and owns the viewport, which is
-            why the clip is breakpoint-scoped. */}
+        {/* ⚠️ `relative` and `lg:overflow-hidden` are what make the drawer a
+            chat-column thing. The drawer is `lg:absolute inset-0`, so this is
+            the box it measures itself against, and the clip keeps its travel
+            inside the column instead of painting over the report on the way
+            up. Below `lg` it goes `fixed` and owns the viewport, which is why
+            the clip is breakpoint-scoped. */}
         <div className="relative flex min-h-0 flex-col lg:overflow-hidden">
           <AnimatePresence mode="wait">
               <motion.div
@@ -475,11 +433,11 @@ export default function LeadFlow({ initialLead = null }) {
                 className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t border-silver/25 px-6 py-8 lg:border-l lg:border-t-0"
               >
                 <div className="mx-auto flex w-full max-w-xl flex-col lg:max-w-none">
-                  {/* ⚠️ `self-start` IS LOAD-BEARING, NOT TIDINESS. This is a
-                      flex COLUMN, so its children stretch to the full width by
-                      default — and `w-auto` does not beat `align-self: stretch`,
-                      it just means "auto", which stretch then overrides. With
-                      `h-6` pinning the height, the wordmark rendered as a
+                  {/* ⚠️ `self-start` is load-bearing, not tidiness: this is a
+                      flex column, so children stretch to full width by default,
+                      and `w-auto` doesn't beat `align-self: stretch` (it just
+                      means "auto", which stretch then overrides). Without it,
+                      `h-6` pins the height and the wordmark renders as a
                       full-width 24px-tall smear. */}
                   <Image
                     src="/logo/wordmark-secondary.png"
@@ -503,10 +461,9 @@ export default function LeadFlow({ initialLead = null }) {
               </motion.div>
           </AnimatePresence>
 
-          {/* ⚠️ INSIDE THE COLUMN, NOT BESIDE IT. Being a child of the chat
-              column is the whole design: the account form arrives where the
-              visitor has been answering all along, and the report it is asked in
-              exchange for never dims or moves. */}
+          {/* ⚠️ Inside the column, not beside it: the account form arrives where
+              the visitor has been answering all along, and the report it's
+              asked in exchange for never dims or moves. */}
           <SignupDrawer
             open={signingUp}
             onClose={leaveSignup}
@@ -519,20 +476,15 @@ export default function LeadFlow({ initialLead = null }) {
         </div>
 
         {/**
-          * ⚠️ THE SECOND MOUNT, AND IT IS NOT A DUPLICATE. This modal used to
-          * live only in the centered return below, on the reasoning that the
-          * link which opens it is on StartCard and the working screen has no way
-          * to reach it. That stopped being true the moment the drawer grew two
-          * dead ends of its own: an address that is already taken, and a Google
-          * sign-up /auth/callback turned away. Both happen HERE, on the working
-          * screen, and both have to answer where they were asked. Only one of
-          * the two returns ever renders, so only one is ever mounted.
+          * ⚠️ A second mount, not a duplicate: the drawer has its own dead ends
+          * here — an address already taken, a refused Google sign-up — and both
+          * have to answer on the working screen. Only one of the two returns
+          * ever renders, so only one is ever mounted.
           *
-          * ⚠️ BESIDE THE COLUMNS, NOT INSIDE THE CHAT ONE, WHICH IS THE OPPOSITE
-          * OF THE DRAWER ABOVE. The drawer belongs to the chat column on
-          * purpose; a modal is a dialog over the whole workspace and the chat
-          * column is `lg:overflow-hidden`, so it goes where ConfirmIndustryModal
-          * already goes rather than inside a box built to clip its contents.
+          * ⚠️ Beside the columns, not inside the chat one, the opposite of the
+          * drawer above: a modal is a dialog over the whole workspace, and the
+          * chat column is `lg:overflow-hidden`, so it goes where
+          * ConfirmIndustryModal already goes.
           */}
         <LoginModal
           isOpen={loginOpen}
@@ -542,11 +494,11 @@ export default function LeadFlow({ initialLead = null }) {
           initialEmail={loginEmail}
         />
 
-        {/* ⚠️ THE INDUSTRY GATE IS STILL A DIALOG OVER THE WHOLE WORKSPACE, and
-            it should stay one. It is the single question that must be right
-            before anything runs (it declares Meta's special ad categories), so
-            unlike signing up it genuinely does want the rest of the screen to
-            stop. It opens first; the drawer is what it gates. */}
+        {/* ⚠️ The industry gate is still a dialog over the whole workspace: it's
+            the single question that must be right before anything runs (it
+            declares Meta's special ad categories), so unlike signing up it
+            genuinely wants the rest of the screen to stop. It opens first; the
+            drawer is what it gates. */}
         <ConfirmIndustryModal
           open={gateOpen}
           initialIndustry={lead?.brand?.analysis?.industry || ""}
@@ -561,14 +513,13 @@ export default function LeadFlow({ initialLead = null }) {
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto bg-sand px-6 py-10">
       {/**
-        * ⚠️ THE SAME MODAL THE REST OF THE SITE USES, NOT A COPY. Everything the
-        * reader needs here already lives in it: e-mail log-in answers "No account
-        * found with that email", Google is sent with mode=login so /auth/callback
-        * rolls back an account it would otherwise have silently created, and both
-        * dead ends print the same Sign up link underneath. A second log-in form
-        * on this page is how those three behaviours drift apart.
+        * ⚠️ The same modal the rest of the site uses, not a copy: e-mail log-in
+        * answers "No account found with that email", Google is sent with
+        * mode=login so /auth/callback rolls back an account it would otherwise
+        * have silently created, and both dead ends print the same Sign up link.
+        * A second log-in form here is how those behaviours drift apart.
         *
-        * ⚠️ MOUNTED ONLY IN THIS RETURN, DELIBERATELY. The link that opens it is
+        * ⚠️ Mounted only in this return, deliberately: the link that opens it is
         * on StartCard, so the reader is in "start" or "confirm" both when they
         * leave for Google and when the refusal brings them back. The "working"
         * screen above has no way to reach this modal.
@@ -595,8 +546,8 @@ export default function LeadFlow({ initialLead = null }) {
           transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
           className="w-full max-w-md"
         >
-          {/* ⚠️ THE INTERSTITIAL IS ITS OWN AnimatePresence KEY, WHICH IS WHY
-              THE `key` BELOW IS NOT JUST `phase`. Identify runs for about ten
+          {/* ⚠️ The interstitial gets its own AnimatePresence key, which is why
+              the `key` below is not just `phase`: identify runs for about ten
               seconds while the phase is still "start", so keying on phase alone
               would leave the filled-in form on screen with a spinner in its
               button and nothing else moving. On failure `busy` goes false and

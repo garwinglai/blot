@@ -1,17 +1,16 @@
 /**
- * The scrape route has two callers now, and they want opposite things from the same
+ * The scrape route has two callers, and they want opposite things from the same
  * guard.
  *
- * ⚠️ THE TUTORIAL MUST STILL REFUSE. Someone who connected Shopify during onboarding
+ * ⚠️ The tutorial must still refuse. Someone who connected Shopify during onboarding
  * arrives with real products carrying real costs and margins; guessed rows scraped off
  * the storefront beside them are a downgrade dressed as help. That refusal is why the
  * guard exists.
  *
- * ⚠️ THE PRODUCTS PANEL MUST STILL RUN. Its Add menu replaced the Shopify option with
- * this on 2026-09-09, and its user is looking at their catalogue when they click — so
- * answering a deliberate click with silence is the wrong behaviour there. It passes
- * `allow_existing`, and the route dedupes by title so a second click cannot double the
- * list (scraped ids are minted from a timestamp, so nothing upserts).
+ * ⚠️ The products panel must still run. Its user is looking at their catalogue when
+ * they click, so answering a deliberate click with silence is the wrong behaviour
+ * there. It passes `allow_existing`, and the route dedupes by title so a second click
+ * cannot double the list (scraped ids are minted from a timestamp, so nothing upserts).
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -101,7 +100,7 @@ describe("the products panel's caller, which passes allow_existing", () => {
   });
 
   it("drops a product whose title is already in the list", async () => {
-    // ⚠️ A SECOND CLICK MUST NOT DOUBLE THE CATALOGUE. Scraped ids carry a timestamp,
+    // ⚠️ A second click must not double the catalogue. Scraped ids carry a timestamp,
     // so nothing upserts and the title is the only thing that can dedupe.
     state.existing = [{ id: "x", title: "Yoga Mat" }];
     state.found = [product("Yoga Mat"), product("Cork Block")];

@@ -17,22 +17,17 @@ import BrandKitSkeleton from "./BrandKitSkeleton";
 // Ordered as the work is done: what the business IS, how it LOOKS, how it
 // SOUNDS, who it is FOR, and who it can be shown TO.
 //
-// ⚠️ THE KEYS ARE DEEP-LINK TARGETS. "creative" and "customers" are still
-// pointed at by stored panelData; BrandKitPanel.mapLegacyTab maps them onto
-// "voice" and "audience" so an old link never silently lands on Business.
+// ⚠️ The keys are deep-link targets stored in panelData. Renaming one breaks
+// saved links. BrandKitPanel.mapLegacyTab maps old keys onto current ones.
 export const TABS = [
   { key: "business", label: "Business" },
   { key: "brand", label: "Brand" },
-  // What Blot pulled off their own site. Sits next to Brand because it answers the
-  // same question — what does this business already look like — and because an owner
-  // who is never shown these has no way to know the crawl saved them anything.
+  // What Blot pulled off their own site. Next to Brand because both answer what
+  // this business already looks like.
   { key: "images", label: "Images" },
   { key: "voice", label: "Voice" },
-  // ⚠️ THE KEY STAYS "avatar", THE LABEL DOES NOT. "Avatar" is marketer's
-  // jargon: half the people reading this tab strip think it means their profile
-  // picture, which is a different thing this app also has. The key is a
-  // deep-link target stored in panelData, so renaming it would break saved
-  // links. Fix the label, not the tooltip.
+  // Key stays "avatar" for saved links. The label avoids jargon that reads as a
+  // profile picture.
   { key: "avatar", label: "Your Buyer" },
   { key: "audience", label: "Audience" },
 ];

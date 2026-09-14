@@ -12,66 +12,19 @@ import usePrefersReducedMotion from "../usePrefersReducedMotion";
  * right — a list you drive rather than an accordion that pushes the page around
  * under your thumb.
  *
- * ⚠️ TABS, NOT RADIOS. These look like a radio group and behave like one, but
- * they carry `role="tab"` because nothing is being submitted: clicking changes
- * what is displayed, it does not record a choice. A screen reader announcing
- * "radio button, not checked" would promise a form that never arrives.
+ * Tabs, not radios. Clicking changes what is displayed and records no choice,
+ * so `role="tab"` is what a screen reader should announce.
  *
- * ⚠️ IT ADVANCES ON ITS OWN, AND THAT IS THE FIX FOR THE SECTION READING AS
- * DEAD. Four plain rows with no chevron, no number and hover that only changed a
- * text colour gave a visitor no reason to believe the left column did anything —
- * so three of the four cards were never seen by anyone who did not happen to
- * click. Advancing demonstrates the control instead of advertising it, and the
- * section stops being the one still thing after a Showcase that moves.
+ * It advances on its own so visitors see that the left column does something.
+ * The step numbers matter: the four rows are stages in order.
  *
- * ⚠️ 5200ms, MUCH SLOWER THAN THE SHOWCASE'S 2500. These cards are read — a
- * landing page audit, a filled brand kit — where the Showcase's are watched. The
- * dwell is a reading budget, not a rhythm.
- *
- * ⚠️ NO PROGRESS LINE UNDER THE ACTIVE ROW. One was built: a plum bar filling
- * over the 5.2s, on the theory that a list which advances with nothing showing
- * why reads as glitching. It was removed. The moving plate and the sliding
- * numbers already say the list is running, and a filling bar next to them was a
- * third thing animating in a band whose cards are meant to be read. If it comes
- * back, the CSS keyframe it needs went with it (globals.css) and its duration
- * has to be kept in step with DWELL_MS by hand.
- *
- * ⚠️ THE NUMBERS ARE NOT DECORATION. The four rows are stages in order: it
- * learns you, it writes you down, it keeps current, it compounds. As a flat list
- * that sequence was invisible, and a reader who starts at row three gets the
- * argument out of order.
- *
- * ⚠️ THE RIGHT COLUMN RESERVES THE TALLEST CARD'S HEIGHT WITHOUT PADDING ANY
- * CARD TO IT, AND THAT COMBINATION IS THE WHOLE POINT. Three attempts got one
- * half or the other:
- *
- *   A hand-measured fixed height (372/330/312, then three more sets of numbers)
- *   held the page still, but every card was stretched to the tallest one's size
- *   and the short ones carried 150px of dead space. It also needed re-measuring
- *   across ten viewport widths after any edit.
- *
- *   A ResizeObserver animating the wrapper to the active card's height fitted
- *   every card exactly, and dragged the entire page below it up and down on
- *   every tab change and every auto-advance.
- *
- * Stacking all four in ONE grid cell gets both. The cell is as tall as its
- * tallest child, so nothing below it ever moves; each card is `self-start` at
- * its own natural height, so nothing is padded. And the browser does the
- * measuring, which means no magic numbers to re-derive when a card gains a line.
- *
- * ⚠️ THE COST IS FOUR CARDS IN THE DOM INSTEAD OF ONE, PAID KNOWINGLY. It buys
- * the stable height, and it also means switching tabs never flashes an unloaded
- * image. None of the four run timers, so there is no background work.
- *
- * ⚠️ THE SWAP IS A CROSSFADE NOW, NOT AnimatePresence's wait-then-enter. With
- * every card permanently mounted there is nothing to wait for, and a card
- * leaving while its replacement arrives over the same footprint reads as one
- * object changing rather than two objects taking turns.
+ * ⚠️ All four cards stay mounted, stacked in one grid cell. The cell is as tall
+ * as the tallest card, so nothing below moves on a tab change, and each card is
+ * `self-start` at its natural height, so none is padded. A fixed height pads the
+ * short cards, and animating to the active card's height shifts the page. None
+ * of the cards run timers, and the swap is a crossfade.
  */
-// Milliseconds each row holds. It was 5200 — a reading budget, set when three of
-// the four cards were a paragraph. They are pictures now and the longest of them
-// is one sentence, so the budget came down with the words. Still well above the
-// Showcase's 2500: those cards are watched, these are still read a little.
+// Milliseconds each row holds. A reading budget for a one-sentence card.
 const DWELL_MS = 4400;
 
 export default function AgencyLevel() {
@@ -96,10 +49,9 @@ export default function AgencyLevel() {
   };
 
   return (
-    // Same pointerType and :focus-visible guards as the Showcase, and for the
-    // same reason: a phone tap synthesises mouseenter and never sends the
-    // matching leave, which would latch the hold on and kill the rotation for
-    // the rest of the visit.
+    // ⚠️ pointerType and :focus-visible guards. A phone tap synthesises
+    // mouseenter and never sends the matching leave, which would latch the hold
+    // on and stop the rotation for the rest of the visit.
     <section
       ref={sectionRef}
       onPointerEnter={(e) => { if (e.pointerType === "mouse") hold(); }}
@@ -143,16 +95,13 @@ export default function AgencyLevel() {
                       className="absolute inset-0 rounded-xl bg-card shadow-sm shadow-ink/[0.07] ring-1 ring-ink/[0.06]"
                     />
                   )}
-                  {/* ⚠️ AN INACTIVE ROW GETS A PLATE ON HOVER. Without one the
-                      only hover feedback was a text colour shift, which is not
-                      enough to say "this is a button" to someone scanning. */}
+                  {/* An inactive row gets a plate on hover, so it reads as a button. */}
                   {!isActive && (
                     <span className="absolute inset-0 rounded-xl bg-ink/[0.04] opacity-0 transition-opacity group-hover:opacity-100" />
                   )}
                   <span className="relative flex items-baseline gap-3">
-                    {/* The step number, replacing a 6px dot that said nothing.
-                        Tabular figures so 01-04 sit in the same column and the
-                        labels line up down the list. */}
+                    {/* The step number. Tabular figures so 01-04 sit in the same
+                        column and the labels line up down the list. */}
                     <span
                       className={`shrink-0 font-mono text-[12px] tabular-nums transition-colors ${
                         isActive ? "text-plum" : "text-silver"
@@ -168,20 +117,15 @@ export default function AgencyLevel() {
             })}
           </div>
 
-          {/* ⚠️ ALL FOUR ARE MOUNTED AND STACKED IN ONE GRID CELL. Only the
-              active one is opaque; the other three still occupy the cell, so its
-              height is always the height of the TALLEST card and the page below
-              never moves. The visible card keeps its own natural height at the
-              top of that cell, so the spare space is section background rather
-              than padding inside a card. */}
+          {/* ⚠️ All four are mounted and stacked in one grid cell, so its height
+              is always the tallest card's. Only the active one is opaque. */}
           <div className="grid">
             {options.map((opt, i) => (
               <motion.div
                 key={opt.id}
-                // ⚠️ aria-hidden AND pointer-events, BECAUSE opacity HIDES
-                // NOTHING BUT PIXELS. A transparent card is still in the
-                // accessibility tree and still swallows clicks meant for the
-                // one behind it.
+                // ⚠️ aria-hidden and pointer-events, because opacity hides only
+                // pixels. A transparent card is still in the accessibility tree
+                // and still swallows clicks meant for the one behind it.
                 aria-hidden={i !== active}
                 initial={false}
                 animate={{ opacity: i === active ? 1 : 0, y: i === active ? 0 : 8 }}

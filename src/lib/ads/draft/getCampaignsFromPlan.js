@@ -1,6 +1,6 @@
 /**
  * Normalize plan_data to always return a campaigns array.
- * Old plans (pre-4B) have ad_sets but no campaigns field.
+ * Old plans have ad_sets but no campaigns field.
  * v5 plans live under audience.ad_sets — fall back to that when neither
  * campaigns nor flat ad_sets are present.
  *
@@ -29,10 +29,9 @@ export function getCampaignsFromPlan(planData) {
 /**
  * Canonical "all ad sets across the plan" reader — flattens every campaign's
  * ad_sets via getCampaignsFromPlan. Use this instead of reading the flat
- * `plan_data.ad_sets` duplicate directly (v4/v5 collapse):
- * it returns campaigns[].ad_sets when present (canonical), falls back to the flat
- * shape and then v5 audience.ad_sets, and always returns an array. Behavior-preserving
- * for flat-shaped plans (returns the same ad_sets); shape-agnostic for the rest.
+ * `plan_data.ad_sets` field directly: ad_sets can live under campaigns[].ad_sets,
+ * the flat field, or v5's audience.ad_sets depending on how the plan was built,
+ * and this always returns an array regardless of shape.
  *
  * @param {Object} planData
  * @returns {Array} every ad set in the plan
@@ -42,10 +41,10 @@ export function getAdSetsFromPlan(planData) {
 }
 
 /**
- * Canonical audience-role reader for a single ad set (v4/v5 collapse §14).
+ * Canonical audience-role reader for a single ad set.
  *
- * Three producers historically named the audience field differently with
- * overlapping vocabularies:
+ * Three producers name the audience field differently with overlapping
+ * vocabularies:
  *   - canonical AdSetSchema (campaigns[]):     `audience_role`  cold|lookalike|retention|retargeting
  *   - buildCampaignStructure legacy adapter:   `audience_type`  cold|retention   (same vocab subset)
  *   - buildSalesPlan / buildAdSet:             `role`           prospecting|retention

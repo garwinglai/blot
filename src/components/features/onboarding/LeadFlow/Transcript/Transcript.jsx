@@ -2,27 +2,26 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-// ⚠️ THE landing-v2 MARK, WHICH IS THE ONE THIS PAGE ALREADY USES.
-// FinishSignupCard a few lines down the same column renders it, and /start is
-// force-dark — this version ships both marks and lets CSS pick, so the ink mark
-// never gets drawn in near-black on the near-black ground. See BlotMark.
+// ⚠️ The landing-v2 mark, the one this page already uses: FinishSignupCard a
+// few lines down the same column renders it, and /start is force-dark, so this
+// version ships both marks and lets CSS pick — otherwise the ink mark gets
+// drawn in near-black on the near-black ground. See BlotMark.
 import BlotMark from "@/components/features/landing-v2/BlotMark";
 
 /**
  * The conversation, revealed one line at a time.
  *
- * ⚠️ THE TYPING BEAT IS THEATRE AND IT HAS TO EARN ITS DELAY. Nothing here is
- * waiting on a model — every line is already in memory the instant the visitor
- * taps. The pause exists because four paragraphs appearing at once is a wall of
- * text nobody reads, and a line that arrives as you finish the one above it is
- * read. It is capped low enough that the flow never feels like it is stalling.
+ * ⚠️ The typing beat is theatre and has to earn its delay: nothing here waits
+ * on a model, every line is already in memory the instant the visitor taps.
+ * The pause exists because four paragraphs appearing at once is a wall of text
+ * nobody reads, and a line arriving as you finish the one above it gets read.
  *
- * ⚠️ A RESUMED CONVERSATION DOES NOT REPLAY. Someone who reloads at the
- * integrations card would otherwise sit through ten lines being typed at them
- * again. The first render shows everything already there; only lines that arrive
- * AFTER mount get the beat.
+ * ⚠️ A resumed conversation does not replay. Someone reloading mid-conversation
+ * would otherwise sit through every prior line being typed at them again — the
+ * first render shows everything already there, and only lines that arrive
+ * after mount get the beat.
  *
- * ⚠️ THE VISITOR'S OWN TAPS APPEAR INSTANTLY. Making someone wait to see what
+ * The visitor's own taps appear instantly: making someone wait to see what
  * they just clicked is the one delay that reads as lag rather than as pacing.
  */
 
@@ -32,16 +31,15 @@ const beatFor = (message) =>
   message.from === "you" ? 0 : Math.min(850, 260 + message.text.length * 7);
 
 /**
- * ⚠️ THE MARK GOES ON THE FIRST LINE OF EACH ANSWER, NOT ON EVERY LINE. Blot
- * speaks in runs — one answer is three or four separate bubbles, revealed a beat
- * apart — and with nothing marking the seams a visitor clicking through the
- * curated questions saw one continuous column of paragraphs with no way to tell
- * where the answer they asked for started. A mark on every line would be worse:
- * a column of logos down the side of a conversation with one participant.
+ * ⚠️ The mark goes on the first line of each answer, not on every line. Blot
+ * speaks in runs — one answer is three or four separate bubbles, revealed a
+ * beat apart — and with nothing marking the seams a visitor can't tell where
+ * the answer they asked for started. A mark on every line would be worse: a
+ * column of logos down the side of a conversation with one participant.
  *
- * ⚠️ IT IS AN AVATAR, SO IT IS ALIGNED TO THE FIRST LINE OF TYPE AND NOT TO THE
- * BLOCK. `mt-[3px]` sits it on the cap height of a 15px line; centred on the
- * paragraph it drifts down the further the paragraph runs.
+ * ⚠️ It's an avatar, so it's aligned to the first line of type, not the block:
+ * `mt-[3px]` sits it on the cap height of a 15px line, where centring it on
+ * the paragraph would drift it down the further the paragraph runs.
  *
  * The lines under it are indented to the same column, which is what actually
  * groups the run — the mark says where an answer starts, the indent says how far
@@ -59,11 +57,11 @@ function Bubble({ message, startsTurn }) {
       transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
       className={isYou ? "flex justify-end py-1.5" : `py-1.5 ${startsTurn ? "mt-4 first:mt-0" : ""}`}
     >
-      {/* ⚠️ bg-raised, NOT bg-coal. The platform chat boxes the visitor's turn in
-          coal, but coal is a FIXED anchor that does not flip with the theme, and
-          this page is force-dark — coal on the dark ground is near enough to
-          invisible. A raised surface is the correct token for something floating
-          above the page in either theme. See project_dark_mode. */}
+      {/* ⚠️ bg-raised, not bg-coal: coal is a fixed anchor that doesn't flip
+          with the theme, and this page is force-dark, so coal on the dark
+          ground would be near invisible. A raised surface is the correct token
+          for something floating above the page in either theme. See
+          project_dark_mode. */}
       {isYou ? (
         <span
           className="inline-block max-w-[85%] bg-raised px-3.5 py-2 text-sm text-ink"

@@ -7,15 +7,13 @@ import { useCampaignDefaults } from "@/hooks/settings";
 import RegionPicker from "@/components/features/ads/RegionPicker";
 
 /**
- * "Where your ads run" — the unified ad-region block inside Brand Kit → Business.
- * Replaces the old standalone Settings → Ad Defaults → Region tab. The local
- * radius option captures the business address, so this subsumes the plain
- * address field it renders in place of.
+ * "Where your ads run" — the ad-region block inside Brand Kit → Business. The
+ * local radius option captures the business address, so it stands in for a plain
+ * address field.
  *
- * Region intent persists to business_profiles.campaign_defaults.geo (via
- * useCampaignDefaults, the same JSONB the strategist intake "Save as default"
- * writes to); a local address also writes back to the brand kit (via onUpdate)
- * so both stay in sync. The Save button only lights up when the current
+ * Region intent persists to business_profiles.campaign_defaults.geo via
+ * useCampaignDefaults. A local address also writes back to the brand kit (via
+ * onUpdate) so both stay in sync. The Save button only lights up when the current
  * selection differs from the saved default, so a mount echo never writes.
  */
 export default function AdRegionField({ business, onUpdate }) {

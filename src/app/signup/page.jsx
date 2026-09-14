@@ -16,29 +16,28 @@ export const metadata = {
 const forceDarkScript = `document.documentElement.classList.add('dark');`;
 
 /**
- * ⚠️ THIS IS THE LAST STEP NOW, NOT THE FIRST. Most people arriving here have
+ * ⚠️ This is the last step, not the first. Most people arriving here have
  * already given Blot an address and watched it read their site, and the form has
  * to know that: it prefills the email they typed at /start and promises the
  * recommendations they are already looking at rather than an audit they have
  * just watched us finish.
  *
- * ⚠️ THE LEAD IS READ SERVER-SIDE, FROM THE httpOnly COOKIE. Never a query
+ * ⚠️ The lead is read server-side, from the httpOnly cookie. Never a query
  * parameter. A token in a URL lands in browser history, in the Referer header on
  * every outbound click, and in the access logs of anything in between — and this
  * one grants read access to somebody's email address and paid-for analysis.
  *
- * ⚠️ YOU CANNOT GET HERE WITHOUT A LEAD ANY MORE. /start is the onboarding, and
- * an account created without one arrives with no website, no brand read and no
- * survey — which used to be fine because /onboarding asked for all of it
- * afterwards, and is not fine now that it does not. A visitor with no cookie is
- * sent to /start to do the part that comes first.
+ * ⚠️ You cannot get here without a lead. /start is the onboarding, and an
+ * account created without one arrives with no website, no brand read and no
+ * survey, with no flow left that will ever ask for them. A visitor with no
+ * cookie is sent to /start to do the part that comes first.
  *
- * ⚠️ `?fallback=1` IS THE ONE WAY PAST, AND IT IS NOT A HOLE. LeadFlow sets it
+ * ⚠️ `?fallback=1` is the one way past, and it is not a hole. LeadFlow sets it
  * when the lead store answers 5xx: if the row cannot be written then /start
  * cannot run, and bouncing someone back to a route that is down is a loop with
  * no exit. The worst a stranger does by typing it is reach the plain account
- * form, which is exactly what this page was a week ago. 4xx deliberately does
- * NOT set it — a rejected email is about what they typed, and belongs at /start.
+ * form. 4xx deliberately does not set it — a rejected email is about what they
+ * typed, and belongs at /start.
  */
 export default async function Signup({ searchParams }) {
   const token = (await cookies()).get(LEAD_COOKIE)?.value || null;
@@ -48,14 +47,14 @@ export default async function Signup({ searchParams }) {
   const usable = lead && !lead.claimed_by ? lead : null;
 
   /**
-   * ⚠️ A REFUSAL FROM /auth/callback IS THE SECOND WAY PAST, AND IT HAS TO BE.
+   * ⚠️ A refusal from /auth/callback is the second way past, and it has to be.
    * The callback returns a refused sign-in to the page it came from, which can
    * be this one — and by then the reader has no lead cookie if they arrived
    * through `fallback=1` in the first place. Without this the bounce lands on
    * the redirect above and the message never reaches anybody: they are silently
    * returned to /start with no idea why.
    *
-   * ⚠️ ANY error, NOT JUST `account_exists`. This page carries the log-in modal
+   * ⚠️ Any error, not just `account_exists`. This page carries the log-in modal
    * now, so both directions can land here: a sign-up refused because the address
    * already has an account, and a log-in refused because it does not. SignupForm
    * draws the notice for the first and opens the modal for the rest.

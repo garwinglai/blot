@@ -41,23 +41,9 @@ async function userIdForCustomer(admin, customerId) {
 }
 
 /**
- * Which plan AND billing interval an invoice is for. A create/renewal invoice has
- * one plan line; a proration invoice (upgrade) carries both the old (credit) and
- * new (charge) price lines, so we fall back to the subscription's CURRENT price,
- * then its metadata. (Only create/cycle actually grant credits, so the value only
- * has to be right there — but this stays correct for all reasons.)
- *
- * The interval matters because it decides how far out the CREDIT cycle runs: a
- * semi-annual invoice's line period is 6 months, and storing that as the credit
- * period would hand the user one grant to cover half a year.
- */
-/**
- * PLAN and INTERVAL are resolved INDEPENDENTLY, each down its own fallback
- * chain. They used to be coupled — the first branch that recognised the plan
- * also fixed the interval — which is how a semi-annual Light subscription got
- * booked as monthly: the plan was recognised, the interval lookup beside it
- * returned null, `|| "monthly"` swallowed it, and the branch returned before
- * the metadata fallback that held the right answer could ever run.
+ * PLAN and INTERVAL are resolved independently, each down its own fallback
+ * chain. If the branch that recognises the plan also fixed the interval, a null
+ * interval lookup would default to monthly before the metadata fallback ran.
  *
  * Interval order: Stripe's own recurring data (authoritative, config-free),
  * then our price-id map, then the metadata checkout stamped on the
@@ -74,6 +60,17 @@ function resolvePlanAndInterval(price, metadata) {
   };
 }
 
+/**
+ * Which plan AND billing interval an invoice is for. A create/renewal invoice has
+ * one plan line; a proration invoice (upgrade) carries both the old (credit) and
+ * new (charge) price lines, so we fall back to the subscription's CURRENT price,
+ * then its metadata. (Only create/cycle actually grant credits, so the value only
+ * has to be right there — but this stays correct for all reasons.)
+ *
+ * The interval matters because it decides how far out the CREDIT cycle runs: a
+ * semi-annual invoice's line period is 6 months, and storing that as the credit
+ * period would hand the user one grant to cover half a year.
+ */
 export async function resolveInvoicePlan(stripe, inv) {
   const subId = typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id;
   if (subId) {
@@ -143,10 +140,8 @@ export async function POST(request) {
           }).eq("user_id", userId);
         } else if (s.mode === "payment" && s.metadata?.type === "topup") {
           // Credits from DOLLARS PAID, not session metadata. The metadata was
-          // stamped at checkout time, so a session created before the
-          // CREDITS_PER_USD 100->1000 deploy carries the old unit — honoring it
-          // would grant 1/10th the value the customer paid for. The dollar
-          // amount is scale-invariant, so recomputing is always correct.
+          // stamped at checkout time and goes stale if the credit rate changes.
+          // The dollar amount does not, so recomputing is always correct.
           const amountUsd = (s.amount_total || 0) / 100;
           await recordTopupPayment({
             userId,
@@ -279,7 +274,7 @@ export async function POST(request) {
           }).eq("id", pay.id);
 
           if (pay.type === "subscription" && fullyRefunded) {
-            // A fully refunded subscription means the user no longer has Pro. End it
+            // A fully refunded subscription means the user no longer has a plan. End it
             // now (not at period end) and drop to free, forfeiting plan credits.
             // Purchased credits are untouched. markSubscriptionCanceled nulls the
             // sub id, so cancel in Stripe first.
@@ -290,7 +285,7 @@ export async function POST(request) {
               catch (e) { console.error("[stripe/webhook] cancel-on-refund failed:", e.message); }
             }
             await markSubscriptionCanceled(pay.user_id);
-            // Tell the user their refund cleared and Pro ended (best-effort).
+            // Tell the user their refund cleared and the plan ended (best-effort).
             try {
               const { data: au } = await admin.auth.admin.getUserById(pay.user_id);
               if (au?.user?.email) await sendRefundClearedEmail({ email: au.user.email });

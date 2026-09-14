@@ -9,7 +9,7 @@ const dollars = (cents) => (cents != null && cents > 0 ? (cents / 100).toFixed(2
  * case. State is seeded from props once — the modal is only mounted while it is
  * open, so there is no stale-prop resync to do.
  *
- * ⚠️ THE EDIT CASE SENDS NULLS ON PURPOSE. Clearing the AOV, the URL or the
+ * ⚠️ The edit case sends nulls on purpose. Clearing the AOV, the URL or the
  * description has to reach the DB as null (that is how "not set" is told apart
  * from zero downstream), so every optional field is always in the body. POST
  * drops falsy optionals itself, so one body shape serves both verbs.
@@ -23,8 +23,8 @@ export function useProductForm(product) {
   const [margin, setMargin] = useState(product?.margin_percent ? String(product.margin_percent) : "");
   const [productType, setProductType] = useState(product?.product_type || "");
   const [description, setDescription] = useState(product?.description || "");
-  // One image per product. Legacy rows can hold more; the first is the one every
-  // generator reads, so it is the one shown — and saving unlinks the rest.
+  // One image per product. Rows can hold more, so the first is shown and saving
+  // unlinks the rest.
   const [image, setImage] = useState(product?.images?.[0] || null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);

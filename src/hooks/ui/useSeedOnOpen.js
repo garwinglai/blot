@@ -3,22 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Modal-local state seeded from a prop ONCE PER OPEN, never re-seeded while open.
+ * Modal-local state seeded from a prop once per open, never re-seeded while open.
  *
- * ⚠️ THE OBVIOUS VERSION HAS A RACE, AND EVERY EDITOR HAD IT:
- *
- *     useEffect(() => { if (isOpen) setValue(current); }, [isOpen, current]);
- *
- * That effect re-runs whenever `current` changes, including WHILE THE MODAL IS
- * OPEN. Saving a plan field revalidates the plan, so the prop lands again a
- * beat later — and if the owner has already picked something else by then, the
- * effect throws their choice away and restores the server's. The save that
- * follows sends an unchanged value and looks like nothing happened. Doing it a
- * second time works, because by then the revalidation has settled: the bug is
- * invisible except as "it only takes on the second try".
- *
- * Seeding on the open TRANSITION fixes it: props initialise the field, and from
- * then until close the owner owns it.
+ * ⚠️ An effect that depends on the prop races. Saving a plan field revalidates
+ * the plan, so the prop lands again while the modal is open and overwrites the
+ * owner's newer pick, and the next save sends an unchanged value. Seeding on the
+ * open transition means the owner owns the field until close.
  *
  * @param {boolean} isOpen
  * @param {*} seed — the value to adopt each time the modal opens

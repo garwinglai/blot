@@ -6,10 +6,8 @@ import { Button, IconButton } from "@/components/ui";
 /**
  * The product's one image, big enough to actually judge.
  *
- * ⚠️ IT IS A SINGLE SLOT, NOT A GALLERY. Every ad Blot builds starts from the
- * first image on the product, so a second and third were never used for anything
- * — they only made the choice look optional. One slot, stated plainly, and the
- * line under it says what kind of photo earns its keep.
+ * A single slot, not a gallery, because every ad Blot builds starts from the
+ * first image on the product.
  */
 export default function ProductImageField({ image, onPick, onClear }) {
   return (
@@ -26,9 +24,7 @@ export default function ProductImageField({ image, onPick, onClear }) {
               }}
             />
           </div>
-          {/* Rides the corner of the thumbnail, so it carries a surface of its
-              own rather than `bg-coal`, which does not flip and left a near-black
-              disc on a near-black page in dark mode. */}
+          {/* The `surface` variant flips with the theme. `bg-coal` would not. */}
           <IconButton
             icon={XMarkIcon}
             label="Remove image"

@@ -6,24 +6,20 @@ import LeadPageShots from "@/components/features/onboarding/LeadPanel/LeadPageSh
 /**
  * What a visitor sees before they scroll, on both devices, side by side.
  *
- * ⚠️ THE SAME SECTION THE SIGNED-IN REPORT SHOWS, AND FOR THE SAME REASON. This
- * is the one place the two devices genuinely differ in a way the owner can act
- * on: a phone shows about a third of what a desktop does, so an offer that clears
- * the fold on a laptop can sit entirely below it on the device nearly every ad
- * click comes from. Side by side, not tabs — a comparison you have to flip
- * between is not a comparison.
+ * The same section the signed-in report shows: a phone shows about a third
+ * of what a desktop does, so an offer that clears the fold on a laptop can
+ * sit entirely below it on the device nearly every ad click comes from. Side
+ * by side, not tabs, since a comparison you have to flip between is not one.
  *
- * ⚠️ THE POINTS COME BEFORE THE PICTURES. Underneath, they read as captions on two
- * screenshots; above, the screenshots become the evidence for them.
+ * The points come before the pictures: underneath, they read as captions;
+ * above, the screenshots become the evidence for them.
  *
- * ⚠️ THE STORED CROPS FIRST, THE CAPTURE URLS ONLY AS A FALLBACK, AND THE ORDER
- * MATTERS MORE HERE THAN AT /start. Firecrawl's screenshot links die within days
- * while this report is linked from an email and lives for thirty — so a report
- * opened a week after it was sent would say "your price is below the fold" with
- * nothing behind it. The free-tool run persists both renders to its own bucket
- * precisely so that cannot happen; this reads them back through the token-checked
- * route. The raw captures stay as the answer to a failed render or a failed
- * upload, where a full-page ribbon in an aspect frame beats no picture at all.
+ * Stored crops first, capture URLs only as a fallback. Firecrawl's screenshot
+ * links die within days, while this report is linked from an email and lives
+ * for thirty, so a report opened a week later would show a finding with no
+ * picture behind it if it relied on the capture URL. The free-tool run
+ * persists both renders to its own bucket for that reason; this reads them
+ * back through the token-checked route.
  */
 
 const SHOT = [
@@ -32,11 +28,11 @@ const SHOT = [
 ];
 
 /**
- * ⚠️ HEIGHT-FITTED, NOT WIDTH-FITTED. A phone screen is 640x1344 and a desktop
- * 1024x640; at the same width the phone tile runs four times the height of the
- * desktop one and the section falls off the bottom of the page. At the same
- * height both are whole, and the phone being narrow next to a wide desktop is
- * itself the thing being shown.
+ * Height-fitted, not width-fitted. A phone screen is 640x1344 and a desktop
+ * 1024x640; at the same width the phone tile runs four times the height of
+ * the desktop one and the section falls off the bottom of the page. At the
+ * same height both are whole, and the phone being narrow next to a wide
+ * desktop is itself the thing being shown.
  *
  * Removes itself on a 404, which is normal: a render can fail for one viewport
  * and succeed for the other, and a broken-image icon under a real finding reads
@@ -102,11 +98,10 @@ export default function PageFirstScreen({ token, result }) {
           ))}
         </div>
       ) : (
-        // ⚠️ NEEDS THE @container, AND IT IS NOT DECORATION. LeadPageShots lays
-        // its two frames out with a container query, which resolves against the
-        // nearest container ancestor — inside a panel there is always one, on a
-        // plain public page there is not, and without this the desktop capture
-        // never moves out of a single stacked column.
+        // Needs the @container: LeadPageShots lays its two frames out with a
+        // container query, which resolves against the nearest container
+        // ancestor. A plain public page has none, so without this the
+        // desktop capture never moves out of a single stacked column.
         <div className="@container">
           <LeadPageShots audit={result} heading={false} />
         </div>

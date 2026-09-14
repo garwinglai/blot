@@ -23,18 +23,14 @@ import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildB
 // edit) inside a card with a thin plum top accent. Reads like settings,
 // scannable left-to-right.
 //
-// ⚠️ EVERY ROW HERE IS A FIELD THAT GETS WRITTEN TO META. Strategy that never
-// reaches the API does not belong in a settings table — the offer used to sit
-// here and was the one row you could not act on, because it is not a Meta field
-// at any level (it lives on the product card now, see OfferNote).
+// ⚠️ Every row here is a field written to Meta. Strategy that never reaches the
+// API does not belong in this table (the offer lives on the product card, see
+// OfferNote).
 //
-// ⚠️ AND NOT EVERY META FIELD IS A CAMPAIGN FIELD. That is what splits the two
-// groups. Open by default: the campaign object's own fields, all of them, so the
-// visible table is the whole campaign. Behind "More options": Identity, Tracking
-// and Optimize text per person, which Meta writes on the AD CREATIVE and Ads
-// Manager edits per ad. Blot holds one value for the whole campaign and writes it
-// to every ad, which is the better default — the heading says so rather than
-// letting them pass as campaign settings.
+// Not every Meta field is a campaign field, which is what splits the two groups.
+// Open by default: the campaign object's own fields. Behind "More options":
+// Identity, Tracking, and Optimize text per person, which Meta writes on the ad
+// creative. Blot holds one value per campaign and writes it to every ad.
 export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePlan }) {
   const planData = plan?.plan_data || {};
   const [openModal, setOpenModal] = useState(null);
@@ -89,13 +85,10 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   /**
    * Save an objective, cascading the conversion event.
    *
-   * ⚠️ NO `regenerate` UNTIL THERE IS A BUDGET. The server's "goal" pass
-   * recomputes every budget-derived field off `pd.budget_cents || 5000`, so on a
-   * hand-built draft where nobody has entered a budget yet, picking an objective
-   * would stamp a $50/day budget the owner never chose — and the Budget row
-   * would then read as decided, which is precisely the failure the blank fields
-   * exist to prevent. buildObjectiveUpdate already clears the stale conversion
-   * event on the client, which is the only part of that pass this needs.
+   * ⚠️ No `regenerate` until there is a budget. The server's "goal" pass
+   * recomputes budget-derived fields off `pd.budget_cents || 5000`, so on a draft
+   * with no budget it would stamp a $50/day budget the owner never chose.
+   * buildObjectiveUpdate already clears the stale conversion event client-side.
    */
   const saveObjective = (next) => {
     const hasBudget = Number(planData.daily_budget_cents || planData.budget_cents || 0) > 0;
@@ -112,11 +105,8 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
           there is an objective for that row to show. */}
       {!objective && isEditable && <ObjectiveSetupCard onSave={saveObjective} />}
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
-        {/* THE CAMPAIGN, in full and always open. Every one of these is a field
-            on Meta's campaign object, so the table you can see IS the campaign —
-            nothing about it is a click away. Conversion event / optimization goal
-            is not here: Meta keeps that per ad set, so it lives on the Ad sets
-            tab, same rule. */}
+        {/* Fields on Meta's campaign object, always open. The conversion event
+            is per ad set in Meta, so it lives on the Ad sets tab. */}
         {objective && (
           <PlanContextRow
             label="Objective"
@@ -189,10 +179,9 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         )}
 
         <MoreOptionsSection>
-          {/* Written on the AD CREATIVE, not the campaign — which is the whole
-              reason they are the ones folded away. Blot holds a single value per
-              campaign and pushes it to every ad, so this is still the place to
-              set them; the heading just refuses to call them campaign settings. */}
+          {/* Written on the ad creative, not the campaign, so they sit behind
+              More options. Blot holds one value per campaign and pushes it to
+              every ad. */}
           <RowGroupHeading
             title="Applies to every ad"
             note="Meta keeps these on the ad, not the campaign. Blot sets them once and writes the same value to every ad."
@@ -296,10 +285,8 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   );
 }
 
-// The heading on the "More options" group. One job: stop the rows below it from
-// reading as campaign settings. Meta writes those on the ad creative, which is
-// why Ads Manager edits them per ad; Blot holds one value per campaign instead,
-// and says so rather than quietly implying a campaign field exists.
+// The heading on the "More options" group, so the rows below it don't read as
+// campaign settings.
 function RowGroupHeading({ title, note }) {
   return (
     <div className="pt-1 pb-3">

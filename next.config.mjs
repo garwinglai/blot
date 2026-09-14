@@ -10,24 +10,16 @@ const nextConfig = {
   devIndicators: {
     position: "top-right",
   },
-  // ⚠️ NEVER BUNDLE A PACKAGE WHOSE VALUE IS A PATH TO ITSELF.
-  //
-  // ffmpeg-static exports the absolute path of a binary sitting next to its own JS,
-  // computed from __dirname. Webpack bundled it into .next/server/vendor-chunks/, so that
-  // path resolved to a file that does not exist and every burn failed with
-  // "spawn .../.next/server/vendor-chunks/ffmpeg ENOENT". It passed every unit test, because
-  // vitest does not bundle — so the symptom only appeared in the running app, as ad clips
-  // silently shipping with no text on them (the overlay degrades rather than failing).
+  // ⚠️ Keep ffmpeg-static external. It exports a binary path computed from
+  // __dirname, and bundling it points that path at a file that does not exist.
+  // Vitest does not bundle, so only the running app breaks: ad clips ship with no text overlay.
   serverExternalPackages: ["ffmpeg-static"],
   // Force-include files the tracer can't discover by following JS requires.
   //
-  // sharp: the platform binding (@img/sharp-<platform>) is require()d, so the tracer
-  // finds it, but that .node then dlopen's libvips-cpp.so out of a SEPARATE package
-  // (@img/sharp-libvips-<platform>) through the dynamic linker. Nothing in JS ever
-  // references it, so tracing dropped the .so and every route that imports sharp —
-  // 20 of them, including /api/chat/stream — 500'd at module load on Vercel with
-  // "ERR_DLOPEN_FAILED: libvips-cpp.so.8.18.3". Globs that match nothing (the linux
-  // binaries on a mac build) are a no-op, so listing every platform is safe.
+  // sharp: the platform binding dlopens libvips-cpp.so from a separate package
+  // (@img/sharp-libvips-<platform>) that nothing in JS references. Without these globs
+  // every route importing sharp, including /api/chat/stream, fails at module load on Vercel.
+  // Globs that match nothing on the build platform are a no-op.
   outputFileTracingIncludes: {
     "/**": [
       "./node_modules/next/dist/compiled/source-map/**",
@@ -62,10 +54,8 @@ const nextConfig = {
 };
 
 /**
- * ⚠️ withBotId ADDS PROXY REWRITES, AND THEY ARE THE POINT. BotID's challenge
- * script is served from our own origin under an opaque path rather than from
- * Vercel's domain, so an ad-blocker or a privacy extension cannot quietly strip
- * it — which would leave `checkBotId()` seeing no headers and failing every
- * real visitor. Do not replace this with a bare `export default nextConfig`.
+ * ⚠️ withBotId adds proxy rewrites that serve BotID's challenge script from our
+ * own origin, so ad-blockers cannot strip it. Without them `checkBotId()` sees
+ * no headers and fails every real visitor.
  */
 export default withBotId(nextConfig);

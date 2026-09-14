@@ -6,42 +6,25 @@ import BlotMark from "../../BlotMark";
 /**
  * The platform changes Blot tracks, in the order they happened.
  *
- * ⚠️ THIS CARD HAS NO PHOTOGRAPH AND THAT IS THE RIGHT CALL, NOT A REGRESSION.
- * Two earlier versions were image-led — the ad in three placements, then the ad
- * rebuilt square to vertical — and both were off topic in the same way: they
- * showed Blot's OUTPUT, when the row promises knowledge of Meta's PLATFORM. A
- * format change is one consequence of one update. What a reader is buying is
- * that somebody is following all of them. That is a timeline, and a timeline is
- * made of words.
+ * No photograph, deliberately: the row promises knowledge of Meta's platform,
+ * not a sample of Blot's output, and that is a timeline, made of words.
  *
- * ⚠️ TWO COLUMNS ON A CONTAINER QUERY, NOT A BREAKPOINT — the same rule the
- * funnel card had to learn. This card's width does not track the window: at 768
- * the tab list takes its share back and the box drops to ~415px, so a viewport
- * breakpoint would split the columns exactly where there is no room for two.
- * 500 is the CONTENT width (container-type: inline-size subtracts the card's own
- * padding before comparing), which clears 268 for the rail + 24 gap + 24 rule +
- * ~200 for the reply.
+ * Two columns on a container query, not a breakpoint, because this card's
+ * width does not track the viewport (at 768 the tab list takes its share back
+ * and the box drops to ~415px). 500 is the content width, which clears 268 for
+ * the rail plus the gap, rule, and reply column.
  *
- * ⚠️ THE CHANGE IS THE HEADLINE AND META'S NAME FOR IT IS THE FOOTNOTE, NOT THE
- * other way round. This ran "Andromeda" in ink with the consequence greyed
- * underneath, which sells the codename — trivia that flatters whoever wrote the
- * card. What a reader spending $400 a day needs off a glance is WHAT HAPPENED:
- * Apple's tracking support went away, interests got retired, broad now beats
- * narrow. The codename still earns its place on the second line, because naming
- * the thing is the proof we were actually watching, but it is evidence for the
- * headline rather than the headline itself.
+ * The change is the headline and Meta's codename for it is the footnote. A
+ * reader spending real daily budget needs what happened first (tracking
+ * support went away, interests got retired, broad beats narrow); the codename
+ * is evidence that we were watching, not the headline itself.
  *
- * ⚠️ THE YEARS ARE FACTUAL CLAIMS ABOUT ANOTHER COMPANY, AND THEY ARE THE ONLY
- * THING ON THIS PAGE I CANNOT VERIFY FROM THIS REPO. Everything else in the band
- * is either the reader's own data or a position the codebase holds. These are
- * dates in Meta's history: check them before this ships, and treat a wrong year
- * here as worse than no year, because the whole card is an assertion that we
- * follow this closely.
+ * ⚠️ The years are factual claims about Meta's history, not the reader's data
+ * or a position this codebase holds, so they are the one thing here not
+ * verifiable from the repo. Keep them accurate.
  *
- * ⚠️ THE LAST ROW IS MARKED CURRENT, WHICH IS WHAT MAKES IT A TIMELINE RATHER
- * THAN A LIST. Four undifferentiated bullets say "here are some things that
- * happened". A rail that ends on a filled plum dot says "and this is where it
- * stands today", which is the actual claim in the words "stays up to date".
+ * The last row is marked current, which is what makes this a timeline rather
+ * than a list of bullets: the filled dot says where things stand today.
  */
 const CHANGES = [
   { year: "2021", title: "Apple tracking support removed", name: "ATT signal loss" },

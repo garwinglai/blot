@@ -1,22 +1,13 @@
 /**
- * An angle passed as an offer ends the test, silently.
+ * An angle passed as an offer ends the test, silently: renderOfferDirective puts
+ * a campaign-wide offer in every ad's copy, so if one angle (e.g. a guarantee
+ * like the one below) is misclassified as the offer, every ad ends up arguing
+ * that angle's point instead of running its own.
  *
- * ⚠️ THE REAL CAMPAIGN. Dogfooded 2026-08-17. The brief said:
- *
- *   Angle 1: copy this for blot #Automation.png ...
- *   Angle 2: still losing money on meta ads? Let blot analyze your campaigns
- *   Angle 3: 3 month challenge: If your ads don't earn back your subscription
- *            fee, we refund your subscription fee.
- *
- * Angle 3 was classified as a campaign `offer` of type "guarantee". An offer is
- * campaign-wide by design — renderOfferDirective puts it in every ad's copy,
- * which is right for a promotion — so all three ads shipped carrying the refund
- * line: the automation ad, the losing-money ad, and the challenge ad. Three
- * angles arguing one thing is not a three-way test, and nothing anywhere said so.
- *
- * ⚠️ IT REPORTS, IT DOES NOT BLOCK. A genuine campaign-wide deal can also be one
- * ad's headline. Being wrong here costs a sentence of explanation; blocking would
- * cost a real offer. So the bar is deliberately high and the caller tells the owner.
+ * ⚠️ It reports, it does not block. A genuine campaign-wide deal can also be one
+ * ad's headline. Being wrong here costs a sentence of explanation; blocking
+ * would cost a real offer. So the bar is deliberately high and the caller tells
+ * the owner.
  */
 
 import { describe, it, expect } from "vitest";
@@ -49,8 +40,8 @@ describe("the campaign that lost its test", () => {
 });
 
 describe("a real promotion is left alone", () => {
-  // ⚠️ THE FALSE POSITIVE THAT WOULD HURT. A genuine campaign-wide deal must not
-  // be reported as a mis-filed angle, or the note becomes noise and gets ignored.
+  // ⚠️ A genuine campaign-wide deal must not be reported as a mis-filed angle,
+  // or the note becomes noise and gets ignored.
   it("does not flag a discount that no angle argues", () => {
     expect(offerMatchesAngle("20% off your first order", ANGLES)).toBeNull();
     expect(offerMatchesAngle("Free shipping over $49", ANGLES)).toBeNull();

@@ -4,9 +4,8 @@
  * propose_ad_scenes refuses to draft while an ad_ready shared image is neither
  * bound to an ad nor excused, and that refusal tells the model to go ask the
  * owner. Without a record of the answer the question is asked from durable state
- * every turn while the answer lives only in chat prose, so the owner answers the
- * same question forever. Live 2026-08-18: three times in four minutes, each time
- * opening by acknowledging they had already answered.
+ * every turn while the answer lives only in chat prose, so the owner would keep
+ * answering the same question.
  *
  * So the answer is written down. Once an image is excused it stays excused, and
  * the gate keeps doing its real job — catching an image nobody has accounted for.

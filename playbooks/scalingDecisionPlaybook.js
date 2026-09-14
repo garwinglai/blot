@@ -172,7 +172,7 @@ export function evaluateScaleReadiness({
  *   - Cohen, J. (1988) Statistical Power Analysis, 2nd ed. — n = 16/d² for
  *     α=0.05, power=0.8. Practical default for A/B-style detection.
  *   - Meta Budget Change Guidelines — >20% resets learning [documented].
- *   - Marpipe / Admetrics — 3-day practitioner default (what we're replacing).
+ *   - Marpipe / Admetrics — 3-day practitioner default (the fallback when signal is insufficient).
  *
  * @param {object} params
  * @param {number|null} [params.dailyConversions] - Avg conversions/day, trailing 7d
@@ -232,5 +232,4 @@ export function computeAdaptiveCooldownHours({
   return { hours, reason, inputs };
 }
 
-// Re-export for convenience
 export { shouldPauseAfterCPARise, canScaleVertically };

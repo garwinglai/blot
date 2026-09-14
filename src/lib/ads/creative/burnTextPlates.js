@@ -3,34 +3,21 @@
  *
  * ## Why the text is burned here and not generated
  *
- * Researched 2026-08-12: no video model holds type steady. Kling 3.0 manages 1-3 words on
- * a physical object; Veo 3.1 and Seedance shift, blur and distort letterforms as the shot
- * moves. Every tool in this category (Arcads, Creatify, Captions.ai) composites captions
- * after generation for exactly this reason, and we saw the failure ourselves first: a
- * generated frame carried "Machine washable. Just toss it in." with a hand-drawn arrow, and
- * by 3.15s the arrow was gone and the lettering had drifted.
+ * Video models do not hold type steady as the shot moves. And a generated frame can hold
+ * only ONE line for the whole clip, while text in a real reel changes (hook, proof, ask).
+ * That is a timeline, and no prompt gets one out of a single seed frame.
  *
- * ⚠️ But the real argument is CAPABILITY, not crispness. A generated frame can hold ONE
- * line for the whole clip. Text in a real reel CHANGES — hook, then proof, then the ask.
- * That is a timeline, and no prompt gets a timeline out of a single seed frame.
+ * Fal's ffmpeg-api has no overlay endpoint (compose rejects an image track with "Multiple
+ * video tracks are not supported"), so this runs ffmpeg itself.
  *
- * Fal has no overlay endpoint at any price (compose, merge-videos, merge-audio-video,
- * extract-frame, metadata, waveform — that is the whole ffmpeg-api surface, and passing an
- * image track to compose fails with "Multiple video tracks are not supported"). So this runs
- * ffmpeg ourselves.
+ * ## Two constraints
  *
- * ## Two things learned by looking at the output rather than the tests
+ * 1. The plate must match the frame. The clip is scaled to the delivery frame FIRST and
+ *    plates are built to that size, or the text gets clipped. That also lifts a 716x1284
+ *    clip to the 1080x1920 Meta asks for.
  *
- * 1. THE PLATE MUST MATCH THE FRAME. The first working overlay clipped its own text
- *    ("Still tossing pa…") because the plate was 1080 wide over a 716-wide clip. Every unit
- *    test passed, because each tested the plate in isolation at its own size. The clip is
- *    now scaled to the delivery frame FIRST and plates are built to match, so the two agree
- *    by construction. That also lifts a 716x1284 clip to the 1080x1920 Meta asks for.
- *
- * 2. PLACEMENT HAS TO BE MEASURED. The next attempt put the closing line across the pad and
- *    the dog, in terracotta on a busy striped background — the one line that was genuinely
- *    hard to read. So each plate now samples the pixels it will actually sit on and takes
- *    the calmest band available.
+ * 2. Placement is measured. Each plate samples the pixels it will sit on and takes the
+ *    calmest band available.
  */
 
 import { execFile } from "child_process";
@@ -61,8 +48,7 @@ async function loadFfmpeg() {
  * Sample a horizontal band of a frame and report how bright and how busy it is.
  *
  * `variance` is what decides readability: a band can be mid-grey on average and still be
- * unreadable if it is half dark stripe and half light stripe, which is exactly what the pad
- * is. Mean alone would have called that band fine.
+ * unreadable if it is half dark stripe and half light stripe. Mean alone calls that band fine.
  */
 function measureBand(ctx, x, y, w, h) {
   const { data } = ctx.getImageData(x, y, w, h);
@@ -84,15 +70,9 @@ function measureBand(ctx, x, y, w, h) {
 /**
  * Find the calmest place in the safe area for a block of text this tall.
  *
- * ⚠️ THIS USED TO COMPARE EXACTLY TWO BANDS — the top third of the safe area and the bottom
- * third — and take the quieter one. Live 2026-08-12 that put "Your dog's pad shouldn't be a
- * biohazard" straight across the pad and the hand holding it, in terracotta on red stripes,
- * because BOTH candidates were busy and the less-bad one is still bad. Picking the better of
- * two wrong answers is not choosing.
- *
- * So it scans the whole safe area in overlapping strips and takes the minimum-variance one.
- * Variance rather than brightness, for the reason in measureBand: a black-and-white striped
- * band averages to a comfortable mid-grey and is readable in no colour at all.
+ * Scans the whole safe area in overlapping strips and takes the minimum-variance one. Comparing
+ * only the top and bottom thirds fails when both are busy. Variance rather than brightness, for
+ * the reason in measureBand.
  *
  * @returns {{topY: number, dark: boolean, scrim: boolean, variance: number}}
  *   topY — where the text block starts. scrim — true when even the best strip is busy enough
@@ -187,13 +167,9 @@ export async function burnTextPlates({
 
     // Sample the MIDDLE of each plate's own window: placement is judged against the frame
     // the words will actually appear over, not against a single representative frame.
-    // ⚠️ ONE TREATMENT FOR THE WHOLE CLIP, decided before anything is drawn.
-    //
-    // Each plate used to choose its own colour from its own frame, and live that produced an
-    // ad whose type was white for two lines and terracotta for the third — the words changed
-    // colour halfway through. Placement is per-plate (it has to be: the subject moves), but
-    // the TREATMENT is a brand decision and switching it mid-clip reads as sloppy. So if any
-    // plate needs white-on-a-wash to be readable, they all get it.
+    // ⚠️ One treatment for the whole clip, decided before anything is drawn. Placement is per
+    // plate because the subject moves, but colour is a brand decision, and type that changes
+    // colour mid-clip reads as sloppy. If any plate needs white on a wash, they all get it.
     const placements = [];
     for (let i = 0; i < plates.length; i++) {
       const at = (plates[i].startSec + plates[i].endSec) / 2;

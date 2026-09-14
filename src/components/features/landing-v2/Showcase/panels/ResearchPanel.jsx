@@ -9,20 +9,15 @@ import { Chip } from "./PanelChrome";
 const FB_PATH =
   "M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z";
 
-// ⚠️ THREE DIFFERENT AD ARCHETYPES, NOT THREE OF THE SAME SHOT. Editorial
-// lifestyle, product-on-colour, and a UGC-style phone photo — because the panel
-// is arguing that you can SEE what shape a working ad takes in your market, and
-// three variations of one setup would show nothing.
+// ⚠️ Three different ad archetypes, not three of the same shot: editorial
+// lifestyle, product-on-colour, and a UGC-style phone photo, since the panel
+// is arguing that you can see what shape a working ad takes in your market.
+// Generated for this panel (scripts/gen-showcase-research-ads.mjs).
 //
-// The set that used to be here was four dog photos, which locked the scene into
-// one category and read as stock. These were generated for this panel
-// (scripts/gen-showcase-research-ads.mjs) and compressed to landing weight.
-//
-// ⚠️ `running` AND `variations` ARE THE WHOLE ARGUMENT. Meta hides spend and CTR,
-// so time-live is the strongest public signal that something works, and rewrite
-// count is the second: nine versions means somebody kept paying to improve it.
-// Both come off the ad library's own dates, which is why the real card leads
-// with them and this one does too.
+// ⚠️ `running` and `variations` are the whole argument. Meta hides spend and
+// CTR, so time-live is the strongest public signal that something works, and
+// rewrite count is the second: nine versions means somebody kept paying to
+// improve it. Both come off the ad library's own dates, same as the real card.
 const ADS = [
   {
     src: "/landing/research/eyewear/comp-lifestyle.webp",
@@ -52,31 +47,21 @@ const ADS = [
   },
 ];
 
-// ⚠️ TWO CARDS ON A PHONE, THREE FROM md, AND THE PHONE VERSION IS NOT SMALLER —
-// IT IS WIDER. Three across a 295px panel gave each card 93px, which truncated
-// the advertiser ("Lume…"), broke the headline mid-word and clamped the body to
-// one useless line. That is a card with every field present and none of them
-// readable, which is worse than a card with fewer fields.
-//
-// Two across gives 131px, every field reads, and the row is actually SHORTER
-// than the three-up one was — wider cards wrap less text, so the third card was
-// costing height as well as legibility. The real panel's own container query
-// drops to two columns at this width for the same reason.
+// ⚠️ Two cards on a phone, three from md: at phone width, three across leaves
+// each card too narrow for its fields to read (the advertiser name truncates,
+// the headline breaks mid-word). A wider card wraps less text, so two across
+// is not just more readable, it's shorter too. The real panel's own container
+// query drops to two columns at this width for the same reason.
 function AdCard({ ad }) {
   return (
     <article className={`flex min-w-0 flex-col overflow-hidden rounded-lg border border-slate/15 bg-paper ${ad.desktopOnly ? "hidden md:flex" : ""}`}>
-      {/* ⚠️ THE PICTURE FLEXES, THE WORDS DO NOT — and it used to be the other
-          way round, which sliced every card's text through the middle. The image
-          was `aspect-square`, so at a 168px card it claimed 168px of a 302px row
-          and left 131px for a text block that needs ~154px. The text lived in a
-          flex column, flex children shrink by default, and line-clamp brings its
-          own `overflow: hidden` — so the headline rendered in a 14px box against
-          a 16.5px line and got cut through the letters. Not truncated with an
-          ellipsis: cut, mid-glyph, on every card.
-          Making the image `flex-1` and the copy `shrink-0` inverts which one
-          gives way. The photo crops (object-cover, so it just shows less), and
-          every field below it is either fully readable or properly clamped.
-          min-h keeps the crop from collapsing to nothing in a short row. */}
+      {/* ⚠️ The picture flexes (flex-1), the words do not (shrink-0). Flex
+          children shrink by default, and line-clamp brings its own `overflow:
+          hidden`, so if the text column were left to shrink, a clamped
+          headline would render in a box shorter than its own line height and
+          get cut mid-glyph rather than truncated with an ellipsis. The photo
+          crops instead (object-cover), and min-h keeps that crop from
+          collapsing to nothing in a short row. */}
       <div className="relative min-h-[88px] w-full flex-1 bg-slate/8">
         <Image src={ad.src} alt="" fill sizes="(min-width:768px) 200px, 45vw" className="object-cover" />
       </div>
@@ -150,7 +135,7 @@ export default function ResearchPanelShowcase() {
         ))}
       </div>
 
-      {/* The panel's ONE paid action, and the only honest account of why a grid
+      {/* The panel's one paid action, and the only honest account of why a grid
           that says 24 is showing three. Everything above it narrows what is
           already loaded and costs nothing. */}
       <div className="mt-2 flex shrink-0 items-center justify-between gap-3 pl-1 md:mt-2.5">

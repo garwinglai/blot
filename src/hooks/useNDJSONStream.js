@@ -51,11 +51,8 @@ export default function useNDJSONStream(url) {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const err = new Error(errorData.message || errorData.error || `Request failed (${response.status})`);
-        // ⚠️ THE STATUS AND BODY RIDE ALONG, because flattening them to a string
-        // loses the only thing a 402 is for: the out-of-credits modal reads the
-        // plan and the held-back balance out of that payload and cannot ask for
-        // them again. Additive — every existing consumer reads `error` and is
-        // unaffected.
+        // Status and body ride along to errorResponse. The message string alone
+        // loses them.
         err.status = response.status;
         err.body = errorData;
         throw err;

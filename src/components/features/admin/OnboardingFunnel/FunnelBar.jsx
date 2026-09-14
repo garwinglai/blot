@@ -1,13 +1,8 @@
 "use client";
 
 /**
- * The five numbers, and the drop between each pair.
- *
- * ⚠️ THE DROP IS THE POINT, NOT THE TOTALS. "142 arrived, 13 gave an email" is
- * two facts you have to do arithmetic on; "91% left without typing anything" is
- * the one that tells you where to spend the week. The counts are still shown,
- * smaller, because a percentage with no denominator behind it is how a funnel
- * built on four people starts sounding authoritative.
+ * The five numbers, and the drop between each pair. The drop leads. Counts stay
+ * visible so a percentage from a tiny sample is not read as authoritative.
  */
 
 const STEPS = [
@@ -55,11 +50,10 @@ export default function FunnelBar({ funnel }) {
     </div>
 
     {/*
-      ⚠️ THE ONE CAVEAT THE LAST NUMBER NEEDS, SAID ONCE, WHERE THE NUMBER IS.
-      onboarding_completed was set by hand on accounts that never finished, so
-      "finished" here is derived from businessConfirmed instead. Without this
-      line the two numbers disagree with the Users tab and nobody can tell which
-      is wrong. See describeAccount in lib/admin/leadFunnel.js.
+      "Finished" is derived from businessConfirmed, not onboarding_completed,
+      which is set on some accounts that never finished. This line explains why
+      the count differs from the Users tab. See describeAccount in
+      lib/admin/leadFunnel.js.
     */}
     {funnel.markedByHand > 0 && (
       <p className="text-xs text-slate mt-3 mb-8">

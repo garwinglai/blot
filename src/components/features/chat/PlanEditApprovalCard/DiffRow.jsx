@@ -12,9 +12,8 @@ import { CheckIcon } from "@heroicons/react/24/outline";
  *
  * When `selectable` is set the left indicator becomes a pre-checked checkbox the
  * user can deselect to skip that change. A skipped row dims. When Blot suggests a
- * different value (`blotSuggestion` + `onToggleBlot`), the row shows a one-tap
- * swap between the user's value and Blot's — folding the old "Apply Blot's"
- * button into the row it applies to.
+ * different value (`swapLabel` + `onToggleBlot`), the row shows a one-tap
+ * swap between the user's value and Blot's.
  */
 export default function DiffRow({
   status, label, fromDisplay, toDisplay, faded, indent = false,

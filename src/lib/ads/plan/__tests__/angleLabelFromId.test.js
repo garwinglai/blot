@@ -1,12 +1,7 @@
 /**
- * Ad names that leave Blot must be words, not internal ids.
- *
- * ⚠️ THE REAL NAME THIS LOCKS OUT. A live push on 2026-08-17 created a Meta ad
- * called "3,000 free credits. No agency fees. — agency_level_output_at_a_fraction_
- * of_the_price". The owner reads that in Ads Manager, beside campaigns they named
- * themselves. naming.js has said "plain words, no codes" since 2026-07-15; the
- * push was the one writer that never got the message, because it only ever sees
- * the slug.
+ * Ad names that leave Blot must be words, not internal ids — the owner reads
+ * them in Ads Manager beside campaigns they named themselves, and push only
+ * ever sees the slug.
  */
 
 import { describe, it, expect } from "vitest";
@@ -29,7 +24,7 @@ describe("angleLabelFromId", () => {
     expect(angleLabelFromId(undefined)).toBe("");
   });
 
-  // ⚠️ NEVER CUT MID-WORD. Ads Manager truncates on its own; a name that arrives
+  // ⚠️ Never cut mid-word. Ads Manager truncates on its own; a name that arrives
   // already broken ("...at a fracti") reads as corruption rather than brevity.
   it("caps long slugs on a word boundary", () => {
     const out = angleLabelFromId("a".repeat(10) + "_" + "b".repeat(80), { maxLength: 30 });

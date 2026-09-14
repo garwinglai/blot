@@ -3,11 +3,10 @@ import { APPLY } from "@/content/apply";
 /**
  * The offer, the term, and the two gates.
  *
- * ⚠️ THE GATES ARE UP HERE, NOT DOWN BY THE FORM. "US based" and "product
- * business" disqualify most of the internet, and someone who reads three
- * sections and fills in six fields before learning they were never eligible has
- * been wasted, and knows it. Stating them in the first screen costs us nothing
- * but applications we would have thrown away.
+ * ⚠️ The gates are up here, not down by the form. "US based" and "product
+ * business" disqualify most of the internet, and someone who fills in six
+ * fields before learning they were never eligible has been wasted, and knows
+ * it.
  *
  * The CTA is an anchor to #apply-form rather than a button with a handler.
  * Scrolling to a form on the same page is what an href does, and it keeps

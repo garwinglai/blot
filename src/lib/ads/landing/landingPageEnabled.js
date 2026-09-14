@@ -1,36 +1,25 @@
 /**
- * The landing-page kill switch.
+ * The landing-page kill switch. The feature (`auditLandingPage`, the
+ * `landing_page_audits` table, the panel, its routes, `pageAuditStore`) stays
+ * in the code; this only decides whether a person is shown it as a
+ * destination of its own.
  *
- * ⚠️ THE FEATURE IS NOT FINISHED AND NOBODY SHOULD REACH IT YET. Owner's call
- * 2026-09-10: take it out of the two places a person can walk into it — the
- * pre-signup /start read and the Landing page row in the rail — and bring it
- * back when it is ready.
+ * ⚠️ Gate every entry point, not just the rail row. There are five: the rail
+ * row, the /start checklist track, the /start "Page analysis" tab, the
+ * /start analyze stream, and the two welcome-tutorial steps that send a new
+ * owner to open the panel. Hiding the row alone leaves the tutorial
+ * instructing people to click something that isn't there.
  *
- * ⚠️ NOTHING IS DELETED. `auditLandingPage`, the `landing_page_audits` table,
- * the panel, the routes, `pageAuditStore` and every test stay exactly where they
- * are. This decides only whether a person is SHOWN the feature as a destination
- * of its own.
+ * ⚠️ It has to be NEXT_PUBLIC because those gates are client components (the
+ * rail, the lead panel tabs, the checklist). A server-only variable would
+ * leave them rendering a row whose data never arrives.
  *
- * ⚠️ THE CAMPAIGN BUILD AND THE ANALYST STILL READ PAGES, DELIBERATELY. A
- * campaign's page read is part of judging that campaign, not a destination — see
- * project_page_analysis_in_campaign_build. `resolvePageAudit`, the Report tab's
- * landing rows and the chat's `inspect_website` are untouched by this. Only the
- * standalone entry points are gated.
+ * The campaign build, the analyst, and chat's `inspect_website` still read
+ * pages — that's part of judging a campaign or answering a question, not
+ * this standalone destination, so they stay ungated.
  *
- * ⚠️ IT HAS TO BE ONE SWITCH, NOT A REMOVED ROW. There are five independent ways
- * in: the rail row, the /start checklist track, the /start "Page analysis" tab,
- * the /start analyze stream that MEASURES a page before anyone has signed up,
- * and the two welcome-tutorial steps that send a new owner to open the panel.
- * Hiding the row alone leaves a walkthrough instructing people to click it.
- *
- * ⚠️ IT IS NEXT_PUBLIC BECAUSE MOST OF THOSE GATES ARE CLIENT COMPONENTS. The
- * rail, the lead panel tabs and the checklist all render in the browser. A
- * server-only variable would leave them drawing a row whose data never arrives.
- *
- * Set NEXT_PUBLIC_LANDING_PAGE_ENABLED=true to bring the whole thing back at
- * once. Absent or anything else means off, so production hides it without an env
- * change and a developer opts in deliberately. Same shape, and for the same
- * reasons, as competitorResearchEnabled.js.
+ * Set NEXT_PUBLIC_LANDING_PAGE_ENABLED=true to enable. Absent or anything
+ * else means off, same pattern as competitorResearchEnabled.js.
  */
 export const LANDING_PAGE_ENABLED =
   process.env.NEXT_PUBLIC_LANDING_PAGE_ENABLED === "true";

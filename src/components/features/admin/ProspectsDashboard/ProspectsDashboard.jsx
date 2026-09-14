@@ -14,10 +14,8 @@ import { filterProspects, isFiltered, EMPTY_FILTERS } from "./filterProspects";
 /**
  * Advertisers found in the Meta Ad Library, for outreach.
  *
- * ⚠️ ORDERED BY PAGE LIKES BY DEFAULT, WHICH IS A SIZE SIGNAL AND NOT AN
- * ADVERTISING ONE. The column you'd actually want is how many ads they run, and
- * that costs a call per business (the free count from the sweep is off by
- * 15-370x, so it is not a cheap stand-in). Page likes is the honest free proxy.
+ * Default order is page likes, a size proxy. Real ad counts cost a call per
+ * business, and the sweep's free ad count is far too inaccurate to stand in.
  */
 export default function ProspectsDashboard({
   rows: serverRows, lists, activeId, total, withInstagram, contacted, needsSocials,
@@ -31,8 +29,7 @@ export default function ProspectsDashboard({
   const sweep = useSweep(refresh);
   const { rows, toggle, pending, error: contactError } = useContacts(serverRows);
 
-  // Sorting and filtering run in the browser: 1,000 rows sort instantly, and a
-  // round trip per header click would make the table feel broken.
+  // Sorting and filtering run in the browser so header clicks are instant.
   const visible = useMemo(
     () => sortProspects(filterProspects(rows, filters), sort.key, sort.dir),
     [rows, filters, sort],

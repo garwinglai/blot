@@ -6,9 +6,9 @@ import AnalysisHistoryDropdown from "./AnalysisHistoryDropdown";
 
 /**
  * Report tab control — the analysis-history picker + the Reanalyze button, on one row, rendered in
- * the tabs row by the parent. The picker (left) replaces the old "Last analyzed" label: it lets the
- * owner read any past analysis while the moves column stays live. The button matches the creative
- * tab's Regenerate action: a coal button inside an animated plum→apricot→grape gradient border.
+ * the tabs row by the parent. The picker (left) lets the owner read any past analysis while the
+ * moves column stays live. The button matches the creative tab's Regenerate action: a coal button
+ * inside an animated plum→apricot→grape gradient border.
  */
 export default function ReportControls({ running, starting = false, refreshing = false, onReanalyze, nudge = false, hasReport, analysisHistory = [], selectedAnalysisId = null, onSelectAnalysis }) {
   // While a chat save is being pulled in, the report is mid-update — block Reanalyze so the

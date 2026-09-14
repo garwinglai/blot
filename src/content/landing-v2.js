@@ -1,17 +1,6 @@
-// Landing page v2 content (DTC ecom positioning, Meta-only v1)
-// Strategist + operator framing. No creative claims (v2).
-
 export const HERO_V2 = {
-  // ⚠️ THE LINE BREAKS ARE AUTHORED, NOT LEFT TO THE BROWSER, and they differ
-  // between phones and desktop. `text-balance` used to do this job and it does
-  // it by evening out line WIDTHS, which is not the same as breaking where the
-  // sentence does: on a phone it produced
-  //
-  //     The AI agent / for founders / running Meta Ads
-  //
-  // — a triangle that grows downward, with the longest line last. The authored
-  // set puts two near-equal lines over a short one, which is the shape a reader
-  // finishes rather than one they climb.
+  // Line breaks are authored per breakpoint rather than left to text-balance,
+  // which evens out widths instead of breaking where the sentence does.
   //
   // `br` marks where a line ENDS after that piece:
   //   "sm" → break on phones only   (rendered as <br className="md:hidden">)
@@ -21,19 +10,16 @@ export const HERO_V2 = {
   //   phone   The AI agent for / founders running / Meta Ads
   //   desktop The AI agent for founders / running Meta Ads
   //
-  // ⚠️ MEASURED AT 360px, WHICH IS THE BINDING WIDTH. The three phone lines come
-  // out 256 / 276 / 153px against 312px of usable width, so there is real margin
-  // — but the h1's size is a clamp on viewport width, so a longer word anywhere
-  // moves all three. Re-measure on any copy change.
+  // ⚠️ 360px is the binding width: the phone lines measure 256 / 276 / 153px
+  // against 312px usable. The h1 size clamps on viewport width, so re-measure on
+  // any copy change.
   headline: [
     { t: "The AI agent for", br: "sm" },
     { t: "founders", br: "md" },
     { t: "running", br: "sm" },
     { t: "Meta Ads" },
   ],
-  // Same treatment, same reasons. The breaks land on the sentence's own joints:
-  // after the comma that closes the first two verbs, and before the phrase that
-  // qualifies the whole thing.
+  // Same treatment. The breaks land on the sentence's own joints.
   //
   //   phone   Builds campaigns, analyzes performance, /
   //           and provides agency level recommendations /
@@ -41,31 +27,15 @@ export const HERO_V2 = {
   //   desktop Builds campaigns, analyzes performance, and provides /
   //           agency level recommendations at 10x the speed.
   //
-  // ⚠️ THE PHONE SET ONLY FITS BECAUSE THE TYPE STEPS DOWN TO 15px BELOW 380px
-  // (see Hero.jsx). At 16px the middle line measures 323px against 312px of
-  // usable width at 360 and wraps, which turns three authored lines into four
-  // ragged ones. At 15px it is 305px. The two are a pair: change either and
+  // ⚠️ The phone set only fits because the type steps down to 15px below 380px
+  // (see Hero.jsx). At 16px the middle line wraps at 360. Change either and
   // re-measure the other.
   //
-  // ⚠️ `accent` PUTS A PIECE IN PLUM, and exactly two pieces carry it: "agency
-  // level" and "10x the speed." They are the sentence's two differentiating
-  // claims and they are a matched pair — agency-level quality, at ten times the
-  // speed — so accenting both in the same colour says they belong together,
-  // which is the actual pitch. Everything between them ("builds campaigns",
-  // "analyzes performance", "recommendations") is table stakes every tool in
-  // this market claims, and none of it may take an accent.
+  // `accent` puts a piece in plum. Only the two differentiating claims carry it,
+  // "agency level" and "10x the speed.", and two is the ceiling.
   //
-  // ⚠️ TWO IS THE CEILING. A third would turn emphasis into decoration and cost
-  // the other two their meaning; this is the one paragraph on the page where a
-  // reader is being told what makes Blot different, and it can carry two facts,
-  // not four.
-  //
-  // "agency level" is split from "recommendations" so the accent stops at the
-  // claim — it is the LEVEL that is worth saying, not the noun. And the full
-  // stop rides inside the last accented piece rather than trailing it as its
-  // own: AuthoredLines joins pieces with a space, so a bare "." would render as
-  // "10x the speed ." — a highlighted period is invisible where a floating one
-  // is not.
+  // The full stop rides inside the last accented piece because AuthoredLines
+  // joins pieces with a space, so a bare "." would render as "10x the speed .".
   subhead: [
     { t: "Builds campaigns, analyzes performance,", br: "sm" },
     { t: "and provides", br: "md" },
@@ -77,27 +47,13 @@ export const HERO_V2 = {
   // ⚠️ Three copies of one label: this, PRICING_V2.cta and CTA.jsx. Change all
   // three together or the page offers two different deals.
   ctaPrimary: "Start for free",
-  // The line under the hero chatbox. "Start for free" says the click costs
-  // nothing; this says how long that lasts, which is the first question a
-  // reader who has been burned by "free" asks next. It belongs above the fold
-  // because the pricing section that used to be its only home is four screens
-  // down, and by then the reader has already decided whether to keep scrolling.
+  // The line under the hero chatbox: how long "free" lasts, above the fold.
   //
-  // The trial is REAL as of 2026-08-31: trial.js owns the 7-day clock,
-  // trial_grants records who has had one (keyed on email, so deleting the
-  // account does not reset it), and spendGate turns it into a paywall on day
-  // eight.
+  // ⚠️ Four places say seven days: this, PRICING_V2.subhead, CTA.jsx's heading
+  // and the refund FAQ. Change the number in all of them together.
   //
-  // ⚠️ FOUR PLACES SAY SEVEN DAYS: this, PRICING_V2.subhead, CTA.jsx's heading
-  // and its own small line, and the refund FAQ. Change the number in one and
-  // the page contradicts itself three times over.
-  //
-  // ⚠️ IT SAID "No card required." AND THAT CAME OUT EVERYWHERE 2026-09-06 —
-  // here, CTA.jsx and the refund FAQ, which were the only three places the page
-  // made the claim. Signup still takes no card, so the line was true; it was
-  // removed because card-required is the likely next move and a promise the
-  // page has to walk back costs more than the conversion the sentence buys.
-  // Do not put it back in one place: the three were written to agree.
+  // "No card required" is left out on purpose, here, in CTA.jsx and in the refund
+  // FAQ. Card-required is the likely next move, so do not add it back.
   trialNote: "7 day free trial",
   marquee: [
     { kind: "ad", src: "/landing/hero/ad-shoes.webp", alt: "Ad Blot generated for a running shoe" },
@@ -187,63 +143,22 @@ export const HERO_V2 = {
 };
 
 /**
- * The qualification band, directly under the fold. Its job is for a reader to
- * recognise THEMSELVES in one of three lines and stop wondering whether this is
- * built for someone bigger than them.
- *
- * It replaced the hero's "Only for people who: want to save time / want to run
- * successful ads / want to be ahead of the curve", which named three moods that
- * every business owner alive would tick. These three name a situation instead,
- * and the third one is the sharpest thing on the page: getting turned down by
- * an agency is a specific, recent, remembered humiliation, and it is the exact
- * moment Blot exists for.
+ * The qualification band, directly under the fold. A reader should recognise
+ * their own situation in one of three lines.
  */
 export const FOR_OWNERS = {
-  // ⚠️ "founders", NOT "owners", to match the headline's "for founders running
-  // Meta Ads". Two words for the same reader on one screen is one word too many.
+  // "founders" matches the headline's "for founders running Meta Ads".
   //
-  // It does narrow the door: the Showcase below has a Marketing Lead and a Head
-  // of Growth in it, and neither is a founder. That is a deliberate trade — the
-  // fold already picked founders, and a qualification band that disagrees with
-  // the headline above it reads as two different pages.
+  // "product and service" is there because a service owner assumes an ads page
+  // means ecommerce until told otherwise.
   //
-  // ⚠️ "product and service" IS LOAD-BEARING, NOT DECORATION. Half the avatar
-  // runs lead campaigns, and a service owner reading an ads page assumes it
-  // means ecommerce until told otherwise — they see "ads" and picture a product
-  // catalogue. Naming both here is the cheapest place on the page to stop that
-  // reader leaving, and it costs three words.
-  //
-  // ⚠️ "Best for", NOT "Only for". The band qualifies, it does not bounce — a
-  // hard exclusion in the first section under the fold turns readers away
-  // before the evidence underneath gets a chance to speak.
+  // "Best for", not "Only for". The band qualifies, it does not bounce.
   title: "Best for product and service founders who:",
-  // ⚠️ THREE DIFFERENT PEOPLE, WHICH THE LAST SET WAS NOT. It read "Just
-  // starting ads / Finds agency too expensive / Too little spend for agency
-  // adoption", and the second and third are the same person twice: both mean an
-  // agency is not available to me. So the band covered two buyers while looking
-  // like it covered three, and the one it missed is the most valuable — the
-  // operator already running their own ads, who has budget, has data, and is
-  // guessing.
+  // Three different situations, not wishes: doing it themselves, priced out of
+  // an agency, brand new. A line earns its place only if some readers would say
+  // "that is not me". The operator already running their own ads leads.
   //
-  // Now: doing it themselves / priced out of an agency / brand new.
-  //
-  // ⚠️ TIME LEADS, ON PURPOSE. The operator already running their own ads is
-  // the reader most likely to be here — they have budget, they have data, and
-  // they are the one Blot changes most — so the band opens on them rather than
-  // on the price objection. Money is the second thing you say, not the first.
-  //
-  // ⚠️ THEY ARE SITUATIONS, NOT WISHES, AND THAT DISTINCTION IS THE WHOLE BAND.
-  // The hero once carried "Only for people who: want to save time / want to run
-  // successful ads / want to be ahead of the curve" — three moods every business
-  // owner alive would tick, so it qualified nobody. A line earns its place here
-  // only if some readers would honestly say "that is not me".
-  //
-  // ⚠️ NO SECOND LINE UNDER THESE. Each situation briefly carried an `answer`
-  // saying what Blot does about it ("Blot drafts the campaign. You approve it.",
-  // "One flat fee, not a cut of your spend."). It was pulled: the band's job is
-  // recognition, and a reader deciding whether they are in the room does not
-  // want a pitch in the same breath. The testimonials underneath are the answer,
-  // in someone else's voice, which is worth more than ours.
+  // No second line under these. The testimonials underneath are the answer.
   //
   // Keep them close in length: they are three columns from md and a ragged set
   // of one-, two- and three-line cells reads as a mistake.
@@ -252,37 +167,17 @@ export const FOR_OWNERS = {
     "Want agency-level campaigns, not agency prices",
     "Are just starting and want to get it right",
   ],
-  /**
-   * ⚠️ THESE ARE PRESENTED AS REAL CUSTOMER TESTIMONIALS AND MUST BE REAL. The
-   * "Contacts hidden for privacy" footnote that used to sit under these cards is
-   * gone, which removes an explicit claim that these are real people being
-   * protected — but it does not change what a quote attributed to a "Solo
-   * founder" with a named business asserts. An ads product inventing ROAS
-   * numbers is the worst possible thing to be caught at.
-   *
-   * The middle one is doing the heaviest lifting for the new positioning: it is
-   * a reader saying out loud that Blot does NOT hold their budget, which is the
-   * fear the headline change is aimed at.
-   */
-  // The expand control on a clamped quote. The first review runs to 400
-  // characters, which is four times the other two and reads as a wall on a
-  // phone; clamped to four lines all three cards start at the same height and a
-  // reader chooses which one to open.
+  // The expand control on a clamped quote. The first review is about four times
+  // longer than the others, so all three clamp to four lines and start level.
   moreLabel: "Read more",
   lessLabel: "Show less",
   /**
-   * ⚠️ THESE THREE FACES ARE GENERATED AND THE PEOPLE DO NOT EXIST.
-   * scripts/gen-review-faces.mjs made them; swapping in real customer photos at
-   * the same three paths is the only change needed the day there are any.
+   * ⚠️ The quotes are presented as real customer testimonials and must be real.
+   * An ads product inventing ROAS numbers is the worst thing to be caught at.
    *
-   * ⚠️ THIS IS A DIFFERENT CLAIM FROM THE SHOWCASE FACES, and the distinction is
-   * worth keeping straight. The four in public/landing/showcase/faces sit beside
-   * a role and a kind of business and no words — true of Blot's users, asserting
-   * no particular customer. These sit beside attributed quotes, one of which
-   * states a 2.5x ROAS, so the face reads as the person who got that number. The
-   * site's owner made that call deliberately after it was raised. Recorded here
-   * so nobody later mistakes them for photographs of customers, or points a
-   * fifth surface at them assuming they are.
+   * ⚠️ The three faces are generated (scripts/gen-review-faces.mjs) and the
+   * people do not exist. Swap real customer photos in at the same paths. Do not
+   * reuse these images anywhere as photographs of customers.
    */
   reviews: [
     {
@@ -297,14 +192,9 @@ export const FOR_OWNERS = {
       id: "skeptic",
       avatar: "/landing/reviews/skeptic.webp",
       role: "Founder",
-      // ⚠️ THE CONTEXT LINES ON THIS AND THE NEXT REVIEW ARE PLACEHOLDERS AND
-      // MUST BE REPLACED WITH THE REAL ONES. A bare "Founder" reads as invented
-      // — the first review is believed partly because "Organic sun tan lotion"
-      // is a specific, slightly odd business nobody would make up — so these two
-      // needed the same. But a made-up detail added to make a real quote LOOK
-      // real is worse than the bare role it replaced: it is the one part of the
-      // card a reader could catch you on. Swap in what these people actually do
-      // before this ships.
+      // ⚠️ Placeholder context on this and the next review. Replace with what
+      // these people actually do before this ships. An invented detail on a real
+      // quote is the one part of the card a reader could catch.
       context: "Home fragrance brand",
       quote:
         "I was skeptical at first when seeing an AI that can help run ads. But Blot hits all the sweet spots of running ads. It doesn't have control over my budget and campaigns, but can see everything and provide recommendations. I was looking for an AI that can take over the workflow and Blot was able to do that.",
@@ -323,56 +213,23 @@ export const FOR_OWNERS = {
 
 /**
  * The trust band. It answers the question the "agency level" claim in the fold
- * opens and never closes: says who? Four mechanisms, one visible at a time.
- *
- * ⚠️ EACH ONE IS A CLAIM ABOUT HOW THE PRODUCT WAS BUILT, not about what it
- * does. "Trained by ad agencies" in particular is the kind of sentence a reader
- * will ask you to back up, so it has to describe something that actually
- * happened. The `detail` under each option is where that backing goes.
+ * opens: says who?
  *
  * `visual` names the shape the right-hand column draws for that option. Adding
- * an option means adding a case to AgencyLevelDetail.jsx, not just a string.
+ * an option means adding a case to AgencyLevelVisual.jsx, not just a string.
  */
 export const AGENCY_LEVEL = {
-  // ⚠️ "What you can expect from Blot", NOT "Here's how we made Blot agency level."
-  // The old one was about US — our process, our achievement — and a reader
-  // deciding whether to hand over their ad account does not care how it was
-  // built. This asks the question they are actually holding, and the four rows
-  // below answer it in the order the relationship happens: it learns you, it
-  // builds your voice, it keeps current, it gets better.
+  // Asks the question the reader is holding, not how Blot was built.
   title: "What you can expect from Blot",
-  // ⚠️ THIS IS NOT THE OLD SUBHEAD RETURNING. That one read "We built Blot to
-  // have your best interest, always" — a claim about our motives, which is
-  // exactly the kind of thing a reader has no way to check and therefore
-  // discounts. This one is a claim about KNOWLEDGE, and the four rows below are
-  // its evidence: what it read, what it wrote down, what it tracks, what it
-  // remembers. A promise you can audit beats a promise about intent.
-  //
-  // "agency level" is the page's own phrase — the hero subhead highlights the
-  // same two words in plum — so the section lands on the comparison the whole
-  // page is built around rather than introducing a new one this late.
+  // A claim about knowledge, which the four rows below evidence, not about
+  // motives. "agency level" repeats the phrase the hero subhead accents.
   subhead: "Built with the knowledge to provide agency level performance.",
-  // ⚠️ FOUR STAGES OF A RELATIONSHIP, IN ORDER, and the order is the argument.
-  // Audit is what happens before you get anything; voice is what it makes of
-  // that; staying current is the ongoing cost an agency charges for; improving
-  // is the reason to stay past month one. Reordering these turns a sequence into
-  // a feature list.
+  // ⚠️ Four stages of the relationship, in order: it learns you, builds your
+  // voice, keeps current, gets better. Reordering turns a sequence into a
+  // feature list.
   //
-  // ⚠️ "Trained by ad agencies" WAS DROPPED FROM THIS SET. It was a claim about
-  // provenance rather than about anything the reader receives, and it competed
-  // with the row that replaced it: what Blot knows about YOUR brand is a better
-  // answer to "what should I expect" than who taught it.
-  //
-  // ⚠️ THERE IS NO `detail` ANY MORE, AND THE VISUALS ARE WHY. Each option
-  // carried a sentence above its picture — first two or three, then one — and
-  // every version was explaining a card that already contains Blot's own
-  // sentence about the same thing. Two paragraphs in one eyeful making the same
-  // point is the point made weakly. The label names the stage, the visual shows
-  // it happening, and nothing in between asks to be read first.
-  //
-  // If a row ever needs words again, they belong INSIDE its visual, in Blot's
-  // voice, next to the thing they are about — not stacked above the card in
-  // ours.
+  // No per-option text. If a row needs words, they go inside its visual, in
+  // Blot's voice.
   options: [
     { id: "audits", label: "Audits and learns your brand", visual: "audit" },
     { id: "voice", label: "Builds your buyer profile and brand voice", visual: "voice" },
@@ -432,109 +289,55 @@ export const FAQS_V2 = [
   },
   {
     question: "Does it work for apps, products, and services?",
-    // ⚠️ IT ANSWERS "YES, BUT" RATHER THAN "YES". Every one of the three can run
-    // through Blot, and saying so flatly would be true and useless — a reader
-    // running a SaaS would find out the hard way that the half of the product
-    // they were sold on is the half that fits them worst.
-    //
-    // ⚠️ THE SPLIT IS CREATIVE vs ANALYSIS, AND IT IS A REAL PROPERTY OF THE
-    // BUILD. Image generation works from a product and a brand kit, so it has
-    // something to photograph for physical goods and for services; an app has a
-    // UI, not a subject. The analyst half never touches creative — it reads
-    // spend, funnel and cost per result, which are the same numbers whatever is
-    // being sold. Naming which half fits is more useful than a verdict on the
-    // whole.
-    //
-    // ⚠️ "cost per lead means nothing without a close rate" IS THE SERVICE HALF
-    // OF THE AVATAR IN CLAUDE.md, said back to them. It is the line that tells a
-    // service business this was built with them in mind and not retrofitted.
+    // "Yes, but" rather than a flat yes. Image generation needs a subject to
+    // photograph, which an app does not have. The analysis side reads the same
+    // numbers whatever is being sold. The close-rate line speaks to service
+    // businesses running lead campaigns.
     answer:
       "All three, with one honest caveat. Products and services are the best fit, because the ad images Blot generates need something to photograph, and a physical product or a real service has one. Apps and SaaS work too, and the analysis side does not care what you sell: spend, funnel and cost per result read the same either way, and for lead campaigns Blot judges cost per lead against your close rate rather than on its own.",
     shimmer: { delay: 2, duration: 8 },
   },
   {
     question: "Can I get a refund?",
-    // ⚠️ {refundPct} AND {refundDays} ARE FILLED FROM billing/refundPolicy, NOT
-    // TYPED. This answer is the public statement of a policy the code enforces
-    // in evaluateRefundEligibility, and the two must never drift: a page that
-    // promises a refund the system refuses is worse than no answer at all.
+    // ⚠️ {refundPct} and {refundDays} are filled from billing/refundPolicy, never
+    // typed. This is the public statement of the policy evaluateRefundEligibility
+    // enforces, so the two must not drift.
     //
-    // ⚠️ BOTH CONDITIONS ARE STATED BECAUSE THE POLICY HAS TWO. Eligibility is
-    // usage AND time — under 10% of the month's allotment AND within 7 days of
-    // the charge. Naming only the usage cap would read as "any time, as long as
-    // you've barely used it", and someone three months in at 5% would arrive
-    // expecting a yes.
+    // Both conditions are stated because eligibility is usage AND time. Naming
+    // only the usage cap would promise refunds months in.
     //
-    // ⚠️ "MOST OF" AND THE FOUNDER'S DISCRETION ARE DELIBERATE. Refunds are
-    // manual (refundPolicy's own header says so) and out-of-policy requests are
-    // never hard-blocked, so an absolute "you cannot" would be stricter than
-    // what actually happens.
-    // ⚠️ "and no card is needed to start" CAME OUT 2026-09-06, along with the
-    // same claim in the hero and the closing CTA. It is still true of signup —
-    // this is not a policy change — but card-required is the likely next move,
-    // and this answer is the page's most quoted-back paragraph. The half that
-    // matters here is the refund, not how the trial starts.
+    // Refunds are manual and out-of-policy requests are never hard-blocked, so
+    // the answer invites contact past either line instead of saying "you cannot".
     answer:
       "Blot is free for 7 days. If you do subscribe and want your money back, ask within {refundDays} days of the charge with less than {refundPct} of that month's usage spent, and we refund it. Past either line, get in touch anyway and we will look at it.",
     shimmer: { delay: 0, duration: 8 },
   },
 ];
 
-// Pricing section. Dollar + credit numbers are NOT hardcoded here — the Pricing
+// Pricing section. Dollar + credit numbers are NOT hardcoded here. The Pricing
 // component reads them from creditConfig (PLANS.light, PLANS.pro) so the page can
-// never drift from billing. This holds the copy + per-plan use
-// cases only. Both plans get the full team and the same models — the only difference
-// is monthly credit volume, so the use-case counts scale ~3x from Light to Pro.
+// never drift from billing. This holds the copy + per-plan use cases only.
 export const PRICING_V2 = {
-  // ⚠️ NO EYEBROW. It read "PRICING" over a heading that then read "Simple
-  // Pricing" — a label announcing the word directly beneath it. With the heading
-  // now just "Pricing", an eyebrow would be the same word twice over.
-  // The heading is now two plain lines instead of a credit-grant offer. The
-  // grant has not gone away — PricingCard still states it — but the top of a
-  // pricing section is where a reader is asking "what does this cost and what
-  // happens if I hate it", and those are the two lines that answer it.
-  //
-  // The trial is REAL as of 2026-08-31. trial.js owns the 7-day clock, the
-  // trial_grants table records who has had one (keyed on email, so deleting the
-  // account does not reset it), and spendGate turns it into a paywall on day
-  // eight. This line no longer outruns the product.
+  // No eyebrow. It would repeat the heading word.
   heading: "Pricing",
   subhead: "7 day free trial",
-  // The models every plan can use. NOT "every model" — we route to three per
-  // kind, and naming them right underneath makes that claim checkable and wrong.
-  // What is true of every plan is that it gets ALL of these, and the heading
-  // above the cards already carries that.
+  // The models every plan can use. Not "every model": we route to three per kind.
   models: {
-    // ⚠️ `label` IS NO LONGER RENDERED. It read "Access to the following models"
-    // over two rows already headed "Chat models" and "Image models", which is a
-    // heading naming the labels underneath it. Kept as the group's description
-    // for anyone reading this file; PricingCard prints the groups only.
+    // `label` is not rendered. PricingCard prints the groups only.
     label: "Access to the following models",
     groups: [
       { kind: "Chat models", names: ["Claude", "GPT-5.2", "Gemini"] },
       { kind: "Image models", names: ["Nano Banana", "Flux", "Seedream"] },
     ],
   },
-  // The five bullets, in order. The first four are VOLUME claims and carry no
-  // numbers here — {n} is filled from planCapacity(planId), which derives the
-  // count from the plan's monthly credits. Hand-written counts are how this card
-  // came to promise 240 ad images on a grant that buys fewer.
+  // Volume claims only. {n} is a range ("3 to 4") filled from
+  // planCapacity(planId), derived from the plan's monthly credits. Never
+  // hand-write the counts. The low end is a balanced month, the high end is the
+  // same mix using the whole grant.
   //
-  // Volume claims only, on purpose. The list ran to seven, and the ones that
-  // decide the sale (how much work does this actually cover) sat among lines
-  // true of every plan, which is no reason to pick one. Landing-page reads earn
-  // the fourth slot because they are a real, separately-priced draw on the same
-  // pool — Firecrawl bills us two pages for every read, phone and desktop — so
-  // leaving them off would quote a month that spends more than it says.
-  //
-  // "landing page reviews", not "audits" or "analyses": the section already says
-  // "performance analyses" one line up, and two kinds of analysis on one card is
-  // the label doing the explaining a label should never need to do.
-  // ⚠️ "{n}" IS A RANGE NOW ("3 to 4"), NOT A COUNT, AND "About" WENT WITH IT.
-  // "About 3 campaigns" hedged a number that was already a floor, so it read as
-  // vagueness on top of caution. A range says the same honest thing precisely:
-  // the low end is a balanced month, the high end is the same mix using the
-  // whole grant, and both ends come from the credits rather than from padding.
+  // Landing page reviews are listed because they draw on the same credit pool
+  // (Firecrawl bills two pages per read, phone and desktop). "reviews", not
+  // "analyses", so the card does not name two kinds of analysis.
   volume: [
     "{n} campaigns a month",
     "{n} performance analyses",
@@ -545,15 +348,9 @@ export const PRICING_V2 = {
   plans: [
     {
       planId: "light",
-      // ⚠️ AD SPEND, NOT BUSINESS AGE. "Best for new businesses" made the choice
-      // about identity, and a $40k/month advertiser who has been running ads for
-      // four years still has to guess which card is theirs. Spend is the number
-      // every one of them knows off the top of their head.
-      //
-      // The bands are checkable against this repo: budgetStrategyPlaybook puts a
-      // testing budget at $30-100/day ($900-3,000 a month), which is the whole of
-      // Light's band, and CLAUDE.md's avatar spends $150-1,500/day ($4,500-45,000
-      // a month) centred on $300-600 — which starts where Pro starts.
+      // Bands are by monthly ad spend, the number every advertiser knows.
+      // budgetStrategyPlaybook's testing budget ($30-100/day) fits Light's band.
+      // The target avatar ($150-1,500/day) starts where Pro starts.
       badge: "Best for $1k to $5k ad spend per month",
       support: "Basic support",
     },
@@ -564,28 +361,8 @@ export const PRICING_V2 = {
       support: "Priority support",
     },
   ],
-  // One label for BOTH plan cards, and the same string the hero, the nav and the
-  // closing CTA render. The hero and nav used to differ on purpose — they sell
-  // the action to someone who has read nothing yet — and they no longer do:
-  // every signup control on the page asks for the same thing in the same words.
-  //
-  // Sentence case, no em dash, per the UI copy rules. See the ⚠️ on
-  // HERO_V2.ctaPrimary, which is where the one claim this label makes is
-  // written down.
+  // One label for both plan cards, the same string the hero and closing CTA render.
   //
   // ⚠️ Change this and change HERO_V2.ctaPrimary and CTA.jsx with it.
   cta: "Start for free",
-  // NOTE: there used to be a `usageNote` paragraph under the cards explaining
-  // that credits are spent at the real cost of the work. Removed — the section
-  // ends on the cards now.
-  // NOTE: `intervalNote` is gone. The interval switch lives inside each card now
-  // and its own label spells the term out ("Billed every 6 months"), so a
-  // section-level note under the toggle was the same sentence twice.
 };
-
-// ⚠️ THE MONEY-BACK CHALLENGE COPY LIVED HERE AND WAS REMOVED 2026-09-01.
-// The offer is retired: the widget, the modal, the countdown, the admin
-// standings page, the /api/challenge routes and the eligibility rules all went
-// with it. Nothing imports CHALLENGE any more. The refund WINDOW is a separate
-// thing and still real — see refundPolicy.js and the FAQ answer above, which
-// promises 7 days and is enforced by evaluateRefundEligibility.

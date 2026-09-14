@@ -46,11 +46,11 @@ export default function GeneratedVideoCard({ entry, messageId, onSaved = null })
   return (
     <div className="border border-slate/15 rounded-xl overflow-hidden bg-white max-w-[260px]">
       {/*
-        ⚠️ NO forced aspect ratio. This was aspect-[9/16] + object-contain, which
-        showed a square clip inside tall black bars — and it read as the MODEL
-        having letterboxed the video. It hadn't: the clip was a clean 960x960, the
-        card was the wrong shape. A clip's ratio follows its source frame, so the
-        box has to follow the clip. Capped so a tall 9:16 reel can't run away.
+        ⚠️ No forced aspect ratio. A fixed aspect-[9/16] + object-contain would
+        letterbox a clip whose source frame is a different shape (e.g. a clean
+        960x960 square) and read as the model having botched the video, when the
+        box was just the wrong shape. The clip's ratio follows its source frame,
+        capped so a tall 9:16 reel can't run away.
       */}
       <video
         src={entry.url}

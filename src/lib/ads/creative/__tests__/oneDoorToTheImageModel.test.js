@@ -1,10 +1,10 @@
 /**
- * THE ARCHITECTURAL INVARIANT: there is exactly one door to an image model.
+ * The architectural invariant: there is exactly one door to an image model.
  *
- * Issue #8's gate only works because renderCreative is the only thing that calls
- * editImage / generateImage. A new call site added anywhere else silently opts out
- * of the approval gate — and the symptom would not be a test failure, it would be
- * a user's credits spent on a picture nobody read the prompt for.
+ * The approval gate only works because renderCreative is the only thing that
+ * calls editImage / generateImage. A new call site added anywhere else silently
+ * opts out of the approval gate — and the symptom would not be a test failure,
+ * it would be a user's credits spent on a picture nobody read the prompt for.
  *
  * That class of regression is invisible to normal unit tests, so this asserts the
  * shape of the tree instead of the behavior of a function.
@@ -41,10 +41,12 @@ const ALLOWLIST = new Map([
   // DIRECT MANIPULATION: the owner is the author, live, on their own canvas.
   ["app/api/canvas/edit/route.js", "canvas is direct manipulation"],
   ["lib/ai/agents/blot/imageTools/directCanvasEdit.js", "canvas is direct manipulation"],
-  // VIDEO: deliberately deferred to v2 (see issue #8, Out of Scope).
+  // VIDEO: video generation has its own door (renderVideo, guarded by
+  // oneDoorToTheVideoModel), so it is out of scope for this test.
   ["lib/ai/agents/blot/imageTools/generateReel.js", "video deferred to v2"],
   ["lib/ai/agents/blot/creativePhase/generation/generateProductMotionVideo.js", "video deferred to v2"],
-  // The cutout used to prepare a seed before a gated render.
+  // This file's only image-model reach is a cutout that prepares a seed before
+  // the gated render.
   ["lib/ai/agents/blot/creativePhase/generation/generateOneCreative.js", "removeBackground only; renders go through the spine"],
 ]);
 
@@ -66,10 +68,9 @@ function importsImageModel(source) {
   let m;
   while ((m = importRe.exec(source)) !== null) {
     const names = m[1];
-    // ⚠️ generateReel used to be checked HERE, because this was the only gate test
-    // and video had no door of its own. It does now (renderVideo), guarded by
-    // oneDoorToTheVideoModel — so a video model is that test's business, not this
-    // one's. Leaving it here made renderVideo itself read as an offender.
+    // ⚠️ Video has its own door (renderVideo), guarded by oneDoorToTheVideoModel —
+    // a video model call is that test's business, not this one's. Checking for
+    // generateReel here would make renderVideo itself read as an offender.
     if (/\beditImage\b/.test(names) || /\bgenerateImage\b/.test(names)) {
       return true;
     }

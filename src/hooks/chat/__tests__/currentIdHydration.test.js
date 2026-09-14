@@ -7,23 +7,17 @@ const src = readFileSync(join(process.cwd(), "src/hooks/chat/useConversations.js
 const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
 /**
- * ⚠️ THIS GUARDS A HYDRATION CRASH, NOT A STYLE RULE.
+ * ⚠️ This guards a hydration crash, not a style rule.
  *
  * `currentId` decides whether the chat panel renders the idle composer or an
- * active conversation — two completely different trees. A `useState` initialiser
- * runs DURING RENDER, on the server as well as the client, so reading
+ * active conversation, two completely different trees. A `useState` initialiser
+ * runs during render, on the server as well as the client, so reading
  * `sessionStorage` there returns null on the server and an id on the client. The
  * server sends the idle view, the client hydrates the active view, and React
- * throws the whole tree away with "Hydration failed because the server rendered
- * HTML didn't match the client".
+ * throws the whole tree away with a hydration mismatch.
  *
- * Reported 2026-09-07, triggered by the welcome tutorial's dev reset doing
- * `location.href = "/home"` with a live `blot:pendingConvId` behind it — a full
- * load of a URL with no id while the key was set, which is the exact condition.
- *
- * The recovery still happens, in the effect, which is where a browser API
- * belongs. This test exists because the render-time version LOOKS like a
- * harmless optimisation (it saves one frame) and reads as obviously correct.
+ * The recovery happens in an effect instead, which is where a browser API
+ * belongs.
  */
 describe("the chat's conversation id is hydration-safe", () => {
   it("initialises currentId from the URL alone", () => {
@@ -47,7 +41,7 @@ describe("the chat's conversation id is hydration-safe", () => {
   });
 
   /**
-   * ⚠️ AND THE RECOVERY IS ONLY FOR A REMOUNT, NEVER FOR A FRESH LANDING.
+   * ⚠️ The recovery is only for a remount, never for a fresh landing.
    *
    * The key and the `/home/<id>` URL are written together by
    * navigateToConversation, so the remount worth recovering is the one where the
@@ -56,11 +50,9 @@ describe("the chat's conversation id is hydration-safe", () => {
    * the URL agrees no conversation is open, and the leftover key is just what
    * this tab was reading last.
    *
-   * sessionStorage outlives a sign-out and signing back in lands on exactly that
-   * URL — so without the pathname check the first thing after a login was being
-   * dragged into a stale thread under a URL that said `/home`, with the chat
-   * column painting an empty conversation while that id was fetched. Reported
-   * 2026-09-08 as "logging in shows a blank screen with just the chatbox".
+   * sessionStorage outlives a sign-out, so without the pathname check, signing
+   * back in would drag the reader into a stale thread under a URL that said
+   * `/home`.
    */
   it("recovers only when the URL still names that conversation", () => {
     expect(code).toContain("window.location.pathname === `/home/${pending}`");

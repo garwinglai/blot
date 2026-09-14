@@ -82,8 +82,8 @@ export default function RegionPicker({
       intent: canSave ? intent : null,
       canSave,
       localAddress,
-      // The toggle drives this directly now — no hidden `hasStoredAddress` gate,
-      // so the user can re-save/update their default address, not just set it once.
+      // The toggle drives this directly, so the user can update their default
+      // address, not just set it once.
       saveAddressToBrandKit: saveAddress,
     });
   }, [intent, canSave, localAddress, saveAddress, onChange]);

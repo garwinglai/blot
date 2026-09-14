@@ -1,8 +1,7 @@
 /**
- * Phase 3 integration tests — verify the full pipeline:
- * 1. New pure functions produce correct shapes
- * 2. patchPlanFromIntake removes old fields and adds new ones
- * 3. Field shapes match the plan_data spec
+ * Shape and computation checks for the pure plan-building functions:
+ * creative capacity, decision explanations, the game plan, and the learning
+ * phase projection.
  */
 
 import { describe, it, expect, vi } from "vitest";

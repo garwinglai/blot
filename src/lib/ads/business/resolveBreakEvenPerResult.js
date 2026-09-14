@@ -2,42 +2,22 @@
  * What one RESULT of this campaign has to cost to break even — resolved from the
  * one place that already knows, with a local recompute only as a fallback.
  *
- * ## ⚠️ TWO PRODUCERS OF ONE NUMBER IS WHAT BROKE THIS
- *
- * `buildHypothesis` resolves this and stamps it on
- * `hypothesis.expected_unit_economics.break_even_per_result_cents`. It calls
- * `valuePerResult` with FOUR arguments, the fourth being `benchmarkCloseRatePct` —
- * a cited signup-to-paid rate read off the plan's own bands, used as a labelled
- * fallback so a LEADS plan is still honest when the owner never stated a close rate.
- *
- * `proposePlanDocument` then recomputed the same number for the scale/pause rules
- * with only THREE of those arguments. On any LEADS campaign where the owner had not
- * volunteered a close rate, the hypothesis resolved a real value and the recompute
- * resolved null — so the rules refused to emit.
- *
- * Live plan 6dfaf726 carries both halves of that contradiction in one plan_data:
- *
- *   hypothesis.expected_unit_economics.break_even_per_result_cents   1106
- *   game_plan.rules_unavailable_reason            "no_per_result_break_even"
- *   game_plan.scaling_rules                       []
- *   game_plan.pausing_rules                       []
- *
- * The plan knew a lead breaks even at $11.06 and still told the owner it could not
- * say when to scale or pause. The fix is not to teach the second producer the fourth
- * argument — it is to stop having a second producer.
- *
- * ## Null is still a real answer
+ * ⚠️ `buildHypothesis` is the producer. It stamps
+ * `hypothesis.expected_unit_economics.break_even_per_result_cents` using
+ * `valuePerResult` with `benchmarkCloseRatePct`, a cited signup-to-paid fallback
+ * for LEADS plans with no owner-stated close rate. Recomputing here without that
+ * argument resolves null on those plans and the scale/pause rules refuse to emit,
+ * so the hypothesis value always wins.
  *
  * When neither source resolves, this returns null and `buildScalePauseRules` emits
- * nothing with a reason. That refusal is deliberate and stays: a missing rule is a
- * brief that does not tell you what to do, a wrong rule is a brief that tells you to
+ * nothing with a reason. That is deliberate: a wrong rule can tell the owner to
  * scale a campaign losing money on every conversion.
  *
  * @param {Object} params
  * @param {number|null} [params.hypothesisCents] - `hypothesis.expected_unit_economics
  *   .break_even_per_result_cents`. Authoritative when positive and finite.
  * @param {{cents: number|null}|null} [params.resultValue] - A `valuePerResult()` return,
- *   used only when the hypothesis has nothing (a v4 plan, or a caller with no hypothesis).
+ *   used only when the hypothesis has nothing (an older plan, or a caller with no hypothesis).
  * @param {number|null} [params.marginPercent] - Gross margin, 0-100.
  * @returns {number|null} Break-even cents for one result, or null when unknowable.
  */

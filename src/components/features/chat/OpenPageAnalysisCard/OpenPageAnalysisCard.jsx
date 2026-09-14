@@ -7,7 +7,7 @@ import { hostOf } from "@/lib/utils/webUrl";
 /**
  * The button under Blot's reply when the owner asked for a landing page to be analyzed.
  *
- * ⚠️ CHAT HANDS OVER THE JOB HERE RATHER THAN DOING IT. A full read is fourteen screenshots, a
+ * ⚠️ Chat hands over the job here rather than doing it. A full read is fourteen screenshots, a
  * speed measurement and a vision call, and in chat every bit of that arrives as a paragraph. The
  * panel is what the work was built for: a progress list while it runs, a Cancel that really stops
  * the spending, the page rendered beside its findings on both devices, each finding clickable to
@@ -15,7 +15,7 @@ import { hostOf } from "@/lib/utils/webUrl";
  * the box — and then to be where they ask about what it found, which the panel's chat scope makes
  * true (the open report rides into the prompt, so the answer comes from the read on screen).
  *
- * ⚠️ THE CAMPAIGN BUILD IS THE OTHER WAY ROUND AND STAYS THAT WAY. There, nobody asked for a page
+ * ⚠️ The campaign build is the other way round and stays that way. There, nobody asked for a page
  * read — they asked for a campaign — so Blot does it itself and reports back. This card is only for
  * the owner asking directly.
  *
@@ -30,7 +30,7 @@ export default function OpenPageAnalysisCard({ offer }) {
 
   const handleClick = () => {
     /**
-     * ⚠️ THE ADDRESS GOES THROUGH CONTEXT, NOT panelData. A panelData key the URL never carries is
+     * ⚠️ The address goes through context, not panelData. A panelData key the URL never carries is
      * wiped a tick after openPanel, when the restore effect rebuilds panelData from the query
      * string. Set BEFORE opening so the form has it whether it mounts now or was already up.
      */

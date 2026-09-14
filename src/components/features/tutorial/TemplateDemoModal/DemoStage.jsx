@@ -6,16 +6,14 @@ import { CursorArrowRaysIcon, PaperAirplaneIcon } from "@heroicons/react/24/soli
 /**
  * The fake Blot, side by side: a panel of templates and a chat beside it.
  *
- * ⚠️ IT IS A MINIATURE, NOT THE REAL COMPONENTS. Mounting CreativesPanel and the
- * composer inside a modal would give the demo live data, live hooks and a live
- * send button, which is the thing this was built to avoid — and the whole point
- * is that it behaves identically for everybody. Boxes and labels at half scale
- * read as "this is a picture of the app" rather than as a broken copy of it.
+ * It is a miniature, not the real components: mounting CreativesPanel and the
+ * composer inside a modal would give the demo live data, live hooks and a
+ * live send button, when the point is that it behaves identically for
+ * everybody.
  *
- * ⚠️ THE LAYOUT MIRRORS THE REAL SPLIT, WHICH IS THE ONLY FIDELITY THAT MATTERS.
- * Panel on the left, chat on the right, at the same even split the workspace
- * now uses. The owner is being taught where to look, so the geometry has to
- * survive the trip out of the modal.
+ * The layout mirrors the real split, which is the fidelity that matters:
+ * panel on the left, chat on the right, at the same even split the workspace
+ * uses, so the owner is taught where to actually look.
  */
 export default function DemoStage({ stage, typed }) {
   const attached = ["attached", "typing", "send", "generating", "result"].includes(stage.id);
@@ -69,9 +67,8 @@ export default function DemoStage({ stage, typed }) {
                 className="space-y-1"
               >
                 <p className="text-[8px] text-slate">Here it is with your product.</p>
-                {/* ⚠️ A FRAME, NOT A FAKE AD. A plausible-looking generated image
-                    here would be a picture of a result this account has not got,
-                    on the one screen that is selling the feature. */}
+                {/* A frame, not a fake ad: a plausible-looking generated image
+                    would be a picture of a result this account has not got. */}
                 <div className="grid h-16 w-16 place-items-center rounded-md border border-plum/40 bg-plum/10 text-[7px] font-medium text-plum">
                   Your ad
                 </div>
@@ -101,9 +98,9 @@ export default function DemoStage({ stage, typed }) {
         </div>
       </div>
 
-      {/* ⚠️ THE CURSOR IS THE NARRATOR. Without it the boxes change on their own
-          and the viewer is watching a slideshow rather than watching somebody use
-          the product. It animates BETWEEN positions rather than jumping, because
+      {/* The cursor is the narrator: without it the boxes just change on their
+          own and it reads as a slideshow rather than somebody using the
+          product. It animates between positions rather than jumping, since
           the travel is what reads as a hand moving. */}
       {stage.cursor && (
         <motion.span

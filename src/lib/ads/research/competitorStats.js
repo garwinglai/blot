@@ -134,10 +134,8 @@ function median(xs = []) {
 /**
  * The format split as a phrase, because for most businesses it is not a chart.
  *
- * ⚠️ THIS REPLACED A BAR. The format mix rendered as its own stacked bar with a
- * legend and a caption, and on the first real business it drew a single segment
- * at 100% — a chart of one value, which is a stat wearing a chart's chrome. The
- * split only has a shape worth drawing when it is genuinely mixed, and by then a
+ * ⚠️ A single-segment stacked bar is a stat wearing a chart's chrome. The
+ * split only has a shape worth drawing when it is genuinely mixed, and a
  * phrase says it faster anyway: "all static images" and "mostly video" are the
  * two answers a reader needs, and neither of them needs an axis.
  */
@@ -181,9 +179,8 @@ export function runLength(days) {
  *
  * ⚠️ THE MEDIAN IS THE ONE NOBODY ELSE SHOWS, AND IT IS THE STRATEGIST'S NUMBER.
  * "Longest 8mo" says a concept survived; "half under 12d" says how fast they
- * cycle everything else, which is the difference between a rival who found one
- * winner and sat on it and a rival testing hard every week. adStats has computed
- * it since the beginning and nothing has ever drawn it.
+ * cycle everything else — the difference between a rival who found one winner
+ * and sat on it and a rival testing hard every week.
  *
  * ⚠️ VARIATIONS IS AN INVESTMENT SIGNAL, NOT A SPEND FIGURE. It counts the
  * near-identical copies Meta groups together — a brand running one concept in

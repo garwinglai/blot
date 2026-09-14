@@ -14,13 +14,11 @@
  *   - revenue_per_order_cents — the VALUE the break-even / target-CPA / ROAS /
  *                               projected-revenue math multiplies. Defaults to
  *                               the unit price; a measured, ad-attributed order
- *                               value (Phase 2) or an explicit per-plan override
- *                               can raise it above unit price. THE SoT.
+ *                               value or an explicit per-plan override can
+ *                               raise it above unit price. The source of truth.
  *
- * Before this split, the break-even value was stuffed into `aov_cents` (a field
- * named for the basket average it did NOT hold). Old persisted plans still look
- * that way, so this reader falls back to `aov_cents` for back-compat — but new
- * plans write `revenue_per_order_cents` and reserve `aov_cents` for the real AOV.
+ * Older persisted plans hold the break-even value in `aov_cents`, so this reader
+ * falls back to it. New plans write `revenue_per_order_cents`.
  *
  * @param {Object|null} src — a plan_data object OR its `economics` sub-object.
  * @returns {number|null} per-order revenue in cents for value-side math.
@@ -30,7 +28,7 @@ export function planRevenuePerOrderCents(src) {
   const candidates = [
     src.revenue_per_order_cents,
     src.economics?.revenue_per_order_cents,
-    // Legacy: pre-split plans persisted the resolved break-even value here.
+    // Older plans persisted the resolved break-even value here.
     src.aov_cents,
     src.economics?.aov_cents,
   ];

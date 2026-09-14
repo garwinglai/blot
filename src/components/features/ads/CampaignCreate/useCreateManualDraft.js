@@ -7,15 +7,15 @@ import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
 /**
  * Start a hand-built campaign: one POST, one draft, one place to land.
  *
- * ⚠️ THE DRAFT IS SAVED BEFORE ANYTHING IS FILLED IN, on purpose — the owner can
- * walk away mid-build and find it in Drafts. And ⚠️ THE BLOT PATH MUST NOT COME
- * THROUGH HERE: Blot writes its own campaign once it has a plan worth saving,
- * and a pre-made empty row makes it hand that one back instead of building.
- * See /api/campaigns/draft's header.
+ * The draft is saved before anything is filled in, so the owner can walk away
+ * mid-build and find it in Drafts.
  *
- * Shared by the create flow's manual path and the "Build campaign myself" escape
- * hatch on the generating page, which already knows the product and so skips
- * straight past the picker.
+ * ⚠️ The Blot path must not come through here. Blot writes its own campaign once
+ * it has a plan, and a pre-made empty row makes it hand that one back instead of
+ * building. See /api/campaigns/draft's header.
+ *
+ * Shared by the create flow's manual path and CampaignsPanel's "Stop Blot and
+ * build myself", which already knows the product and skips the picker.
  */
 export function useCreateManualDraft() {
   const { brandKit } = useBrandKit();

@@ -8,17 +8,11 @@ import { useRail } from "@/components/features/platform/AppRail/RailContext";
 /**
  * "Request a feature" — the one button in the rail that asks for something back.
  *
- * ⚠️ IT IS NOT A ROW, AND THAT IS THE WHOLE POINT. It shipped as a fourth quiet
- * grey row above Notifications and disappeared into them: four identical rows in a
- * column, three of which you press when something is wrong. A request is the one
- * thing here we actively want more of, so it gets a surface, a border and the
- * accent colour, and it reads as a control rather than a destination.
+ * Deliberately not a RailRow. A request is the one thing here we want more of, so
+ * it gets a surface, a border and the accent colour, and reads as a control.
  *
- * ⚠️ px-2 WHERE A ROW USES px-[9px], AND THE ONE PIXEL IS THE BORDER. This is the
- * only control in the rail with a visible outline, so 8px of padding plus 1px of
- * border is what puts its glyph in the same column as every borderless icon above
- * it. Matching the rows' 9px instead pushes it a pixel right, which at 18px is
- * visible as a wobble down the column.
+ * ⚠️ px-2 where a RailRow uses px-[9px]. The extra pixel is the border, and it keeps
+ * the glyph aligned with the borderless icons above it.
  *
  * It writes to the `feedback` table with type "feature" — see
  * supabase/migrations/20260905_feedback_feature_requests.sql — and lands in

@@ -13,23 +13,18 @@ import { resolveTextPlacement } from "@/lib/ads/creative/textPlacement";
  * the headline shown as the primary text, and back. Meta keeps it in Ads
  * Manager as a switch on the ad, so it is a switch on the ad here.
  *
- * ⚠️ THE SWITCH SHOWS WHAT WILL ACTUALLY SHIP, not a stored preference. Most ads
- * have nothing stored: the plan's setting rules, or failing that the ad's own
- * copy, and the answer can differ per ad because the copy does. Rendering a
- * blank "off" over a decision made elsewhere would be a lie the owner only
- * catches after launch — so the resolver that push runs is the same one that
- * runs here, and the line underneath says who decided and why.
+ * ⚠️ The switch shows what will actually ship, not a stored preference. Most
+ * ads have nothing stored: the plan's setting rules, or failing that the ad's
+ * own copy, and the answer can differ per ad because the copy does. The
+ * resolver push runs is the same one that runs here, so the switch can't lie.
  *
- * Flipping it makes it the OWNER's call for this ad, which outranks everything.
- * "Back to Blot's call" clears it again — a separate control, because a switch
- * cannot say three things.
+ * Flipping it makes it the owner's call for this ad, which outranks
+ * everything. "Back to Blot's call" clears it again — a separate control,
+ * because a switch cannot say three things.
  *
- * ⚠️ THE DESCRIPTION IS META'S OWN, WORD FOR WORD. It shipped once with only
- * Blot's reasoning under the switch and no explanation of the feature, so
- * someone who knows Ads Manager met different words for the same control and had
- * to work out whether it was the same thing. Same rule as the CTA list: what
- * Meta offers, Blot shows, in Meta's words. Blot's call is a SECOND line below
- * it, attributed, never a replacement for the explanation.
+ * ⚠️ The description is Meta's own, word for word, same as the CTA list: what
+ * Meta offers, Blot shows in Meta's words. Blot's call is a second line below
+ * it, attributed, never a replacement for Meta's explanation.
  */
 
 // Verbatim from Ads Manager's own description of this switch.

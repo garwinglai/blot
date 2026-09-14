@@ -27,15 +27,14 @@ function ContactNav({ onOpenContact }) {
 /**
  * Sign-in for people who already have an account.
  *
- * ⚠️ IT SITS BETWEEN "Contact us" AND THE CTA, WHICH IS WHERE THE TWO ASKS
- * BELONG TOGETHER. Log in and Start for free are the same decision seen from
- * two sides — do you have an account or not — so putting them adjacent lets a
- * returning visitor find theirs without reading the whole bar.
+ * ⚠️ It sits between "Contact us" and the CTA, where the two asks belong
+ * together: Log in and Start for free are the same decision seen from two
+ * sides, so putting them adjacent lets a returning visitor find theirs without
+ * reading the whole bar.
  *
- * ⚠️ IT IS TEXT, NOT A SECOND BUTTON. The CTA beside it is the page's one ask
- * and the only filled control in the bar. Giving Log in the same treatment would
- * put two buttons of equal weight next to each other and make a returning user's
- * housekeeping look as important as the conversion.
+ * ⚠️ Text, not a second button. The CTA beside it is the page's one ask and the
+ * only filled control in the bar; giving Log in the same treatment would make a
+ * returning user's housekeeping look as important as the conversion.
  */
 function LoginNav({ onOpenLogin }) {
   if (!onOpenLogin) return null;
@@ -110,20 +109,17 @@ export default function TopNav({ onOpenSignup, onOpenLogin, onOpenContact, onOpe
       <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center justify-between">
         {/* Left side: Logo */}
         <Link href="/" className="hover:opacity-90 transition-opacity">
-          {/* ⚠️ h-6 ON PHONES, h-8 FROM md. 32px is a desktop wordmark: on a
-              390px bar it took a fifth of the width and sat heavier than the
-              nav links beside it, which is a logo competing with the page
-              rather than labelling it.
+          {/* ⚠️ h-6 on phones, h-8 from md: a 32px desktop wordmark on a 390px
+              bar sat heavier than the nav links beside it.
 
               Both wordmarks ship; `.logo-light` / `.logo-dark` in globals.css
               shows the right one off the `.dark` class, which the landing route
-              sets before first paint. Same pattern as the platform's
-              SidebarLogo — a CSS swap rather than a JS one, so the mark is
-              never briefly the wrong colour on load.
+              sets before first paint — a CSS swap rather than a JS one, so the
+              mark is never briefly the wrong colour on load.
 
-              ⚠️ TopNav is shared with /blog, which is NOT forced dark. That is
-              exactly why this is a swap and not a straight change of `src` to
-              the cream wordmark: the blog keeps the ink one. */}
+              ⚠️ TopNav is shared with /blog, which is not forced dark, so this
+              has to be a swap rather than a straight change of `src`: the blog
+              keeps the ink wordmark. */}
           <Image
             src="/logo/wordmark-primary.png"
             alt="Blot"
@@ -147,11 +143,9 @@ export default function TopNav({ onOpenSignup, onOpenLogin, onOpenContact, onOpe
             a CTA and a hamburger across ~312px of usable width at 360, and a
             24px gutter between the last two spends room the button needs. */}
         <div className="flex items-center gap-2 md:gap-6">
-          {/* ⚠️ FREE TOOLS SITS FIRST, LEFT OF PRICING, AND THE ORDER IS THE
-              ARGUMENT. A stranger who has not decided Blot is worth anything is
-              not shopping for a price yet; they are looking for proof it can
-              think. Putting the thing that costs nothing before the thing that
-              costs money is the order the visit actually happens in. */}
+          {/* ⚠️ Free tools sits first, left of Pricing: a stranger who hasn't
+              decided Blot is worth anything isn't shopping for a price yet,
+              they're looking for proof it can think. */}
           <div className="hidden md:flex items-center gap-6">
             <FreeToolsDropdown />
             <PricingNav onOpenPricing={onOpenPricing} />
@@ -159,35 +153,24 @@ export default function TopNav({ onOpenSignup, onOpenLogin, onOpenContact, onOpe
             <LoginNav onOpenLogin={onOpenLogin} />
           </div>
 
-          {/* ⚠️ ON MOBILE TOO NOW, and the objection that kept it off is dead.
-              It used to be desktop-only because on a phone it "sat inches above
-              the hero's own CTA", opening the fold on two competing asks. That
-              was written before this button waited for the hero to leave: it is
-              gated on `isPastHero`, so the two can no longer be on screen at the
-              same time on any width. The hero's ask scrolls away and the bar
-              picks it up, which is the whole point on a phone — that is the
-              width where the fold's button is furthest gone by the time anyone
-              decides.
+          {/* ⚠️ Shows on mobile too: it's gated on `isPastHero`, so this and the
+              hero's own CTA can never be on screen at the same time on any
+              width. The hero's ask scrolls away and the bar picks it up.
 
               Wrapped in a div rather than given a display utility on StartCta
-              itself — StartCta already sets one, and letting two display
-              utilities fight is decided by stylesheet order, not by the order
-              written.
+              itself, since StartCta already sets one and two display utilities
+              fighting is decided by stylesheet order, not by the order written.
 
-              This IS the hero's button, not a nav-sized imitation of it. It used
-              to be a `Button variant="secondary"` reading "Try for FREE", which
-              asked for something different from what the page's own button asked
-              for one screen below, in a different weight and size. Rendering the
-              same component means the label, the font and the shape cannot
-              drift. `compact` tightens the padding only, so the bar stays a bar
-              and everything else still matches the hero exactly.
+              This is the hero's button, not a nav-sized imitation of it, so the
+              label, font and shape can't drift from it. `compact` tightens the
+              padding only.
 
-              It arrives by max-width, not by sliding a full-width button under
-              an overflow clip, because the width IS the animation: at 0 the bar
-              is just links and the nav reads as finished, and as it opens it
-              pushes Pricing and Contact us leftward ahead of it. A translate
-              would have had to reserve the button's 230px from the first paint,
-              so the fold would have opened on a nav with a hole in it. */}
+              ⚠️ Arrives by max-width, not by sliding a full-width button under an
+              overflow clip: at 0 the bar is just links and the nav reads as
+              finished, and as it opens it pushes Pricing and Contact us
+              leftward ahead of it. A translate would have to reserve the
+              button's 230px from first paint, opening the fold on a nav with a
+              hole in it. */}
           <div
             className={`flex overflow-hidden transition-[max-width,opacity] duration-500 ease-out motion-reduce:transition-none ${
               isPastHero
@@ -218,11 +201,10 @@ export default function TopNav({ onOpenSignup, onOpenLogin, onOpenContact, onOpe
       {isMobileMenuOpen && (
         <div className="md:hidden border-t border-silver/30 bg-paper">
           <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4">
-            {/* ⚠️ THE TOOLS ARE LISTED FLAT HERE, NOT PUT BEHIND A SECOND TAP.
-                The menu is already open — nesting a dropdown inside a dropdown
-                hides three links behind a disclosure the user has to guess is
-                there, and on a phone that is the difference between finding them
-                and not. */}
+            {/* ⚠️ Tools list flat here, not behind a second tap: the menu is
+                already open, so nesting a dropdown inside a dropdown hides
+                three links behind a disclosure the user has to guess is
+                there. */}
             <div className="flex flex-col gap-3">
               <span className="text-xs uppercase tracking-wide text-slate">Free AI tools</span>
               {TOOL_CATALOG.map((tool) => (

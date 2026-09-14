@@ -5,11 +5,8 @@ const on = (level, effectiveStatus) =>
   statusToastFor({ level, requested: "ACTIVE", effectiveStatus });
 
 describe("statusToastFor", () => {
-  /**
-   * ⚠️ THE WHOLE POINT. Meta stores the switch and the delivery separately, and
-   * turning something on under a paused parent moves the first without moving
-   * the second. A flat "it's live" here would be a false report about money.
-   */
+  // Turning something on under a paused parent moves the switch, not the
+  // delivery, so the toast must not call it live.
   it("never claims delivery when an ancestor is holding it", () => {
     const ad = on("ad", "ADSET_PAUSED");
     expect(ad.tone).toBe("warn");
@@ -76,12 +73,7 @@ describe("statusToastFor", () => {
 });
 
 describe("isSwitchedOn", () => {
-  /**
-   * ⚠️ READS configured_status ONLY. Wire a toggle to effective_status and an
-   * ad set under a paused campaign reports CAMPAIGN_PAUSED right after being
-   * switched on, so the switch snaps back off and never sticks however many
-   * times it is clicked.
-   */
+  // Reads configured_status only, so a switch under a paused parent stays on.
   it("reads the switch, not the delivery", () => {
     expect(isSwitchedOn({ configuredStatus: "ACTIVE", effectiveStatus: "CAMPAIGN_PAUSED" })).toBe(true);
     expect(isSwitchedOn({ configuredStatus: "PAUSED", effectiveStatus: "PAUSED" })).toBe(false);

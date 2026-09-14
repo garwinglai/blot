@@ -6,15 +6,11 @@ import RoadmapTimeline from "./RoadmapTimeline";
 /**
  * The plan as phases: test, read, back the winners.
  *
- * ⚠️ THE DAY RANGES ARE THE REAL FLIGHT, NOT A HOUSE 90-DAY ARC. Phases come off
- * `game_plan.checkpoints`, the days Blot actually committed to looking. A three-month
- * roadmap printed over a fourteen-day campaign would be a plan for something that is
- * not funded to happen.
+ * ⚠️ Day ranges are the real flight, not a house arc. Phases come off
+ * `game_plan.checkpoints`, the days Blot actually committed to looking.
  *
- * ⚠️ ONE REPRESENTATION OF THE SEQUENCE, NOT TWO. This used to be a vertical rule
- * with a dot per phase. With the scale timeline above it that rule became a second
- * drawing of the same order, so it went: the figure carries the shape, the list
- * carries the words.
+ * One representation of the sequence: the timeline figure carries the shape,
+ * the list below carries the words. Don't duplicate the shape into the list.
  */
 export default function Roadmap({ planData }) {
   const map = readRoadmap(planData);

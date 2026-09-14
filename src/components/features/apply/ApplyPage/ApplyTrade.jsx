@@ -20,16 +20,15 @@ function TradeColumn({ title, items }) {
 /**
  * The trade: what they get, next to what we ask for.
  *
- * ⚠️ ONE COMPONENT RENDERS BOTH COLUMNS, AND THAT IS A CONTENT DECISION WEARING
- * A CODE DECISION'S CLOTHES. Identical type, identical spacing, identical weight
- * on both sides is what makes the page read as an exchange between two parties
- * rather than an offer with terms buried under it. The moment "What we ask" gets
- * smaller text or a muted colour, this page becomes the thing it is trying not to
- * be, and the reader it is written for spots that instantly.
+ * ⚠️ One component renders both columns. Identical type, spacing and weight on
+ * both sides is what makes the page read as an exchange between two parties
+ * rather than an offer with terms buried under it. If "What we ask" ever gets
+ * smaller text or a muted colour, this page becomes the thing it is trying
+ * not to be.
  *
- * ⚠️ THE GRID IS A SEAM, NOT A CARD EACH. A vertical rule between two columns of
- * plain text says "these two things are being weighed"; two bordered boxes say
- * "here are two features". Same information, opposite argument.
+ * ⚠️ The grid is a seam, not a card each. A vertical rule between two columns
+ * of plain text says "these two things are being weighed"; two bordered boxes
+ * say "here are two features".
  */
 export default function ApplyTrade() {
   return (

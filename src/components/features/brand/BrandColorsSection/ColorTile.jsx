@@ -15,10 +15,9 @@ export default function ColorTile({ color, slotIndex, isLarge, onDelete, onAdd, 
   const tileRef = useRef(null);
 
   const blobIndex = color?.blobIndex ?? slotIndex;
-  // ⚠️ null ON THE FIRST FRAME, AND THAT IS THE POINT. The 30k-colour dictionary
-  // loads on demand now (see useColorName), so the swatch paints immediately and
-  // the name fills in. A custom name never waits for it. Falling back to the hex
-  // keeps the line occupied either way, so nothing shifts when the name lands.
+  // null until the colour dictionary loads on demand (see useColorName). A custom
+  // name never waits for it, and the hex fallback keeps the line occupied so
+  // nothing shifts when the name lands.
   const autoColorName = useColorName(color?.hex);
   const displayName = color?.customName || autoColorName || color?.hex || null;
 

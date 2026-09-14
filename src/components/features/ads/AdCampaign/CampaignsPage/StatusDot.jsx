@@ -1,9 +1,8 @@
 "use client";
 
-// Color carries the boundary: ON-META states get distinct, saturated colors so
-// pushed plans pop; IN-BLOT drafts stay neutral gray. This clears the old
-// planning/paused collision (both were apricot) and gives each color a meaning:
-// green = delivering, amber = on Meta but paused, purple = pushed not yet live.
+// Color carries the boundary: on-Meta states get distinct, saturated colors so
+// pushed plans pop, and in-Blot drafts stay neutral gray.
+// green = delivering, apricot = on Meta but paused, purple = pushed not yet live.
 const TONES = {
   // On Meta
   live: "bg-sage", // delivering
@@ -63,10 +62,8 @@ const PILL_FILL = {
  * `inline` is the list-cell form: a small dot and quiet text, sized to sit in a
  * table row without shouting over the campaign names beside it.
  *
- * `pill` is for the campaign's own page, where "is this thing spending my money
- * right now" is the first question the page has to answer and a 12px grey line
- * under the title was not answering it. Same words, same colour logic, given
- * the weight the question actually has.
+ * `pill` is for the campaign's own page, where "is this spending my money right
+ * now" is the first question. Same words and colour logic, with more weight.
  */
 export default function StatusDot({ status, variant = "inline" }) {
   const key = (status || "").toLowerCase();

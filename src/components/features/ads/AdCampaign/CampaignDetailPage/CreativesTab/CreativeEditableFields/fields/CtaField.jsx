@@ -4,10 +4,8 @@ import { useFieldSaver } from "../useFieldSaver";
 import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
 
-// ⚠️ IMPORTED, NEVER COPIED. This list was duplicated here and drifted: it kept
-// offering GET_STARTED after that value was removed for being refused by Meta's
-// link_data.call_to_action, so the dropdown promised a button the push could not
-// ship. The owner's menu and the enum the plan validates against are one list.
+// ⚠️ Import this, never copy it. The dropdown's options must match the enum
+// the plan validates against, or it can offer a CTA push.js can't ship.
 import { META_CTAS } from "@/lib/ai/agents/blot/creativePhase/generation/singleAdSchema";
 
 const PRETTY = (s) =>

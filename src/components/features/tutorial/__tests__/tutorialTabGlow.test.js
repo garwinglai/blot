@@ -6,14 +6,9 @@ const read = (rel) => readFileSync(join(process.cwd(), "src", rel), "utf8");
 
 /**
  * The ring on the Creatives tabs. See TutorialTabGlow.
- */
-/**
- * ⚠️ THE CREATIVES STEP IS GONE AND THE TAB RING OUTLIVED IT, DELIBERATELY. The
- * walkthrough no longer tours the three Creatives tabs — the last step asks what
- * the owner wants to try instead — but the ring still costs nothing and still
- * points somewhere real if that step ever returns. It renders only while a step
- * called "creatives" is current, which is now never, so an ordinary visit to the
- * panel is untouched.
+ *
+ * No step is currently called "creatives", so the ring never paints, but it
+ * costs nothing to keep and still points somewhere real if that step returns.
  */
 describe("pointing at the tab to click next", () => {
   it("only paints during the creatives step", () => {
@@ -33,9 +28,8 @@ describe("pointing at the tab to click next", () => {
  */
 describe("the walkthrough's two new doors", () => {
   /**
-   * ⚠️ THE DEMO REPLACES A REFUSAL, IT DOES NOT BYPASS ONE. The composer really
-   * is locked at this point, so the template still must not attach. The check has
-   * to come BEFORE the attach and return.
+   * The demo replaces a refusal, it does not bypass one: the composer really
+   * is locked at this point, so the template still must not attach.
    */
   it("shows the demo instead of attaching while the tutorial runs", () => {
     const src = read("components/features/platform/panels/AdTemplatesTab/AdTemplatesTab.jsx");
@@ -45,15 +39,14 @@ describe("the walkthrough's two new doors", () => {
   });
 
   /**
-   * ⚠️ THE DEBRIEF RENDERS ON THE WORK, THE NEXT STEP ON THE RELEASE. Gating the
-   * block's own copy on the continue click would hide the very text the pause was
-   * added to give people time to read.
+   * The debrief renders on the work, the next step on the release: gating
+   * the block's own copy on the continue click would hide the text the
+   * pause was added to give people time to read.
    */
   it("renders a step's own copy off the work, not off the release", () => {
     const src = read("components/features/tutorial/TutorialStepBlock.jsx");
-    // ⚠️ THE CALL, NOT THE WORD. Both functions are discussed by name in the
-    // comments here, so matching the bare identifier fails on prose that is
-    // explaining the very distinction being asserted.
+    // The call, not the word: both function names appear in this file's own
+    // comments, so a bare identifier match would false-positive on prose.
     expect(src).toMatch(/isStepWorkDone\(/);
     expect(src).not.toMatch(/[^k]isStepDone\(/);
   });

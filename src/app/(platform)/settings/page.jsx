@@ -6,10 +6,10 @@ import { redirect } from "next/navigation";
 // it forwards them into /home with the right panel open, preserving the tab
 // and the integration status params that useIntegrationActions reads.
 //
-// ⚠️ INTEGRATIONS IS ITS OWN PANEL NOW, NOT A SETTINGS TAB. Every connect route
+// ⚠️ Integrations is its own panel, not a settings tab. Every connect route
 // still redirects here on failure (`/settings?error=meta_connect_failed`) and
 // old links still say `?tab=integrations`, so this is where those get rewritten
-// to `?panel=integrations`. Nothing outside this file needs to know it moved.
+// to `?panel=integrations`.
 export default async function Settings({ searchParams }) {
   const sp = (await searchParams) ?? {};
   const pick = (k) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]);

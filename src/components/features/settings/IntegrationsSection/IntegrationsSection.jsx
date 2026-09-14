@@ -97,10 +97,7 @@ export default function IntegrationsSection() {
 
   return (
     <div>
-      {/* ⚠️ NO HEADING HERE. This is the body of the Integrations PANEL now, and
-          that panel already prints the name and the line under it — see
-          IntegrationsPanel. It used to open with its own "Blot's friends."
-          title, which under a panel header is two titles stacked. */}
+      {/* No heading. IntegrationsPanel already prints the title and subline. */}
       <NotificationBanner notification={notification} />
 
       <IntegrationGroup title="Connected" items={connected} handlers={handlers} states={states} cols={3} />
@@ -111,13 +108,10 @@ export default function IntegrationsSection() {
         integration={preConnectModal}
         onContinue={(options) => startOAuth(preConnectModal, options)}
         /**
-         * ⚠️ IT POSTS THE MESSAGE THE OAUTH POPUP WOULD HAVE POSTED, ON PURPOSE.
-         * Everything that has to happen after a Shopify connection — refetch the
-         * integrations, start the product hydration, open its modal, fire the
-         * `shopify-connected` event the intake step listens for — already hangs
-         * off `handleOAuthMessage`. Re-implementing that chain for the keys path
-         * would give us two versions of it to keep in step, and the second one
-         * would be the one that quietly missed a step.
+         * ⚠️ Posts the same message the OAuth popup would, on purpose. Everything
+         * after a Shopify connection (refetch, product hydration, its modal, the
+         * `shopify-connected` event) hangs off `handleOAuthMessage`, so the keys
+         * path reuses that chain instead of keeping a second copy in step.
          */
         onConnected={() => {
           setPreConnectModal(null);

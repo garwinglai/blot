@@ -3,10 +3,8 @@
 /**
  * The angles being tested, and who each one is aimed at.
  *
- * ⚠️ THE BUYER REASON IS THE POINT, NOT THE HOOK. A list of hooks is a list of
- * sentences. The reason someone buys is the actual hypothesis under each ad, and it is
- * the thing the owner is best placed to tell us we have wrong. It is already written
- * on every angle and rendered nowhere.
+ * ⚠️ The buyer reason matters more than the hook. It's the actual hypothesis
+ * under each ad, and the thing the owner is best placed to tell us we have wrong.
  */
 export default function AnglesTested({ angles }) {
   if (!angles?.length) return null;

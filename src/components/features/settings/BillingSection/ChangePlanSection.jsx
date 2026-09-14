@@ -14,7 +14,7 @@ const fmt = (n) => (n || 0).toLocaleString();
  * Plan chooser for the billing tab. Free/lapsed users buy via Checkout
  * (onStartCheckout); active subscribers upgrade (immediate, prorated + full credit
  * delta) or downgrade (scheduled at period end) through /api/billing/change-plan.
- * A scheduled downgrade shows a "switches on <date>" note with a Keep button.
+ * A scheduled downgrade shows a "switch on <date>" note with an Undo button.
  *
  * The interval switch is DRAWN in every plan row but there is only ONE of it, so
  * flipping any row flips them all and the list is always comparing plans on the
@@ -105,9 +105,8 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
   // since a tier change carries it. Quoting monthly to someone moving to
   // bi-annual would name a charge they'll never see.
   //
-  // The rows now state the term charge too, so this is a confirmation of a
-  // figure the user has already read rather than the first sight of it. Keep the
-  // two in agreement by leaving both on describePrice().
+  // The rows state the term charge too. Keep the two in agreement by leaving
+  // both on describePrice().
   const targetOption = target?.options?.[shownInterval] || target?.options?.monthly;
   const targetPriceLabel = targetOption
     ? describePrice(targetOption).charge
@@ -156,10 +155,6 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
 
   return (
     <div className="rounded-2xl border border-silver/30 p-5">
-      {/* Heading and its sentence travel together in one column so the offer on
-          the right has a block to sit beside rather than a single line to crowd.
-          It used to sit level with "Plans" alone, which put a solid plum bar a
-          few pixels off the heading and a few more off the sentence under it. */}
       <div className="flex items-start justify-between gap-8">
         <div className="min-w-0">
           <div className="font-medium text-ink">Plans</div>
@@ -323,9 +318,6 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
           </Button>
         </div>
       </Modal>
-
-      {/* No CTA passed on purpose: the plans it would send them to are already
-          on screen behind this. */}
     </div>
   );
 }

@@ -20,14 +20,10 @@ import GateRowSkeleton from "./GateRowSkeleton";
 // The launch-disable wiring lives on the builder's footer — this component just
 // SHOWS the state; the footer reads useLaunchChecks(planId) too.
 //
-// ⚠️ `locked` (the plan is already pushed) STRIPS EVERY ROW ACTION. Once the
-// campaign exists on Meta, re-pinning its ad account, pixel or page moves the
-// plan's record without moving the campaign — the two would disagree, and the
-// plan is what push, the analyzer and every later edit read as the contract.
-// The rows still render, still re-check live, and still say what is wrong; they
-// just stop offering to do anything about it, because by then this page is a
-// record of what shipped. GateRow is where that is enforced, not here: callers
-// spread the raw gate object and it carries a `cta` of its own.
+// ⚠️ `locked` (the plan is already pushed) strips every row action. Re-pinning
+// the ad account, pixel, or page after push moves the plan's record without
+// moving the campaign, and the plan is the contract push, the analyzer, and later
+// edits read. Rows still render and re-check live. GateRow enforces this.
 
 const COMPONENT_BY_ID = {
   meta_account: MetaAccountGate,
@@ -95,11 +91,9 @@ export default function PreLaunchGates({
     );
   }
 
-  // Live readiness from the cohort_drafts row. Was previously read off
-  // generated_ads, but that's a frozen snapshot from the last approve-
-  // creatives bridge — editing an ad afterward left the gate stuck on
-  // checked. Cohort state updates the second the user changes anything in
-  // the Creatives tab.
+  // Live readiness from the cohort_drafts row, which updates the moment the user
+  // edits the Creatives tab. generated_ads is a frozen bridge snapshot and would
+  // leave the gate stuck.
   const creativesOk = !!creativesReady && creativesTotal > 0;
   const complianceOk = complianceRequired ? !!complianceAck : true;
 

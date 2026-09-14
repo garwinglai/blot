@@ -5,11 +5,10 @@ import useSWR, { mutate as globalMutate } from "swr";
 /**
  * The user's landing-page reads: the history list, and one full report.
  *
- * ⚠️ THE LIST DOES NOT REFETCH ITSELF. The Landing Page panel is persistent — it stays mounted
- * behind whatever else the owner opens — so there is no remount for SWR to revalidate on. Running
- * a new analysis while the panel is open would leave it missing from the history until something
- * else happened to refetch. Every path that CREATES an audit calls refreshLandingAudits().
- * Same reasoning, and the same fix, as the campaigns list.
+ * ⚠️ The list does not refetch itself. The Landing Page panel is persistent, staying mounted
+ * behind whatever else the owner opens, so there is no remount for SWR to revalidate on. Every
+ * path that creates an audit calls refreshLandingAudits(). Same reasoning, and the same fix, as
+ * the campaigns list.
  */
 
 export const LANDING_AUDITS_KEY = "/api/landing-page/audits";
@@ -69,10 +68,10 @@ export function useLandingAudit(id) {
 /**
  * Run a new analysis. Refreshes the history so the new row is there when the owner looks.
  *
- * `signal` cancels it. ⚠️ AND IT REALLY DOES STOP THE WORK, not just the waiting: Next aborts
+ * `signal` cancels it, and stops the work itself, not just the waiting: Next aborts
  * `request.signal` when the browser drops the connection, and the route passes that down to the
  * vision call. Without that, cancelling would close the tab on a job that kept running and kept
- * charging — a cancel button that only hides the spinner is worse than none.
+ * charging.
  */
 export async function runLandingAudit({ url, productId, objective, forceFresh }, { signal } = {}) {
   const res = await fetch("/api/landing-page/analyze", {

@@ -34,7 +34,7 @@ export async function POST(request) {
     }
 
     /**
-     * ⚠️ VALIDATED SERVER-SIDE, NOT JUST IN THE CARD. An unrecognised target
+     * ⚠️ Validated server-side, not just in the card. An unrecognised target
      * would be stored, read back as a real answer, and counted as volume for an
      * event nobody can push — a silent wrong number rather than a loud error.
      */

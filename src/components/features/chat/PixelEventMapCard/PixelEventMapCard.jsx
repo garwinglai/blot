@@ -10,12 +10,9 @@ import { buildMapConfirmText } from "./mapPromptText";
 /**
  * "What do your pixel's events mean?" — asked once per pixel, in chat.
  *
- * ⚠️ NOTHING IS PRE-SELECTED. Blot could read these names and guess, and it
- * would be wrong: a live pixel fires "Lead | Try Free" 30 times and every one is
- * a button click, with the account only existing after OAuth finishes. A
- * pre-filled guess gets accepted — that is what pre-filling is for — so a wrong
- * one is indistinguishable from a right one until the budget is spent. The owner
- * answers from scratch.
+ * ⚠️ Nothing is pre-selected. Event names lie (a "Lead" event can fire on a
+ * button click), and a pre-filled guess gets accepted, so a wrong one looks
+ * right until the budget is spent. The owner answers from scratch.
  *
  * Loads its own data (GET) rather than taking it through tool JSON: counts must
  * be current when someone scrolls back to a card from earlier in the thread.
@@ -77,15 +74,12 @@ export default function PixelEventMapCard({ onConfirm, disabled }) {
   const locked = !!settled || disabled;
 
   return (
-    // A stronger border and a soft lift so the card reads as a THING TO DO
-    // rather than another paragraph. It sits on the same paper as the chat, so
-    // a hairline border alone let it dissolve into the message above it.
+    // A stronger border and a soft lift so the card reads as a thing to do,
+    // not another paragraph on the same paper as the chat.
     <div className="mt-3 overflow-hidden rounded-lg border border-ink/20 bg-paper shadow-[0_1px_3px_rgba(15,23,42,0.08)]">
       <div className="border-b border-ink/10 bg-ink/[0.02] px-3 py-2.5">
         <p className="text-[13px] font-semibold text-ink">What do your pixel events mean?</p>
-        {/* Fixed copy, not written by Blot. Most people have never looked at
-            their own pixel, so this says what happened and what to do — the two
-            things the card cannot assume they already know. */}
+        {/* Fixed copy, not written by Blot. */}
         <p className="mt-0.5 text-[12px] leading-snug text-slate">
           We found a few events being recorded on your pixel. Map each one so I can use your data
           the right way.

@@ -13,9 +13,10 @@ export const CAMPAIGN_PICKER_PAGE_SIZE = 50;
  * The picker intent that means "this is the past campaign my new plan should be read
  * against" — NOT "do something to this campaign".
  *
- * ⚠️ IT IS EXCLUDED FROM EVERY BRANCH THAT PUTS A PICKED CAMPAIGN IN SCOPE. Campaign
- * context is the one switch that buys Opus and the deep effort tier and swings the turn
- * onto the analyst path, so treating a baseline pick as a campaign in scope would
- * abandon the plan mid-flow and run a report on a dead campaign instead.
+ * ⚠️ Excluded from every branch that puts a picked campaign in scope. Campaign
+ * context is the one switch that buys Opus and the deep effort tier and swings
+ * the turn onto the analyst path, so treating a baseline pick as a campaign in
+ * scope would abandon the plan mid-flow and run a report on a dead campaign
+ * instead.
  */
 export const CAMPAIGN_BASELINE_INTENT = "campaign_baseline";

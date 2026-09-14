@@ -11,16 +11,13 @@ import { ReviewPromptCard } from "@/components/features/feedback";
 /**
  * PlanTab — empty / loading / failed / analyzed router for the Plan tab.
  *
- * Empty state (no plan): "Want Blot to analyze plan?" CTA matching the
- * Overview Summary's empty state.
+ * Empty state (no plan): "Analyze now" CTA.
  * Analyzing: spinner.
  * Failed: error + retry.
  * Analyzed:
- *   - v5 plan (any source) → PlanBrief, which dispatches to PlanBriefV5.
- *     v5's full diagnostic surface (findings queue, per-ad cards, conflicts,
- *     V5Timeline, live funnel states) is the canonical view regardless of
- *     whether the plan was authored by Blot or inferred from a Meta-imported
- *     campaign — the v4 InferredPlanView's flat assessment is v4-only.
+ *   - v5 plan (any source) → PlanBrief, which dispatches to PlanBriefV5. It is
+ *     the canonical view whether the plan was authored by Blot or inferred from
+ *     a Meta-imported campaign.
  *   - meta_inferred (v4) → InferredPlanView (compact playbook-grounded view)
  *   - blot_authored (v4) → PlanBrief
  */
@@ -50,10 +47,7 @@ export default function PlanTab({ campaign, isDraft = false, showComplianceAck =
 
   if (noPlanData) {
     const handleAnalyze = () => {
-      // ⚠️ /api/tutorial NOW, NOT /api/getting-started. The floating checklist
-      // this used to feed is gone; the same milestone ticks the "analyze a
-      // campaign" item above the composer in the welcome tutorial's chat. Same
-      // column, same key, one reader.
+      // Ticks the "analyze a campaign" item in the welcome tutorial's chat.
       swrMutate("tutorial", async (current) => {
         await fetch("/api/tutorial", {
           method: "POST",
@@ -77,15 +71,11 @@ export default function PlanTab({ campaign, isDraft = false, showComplianceAck =
   // PATCH persists but the UI shows stale values until reload).
   const briefProps = { showComplianceAck, onComplianceAck, cacheCampaignId: metaCampaignId };
 
-  // v5 plans always render through PlanBrief → PlanBriefV5, regardless of
-  // source. Meta-imported v5 plans should see the same diagnostic surface
-  // as Blot-authored ones; the v4-only InferredPlanView is a fallback.
-  //
   // All three analyzed views get the testimonial ask appended. This is the
   // other half of the chat mount: the campaign_analyzed milestone is stamped
-  // from this page, so a user can hit the moment we care about without a chat
-  // turn existing to hang a card on. The card self-hides unless eligible, and
-  // both mounts share one SWR key so only one can ever be open.
+  // from this page, so a user can reach it without a chat turn. The card
+  // self-hides unless eligible, and both mounts share one SWR key so only one
+  // can be open.
   const analyzedView = isV5Plan(plan.plan_data) ? (
     <PlanBrief plan={plan} {...briefProps} />
   ) : plan.source === "meta_inferred" ? (

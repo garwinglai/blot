@@ -1,22 +1,15 @@
 /**
  * The rotating glow ring on the chat composer, as CSS custom properties.
  *
- * ⚠️ THESE ARE var() REFERENCES, NOT HEX, AND THAT IS THE WHOLE POINT. There
- * used to be two arrays here — GLOW_COLORS and GLOW_COLORS_LIGHT — chosen at
- * render time with `useTheme().isDark`. That is a hydration bug by construction:
- * ThemeProvider starts dark and only reads localStorage in an effect, so the
- * server always emitted the dark ring, and a light-mode client hydrated a
- * different conic-gradient. React reported an unpatchable mismatch on /home.
+ * ⚠️ These must stay var() references, never hex or a theme-branched array.
+ * ThemeProvider starts dark and only reads localStorage in an effect, so any
+ * value chosen at render time by `useTheme().isDark` (even guarded on
+ * `mounted`) can differ between server and client and produce an unpatchable
+ * hydration mismatch. Since the rendered string never depends on the theme,
+ * the browser substitutes the colours from :root / :root.dark in globals.css,
+ * and the ring also follows the theme toggle instantly with no re-render.
  *
- * Guarding the branch on `mounted` was tried and was NOT enough — the provider's
- * effect can run before this subtree hydrates, flipping the value mid-hydration.
- * The only version that cannot break is one where the rendered string does not
- * depend on the theme at all. The browser substitutes the colours from :root /
- * :root.dark in globals.css.
- *
- * Bonus: the ring now follows the theme toggle instantly, with no re-render.
- *
- * ⚠️ ADDING A COLOUR MEANS ADDING A TOKEN IN BOTH BLOCKS of globals.css. A
+ * ⚠️ Adding a colour means adding a token in both blocks of globals.css. A
  * var() with no definition resolves to nothing and the gradient stop vanishes.
  */
 export const GLOW_COLORS = [

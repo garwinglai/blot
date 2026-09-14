@@ -2,11 +2,9 @@ import { describe, it, expect } from "vitest";
 import { isHistoryLoading, isEmptyThread } from "../chatColumnState";
 
 /**
- * ⚠️ THESE GUARD A BLANK SCREEN, WHICH IS THE ONE BUG NOBODY REPORTS ACCURATELY.
- * An empty chat column looks identical whether the rows are two hundred
- * milliseconds away, never coming, or already on screen and scrolled past — so
- * the only way to keep the three apart is to name each one and hold it here.
- * Reported 2026-09-08 as "logging in shows a blank screen with just the chatbox".
+ * ⚠️ An empty chat column looks the same whether rows are still loading, never
+ * coming, or already on screen and scrolled past, so each case is named and
+ * checked separately below.
  */
 
 const loading = (over) => ({
@@ -33,10 +31,6 @@ describe("isHistoryLoading", () => {
     expect(isHistoryLoading(loading({ conversationId: null }))).toBe(false);
   });
 
-  /**
-   * The three windows the old `isFetchingConversation` test missed. Each one
-   * rendered a composer at the bottom of an empty column.
-   */
   it("covers the frame before a request has gone out", () => {
     // Nothing fetched, nothing rendered, nothing streaming.
     expect(isHistoryLoading(loading({ serverCount: null }))).toBe(true);
@@ -52,10 +46,7 @@ describe("isHistoryLoading", () => {
     expect(isHistoryLoading(loading({ serverCount: 6, renderedCount: 6 }))).toBe(false);
   });
 
-  /**
-   * ⚠️ A REAL ZERO IS NOT A LOAD. A skeleton here promises messages that are
-   * never coming, and it would never come down.
-   */
+  /** ⚠️ A real zero is not a load. A skeleton here would promise messages that are never coming. */
   it("is false once the server has answered that there is nothing", () => {
     expect(isHistoryLoading(loading({ serverCount: 0 }))).toBe(false);
   });
@@ -77,9 +68,8 @@ describe("isEmptyThread", () => {
   });
 
   /**
-   * ⚠️ THE ONE THAT MUST NOT MISFIRE. `null` means the read is still out, and
-   * treating it as empty would throw the reader back to the greeting on every
-   * conversation switch.
+   * ⚠️ `null` means the read is still out. Treating it as empty would throw the
+   * reader back to the greeting on every conversation switch.
    */
   it("is false while the server has not answered", () => {
     expect(isEmptyThread(empty({ serverCount: null }))).toBe(false);
@@ -102,8 +92,8 @@ describe("isEmptyThread", () => {
   });
 
   /**
-   * ⚠️ THE FAILURE BANNER LIVES IN THE ACTIVE VIEW ONLY. A turn that just blew
-   * up must not take its own explanation off screen with it.
+   * ⚠️ The failure banner lives in the active view only. A turn that just failed
+   * must not take its own explanation off screen with it.
    */
   it("keeps the thread when the last turn errored", () => {
     expect(isEmptyThread(empty({ hasError: true }))).toBe(false);

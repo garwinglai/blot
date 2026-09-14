@@ -4,19 +4,14 @@
  * One section of the strategy: a heading, then the one sentence the section exists
  * to prove, then the evidence.
  *
- * ⚠️ THE HEADING IS BODY-FACE, NOT A MONO EYEBROW, AND THAT WAS A CORRECTION. The
- * first pass borrowed CompetitorReport's 10.5px mono uppercase eyebrow. On that
- * surface it labels one or two figures; here it ran six times down a single column
- * and stopped reading as a heading at all — the page had no level between its title
- * and its body, so nothing anchored the eye. Mono uppercase is now reserved for the
- * two places it is genuinely a data LABEL: the fact column and the roadmap's day
- * markers.
+ * ⚠️ The heading is body-face, not a mono eyebrow like CompetitorReport's.
+ * Mono uppercase is reserved for genuine data labels (the fact column, the
+ * roadmap's day markers); repeated as a section heading it stops reading as a
+ * heading at all.
  *
- * ⚠️ AND THERE IS NO CARD. The previous version wrapped every section in
- * `rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper`, which is
- * the Campaign SETTINGS form's motif one click away. A document that argues should
- * not borrow the chrome of a form that collects. Structure here is whitespace and
- * one hairline.
+ * ⚠️ No card wrapper. This is a document that argues, not a form that
+ * collects, so structure is whitespace and one hairline rather than a
+ * bordered card.
  */
 export default function ReportSection({ heading, claim, children, emphasis = false }) {
   return (

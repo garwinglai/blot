@@ -1,12 +1,11 @@
 "use client";
 
 /**
- * The four outreach cells for one business.
+ * The outreach cells for one business.
  *
- * ⚠️ OPTIMISTIC, BUT RECONCILED. The tick flips instantly because ticking 1,000
- * boxes behind a round trip each is unusable, and the server's returned row then
- * overwrites the guess — so the coupling rules (ticking a channel also sets
- * Contacted) show up without the UI having to re-implement them.
+ * Ticks flip optimistically, then the server's returned row overwrites the
+ * guess. That is how coupling rules (a channel tick also sets Contacted) reach
+ * the UI without being re-implemented here.
  */
 
 const FIELDS = ["contacted", "contacted_linkedin", "contacted_instagram", "contacted_tiktok", "replied"];

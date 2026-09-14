@@ -66,10 +66,7 @@ export default function BrandVoiceExamplesField({ items = [], onChange }) {
             )}
           </div>
         ))}
-{/* ⚠️ READ-ONLY HIDES THE CONTROLS, IT DOES NOT DISABLE THEM. An add box
-          you cannot add from and a remove cross that does nothing are worse
-          than no controls at all: they invite a click and then ignore it. What
-          is left is the list, which is the part worth reading. See
+{/* Read-only hides the controls rather than disabling them. See
           ReadOnlyFields. */}
         {!readOnly && items.length < MAX_ITEMS && (
           <div className="flex items-start gap-2">

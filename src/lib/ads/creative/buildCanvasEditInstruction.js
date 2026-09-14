@@ -2,26 +2,19 @@
  * The instruction the canvas editor sends when someone asks AI to change an
  * image, with the brand attached ONLY when the brand is actually the subject.
  *
- * The canvas route used to send the raw prompt straight to Fal. That is right
- * for most of what people type there ("make brighter", "remove the vase") and
- * badly wrong for the rest: "add a headline that says 50% off" produced whatever
- * black sans-serif the model felt like, on an ad whose every other element came
- * out of the art director in the brand's rust and cream. Same image, two
- * different companies, depending on which panel you used.
+ * Most canvas asks ("make brighter", "remove the vase") go through verbatim,
+ * because wrapping a scene change in a palette instruction fights the edit. Asks
+ * about TEXT or COLOUR get the brand added, or the model sets new text in whatever
+ * type and colour it likes, off the brand the rest of the ad was made in.
  *
- * So this does not wrap everything. Wrapping a scene change in a palette
- * instruction fights the edit, which is why the route deliberately sent prompts
- * through untouched in the first place. It adds the brand when the ask is about
- * TEXT or about COLOUR, and returns the prompt verbatim otherwise.
- *
- * Pure — no IO, fully unit-testable.
+ * Pure, no IO.
  */
 
 import { brandColors, brandFonts } from "@/lib/brand/brandStyle";
 
 // Asks where the brand is the subject. Deliberately a keyword test rather than a
 // model call: this is routing, it runs on every keystroke-driven edit, and a miss
-// costs nothing (the prompt goes through exactly as it does today).
+// costs nothing (the prompt goes through verbatim).
 const TEXT_WORDS = /\b(text|headline|caption|title|copy|word|words|say|says|saying|write|label|banner|sticker|badge|type|font|typography|cta|button|subtitle|tagline)\b/i;
 const COLOR_WORDS = /\b(colou?r|colou?rs|palette|recolou?r|tint|shade|brand|on-brand|branding)\b/i;
 

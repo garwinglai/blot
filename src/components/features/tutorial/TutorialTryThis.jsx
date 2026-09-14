@@ -4,30 +4,17 @@ import { TRY_THIS_TITLE } from "@/lib/tutorial/tutorialScript";
 import TutorialCopyPrompt from "./TutorialCopyPrompt";
 
 /**
- * The boxed instruction at the end of a choice.
+ * The boxed instruction at the end of a choice: the one thing to act on, after
+ * Blot has explained the options above it.
  *
- * ⚠️ IT IS A BOX BECAUSE IT IS THE ONE THING TO ACT ON. Everything above it is
- * Blot explaining the options; this is the sentence that says go and type
- * something. In flat prose it read as a fifth paragraph and people finished the
- * block without doing anything.
+ * Sunk into the page (`bg-sand`, inset shadow) rather than raised like the other
+ * cards in the transcript, so it reads as a place the instruction rests, not as
+ * another thing to click. `bg-sand` is the ramp's one sunken step (sand → paper
+ * → card → raised, see globals.css); the inset shadow alone barely reads in dark
+ * mode without that value step.
  *
- * ⚠️ IT IS SUNK INTO THE PAGE RATHER THAN RAISED OFF IT. Every other container in
- * the transcript is a card sitting on the surface — the action cards, the unlock
- * list, the dock — and one more of those reads as a fourth thing to click. A well
- * reads as part of the page holding something, which is what this is: a place the
- * instruction rests, not a control. Owner's call 2026-09-10.
- *
- * ⚠️ `bg-sand`, NOT A CUSTOM COLOUR, BECAUSE THE RAMP ALREADY HAS A SUNKEN STEP.
- * sand → paper → card → raised runs from sunken to floating in both themes (see
- * globals.css), so the hole is one step DOWN from the column it is cut into and
- * the copy button inside it is one step up, back at `paper`. The inner shadow is
- * what sells the edge; the value step is what makes it read in dark mode, where a
- * shadow alone is nearly invisible.
- *
- * ⚠️ THE "@" IS PICKED OUT, because it is the only character in the walkthrough
- * that does something. Tagging the product is what makes the answer about their
- * catalogue rather than about a noun they typed, and it is the single mechanic
- * most likely to be missed.
+ * The "@" is picked out because it is the only character in the walkthrough
+ * that does something: tagging the product ties the answer to their catalogue.
  */
 export default function TutorialTryThis({ lines, prompt, promptNote }) {
   if (!lines?.length) return null;
@@ -56,9 +43,8 @@ export default function TutorialTryThis({ lines, prompt, promptNote }) {
       </div>
       {/* The words to take to the composer. See TutorialCopyPrompt. */}
       {prompt && <TutorialCopyPrompt text={prompt} />}
-      {/* ⚠️ UNDER THE BUTTON, NOT IN THE PROSE ABOVE IT. It is about what happens
-          AFTER the press, so it belongs to the button — and the one place it has
-          to be read is the moment somebody is deciding whether to wait. */}
+      {/* Under the button, not in the prose above it, since it describes what
+          happens after the press. */}
       {promptNote && (
         <p className="mt-1.5 text-[12px] leading-relaxed text-slate">{promptNote}</p>
       )}

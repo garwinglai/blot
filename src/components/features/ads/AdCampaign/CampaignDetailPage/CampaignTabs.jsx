@@ -28,13 +28,9 @@ export default function CampaignTabs({
   // the active button's live offset/width and animate the indicator's transform
   // + width to match — fluid left-to-right motion instead of a hard swap.
   //
-  // ⚠️ IT USED TO BE A SOLID PLUM PILL AND THAT MADE IT THE LOUDEST THING ON THE
-  // PAGE. A filled accent block spends the one accent colour on navigation, on a
-  // screen whose job is to show numbers — and the view-mode toggle two rows below
-  // already said "which of these is selected" with a quiet bg-plum/15. Two
-  // treatments for one idea, and the shoutier one was on the less important
-  // control. The measurement machinery is unchanged; only the indicator moved
-  // from behind the label to under it.
+  // A quiet underline, not a filled pill: the view-mode toggle two rows below
+  // already uses bg-plum/15 to say "which of these is selected", and a screen
+  // whose job is to show numbers shouldn't spend the accent colour twice.
   const btnRefs = useRef({});
   const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
 

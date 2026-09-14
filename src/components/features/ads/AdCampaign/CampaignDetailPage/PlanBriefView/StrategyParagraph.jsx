@@ -11,14 +11,12 @@ export default function StrategyParagraph({ vm, brandKit }) {
   if (!vm) return null;
 
   const audienceCount = vm.adSetCount || 1;
-  // Source of truth for both counts is getAdAndAngleCounts. The helper
-  // reads v5 test_structure first, falls back to v4 creative_capacity.
-  // We shim a plan_data-shaped object from the vm — both surfaces are now
-  // exposed on the v4 vm, so the helper gets the same numbers as the
-  // server-side [CREATIVE PHASE] system block. If the helper returns 0,
-  // we omit the structure line entirely rather than fabricating — the
-  // prior `|| 5` fallback produced phantom angle counts that disagreed
-  // with every other surface in the app.
+  // Source of truth for both counts is getAdAndAngleCounts, so this matches
+  // the server-side [CREATIVE PHASE] system block. We shim a plan_data-shaped
+  // object from the vm since the helper reads v5 test_structure first, then
+  // falls back to v4 creative_capacity. If the helper returns 0, omit the
+  // structure line rather than fabricating a count — a hardcoded fallback
+  // would disagree with every other surface in the app.
   const planDataShim = {
     test_structure: vm.testStructure || null,
     ad_sets: vm.adSets,

@@ -44,17 +44,13 @@ export default function PriceBlock({ planId, interval, onIntervalChange }) {
         <span className="mb-1.5 text-base text-slate">/month</span>
       </div>
 
-      {/* ⚠️ THE SAME LINE THE SWITCH USED TO CARRY, SHOWN STANDALONE WHEN THERE
-          IS NO SWITCH. The headline is per-month on both terms so the two plans
-          stay directly comparable, which means the amount that actually leaves
-          the account is never on screen unless this says it. Leaving the total to
-          Stripe's checkout page made it a surprise at the exact moment the reader
-          was deciding to trust us.
+      {/* Shown standalone when there is no switch (onIntervalChange unset). The
+          headline is per-month on both terms, so the amount that actually
+          leaves the account is never on screen unless this line says it.
 
-          ⚠️ RESERVED ON BOTH INTERVALS, FADED NOT UNMOUNTED. Both cards flip
-          together from one control above them, so a line that appeared and
-          disappeared would shift the grid and everything under it on every
-          toggle. min-h holds the row either way. */}
+          ⚠️ Reserved on both intervals, faded not unmounted. Cards flip together
+          from one control above them, so a line that appeared and disappeared
+          would shift the grid on every toggle. min-h holds the row either way. */}
       {semi && !onIntervalChange ? (
         <p
           aria-hidden={option.interval !== "semiannual"}

@@ -77,10 +77,10 @@ async function saveCreatives(supabase, userId, planId, creatives, lockedState) {
 /**
  * Write the plan's new ad count and fold the change into the edit ledger.
  *
- * NEVER THROWS. This runs after the ad box is already committed, and the box is
- * the user's actual intent — throwing here 500'd the whole request, so the
- * client rolled its optimistic row back while the server kept the ad. The user
- * saw "couldn't add the ad" next to an ad that had, in fact, been added.
+ * ⚠️ Never throws. This runs after the ad box is already committed, and the box
+ * is the user's actual intent — a thrown error here would 500 the whole request
+ * and roll back the client's optimistic row while the server keeps the ad,
+ * telling the user the add failed when it actually succeeded.
  *
  * On failure the count stays where it was and no ledger row appears, which is
  * honest: the plan genuinely didn't change. `plan: null` tells the caller not to
@@ -281,13 +281,11 @@ export async function removeAdsFromPlan({
 /**
  * Remove an ad set AND the ads inside it.
  *
- * ⚠️ THE ADS USED TO SURVIVE, AND NOBODY WAS TOLD. `buildRemoveAdSet` only ever
- * edited plan_data; the ad boxes live on a different row (creative_cohort_drafts)
- * keyed by `ad_set_index`, and nothing rewrote them. So deleting ad set 1 of 2
- * left its ads pointing at an index that no longer existed, `getCreativeAdSetIndex`
- * clamped them into the surviving set, and three ads the owner thought they had
- * just deleted reappeared under a different ad set with the budget re-split
- * around them. An ad set is the box its ads live in: deleting it deletes them.
+ * ⚠️ An ad set is the box its ads live in: deleting it must delete them too.
+ * `buildRemoveAdSet` only ever edits plan_data; the ad boxes live on a different
+ * row (creative_cohort_drafts) keyed by `ad_set_index`, so leaving them alone
+ * strands them pointing at an index that no longer exists, and
+ * `getCreativeAdSetIndex`'s clamp silently re-homes them into the surviving set.
  *
  * @returns {Promise<{ok: true, removedAdSetIndex: number, removedAds: number[],
  *                    adCount: number, draft: Object, plan: Object,
@@ -301,11 +299,10 @@ export async function removeAdSetFromPlan({ supabase, userId, planId, adSetIndex
 
   const adSets = getAdSets(plan.plan_data);
   /**
-   * ⚠️ NO COERCION. `Number(null)` and `Number("")` are both 0, which is a valid
-   * index — so a call that forgot to pass one would delete the FIRST ad set and
-   * its ads. On a destructive operation an absent argument has to be an error,
-   * never a default. (The route validates too; this is the half that can't be
-   * bypassed by a future caller.)
+   * ⚠️ No coercion. `Number(null)` and `Number("")` are both 0, a valid index —
+   * so a call that forgot to pass one would delete the first ad set and its ads.
+   * On a destructive operation an absent argument must be an error, never a
+   * default. (The route validates too; this is the half no future caller can skip.)
    */
   if (typeof adSetIndex !== "number" || !Number.isInteger(adSetIndex)) {
     return { ok: false, error: "ad_set_not_found" };
@@ -341,14 +338,12 @@ export async function removeAdSetFromPlan({ supabase, userId, planId, adSetIndex
   }
 
   /**
-   * ⚠️ THE PLAN IS WRITTEN FIRST HERE, THE OPPOSITE ORDER TO addAdToPlan.
-   * There, the ad box is the user's intent and a failed count sync is survivable.
-   * Here the ads are what the call DESTROYS, so the write that can fail has to go
-   * first: delete the boxes before the plan and a failed plan write leaves an ad
-   * set standing with its ads gone, which nothing can undo. This order's worst
-   * case is the reverse — the set is gone and its boxes linger — and that is
-   * merely the behaviour that existed before this function, which the clamp in
-   * getCreativeAdSetIndex already absorbs.
+   * ⚠️ The plan is written first here, the opposite order to addAdToPlan. There,
+   * the ad box is the user's intent and a failed count sync is survivable. Here
+   * the ads are what the call destroys, so deleting the boxes before the plan
+   * risks a failed plan write leaving an ad set standing with its ads already
+   * gone — unrecoverable. Writing the plan first means the worst case is the set
+   * gone with its boxes lingering, which getCreativeAdSetIndex's clamp absorbs.
    */
   const { plan: updatedPlan, editLedger, synced } = await syncPlanCount(
     supabase,

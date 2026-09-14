@@ -3,17 +3,13 @@
  * Takes an arbitrary daily budget and returns projected outcomes.
  * Pure function — no API calls.
  *
- * KEY CHANGE (2026-04-03): Uses industry benchmark CPA as the cost estimate
- * (what Meta will likely charge), NOT break-even CPA (price × margin).
- * Break-even CPA is now a separate profitability signal.
+ * The cost estimate is what Meta will likely charge, NOT break-even CPA
+ * (price × margin). Break-even CPA is a separate profitability signal.
  *
- * KEY CHANGE (2026-05-03): For Sales objective, switched from
- * `priceCents / industry_avg_roas` to funnel-derived CPA via
- * `projectCpaFromFunnel` (CPM ÷ CTR × CVR). The price/avg_roas formula was
- * circular — it assumed the user would automatically match industry-average
- * ROAS at any budget, which is unfounded. Funnel math reflects how Meta
- * actually charges (per impression) and converts (CTR/CVR), so the
- * recommendation now matches what the plan generator shows.
+ * For Sales, cost is funnel-derived via `projectCpaFromFunnel` (CPM ÷ CTR × CVR),
+ * which matches what the plan generator shows. `priceCents / industry_avg_roas`
+ * would be circular, since it assumes the user hits industry-average ROAS at
+ * any budget.
  *
  * Composes primitives from industryBenchmarks and objectivePlacementPlaybook.
  */
@@ -68,11 +64,10 @@ export function computeBudgetImpact({
   industryCategory = null,
   resolvedBenchmarks = null,
   // Confirmed tax settings from the market profile: { asked, inclusive, rate_pct }.
-  // Null (the default) leaves every number exactly as it was.
+  // Null (the default) applies no tax adjustment.
   tax = null,
   // The ad account's billing currency — every cents figure in and out of here is
-  // Meta money. Defaults to USD so a caller that has not been threaded yet emits
-  // exactly the string it emitted before.
+  // Meta money. Defaults to USD for callers that do not pass one.
   currency = "USD",
 }) {
   if (!dailyCents || dailyCents <= 0) {
@@ -97,9 +92,7 @@ export function computeBudgetImpact({
   const benchmarks = overlayBench(resolvedBenchmarks, legacy);
 
   // Estimated cost per event — what Meta will likely charge.
-  // For Sales: funnel math (CPM ÷ CTR × CVR) is the honest projection. The
-  // earlier `priceCents / avg_roas` formula was circular — it assumed the
-  // user would automatically hit industry-average ROAS at any budget.
+  // For Sales: funnel math (CPM ÷ CTR × CVR) is the honest projection.
   // Leads/Traffic still use CPL/CPC direct benchmarks (those ARE the cost
   // per event for those objectives, no funnel translation needed).
   let costPerEventCents;
@@ -113,8 +106,7 @@ export function computeBudgetImpact({
       costPerEventCents = benchmarks.cpa_cents;
     } else {
       // No funnel projection and no real benchmark — a pure guess, not a sourced
-      // number. Label it honestly so the plan can't present it as a benchmark
-      // (feedback_research_quality: cite it or say it's a guess).
+      // number. Label it honestly so the plan can't present it as a benchmark.
       costPerEventCents = 3800;
       cpaSource = "hardcoded_fallback";
     }
@@ -142,11 +134,10 @@ export function computeBudgetImpact({
   // Break-even CPA: max you can spend per sale and still profit (Sales only).
   // This is a profitability threshold, NOT a cost estimate.
   //
-  // ⚠️ NET OF TAX, WHEN THE OWNER HAS CONFIRMED THEIR PRICES CARRY IT. The tax in
-  // a VAT-market shelf price is not the business's money, so including it here
-  // raised the ceiling by roughly the tax rate — and profitabilityStatus below
-  // reads straight off this number, which is how an unprofitable campaign got
-  // graded "profitable".
+  // ⚠️ Net of tax when the owner has confirmed their prices include it. VAT in a
+  // shelf price is not the business's money. Including it raises the ceiling by
+  // roughly the tax rate, and profitabilityStatus below reads straight off this
+  // number, so an unprofitable campaign would grade "profitable".
   let breakEvenCpaCents = null;
   if (objectiveKey === "OUTCOME_SALES" && marginPercent && priceCents) {
     breakEvenCpaCents = Math.round(netOfTax(priceCents, tax) * (marginPercent / 100));

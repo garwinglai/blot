@@ -78,17 +78,12 @@ export default function ProductManagementPanel() {
         setSaveStatus("saved");
         savedTimerRef.current = setTimeout(() => setSaveStatus("idle"), 1500);
         /**
-         * ⚠️ ANNOUNCED HERE BECAUSE THIS IS THE ONE PLACE EVERY PRODUCT WRITE
-         * PASSES THROUGH — row autosave, the modal, bulk delete, image changes.
-         * The welcome tutorial's product-details step is finished by evidence in
-         * the database rather than by a click, so before this it could only find
-         * out on a 4-second poll: the owner typed a margin and watched an unticked
-         * row do nothing for several seconds. Announcing the drain (not each
-         * individual save) means one revalidation after a burst of edits.
+         * ⚠️ Every product write passes through here (row autosave, the modal,
+         * bulk delete, image changes). Announcing the drain, not each save, means
+         * one revalidation after a burst of edits.
          *
-         * ⚠️ AND IT STAYS A NOTIFICATION, NOT A CALL. This panel knows nothing
-         * about the tutorial and must not — it is a plain products editor that any
-         * account opens. Whoever cares listens; see TutorialContext.
+         * Keep it an event, not a call. This panel must not know about the
+         * tutorial. TutorialContext listens.
          */
         window.dispatchEvent(new CustomEvent("blot:products-saved"));
       }
@@ -169,15 +164,9 @@ export default function ProductManagementPanel() {
   }, [shopifyConnected, openPanel]);
 
   /**
-   * ⚠️ THIS REPLACED THE SHOPIFY OPTION FOR EVERYONE WHO IS NOT ALREADY CONNECTED —
-   * 2026-09-09, alongside Shopify moving to "coming soon" in Settings. Offering a
-   * connect flow that is not ready is worse than offering nothing; reading the owner's
-   * own site is the thing that actually works today, for every business type.
-   *
-   * `allow_existing` is what lets it run over a catalogue that already has rows. The
-   * route refuses by default because the tutorial must never write guessed products
-   * beside real Shopify ones, but a deliberate click here is not that case. The route
-   * dedupes by title, so a second click adds nothing rather than doubling the list.
+   * `allow_existing` lets the scrape run over a catalogue that already has rows. The
+   * route refuses by default so the tutorial never writes guessed products beside
+   * real ones. The route dedupes by title, so a second click adds nothing.
    */
   const [scraping, setScraping] = useState(false);
   // { tone, title, detail } from describeScrapeOutcome — five cases, see that module.
@@ -262,9 +251,8 @@ export default function ProductManagementPanel() {
     });
   }, [trackSave]);
 
-  // ⚠️ A PICK REPLACES, IT DOES NOT ADD. A product carries one image — the one
-  // every generator reads — so choosing a new one unlinks whatever was there.
-  // Legacy rows holding several converge to one the first time this runs.
+  // ⚠️ A pick replaces, it does not add. A product carries one image, so choosing
+  // a new one unlinks every other linked image.
   const handleImageSelected = useCallback(async (assets) => {
     const asset = assets[0];
     if (!pickerProductId || !asset) { setPickerProductId(null); return; }
@@ -323,10 +311,8 @@ export default function ProductManagementPanel() {
               <div className="absolute right-0 top-full mt-1 z-50 min-w-[150px] bg-paper border border-slate/20 rounded-xl shadow-lg py-1">
                 <MenuItem icon={PlusIcon} onClick={handleAddManual}>Manual</MenuItem>
                 {/*
-                  ⚠️ SHOPIFY SHOWS ONLY TO A STORE THAT IS ALREADY CONNECTED. The option
-                  used to send everyone else to the integrations panel to set it up, and
-                  that connection moved to "coming soon" on 2026-09-09 — so for every
-                  other owner this row was a door onto a wall.
+                  Shopify shows only to a store that is already connected. Connecting
+                  Shopify is "coming soon", so offering it to anyone else leads nowhere.
                 */}
                 {shopifyConnected && (
                   <MenuItem
@@ -338,9 +324,8 @@ export default function ProductManagementPanel() {
                   </MenuItem>
                 )}
                 {/*
-                  The label stays put. The menu closes on click, so a "loading…"
-                  label here would be a loading state nobody can see — the overlay
-                  below the toolbar is what actually tells the owner it is running.
+                  No loading label here. The menu closes on click, so the overlay
+                  below is what shows the scrape is running.
                 */}
                 <MenuItem icon={ArrowDownTrayIcon} onClick={handleScrapeSite} disabled={scraping}>
                   From my website
@@ -348,10 +333,8 @@ export default function ProductManagementPanel() {
               </div>
             )}
           </div>
-          {/* ⚠️ `danger-solid` CARRIES `text-coal`, NOT CREAM. apricot is a LIGHT
-              fill in both themes, so the cream label this had measured 1.8:1 —
-              the count on a delete button was the least legible text in the
-              panel. */}
+          {/* ⚠️ `danger-solid` carries `text-coal`, not cream. Apricot is a light
+              fill in both themes, and cream on it is unreadable. */}
           {selectedIds.size > 0 && (
             <Button
               variant="danger-solid"
@@ -398,14 +381,9 @@ export default function ProductManagementPanel() {
       )}
 
       {/*
-        ⚠️ THE LOADING STATE HAS TO BE ON THE PAGE, and the first version put it in the
-        Add menu — which closes the instant you click. So the owner pressed a button,
-        the menu vanished, and nothing moved for the thirty to sixty seconds a crawl
-        takes. Every one of them would have clicked again.
-
-        It covers the WHOLE panel, toolbar included, which is deliberate: while a crawl is
-        running there is nothing useful to do here, and leaving the Add button live is an
-        invitation to start a second one. Absolute `inset-0` against the `relative` root.
+        A crawl takes thirty to sixty seconds. The overlay covers the whole panel,
+        toolbar included, so the Add button cannot start a second one. Absolute
+        `inset-0` against the `relative` root.
       */}
       {scraping && (
         <div
@@ -424,10 +402,9 @@ export default function ProductManagementPanel() {
         </div>
       )}
 
-      {/* Product Table. @container/prow drives BOTH the column header (below)
+      {/* Product Table. @container/prow drives both the column header (below)
           and every ProductRow's card↔table reflow off the same width, so they
-          always flip together — no band where the header is a table but the rows
-          are still cards (which a per-row container hit under the scrollbar). */}
+          always flip together. A per-row container would flip at a different width. */}
       <div className="@container/prow flex-1 overflow-y-auto overflow-x-auto">
         {/* Sticky header — column labels double as sort controls. Hidden on a
             narrow panel where rows render as stacked cards with inline labels. */}
@@ -455,11 +432,8 @@ export default function ProductManagementPanel() {
           ))}
         </div>
 
-        {/* ⚠️ THE SEARCH BOX AND THE ADD BUTTON USED TO VANISH HERE. An early
-            return on isLoading replaced the whole panel with "Loading
-            products...", so the toolbar and the column header appeared a beat
-            after the panel did and pushed the list down as they landed. Only
-            the rows are unknown, so only the rows stand in. */}
+        {/* Only the rows stand in while loading. The toolbar and header render
+            at once so nothing shifts when the data lands. */}
         {isLoading ? (
           <SkeletonRows rows={7} label="Loading products" className="px-3 pt-1" />
         ) : sorted.length === 0 ? (

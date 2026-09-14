@@ -6,14 +6,12 @@ import { useCallback } from "react";
 /**
  * The pre-signup onboarding session.
  *
- * ⚠️ THERE IS NO ID IN HERE AND THERE MUST NOT BE. The row is addressed by an
- * httpOnly cookie the browser attaches on its own, so this hook never holds,
- * passes, or even sees the token. That is what stops a lead id from leaking into
- * a URL, a log line, or a Referer header on the way out to Google.
+ * ⚠️ No lead id or token lives in this hook. The row is addressed by an httpOnly
+ * cookie the browser attaches itself, which keeps the id out of URLs, log lines,
+ * and Referer headers.
  *
- * ⚠️ WHAT COMES BACK IS ALREADY REDACTED. leadStore.publicLead strips the
- * findings out of an unclaimed audit server-side. Nothing on the client has to
- * remember to hide them, and nothing on the client CAN reveal them.
+ * ⚠️ Responses are already redacted. leadStore.publicLead strips the findings
+ * from an unclaimed audit server-side, so the client has nothing to hide.
  */
 
 const fetchLead = async () => {
@@ -33,11 +31,9 @@ const fetchLead = async () => {
 export function useLead({ initialLead } = {}) {
   const { data: lead, isLoading, mutate } = useSWR("onboarding-lead", fetchLead, {
     /**
-     * ⚠️ `fallbackData` IS WHAT REMOVES THE LOADING SCREEN, and `undefined` is
-     * deliberately different from `null` here. SWR treats undefined as "no
-     * fallback, go and load"; null is a real answer meaning "this visitor has no
-     * lead", which is the common case and the one the spinner was wasting a
-     * round trip on. Passing null through is the whole optimisation.
+     * ⚠️ `fallbackData` skips the loading screen, and `undefined` differs from
+     * `null` here. SWR treats undefined as "no fallback, go and load". null is a
+     * real answer, "this visitor has no lead", and is the common case.
      */
     fallbackData: initialLead === undefined ? undefined : initialLead,
     revalidateOnFocus: false,
@@ -56,26 +52,23 @@ export function useLead({ initialLead } = {}) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      // ⚠️ THE STATUS RIDES BACK, because the caller has to tell "you typed
-      // something we cannot use" from "our side is broken". The first is a
-      // sentence under the field; the second must not strand someone who came
-      // here to create an account. See the fallback in LeadFlow.handleStart.
+      // ⚠️ The status is returned so the caller can tell bad input (a message
+      // under the field) from a server failure, which must not strand someone
+      // creating an account. See the fallback in LeadFlow.handleStart.
       return { error: data.error || "Something went wrong. Try again.", status: res.status };
     }
     /**
-     * ⚠️ A 200 HERE IS NOT ALWAYS A LEAD. When the address already has an
-     * account the route answers `{accountExists, provider}` and no row —
-     * writing `data.lead` into the cache then would set it to undefined and
-     * knock the flow back to a blank step one. Returned untouched for the
-     * caller to render as a different door.
+     * ⚠️ A 200 is not always a lead. When the address already has an account
+     * the route answers `{accountExists, provider}` with no row. Writing
+     * `data.lead` into the cache would set it to undefined and reset the flow to
+     * a blank step one, so this returns before the cache write.
      */
     if (data.accountExists) return { accountExists: true, provider: data.provider };
 
     /**
-     * ⚠️ ALSO A 200 WITH NO LEAD, for the same cache reason as accountExists
-     * above. The website is already somebody's, so no row is ever written for
-     * this attempt and nothing is crawled. There is no override: the caller's
-     * only forward door is the contact form.
+     * ⚠️ Also a 200 with no lead, same cache reason. The website already belongs
+     * to an account, so no row is written and nothing is crawled. The caller's
+     * only way forward is the contact form.
      */
     if (data.websiteHasAccount) return { websiteHasAccount: true, websiteUrl: data.websiteUrl };
 
@@ -89,11 +82,10 @@ export function useLead({ initialLead } = {}) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { error: data.error || "I couldn't open that address." };
     /**
-     * ⚠️ A 200 HERE IS NOT ALWAYS A LEAD. When the address already has an
-     * account the route answers `{accountExists, provider}` and no row —
-     * writing `data.lead` into the cache then would set it to undefined and
-     * knock the flow back to a blank step one. Returned untouched for the
-     * caller to render as a different door.
+     * ⚠️ A 200 is not always a lead. When the address already has an account
+     * the route answers `{accountExists, provider}` with no row. Writing
+     * `data.lead` into the cache would set it to undefined and reset the flow to
+     * a blank step one, so this returns before the cache write.
      */
     if (data.accountExists) return { accountExists: true, provider: data.provider };
 
@@ -119,16 +111,11 @@ export function useLead({ initialLead } = {}) {
   }, [mutate]);
 
   /**
-   * ⚠️ `isLoading` ALONE IS NOT THE ANSWER, AND THIS IS THE TRAP THAT MADE THE
-   * SERVER-SIDE READ LOOK LIKE IT HAD NOT WORKED. SWR defines `isLoading` as
-   * "there is a request in flight and no LOADED data", and `fallbackData` does
-   * not count as loaded — so it stays true through the first revalidation even
-   * when we already handed the hook the real answer. Keying the spinner on it
-   * meant /start still server-rendered a spinner with the form underneath it.
-   *
-   * What the caller actually wants to know is "do I have an answer yet", and
-   * `undefined` is that question: null is a real answer meaning this visitor has
-   * no lead, which is the common case and the one worth not waiting for.
+   * ⚠️ `isLoading` alone is not "no answer yet". SWR does not count
+   * `fallbackData` as loaded, so it stays true through the first revalidation
+   * even when the server already handed over the real answer. A spinner keyed on
+   * it would cover the server-rendered /start form. `undefined` is the real
+   * "no answer yet". null means this visitor has no lead.
    */
   return {
     lead,

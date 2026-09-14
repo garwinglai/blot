@@ -1,18 +1,13 @@
 /**
  * What counts as a "result" on a Meta insights row — and what to call it.
  *
- * ⚠️ FOUR COPIES OF THIS DISAGREED, AND TWO OF THEM INFLATED. They summed every
- * action whose type CONTAINED a keyword, so a campaign with 8 link_clicks and 3
- * landing_page_views — which Meta also reports as 3 omni_landing_page_view —
- * counted 14. It then printed that under the word "Leads" (more leads than it
- * had clicks), divided spend by it for a $2.05 cost per lead, and rated that
- * 97% better than the industry benchmark. The campaign had converted nobody.
- *
- * Two rules, everywhere:
- *   1. EXACT action_type match, first alias present, NEVER summed across
- *      aliases. Meta reports one conversion under several names, so summing
- *      them multiplies it.
- *   2. THE LABEL FOLLOWS THE DATA. The objective picks which tier is the
+ * ⚠️ Two rules, everywhere:
+ *   1. Exact action_type match, first alias present, never summed across
+ *      aliases. Meta reports one conversion under several names (e.g.
+ *      landing_page_view and omni_landing_page_view), so summing them
+ *      multiplies it — clicks and views must never add up into a conversion
+ *      count.
+ *   2. The label follows the data. The objective picks which tier is the
  *      result, so a leads campaign with no leads reports 0 leads — it never
  *      falls through and reports its click count instead.
  */

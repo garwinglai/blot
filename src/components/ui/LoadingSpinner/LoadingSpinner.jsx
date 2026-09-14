@@ -5,11 +5,10 @@
  *   would be invisible, e.g. inside a filled button.
  * @param {string} className - Additional classes
  *
- * ⚠️ THE COLOURS ARE A PROP, NOT SOMETHING TO OVERRIDE VIA className. Tailwind
- * resolves two classes of equal specificity by CSS source order, not by the order
- * they appear in the string — so passing `border-paper` through className works or
- * does not depending on how the stylesheet happened to be generated. An explicit
- * prop replaces them instead of racing them.
+ * ⚠️ The colours are a prop, not something to override via className. Tailwind
+ * resolves two classes of equal specificity by CSS source order, not by order
+ * of appearance in the string, so passing a colour through className would race
+ * the default instead of replacing it.
  */
 export default function LoadingSpinner({
   size = "md",

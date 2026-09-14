@@ -17,7 +17,6 @@ export async function GET(request) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
 
   try {
-    // Validate required params
     if (!code || !state) {
       return NextResponse.redirect(
         new URL("/oauth-callback?error=shopify_invalid_callback", baseUrl)
@@ -44,22 +43,19 @@ export async function GET(request) {
 
     const supabase = createAdminClient();
 
-    // Exchange code for permanent access token
     const { accessToken, scope } = await exchangeShopifyCode(shop, code);
 
-    // Fetch shop info
     const client = createShopifyClient(shop, accessToken);
     const shopData = await client.getShop();
     const shopInfo = shopData.shop;
 
-    // Delete any existing Shopify integrations for this user
     await supabase
       .from("user_integrations")
       .delete()
       .eq("user_id", userId)
       .eq("platform", "shopify");
 
-    // Insert new integration record — Shopify tokens are permanent, no expiry
+    // Shopify OAuth tokens are permanent, so no expiry is stored.
     const { error: insertError } = await supabase
       .from("user_integrations")
       .insert({

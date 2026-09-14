@@ -10,20 +10,15 @@ const BOXES = [
 /**
  * The two eligibility gates and the case-study consent, as three required boxes.
  *
- * ⚠️ THREE BOXES, NOT ONE "I AGREE TO THE TERMS". They are three different
- * claims about three different things, and each is stored in its own column with
- * its own CHECK constraint (see the migration). A single box would collapse them
- * into one unfalsifiable assertion, which is worth nothing later when a winner
- * turns out to be a Canadian agency that never wanted to be written about.
+ * ⚠️ Three boxes, not one "I agree to the terms": each is a separate claim,
+ * stored in its own column, so which one was ticked stays provable later.
  *
- * ⚠️ THE CASE-STUDY BOX IS UNCHECKED BY DEFAULT AND ALWAYS WILL BE. It is
- * consent to publish somebody's business results, and a pre-ticked box is not
- * consent in any jurisdiction that has thought about it. Nothing here is
- * pre-ticked, so the same is true of all three by construction.
+ * ⚠️ The case-study box is unchecked by default. It is consent to publish
+ * someone's business results, and a pre-ticked box is not consent.
  *
- * ⚠️ THE WHOLE ROW IS THE HIT TARGET. A 16px checkbox is a miss on a phone, and a
- * miss on the last control before the submit button is an abandoned application.
- * The <label> wrapping both is what makes the text clickable.
+ * ⚠️ The whole row is the hit target, not just the checkbox: a 16px box is an
+ * easy miss on a phone, right before the submit button. The <label> wrapping
+ * both is what makes the text clickable.
  */
 export default function ApplyConfirmations({ values, onToggle, disabled }) {
   return (

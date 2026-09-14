@@ -169,7 +169,7 @@ export default function CreativeNavList({
 
   return (
     <nav className="h-full overflow-auto py-3 px-2 @md/creative:pl-0 @md/creative:pr-2">
-      {/* Wide-panel layout: vertical, grouped by angle */}
+      {/* Wide-panel layout: vertical, grouped by ad set */}
       <div className="hidden @md/creative:block space-y-3">
         {/* Collapse toggle sits at the top, aligned right against the
             border. Clicking hides the nav down to a thin rail. */}
@@ -276,7 +276,7 @@ function StatusIndicator({ status }) {
 
 // Group ads under their ad set — sections match how Meta structures a campaign
 // (Campaign → Ad set → Ad), the way media buyers read it. Each ad maps to a set
-// via getCreativeAdSetIndex (the Step 0 linkage); the section header is the ad
+// via getCreativeAdSetIndex; the section header is the ad
 // set's name, the items are the ads. Ordered by ad-set index, then ad index.
 function groupByAdSet(creatives, planData) {
   const adSets = getAdSets(planData);

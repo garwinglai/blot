@@ -1,22 +1,9 @@
 /**
  * renderCreative — THE one path from an approved prompt to a rendered creative.
  *
- * ## Why this exists
- *
- * Eleven call sites used to reach an image model, and seven of them repeated the
- * same twenty lines: build an instruction, start a progress checklist, call Fal,
- * bail on failure, persist, emit a card. The only real differences were which
- * instruction builder ran, which images went in what order, and three strings.
- *
- * That duplication was survivable right up until the moment a USER-APPROVED
- * PROMPT became a precondition for spending their credits (issue #8). A gate
- * written seven times is a gate that drifts, and the copy that drifts is the one
- * that generates without asking. So the gate is enforced HERE, structurally:
- *
- *     renderCreative THROWS if it is not handed an approved prompt.
- *
- * A caller cannot forget to check, because there is nothing to check — the call
- * itself is impossible without the prompt. That is the whole design.
+ * ⚠️ Enforces the approval gate structurally: renderCreative THROWS if it is not
+ * handed an approved prompt. A caller cannot forget to check, because there is
+ * nothing to check — the call itself is impossible without the prompt.
  *
  * ## What is deliberately NOT here
  *
@@ -24,9 +11,9 @@
  * buildReplicationInstruction, buildAdInstruction, artDirectAd) stay separate and
  * stay outside this file. They encode five genuinely different jobs — "change only
  * this one thing" is not a dialect of "write a whole scene" — and collapsing them
- * into one builder is precisely how artDirectAd accumulated a prompt that ordered
- * the model to hide an interface, blur an interface, and show a readable interface
- * all at once. This function takes the STRING they produce. It never writes one.
+ * into one builder risks a prompt that gives the model contradictory instructions
+ * at once (hide this, blur that, but also show it clearly). This function takes
+ * the STRING they produce. It never writes one.
  *
  * ## The two axes of legitimate variation
  *
@@ -169,12 +156,9 @@ export async function renderCreative({
       return result;
     }
 
-    // ⚠️ NO advance() HERE ANY MORE. This used to step onto a second row reading
-    // "Saving your image" — a row that named an action the product deliberately does
-    // NOT take (emitGeneratedImage says so itself: nothing reaches the assets library
-    // until the owner clicks Save to library) and that finished in about a second.
-    // Retired with the row: the render's row stays active until the entry exists,
-    // which is when the work is actually done.
+    // No advance() here: the render's progress row stays active until the entry
+    // exists, since nothing reaches the assets library until the owner clicks
+    // Save to library (see emitGeneratedImage).
     const entry = await emitGeneratedImage({
       ctx,
       sourceUrl: result.url,

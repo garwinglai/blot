@@ -6,17 +6,14 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
 /**
  * A select that matches the Input primitive, for the revenue band.
  *
- * ⚠️ IT IS NOT ui/SelectDropdown, AND THAT IS CHECKED RATHER THAN LAZY. That
- * component is built for filter bars: it wears FILTER_TRIGGER, which is a chip,
- * and it has no label, no error state and no empty option. Dropped between two
- * Input fields it reads as a control from a different form. The house rule is to
- * check components/ui before building a primitive, so: checked, wrong shape, and
- * the classes below are copied from Input on purpose so the two stay identical.
+ * ⚠️ Not ui/SelectDropdown: that component is built for filter bars (a chip
+ * trigger, no label, no error state, no empty option) and would read as a
+ * control from a different form between two Input fields. The classes below
+ * are copied from Input on purpose so the two stay identical.
  *
- * ⚠️ A NATIVE <select>, NOT A LISTBOX. On a phone this opens the OS picker, which
- * is faster to use than anything we would build, works with the keyboard for
- * free, and cannot desync from the form state. This is a six-option field on a
- * conversion-critical form, which is the last place to spend design budget.
+ * ⚠️ A native <select>, not a listbox. On a phone this opens the OS picker,
+ * which is faster to use than anything we would build, works with the
+ * keyboard for free, and cannot desync from the form state.
  */
 export default function ApplySelect({ label, value, onChange, options, placeholder, error, id, ...props }) {
   // Bound by id, exactly as ui/Input does it. Copying the classes from that
@@ -40,10 +37,9 @@ export default function ApplySelect({ label, value, onChange, options, placehold
           onChange={onChange}
           aria-invalid={error ? true : undefined}
           aria-describedby={errorId}
-          // ⚠️ text-slate WHILE EMPTY, text-ink ONCE CHOSEN. A native select has
-          // no placeholder, so the empty option renders in full-strength text and
-          // looks answered when it is not, which is how somebody submits without
-          // noticing they skipped it.
+          // ⚠️ text-slate while empty, text-ink once chosen. A native select has
+          // no placeholder, so without this the empty option would render in
+          // full-strength text and look answered when it is not.
           className={`w-full appearance-none rounded-md border bg-paper px-3 py-2 pr-9 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-plum disabled:cursor-not-allowed disabled:opacity-50 ${
             value ? "text-ink" : "text-slate"
           } ${error ? "border-apricot focus:ring-apricot" : "border-silver"}`}

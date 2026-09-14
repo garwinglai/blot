@@ -8,11 +8,10 @@ import { useClickOutside } from "@/hooks";
 /**
  * Generic dropdown component for navigation menus.
  *
- * ⚠️ ITS ONLY CONSUMERS ARE THE LANDING NAV (ContactDropdown, FreeToolsDropdown),
- * which is why the trigger below is styled to match the plain nav links rather
- * than carrying a neutral style of its own. If this is ever used somewhere that
- * is not a nav bar, that is the moment to add a variant, not to quietly change
- * the default and misalign the bar.
+ * ⚠️ Its only consumers are the landing nav (ContactDropdown, FreeToolsDropdown),
+ * which is why the trigger below matches the plain nav links rather than
+ * carrying a neutral style of its own. Used somewhere that is not a nav bar,
+ * that is the moment to add a variant rather than change the default.
  *
  * @param {string} title - Button text
  * @param {Array} items - Array of { label, href, external? }
@@ -28,13 +27,8 @@ export default function Dropdown({ title, items, className = "", isActive = fals
 
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
-      {/* ⚠️ THE TRIGGER MATCHES THE PLAIN NAV LINKS EXACTLY: `text-ink font-medium`
-          with no size class, so it inherits the bar's size like they do. It used
-          to be `text-sm` with no weight, which put "Contact Us" and "Free AI
-          tools" a step smaller and lighter than "Pricing" and "Log in" sitting
-          right beside them — a difference nobody could name but everybody could
-          see. Both consumers of this component are nav items (see the note above),
-          so the fix belongs here rather than in one caller's overrides. */}
+      {/* Matches the plain nav links exactly: `text-ink font-medium` with no
+          size class, so it inherits the bar's size like they do. */}
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-1 text-ink font-medium hover:text-slate transition-colors"

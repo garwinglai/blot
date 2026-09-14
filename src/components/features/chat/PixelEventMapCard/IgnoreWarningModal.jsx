@@ -5,27 +5,18 @@ import { ModalPortal } from "@/components/ui";
 /**
  * What skipping actually costs, in the owner's own numbers.
  *
- * ⚠️ NOT "this may affect accuracy". A vague warning is one people click past,
- * which is precisely how the original soft pixel advisory failed: it ended with
- * "if you know it's connected, you're safe to launch", the owner did know, and
- * the campaign still ran at four times a normal CPM. Name the consequence
- * concretely enough that skipping is a real decision.
+ * Name the consequence concretely. A vague "this may affect accuracy" warning
+ * gets clicked past.
  */
 export default function IgnoreWarningModal({ open, onConfirm, onCancel, busy }) {
   if (!open) return null;
   return (
     <ModalPortal>
       {/*
-        ⚠️ THE SCRIM IS `black`, NOT `ink`. A scrim has one job: darken the
-        ground so the box reads as floating. `ink` FLIPS — it is near-white
-        (#eceaf0) in dark — so `bg-ink/40` LIGHTENED the page behind this
-        dialog instead of dimming it. Same class of bug as the coal scrim
-        Modal.jsx documents: pick a scrim by what it must do to the ground,
-        not from the surface ramp.
-
-        The card is `bg-raised`, the floating tier, NOT `bg-paper` — paper is
-        the base tone the chat panel behind it already uses, so the dialog had
-        no edge in either theme.
+        ⚠️ The scrim is `black`, not `ink`. `ink` flips to near-white in dark
+        mode, so it would lighten the page instead of dimming it.
+        The card is `bg-raised`, not `bg-paper`, because paper is the chat
+        panel's own tone and the dialog would have no edge.
       */}
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
         <div className="w-full max-w-md rounded-lg border border-silver/50 bg-raised p-5 shadow-xl">
@@ -54,13 +45,9 @@ export default function IgnoreWarningModal({ open, onConfirm, onCancel, busy }) 
               type="button"
               onClick={onConfirm}
               disabled={busy}
-              // ⚠️ `text-paper`, NEVER `text-cream`, on a solid `bg-ink`.
-              // `ink` flips with the theme and `cream` is a FIXED anchor, so in
-              // dark this was #faf8f5 text on an #eceaf0 fill — 1.06:1, a button
-              // you could see but not read. `paper` flips with ink, so the pair
-              // stays inverted: near-black on light, near-white on dark
-              // (13.6:1 and 15.3:1). Every other solid button in the app is
-              // bg-ink/text-paper; this was the one that wasn't.
+              // ⚠️ `text-paper`, never `text-cream`, on a solid `bg-ink`. `ink`
+              // flips with the theme and `cream` does not, so cream text is
+              // unreadable on the dark-mode fill. `paper` flips with ink.
               className="rounded-md bg-ink px-3 py-1.5 text-[13px] font-medium text-paper transition-colors hover:bg-ink/90 disabled:opacity-50"
             >
               {busy ? "Skipping" : "Skip mapping"}

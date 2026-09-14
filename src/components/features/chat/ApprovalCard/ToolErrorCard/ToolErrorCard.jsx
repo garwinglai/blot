@@ -45,8 +45,7 @@ export function toClientMessage(error = "") {
 
   // ── 2. User-fixable — clear next step ────────────────────────────────
   // Product resolution — the model couldn't match a product, usually because it
-  // wasn't @-mentioned so it guessed a wrong (or asset) id. This is the exact
-  // case the dogfood hit: "No product with id ..." from consult_product_catalog.
+  // wasn't @-mentioned so it guessed a wrong (or asset) id.
   if (/no product with id|no product matching|product.*not found|no matching product|clarify.*product|ask the user to clarify/.test(e)) {
     return "I couldn't tell which product you mean. Re-tag it with @ (type @ and pick it from the list) and I'll pull its details.";
   }

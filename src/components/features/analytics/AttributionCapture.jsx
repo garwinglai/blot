@@ -10,9 +10,8 @@ import {
 /**
  * Remember where a visitor came from, so a signup can say so for itself.
  *
- * ⚠️ THE POINT IS TO BE ABLE TO CHECK META RATHER THAN BELIEVE IT. A live
- * campaign reported 14 leads against zero rows in the database, and settling
- * which was right took a session of digging. Stored here, that is one query.
+ * ⚠️ Stored so a Meta-reported lead can be checked against our own record with one query,
+ * rather than taken on faith.
  *
  * Runs on every route change, not just first paint: an ad click can land on any
  * page, and Next's client navigation means later arrivals never remount.
@@ -27,7 +26,7 @@ export default function AttributionCapture() {
 
   useEffect(() => {
     const touch = readTouch(params.toString(), new Date().toISOString());
-    // Nothing to record. Crucially NOT a reason to clear what we already hold:
+    // Nothing to record. Not a reason to clear what we already hold:
     // people click an ad, leave, and come back by typing the address in.
     if (!touch) return;
 

@@ -10,20 +10,19 @@ import { isSpeedOnly } from "@/lib/onboarding/leadAuditShape";
 /**
  * The landing-page read, as a stranger sees it.
  *
- * ⚠️ THE SUBSTANTIVE PARTS ARE THE REAL COMPONENTS. SpeedBlock, WorkingList and
+ * ⚠️ The substantive parts are the real components: SpeedBlock, WorkingList and
  * presentVerdict come straight from the Landing Page panel, so Google's number,
  * the tag-gap reasoning and the verdict wording are identical before and after
- * signup. Only the layout scaffolding is written here, and only because the
- * signed-in report's own scaffolding needs things this page cannot have.
+ * signup. Only the layout scaffolding is written here.
  *
- * ⚠️ WHAT IT DELIBERATELY DOES NOT REUSE, and why. AuditReport pulls in
- * PageAnalyzed (which calls useProducts, an authenticated hook), FirstScreen and
- * PageDrawer (both need a stored audit id and screenshots in the page-shots
- * bucket, which is keyed by user folder). None of those exist yet. Reaching for
- * AuditReport wholesale would mean a 401 on a public page and two empty sections.
+ * ⚠️ What it deliberately does not reuse: AuditReport pulls in PageAnalyzed
+ * (which calls useProducts, an authenticated hook), FirstScreen and PageDrawer
+ * (both need a stored audit id and screenshots in the page-shots bucket, keyed
+ * by user folder). None of those exist pre-signup, so reaching for AuditReport
+ * wholesale would mean a 401 on a public page and two empty sections.
  *
- * ⚠️ ORDER MATCHES THE SIGNED-IN REPORT: what it was read as, the read, how
- * fast, what is already right, then what to change. What is WORKING comes before
+ * ⚠️ Order matches the signed-in report: what it was read as, the read, how
+ * fast, what's already right, then what to change. What's working comes before
  * what to change on purpose — an owner acting on a list of complaints will
  * happily "improve" the two things carrying their page.
  */
@@ -38,16 +37,16 @@ export default function LeadAuditReport({ audit, onUnlock }) {
   }
 
   /**
-   * ⚠️ THE PRE-SIGNUP SHAPE HAS ITS OWN LAYOUT AND MUST NOT REACH presentVerdict.
-   * That function reads any status other than "ok" as a FAILURE, so a perfectly
-   * good measurement would come back wearing the red "we could not open your
-   * page" header. It is shared with the signed-in panel, where the rule is right,
-   * so the branch belongs here rather than in it.
+   * ⚠️ The pre-signup shape has its own layout and must not reach
+   * presentVerdict: that function reads any status other than "ok" as a
+   * failure, so a perfectly good measurement would come back wearing the red
+   * "we could not open your page" header. It's shared with the signed-in
+   * panel, where the rule is right, so the branch belongs here instead.
    *
-   * ⚠️ WHAT IS MISSING FROM THIS BRANCH IS MISSING ON PURPOSE. No page_type, no
-   * summary, no working list: all three come out of the vision call, and that
-   * call moved to after signup because it cost 85 seconds in front of a stranger
-   * to produce findings the wall then withheld from them. See readLeadPageSpeed.
+   * ⚠️ What's missing from this branch is missing on purpose: no page_type, no
+   * summary, no working list. All three come out of the vision call, which
+   * runs after signup rather than costing a stranger the wait to produce
+   * findings the wall then withholds. See readLeadPageSpeed.
    */
   if (isSpeedOnly(audit)) {
     return (
@@ -64,9 +63,9 @@ export default function LeadAuditReport({ audit, onUnlock }) {
             <h3 className="mb-1.5 text-[13px] font-semibold uppercase tracking-wide text-ink">
               How fast it loads
             </h3>
-            {/* ⚠️ NAMES WHOSE MEASUREMENT IT IS. "We could not measure it" reads
-                as Blot failing; Google declining to measure a page from a given
-                region is a different fact, and this reader knows the difference. */}
+            {/* ⚠️ Names whose measurement it is: "We could not measure it" reads
+                as Blot failing, while Google declining to measure a page from a
+                given region is a different fact. */}
             <p className="text-[13px] leading-relaxed text-slate">
               Google would not return a speed reading for this page. It happens with pages behind a
               login or a country block. You can ask for it again from inside.
@@ -74,11 +73,9 @@ export default function LeadAuditReport({ audit, onUnlock }) {
           </section>
         )}
 
-        {/* ⚠️ NO SECTION HEADING, DELIBERATELY, AND IT IS THE COPY THAT REMOVED
-            IT. "The rest of the read" sat here until the wall's own sentence
-            began "Analyze the rest inside the app" — two headings saying the
-            same thing, an inch apart. The card is a whole statement now and
-            introducing it would only slow it down. */}
+        {/* ⚠️ No section heading, deliberately: the wall's own sentence begins
+            "Analyze the rest inside the app", so a heading above it would say
+            the same thing twice an inch apart. */}
         <SignupWall read={false} onUnlock={onUnlock} />
       </div>
     );
@@ -88,8 +85,8 @@ export default function LeadAuditReport({ audit, onUnlock }) {
 }
 
 /**
- * A lead captured before the pre-signup read was cut back, or one handed a
- * cached audit by findReusableAnalysis. Unchanged from what it always was.
+ * The full audit shape: an older row from before the pre-signup read was
+ * scoped down to speed-only, or a cached audit reused via findReusableAnalysis.
  */
 function FullAudit({ audit, onUnlock }) {
   const verdict = presentVerdict(audit);
@@ -113,10 +110,10 @@ function FullAudit({ audit, onUnlock }) {
           <h3 className="mb-1.5 text-[13px] font-semibold uppercase tracking-wide text-ink">
             The read
           </h3>
-          {/* ⚠️ SHOWN VERBATIM, WHICH IS THE POINT. Blot picks a frame for the
-              page and every finding hangs off it. On blot.dev it once read a
-              free-trial signup as a checkout and said to put $59/month on the
-              first screen. On screen, that is caught in one glance. */}
+          {/* ⚠️ Shown verbatim, which is the point: Blot picks a frame for the
+              page and every finding hangs off it, so a wrong frame (reading a
+              free-trial signup as a checkout, say) is caught in one glance
+              instead of buried in the findings it produced. */}
           <p className="text-[13px] text-slate">Judged as {lowerFirst(audit.page_type)}</p>
           {audit.summary && (
             <p className="mt-1.5 text-[14px] leading-relaxed text-ink">{audit.summary}</p>
@@ -124,8 +121,8 @@ function FullAudit({ audit, onUnlock }) {
         </section>
       )}
 
-      {/* ⚠️ THE EVIDENCE, BEFORE THE VERDICT'S CONSEQUENCES. A stranger is being
-          told what is wrong with their page by something that has not yet shown
+      {/* ⚠️ The evidence, before the verdict's consequences: a stranger is being
+          told what's wrong with their page by something that hasn't yet shown
           them it looked at it. */}
       {!verdict?.failed && <LeadPageShots audit={audit} />}
 

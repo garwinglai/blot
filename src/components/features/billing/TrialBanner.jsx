@@ -6,10 +6,8 @@ import { useTrialStatus } from "@/hooks/billing/useTrialStatus";
  * The trial countdown as a block, for surfaces that have room for a sentence:
  * the billing panel, and the out-of-credits modal.
  *
- * ⚠️ SAME HOOK AS THE PILL, SO THE NUMBER CANNOT DISAGREE WITH ITSELF. Three
- * places on screen say how long is left; a second source anywhere would
- * eventually show a user "3 days left" and "2 days left" at once, which costs
- * more trust than the countdown buys.
+ * ⚠️ Uses the same hook as the pill and the rail row. A second source would let
+ * two countdowns on screen show different numbers.
  *
  * `compact` is the in-modal variant — the modal already has a headline, so the
  * banner there is one line under it rather than a block with its own voice.

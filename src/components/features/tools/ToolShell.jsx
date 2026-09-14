@@ -10,15 +10,14 @@ import { signupPath } from "@/lib/auth/signupPath";
 /**
  * The chrome every free-tool page wears.
  *
- * ⚠️ IT IS THE MARKETING NAV, NOT A BARE PAGE. Someone arrives here from a search
- * result or a forwarded link with no idea what Blot is, and a tool floating on a
- * blank background gives them nowhere to go when it impresses them. The nav is
- * how the tool leads anywhere.
+ * It is the marketing nav, not a bare page: someone arrives here from a
+ * search result or a forwarded link with no idea what Blot is, and the nav
+ * is how the tool leads anywhere once it impresses them.
  *
- * ⚠️ THE SAME LOGIN/SIGNUP SPLIT AS THE BLOG, AND FOR THE SAME REASON. Sign-up is
- * a route and log-in is a modal; these pages carry their own copy of the split
- * because useAuthGate reads a `next`/`error` bounce that only the landing page
- * has. Keep it pointing at /start, not /signup, or every CTA here quietly skips
+ * Same login/signup split as the blog: sign-up is a route, log-in is a
+ * modal. These pages carry their own copy of the split because useAuthGate
+ * reads a `next`/`error` bounce that only the landing page has. Keep it
+ * pointing at /start, not /signup, or every CTA here quietly skips
  * onboarding.
  */
 export default function ToolShell({ children }) {

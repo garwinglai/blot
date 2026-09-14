@@ -1,37 +1,22 @@
 "use client";
 
 /**
- * ⚠️ THE `ui` MARK, NOT THE `landing-v2` ONE, AND THEY ARE NOT INTERCHANGEABLE.
- * The landing copy is imported by force-dark surfaces (/start, /signup); this one
- * ships both logos and lets the pre-paint theme class pick, which is what the
- * tutorial needs because it runs inside the platform and follows the owner's
- * theme. Not from the `ui` barrel, which exports BlotLockMark but not this.
+ * ⚠️ The `ui` mark, not the `landing-v2` one. The landing mark is for force-dark
+ * surfaces (/start, /signup). This one ships both logos and lets the pre-paint
+ * theme class pick, which the tutorial needs because it follows the owner's
+ * theme. The `ui` barrel does not export it.
  */
 import BlotMark from "@/components/ui/BlotMark";
 
 /**
  * Blot's mark, and everything it is saying, in one column.
  *
- * ⚠️ ONE MARK PER STEP, NOT PER PARAGRAPH. A step is a run: opening prose, a
- * list, the instruction, the card, and the debrief once the owner comes back. The
- * mark says where that run STARTS and the shared indent says how far it goes,
- * which is the same rule /start's Transcript follows. Marking every paragraph
- * instead would be a column of logos down the side of a conversation that only
- * has one speaker, and it would stop marking anything at all.
+ * One mark per step, not per paragraph. The mark shows where a step starts and
+ * the shared indent shows how far it runs, so the debrief gets no second mark.
+ * The step's card sits inside the column too.
  *
- * ⚠️ THE DEBRIEF DELIBERATELY DOES NOT GET ITS OWN. It is separated from the
- * opening by a card and by however long the owner spent in a panel, so a second
- * mark is tempting — but it belongs to the same step, and the whole job here is
- * telling the steps apart. Two marks per section makes the section boundary the
- * quieter of the two signals. The indent is what ties the debrief back.
- *
- * ⚠️ THE CARD IS INSIDE THE COLUMN TOO. It is a thing Blot handed over, not a
- * thing the page did, so it lines up with Blot's words rather than escaping to
- * the full width. It also keeps one left edge down the whole transcript.
- *
- * ⚠️ ALIGNED TO THE FIRST LINE OF TYPE, NOT TO THE BLOCK. `mt-[3px]` sits an 18px
- * mark on the cap height of a 15px line. Centred on the block it drifts further
- * down the longer the step runs, which on the Brand step is most of a screen.
+ * The mark aligns to the first line of type, not the block. `mt-[3px]` sits an
+ * 18px mark on the cap height of a 15px line.
  */
 
 /**

@@ -8,18 +8,14 @@ import PersonRow from "./PersonRow";
 const COLUMNS = ["Email", "Website", "Stopped at", "Account", "Started", "Last seen"];
 
 /**
- * ⚠️ "TO CHASE" IS THE DEFAULT VIEW, AND THAT IS THE WHOLE REASON THIS PAGE
- * EXISTS. The full list is mostly people who left without typing anything, who
- * cannot be contacted and cannot be helped. The ones worth opening a tab for are
- * the people who handed over an email and then stopped — so that is what loads.
+ * "To chase" is the default view: people who gave an email and then stopped.
+ * Most of the full list left without typing anything and cannot be contacted.
  */
 const FILTERS = [
   {
     key: "chase",
     label: "To chase",
-    // ⚠️ `accountDeleted` IS EXCLUDED OR THIS LIST IS A LIE. Those people
-    // already signed up; their account was removed afterwards. Emailing them
-    // about the onboarding they abandoned would be about a thing that happened.
+    // Deleted accounts already signed up, so they are not onboarding drop-offs.
     of: (p) => !p.isAnonymous && !p.accountDeleted && !p.account?.done,
   },
   { key: "anonymous", label: "Left without typing", of: (p) => p.isAnonymous },

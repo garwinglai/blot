@@ -1,18 +1,12 @@
 /**
- * Is there anything to ask this account about their pixel RIGHT NOW?
+ * Is there anything to ask this account about their pixel right now?
  *
- * ⚠️ THE CARD RENDERS NOTHING WHEN THERE IS NOTHING TO MAP, SO ASKING BLINDLY
- * PRODUCES PROSE POINTING AT AN INVISIBLE CARD. Live 2026-08-26: an owner who had
- * never connected Meta was told four times in sixteen minutes to "go through the
- * pixel mapping card above". There was no card, no pixel, and no integration row
- * at all. He could not answer, so the prompt's "if they leave it unanswered, point
- * them back to the card" rule fired again on every turn. He never launched.
+ * ⚠️ The card renders nothing when there is nothing to map, so a prompt that
+ * asks blindly can point at an invisible card. This resolves the question
+ * once here so the prompt only ever renders a card on "needs_mapping".
  *
- * So the decision moved OUT of the prompt and into here. The tool asks this one
- * question and renders a card in exactly one of the answers.
- *
- * Reads the same volume cache and the same mappingState as pixelMappingGate, so
- * what Blot asks for and what the build enforces can never disagree.
+ * Reads the same volume cache and the same mappingState as pixelMappingGate,
+ * so what Blot asks for and what the build enforces can never disagree.
  */
 
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
@@ -34,22 +28,13 @@ export async function resolvePixelMappingNeed({ supabase, userId, accessToken })
   if (!supabase || !userId) return { state: "meta_not_connected" };
 
   /**
-   * ## ⚠️ THE ROWS DECIDE WHETHER META IS CONNECTED. THE TOKEN DOES NOT.
-   *
-   * This used to return "meta_not_connected" whenever the CALLER had no access token,
-   * before looking at anything. But a caller has no token in a case that is the opposite
-   * of disconnected: an owner with SEVERAL ad accounts, where `resolveAdAccount` rightly
-   * refuses to guess which one and therefore hands back no integration and no token.
-   *
-   * Live 2026-09-12 an owner with two connected accounts was told "your Meta account
-   * isn't connected yet" with a link to connect it, in the middle of a budget
-   * conversation. The same false sentence the goal beat had already been fixed for, by a
-   * different route — ambiguity read as absence.
-   *
-   * With rows present and no token there is simply nothing to ask about yet: the account
-   * question is answered elsewhere, and the pixel card belongs to a specific account.
-   * "nothing_to_map" is the honest state, and it is the one state that says nothing at
-   * all — which is exactly right for a question that is not Blot's to raise here.
+   * ⚠️ The rows decide whether Meta is connected, not the caller's token. A
+   * caller has no token in a case that is the opposite of disconnected: an
+   * owner with several ad accounts, where `resolveAdAccount` rightly refuses
+   * to guess which one and hands back no integration and no token. With rows
+   * present and no token there is simply nothing to ask about yet — the
+   * account question is answered elsewhere, and the pixel card belongs to a
+   * specific account, so "nothing_to_map" (not "meta_not_connected") is honest.
    */
   const { data: rows } = await rowsForUser(supabase, userId, "id, access_token, metadata");
   if (!rows?.length) return { state: "meta_not_connected" };
@@ -68,10 +53,9 @@ export async function resolvePixelMappingNeed({ supabase, userId, accessToken })
   });
 
   /**
-   * ⚠️ EMPTY IS UNKNOWN, NOT "FIRED NOTHING" — getPixelVolumes returns the stale
-   * cache (often null) when the read fails. Fail QUIET: a card we cannot populate
-   * is the invisible card again, and a pixel we could not measure is a different
-   * problem than one whose events are ambiguous.
+   * ⚠️ Empty is unknown, not "fired nothing" — getPixelVolumes returns the
+   * stale cache (often null) when the read fails. Fail quiet: a card we
+   * cannot populate is the invisible card again.
    */
   if (!volumes || !Object.keys(volumes).length) return { state: "nothing_to_map", pixel_id: pixelId };
 

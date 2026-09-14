@@ -82,9 +82,8 @@ export async function PATCH(request, { params }) {
       // Special-case: user_overrides is an append-only audit log of moments where
       // the user picked their own value over Blot's recommendation. The client
       // sends a `_user_overrides_append` field instead of `user_overrides` so we
-      // can read the existing array server-side and append atomically — avoiding
-      // a race where two rapid edits both read a stale snapshot and the second
-      // overwrites the first's append.
+      // can read the existing array server-side and append to it, rather than the
+      // client sending a stale snapshot whose write drops an earlier append.
       const { _user_overrides_append, ...rest } = updates;
       updatePayload.plan_data = deepMergePlanData(existing.plan_data || {}, rest);
       if (Array.isArray(_user_overrides_append) && _user_overrides_append.length > 0) {
@@ -107,22 +106,20 @@ export async function PATCH(request, { params }) {
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
         const adSetCount = getAdSetsFromPlan(pd).length || 1;
 
-        // ── Fix #4: Recompute budget_display ──
-        // ⚠️ NO THIRD ARGUMENT. formatBudgetDisplay has only ever taken (cents,
-        // period); `durationDays` was passed here and silently ignored. The third
-        // slot is now `currency`, so leaving it would have fed "14" to Intl.
+        // ⚠️ formatBudgetDisplay's third parameter is `currency`, not duration.
+        // Passing durationDays here would feed a number to Intl as a currency code.
         pd.budget_display = formatBudgetDisplay(pd.budget_cents, pd.budget_period);
 
-        // ── Fix #5: Recompute refresh_cadence from new tier ──
+        // Recompute refresh_cadence from the new tier
         const tierDef = BUDGET_TIERS[pd.budget_tier] || BUDGET_TIERS.tier_0;
         pd.refresh_cadence = tierDef.refreshCadence;
 
-        // ── Fix #2 & #3: Recompute success metrics from margin + per-order revenue ──
+        // Recompute success metrics from margin + per-order revenue.
         // Break-even keys on the per-order revenue, NOT the true basket aov_cents.
         // Re-DERIVE it here so an edited unit price flows through: unit price by
-        // default; a per-plan/measured override (Phase 2) would take precedence.
-        // Keep the persisted revenue_per_order_cents in sync. planRevenuePerOrderCents
-        // is the back-compat fallback for pre-split plans.
+        // default; a per-plan/measured override would take precedence. Keep the
+        // persisted revenue_per_order_cents in sync. planRevenuePerOrderCents is
+        // the back-compat fallback for pre-split plans.
         const marginPercent = pd.margin_percent || null;
         const unitPriceCents =
           pd.price_cents
@@ -140,10 +137,9 @@ export async function PATCH(request, { params }) {
         }
         if (aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
           pd.success_metrics = pd.success_metrics || {};
-          // target_cpa_cents = the BUFFERED target (the field's canonical
-          // meaning); break_even_cpa_cents = the max-tolerable ceiling. Writing
-          // break-even into the "target" field here was the collision — the
-          // dashboard and edit card read this as the target CPA.
+          // target_cpa_cents is the BUFFERED target (the field's canonical meaning);
+          // break_even_cpa_cents is the max-tolerable ceiling. The dashboard and edit
+          // card read target_cpa_cents as the target CPA, so never write break-even into it.
           pd.success_metrics.target_cpa_cents = computeTargetCpa(aovCents, marginPercent);
           pd.success_metrics.break_even_cpa_cents = calculateBreakEvenCPA(aovCents, marginPercent);
         }
@@ -155,34 +151,18 @@ export async function PATCH(request, { params }) {
         /**
          * Recompute the optimization event when the objective changes.
          *
-         * ⚠️ THIS HELD AN EIGHTH COPY OF THE OBJECTIVE→EVENT MAP, and it ran
-         * AFTER buildObjectiveUpdate had deliberately cleared the event — so the
-         * unchecked row the owner was meant to see was immediately refilled by
-         * the server with a default they never picked. For an upper-funnel
-         * campaign that is harmless (there is no pixel conversion to get wrong).
-         * For Sales and Leads it is the whole failure: the event decides what
-         * Meta optimises toward, and a silent default is how a campaign ends up
-         * chasing an event the pixel has never sent.
-         *
-         * So: upper-funnel gets its default from the shared source; Sales and
-         * Leads stay null and the launch gate asks.
+         * ⚠️ Never refill it with a default here. The event decides what Meta
+         * optimizes toward, and a default the owner never picked can leave a
+         * campaign chasing an event the pixel has never sent.
          */
         const blotObj = (pd.objective || "SALES").replace("OUTCOME_", "");
         let optimizationEvent = pd.optimization_event || null;
         if (regenerate.includes("goal")) {
           /**
-           * ⚠️ EVERY OBJECTIVE IS TREATED THE SAME HERE, AND IT DID NOT USE TO BE.
-           * Sales and Leads kept a legal event and cleared an illegal one, while
-           * Traffic / Awareness / Engagement were handed defaultOptimizationEvent
-           * unconditionally — twice, by this branch and by a second refill below.
-           * So changing the objective to Traffic silently re-checked the row the
-           * change had just cleared: the footer stayed complete, the ad-set card
-           * showed a goal nobody chose, and upper-funnel campaigns behaved like a
-           * different product from the two that ask.
-           *
-           * A delivery goal is a real decision — link clicks and landing page
-           * views buy genuinely different traffic — so it gets the same clearing
-           * rule. Push still falls back to the objective's default if the plan
+           * Every objective gets the same rule: an event still legal for the new
+           * objective is kept, anything else is cleared to null. A delivery goal is
+           * a real decision, since link clicks and landing page views buy different
+           * traffic. Push still falls back to the objective's default if the plan
            * reaches it unset, which keeps a never-edited plan launchable.
            */
           optimizationEvent =
@@ -216,7 +196,7 @@ export async function PATCH(request, { params }) {
         }
         pd.optimization_event = optimizationEvent;
 
-        // ── Fix #1: Recompute optimization_event_detail ──
+        // Recompute optimization_event_detail
         if (blotObj === "SALES" && weeklyPurchases != null) {
           pd.optimization_event_detail = {
             chosen: optimizationEvent,
@@ -257,25 +237,20 @@ export async function PATCH(request, { params }) {
         /**
          * Recompute predictions if resolved_metrics are stored.
          *
-         * ⚠️ THIS USED TO BE A SECOND, INDEPENDENT OPINION, and it disagreed with
-         * the first. `predictions` recomputes here from `resolved_metrics`, while
-         * `hypothesis.profitability_verdict` was computed once at build from
-         * `expected_bands` — two different benchmark sets on one plan. Live
-         * 2026-08-19: resolved said CTR 0.55% / CVR 2% / CPM $21 and returned
-         * "red" at 0.68 ROAS; the bands said CTR 1.2% / CVR 4% / CPM $18 and
-         * returned "tight" at 1.4. Nothing reconciled them, so the number the
-         * owner believed was whichever surface happened to render.
+         * ⚠️ `predictions` uses resolved_metrics, while `hypothesis.profitability_verdict`
+         * was computed at build from `expected_bands`. They are different benchmark
+         * sets, so the value per result is reused from the hypothesis and the inputs
+         * are recorded below, which keeps a disagreement visible.
          *
-         * ⚠️ AND IT PRICED EVERY CONVERSION AS A SALE. Passing `aovCents` here
-         * books a lead at the product's full price. The value of a result comes
-         * from what the result IS — see valuePerResult.js.
+         * ⚠️ Do not pass `aovCents` as the value of a result. That books a lead at
+         * the product's full price. The value comes from what the result is. See
+         * valuePerResult.js.
          */
         if (pd.resolved_metrics) {
           const econ = pd.hypothesis?.expected_unit_economics || null;
           // The hypothesis already resolved this at build, with the objective and
-          // whatever the owner had said about close rates in hand. Reusing it is
-          // what makes the two blocks agree; recomputing it here from scratch is
-          // what made them disagree.
+          // whatever the owner had said about close rates in hand. Reusing it keeps
+          // the two blocks on the same value.
           const resultValueCents = econ && "value_per_result_cents" in econ
             ? econ.value_per_result_cents
             : valuePerResult({
@@ -293,9 +268,8 @@ export async function PATCH(request, { params }) {
             dailyBudgetCents: dailyCents,
             durationDays,
           });
-          // ⚠️ SAY WHICH INPUTS PRODUCED THIS, so a disagreement with the
-          // hypothesis is visible instead of silent. Two blocks that quietly
-          // used different benchmarks is how three verdicts shipped on one plan.
+          // Record which inputs produced this, so a disagreement with the
+          // hypothesis is visible instead of silent.
           pd.predictions_inputs = {
             source: "resolved_metrics",
             cpm_cents: pd.resolved_metrics.cpmCents,
@@ -341,7 +315,7 @@ export async function PATCH(request, { params }) {
           predictions: pd.predictions,
         });
 
-        // Recompute game plan — Phase 4D: pass target_cpa_cents, expected_cpa_cents,
+        // Recompute game plan. Pass target_cpa_cents, expected_cpa_cents and
         // objective so scaling_rules and pausing_rules recompute when break-even
         // shifts (margin/AOV edits) or objective changes.
         const audienceStrategy = deriveAudienceStrategy(getAdSetsFromPlan(pd));
@@ -357,13 +331,11 @@ export async function PATCH(request, { params }) {
         });
       }
 
-      // Recompute campaign structure — Phase 4 single-campaign model.
-      // The old multi-campaign builder (ABO test + CBO scale) is gone; plans
-      // now use a single Advantage+ campaign with 1-2 ad sets, built via
-      // routeObjective. This branch does a best-effort regeneration of the
-      // ad_sets array only — full plan regeneration lives in prefillPlanFields
-      // (Phase 7 wiring). Structure_decision + budget_type are set to
-      // Advantage+ defaults to keep downstream consumers happy.
+      // Recompute campaign structure. Plans use a single Advantage+ campaign with
+      // 1-2 ad sets, built via routeObjective. This branch does a best-effort
+      // regeneration of the ad_sets array only. Full plan regeneration lives in
+      // prefillPlanFields. Structure_decision + budget_type are set to Advantage+
+      // defaults to keep downstream consumers happy.
       //
       // This rebuild is the DEGRADED (cohort:null) path. The rethink drives
       // structural follow-ons as SUGGESTIONS instead — so skip the silent
@@ -428,8 +400,8 @@ export async function PATCH(request, { params }) {
 
     // Reset approval when a chat edit (or any PATCH) materially changes the
     // plan. The user has already eyeballed the approved numbers — if budget,
-    // audience type, objective, etc. shifts under them, they need to walk the
-    // wizard again. Pushed plans never reset; post-launch edits flow through
+    // audience type, objective, etc. shifts under them, they need to review it
+    // again. Pushed plans never reset; post-launch edits flow through
     // the version-bump audit path below.
     if (updatePayload.plan_data
         && existing.status !== "draft"
@@ -543,8 +515,8 @@ export async function PATCH(request, { params }) {
 /**
  * Recursively merge `updates` into `base`, preserving sibling fields inside
  * nested objects. Arrays and primitives in `updates` overwrite the value in
- * `base` (no array concatenation — that's the caller's job, e.g. user_overrides
- * is appended client-side before being passed in).
+ * `base` (no array concatenation. PATCH appends user_overrides separately, after
+ * the merge).
  */
 function deepMergePlanData(base, updates) {
   if (base == null || typeof base !== "object" || Array.isArray(base)) {

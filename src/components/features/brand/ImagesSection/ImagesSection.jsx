@@ -7,18 +7,9 @@ import { ASSETS_KEY } from "@/hooks/brand/useAssets";
 import { transformAssetForDisplay } from "@/lib/utils/assetTransforms";
 
 /**
- * The pictures Blot found on the owner's own site.
+ * The pictures Blot found on the owner's own site, read from the asset library.
  *
- * ⚠️ THIS EXISTS BECAUSE THEY USED TO BE INVISIBLE, AND BEFORE THAT DISCARDED. The
- * onboarding crawl has always collected every image on the site; until 2026-09-09 the
- * import classified them, streamed them to a frontend with no screen to receive them,
- * and dropped every one. They are saved to the asset library now — and an owner who is
- * never shown them has no way to know their library is not empty, which is most of the
- * value of having pulled them.
- *
- * ⚠️ READ-ONLY ON PURPOSE. Renaming, re-tagging and deleting all live in the Creatives
- * panel, which already does them properly. Rebuilding those controls here would be a
- * second place for the same job to drift.
+ * Read-only on purpose. Renaming, re-tagging and deleting live in the Creatives panel.
  */
 
 const fetchAssets = async () => {
@@ -42,10 +33,9 @@ const CATEGORY_LABEL = {
 
 export function ImagesSection({ compact = false }) {
   /**
-   * ⚠️ NO DEDUPING WINDOW HERE, DELIBERATELY. The library's own hook caches for a minute,
-   * and this view is read on the onboarding review SECONDS after the import wrote the
-   * rows — inside exactly that window. Sharing the cached miss would show an empty grid
-   * to the one person who most needs to see it worked. One extra request, once.
+   * ⚠️ No deduping window. useAssets dedupes for a minute, and this view is read
+   * seconds after the import writes the rows, so a shared cached miss would show an
+   * empty grid.
    */
   const { data, isLoading } = useSWR(ASSETS_KEY, fetchAssets, {
     revalidateOnFocus: false,

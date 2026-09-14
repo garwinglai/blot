@@ -4,15 +4,13 @@ import { useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 
 /**
- * Which node of the tree is open, mapped onto the URL params the app already
- * had. There is no new state and no new query key: `?step=` was the wizard's
- * four sections, `?adset=` was the ad-set rail, `?ad=` was the creative nav.
+ * Which node of the tree is open, mapped onto the shared URL params `?step=`,
+ * `?adset=`, and `?ad=`. No state of its own.
  *
- * ⚠️ REUSING THEM IS THE POINT. `?ad=` is what the chat reads to scope advice
- * to the ad on screen (pageContext.active_ad_index), and `blot:plan-step`
- * deep-links by `step`. A fresh `?node=` param would have left both pointing at
- * the old scheme while the UI moved — the kind of drift nothing tells you about
- * until Blot answers a question about the wrong ad.
+ * ⚠️ Keep using those params. `?ad=` is what the chat reads to scope advice to
+ * the ad on screen (pageContext.active_ad_index), and `blot:plan-step`
+ * deep-links by `step`. A separate `?node=` param would drift from both, and
+ * Blot would answer about the wrong ad.
  *
  * Reads through useSearchParams rather than window.location so a replaceState
  * write re-renders (Next patches the History API to feed the router). Writes

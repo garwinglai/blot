@@ -5,12 +5,11 @@
  * product image into an ad: the product stays locked (image-to-image preserves
  * its real pixels), the model builds the scene the user asked for around it.
  *
- * Two hard rules, both learned the hard way (see the
- * creative_few_shot_category_contamination pitfall + BLOT-IMAGE-STUDIO-BUILD §3):
+ * Two hard rules:
  *
- *  1. ZERO few-shot / example scenes. Nothing baked in for the model to copy
- *     verbatim — that's what made a whisker-jar get pee-pad copy. The only
- *     scene description comes from the user's own prompt.
+ *  1. ZERO few-shot / example scenes. Anything baked in gets copied verbatim into
+ *     unrelated products' ads. The only scene description comes from the user's
+ *     own prompt.
  *  2. Ground on the REAL product. Title + description (when available) tell the
  *     model what the thing IS, so it composes a fitting scene — but the IMAGE
  *     is the source of truth for how it LOOKS, and identity is asserted hard.
@@ -23,11 +22,7 @@
  *  - "direct" — `prompt` is a strategic BRIEF, not a scene (the campaign path:
  *    what the ad must sell + how to stage it, from angleDirection). There is no
  *    scene to be faithful to, so the model is told to design one. Forbidding
- *    invention here is what produced flat, literal ads: a brief with nothing to
- *    elaborate on renders as an inventory.
- *
- * Faithful, not inflated: carry the user's scene request; never invent extra
- * subjects, props, or story.
+ *    invention here renders the brief as a flat inventory.
  *
  * One product or several: pass one grounding entry per product image. With more
  * than one, the identity lock pluralizes ("keep each product exactly as shown")
@@ -43,7 +38,7 @@
  * @param {{id: string, render: (headline: string) => string}|null} [args.layout]
  *        where that text SITS — one entry from adLayouts.js, rotated on ad_index
  *        by the caller. Applies in "direct" mode only, and only when a headline
- *        exists; otherwise the instruction is unchanged from before.
+ *        exists; otherwise it is ignored.
  * @param {string[]} [args.callouts] — up to 2 short benefit labels from the
  *        cohort brief pass. Only the layouts with room for them render them; the
  *        rest ignore them, so a layout is never chosen based on their presence.
@@ -83,14 +78,10 @@ export function buildAdInstruction({ prompt, products = [], headline = null, mod
   const count = Math.max(products.length, 1);
   const parts = [];
 
-  // Identity lock comes first — the product(s) must stay unmistakably themselves.
-  //
-  // IDENTITY, not presentation. This used to say "same shape… and proportions",
-  // which forbids the thing that makes an ad an ad: a pad half-out of a washing
-  // drum is draped and foreshortened, nothing like its flat catalog proportions.
-  // Locking that made every generation a packshot on a new background. What must
-  // not change is what the product IS — its design, colors, materials, pattern,
-  // branding. How it sits in the frame is the scene's business.
+  // Identity lock comes first. It locks what the product IS (design, colors,
+  // materials, pattern, branding), not its shape or proportions. An ad needs the
+  // product draped, foreshortened, or in use, and locking proportions turns every
+  // generation into a packshot on a new background.
   const posing = (subject) =>
     `${subject} can be posed however the scene needs — any angle, folded or ` +
     "draped, held, in use, or partly out of view.";
@@ -111,15 +102,10 @@ export function buildAdInstruction({ prompt, products = [], headline = null, mod
 
   // Grounding: WHAT the product is, so the scene fits the object.
   //
-  // The description is NOT decoration and must not be dropped. A title and a
-  // photo are often not enough to say what the thing is FOR: "Ellie Pad" plus a
-  // striped mat reads as a baby changing pad, and the model duly generated a
-  // crying baby for a dog brand. The description said "a designer focused pet
-  // pee pad" — the word "pet" was the whole fix.
-  //
-  // It is CAPPED instead, because the tail of a long description is marketing
-  // claims ("locks odor", "30-day guarantee") that an image model tries to draw.
-  // What it IS leads; what it PROMISES trails. Keep the head, drop the tail.
+  // The description must not be dropped. A title and a photo often do not say what
+  // the thing is FOR (a striped pet pad reads as a baby changing pad). It is capped
+  // because the tail of a long description is marketing claims ("locks odor",
+  // "30-day guarantee") that an image model tries to draw.
   const ground = [];
   for (const p of products) {
     const title = p?.title?.trim();
@@ -133,13 +119,9 @@ export function buildAdInstruction({ prompt, products = [], headline = null, mod
   }
   if (ground.length) parts.push(ground.join(" "));
 
-  // WHO the product is for. This is the signal a title, a photo, and even a
-  // description can miss: "Ellie Pad" + a striped mat read as a baby changing
-  // pad and the model generated a crying BABY for a dog brand. A drink is for
-  // humans or for pets; a bed is for a person or an animal; nothing in the
-  // pixels says which. The business category does, in two words, and it does it
-  // for EVERY product — unlike a description, which only helps when whoever
-  // wrote it happened to name the category.
+  // WHO the product is for. Nothing in the pixels says whether a bed is for a
+  // person or an animal. The business category says it in two words for every
+  // product, unlike a description, which helps only when it names the category.
   const industry = typeof business?.industry === "string" ? business.industry.trim() : "";
   const audience = audienceHead(business?.audience);
   const who = [];
@@ -179,12 +161,9 @@ export function buildAdInstruction({ prompt, products = [], headline = null, mod
       + "and inside the frame.",
     );
   } else if (text) {
-    // ⚠️ SAY HOW THE TYPE IS SET, or the model picks for you and picks badly. Told only
-    // to "add the text in a clear spot", nano-banana reached for chunky outlined
-    // display type — a meme and short-form-video convention that made an otherwise
-    // credible ad read as amateur (dogfooded 2026-08-11). Naming the treatment
-    // POSITIVELY is the fix; a "no stickers" prohibition would only summon one.
-    // These two are what carries a headline in performing paid social.
+    // ⚠️ Say how the type is set. Left to choose, the model reaches for chunky
+    // outlined meme type that reads as amateur. Name the treatment positively, since
+    // a "no stickers" prohibition would only summon one.
     parts.push(
       `Add the text "${text}" set in a clean bold sans, either over a soft dark-to-transparent `
       + "gradient at the top or bottom of the frame, or on a flat panel of brand colour with a "

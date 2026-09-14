@@ -1,6 +1,6 @@
 /**
  * Curated industry benchmarks for Meta/Facebook advertising.
- * Keyed to the 21 industries in src/data/brandOptions.js (excludes "Other").
+ * Keyed by the `benchmarksKey` values in industriesMeta.js.
  *
  * Sources (2025-2026):
  * - WordStream 2025 (WS25): ~1,000 campaigns, traffic CPC + leads CPL + CTR
@@ -22,7 +22,7 @@
  * Values marked (*) are Blot estimates — no authoritative 2025-2026 per-industry
  * source was found. These should be verified when data becomes available.
  *
- * REVIEW CADENCE: Quarterly. Next review: 2026-07-03.
+ * REVIEW CADENCE: Quarterly.
  */
 
 /**
@@ -41,8 +41,8 @@
  *
  * Reciprocal scaling means the funnel CPA (CPM ÷ (CTR × CVR)) is unchanged;
  * this is purely a unit re-expression for display and past-vs-industry
- * comparison. Source data stays as-collected so the next quarterly review
- * can re-source link-CTR-specific benchmarks and remove this scaling.
+ * comparison. Source data stays as-collected, so remove this scaling if the
+ * values are re-sourced as link-CTR benchmarks.
  */
 const INDUSTRY_CTR_LINK_RATIO = 0.5;
 
@@ -337,11 +337,10 @@ export const INDUSTRY_BENCHMARKS = {
 import { getBenchmarksKey } from "./industriesMeta";
 import { lookupBenchmarkValues as lookupObjectiveValues, describeBenchmarkSource as describeObjectiveSource } from "./industryObjectiveBenchmarks";
 
-/** Returns curated benchmarks for the industry, or null if no Wave 1 data.
- *  Resolves via industriesMeta.benchmarksKey so strategically-split labels
- *  (e.g. "Fitness Studios & Gyms" → "Fitness & Sports") still hit benchmarks,
- *  and Wave 2 regulated industries (political, gambling) correctly return null.
- *  Falls back to a direct label match so unmapped legacy labels still work. */
+/** Returns curated benchmarks for the industry, or null if it has none.
+ *  Resolves via industriesMeta.benchmarksKey so split labels
+ *  (e.g. "Fitness Studios & Gyms" → "Fitness & Sports") still hit benchmarks.
+ *  Falls back to a direct label match for labels not in industriesMeta. */
 export function lookupIndustryBenchmarks(industryLabel) {
   if (!industryLabel) return null;
   const benchmarksKey = getBenchmarksKey(industryLabel) ?? industryLabel;
@@ -370,21 +369,15 @@ export function lookupIndustryBenchmarks(industryLabel) {
  * Returns a flat object with the metrics that ARE published for that
  * (industry, objective) pair from real 2025/2026 sources. Cells that
  * weren't in any source return null — callers must hide those bars
- * rather than guess.
- *
- * Backwards compat: existing `lookupIndustryBenchmarks(industry)` still
- * works for the legacy pooled shape. New code should prefer this.
+ * rather than guess. Prefer this over the pooled `lookupIndustryBenchmarks`.
  */
 export function lookupBenchmark(industryLabel, objective) {
   if (!industryLabel || !objective) return null;
   const benchmarksKey = getBenchmarksKey(industryLabel) ?? industryLabel;
   const raw = lookupObjectiveValues(benchmarksKey, objective);
   if (!raw) return null;
-  // Scale CTR + CVR to link-click basis so they line up with the past-data
-  // side. Same scaling as lookupIndustryBenchmarks — applied here so the
-  // L5 cascade path (industry × objective) also returns link-basis values.
-  // Source data stays as-collected (mostly all-CTR per file header); next
-  // quarterly review can re-source link-CTR specific benchmarks and remove.
+  // Same link-click scaling as lookupIndustryBenchmarks, so the L5 path
+  // (industry × objective) also returns link-basis values.
   return {
     ...raw,
     ctr_pct: raw.ctr_pct != null

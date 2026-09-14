@@ -17,10 +17,9 @@ const FULL_BENCH = {
  * 1000 impressions, 35 clicks of which 20 went to the site, 1 conversion
  * (5% CVR), $10 spend.
  *
- * ⚠️ BOTH CTRs, DELIBERATELY DIFFERENT. The benchmark's `ctr_pct` comes from
- * `ctr_outbound_pct` (Triple Whale 2025) — an OUTBOUND click-through rate — so
- * grading it against all-clicks CTR compares two different metrics. The bar
- * must read the link figure (2.0), never the all-clicks one (3.5).
+ * ⚠️ Both CTRs, deliberately different. The benchmark's `ctr_pct` is an
+ * outbound click-through rate, so the bar must read the link figure (2.0),
+ * never the all-clicks one (3.5).
  */
 const INSIGHTS = {
   impressions: 1000,
@@ -95,9 +94,6 @@ describe("buildBenchmarks", () => {
 });
 
 describe("the CTR bar grades the metric the benchmark measures", () => {
-  // ⚠️ THIS USED TO BE clicks / reach. CTR is per IMPRESSION, the clicks were
-  // all-clicks, and the benchmark is outbound CTR — so the bar compared three
-  // mismatched things at once and the grade meant nothing.
   it("reads Meta's link CTR, not all-clicks and not clicks/reach", () => {
     const ctr = buildBenchmarks({ objective: "Sales" }, INSIGHTS, FULL_BENCH)
       .find((b) => b.label === "Link CTR");

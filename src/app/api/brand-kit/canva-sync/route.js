@@ -16,8 +16,7 @@ export async function POST() {
   }
 
   try {
-    // Route through the JIT gateway so the token refreshes here too (this
-    // endpoint previously never refreshed, unlike browse/export).
+    // Route through the JIT gateway so the token refreshes here too.
     const { error: tokenError, status } = await getValidToken(supabase, user.id, "canva");
     if (tokenError) return NextResponse.json({ error: tokenError }, { status });
 

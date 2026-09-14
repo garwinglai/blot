@@ -8,61 +8,37 @@ import BlotMark from "../../BlotMark";
  * Last campaign's ads with their funnels on the left, and Blot bringing the
  * conclusion back to the user on the right.
  *
- * ⚠️ THE THUMBNAILS SIZE OFF THE CARD TOO, NOT THE VIEWPORT, AND IT IS THE SAME
- * BUG WEARING A DIFFERENT HAT. On sm:/lg: they stayed 72px through the whole
- * 768-1023 range, where this card has already dropped to one column — so the
- * tallest, most cramped layout was also carrying the biggest pictures, and it
- * set the md reserve 60px above what anything else needed. Small when the box is
- * narrow, large when it is wide, regardless of what the window is doing.
+ * ⚠️ The thumbnails size off the card's own width (container query), not the
+ * viewport, same as the column split below. The first size bump sits at the
+ * same 500 threshold as the column split, deliberately, so the pictures only
+ * grow once there is a second column to put them beside.
  *
- * ⚠️ THE FIRST BUMP IS AT 500, THE SAME NUMBER AS THE COLUMN SPLIT, DELIBERATELY.
- * Setting it at 400 left a dead zone — card content 400-500, which is roughly a
- * 900px window — where the layout had already collapsed to one column but the
- * thumbnails had already grown, so the tallest arrangement carried the biggest
- * pictures and measured 446. Tying both to the same threshold means the pictures
- * only grow once there is a second column to put them beside.
+ * The left column is pinned to a 268px floor so the reply column doesn't get
+ * squeezed into wrapping several lines (84 thumb + 40 label + 32 value + gaps
+ * is what the funnel bar needs).
  *
- * ⚠️ THE LEFT COLUMN IS PINNED NARROW SO THE RIGHT ONE CAN BREATHE. At 300px it
- * left Blot ~200px and the question wrapped to six lines, which is a paragraph
- * pretending to be a chat message. 268 is the floor the funnel can take (84 thumb
- * + 40 label + 32 value + gaps still leaves an 84px bar) and it buys the reply
- * two lines back.
+ * The funnel is per ad, stacked, not a column per metric, because that is the
+ * shape the numbers actually have: everyone who saw it, then who clicked, then
+ * who bought.
  *
- * ⚠️ THE FUNNEL IS PER AD, STACKED, NOT A COLUMN PER METRIC. This was a table —
- * three metric columns across, one ad per row — which reads as a spreadsheet and
- * makes the reader compare down the columns. Stacking Views/Clicks/Results
- * beside each thumbnail makes each ad its own small funnel, which is the shape
- * the number actually has: everyone who saw it, then the ones who clicked, then
- * the ones who bought.
+ * "Results", not "Sales". It's Meta's own word for the objective's conversion,
+ * and half of Blot's users run lead campaigns where the result is a form fill.
  *
- * ⚠️ "RESULTS", NOT "SALES". It is Meta's own word for the objective's
- * conversion, and this band is read by people who live in Ads Manager. Naming it
- * Sales quietly assumes ecommerce, and half of Blot's users run lead campaigns
- * where the result is a form fill.
+ * ⚠️ The numbers only work because views are flat (12.4k/11.9k/12.1k). That is
+ * what makes the fanned-out clicks and results attributable to the creative.
+ * Uneven views would let a reader blame under-delivery instead.
  *
- * ⚠️ THE NUMBERS ONLY WORK BECAUSE VIEWS ARE FLAT. 12.4k, 11.9k and 12.1k means
- * every ad got the same shot at the same audience — so when clicks and results
- * fan out 100/83/35 and 100/77/18, the creative is the only variable left
- * standing. Make the views uneven and the card proves nothing: a reader can just
- * say the third was under-delivered.
- *
- * ⚠️ IT ENDS IN A QUESTION, AND THAT IS THE PRODUCT. Blot does not act on what
- * it learns; it comes back and asks. The right column is the human-in-the-loop
- * gate that every campaign change goes through, drawn at the exact moment it
- * matters — the conclusion is formed, the next campaign is not built yet, and
- * the reader is the one who decides. A card that ended in "so the new campaign
- * leads with people" was claiming an autonomy the product deliberately does not
+ * It ends in a question, deliberately. Blot does not act on what it learns; it
+ * comes back and asks, the same human-in-the-loop gate every campaign change
+ * goes through. A reply here must not claim an autonomy the product doesn't
  * have.
  *
- * ⚠️ THE GUTTER MARK AND THE BARE PROSE ARE THE SHOWCASE'S CONVENTION, ON
- * PURPOSE. The real chat gives Blot no avatar and no bubble (ChatMessage.jsx);
- * ShowcaseAvatar explains why this page adds one anyway, and the same reasoning
- * applies here. Bubble shape and colour are still the product's.
+ * The gutter mark and bare prose are the Showcase's convention (the real chat
+ * has no avatar or bubble, see ChatMessage.jsx and ShowcaseAvatar).
  *
- * ⚠️ THE TWO REPLIES ARE NOT BUTTONS AND MUST NOT LOOK LIKE THEM. They are drawn
- * flat, with no ring and no hover, because a control a reader presses and which
- * does nothing is worse than no control at all. They are here to show that an
- * answer is expected, not to collect one.
+ * The two replies are not buttons and must not look like them. They are flat,
+ * with no ring and no hover, because a control that does nothing on press is
+ * worse than no control. They show that an answer is expected, not collect one.
  */
 const METRICS = [
   ["Views", "views", "v"],
@@ -100,21 +76,11 @@ function Funnel({ ad }) {
 export default function ImprovesVisual() {
   return (
     <VisualCard caption="Your last campaign, ad by ad" className="@container">
-      {/* ⚠️ A CONTAINER QUERY, NOT A BREAKPOINT, AND THE 768 BUG IS WHY. This
-          split on sm: — a VIEWPORT width — and the card's width does not track
-          the viewport, because at md the tab list takes its share back. At 768
-          the card is 415px wide, the fixed 258px column left Blot 109px, the
-          question wrapped to fourteen lines and the card measured 790px with 6px
-          of horizontal overflow. Two columns are a function of how wide THIS BOX
-          is, so that is what gets asked.
-
-          ⚠️ THE THRESHOLD IS THE CONTENT BOX, NOT THE CARD. container-type:
-          inline-size queries the container's CONTENT width, so the card's own
-          p-5 is already subtracted before the number is compared. A 571px card
-          answers 531, which is how a first attempt at 540 sat in one column at
-          1024 while working at 1280 — a 29px miss that looked like the query
-          was ignored. 500 is the arithmetic: 258 left + 24 gap + 24 rule +
-          ~200 for the reply, with the padding already gone. */}
+      {/* A container query, not a breakpoint, because this card's width does
+          not track the viewport (at md the tab list takes its share back). The
+          threshold queries the container's content width (container-type:
+          inline-size), which already has the card's own padding subtracted, so
+          500 is 258 left column + 24 gap + 24 rule + ~200 for the reply. */}
       <CardBody className="gap-5 @[500px]:flex-row @[500px]:items-start @[500px]:gap-6">
         <div className="space-y-3.5 @[500px]:w-[258px] @[500px]:shrink-0 @[560px]:w-[268px]">
           {ADS.map((ad) => (

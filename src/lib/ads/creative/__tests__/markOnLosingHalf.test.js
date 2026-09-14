@@ -4,19 +4,13 @@ import {
 } from "../markOnLosingHalf";
 
 /**
- * ⚠️ THE AD SAID BLOT IS THE OLD WAY, TWICE. The register has said "the advertiser's
- * name and mark belong to the product's half alone" since 2026-08-17, and on
- * 2026-08-19 the scene still ended "Blot logo small in the bottom-left corner" with
- * the left half headed "By hand". The render obeyed. Prose has lost this fight twice,
- * so it is a gate now.
- */
-/**
- * ⚠️ THE SCENE THAT SHIPPED, VERBATIM, and shortening it once already cost a false pass.
- * The first detector used a 60-character window around "logo", which reaches back over
- * the full stop into the BUTTON's "sits low-right" and reported the mark as correctly
- * placed. The fixture at the time had been trimmed and did not contain that clause, so
- * the test went green on a detector that could not catch the bug it was written for.
- * Keep the button clause. It is the whole trap.
+ * ⚠️ The advertiser's name and mark must land on the product's half, not the old
+ * way's half. Prose alone does not hold this, so it is a gate.
+ *
+ * Keep the button clause in this fixture: a narrow character window around
+ * "logo" can reach back over the full stop into the button's "sits low-right"
+ * and misread the mark's position, and a trimmed fixture without that clause
+ * would not catch it.
  */
 const LIVE = 'A clean split-composition square ad on near-white (#FAFAFA) ground. '
   + 'LEFT HALF — headed "By hand" in small muted-violet (#BBA8CF) type — shows a '
@@ -51,7 +45,7 @@ describe("markSideInScene", () => {
     expect(markSideInScene(LIVE)).toBe("left");
   });
 
-  // ⚠️ THE HEADLINE ALSO SAYS "upper-left". Reading that as the mark's position would
+  // ⚠️ The headline also says "upper-left". Reading that as the mark's position would
   // rewrite a scene whose mark is already correct.
   it("does not read the headline's position as the mark's", () => {
     const ok = 'Headline floating in the upper-left third over the left panel. '
@@ -63,8 +57,8 @@ describe("markSideInScene", () => {
     expect(markSideInScene("Bottom-left corner: the Blot wordmark, small.")).toBe("left");
   });
 
-  // ⚠️ THE FALSE PASS THAT SHIPPED. A character window around "logo" crosses the full
-  // stop and reads the button's side as the mark's.
+  // ⚠️ A character window around "logo" must not cross the full stop and read the
+  // button's side as the mark's.
   it("does not read the button's position as the mark's", () => {
     expect(markSideInScene(
       'A pill button reading "See how it works" sits low-right. Blot logo bottom-left.',
@@ -108,7 +102,7 @@ describe("moveMarkToProductHalf", () => {
   });
 
   /**
-   * ⚠️ THE PANELS MUST NOT MOVE WITH IT. A blanket left→right would swap which half is
+   * ⚠️ The panels must not move with it. A blanket left→right would swap which half is
    * the old way and which is the product, turning a correct ad inside out to fix a logo.
    */
   it("does not touch the panels or the headline", () => {

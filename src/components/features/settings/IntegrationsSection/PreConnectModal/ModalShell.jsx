@@ -3,10 +3,8 @@
 import { ModalPortal } from "@/components/ui";
 
 /**
- * ⚠️ `lg` IS max-w-4xl, NOT 3xl, AND THE EXTRA WIDTH BUYS FEWER WRAPPED LINES.
- * The two-column walkthrough was wrapping almost every instruction onto a second
- * row at 3xl, which is what made five steps read as a wall. A wider left column
- * is a shorter left column.
+ * `lg` is max-w-4xl so the two-column Shopify walkthrough does not wrap nearly
+ * every instruction onto a second line.
  */
 const WIDTHS = {
   md: "max-w-lg",
@@ -16,16 +14,12 @@ const WIDTHS = {
 /**
  * The frame every integration modal sits in.
  *
- * ⚠️ IT IS CAPPED AT 85vh AND THE HEADER DOES NOT SCROLL. Before the cap, a tall
- * modal simply grew past the viewport: the title went off the top, the primary
- * button went off the bottom, and on a 13" laptop the Shopify walkthrough had no
- * reachable Connect button at all. The card is now a flex column — fixed header,
- * flexible body — so the close control is always on screen.
+ * Capped at 85vh as a flex column with a fixed header and flexible body, so the
+ * title, close control and primary button stay on screen on short viewports.
  *
- * ⚠️ `min-h-0` ON THE BODY IS WHAT MAKES THE CAP WORK AT ALL. A flex
- * child defaults to min-height:auto, which refuses to shrink below its content,
- * so the body would push the card past 80vh and nothing would scroll. Deleting it
- * silently restores the original bug.
+ * ⚠️ `min-h-0` on the body is what makes the cap work. A flex child defaults to
+ * min-height:auto, so without it the body pushes the card past the cap and
+ * nothing scrolls.
  *
  * `bodyScroll={false}` hands scrolling to the child instead. The Shopify flow
  * needs that: it scrolls its steps column on its own so the input column can stay
@@ -38,15 +32,9 @@ export default function ModalShell({ title, onClose, size = "md", bodyScroll = t
         <div className="absolute inset-0 bg-coal/50 backdrop-blur-sm" onClick={onClose} />
 
         {/*
-          ⚠️ `bg-raised`, NOT `bg-paper`. The surface ramp is sunken > base >
-          elevated > floating, and a modal is floating — the token comment in
-          globals.css says so outright ("floating — popovers, dropdowns, modals").
-          This shell had been on `paper`, the BASE tone, which meant the card was
-          the same colour as the page behind it in light mode and barely lifted
-          off it in dark.
-          It is also a readability fix, which is why it changed: light `slate`
-          measures 5.42 against paper and 5.94 against raised, and light mode was
-          the theme people were struggling to read.
+          `bg-raised`, not `bg-paper`. A modal is the floating tone on the surface
+          ramp (see globals.css). `paper` is the page's own tone, so the card would
+          not lift off it, and `slate` text reads better on raised.
         */}
         <div
           className={`relative bg-raised rounded-xl shadow-xl ${WIDTHS[size] || WIDTHS.md} w-full mx-4 max-h-[85vh] flex flex-col`}
@@ -61,14 +49,10 @@ export default function ModalShell({ title, onClose, size = "md", bodyScroll = t
           </div>
 
           {/*
-            ⚠️ `flex flex-col` SO THE CHILD CAN SIZE ITSELF WITHOUT `h-full`. A
-            child using height:100% here silently falls back to `auto` — the
-            body's height comes from flex layout, which is not a definite height
-            a percentage can resolve against, and the failure is invisible
-            because `auto` looks fine until the content is taller than the box.
-            Measured: card 298px, body 230px, and the child grid 382px, spilling
-            84px that no scrollbar could reach. A flex child asking for
-            `flex-1 min-h-0` gets a real height instead of a guess.
+            ⚠️ `flex flex-col` so the child sizes itself with `flex-1 min-h-0`,
+            not `h-full`. The body's height comes from flex layout, so a child's
+            height:100% falls back to auto and overflows with no reachable
+            scrollbar once content is taller than the box.
           */}
           <div
             className={`flex-1 min-h-0 px-6 pb-6 flex flex-col ${bodyScroll ? "overflow-y-auto" : "overflow-hidden"}`}

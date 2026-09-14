@@ -124,8 +124,8 @@ describe("deriveProductType", () => {
 
 describe("resolveBenchmarks", () => {
   it("falls back to industry_objective (L5) when no supabase but objective known", async () => {
-    // Master §6: L5 (industry × objective curated) is preferred over L6 (pooled)
-    // when the objective is known. Phase E preserves the existing source label.
+    // L5 (industry × objective curated) is preferred over L6 (pooled) when the
+    // objective is known.
     const result = await resolveBenchmarks({
       supabase: null,
       industry: "Retail & E-commerce",
@@ -174,7 +174,7 @@ describe("resolveBenchmarks", () => {
 
   it("returns industry-objective (L5) benchmarks for known industries", async () => {
     // Beauty industry × SALES is in industryObjectiveBenchmarks (L5), so the
-    // L5 layer answers and we never fall through to L6 pooled. Master §6.
+    // L5 layer answers and we never fall through to L6 pooled.
     const result = await resolveBenchmarks({
       supabase: null,
       industry: "Beauty & Personal Care",
@@ -299,7 +299,7 @@ describe("resolveBenchmarks", () => {
   });
 });
 
-// ── 7-layer cascade integration (Phase E) ───────────────────────────────────
+// ── 7-layer cascade integration ─────────────────────────────────────────────
 
 describe("resolveBenchmarks — L1/L2 cascade", () => {
   const NOW = Date.now();
@@ -378,7 +378,7 @@ describe("resolveBenchmarks — L1/L2 cascade", () => {
     });
     expect(result.layer).toBe("L2");
     expect(result.confidence).toBe("high");
-    // BINDING: L2 returns brand-driven metrics only
+    // L2 returns brand-driven metrics only
     expect(result.metrics).not.toHaveProperty("cvrPct");
   });
 
@@ -497,7 +497,7 @@ describe("resolveBenchmarks — readiness short-circuit", () => {
       industry: "Retail & E-commerce", aovCents: 5000, dailyBudgetCents: 3000,
     });
 
-    // Falls through to the curated tables (the verified production reality).
+    // Falls through to the curated tables.
     expect(["L5", "L6", "L7"]).toContain(result.layer);
     // product_learnings touched ONCE (the hasUserLearnings probe) — NOT again by
     // L1's learnings list or L2's aggregate. Without the gate this would be 3.

@@ -1,11 +1,9 @@
 /**
  * How an ad is NUMBERED when a person reads it.
  *
- * ⚠️ THE INDEX AND THE NAME ARE DIFFERENT THINGS, and conflating them leaked to a
- * live owner on 2026-09-09. Blot described two ads as "Ad 1" and "Ad 2" while it was
- * proposing them, then reported the failure as "Ad 0 is locked in. Ad 1 keeps failing
- * to draft" — so the ad it called Ad 1 in one message was Ad 0 in the next, and the
- * one that failed had been called Ad 2. The owner could not tell which ad was broken.
+ * ⚠️ The index and the label are different things, and conflating them in a
+ * reply lets the same ad get called two different numbers in two consecutive
+ * messages, leaving the user unable to tell which ad is meant.
  *
  * `ad_index` is a KEY. It is 0-based because it indexes an array, it is the join
  * between an approved scene and its cohort box, and it must never shift. Nothing here
@@ -38,9 +36,9 @@ export function adLabelList(indexes) {
 /**
  * The instruction that keeps Blot's own prose consistent with these labels.
  *
- * ⚠️ THE PROMPT RULE IS LOAD-BEARING, not decoration. Most ad numbers a user reads
- * are written by the model, not by the strings above — the tool results are what it
- * copies from. So tools hand back a human label AND the raw index, and this tells the
+ * ⚠️ Load-bearing, not decoration. Most ad numbers a user reads are written by
+ * the model, not by the functions above — the tool results are what it copies
+ * from. Tools hand back a human label AND the raw index, and this tells the
  * model which of the two is for saying out loud.
  */
 export const AD_NUMBERING_RULE = `AD NUMBERS THE USER SEES START AT 1, ALWAYS. Internally an ad's key (ad_index) is 0-based, and tool results carry both — a raw ad_index for you to pass back to tools, and a human label like "Ad 1" for you to say. Say the LABEL and never the index: the first ad is "Ad 1", not "Ad 0". Getting this wrong is worse than it sounds, because you will have called the same ad by two different numbers in two consecutive messages, and the user cannot tell which one you mean. When the user says a number back to you, they mean the label too — "redo ad 2" is ad_index 1.`;

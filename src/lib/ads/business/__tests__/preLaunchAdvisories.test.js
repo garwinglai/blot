@@ -1,9 +1,9 @@
 /**
  * The unified non-blocking half of the pre-launch answer.
  *
- * The bugs this closes: the pixel blind spot and the Instagram warning only appeared AFTER the
- * owner clicked Launch, and the landing-page result was frozen at plan-build so it kept
- * reporting on a page the ads no longer pointed at. One builder, called when Review opens.
+ * One builder, called when Review opens, so the pixel and Instagram checks run
+ * before Launch rather than after, and the landing-page result reflects the
+ * page the ads currently point at rather than a stale plan-build read.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 

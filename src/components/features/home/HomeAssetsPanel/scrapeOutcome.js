@@ -1,17 +1,13 @@
 /**
  * What to tell the owner after a website scrape.
  *
- * ⚠️ FIVE OUTCOMES, AND TWO OF THEM ARE INVISIBLE IN THE NUMBERS. "Nothing new" and
- * "found nothing" both come back as a count of zero and mean opposite things: one says
- * the list is already complete, the other says the crawl came up empty and they should
- * add a product by hand. Collapsing them is how somebody clicks four more times waiting
- * for a different answer.
+ * ⚠️ "Nothing new" and "found nothing" both come back as a count of zero and mean
+ * opposite things. One says the list is already complete, the other says the crawl
+ * came up empty and they should add a product by hand. Keep them distinct.
  *
- * ⚠️ A MISSING WEBSITE IS THE ONE FAILURE WITH A FIX THE OWNER CAN ACT ON, so it names
- * where to go instead of asking them to try again into the same wall.
+ * A missing website is the one failure the owner can fix, so it names where to go.
  *
- * Pure, and separate from the panel, so the wording is testable — this is the part that
- * silently rots when someone adds a sixth case.
+ * Pure and separate from the panel so the wording is testable.
  */
 
 /**

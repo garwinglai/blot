@@ -1,17 +1,11 @@
 /**
  * Where the ads land when the plan has no product page of its own.
  *
- * ⚠️ THIS FILE EXISTS BECAUSE THE EXPRESSION WAS WRITTEN TWICE AND ONE COPY WAS WRONG IN A WAY
- * NOTHING COULD SEE. Plan time read `businessProfile?.source_url || businessProfile?.url ||
- * brandKit?.url` — three keys, not one of which exists on the objects it is handed — so it was null
- * on every campaign ever built, while push read the real column off a fresh row and got the URL.
- * Two features silently died on the null (the pre-launch page read and the homepage-fallback
- * warning) and neither could report it, because the value they needed to complain about was the
- * value that was missing.
- *
- * A hand-written fixture would NOT have caught that: the bug was believing the wrong key names, and
- * a fixture written from the same belief agrees with itself. So the producer tests below drive the
- * REAL builders and assert the resolver reads what they actually emit.
+ * ⚠️ A hand-written fixture would not catch a resolver reading the wrong key
+ * names — a fixture written from the same wrong assumption agrees with itself.
+ * So the producer tests below drive the REAL builders (buildBrandKit,
+ * buildBusinessProfile, push's raw row) and assert the resolver reads what
+ * they actually emit.
  */
 import { describe, it, expect, vi } from "vitest";
 import { resolveBusinessHomepage } from "../planAccessors";
@@ -37,9 +31,8 @@ describe("the shapes callers actually hold", () => {
     expect(resolveBusinessHomepage({}, {})).toBeNull();
   });
 
-  // The exact expression that shipped. Kept as a test so the regression has a name: every one of
-  // these is a key that does NOT exist on any real object, and reading them returned undefined
-  // forever without a single error anywhere.
+  // Every one of these is a key that does not exist on any real object — reading
+  // them returns undefined silently, with no error anywhere.
   it("is not fooled by the key names the old inline expression guessed at", () => {
     expect(resolveBusinessHomepage({ url: HOMEPAGE })).toBeNull();
     expect(resolveBusinessHomepage(null, { url: HOMEPAGE })).toBeNull();
@@ -89,9 +82,8 @@ describe("the producers and the resolver agree on a key name", () => {
   });
 
   /**
-   * ⚠️ buildBusinessProfile CARRIES NO URL AT ALL, and that is the fact the old expression got
-   * wrong — it led with `businessProfile?.source_url` against exactly this object. Pinned so that
-   * anyone who later adds a URL field here knows the resolver has to learn its name.
+   * ⚠️ buildBusinessProfile carries no URL field at all. Pinned so that anyone
+   * who later adds one here knows the resolver has to learn its name too.
    */
   it("buildBusinessProfile carries no homepage, so the brand kit is the only chat-path source", async () => {
     const supabase = {
@@ -115,9 +107,8 @@ describe("the producers and the resolver agree on a key name", () => {
   });
 });
 
-// The whole point of one resolver: the page Blot READS before launch and the page the ads actually
-// GET have to be the same page. They were not — plan time resolved null and push resolved the
-// homepage, so Blot approved a campaign pointing somewhere it had never opened.
+// The whole point of one resolver: the page Blot reads before launch and the
+// page the ads actually get have to be the same page.
 describe("plan time and push time cannot disagree", () => {
   it("gives both callers the same answer from their different shapes", () => {
     const rawRow = { industry: "pet", source_url: HOMEPAGE };          // what push holds

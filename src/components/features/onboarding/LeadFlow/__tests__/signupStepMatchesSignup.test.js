@@ -6,47 +6,27 @@ import { SIGNUP } from "@/content/signup";
 const read = (p) => readFileSync(join(process.cwd(), "src", p), "utf8");
 
 /**
- * Source with comments stripped, for the assertions that are about what the code
- * DOES. ⚠️ Needed because the comments in these files name the very things they
- * exist to forbid — "a local `supabase.auth.signUp` would look identical" is the
- * warning, and a bare source match reads it as the violation.
+ * Source with comments stripped, for assertions about what the code does. The
+ * comments in these files name the calls they forbid, so a raw match would flag
+ * the warning itself.
  */
 const code = (p) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
 /**
- * The signup step on /start and the /signup page are ONE design.
+ * The signup step on /start and the /signup page share one design: the same
+ * proof, copy and headline.
  *
- * ⚠️ THEY DRIFTED ONCE AND NOBODY NOTICED UNTIL SOMEONE LOOKED AT BOTH. The
- * /start step rendered a bespoke grid of example ads under its own headline, so
- * the two surfaces had different proof, different copy, and only one of them
- * carried "500+ campaigns built on Blot". Nothing failed. They were simply two
- * pages wearing the same name, and the only way to find out was to open them
- * side by side.
- *
- * ⚠️ SOURCE-TEXT ASSERTIONS BECAUSE THE DEFECT IS "WHICH COMPONENT", NOT "WHAT
- * OUTPUT". Both versions rendered valid, good-looking markup. There is also no
- * React testing library in this repo (vitest runs `environment: "node"`, on
- * purpose) so a render test is not available to compare them.
+ * Source-text assertions, because the defect is which component renders, and
+ * vitest runs `environment: "node"` with no React testing library.
  */
 describe("the signup step reuses the signup page, it does not imitate it", () => {
   const leadFlow = read("components/features/onboarding/LeadFlow/LeadFlow.jsx");
 
   /**
-   * ⚠️ THE SIGNUP STEP IS A DRAWER IN THE CHAT COLUMN NOW. Three shapes, in
-   * order: a column swap (visually indistinguishable from leaving, so the
-   * analysis they were signing up FOR left the screen), then a centered modal
-   * over the whole workspace (kept the report on screen but dimmed it and
-   * stopped both columns to ask one question), and now a drawer that rises
-   * inside the chat column. The report never dims, and the form arrives in the
-   * same place the visitor's last three answers did.
-   *
-   * ⚠️ THE "ONE FORM, TWO FRAMES" RULE MOVED DOWN A LAYER, IT WAS NOT DROPPED.
-   * The drawer asks the choice BEFORE it asks for anything typed, which is a
-   * different interaction from SignupForm's four-controls-at-once, so a third
-   * `variant` would have been a second form wearing the first one's name. What
-   * must not fork is the WIRING and the PROMISE: auth goes through the shared
-   * hooks, copy comes out of content/signup.js. Those are what "two places to
-   * fix a bug and two promises above the same button" actually meant.
+   * The signup step is a drawer that rises inside the chat column, so the report
+   * stays on screen and never dims. It asks the choice before anything typed,
+   * unlike SignupForm, but the auth wiring goes through the shared hooks and the
+   * copy comes from content/signup.js. Those two must not fork.
    */
   it("wires auth through the shared hooks rather than reaching for supabase", () => {
     for (const file of ["SignupChoice", "EmailSignupForm"]) {
@@ -69,8 +49,7 @@ describe("the signup step reuses the signup page, it does not imitate it", () =>
 
   it("asks which door before it asks for anything typed", () => {
     const choice = read("components/features/onboarding/LeadFlow/SignupDrawer/SignupChoice.jsx");
-    // The fields live behind the reveal. Rendering EmailSignupForm
-    // unconditionally would put us back on the four-control form.
+    // The email fields live behind the reveal.
     expect(choice).toContain("emailOpen");
     expect(choice).toContain("setEmailOpen(true)");
     // ...and Google survives the reveal. Swapping the screen for the email form
@@ -98,13 +77,12 @@ describe("the signup step reuses the signup page, it does not imitate it", () =>
     expect(leadFlow.indexOf("<SignupDrawer")).toBeLessThan(
       leadFlow.indexOf("<ConfirmIndustryModal")
     );
-    // The left column is the report, unconditionally — no phase branch left.
+    // The left column is always the report.
     expect(leadFlow).not.toContain('phase === "signup"');
   });
 
   it("keeps the report at 2:1 against the conversation", () => {
-    // No longer a claim about matching /signup — that page's proportions are its
-    // own now. This is the report-to-chat split, which is a different decision.
+    // The report-to-chat split, independent of /signup's proportions.
     expect(leadFlow).toContain("lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]");
   });
 
@@ -124,19 +102,12 @@ describe("the signup step reuses the signup page, it does not imitate it", () =>
 /**
  * The industry gate opens on Blot's own answer, not on an empty field.
  *
- * ⚠️ THE FAILURE WAS INVISIBLE AND EXPENSIVE. Blot classifies the industry
- * during the brand read (a paid model call), the value lands on
- * `brand.analysis.industry`, and LeadFlow passes it in correctly. The modal
- * still showed "Select industry..." because it captured the prop in a
- * `useState` INITIALIZER while mounted behind a running analysis — so the
- * classification was made, stored, handed over, and then thrown away by one
- * line, with nothing failing.
+ * The brand read classifies the industry into `brand.analysis.industry`. The
+ * modal mounts behind a running analysis, so a `useState` initializer would
+ * capture an empty prop and silently discard the classification.
  *
- * ⚠️ THIS FIELD DECLARES META'S SPECIAL AD CATEGORIES. Credit, employment,
- * housing and politics have their own targeting rules, so a wrong answer here is
- * a policy violation against a real ad account rather than a worse
- * recommendation. Making the reader retype an answer Blot already has is how a
- * careless one gets picked.
+ * ⚠️ This field declares Meta's special ad categories. A wrong answer is a policy
+ * violation on a real ad account, not just a worse recommendation.
  */
 describe("the industry gate", () => {
   const modal = read("components/features/onboarding/ConfirmIndustryModal.jsx");

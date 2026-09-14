@@ -1,26 +1,26 @@
 /**
  * POST /api/tools/run — the verified link was opened, so now we spend.
  *
- * ⚠️ THIS IS THE ONLY PLACE IN THE FREE TOOLS THAT COSTS MONEY, and the only
+ * ⚠️ This is the only place in the free tools that costs money, and the only
  * thing standing in front of it is a token that arrived in somebody's inbox.
  * Verification before execution is the whole point: a fake address gets a bounced
  * email, not a Firecrawl crawl and a vision call.
  *
- * ⚠️ THE CLAIM IS A SINGLE UPDATE ... WHERE status = 'pending', NOT AN `if`.
+ * ⚠️ The claim is a single UPDATE ... WHERE status = 'pending', not an `if`.
  * Mail clients prefetch links and some prefetch them twice. A check in JS between
  * two round trips is exactly the window where both requests read "pending" and
  * both start a paid analysis. Postgres decides once; the loser renders the
  * winner's result.
  *
- * ⚠️ NDJSON, NOT A SPINNER. The visitor left for their inbox and came back to a
+ * ⚠️ NDJSON, not a spinner. The visitor left for their inbox and came back to a
  * read that takes about a minute. A page with no visible progress for sixty
  * seconds looks broken, and they leave at exactly the moment the work is nearly
  * done. Same streaming shape as /api/onboarding/analyze.
  *
- * ⚠️ THE EMAIL IS SENT BEFORE THE STREAM CLOSES, ON PURPOSE. Once the response
+ * ⚠️ The email is sent before the stream closes, on purpose. Once the response
  * ends the serverless instance can be frozen, so a fire-and-forget send is a coin
  * flip — and losing it means the visitor never gets the copy they gave us their
- * address for. Same lesson as project_done_means_durable.
+ * address for.
  */
 
 import { createAdminClient } from "@/services/database/admin";
@@ -54,8 +54,8 @@ const NDJSON_HEADERS = {
 };
 
 /**
- * ⚠️ EVEN A REPLAY STREAMS, AND IT HAS TO. The client reads this endpoint as
- * NDJSON, which means one JSON object per LINE — a plain `Response.json()` body
+ * ⚠️ Even a replay streams, and it has to. The client reads this endpoint as
+ * NDJSON, which means one JSON object per line — a plain `Response.json()` body
  * carries no trailing newline, so the reader buffers it waiting for one that
  * never comes and the page sits on a spinner in front of a report it already has.
  * Errors still answer with an ordinary JSON status; only success is a stream.
@@ -85,7 +85,7 @@ async function sweepUpload(path) {
 /**
  * Does this run's upload still have a job to do once the analysis is written.
  *
- * ⚠️ AN AD IS KEPT, A CSV IS NOT, AND THE SPLIT IS ABOUT THE REPORT. The critique
+ * ⚠️ An ad is kept, a CSV is not, and the split is about the report. The critique
  * is unreadable without the creative beside it — "the headline disappears against
  * the background" is a claim about something the reader has to be able to see,
  * the same reason the landing page findings carry their screenshots. A CSV has no
@@ -123,16 +123,14 @@ export async function POST(request) {
   }
 
   /**
-   * ── The global ceiling, BEFORE the claim. ──
+   * ── The global ceiling, before the claim. ──
    *
-   * ⚠️ BEFORE, BECAUSE BEING AT CAPACITY IS OUR PROBLEM AND NOT THEIRS. This used
-   * to run after the claim and answer with `failRun`, and `failed` counts against
-   * the cap — so a visitor who happened to arrive on a busy day permanently spent
-   * their one free go on that tool, got no report for it, and had their uploaded
-   * ad swept for good measure. Checking first leaves the row pending, so their
-   * link still works and their file is still there when they come back.
+   * ⚠️ Before, because being at capacity is our problem and not theirs. Checking
+   * first leaves the row pending, so their link still works and their file is
+   * still there when they come back — a busy day should never permanently burn
+   * someone's one free go on a tool for no report.
    *
-   * ⚠️ AFTER THE REPLAY BRANCHES ABOVE, TOO. A finished run costs nothing to hand
+   * ⚠️ After the replay branches above, too. A finished run costs nothing to hand
    * back, and refusing to show somebody a report we have already written and
    * already paid for would be pure loss.
    *
@@ -198,7 +196,7 @@ export async function POST(request) {
           input: run.input || {},
           uploadPath: run.upload_path,
           onProgress: (e) => send({ type: "progress", ...e }),
-          // ⚠️ CANCELLING HAS TO STOP THE SPENDING, NOT JUST THE WAITING. Next
+          // ⚠️ Cancelling has to stop the spending, not just the waiting. Next
           // aborts this when the browser drops the connection, and it is passed
           // straight down to the expensive model calls.
           abortSignal: request.signal,
@@ -231,12 +229,10 @@ export async function POST(request) {
         send({ type: "result", run: publicRun(saved || { ...run, status: "done", result }) });
       } catch (err) {
         /**
-         * ⚠️ CLOSING THE TAB IS NOT A FAILED RUN, AND IT USED TO BE TREATED AS
-         * ONE. Navigating away aborts the request, which threw straight into this
-         * block and marked the run 'failed' — a status that counts against the
-         * cap. So wandering off mid-analysis burned the visitor's one free go on
-         * that tool and left them nothing to show for it. We charge a free run
-         * for a report; there is no report, so there is nothing to charge for.
+         * ⚠️ Closing the tab is not a failed run. Navigating away aborts the
+         * request, and a 'failed' status counts against the cap — we charge a
+         * free run for a report, and there is no report, so there is nothing to
+         * charge for.
          *
          * Handed back to 'pending' instead, which makes the link in their email
          * work again. The abort still stops the expensive calls the moment they

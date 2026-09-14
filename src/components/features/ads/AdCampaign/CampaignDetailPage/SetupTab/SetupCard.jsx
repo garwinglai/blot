@@ -2,13 +2,7 @@
 
 /**
  * The card chrome the plan wizard uses, so Setup and the draft page read as one surface.
- *
- * ⚠️ IT DELIBERATELY COPIES PlanAdSetCard RATHER THAN INVENTING A LAYOUT. The first pass at
- * this tab used a definition list of its own design, and the result looked like a report:
- * nothing about it said the values could be changed. Matching the wizard's card — the plum
- * left rule, the index badge, the [&>*]:px-4 row well feeding PlanContextRow — is what tells
- * an owner "this is the same kind of thing you edited when you built the campaign", without
- * a single word of instruction. The visual language IS the affordance.
+ * It copies PlanAdSetCard's layout, so owners recognise the values as editable.
  *
  * `[&>*]:px-4` on the row well is load-bearing: PlanContextRow and MoreOptionsSection are
  * written to be unpadded so their dividers line up edge to edge inside it.

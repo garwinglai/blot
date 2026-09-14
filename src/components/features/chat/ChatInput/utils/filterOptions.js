@@ -1,12 +1,5 @@
-/**
- * Mention option utilities for @products and #assets
- */
-
 const MAX_VISIBLE = 6;
 
-/**
- * Get all options for a trigger type (used by modal)
- */
 export function getAllOptions(type, data) {
   switch (type) {
     case 'product': {
@@ -39,10 +32,6 @@ export function getAllOptions(type, data) {
   }
 }
 
-/**
- * Filter and return matching options for dropdown
- * Max 6 visible with "see more" for products and assets
- */
 export function filterOptions(type, query, data) {
   const all = getAllOptions(type, data);
   const filtered = all.filter(o => o.label.toLowerCase().includes(query.toLowerCase()));

@@ -8,7 +8,7 @@
  * Same shape and the same reason as resume-creative-builds — an owner-driven fast path plus a
  * cron that covers the case where nobody is waiting any more.
  *
- * ⚠️ WITHOUT THIS THE HAND-OFF IS A LEAK, NOT A FIX. A queued job we never collect is a clip
+ * ⚠️ Without this the hand-off is a leak, not a fix. A queued job we never collect is a clip
  * Fal rendered and billed us for, sitting behind a request_id nobody reads — which is the
  * original bug with more steps. Collecting is also what earns the charge: a job Fal reports
  * as failed is refunded here, minutes after the turn that reserved it.

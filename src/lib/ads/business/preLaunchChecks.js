@@ -4,10 +4,6 @@
  * Blockers prevent the push entirely (user must fix before continuing).
  * Warnings are informational (push proceeds, but user is informed).
  *
- * Current checks:
- *   - Sales/conversion campaigns require an active pixel
- *   - Pixel must be firing (not stale or cold_start)
- *
  * This runs at push time, not plan generation time.
  * The plan is never blocked — only the launch.
  */
@@ -44,30 +40,16 @@ const EVENT_LABELS = {
  * came back, the pixel fired something, and the target event's count is zero. A null
  * (call failed) or all-zero breakdown stays silent to avoid false alarms.
  *
- * Exported because the launch-checks route runs it too, so the owner sees this on the
- * REVIEW page instead of meeting it as a confirm dialog after clicking Launch. It is the
- * most expensive silent failure in the product — a whole budget spent optimizing for an
- * action the pixel never reports — and it was surfacing last. One implementation, two
- * callers; the caller decides when to ask, this decides what's true.
+ * Exported because pre-launch advisories run it too, so the owner sees it on the
+ * Review page before clicking Launch. The caller decides when to ask, this decides
+ * what's true.
  *
  * @returns {Promise<Object|null>} a warning entry, or null.
  */
 export async function checkOptimizationEventTracked(planData, objective, pixelId, accessToken) {
-  /**
-   * ⚠️ THIS USED TO HARDCODE "LEAD" FOR EVERY LEADS CAMPAIGN, discarding the
-   * plan's own choice. A signup-led business that correctly optimised on
-   * CompleteRegistration was still checked against a form-fill LEAD, so doing
-   * the right thing looked like a failure and the gate never closed. Read what
-   * the plan actually chose; fall back only when it named nothing.
-   */
-  /**
-   * ⚠️ THIS USED TO HARDCODE "LEAD" FOR EVERY LEADS CAMPAIGN, discarding the
-   * plan's own choice. A signup-led business that correctly optimised on
-   * CompleteRegistration was still checked against a form-fill LEAD, so doing
-   * the right thing looked like a failure and the gate never closed. Read the
-   * plan's choice, but only when it is legal for this objective — a stale
-   * PURCHASE left over from a Sales plan must still fall back to LEAD.
-   */
+  // Check the event the plan chose (a signup business may optimize on
+  // CompleteRegistration), but only when it is legal for this objective. A stale
+  // PURCHASE left over from a Sales plan must still fall back to LEAD.
   const expected = canonicalEvent(
     legalOptimizationEvent(objective, planData?.optimization_event),
   );
@@ -84,15 +66,9 @@ export async function checkOptimizationEventTracked(planData, objective, pixelId
   const label = EVENT_LABELS[canonicalEvent(expected)] || "conversion";
   const a = /^[aeiou]/i.test(label) ? "an" : "a"; // "an add to cart", not "a add to cart"
 
-  /**
-   * ⚠️ SAY WHAT THE PIXEL IS ACTUALLY FIRING. This used to stop at "we haven't
-   * seen a lead" and then guess at why — closing with "if you know it's
-   * connected, you're safe to launch". For a pixel whose buttons fire CUSTOM
-   * events (Lead | Try Free, 30 in 28 days) every word of that was true and the
-   * conclusion was wrong: the owner did know it was connected, launched, and
-   * Meta optimised for a standard event the pixel had never sent. The candidate
-   * names were sitting in the same breakdown the warning was built from.
-   */
+  // Name what the pixel IS firing. A pixel whose buttons fire custom events
+  // (e.g. "Lead | Try Free") is connected but will never count for the standard
+  // event, so "you're safe to launch" would be wrong for it.
   const named = conversionCandidates(await getPixelEventNames(accessToken, pixelId) || []);
   if (named.length) {
     // The sentence counts only the real look-alikes; the picker still offers
@@ -156,16 +132,12 @@ const REMEDIATION_STEPS = {
 /**
  * Is this plan's location still unsettled?
  *
- * ⚠️ THIS IS THE CHECKPOINT THE WHOLE GEO CHANGE HANGS ON. Blot now builds the
- * draft and the creative for a local business whose address it never got, because
- * blocking there meant the owner got nothing at all to look at. The bill for that
- * is this check: an unresolved location must stop the LAUNCH, every time, because
- * the alternative is a campaign that either targets nothing or (before this
- * change) quietly targeted all fifty states.
+ * ⚠️ Blot builds drafts for a local business whose address it never got, so an
+ * unresolved location must stop the LAUNCH, every time. Otherwise the campaign
+ * targets nothing.
  *
- * Two shapes count as unresolved: the explicit flag translateAdSet stamps, and a
- * targeting block with no country, region, city or radius in it at all — belt and
- * braces, since an empty geo reaching Meta is a failed push at best.
+ * Two shapes count as unresolved: the explicit `geo_unresolved` flag, and a
+ * targeting block with no country, region, city or radius in it at all.
  */
 function planGeoUnresolved(planData) {
   const adSets = [];
@@ -234,11 +206,9 @@ const INSTAGRAM_LINK_STEPS = [
 /**
  * A PlanSetupError → a review blocker the owner can act on.
  *
- * ⚠️ KEYED ON `code`, NEVER ON THE MESSAGE. The messages are written for a human
- * and will be reworded; matching them by substring would silently stop blocking
- * the day someone improves the wording. An unknown code still blocks, carrying
- * the raw message — a launch requirement nobody has written review copy for yet
- * must not become a launch requirement nobody enforces.
+ * ⚠️ Keyed on `code`, never on the message, which gets reworded. An unknown code
+ * still blocks with the raw message, so a requirement without review copy is
+ * still enforced.
  */
 const SETUP_BLOCKERS = {
   lead_form_missing: {
@@ -313,13 +283,10 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId, i
     });
   }
 
-  // ⚠️ RESOLVE CITIES HERE, NOT AT LAUNCH. A city typed by hand (or named by Blot)
-  // carries only a name until Meta maps it to a key, and push throws when it
-  // can't — which means a typo like "Atlantaa" survives all the way to the launch
-  // click before anything notices. This does the same lookup at review, where the
-  // owner is already looking at the Region row and can fix it in one edit. It
-  // works without a connected ad account because resolveCityKeys falls back to
-  // the app token.
+  // A city typed by hand (or named by Blot) carries only a name until Meta maps
+  // it to a key, and push throws when it can't. Resolving here catches a typo at
+  // review, where the owner can fix it. resolveCityKeys falls back to the app
+  // token, so this works without a connected ad account.
   const cityEntries = planCities(planData);
   if (cityEntries.length) {
     try {
@@ -350,11 +317,10 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId, i
     try {
       const pixels = await getPixelsForAdAccount(accessToken, adAccountId);
 
-      // Identity was settled at review time — the plan pins the pixel the
-      // user approved (falling back to the account-level selection for plans
-      // written before pinning shipped). Push VERIFIES that pixel; it never
-      // swaps in a different one. Only plans with no selection at all use
-      // the resolvePixel heuristic, as a last-resort legacy fallback.
+      // The plan pins the pixel the user approved at review (falling back to
+      // the account-level selection). Push VERIFIES that pixel; it never swaps
+      // in a different one. Only plans with no selection at all use the
+      // resolvePixel heuristic.
       const pinnedId = getPlanPixelId(planData) || storedPixelId || null;
       let resolution = null;
       if (pinnedId) {
@@ -426,23 +392,13 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId, i
     });
   }
 
-  // ⚠️ ASK THE LAUNCH-TIME AUTHORITY WHETHER THIS PLAN COULD LAUNCH AT ALL.
+  // ⚠️ Can push build a Meta payload out of every ad set? This runs push's OWN
+  // resolver, not a mirror of it, so a requirement can never be enforced at
+  // launch and missed at review.
   //
-  // Everything above checks one named thing. This checks the actual question:
-  // can push build a Meta payload out of every ad set in this plan? It answers by
-  // running push's OWN resolver — the same function, not a mirror of it — so a
-  // requirement can never be enforced at launch and missed at review.
-  //
-  // That split is not hypothetical. Dogfooded 2026-08-17: a Lolliday plan cleared
-  // every check here and then died mid-push on `Ad set "Prospecting — Atlanta"
-  // runs an Instant Form but has no form yet`. The condition was knowable the whole
-  // time; nothing at review knew to ask. The owner clicks Launch and watches it
-  // fail, which is the one moment they most need us to be right.
-  //
-  // Runs LAST because it needs the resolved pixel, and it needs the same pixel
-  // push will use — checking against a different one would just move the
-  // disagreement rather than end it. A bare ad set stands in for a campaign with
-  // none, matching push's own pre-flight, so a leads plan still trips "no form yet".
+  // Runs LAST because it needs the same resolved pixel push will use. A bare ad
+  // set stands in for a campaign with none, matching push's own pre-flight, so a
+  // leads plan still trips "no form yet".
   try {
     const resolvedPixelId = pixelResolution?.pixel?.id || getPlanPixelId(planData) || storedPixelId || null;
     for (const campaign of getCampaignsFromPlan(planData)) {

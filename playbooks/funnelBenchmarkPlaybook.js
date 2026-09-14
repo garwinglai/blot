@@ -1,32 +1,9 @@
 /**
- * Funnel benchmark playbook — v2 DRAFT (2026-05-01).
+ * Funnel benchmark playbook — audience-role and seasonal multipliers applied to
+ * industry funnel baselines, plus a below-benchmark check.
  *
- * Drop-in replacement candidate for playbooks/funnelBenchmarkPlaybook.js.
- * DO NOT MERGE without founder review.
- * for the underlying research, citation footnotes, gaps, and confidence reasoning.
- *
- * What changed from v1 (2026-04-03):
- * 1. Added hook_rate_pct (placement-keyed: reels / feed / stories) — sourced where possible.
- * 2. Added cpm_usd per industry, with p25/median/p75 splits (MHI Growth Engine 2026).
- * 3. Added p25_* / p75_* for every metric (was: median only).
- * 4. Added per-metric `confidence` field: "high" | "moderate" | "low" | "none".
- * 5. Added per-metric `source` field pointing to bibliography in research markdown.
- * 6. Added AUDIENCE_ROLE_MULTIPLIERS, AOV_BRACKET_MULTIPLIERS, PLACEMENT_MULTIPLIERS,
- *    SEASON_MULTIPLIERS — exported as named constants.
- * 7. Mid-funnel rates (LPV, ATC, Purch/ATC) honestly flagged: no per-industry public
- *    source exists. Per-industry numbers retained as DIRECTIONAL only (LOW confidence).
- *    Cross-industry baseline + AOV bracket + audience-role multipliers carry the real signal.
- *
- * v5 architecture mapping:
- * - This is the L7 fallback (cross-industry / industry-pooled) of the 7-layer waterfall.
- * - When a brand has past campaigns (L1/L2) or platform_benchmarks bucket fits (L3/L4),
- *   prefer those. This file only fires when L1–L6 all miss.
- * - p25/p75 here populate the "Projected funnel" band shape in the plan brief.
- *
- * NOT WRITTEN:
- * - Margin tier multipliers (no public source links margin to funnel rates).
- * - Geo multipliers beyond US (v1 SALES default = US).
- * - Ad format (carousel vs single-image vs video) — that's creativePlaybooks.js territory.
+ * Each entry carries a `confidence` ("high" | "moderate" | "low" | "none") and a
+ * `source` number that indexes PLAYBOOK_META.sources.
  */
 
 export const PLAYBOOK_META = {

@@ -5,26 +5,17 @@ import { ScrapeGapsBanner } from "../../brand/ScrapeGapsBanner";
 import { PainPointsField, UseCasesField } from "../../brand/BrandFeedstockSection";
 
 /**
- * Brand Kit → Avatar. WHO the ads are for.
+ * Brand Kit → Avatar. WHO the ads are for: who they are, what hurts, and what
+ * they actually use it for.
  *
- * Three questions, all of them already stored and previously split across two
- * tabs: who they are (was Business → Audience), what hurts, and what they
- * actually use it for (both were Voice → Your Buyer). Nothing new is persisted;
- * what changed is that the buyer has one home instead of being a subheading
- * under the voice settings.
- *
- * ⚠️ THESE ARE FEEDSTOCK, NOT A TEMPLATE. What makes an avatar produce generic
- * ads is fixed demographic slots ("Sarah, 34, yoga instructor") — every brand's
- * Sarah reads the same. So there are no slots: the fields take the owner's own
- * words, and the more specific the phrasing, the less an angle built on it is
- * something a competitor could run verbatim.
+ * Free-text feedstock, not demographic slots. Fixed slots ("Sarah, 34, yoga
+ * instructor") produce the same generic ads for every brand.
  */
 /**
  * @param {Object} [props.lockedStruggles] pre-signup only. When passed, the pain
  *   points and use cases are replaced by whatever this renders. /start walls
  *   them because they are Blot's conclusions about the buyer rather than
- *   restatements of the site — see leadStore.toPublicBrand. Absent everywhere
- *   else, so the signed-in tab is untouched.
+ *   restatements of the site. See leadStore.toPublicBrand.
  */
 export default function AvatarTab({ brandKit, lockedStruggles = null }) {
   const business = brandKit.business;

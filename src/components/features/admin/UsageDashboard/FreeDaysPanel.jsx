@@ -9,9 +9,8 @@ const PRESETS = [3, 7, 14];
 /**
  * Comp this account extra free-trial days, or take comped days back.
  *
- * ⚠️ THIS DOES NOT MOVE THE TRIAL START DATE. It writes `trial_extra_days`, which
- * is a separate column precisely so the start date stays the durable record of
- * when this person first showed up. See the migration for the full reasoning.
+ * ⚠️ Writes `trial_extra_days` and never moves the trial start date, which stays
+ * the record of when this person first showed up.
  */
 export default function FreeDaysPanel({ user, onClose, onDone }) {
   const [days, setDays] = useState("");

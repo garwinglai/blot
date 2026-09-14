@@ -5,12 +5,9 @@ import useSWR, { mutate as globalMutate } from "swr";
 /**
  * The owner's competitor research: the history list, and one full report.
  *
- * ⚠️ THE LIST DOES NOT REFETCH ITSELF. The Research panel is persistent — it
- * stays mounted behind whatever else the owner opens — so there is no remount
- * for SWR to revalidate on. Finishing a run while the panel is open would leave
- * it missing from the history until something else happened to refetch. Every
- * path that CREATES a run calls refreshResearchRuns(). Same reasoning, and the
- * same fix, as the landing-page audits list and the campaigns list.
+ * ⚠️ The list does not refetch itself. The Research panel stays mounted, so SWR
+ * has no remount to revalidate on and a finished run would be missing from the
+ * history. Every path that creates a run calls refreshResearchRuns().
  */
 
 export const RESEARCH_RUNS_KEY = "/api/research/runs";
@@ -86,13 +83,8 @@ export async function lookupCompanies(query, { signal } = {}) {
 }
 
 /**
- * ⚠️ THERE IS NO startResearchRun HERE ON PURPOSE. The run route streams
- * newline-delimited JSON in the house `{type: progress|result|error}` shape, and
- * hooks/useNDJSONStream.js already consumes exactly that for five other
- * surfaces. A second stream reader in this file was written first and deleted:
- * it worked, and it was a private copy of a shared protocol, which is how the
- * two drift. The panel calls useNDJSONStream("/api/research/runs") and reads
- * `result.run`. refreshResearchRuns() is what it calls afterwards so the new run
- * appears in the history.
+ * Runs start through useNDJSONStream("/api/research/runs"), which reads the shared
+ * `{type: progress|result|error}` stream, so there is no private stream reader
+ * here. The panel reads `result.run`, then calls refreshResearchRuns().
  */
 

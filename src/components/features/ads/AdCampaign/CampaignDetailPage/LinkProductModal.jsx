@@ -9,12 +9,9 @@ import ProductChoiceModal from "@/components/features/ads/ProductChoiceModal";
  * spend). On confirm we PATCH the campaign's product_id; the parent then offers
  * to re-analyze.
  *
- * ⚠️ IT USED TO BE ITS OWN SEARCHABLE LIST that saved on the row click, with no
- * confirm step and no sight of the numbers being chosen between. That made it
- * the one place in the app where picking a product looked and behaved unlike
- * every other place. It is now the shared ProductChoiceModal with unlinking
- * offered as a real row, so the same picker answers "what am I advertising?"
- * wherever the question comes up.
+ * Uses the shared ProductChoiceModal, with unlinking offered as a real row, so
+ * the same picker answers "what am I advertising?" wherever the question
+ * comes up.
  *
  * `onLink` resolves false when the save failed, so the modal stays open and
  * says so instead of closing as if it worked.

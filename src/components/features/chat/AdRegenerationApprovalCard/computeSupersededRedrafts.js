@@ -6,11 +6,9 @@
  * ad 1 twice and you get two cards; only the newer one is a live decision. The
  * older one stays in the transcript as a record, without buttons.
  *
- * INHERITANCE is the other half of that invariant, and it was missing. Ask for a
- * new image AND a new headline, then redraw just the image off the card before
- * approving anything, and the second card covers only the image. Collapsing the
- * first one took the headline with it — a proposal the user had paid for, had
- * not rejected, and could no longer reach. So a superseding card inherits the
+ * INHERITANCE is the other half of that invariant. Ask for a new image AND a new
+ * headline, then redraw just the image off the card before approving anything,
+ * and the second card covers only the image. So a superseding card inherits the
  * rows the older one still had pending and the new one does NOT cover.
  *
  * Safe because inheritance never crosses a write: nothing was approved, so the
@@ -67,7 +65,7 @@ export function computeRedraftSupersession(messages) {
   return { superseded, inherited };
 }
 
-/** Back-compat shim for callers that only need the collapse. */
+/** The superseded ids alone, for callers that only need the collapse. */
 export function computeSupersededRedraftIds(messages) {
   return computeRedraftSupersession(messages).superseded;
 }

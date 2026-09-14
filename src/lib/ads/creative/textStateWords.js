@@ -2,21 +2,13 @@
  * Words that name what lettering IS rather than what it LOOKS LIKE, and which an
  * image model letters into the frame as themselves.
  *
- * ## ⚠️ A SHIPPED AD READ "Ellegible headline with a coffee butrmu tare."
+ * ⚠️ An image model cannot tell a word describing a text state from a word meant
+ * to be lettered into the frame: asking for "a short illegible headline" draws the
+ * word "illegible". Same failure as asking for a "Progress bar" and getting those
+ * two words rendered. This is the net under that, in the detect → re-direct once →
+ * deterministic fix shape the mark and figure chains already use.
  *
- * The art director brief asked, of type that is texture rather than content, for
- * "the scene says it reads as illegible, and it stays that way." The scene written
- * for ad 1 on 2026-09-10 duly contained "a short illegible headline above it", and
- * the image model drew the word. In an ad for an ads product.
- *
- * This is the same failure the art-director file already documents four times over:
- * asking for a "Progress bar" drew the words "Progress bar", asking for a "Campaign
- * name" drew the form label. An image model cannot tell a word describing an area
- * from a word to letter into it, so the brief now describes the mark instead of
- * naming the state — and this is the net under that, in the detect → re-direct once
- * → deterministic fix shape the mark and figure chains already use.
- *
- * ⚠️ QUOTED SPANS ARE SKIPPED. The scene quotes every string it wants rendered, so
+ * ⚠️ Quoted spans are skipped. The scene quotes every string it wants rendered, so
  * a brand genuinely selling proofreading software may legitimately ask for the word
  * "illegible" ON the frame. Inside quotes it is content and stays; outside quotes it
  * is a description of a state and gets drawn by accident.
@@ -76,7 +68,7 @@ export const TEXT_STATE_CORRECTION =
 /**
  * Remove the state words and say what to draw instead.
  *
- * ⚠️ IT DELETES AN ADJECTIVE RATHER THAN REWRITING A PHRASE. "a short illegible
+ * ⚠️ Deletes an adjective rather than rewriting a phrase. "a short illegible
  * headline above it" becomes "a short headline above it", which is still a valid
  * noun phrase. Substituting a descriptive phrase in place would need real grammar
  * and would break on the cases it did not anticipate. Deleting a modifier cannot.

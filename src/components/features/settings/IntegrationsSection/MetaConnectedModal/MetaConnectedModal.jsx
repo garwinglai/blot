@@ -5,15 +5,12 @@ import { useTutorial } from "@/contexts/TutorialContext";
 import { useMetaModalHold } from "@/components/features/tutorial/useMetaModalHold";
 
 /**
- * ⚠️ NO SHORTCUT TO CAMPAIGNS DURING THE WELCOME TUTORIAL. The walkthrough's very
- * next step is teaching the owner to reach Campaigns themselves, from the rail or
- * the row in chat, and a button here skips the step it exists to teach. The modal
- * itself stays, because confirming the connection worked is the whole reason it
- * appears. Done is the only way out while the tutorial is running.
+ * ⚠️ No shortcut to Campaigns during the welcome tutorial. Its next step teaches
+ * the owner to reach Campaigns themselves, so Done is the only way out while the
+ * tutorial runs.
  *
- * ⚠️ AND THE WALKTHROUGH HOLDS ITS TONGUE WHILE THIS IS UP. Blot's next response
- * is the three-way "what do you want to try first", which used to arrive and
- * finish behind this dialog. See useMetaModalHold.
+ * The walkthrough holds its next message while this is open, so it does not
+ * play out behind the dialog. See useMetaModalHold.
  */
 export default function MetaConnectedModal({ isOpen, onClose, onGoToCampaigns, account }) {
   const { active: tutorialActive } = useTutorial();
@@ -34,8 +31,7 @@ export default function MetaConnectedModal({ isOpen, onClose, onGoToCampaigns, a
         </p>
         <div className="flex items-center justify-end gap-1">
           {tutorialActive ? (
-            // The only way out mid-tutorial. Styled as the primary action since
-            // it is now the only one.
+            // The only way out mid-tutorial, so it gets primary styling.
             <button
               type="button"
               onClick={onClose}

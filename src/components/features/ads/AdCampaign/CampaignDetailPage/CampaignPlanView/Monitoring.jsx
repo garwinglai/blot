@@ -3,10 +3,10 @@
 /**
  * What Blot watches once this is live, and what it does when a tripwire fires.
  *
- * ⚠️ THIS IS NOT ASPIRATIONAL. `deriveWatchConditions` is the single source of truth
- * for a plan's decision points, and `/api/cron/monitor-campaign-plans` evaluates them
- * against synced metrics every morning. The conditions rendered here are the exact
- * ones the monitor fires on, so the page cannot promise a watch that does not run.
+ * ⚠️ Not aspirational. `deriveWatchConditions` is the single source of truth for
+ * a plan's decision points, and `/api/cron/monitor-campaign-plans` evaluates them
+ * against synced metrics every morning. The conditions rendered here are the
+ * exact ones the monitor fires on.
  *
  * The monitor decides nothing. It reads already-synced data, notices, and tells you.
  */

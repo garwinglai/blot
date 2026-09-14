@@ -9,16 +9,11 @@ import ShopifyKeysFlow from "../ShopifyKeysFlow";
  * Meta path: requirements checklist + confirm button.
  * Shopify path: the walkthrough that produces a client ID and secret.
  *
- * ⚠️ SHOPIFY NO LONGER GOES THROUGH OAUTH HERE, AND `ShopifyConnectFlow` IS
- * DELIBERATELY LEFT ON DISK RATHER THAN DELETED. OAuth cannot reach a real
- * merchant until the Partner app selects a distribution method, and the only one
- * that serves many stores is Public — App Store review, App Bridge embedding,
- * and billing App-Store-originated merchants through Shopify instead of Stripe.
- * Sending somebody down that path today ends at a Shopify error page, which is
- * exactly what happened to the first real customer who tried.
- *
- * The moment that distribution question is settled, the old flow is the thing to
- * bring back, and `tokenGrant.js` explains what it is being weighed against.
+ * ⚠️ Shopify does not use OAuth here. OAuth cannot reach a real merchant until
+ * the Partner app selects a distribution method, and the only one that serves
+ * many stores is Public (App Store review, App Bridge embedding, Shopify
+ * billing). Without it the merchant ends at a Shopify error page. See
+ * `tokenGrant.js`.
  */
 export default function PreConnectModal({
   integration,

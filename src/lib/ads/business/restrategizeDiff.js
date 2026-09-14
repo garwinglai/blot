@@ -4,7 +4,7 @@
  * Three jobs:
  *   1. hasStrategicEdit — did the edit touch a field whose change can ripple into
  *      structure (ad-set count, ad count, event)? Cosmetic edits (rename, tracking)
- *      never re-strategize. This is the Slice-1 seed of EDIT_TRIGGERS_RESTRATEGY.
+ *      never re-strategize.
  *   2. syncDraftFromPlan — align the original working_draft's economic user_inputs
  *      to the plan AS EDITED, so the strategist re-reasons under the new constraint.
  *   3. diffStrategyAgainstPlan — compare the strategist's fresh call against the

@@ -6,18 +6,14 @@
  *   PATCH  update the parts a browser owns — survey answers, brand corrections,
  *          the stage, the transcript
  *
- * ⚠️ THE COOKIE IS THE AUTHORIZATION, WITH ONE BOUNDED EXCEPTION. GET and PATCH
- * resolve a token from an httpOnly cookie and hand it to leadStore, which looks
- * up by token and nothing else — no id in a body, no way to name a row you do
- * not already hold. POST additionally resumes an abandoned session when the
- * email AND the website both match, which is how someone picks up on a second
- * device. Read the warning on findResumableLead before widening that to either
- * field on its own.
+ * ⚠️ The cookie is the authorization, with one bounded exception. GET and PATCH
+ * resolve a token from an httpOnly cookie, and leadStore looks up by token and
+ * nothing else, so no request can name a row it does not hold. POST also resumes
+ * an abandoned session when the email AND the website both match (a second
+ * device). Read the warning on findResumableLead before widening that.
  *
- * ⚠️ THE RATE LIMIT LIVES ON CREATE, NOT ON ANALYSE, BECAUSE CREATE COMES FIRST.
- * One lead is one analysis, and refusing the row costs a visitor a sentence
- * while refusing the analysis costs us a crawl we already paid for. /analyze
- * re-checks anyway — two cheap checks around one expensive thing.
+ * The rate limit lives on create because create comes first. One lead is one
+ * analysis, and refusing the row is cheaper than refusing a crawl already paid for.
  */
 
 import { NextResponse } from "next/server";
@@ -46,10 +42,8 @@ function validEmail(value) {
 }
 
 /**
- * ⚠️ THE SAME DEFINITION THE FORM USES. isWebUrl/normalizeWebUrl are in
- * lib/utils/webUrl precisely so the browser can validate against them before
- * posting. A second, subtly different rule here is how someone gets told their
- * working address is invalid — or worse, passes the form and fails the API.
+ * ⚠️ The same definition the form uses (lib/utils/webUrl). A different rule here
+ * would reject working addresses, or pass the form and fail the API.
  */
 function validSite(value) {
   const normalized = normalizeWebUrl(typeof value === "string" ? value.trim() : "");
@@ -61,20 +55,13 @@ function validSite(value) {
 /**
  * The per-IP ceiling on starting an analysis, or null when they are under it.
  *
- * ⚠️ A FUNCTION BECAUSE THERE ARE NOW TWO WAYS TO START ONE. A visitor without a
- * cookie falls through to createLead at the bottom; a visitor holding an
- * `arrived` row converts that row instead, higher up. Both are the first crawl
- * this person has asked us to pay for, so both pass through here — and inlining
- * it in only one of them is how the endpoint quietly becomes unmetered.
+ * ⚠️ Two paths start an analysis: a cookieless visitor falls through to createLead,
+ * and a visitor holding an `arrived` row converts that row. Both must call this,
+ * or the endpoint goes unmetered.
  *
- * ⚠️ THE TWO LIMITS GET TWO DIFFERENT SENTENCES, because one message for both
- * was a lie half the time. It said "give it an hour" to someone who had hit the
- * DAILY cap, so they came back in an hour and read the same sentence again. Say
- * which wall was hit and when it actually lifts.
- *
- * Deliberately not "rate limited". The person reading this is far more likely to
- * be someone with three businesses than an attacker, and the attacker learns
- * nothing from the wording either way.
+ * Each limit gets its own message saying when it actually lifts. The wording
+ * avoids "rate limited" because the reader is usually someone with several
+ * businesses, not an attacker.
  */
 async function overLimit(ipHash) {
   const [lastHour, lastDay] = await Promise.all([
@@ -105,12 +92,10 @@ export async function GET(request) {
 
 export async function POST(request) {
   /**
-   * ⚠️ FIRST, BEFORE THE BODY IS EVEN READ. This is the gate in front of the
-   * crawl, so a bot that gets a lead row gets an analysis, and the per-IP
-   * counters below are a ceiling on damage rather than a defence — a botnet has
-   * as many IPs as it likes. The path is registered in
-   * `src/instrumentation-client.js`; removing it there makes every request here
-   * fail, including real ones.
+   * ⚠️ First, before the body is read. A bot that gets a lead row gets an
+   * analysis, and the per-IP counters below only cap the damage. The path is
+   * registered in `src/instrumentation-client.js`. Removing it there makes every
+   * request here fail, including real ones.
    *
    * Local dev always reports isBot: false, so this is inert on localhost.
    */
@@ -133,15 +118,11 @@ export async function POST(request) {
   }
 
   /**
-   * ⚠️ ASKED BEFORE ANYTHING IS CREATED OR CRAWLED. Someone who already has an
-   * account and types their address here is not a new visitor — walking them
-   * through an onboarding they finished months ago, and ending it at a sign-up
-   * form that will reject the address, is the worst version of this flow. They
-   * get sent to log in instead.
+   * Asked before anything is created or crawled. Someone who already has an
+   * account is sent to log in instead of through an onboarding that ends at a
+   * sign-up form that rejects their address.
    *
-   * Never fatal: accountExists swallows its own errors and reports "no", so a
-   * lookup failure costs a returning user one extra form rather than blocking a
-   * new one from starting.
+   * Never fatal: accountExists swallows its own errors and reports "no".
    */
   const account = await accountExists(email);
   if (account.exists) {
@@ -153,24 +134,14 @@ export async function POST(request) {
   }
 
   /**
-   * ⚠️ ONE WEBSITE, ONE ACCOUNT. A claimed domain cannot be claimed again, and
-   * unlike every other guard in this flow there is NO WAY PAST IT from the
-   * browser — no override flag, no second button. Owner's call, 2026-08-31.
+   * ⚠️ One website, one account. A claimed domain cannot be claimed again, and
+   * there is no override from the browser. The second person to type a domain is
+   * not reliably its owner, and letting them through hands a stranger a read of
+   * someone else's business. A real owner with a dispute uses the contact form.
    *
-   * The reasoning is that the second person to type a domain is not reliably its
-   * owner. Letting them through hands a stranger a brand read, a landing-page
-   * audit and a competitor sweep for a business they may have nothing to do
-   * with, and quietly splits one business across two accounts nobody can
-   * reconcile later. The person who IS the owner and finds their site already
-   * taken has a genuine dispute, and a dispute belongs with a human — hence the
-   * contact form rather than a "keep going" button.
-   *
-   * ⚠️ THIS DELIBERATELY OVERRIDES THE USUAL "NEVER HARD-BLOCK" RULE, which is
-   * about Blot's strategic opinions (budgets, scaling, targeting) and not about
-   * who owns an asset. Do not "fix" this back to a soft warning.
-   *
-   * ⚠️ ASKED BEFORE ANYTHING IS CREATED OR CRAWLED, like the email check above,
-   * so a blocked attempt costs us nothing at all.
+   * This deliberately overrides the usual "never hard-block" rule, which is about
+   * Blot's strategic opinions, not asset ownership. Do not soften it to a warning.
+   * Asked before anything is created or crawled, so a blocked attempt costs nothing.
    */
   if ((await websiteHasAccount(websiteUrl)).exists) {
     return NextResponse.json({ websiteHasAccount: true, websiteUrl });
@@ -186,16 +157,13 @@ export async function POST(request) {
     const existing = await getLead(existingToken);
     if (existing && !existing.claimed_by) {
       /**
-       * ⚠️ AN `arrived` ROW HAS NOT SPENT ANYTHING YET, SO THIS IS A FIRST START
-       * AND HAS TO BE METERED LIKE ONE. Every visitor now holds a cookie from
-       * the moment /start renders, so without this check the branch below — which
-       * exists to let someone fix a typo for free — would be the path EVERY
-       * first-time submission takes, and the per-IP limit would never be
-       * consulted again by anybody. That is the whole gate in front of the crawl.
+       * ⚠️ An `arrived` row has not spent anything yet, so this is a first start
+       * and must be rate-limited like one. Every visitor holds a cookie from the
+       * moment /start renders, so without this check every first submission would
+       * take this branch and skip the per-IP limit.
        *
-       * A row that already has a website_url is the case this branch was written
-       * for: they are re-answering, they were counted when they first started,
-       * and charging them a second time for correcting a typo is the bug.
+       * A row that already has a website_url is re-answering and was counted when
+       * it first started.
        */
       if (!existing.website_url) {
         const limited = await overLimit(ipHash);
@@ -204,17 +172,11 @@ export async function POST(request) {
 
       /**
        * A different site means the previous read is about someone else's
-       * business, so it goes — leaving it would show them a brand kit for a
-       * domain they just corrected away from.
+       * business, so it goes.
        *
-       * ⚠️ THE IDENTITY'S OWN ADDRESS COUNTS TOO, NOT JUST THE ROW'S. /prefetch
-       * reads the site while the visitor is still typing their email, so a row
-       * can now hold an identity while `website_url` is still null — and if they
-       * then edit the domain before submitting, the old test saw no change and
-       * kept a read about the address they just corrected away from. The
-       * confirmation card would have shown the wrong business, with the right one
-       * still loading behind it. Asking whether the READ is about the address in
-       * front of us is the question that was always meant.
+       * ⚠️ The identity's own source_url counts too. /prefetch reads the site while
+       * the visitor is still typing their email, so a row can hold an identity
+       * while `website_url` is still null. An edited domain must still clear it.
        */
       const siteChanged = Boolean(
         (existing.website_url && existing.website_url !== websiteUrl)
@@ -235,13 +197,10 @@ export async function POST(request) {
 
   /**
    * ⚠️ RESUME BEFORE CREATE, so a second device does not start the analysis over.
-   * Bounded to email AND website both matching — see findResumableLead, which
-   * carries the reasoning. A fresh cookie is issued for the existing row, which
-   * is what makes it their session again.
+   * Bounded to email AND website both matching (see findResumableLead). A fresh
+   * cookie is issued for the existing row, which makes it their session again.
    *
-   * It also sits above the rate limit on purpose: picking up work you already
-   * paid for is not new spend, and refusing it would punish exactly the person
-   * this flow is trying not to make repeat themselves.
+   * It sits above the rate limit on purpose: resuming existing work is not new spend.
    */
   const resumable = await findResumableLead(email, websiteUrl);
   if (resumable) {
@@ -275,17 +234,13 @@ export async function PATCH(request) {
   if (typeof body.industry === "string") patch.industry = body.industry;
 
   /**
-   * ⚠️ THE VISITOR MAY CORRECT THE BRAND READ BEFORE THEY HAVE AN ACCOUNT, and
-   * the correction has to survive into it — that is half the point of letting
-   * them edit at all. Someone who watches Blot call their business the wrong
-   * thing and cannot fix it has learned something worse about the product than
-   * if it had never guessed.
+   * The visitor may correct the brand read before they have an account, and the
+   * correction survives into it.
    *
-   * ⚠️ TWO NAMED SUB-OBJECTS, NOT THE WHOLE `brand` BLOB. A client that could
-   * post `brand` wholesale could replace the scraped pages, the visual profile,
-   * or the industry classification's provenance with anything at all — and the
-   * industry is what declares Meta's special ad categories. These two hold what
-   * the panel actually renders as editable fields, and nothing else.
+   * ⚠️ Two named sub-objects, not the whole `brand` blob. A client that could post
+   * `brand` wholesale could replace the scraped pages, the visual profile, or the
+   * industry classification's provenance, and the industry declares Meta's special
+   * ad categories. These two hold only what the panel renders as editable fields.
    */
   const editableBrand = ["brandAnalysis", "brandFeedstock"].some(
     (k) => body[k] && typeof body[k] === "object",

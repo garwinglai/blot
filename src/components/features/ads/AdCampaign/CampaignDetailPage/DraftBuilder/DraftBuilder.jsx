@@ -14,14 +14,12 @@ import { useRailWidth } from "./useRailWidth";
  * A draft campaign as one screen: the structure on the left, whatever is
  * selected on the right, one action at the bottom.
  *
- * ⚠️ IT REPLACED A FOUR-STEP WIZARD FOOTER. The steps were fine for a plan Blot
- * had already filled in — you were reviewing four pages in order. They are wrong
- * for a campaign being BUILT, where the work is not linear and half of it lives
- * at the ad-set and ad level: one "Ad sets ✓" dot cannot describe three ad sets
- * where the second one is missing a region.
+ * Building a campaign is not linear, and half the work lives at the ad-set and ad
+ * level, so completeness is shown per node in the tree. One "Ad sets" check
+ * cannot describe three ad sets where the second is missing a region.
  *
- * Both kinds of draft render here. A Blot-built one simply arrives with every
- * node already ticked.
+ * Both kinds of draft render here. A Blot-built one arrives with every node
+ * already ticked.
  */
 export default function DraftBuilder({
   plan,
@@ -49,9 +47,9 @@ export default function DraftBuilder({
   // Blot is writing into this draft right now (fill_campaign_draft). The panes
   // dim rather than unmount, so the owner watches their own form fill in.
   filling = false,
-  // Rendered flush above the footer, anchored to it — where the "generating
-  // creatives" card has always sat, so it reads the same on every node instead
-  // of each pane carrying its own copy.
+  // Rendered flush above the footer, anchored to it, so the "generating
+  // creatives" card reads the same on every node instead of each pane carrying
+  // its own copy.
   banner = null,
 }) {
   const { node, select } = useBuilderNode({ viewedStep, setViewedStep });
@@ -96,10 +94,9 @@ export default function DraftBuilder({
     setAdding(true);
     setAddError(null);
     try {
-      // Same route the Ads page's own "Add ad" used: it creates the box, moves
+      // Same route as the Creatives tab's "Add ad": it creates the box, moves
       // the plan's ad count with it, and records the change in the chat's edit
-      // ledger — so Blot re-checks the budget split rather than the extra ad
-      // landing silently.
+      // ledger, so Blot re-checks the budget split.
       const res = await fetch(`/api/plans/${plan.id}/ads`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

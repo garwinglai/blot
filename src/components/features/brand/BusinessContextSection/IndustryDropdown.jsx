@@ -6,7 +6,7 @@ import { useFieldsReadOnly } from "@/components/ui";
 import { getIndustryByLabel, getIndustryOptions } from "@/playbooks/industriesMeta";
 
 /**
- * Industry picker — searchable 28-item list from industriesMeta.js.
+ * Industry picker — searchable list from industriesMeta.js.
  * Shows a compliance disclaimer inline below the picker when the chosen
  * industry carries Meta's special_ad_categories or restricted-category flags.
  *
@@ -28,12 +28,9 @@ export default function IndustryDropdown({
   onConfirmedChange,
   invalid = false,
   /**
-   * ⚠️ REQUIRED INSIDE A MODAL, AND THE DEFAULT IS WRONG THERE. The float below
-   * is `lg:absolute lg:left-full`, which puts the confirmation beside the picker
-   * in the wide Brand Kit form — correct there, because stacking it would push
-   * the next field down. In a max-w-md dialog `left-full` is OUTSIDE the dialog:
-   * the checkbox and the compliance disclaimer render over the page behind it,
-   * detached from the box they belong to. Seen live on the /start industry gate.
+   * ⚠️ Set this inside a modal. The default float (`lg:absolute lg:left-full`)
+   * suits the wide Brand Kit form, but in a narrow dialog `left-full` is outside
+   * the dialog and the checkbox and disclaimer render over the page behind it.
    */
   stackedConfirmation = false,
 }) {
@@ -62,11 +59,8 @@ export default function IndustryDropdown({
 
   return (
     <div ref={ref} className="relative">
-      {/* ⚠️ STILL A BUTTON WHEN READ-ONLY, JUST ONE THAT DOES NOT OPEN. The
-          industry is the one field here that is not a text box, so it cannot
-          carry `readOnly` the way Input and TextArea do — `disabled` would grey
-          out the answer, which on a panel built to be read is the wrong half to
-          hide. See ReadOnlyFields. */}
+      {/* Read-only keeps the button but it does not open. `disabled` would grey
+          out the answer. See ReadOnlyFields. */}
       <button
         type="button"
         onClick={() => !readOnly && setIsOpen(!isOpen)}
@@ -109,11 +103,10 @@ export default function IndustryDropdown({
         </div>
       )}
 
-      {/* Disclaimer + AI-prefilled confirmation. In onboarding (needsConfirmation)
-          both are floated to the right of the dropdown at lg+ so they don't
-          push the Audience field down. On narrower screens they fall back
-          inline. In settings (no needsConfirmation), the disclaimer alone
-          stays inline as before. */}
+      {/* Disclaimer + AI-prefilled confirmation. With needsConfirmation both
+          float right of the dropdown at lg+ so they don't push the next field
+          down, and fall back inline on narrower screens. Without it, the
+          disclaimer stays inline. */}
       {(disclaimer || (needsConfirmation && value)) && (
         <div
           className={
@@ -152,10 +145,8 @@ export default function IndustryDropdown({
               </span>
             </label>
           )}
-          {/* text-ink, not text-coal: coal is a fixed-contrast anchor that
-              never flips in dark mode, so it stayed near-black on the dark
-              paper and the disclaimer was unreadable. Matches the ink/75
-              confirmation label above it. */}
+          {/* text-ink, not text-coal: coal never flips in dark mode, so it
+              would be unreadable on dark paper. */}
           {disclaimer && (
             <div className="rounded-md border border-apricot/30 bg-apricot/[0.06] px-3 py-2 text-[12px] leading-snug text-ink/80">
               {disclaimer}

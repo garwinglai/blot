@@ -11,8 +11,7 @@
  *   NOW (more commitment): a higher tier, or the same tier on a longer interval.
  *     Stripe charges the prorated difference immediately (always_invoice +
  *     error_if_incomplete, so a failed card aborts with no changes). A TIER
- *     upgrade also grants the full credit delta (+23,000 on Light→Pro) into the
- *     expiring pool. A pure INTERVAL switch grants nothing — the monthly credit
+ *     upgrade also grants the full credit delta into the expiring pool. A pure INTERVAL switch grants nothing — the monthly credit
  *     cycle is unchanged by how often the card is charged.
  *
  *   AT PERIOD END (less commitment): a lower tier, or the same tier on a shorter
@@ -166,12 +165,10 @@ export async function POST(request) {
     try {
       const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId);
 
-      // The phase running RIGHT NOW — the one whose window contains this moment.
-      // NOT the last phase: once a switch is already scheduled there are two, the
-      // last one is in the FUTURE, and resending its start_date as the current
-      // phase's is exactly what Stripe rejects with "You can not modify the start
-      // date of the current phase". That made the first switch work and every
-      // change of mind after it fail.
+      // The phase whose window contains this moment, not the last phase. Once a
+      // switch is scheduled the last phase is in the future, and resending its
+      // start_date as the current phase's makes Stripe reject the update with
+      // "You can not modify the start date of the current phase".
       const now = Math.floor(Date.now() / 1000);
       current =
         schedule.phases.find((p) => p.start_date <= now && (!p.end_date || now < p.end_date)) ||

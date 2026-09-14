@@ -13,23 +13,15 @@ const LABELS = {
 };
 
 /**
- * Placements on a LIVE ad set.
+ * Placements on a live ad set.
  *
- * ⚠️ ALL FOUR PLATFORMS IS HOW THIS PRODUCT SPELLS "ADVANTAGE+", and the modal has to spell
- * it the same way. The edit_adset executor REFUSES an empty publisher_platforms list, and
- * the chat tool's own contract says "all four = Advantage+ (automatic)". Offering an
- * Advantage+ switch that sent [] would throw on save — so automatic is the all-four preset
- * here too, matching what Blot does when it makes this change in chat. (On Meta, listing all
- * four is not byte-identical to omitting the field, which is what true automatic is; this is
- * the product's existing convention and one place is not where to fork it.)
+ * ⚠️ Advantage+ is saved as all four platforms, never []. executeEditAdSet refuses an empty
+ * publisher_platforms list, so an empty save would throw. Blot sends the same in chat.
  *
- * ⚠️ NO POSITION PICKER, UNLIKE THE DRAFT'S EDITOR. The draft stores positions in plan_data
- * and push applies them; executeEditAdSet sets the PLATFORM list only, and merely drops
- * position keys belonging to platforms you removed. Position checkboxes here would be
- * controls that quietly do nothing.
+ * No position picker. executeEditAdSet sets the platform list only, so position checkboxes
+ * would do nothing.
  *
- * ⚠️ A PLACEMENT CHANGE RESTARTS THE AD SET'S LEARNING PHASE. Meta treats it as a
- * significant edit. Named on the way in, never blocked.
+ * A placement change restarts the ad set's learning phase. The modal warns, it does not block.
  */
 export default function SetupPlacementsModal({ isOpen, adSet, onClose, onSaved }) {
   // The live shape is camelCase (services/meta/adsets/transform); the draft's is snake_case.

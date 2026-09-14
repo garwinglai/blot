@@ -67,9 +67,7 @@ export function planRequiresReapproval(oldPlanData, newPlanData) {
 function compareAdSets(oldArr, newArr) {
   if (oldArr.length !== newArr.length) return "ad_set_count_changed";
   for (let i = 0; i < oldArr.length; i++) {
-    // Compare audience through the canonical accessor — collapses the old
-    // role / audience_role / audience_type triple-check into one comparison
-    // that's stable across producer shapes.
+    // The canonical accessor keeps this stable across producer shapes.
     if (getAdSetAudienceRole(oldArr[i]) !== getAdSetAudienceRole(newArr[i])) {
       return "ad_set_audience_changed";
     }

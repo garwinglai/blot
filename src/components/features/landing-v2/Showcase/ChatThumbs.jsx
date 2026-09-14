@@ -29,12 +29,10 @@ export default function ChatThumbs({ thumbs }) {
               className="object-cover"
             />
           </span>
-          {/* ⚠️ THE GLYPH IS THE PROVENANCE, and it is the whole reason a reader
-              learns they can bring their OWN pictures here. A paperclip means
-              dragged in from somewhere else in Blot; a tray arrow means uploaded
-              off your machine. Without the split, two thumbnails side by side
-              read as two of the same thing and "or upload your own" is a claim
-              the section makes in the headline and never shows. */}
+          {/* The glyph is the provenance: a paperclip means dragged in from
+              somewhere else in Blot, a tray arrow means uploaded off your
+              machine. Without the split, two thumbnails side by side read as
+              two of the same thing. */}
           {thumb.source === "dragged" && (
             <PaperClipIcon className="h-3 w-3 shrink-0 text-cream/50" />
           )}

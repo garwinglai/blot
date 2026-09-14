@@ -36,10 +36,10 @@ describe("changing the optimization event re-prompts at review", () => {
   });
 
   /**
-   * ⚠️ THE NARROW EDIT WAS THE HOLE. Only the objective change cleared the
-   * stamp. An owner could confirm "count Lead | Try Free as a lead" at Review,
-   * come back to Ad sets, switch that ad set to purchases, and the gate stayed
-   * green — still telling Meta a signup button was the definition of a sale.
+   * ⚠️ A per-ad-set event change must clear the stamp too, not just an objective
+   * change — otherwise an owner could confirm one event at Review, switch the ad
+   * set to a different one, and the gate stays green telling Meta the wrong
+   * thing counts as a sale.
    */
   it("clears the confirmation when ONE ad set's event changes", () => {
     const u = buildAdSetOptimizationEventUpdate(CONFIRMED, 0, "INITIATE_CHECKOUT");

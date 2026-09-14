@@ -15,29 +15,18 @@
 export const CREATIVE_ASPECTS = ["1:1", "4:5", "9:16"];
 
 /**
- * ⚠️ THE ONLY TWO SHAPES A GENERATED STILL AD COMES BACK IN.
+ * ⚠️ The only two shapes a generated still ad is rendered in.
  *
- * 9:16 is on the list above because a REELS clip is that shape and because an
- * upload can be, not because a feed still should be. Left free, the image model
- * follows whatever the product photo happened to be — and a chat ad shipped at
- * 1104x960 or 3:2 gets cropped by Meta on the way into the feed, which eats the
- * layout the art director just composed. Square and portrait are the two Meta
- * serves a still at, so those are the two we render.
+ * 9:16 is in CREATIVE_ASPECTS for Reels clips and uploads, not feed stills. Left
+ * free, the image model follows the product photo's shape, and Meta crops an odd
+ * ratio on the way into the feed, cutting the composed layout.
  *
- * ⚠️ PORTRAIT IS THE DEFAULT NOW, AND SQUARE IS THE FALLBACK.
- *
- * It was the other way round on the reasoning that square is the "safe universal".
- * Safe is not the same as good: 4:5 occupies the largest vertical footprint Meta
- * gives a still in the feed, which is where conversion campaigns actually deliver,
- * and a 4:5 crops down to 1:1 far better than a 1:1 stretches up.
- *
- * The cost of the old default was concrete. Every campaign ad shipped 1:1 and
- * nothing generated the other crops — the reframe is an on-demand route no build
- * path calls — so a square went into every placement, including the ones that
- * wanted portrait, and Meta cropped or padded it.
+ * Portrait is the default and square the fallback. 4:5 takes the largest vertical
+ * footprint Meta gives a still in the feed, and a 4:5 crops down to 1:1 far better
+ * than a 1:1 stretches up.
  *
  * 9:16 stays off this list. Stories and Reels take a static 9:16, but a still
- * generally loses to video there, and we are not chasing those placements yet.
+ * generally loses to video there.
  */
 export const AD_IMAGE_ASPECTS = ["4:5", "1:1"];
 export const DEFAULT_AD_IMAGE_ASPECT = "4:5";
@@ -46,11 +35,9 @@ export const DEFAULT_AD_IMAGE_ASPECT = "4:5";
  * The composition the art director writes for, from the ratio the render will
  * actually produce.
  *
- * ⚠️ THESE TWO HAVE TO AGREE. The ratio reaches the image model as a parameter and
- * reaches the art director as this word, and passing only the first is how a video
- * seed once got a scene written for "the square frame" and came back 716x1284 with
- * the subject floating between dead space. See buildArtDirectorPrompt's frameShape
- * note for the full story.
+ * ⚠️ The ratio reaches the image model as a parameter and the art director as this
+ * word, and the two must agree. Passing only the ratio gets a scene composed for the
+ * wrong frame, with the subject floating in dead space.
  */
 export function frameShapeFor(aspectRatio) {
   if (aspectRatio === "9:16") return "vertical";

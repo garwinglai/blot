@@ -2,22 +2,12 @@ import { describe, it, expect } from "vitest";
 import { resolveAdAccount } from "../resolveAdAccount";
 
 /**
- * ⚠️ THE TRAP THIS CLOSES HAS NOW BITTEN THIS CODEBASE THREE TIMES.
- *
- * Meta integration is one `user_integrations` row PER connected ad account. A query
- * ending in `.single()` or `.maybeSingle()` ERRORS on more than one row, and callers
- * that destructure only `{ data }` swallow that error and read "not connected".
- *
- * It broke the launch pickers, it dropped the pixel from the strategist's context, and
- * on 2026-09-10 it was found in `loadPastMetaAdSets` — where it meant the entire
- * past-campaign matching feature was dead for garwing@blot.dev, the one account with
- * 45 imported campaigns to match against. Two active rows, both with tokens:
- *
- *     act_1100910305500762   Blot Ads Manager
- *     act_536859234663026    NextPlate Ad Account
- *
- * Nothing was logged. The feature simply did not exist for anyone who had connected a
- * second ad account.
+ * Meta integration is one `user_integrations` row per connected ad account.
+ * A query ending in `.single()` or `.maybeSingle()` errors on more than one
+ * row, and a caller that destructures only `{ data }` swallows that error
+ * and reads the result as "not connected" — silently, with nothing logged.
+ * This trap has recurred in this codebase (launch pickers, the strategist's
+ * pixel context, `loadPastMetaAdSets`).
  */
 
 /** A Supabase double for the ordered multi-row read rowsForUser performs. */
@@ -58,10 +48,8 @@ describe("resolveAdAccount", () => {
     });
   });
 
-  /**
-   * ⚠️ THE CENTRAL ONE. Two rows used to produce null, silently. It must now produce
-   * either a settled account or an explicit request to choose — never nothing.
-   */
+  // Two rows must produce either a settled account or an explicit request to
+  // choose — never nothing.
   it("does not read as disconnected when the owner has two accounts", async () => {
     const r = await resolveAdAccount({ ...ARGS, supabase: sb([row("act_1"), row("act_2")]) });
     expect(r.accounts).toHaveLength(2);
@@ -80,10 +68,7 @@ describe("resolveAdAccount", () => {
   });
 
   it("uses the account this conversation already chose, and stops asking", async () => {
-    // ⚠️ THERE IS NO ACCOUNT-WIDE DEFAULT, on purpose. An owner running several
-    // businesses does not have one default; they have a different answer per campaign.
-    // A stored default would also be a key read with nothing writing it — the same
-    // shape as force_use_past_data, which two files read and nothing sets.
+    // A pin from this conversation resolves without touching the account-wide default.
     const r = await resolveAdAccount({
       ...ARGS, supabase: sb([row("act_1"), row("act_2")]), preferredAdAccountId: "act_2",
     });
@@ -130,15 +115,7 @@ describe("resolveAdAccount", () => {
   });
 });
 
-/**
- * ## ⚠️ ASKED ONCE, NOT ONCE PER CONVERSATION
- *
- * This resolver's docblock has always said a per-campaign pin "outranks their
- * account-wide default" — and there was no account-wide default. So an owner with two
- * accounts was asked which one every single time they started a campaign. Their words:
- * "instead of asking for pixel and meta account so often (waste of token and time) i want
- * to be able to set a default."
- */
+// Once one account is marked default, the owner is asked once, not every campaign.
 describe("the account-wide default", () => {
   const rows = (over = {}) => [
     { id: "r1", ad_account_id: "act_1", access_token: "t", metadata: over.r1 || {}, created_at: "2026-01-01" },
@@ -160,7 +137,7 @@ describe("the account-wide default", () => {
     expect(out.reason).toBe("multiple_unchosen");
   });
 
-  /** ⚠️ A PER-CAMPAIGN PIN IS A DECISION ABOUT THIS WORK AND IT OUTRANKS THE DEFAULT. */
+  // A per-campaign pin is a decision about this work, and it outranks the default.
   it("is beaten by a pin on this campaign", async () => {
     const out = await resolveAdAccount({
       supabase: sb(rows({ r2: { is_default_ad_account: true } })),

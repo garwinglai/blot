@@ -218,11 +218,9 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
               metadata: {
                 // Choice cards (account/campaign pickers, budget/audience/product
                 // choices) are deliberately NOT rendered on the streaming bubble.
-                // The prompt_for_choice event arrives mid-stream — before the LLM
-                // text finishes — so rendering it here let the user click an option
-                // while the turn was still in flight, which raced the send and made
-                // the first pick behave like a stray input. The card instead lands
-                // with the persisted message on `done` (it carries prompt_for_choice
+                // prompt_for_choice arrives mid-stream, and a click while the turn
+                // is still in flight races the send. The card lands with the
+                // persisted message on `done` instead (it carries prompt_for_choice
                 // in its metadata), so options only appear once the reply is complete.
                 //
                 // plan_id/plan_data drive the "Revising plan..." status text on
@@ -235,11 +233,9 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
               },
             }}
             isStreaming={!!streamingContent}
-            // The build checklist below is already saying "working", with a spinner and a live
-            // timer per step. The typewriter caret on top of it is a SECOND thing blinking for
-            // the same reason, and two competing signals read as noise (same call the thinking
-            // header makes when it drops its cycling phrase for a calm one). Caret stays for
-            // ordinary streaming replies, where it's the only progress cue there is.
+            // The build checklist below already shows progress with a spinner and a live timer
+            // per step, so a typewriter caret on top would be a second competing signal. The
+            // caret stays for ordinary streaming replies, where it's the only progress cue.
             showCaret={!(pipelineSteps?.length > 0)}
             variant={variant}
             conversationId={conversationId}

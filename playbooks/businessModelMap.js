@@ -1,12 +1,8 @@
 /**
  * Business model map — industry → 6 business models (product|service|mixed|saas|creator|nonprofit).
  *
- * Source of truth is industriesMeta.js. This file exposes the model inference
- * function that the rest of the codebase already uses (inferBusinessModel).
- *
- * Model feeds downstream decisions: ASC eligibility (product|mixed), creative
- * format defaults, default optimization event, benchmark partition (via
- * deriveProductType in resolveBenchmarks.js).
+ * Source of truth is industriesMeta.js. The inferred model feeds downstream
+ * decisions, including the benchmark partition (deriveProductType in resolveBenchmarks.js).
  */
 
 import { getBusinessModelForIndustry } from "./industriesMeta";
@@ -15,7 +11,7 @@ import { getBusinessModelForIndustry } from "./industriesMeta";
  * Infer business model from brand kit data.
  * Priority: industry match → product images present → "service" fallback.
  * @param {Object} [brandKit]
- * @returns {string} One of BUSINESS_MODELS values
+ * @returns {string} product|service|mixed|saas|creator|nonprofit
  */
 export function inferBusinessModel(brandKit) {
   if (!brandKit) return "service";

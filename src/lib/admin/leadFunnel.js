@@ -4,12 +4,10 @@
  * Pure — hand it rows, get back the funnel and the people in it. The reads live
  * in gatherLeads.js, the same split gatherUsers.js/userRollup.js already uses.
  *
- * ⚠️ ONE PERSON IS ONE ROW HERE EVEN THOUGH THEY LIVE IN TWO TABLES. Before
- * signup somebody is an `onboarding_leads` row; after it they are a
- * `user_profiles` row, and the lead is the thing that links them (claimed_by).
- * Reporting those separately is what made "did they finish onboarding" two
- * different questions with two different answers, neither of them the one worth
- * asking, which is: where did this person stop?
+ * ⚠️ One person is one row here even though they live in two tables. Before
+ * signup somebody is an `onboarding_leads` row, after it a `user_profiles` row,
+ * linked by the lead's `claimed_by`. The question this answers is where the
+ * person stopped.
  */
 
 import { ARRIVED, LEAD_STAGE_LABELS, furthestStage, stageIndex } from "@/lib/onboarding/leadStages";
@@ -18,17 +16,12 @@ import { describeOnboarding } from "./onboardingPhase";
 /**
  * The furthest point a lead row proves they reached.
  *
- * ⚠️ `stage` ALONE IS NOT IT, BECAUSE THE COLUMN MOVES BACKWARDS. Closing the
- * signup form writes the stage back to `done` (leaveSignup in LeadFlow), so the
- * person who got all the way to the account form and hesitated — the single most
- * chaseable person in the table — would otherwise be filed under "read the
- * report and left". The row's other columns only ever move forwards, so they are
- * the honest floor.
+ * ⚠️ `stage` alone is not it, because the column moves backwards. Closing the
+ * signup form writes the stage back to `done` (leaveSignup in LeadFlow). The
+ * row's other columns only move forwards, so they are the honest floor.
  *
- * ⚠️ KNOWN GAP: a signup form that was opened and closed leaves NO trace once
- * the stage is rewritten, so that person reports as `done`. Recovering it needs
- * a high-water-mark column, which is not worth a migration for a distinction
- * that does not change what you do about them — you email them either way.
+ * Known gap: a signup form that was opened and closed leaves no trace once the
+ * stage is rewritten, so that person reports as `done`.
  */
 export function reachedStage(lead) {
   let reached = lead.stage || ARRIVED;
@@ -58,14 +51,10 @@ function fromLead(lead, profileByUserId) {
   const profile = lead.claimed_by ? profileByUserId.get(lead.claimed_by) : null;
 
   /**
-   * ⚠️ CLAIMED, BUT THE PROFILE IS GONE: THE ACCOUNT WAS DELETED. The lead row
-   * survives account deletion on purpose (it is the record of what we told
-   * somebody before they paid us anything), so this is not corruption.
-   *
-   * ⚠️ IT MUST NOT READ AS "STOPPED AT THE SIGNUP FORM". Their stage froze at
-   * `signup` when they converted, so without this they appear as people who got
-   * to the account form and bailed — which is a list you would go and email.
-   * They already signed up. There is nobody to chase.
+   * ⚠️ Claimed, but the profile is gone: the account was deleted. The lead row
+   * survives account deletion on purpose, so this is not corruption. Their stage
+   * froze at `signup`, and without this flag they would read as someone who
+   * bailed at the signup form and needs chasing.
    */
   const accountDeleted = Boolean(lead.claimed_by) && !profile;
 
@@ -90,22 +79,14 @@ function fromLead(lead, profileByUserId) {
 }
 
 /**
- * ⚠️ `onboarding_completed` IS NOT "THEY FINISHED", AND HAS NOT BEEN SINCE
- * 2026-09-01. scripts/finish-stranded-onboarding.mjs deliberately set it on
- * accounts that never finished, because retiring /onboarding left them with no
- * route that could ever flip it — and the flag gates credits and hides the
- * Getting Started checklist, so `false` stranded them permanently outside both.
- * That was the right call for those accounts and it must NOT be reverted.
+ * ⚠️ `onboarding_completed` means "this account is unblocked", not "they
+ * finished". scripts/finish-stranded-onboarding.mjs set it on accounts that
+ * never finished, because the flag gates credits and the Getting Started
+ * checklist. Do not revert those flags. Completion is derived instead.
  *
- * The cost is that the column now answers "is this account unblocked", and
- * counting it as "finished onboarding" reported 10 of 10 when the true number
- * was 7. So completion is derived instead.
- *
- * ⚠️ `businessConfirmed` IS THE EVIDENCE, AND IT IS RELIABLE BECAUSE OF
- * resolveStep. Reaching the paywall legitimately requires pressing "Looks
- * good!", which is the only thing that sets it — see the guard in
- * lib/onboarding/steps.js, which puts anyone past the review without it back on
- * the review. So completed-without-it is exactly the administrative case.
+ * ⚠️ `businessConfirmed` is the evidence. Only "Looks good!" sets it, and
+ * resolveStep in lib/onboarding/steps.js puts anyone past the review without it
+ * back on the review. So completed-without-it is the by-hand case.
  */
 function describeAccount(profile) {
   const phase = describeOnboarding(profile);
@@ -131,9 +112,8 @@ function describeAccount(profile) {
 /**
  * An account that no lead points at.
  *
- * ⚠️ THESE ARE NOT AN EDGE CASE, THEY ARE EVERYONE WHO SIGNED UP BEFORE /start
- * EXISTED. Dropping them would make the funnel's last step smaller than the
- * number of real customers, which is the one number here nobody would question.
+ * ⚠️ These are everyone who signed up before /start existed. Dropping them would
+ * make the funnel's last step smaller than the number of real customers.
  */
 function fromOrphanAccount(profile) {
   return {
@@ -161,7 +141,7 @@ export function rollupLeadFunnel({ leads = [], profiles = [] }) {
   ].sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
 
   /**
-   * ⚠️ EACH STEP COUNTS EVERYONE WHO REACHED IT *OR BEYOND*, not everyone
+   * Each step counts everyone who reached it or beyond, not everyone
    * sitting on it. A funnel whose steps are mutually exclusive reads as though
    * people leaked out at the top, when what actually happened is they moved on.
    */

@@ -4,19 +4,13 @@ import { Modal, Button } from "@/components/ui";
 import { RectangleGroupIcon, PhotoIcon } from "@heroicons/react/24/outline";
 
 /**
- * "Add more" on a LIVE campaign.
+ * "Add more" on a live campaign.
  *
- * ⚠️ IT HANDS THE JOB TO BLOT INSTEAD OF CREATING AN EMPTY BOX, AND THAT IS THE HONEST
- * SHAPE OF IT. On a draft, "add an ad set" PATCHes plan_data and a blank card appears for
- * the owner to fill in at their leisure — nothing exists on Meta until push. Live, a new ad
- * set is a real object that needs targeting, a budget and at least one ad before it can do
- * anything, and a new ad needs a creative that does not exist yet. Blot has the tools for
- * exactly that conversation (it can generate the creative, write the copy and push the ad),
- * and this rail has none of them. A button that opened a blank card here would be promising
- * something it cannot finish.
+ * It hands the job to Blot instead of creating an empty card. A live ad set needs targeting,
+ * a budget and at least one ad, and a new ad needs a creative. Blot has the tools for that
+ * and this rail does not.
  *
- * The consequence worth naming: adding an ad to a live ad set restarts its learning phase.
- * Said here rather than after the fact, and not used to block anything.
+ * Adding an ad to a live ad set restarts its learning phase. The copy warns, it does not block.
  */
 export default function SetupAddMoreModal({ isOpen, onClose, onAsk, adSetName }) {
   return (

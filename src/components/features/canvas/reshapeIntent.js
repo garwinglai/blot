@@ -1,7 +1,6 @@
 // Detect a "reshape my image to <ratio>" instruction inside a free-text edit
-// prompt so it routes to AI outpaint (which actually changes the frame) instead
-// of an in-place nano-banana edit (which can't reshape the canvas). Deterministic
-// parse, not AI — per the "deterministic over AI for transformations" rule.
+// prompt so it routes to the reshape action (which changes the frame) instead of
+// an instruction edit (which keeps it). Deterministic parse, not AI.
 
 // Named aspect-ratio words → { value: width/height, label }.
 const NAMED = {

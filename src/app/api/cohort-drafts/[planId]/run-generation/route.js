@@ -4,8 +4,9 @@
  * Runs a pending creative build, inside a real request that stays open until the
  * work is done. That is the whole point: Vercel keeps a function alive while a
  * response is pending, so the build has an owner and a guaranteed execution
- * window. The detached promise this replaces had neither — it died the moment
- * its chat response ended, leaving the draft on `generating` forever.
+ * window. ⚠️ Do not detach this back onto a fire-and-forget promise — it would
+ * die the moment its caller's response ends, leaving the draft on `generating`
+ * forever.
  *
  * The browser calls this whenever it sees a draft in `generating` with nobody
  * building it, including on a fresh page load. So a build orphaned by a closed

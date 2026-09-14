@@ -70,9 +70,8 @@ export async function POST(request, { params }) {
       planRowId = newRow.id;
     }
 
-    // 3. Run the analysis via the shared helper so refresh-analysis can
-     //   self-heal stale plans using the same code path. Anything that throws
-     //   here lands in the catch and the row gets marked failed.
+    // 2. Run the analysis via the shared helper. Anything that throws here
+    //    lands in the catch and the row gets marked failed.
     let planData;
     try {
       const result = await runInferredPlanGeneration({
@@ -96,10 +95,10 @@ export async function POST(request, { params }) {
       );
     }
 
-    // 4. Persist the result.
-    // Phase 4.2: flip inferred plans to status='pushed' so evaluateCheckpoints
-    // watches them across cron runs. Without this gate, the Analyze button is
-    // a one-shot snapshot and revisits show stale data.
+    // 3. Persist the result.
+    // Flip inferred plans to status='pushed' so the daily plan monitor
+    // (cron/monitor-campaign-plans) watches them. Otherwise the Analyze button
+    // is a one-shot snapshot and revisits show stale data.
     const { data: finalPlan, error: persistErr } = await supabase
       .from("campaign_plans")
       .update({

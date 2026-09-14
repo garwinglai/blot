@@ -1,17 +1,15 @@
 /**
  * What did the read actually do, and why?
  *
- * The build-time check no longer has a reader of its own: it runs the SAME analysis the Landing
- * Page panel runs (auditLandingPage, via pageAuditStore), reuses one from the last week when there
- * is one, and stores the result as a row the owner opens from the chat pill. So the two questions
- * worth answering against a real page changed too — (a) what verdict came back and what reached
- * the launch moment, and (b) how much of the read did NOT reach it, because that half is the
- * reason the pill exists.
+ * checkPlanDestination runs the same analysis the Landing Page panel runs (auditLandingPage, via
+ * pageAuditStore), reuses one from the last week when there is one, and stores the result as a row
+ * the owner opens from the chat pill. Two questions worth answering against a real page: (a) what
+ * verdict came back and what reached the launch moment, and (b) how much of the read did NOT reach
+ * it, since that half is the reason the pill exists. Both are invisible in the app — the verdict
+ * arrives as one sentence in Blot's reply, and the slicing decision lives in a console line on
+ * whichever server instance handled the turn.
  *
- * Both are invisible in the app: the verdict arrives as one sentence in Blot's reply, and the
- * slicing decision lives in a console line on whichever server instance handled the turn.
- *
- * ⚠️ NO SESSION IS PASSED HERE, SO NOTHING IS STORED AND NOTHING IS REUSED. Every run pays for a
+ * ⚠️ No session is passed here, so nothing is stored and nothing is reused. Every run pays for a
  * full read — two screenshot scrapes, a speed measurement and a vision call — which is what makes
  * this an eval rather than something to leave running. In the product the second build against the
  * same page costs nothing at all.

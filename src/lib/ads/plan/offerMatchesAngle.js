@@ -1,24 +1,17 @@
 /**
  * Is this "offer" actually one of the angles being tested?
  *
- * ⚠️ WHY IT MATTERS, AND WHY IT IS INVISIBLE WITHOUT A CHECK. The offer is
- * CAMPAIGN-WIDE by design: renderOfferDirective lands it in every ad's copy,
- * which is right for a real promotion. An ANGLE is the opposite — it is the one
- * thing that distinguishes ONE ad from its siblings, and the reason the owner
- * asked for three.
+ * ⚠️ Why it matters: the offer is campaign-wide by design (renderOfferDirective
+ * lands it in every ad's copy), while an angle is the one thing meant to
+ * distinguish one ad from its siblings. Passed as an offer, an angle stops
+ * being a variable and becomes a constant — every ad ends up arguing the same
+ * thing, and the test can't teach the owner anything, without ever failing
+ * loudly.
  *
- * Passed as an offer, an angle stops being a variable and becomes a constant.
- * Dogfooded 2026-08-17: the brief read "Angle 3: 3 month challenge: if your ads
- * don't earn back your subscription fee, we refund it", it was classified as a
- * guarantee offer, and all three ads carried the refund line — the automation ad,
- * the losing-money ad, and the challenge ad. The owner asked for a three-way test
- * and got three ads arguing the same thing. Nothing failed loudly; the campaign
- * simply could not teach them anything.
- *
- * ⚠️ THIS DETECTS, IT DOES NOT DECIDE. A real campaign-wide promotion can also be
- * one ad's headline, and that is a legitimate campaign — so this returns the
- * match and the caller tells the owner, per the no-hard-blocks rule. Being wrong
- * here costs one sentence of explanation; blocking would cost a real offer.
+ * ⚠️ This detects, it does not decide. A real campaign-wide promotion can also
+ * be one ad's headline, and that is a legitimate campaign — so this returns
+ * the match and the caller tells the owner, per the no-hard-blocks rule. Being
+ * wrong here costs one sentence of explanation; blocking would cost a real offer.
  */
 
 // Words too common to make two phrases "the same claim". Deliberately short —

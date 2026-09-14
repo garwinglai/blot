@@ -1,22 +1,11 @@
 /**
  * The one visual definition of a control — buttons, filters, and the fields
- * they share a row with.
+ * they share a row with. One definition, imported everywhere, so a change to
+ * how a filter looks is one change rather than several.
  *
- * ⚠️ THESE SIT WITHIN A FEW PIXELS OF EACH OTHER ON ONE SCREEN. The campaign
- * page shows the date range in its tabs row, the linked product directly above
- * it, and the trend chart's granularity + metric dropdowns just below — four
- * controls doing the same job. They had three different treatments between them
- * (silver-filled and bordered, slate-tinted and borderless, a rounded-full chip)
- * and three different chevrons, which read as three unrelated kinds of thing.
- * One definition, imported by all of them, so a change to how a filter looks is
- * one change rather than four.
- *
- * ⚠️ ONE HEIGHT SCALE, NOT FOUR. Buttons ran 32/40, filters ran 30/38, the
- * search box ran 36/40, and the text field ran 36 — so a toolbar with a field,
- * a filter and a button in it was three heights on one line and read as three
- * rows of chrome. Everything is pitched at CONTROL_HEIGHTS now. `md` is 36
- * because that is where Input and SearchInput already were, and they are the
- * controls a row is usually built around.
+ * ⚠️ One height scale, not several, so a field, a filter and a button on the
+ * same row read as one row of chrome. `md` is 36px (h-9) to match Input and
+ * SearchInput, since they are the controls a row is usually built around.
  *
  * Written as whole literal class strings on purpose: Tailwind scans source text,
  * so a class assembled from fragments generates no CSS at all.
@@ -38,18 +27,18 @@ export const ICON_BUTTON_SIZES = {
 };
 
 /**
- * ⚠️ EVERY PAIRING IS CONTRAST-CHECKED IN BOTH THEMES. Three rules survived:
+ * ⚠️ Every pairing is contrast-checked in both themes:
  *   1. a solid `bg-plum` always takes `text-on-plum`, never a literal cream —
  *      plum brightens in dark and cream stops being legible on it (3.1:1).
- *   2. `apricot` and `grape` are LIGHT fills in BOTH themes, so their label is
+ *   2. `apricot` and `grape` are light fills in both themes, so their label is
  *      `coal`, not cream. Cream on them measured 1.8:1 and 2.1:1.
  *   3. `coal` is a fixed anchor, so a coal button on the dark page is a button
  *      on a background 4 shades from it. It swaps to `raised` in dark.
  *
- * ⚠️ NEVER `text-white` OR `bg-white` HERE OR AT A CALL SITE. They do not flip,
- * so they are a light-mode button that survived into dark mode. Panels had four
- * of these. Use `cream`/`coal` for a fill that must not flip, and the theme
- * tokens for everything else.
+ * ⚠️ Never `text-white` or `bg-white` here or at a call site. They do not
+ * flip, so they read as a light-mode button that survived into dark mode. Use
+ * `cream`/`coal` for a fill that must not flip, and the theme tokens for
+ * everything else.
  */
 export const BUTTON_VARIANTS = {
   // The one main action in a view. Plum is the brand, and it is the only accent

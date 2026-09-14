@@ -9,11 +9,9 @@ import { SkeletonBar, SkeletonRows, Button, IconButton } from "@/components/ui";
 
 // What shows for the beat between clicking a panel and its chunk arriving.
 //
-// ⚠️ THE NAME IS KNOWN BEFORE THE CODE IS. This drew a grey bar where the title
-// goes, so clicking "Research" gave no confirmation that Research was what was
-// opening until the chunk landed. The title comes from the click, not the
-// module, so it paints on the first frame and the panel's own <h2> replaces an
-// identical line — no swap, no shift.
+// ⚠️ The title comes from the click, not the module, so the name is known
+// before the chunk is: it paints on the first frame instead of a blank grey
+// bar, and the panel's own <h2> replaces an identical line — no swap, no shift.
 function PanelSkeleton({ title }) {
   return (
     <div className="h-full flex flex-col p-3" role="status" aria-label={`Loading ${title}`}>
@@ -40,11 +38,11 @@ function importWithRetry(loader) {
     });
 }
 
-// ⚠️ THE LOADERS COME FROM panelWarmup, NOT FROM AN import() WRITTEN HERE. The
-// rail warms a panel on hover by calling the same function object, so keeping one
-// registry is what guarantees the hover and the click resolve to the same chunk.
-// A second `() => import(…)` of the same path would still work today and would
-// silently stop matching the day a panel file moves.
+// ⚠️ The loaders come from panelWarmup, not from an import() written here. The
+// rail warms a panel on hover by calling the same function object, so keeping
+// one registry is what guarantees the hover and the click resolve to the same
+// chunk — a second `() => import(…)` of the same path would silently stop
+// matching the day a panel file moves.
 const CampaignsPanel = dynamic(importWithRetry(PANEL_LOADERS.campaigns), { loading: () => <PanelSkeleton title="Campaigns" /> });
 const ResearchPanel = dynamic(importWithRetry(PANEL_LOADERS.research), { loading: () => <PanelSkeleton title="Competitor ads" /> });
 const ProductsPanel = dynamic(importWithRetry(PANEL_LOADERS.products), { loading: () => <PanelSkeleton title="Products" /> });
@@ -165,12 +163,10 @@ export default function ContextPanel({ onClose }) {
 
   return (
     <div className="h-full flex flex-col bg-paper overflow-hidden">
-      {/* ⚠️ NO ROW AT THE TOP FOR BACK/FORWARD ANY MORE. It was a 28px strip here
-          (and a gutter row in WorkspaceShell before that), which every panel paid
-          for in height whether or not the stack had anywhere to go. The two
-          controls float over the content at the bottom-left corner now — see
-          PanelNavDock, which WorkspaceShell renders over this column. Which is
-          also why panel content starts at the very top edge again. */}
+      {/* ⚠️ No row at the top for back/forward: the two controls float over the
+          content at the bottom-left corner instead — see PanelNavDock, which
+          WorkspaceShell renders over this column — so panel content starts at
+          the very top edge. */}
       <div className="flex-1 min-h-0 relative overflow-hidden">
       <IconButton
         icon={XMarkIcon}
@@ -224,13 +220,11 @@ export default function ContextPanel({ onClose }) {
         </div>
       )}
 
-      {/* ⚠️ THE BACK/FORWARD DOCK MOVED OUT OF HERE, to WorkspaceShell. It was
-          `absolute` inside this box, which was right while the trail was the
-          panel stack — no panel, nothing to walk. The trail covers the chat and
-          each panel's own actions now, so a closed panel is a place you can step
-          back from and the dock has to outlive this component. It still lands in
-          the same corner: the workspace container's bottom-left IS this box's
-          bottom-left while a panel is open. See PanelNavDock. */}
+      {/* ⚠️ The back/forward dock lives in WorkspaceShell, not here: a closed
+          panel is a place you can step back from, so the dock has to outlive
+          this component. It still lands in the same corner: the workspace
+          container's bottom-left is this box's bottom-left while a panel is
+          open. See PanelNavDock. */}
       </div>
     </div>
   );

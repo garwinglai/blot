@@ -15,30 +15,25 @@ import TutorialGlow from "./TutorialGlow";
  * The Meta step. Unlike every other row in the tutorial, this one cannot be
  * completed by clicking it.
  *
- * ⚠️ IT WATCHES FOR A SPENDABLE AD ACCOUNT, NOT FOR THE OAUTH GRANT. Granting
- * Meta with no ad accounts still writes an integration row, and treating that as
- * connected would end the tutorial on a connection Blot cannot push a campaign
- * through. The signal comes from /api/tutorial, and TutorialContext polls for it
- * while this step is open.
+ * It watches for a spendable ad account, not for the OAuth grant: granting
+ * Meta with no ad accounts still writes an integration row, and treating
+ * that as connected would end the tutorial on a connection Blot cannot push
+ * a campaign through. The signal comes from /api/tutorial, and
+ * TutorialContext polls for it while this step is open.
  *
- * ⚠️ THE POPUP OPENS FROM THIS CLICK, SYNCHRONOUSLY, AND IT HAS TO. Browsers
- * refuse a window opened after an await or from an effect, so the obvious
- * implementation — open the Integrations panel and let it start OAuth on mount —
- * is popup-blocked every time: the panel is a dynamic import, so the gesture is
- * long gone by the time it mounts. Opening here keeps the user gesture, and the
- * panel is opened alongside so the owner lands somewhere that can finish the job
- * (ad account picker, pixel picker) when the popup closes.
+ * The popup opens from this click, synchronously, and has to: browsers
+ * refuse a window opened after an await or from an effect, so opening the
+ * Integrations panel and starting OAuth on mount would be popup-blocked
+ * every time, since the panel is a dynamic import and the gesture is gone
+ * by the time it mounts.
  *
- * ⚠️ THE SKIP APPEARS ONLY AFTER A CONNECT HAS ACTUALLY FAILED. It used to sit
- * there from the first render, which teaches people to take it — and this is the
- * step the whole product waits on. A blocked popup is a real failure and offers
- * it; an attempt still in flight does not.
+ * The skip appears only after a connect has actually failed, since this is
+ * the step the whole product waits on and offering it from the first
+ * render teaches people to take it.
  *
- * ⚠️ CONNECTING COLLAPSES THE CARD, IT DOES NOT REMOVE IT. This used to
- * `return null` on success, so the reward for finishing the hardest step in the
- * walkthrough was the card vanishing under prose that still said "Connect it to
- * share your ad account" — which reads as a failure, not a completion. Every
- * other card in the tutorial leaves a ticked row behind and so does this one.
+ * Connecting collapses the card, it does not remove it. Every other card
+ * leaves a ticked row behind, so this one does too rather than vanishing
+ * under prose that still says "Connect it".
  */
 export default function TutorialConnectCard({ card }) {
   const { signals, skipStep, progress } = useTutorial();
@@ -48,9 +43,9 @@ export default function TutorialConnectCard({ card }) {
   const connected = Boolean(signals?.metaConnected);
   const skipped = Boolean(progress?.skipped?.meta);
 
-  // ⚠️ CONNECTED WINS OVER SKIPPED. Someone can skip here and connect from
-  // Settings a minute later, and the live signal is the truth — see isStepDone,
-  // which resolves the same collision the same way.
+  // Connected wins over skipped: someone can skip here and connect from
+  // Settings a minute later, and the live signal is the truth. See
+  // isStepDone, which resolves the same collision the same way.
   if (connected) {
     return (
       <TutorialDoneRow icon={CheckCircleIcon} tone="text-plum">
@@ -71,10 +66,9 @@ export default function TutorialConnectCard({ card }) {
     setFailed(null);
     // Synchronous, before anything else — see the note above.
     const popup = openOAuthPopup("meta_oauth", INTEGRATIONS.meta.connectUrl);
-    // ⚠️ NO `location.href` FALLBACK HERE. The settings panel redirects the whole
-    // tab when the popup is blocked, which is right there and wrong here: it
-    // would navigate out of the tutorial mid-walkthrough. Say so instead and let
-    // them retry or skip.
+    // No `location.href` fallback here: the settings panel redirects the
+    // whole tab when the popup is blocked, but that would navigate out of
+    // the tutorial mid-walkthrough. Say so instead and let them retry or skip.
     if (!popup) setFailed("blocked");
     openPanel(card.feature);
   };
@@ -91,11 +85,9 @@ export default function TutorialConnectCard({ card }) {
           </p>
         )}
 
-        {/* ⚠️ A GRANT WITH NO AD ACCOUNT IS A DEAD END THAT NEVER ERRORS. The
-            OAuth succeeded, so `failed` stays null and nothing offers a way out,
-            but `metaConnected` needs a spendable account and will never be true
-            — so the step cannot complete and the walkthrough traps them. Anyone
-            who has not set up Business Manager lands exactly here. */}
+        {/* A grant with no ad account is a dead end that never errors: OAuth
+            succeeded, so `failed` stays null, but `metaConnected` needs a
+            spendable account and will never be true. */}
         {signals?.metaNoAdAccount && !failed && (
           <p className="mt-2 text-[12px] text-apricot">
             Meta connected, but there is no ad account on it yet. Create one in Meta Business Manager and reconnect, or skip this for now.

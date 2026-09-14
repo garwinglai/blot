@@ -16,10 +16,10 @@ export function PanelHeader({ title, meta, children }) {
   );
 }
 
-// ⚠️ APPROVE IS PLUM, EVERYWHERE, ALWAYS. Approving is the one moment the
+// ⚠️ Approve is plum, everywhere, always. Approving is the one moment the
 // product hands control back to the person, and it has to look identical every
-// place it happens. Coal is the page's default dark and would make the single most
-// important control on the section wear the same colour as a chat bubble.
+// place it happens. Coal is the page's default dark and would make the single
+// most important control on the section wear the same colour as a chat bubble.
 //
 // Deny sits first and unstyled. Both being buttons is the human-in-the-loop
 // promise made visible: nothing here has happened yet.

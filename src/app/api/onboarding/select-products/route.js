@@ -111,20 +111,13 @@ export async function POST(request) {
       .in("shopify_product_id", toDelete);
   }
 
-  // Per-product basket AOV — auto-populates products.aov_cents from real
-  // Shopify basket totals (full order total whenever this product converts).
-  // Runs after the product upsert because syncProductBasketAovs needs the
-  // product rows to exist before it can update them.
+  // Per-product basket AOV: populates products.aov_cents from real Shopify
+  // basket totals (full order total whenever this product converts). Runs after
+  // the product upsert because syncProductBasketAovs updates existing rows.
   //
-  // Best-effort: a failure here doesn't unwind the product save. The
-  // platform stale-load (/api/shopify/sync, runs every 24h) will catch up
-  // on the next session. We surface a non-fatal warning and continue.
-  //
-  // Sync is fire-and-await intentionally — the user is about to land on
-  // the next onboarding step where AOV-driven UI may matter (intake,
-  // strategist's pricing card). Adding ~5s here is preferable to a
-  // post-load flicker. If users complain about onboarding latency we can
-  // move this to a background job later.
+  // Best-effort: a failure doesn't unwind the product save, and the platform
+  // stale-load (/api/shopify/sync, 24h) catches up. Awaited on purpose so the
+  // next step's AOV-driven UI does not flicker after load.
   if (products.length > 0) {
     try {
       const { data: integration } = await supabase

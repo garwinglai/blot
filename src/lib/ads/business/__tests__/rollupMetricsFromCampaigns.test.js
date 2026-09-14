@@ -157,7 +157,7 @@ describe("rollupMetricsFromCampaigns", () => {
       // Two equal-spend campaigns with very different impression counts.
       // Per-campaign CPM: A = $20, B = $100.
       // Wrong (spend-weighted mean of CPMs): (20 + 100) / 2 = $60.
-      // Correct (aggregate): $200 / 11,000 × 1,000 = $18.18.
+      // Correct (aggregate): $200 / 6,000 × 1,000 = $33.33.
       const result = rollupMetricsFromCampaigns({
         campaigns: [
           mockCampaign({ id: "a", spendCents: 10000, impressions: 5000, daysAgo: 10 }),  // $100, CPM $20
@@ -166,7 +166,6 @@ describe("rollupMetricsFromCampaigns", () => {
         currentObjective: "OUTCOME_SALES",
       });
       // 20000 cents / 6000 impressions × 1000 = 3333 cents = $33.33
-      // (Not the user-friendly $200/11k example — using equal recency for clarity.)
       expect(result.blendedCpmCents).toBe(3333);
     });
 

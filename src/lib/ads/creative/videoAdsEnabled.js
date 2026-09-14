@@ -24,20 +24,10 @@ export const VIDEO_ADS_ENABLED = process.env.VIDEO_ADS_ENABLED === "true";
  * because a prompt line in three of the four entry points is a format that still
  * ships from the fourth.
  *
- * ⚠️ OFF BECAUSE IT WAS COSTING WHOLE ADS, not because carousels are bad. Live
- * 2026-09-09: Blot agreed a two-ad test where the second angle's format was a
- * carousel, then failed to draft its shot twice and the campaign stalled with one
- * ad approved and nothing built. The terminal showed the real cause — the art
- * director's structured output was rejected twice ("No object generated: response
- * did not match schema") and fell through to a template the caller does not accept.
- * artDirectAd's own header records this failure chain twice already: a hard cap
- * trips, the whole object fails, and the ad is lost with it. A multi-card brief is
- * exactly the kind of thing that writes past the cap.
- *
- * And propose_ad_scenes has no carousel path at all — not one reference to a card
- * or a card index in 1,486 lines. So Blot could OFFER a carousel from the angles
- * beat and then had nothing to draft it with. Offering a format the drafting step
- * cannot produce is worse than not offering it, because the user picks it.
+ * ⚠️ Off because it costs whole ads, not because carousels are bad. propose_ad_scenes
+ * has no carousel drafting path, so offering the format from the angles beat leaves
+ * Blot with nothing to draft it with once the user picks it — a stalled build is
+ * worse than not offering the format at all.
  *
  * Flip CAROUSEL_ADS_ENABLED=true to get it back. Nothing is deleted: the generator
  * (generateCarouselCards.js), the card roles and the per-card scene keys all stay.
@@ -47,7 +37,7 @@ export const CAROUSEL_ADS_ENABLED = process.env.CAROUSEL_ADS_ENABLED === "true";
 /**
  * The formats an angle may be built in right now.
  *
- * ⚠️ THE ENUM IS THE GATE, not the prompt line beside it. A prompt asking Blot not
+ * ⚠️ The enum is the gate, not the prompt line beside it. A prompt asking Blot not
  * to pick a format is a suggestion; an enum without it is not.
  */
 export const AVAILABLE_AD_FORMATS = [
@@ -76,16 +66,10 @@ export const FORMAT_IS_A_CHOICE = AVAILABLE_AD_FORMATS.length > 1;
  * sound like it is holding out on them. Nobody is running video today.
  */
 /**
- * ⚠️ IT GATES MAKING A VIDEO, NOT HAVING ONE. This read "there is no way to make one
- * today" and forbade listing video at all, which is right about generation and wrong
- * about an advertiser who already owns a clip. Owner's steer 2026-08-19: "the user can
- * upload their own videos and run campaigns with that. Blot should be able to see
- * videos and make decisions with that, however Blot's generating video path should be
- * blocked."
- *
- * The two are different products. Generating one is unbuilt. Running a clip the
- * advertiser hands over is a file, a Meta upload and an ad — and telling them it is
- * impossible is a false answer that costs them a format they already have footage for.
+ * ⚠️ Gates MAKING a video, not HAVING one. Generating a clip is unbuilt. Running a
+ * clip the advertiser already has is a file, a Meta upload and an ad — telling them
+ * it's impossible would be a false answer that costs them a format they already
+ * have footage for.
  */
 export const VIDEO_COMING_SOON_REPLY =
   "Blot cannot MAKE a video or UGC ad yet — that is coming soon and there is no way to "

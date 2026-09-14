@@ -50,8 +50,8 @@ export function decodeCookie(raw) {
  * The visit, read from `document.cookie` in the browser. Null on the server, so
  * it is safe to call during a render — it just answers "not yet" until mount.
  *
- * ⚠️ THE JS-READABLE FLAG, WHICH IS THE WEAK ONE ON PURPOSE. A page script can
- * delete what it can read, so this must never be what ENFORCES read-only —
+ * ⚠️ This is the JS-readable flag, the weak one on purpose. A page script can
+ * delete what it can read, so this must never be what enforces read-only —
  * guardVisit does that from the httpOnly stash, in middleware. This is for the
  * two surfaces that only need to LOOK different during a visit: the admin bar,
  * and the welcome tutorial, which must not lock an admin into someone else's

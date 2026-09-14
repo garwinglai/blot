@@ -7,25 +7,24 @@ import { useSearchParams } from "next/navigation";
  * Where an OAuth popup lands. It tells the window that opened it what happened,
  * then gets out of the way.
  *
- * ⚠️ THIS LIVES OUTSIDE (platform) AND MUST STAY OUTSIDE. It used to sit at
- * /settings/oauth-callback, inside a layout that renders `children` for exactly
- * one path (/design-preview) and throws them away for everything else. So this
- * page never ran: the popup showed the home workspace under an /settings/
- * oauth-callback URL, none of the code below executed, and every popup-based
- * integration — Canva, Shopify, Meta, Instagram — silently failed to hand its
- * result back. People closed the popup by hand and reloaded to see the result.
+ * ⚠️ This lives outside (platform) and must stay outside. That layout renders
+ * `children` for exactly one path (/design-preview) and discards them for
+ * everything else, so nesting this page there would mean it never runs — the
+ * popup would render whatever platform surface sits under it instead, and every
+ * popup-based integration (Canva, Shopify, Meta, Instagram) would silently fail
+ * to hand its result back.
  *
- * ⚠️ IT IS ALSO PUBLIC, ON PURPOSE. There is nothing private here: it reads four
+ * ⚠️ It is also public, on purpose. There is nothing private here: it reads four
  * query parameters and echoes them to an opener on the same origin. Putting it
  * behind auth means a popup whose session cookie is missing lands on a login
  * screen instead of reporting the connection that already succeeded server-side.
  *
- * ⚠️ THREE WAYS OUT, BECAUSE EACH ONE CAN FAIL ALONE. A provider that sends
+ * ⚠️ Three ways out, because each one can fail alone. A provider that sends
  * Cross-Origin-Opener-Policy on its consent screen severs this window from its
- * opener for good, which kills postMessage AND makes our own window.close()
+ * opener for good, which kills postMessage and makes our own window.close()
  * refuse. localStorage still crosses, because it is keyed on origin rather than
  * on a window relationship, and the settings page polls it. If all of that
- * misses, the opener refetches when it sees this window close, and if THAT
+ * misses, the opener refetches when it sees this window close, and if that
  * misses the visitor is told they can close it themselves.
  */
 export default function OAuthCallbackPage() {

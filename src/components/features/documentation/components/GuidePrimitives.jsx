@@ -2,14 +2,10 @@
 // section, steps, callout) is what keeps the docs consistent and slop-free.
 // Guides compose these instead of inventing their own markup.
 //
-// TYPE + COLOR, deliberately:
-//   title 19 / section 15 / body 14  — three clear steps. When the section
-//   heading sat at body size, the only thing separating them was weight, and
-//   the page read as one block.
-//   Body is ink/85, not slate. Slate (#7d8791) on paper is about 3.4:1, under
-//   the 4.5:1 readable floor, which is why this felt washed out to read. Ink is
-//   the same token the rest of the app uses for content, so nothing goes
-//   off-brand: slate stays for genuinely secondary things (captions, the nav).
+// Type scale: title 19, section 15, body 14. A section heading at body size
+// separates only by weight and the page reads as one block.
+// Body is ink/85, not slate. Slate on paper is about 3.4:1, under the 4.5:1
+// readable floor. Slate stays for secondary things (captions, the nav).
 
 import { emphasizeKeys } from "./Key";
 

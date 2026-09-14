@@ -6,11 +6,9 @@ import useSWR from "swr";
 const KEY = "/api/tutorial/meta-summary";
 
 /**
- * ⚠️ `connected: false` IS "NO ANSWER", NOT "NO PIXEL". Every caller must read it
- * before making a claim about the account — see the pixel line in
- * TutorialStepBlock. This shape is returned while the request is in flight and
- * when it fails, and neither is grounds for telling somebody their pixel is
- * missing.
+ * ⚠️ `connected: false` means "no answer yet", not "no pixel". This shape is
+ * also returned while the request is in flight and when it fails, so it is not
+ * grounds for telling somebody their pixel is missing.
  */
 const EMPTY = { connected: false, pixelName: null, campaignCount: null, campaigns: [] };
 
@@ -23,23 +21,18 @@ const fetcher = async (url) => {
 /**
  * What Blot found on the ad account: the pixel, and how many campaigns exist.
  *
- * ⚠️ FETCHED ONCE, DELIBERATELY. This is a Meta API call behind an answer that
- * changes about once in an account's life, and it is rendered inside a
- * transcript that re-renders on every tutorial write. Focus revalidation and
- * reconnect revalidation are both off for the same reason.
+ * ⚠️ Fetched once. This is a Meta API call inside a transcript that re-renders
+ * on every tutorial write, so focus and reconnect revalidation are both off.
  *
- * ⚠️ EXCEPT WHEN THE PIXEL CHANGES, WHICH IS A REAL RACE AND NOT A REFRESH. The
- * `meta` step completes on `ad_account_id` alone (isStepDone), so the campaigns
- * step becomes current — and this fires — while the pixel selector is STILL OPEN
- * on top of it. The owner then picks a pixel into a summary that was already
- * cached saying they had none, held for the full deduping interval and never
- * revalidated, so the walkthrough told people with a working pixel to go set one
- * up. `meta-pixels-updated` is the existing signal for exactly this write (see
- * PixelSelectorModal and useIntegrationActions); listening to it costs one call
- * on a real change and nothing at all otherwise.
+ * ⚠️ Except when the pixel changes. The `meta` step completes on
+ * `ad_account_id` alone, so the `choose` step (and this fetch) can become
+ * current while the pixel selector is still open on top of it, caching a "no
+ * pixel" answer for the full deduping interval. `meta-pixels-updated` is the
+ * existing signal for that write (see PixelSelectorModal and
+ * useIntegrationActions), so listening to it costs one extra call only when the
+ * pixel actually changes.
  *
- * @param {boolean} enabled false keeps the key null so nothing is requested at
- *   all — the tutorial only asks once it has actually reached the campaigns step.
+ * @param {boolean} enabled false keeps the key null so nothing is requested.
  */
 export function useMetaSummary(enabled) {
   const { data, mutate } = useSWR(enabled ? KEY : null, fetcher, {

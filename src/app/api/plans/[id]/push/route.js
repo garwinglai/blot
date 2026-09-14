@@ -75,10 +75,9 @@ export async function POST(request, { params }) {
       planVersion: plan.plan_data?.plan_version || null,
       objective: plan.plan_data?.objective || null,
     });
-    // Wizard collapse (§4.5): the plan is a single live panel that goes
-    // draft → pushed. Push no longer requires a separate "approve creatives"
-    // step to have flipped status — push runs the cohort→Meta bridge itself
-    // (below) from the CURRENT creatives. The only status that blocks is the
+    // The plan is a single live panel that goes draft → pushed. Push runs the
+    // cohort→Meta bridge itself (below) from the CURRENT creatives, no separate
+    // "approve creatives" step needed. The only status that blocks is the
     // terminal "pushed" (already live — don't double-push). Legacy "approved"
     // / "creatives_approved" plans push fine too.
     if (plan.status === "pushed") {
@@ -223,13 +222,12 @@ export async function POST(request, { params }) {
       log("pbia_resolved", { id: pbia.id || null, created: pbia.created });
     }
 
-    // ── Bridge the current cohort → Meta rows (wizard collapse) ──
-    // Previously /approve-creatives did this as a separate wizard step and push
-    // only read the result. Now push owns it: run the gate + bridge from the
-    // CURRENT creative_cohort_drafts so we always push what the user last edited.
-    // Idempotent (persistBridge wipes + rebuilds); spends no Fal credits (images
-    // were generated in chat and are referenced by the cohort). Runs only after
-    // the confirm gate above, so an unconfirmed first click never bridges.
+    // ── Bridge the current cohort → Meta rows ──
+    // Push owns this: run the gate + bridge from the CURRENT creative_cohort_drafts
+    // so we always push what the user last edited. Idempotent (persistBridge wipes +
+    // rebuilds); spends no Fal credits (images were generated in chat and are
+    // referenced by the cohort). Runs only after the confirm gate above, so an
+    // unconfirmed first click never bridges.
     const bridge = await runCreativeBridge({ supabase, userId: user.id, planId: id });
     if (!bridge.ok) {
       log("blocked_bridge", { httpStatus: bridge.httpStatus });
@@ -271,8 +269,7 @@ export async function POST(request, { params }) {
     }
 
     // ── v5 angle backfill + per-angle test-framing hypothesis ──
-    // Wizard collapse: push is now the single commit point, so it owns this
-    // step (the old /approve-creatives route is retired). Freeze the selected
+    // Push is the single commit point, so it owns this step. Freeze the selected
     // angles into plan_data.test_structure and generate a one-sentence
     // test-framing hypothesis per angle so future Blot reading the plan can
     // interpret results in the user's intended terms. The LLM call is
@@ -316,8 +313,7 @@ export async function POST(request, { params }) {
 
     // ── Business profile for landing page + special_ad_categories ──
     // Single fetch — used for landing page fallback AND Meta special category
-    // routing. `brand_kits` was a non-existent table in earlier code; the real
-    // source is business_profiles.
+    // routing.
     const { data: businessProfile } = await supabase
       .from("business_profiles")
       .select("industry, source_url")
@@ -328,13 +324,11 @@ export async function POST(request, { params }) {
 
     // Landing page URL: canonical product landing URL, then business homepage.
     let landingPageUrl = getPlanLandingUrl(plan.plan_data) || "";
-    // Same resolver plan-time uses, so the page Blot READ before launch and the page these ads
-    // actually GET are guaranteed to be the same one. They were not: this line was correct and its
-    // twin at plan time was reading key names that do not exist. See resolveBusinessHomepage.
+    // Same resolver plan-time uses, so the page Blot read before launch and the page
+    // these ads actually get are the same one. See resolveBusinessHomepage.
     if (!landingPageUrl) landingPageUrl = resolveBusinessHomepage(businessProfile) || "";
-    // Meta rejects a scheme-less link ("nomohaus.com") — new URL() throws on it,
-    // so appendUtms silently passed it through bare and the creative link was
-    // invalid. Force https:// when the stored URL omits the scheme.
+    // Meta rejects a scheme-less link, and appendUtms's new URL() throws on one.
+    // Force https:// when the stored URL omits the scheme.
     if (landingPageUrl && !/^https?:\/\//i.test(landingPageUrl)) {
       landingPageUrl = `https://${landingPageUrl.replace(/^\/+/, "")}`;
     }

@@ -4,11 +4,9 @@ import { useRef, useLayoutEffect, useId } from "react";
 import { useFieldsReadOnly } from "../ReadOnlyFields";
 
 /**
- * ⚠️ THE LABEL IS BOUND BY id, NOT BY POSITION. It used to render as a `<label>`
- * with no htmlFor beside a `<textarea>` with no id, so nothing connected the two
- * and a screen reader announced an unnamed box. Identical defect and identical
- * fix to ui/Input, kept in step deliberately: two primitives that look the same
- * on screen must not behave differently to assistive tech.
+ * ⚠️ The label is bound by id, not by position, same as ui/Input, kept in step
+ * deliberately: two primitives that look the same on screen must not behave
+ * differently to assistive tech.
  *
  * @param {string} label
  * @param {string} error
@@ -72,7 +70,7 @@ export default function TextArea({
         // Colour alone was the whole error signal. See ui/Input.
         aria-invalid={showInvalid || undefined}
         aria-describedby={errorId}
-        /* ⚠️ SHOWS AND SELECTS, REFUSES THE EDIT — see ReadOnlyFields. A
+        /* ⚠️ Shows and selects, refuses the edit, see ReadOnlyFields. A
            caller's own `readOnly` still wins. */
         readOnly={props.readOnly ?? fieldsReadOnly}
         className={`w-full px-3 py-2 rounded-md border border-silver bg-paper text-ink text-sm placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed ${sizing} ${

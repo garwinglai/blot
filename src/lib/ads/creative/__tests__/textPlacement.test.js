@@ -86,7 +86,7 @@ describe("resolveTextPlacement", () => {
       .toMatchObject({ enrol: false, reason, decidedBy: "blot" });
   });
 
-  // ⚠️ THE ASYMMETRY IS THE POINT. Blot rules at plan time, before a single line
+  // ⚠️ The asymmetry is the point. Blot rules at plan time, before a single line
   // of copy exists, so its "yes" is a permission and not a promise.
   it("lets the copy veto Blot's yes, but never Blot's no", () => {
     const yes = { setting: true, decided_by: "blot", reason: "Short brand lines, worth the extra combinations." };

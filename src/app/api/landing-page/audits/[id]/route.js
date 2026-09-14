@@ -56,9 +56,8 @@ export async function DELETE(_request, { params }) {
   if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!UUID_RE.test(id || "")) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  // ⚠️ THE PICTURES GO FIRST, AND THE PATHS HAVE TO BE READ BEFORE THE ROW IS GONE. Nothing else
-  // walks the page-shots bucket, so a blob whose row was deleted is an orphan nothing can ever find
-  // — while a blob deleted whose row survives costs one screenshot on one report. Recoverable order.
+  // ⚠️ Read the paths and delete the pictures before the row. Nothing else walks the page-shots
+  // bucket, so a blob whose row is gone is orphaned forever. The reverse failure costs one screenshot.
   const { data: existing } = await supabase
     .from("landing_page_audits")
     .select("shot_paths")

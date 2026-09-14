@@ -1,7 +1,7 @@
 /**
  * benchmarkCache — read/write helpers for Tier 2 benchmark research cache.
  *
- * Cache schema: see migrations/20260526_create_benchmark_research_cache.sql.
+ * Cache schema: see supabase/migrations/20260526_create_benchmark_research_cache.sql.
  * Keyed by sha256 of canonical dimensions + llm_model.
  *
  * TTL: 90 days. Industry benchmark sources (Triple Whale, MHI, DTC Pages,

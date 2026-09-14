@@ -1,15 +1,10 @@
-// Pure helpers shared by the Summary context block's editors. v5 plan_data
-// carries up to three parallel ad-set structures (v4 flat, first-wave v5,
-// strategist-v5 nested); region edits have to fan across all of them so the
-// downstream consumers stay consistent. Customer-list extraction is moved
-// here so the row can render before the swap endpoint exists.
+// Pure helpers shared by the Summary context block's editors.
 
 import { toDailyCents } from "@/lib/utils/budget";
 import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
-// Pure ad-set transforms moved to a shared lib so the chat edit path can reuse
-// the exact same writes as these brief editors. Re-exported here so the editor
-// import sites stay unchanged.
+// Plan transforms live in a shared lib so the chat edit path reuses the exact
+// same writes as these brief editors.
 export {
   buildObjectiveUpdate,
   buildBudgetLevelUpdate,
@@ -74,8 +69,8 @@ export function pickProductContext({ planData, vm, brandKit, products }) {
 function findProductRow(products, productId, name) {
   if (!Array.isArray(products) || products.length === 0) return null;
   if (productId) {
-    // Matches either id deliberately — see the note in planAccessors.getPlanLandingUrl. Reading
-    // stored history leniently is safe; minting an id from a fallback is what was not.
+    // Matches either id on purpose, see the note in planAccessors.getPlanLandingUrl.
+    // Older stored product ids may hold the Shopify id.
     const byId = products.find((p) => p.dbId === productId || p.id === productId);
     if (byId) return byId;
   }

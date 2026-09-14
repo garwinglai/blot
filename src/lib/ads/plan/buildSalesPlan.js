@@ -70,8 +70,8 @@ const EVENT_DEPTH = {
  * @property {Object} budget — { period: "daily"|"lifetime", daily_budget_cents?, lifetime_budget_cents? }
  * @property {Object} schedule — { start_date, end_date, duration_days }
  * @property {string|null} pixel_id
- * @property {Object|null} customer_list_audiences — Phase 3 audience IDs
- * @property {Object|null} cohort — Phase 2 cohort metrics
+ * @property {Object|null} customer_list_audiences — resolved past-customer / lookalike audience IDs
+ * @property {Object|null} cohort — repeat-purchase cohort metrics
  * @property {number|null} [contribution_buffer_pct] — default 0.30
  * @property {AovOverride|null} [aov_cents_override] — optional per-plan AOV from a past Meta campaign.
  *   When supplied, economics.aov_cents resolves to override.cents instead of product_focus.price_cents,

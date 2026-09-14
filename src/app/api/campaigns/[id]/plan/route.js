@@ -6,11 +6,9 @@
  * campaign id (numeric), for callers that only have the live campaign.
  *
  * Returns { plan } or { plan: null } when no plan exists yet. The resolution
- * itself lives in findCampaignPlan, where it can be tested — see the note there
- * on the column that nothing ever wrote.
+ * itself lives in findCampaignPlan, where it can be tested.
  *
- * Used by useCampaignPlan() to drive the empty/loading/analyzed states in the
- * Overview Summary and Plan tab.
+ * Used by useCampaignPlan().
  */
 
 import { NextResponse } from "next/server";

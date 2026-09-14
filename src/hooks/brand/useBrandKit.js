@@ -80,7 +80,6 @@ export function useBrandKit() {
     return () => saveTimeoutRef.current && clearTimeout(saveTimeoutRef.current);
   }, [localChanges, autoSave]);
 
-  // Generic update function
   const update = useCallback((key, value) => {
     mutate((prev) => ({ ...prev, [key]: value }), false);
     setLocalChanges((prev) => ({ ...prev, [key]: value }));
@@ -101,7 +100,7 @@ export function useBrandKit() {
     valueProps: brandKit?.value_props || [],
     industryBenchmarks: brandKit?.business?.industry_benchmarks || null,
     benchmarksFetchedAt: brandKit?.business?.benchmarks_fetched_at || null,
-    // Phase 8 — angle feedstock for the LLM creative pipeline.
+    // Angle feedstock for the LLM creative pipeline.
     painPoints: brandKit?.pain_points || [],
     useCases: brandKit?.use_cases || [],
     brandStory: brandKit?.brand_story || "",
@@ -116,7 +115,6 @@ export function useBrandKit() {
     updateWordsToAvoid: useCallback((v) => update("words_to_avoid", v), [update]),
     updateTagline: useCallback((v) => update("tagline", v), [update]),
     updateValueProps: useCallback((v) => update("value_props", v), [update]),
-    // Phase 8 mutators
     updatePainPoints: useCallback((v) => update("pain_points", v), [update]),
     updateUseCases: useCallback((v) => update("use_cases", v), [update]),
     updateBrandStory: useCallback((v) => update("brand_story", v), [update]),

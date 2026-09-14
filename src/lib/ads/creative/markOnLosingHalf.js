@@ -1,23 +1,12 @@
 /**
  * On a split before/after ad, whose half is the advertiser's mark standing on?
  *
- * ⚠️ THE AD SAID BLOT IS THE OLD WAY. Twice now. On 2026-08-17 a before/after came
- * back as one panel headed "THE OLD WAY" carrying the advertiser's own logo, and the
- * register was rewritten to say "The advertiser's name and mark belong to the
- * product's half alone". On 2026-08-19 it happened again: the scene read
- *
- *   LEFT HALF — headed "By hand" ... RIGHT HALF — headed "With Blot" ...
- *   Blot logo small in the bottom-left corner.
- *
- * and the render did exactly as told. So the mark sat under the sticky-note chaos, on
- * the half the ad exists to argue against. Nothing is misrendered, which is why no
- * validity gate caught it and why a human reviewer approves it: the picture is
- * beautiful and the argument is backwards.
- *
- * The rule was prose in a long brief, and prose has now lost this exact fight twice.
- * This file is the third fix and it is mechanical, in the shape the invented-figure
- * chain in artDirectAd already uses: detect in the written scene, re-direct once, and
- * correct deterministically if it survives.
+ * ⚠️ A brief can ask, in prose, for the mark on the product's half and still place
+ * it under the "old way" panel instead — the render is not misrendered, so no
+ * validity gate catches it, and a human reviewer sees a beautiful picture arguing
+ * backwards. This check is mechanical rather than another prose instruction, in
+ * the shape the invented-figure chain in artDirectAd already uses: detect in the
+ * written scene, re-direct once, and correct deterministically if it survives.
  *
  * ## Why a fixed side, rather than working out which half is which
  *
@@ -44,17 +33,10 @@ const LEFT = /\b(?:bottom|lower|top|upper|mid|middle)?[\s-]?left\b|\bleft[\s-]?(
 const RIGHT = /\b(?:bottom|lower|top|upper|mid|middle)?[\s-]?right\b|\bright[\s-]?(?:hand\s)?(?:corner|edge|side|panel|half)\b/i;
 
 /**
- * ⚠️ SENTENCES, NOT A CHARACTER WINDOW, and the first version got this wrong in a way
- * worth keeping. It looked 60 characters either side of the word "logo", which on the
- * real scene reached back across a full stop into
- *
- *   ... a rounded pill button reading "See how it works" sits low-right.
- *   Blot logo small in the bottom-left corner.
- *
- * picked up the BUTTON's "low-right", and reported the mark as correctly placed. The
- * unit test passed because its fixture was a shortened scene without that clause —
- * an instrument error, not a fix. A scene is a list of placements, one per clause, so
- * the clause is the only honest unit to read a placement from.
+ * ⚠️ Sentences, not a character window. A fixed window around the word "logo" can
+ * reach across a full stop into an unrelated clause (a button's placement, say) and
+ * report the mark as correctly placed when it isn't. A scene is a list of
+ * placements, one per clause, so the clause is the only honest unit to read one from.
  */
 const sentencesOf = (text) => text.split(/(?<=\.)\s+/);
 

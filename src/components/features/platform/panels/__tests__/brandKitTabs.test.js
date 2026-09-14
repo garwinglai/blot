@@ -1,13 +1,7 @@
 /**
- * The brand kit's tab keys live in one place.
- *
- * ⚠️ THEY USED TO LIVE IN TWO, AND IT DRIFTED THE FIRST TIME A TAB WAS ADDED. BrandKitSection
- * owns TABS; BrandKitPanel kept a hand-written Set of the same keys to decide whether a stored
- * deep link is still valid. When "images" was added on 2026-09-09 the second copy did not know
- * about it, so `?tab=images` would have fallen through to Business — silently, with nothing to
- * catch it, because falling back is the correct behaviour for a genuinely dead link.
- *
- * The panel derives its Set from TABS now. This test is what stops someone re-typing it.
+ * The brand kit's tab keys live in one place. BrandKitSection owns TABS, and
+ * BrandKitPanel derives its deep-link Set from it. A hand-typed copy drifts
+ * silently, because an unknown tab correctly falls back to Business.
  */
 
 import { describe, it, expect } from "vitest";
@@ -36,9 +30,7 @@ describe("the panel's deep-link guard", () => {
   });
 
   it("keeps no hand-written copy of the key list", () => {
-    // A literal array of quoted tab keys next to CURRENT_TABS is the exact drift
-    // this replaced. Catching the shape is cheaper than catching it after a deep
-    // link starts landing on the wrong tab.
+    // A literal array of quoted tab keys would drift from TABS.
     expect(source).not.toMatch(/CURRENT_TABS\s*=\s*new Set\(\[\s*"/);
   });
 

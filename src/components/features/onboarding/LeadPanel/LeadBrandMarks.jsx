@@ -3,21 +3,20 @@
 /**
  * The logo and the palette Blot pulled off their site.
  *
- * ⚠️ THE FASTEST PROOF ON THE WHOLE PANEL, WHICH IS WHY IT SITS AT THE TOP.
- * Everything else in the brand kit is text Blot wrote about them, and text takes
- * reading before it can be judged. Their own logo and their own two colours are
- * checked in a glance — right or wrong, no reading required. It is the moment
- * the read stops being a claim.
+ * ⚠️ The fastest proof on the whole panel, which is why it sits at the top.
+ * Everything else in the brand kit is text Blot wrote about them, which takes
+ * reading before it can be judged. Their own logo and colours are checked in a
+ * glance — right or wrong, no reading required.
  *
- * ⚠️ THE HEX IS PRINTED, NOT JUST SWATCHED. A colour chip alone invites "close
- * enough"; the value beside it is checkable against whatever they actually use,
- * and it is the thing they would paste to a designer.
+ * ⚠️ The hex is printed, not just swatched: a colour chip alone invites "close
+ * enough", while the value beside it is checkable against whatever they
+ * actually use, and is the thing they'd paste to a designer.
  *
- * ⚠️ NOTHING HERE IS EDITABLE YET, AND THAT IS A GAP RATHER THAN A DECISION.
- * Colours and logos live in `branding` and the `assets` bucket, both of which
- * need a user id to write to — there is nothing behind them to save into before
- * signup. The text fields below this ARE editable, so the difference is visible.
- * Once claimed, both become editable in Brand Kit.
+ * ⚠️ Nothing here is editable yet, a gap rather than a decision: colours and
+ * logos live in `branding` and the `assets` bucket, both of which need a user
+ * id to write to, so there's nothing to save into before signup. The text
+ * fields below this are editable, so the difference is visible. Once claimed,
+ * both become editable in Brand Kit.
  */
 
 function Swatch({ hex }) {
@@ -36,16 +35,14 @@ function Swatch({ hex }) {
 
 export default function LeadBrandMarks({ logoUrl, colors = [] }) {
   /**
-   * ⚠️ DEDUPED HERE AS WELL AS AT THE SOURCE, AND THIS HALF IS THE ONE THAT
-   * MATTERS TODAY. The swatches are keyed by hex, so a palette holding the same
-   * colour twice is two React children with the same key — which is not a
-   * cosmetic complaint, it throws. Live on lululemon.com, whose primary and
-   * secondary are both #C8102E.
+   * ⚠️ Deduped here as well as at the source. The swatches are keyed by hex, so
+   * a palette holding the same colour twice is two React children with the
+   * same key, which throws rather than just looking wrong — as on
+   * lululemon.com, whose primary and secondary are both #C8102E.
    *
-   * mergeColors no longer produces that pair, but `brand.analysis.colors` is
-   * STORED on the lead row: every lead captured before that fix still carries it
-   * and would still crash this panel. A fix that only lives upstream leaves the
-   * rows that already exist broken.
+   * mergeColors dedupes on the way in now, but `brand.analysis.colors` is
+   * stored on the lead row, so any older row can still carry a duplicate pair
+   * and would still crash this panel without the dedupe here too.
    *
    * Case and hash insensitive, matching the rule mergeColors uses, so the two
    * halves cannot disagree about what a duplicate is.
@@ -91,14 +88,11 @@ export default function LeadBrandMarks({ logoUrl, colors = [] }) {
           <div className="flex flex-wrap gap-4">
             {palette.map((hex) => <Swatch key={hex} hex={hex} />)}
           </div>
-          {/* ⚠️ IT SAYS WHERE THESE CAME FROM AND THAT THEY ARE NOT FINAL. A
-              palette presented without either reads as a decision Blot has made
-              about their brand, so a wrong pick lands as "it got my brand wrong"
-              rather than as "it read my page". Naming the source makes a wrong
-              swatch checkable instead of insulting, and saying it is changeable
-              removes the only reason to argue with it here — there is nothing to
-              save into before signup, so this is the one place the gap has to be
-              spoken rather than shown. */}
+          {/* ⚠️ Says where these came from and that they're not final. A palette
+              presented without either reads as a decision Blot made about their
+              brand, so a wrong pick lands as "it got my brand wrong" rather than
+              "it read my page". Naming the source makes a wrong swatch
+              checkable instead of insulting. */}
           <p className="mt-2.5 max-w-[34ch] text-[11.5px] leading-snug text-slate">
             The colours used most on your page. You can change them in the app.
           </p>

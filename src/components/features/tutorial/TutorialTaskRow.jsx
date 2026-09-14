@@ -10,34 +10,22 @@ import TutorialGlow from "./TutorialGlow";
  * One checkable row inside a tutorial step. Clicking it opens the panel the step
  * is about, which is also what ticks it.
  *
- * ⚠️ IT DOES NOT MARK THE STEP DONE, AND THAT IS DELIBERATE. TutorialPanelWatcher
- * does, by watching which panel is actually open — because the rail is the other
- * door to every one of these steps and it is the door the walkthrough is
- * teaching. Ticking here as well would be the same rule written twice, and the
- * copy that drifted would be the one nobody was looking at.
+ * ⚠️ It does not mark a panel step done. TutorialPanelWatcher does, by watching
+ * which panel is open, so the rail and this row count the same way.
  *
- * ⚠️ A STEP WITH NO PANEL MARKS ITSELF, AND FOR THE RAIL HOVER THAT IS AN
- * ACCESSIBILITY DOOR RATHER THAN A SHORTCUT. There is no hover on a touch
- * screen, so "put your mouse over the menu" is an instruction a tablet cannot
- * follow — without this row the walkthrough would be unpassable on one. The rail
- * still ticks the step when it is actually opened, so a pointer user never needs
- * this.
+ * A row with no panel marks itself on click. Touch screens have no hover, so
+ * this is the only way to pass a hover step there.
  */
 /**
- * @param {boolean} [busy] a check is running RIGHT NOW against what this row is
- *   waiting for. Only the signal-driven row passes it: every other row ticks off
- *   a click it already saw, so there is never a moment where it knows less than
- *   the owner does.
+ * @param {boolean} [busy] a check is running right now against what this row is
+ *   waiting for. Only the signal-driven row passes it.
  */
 export default function TutorialTaskRow({ task, label, feature, panelData, done: doneOverride, busy = false }) {
   const { progress, markDone } = useTutorial();
   const { openPanel } = useWorkspace();
   /**
-   * ⚠️ AN OVERRIDE, BECAUSE ONE ROW IS ANSWERED BY EVIDENCE RATHER THAN BY A
-   * RECORDED CLICK. The product-details row ticks when a product actually carries
-   * a margin and a type, which lives in `signals`, not in `progress.done` — so
-   * reading only the latter would leave it unticked while the walkthrough had
-   * already moved past it.
+   * ⚠️ An override, because the product-details row ticks on evidence in
+   * `signals` (a product with margin and type), not on `progress.done`.
    */
   const done = doneOverride ?? Boolean(progress?.done?.[task]);
 
@@ -63,9 +51,8 @@ export default function TutorialTaskRow({ task, label, feature, panelData, done:
             : "border-slate/25 bg-raised text-ink hover:border-plum/50"
         }`}
       >
-        {/* ⚠️ THE SPINNER TAKES THE CHECKBOX'S PLACE, NOT A SLOT BESIDE IT. The
-            question the owner is asking is "did that count?", and the checkbox is
-            where they are already looking for the answer. */}
+        {/* The spinner takes the checkbox's place, where the owner looks to see
+            whether it counted. */}
         {done ? (
           <CheckCircleIcon className="h-4.5 w-4.5 shrink-0 text-plum" />
         ) : busy ? (
@@ -76,9 +63,8 @@ export default function TutorialTaskRow({ task, label, feature, panelData, done:
         <span className={`flex-1 text-[13px] ${done ? "line-through decoration-slate/40" : "font-medium"}`}>
           {label}
         </span>
-        {/* ⚠️ "Checking" REPLACES THE ARROW, BECAUSE THE ARROW IS AN INVITATION.
-            Pointing somewhere they have just been, while we work out whether they
-            finished, is the row asking them to do it again. */}
+        {/* "Checking" replaces the arrow, so the row does not invite a second
+            click while the check runs. */}
         {!done && (busy
           ? <span className="shrink-0 text-[12px] text-slate">Checking</span>
           : <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-slate" />)}

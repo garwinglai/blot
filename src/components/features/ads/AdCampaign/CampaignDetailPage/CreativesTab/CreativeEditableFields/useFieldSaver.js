@@ -51,15 +51,9 @@ export function useFieldSaver({ planId, adIndex, rowKey, currentValue, onSaved, 
   // streaming-into-form path: runBatch writes the generated copy, SWR
   // revalidates, this effect picks up the new value.
   //
-  // We must compare by VALUE not REFERENCE here. Some field components
-  // (notably PrimaryTextField) compute currentValue as a fresh object on
-  // every render — `buildCopyWithPrimaryText(...)` returns a new object
-  // literal. With a pure reference-equality dep check, every parent
-  // re-render produces a new `currentValue` ref → effect fires → setValue
-  // schedules a re-render → effect fires again → infinite loop. This
-  // surfaced when polling on useCohortDraft started re-rendering the
-  // staged view every 2-3s during generation; previously the parent
-  // re-rendered only on user actions so the loop was masked.
+  // ⚠️ Must compare by value, not reference. Some field components compute
+  // currentValue as a fresh object every render, and reference equality would
+  // fire this effect → setValue → re-render → fire again, in an infinite loop.
   //
   // Primitives compare with ===. Objects fall through to a structural
   // compare — JSON.stringify is fine for the small copy payloads we deal

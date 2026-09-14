@@ -26,10 +26,8 @@ describe("seeding a modal field", () => {
     expect(h.value).toBe("OUTCOME_SALES");
   });
 
-  // ⚠️ THE BUG. Saving revalidates the plan, so the prop lands again a beat
-  // later. The old effect listed the value as a dependency and re-seeded,
-  // throwing away the pick the owner had just made — which is why changing the
-  // objective only ever worked on the second attempt.
+  // Saving revalidates the plan, so the prop lands again mid-edit. It must not
+  // discard the pick the owner just made.
   it("does not throw away a pick when the prop lands mid-edit", () => {
     const h = runHook(null);
     h.render(true, "OUTCOME_LEADS");

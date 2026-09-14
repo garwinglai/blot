@@ -27,8 +27,8 @@ describe("nearestModelAspect", () => {
   });
 
   it("snaps a ratio the model can't render to the closest one it can", () => {
-    // 1.91:1 is the Meta link shape and is NOT in the model's set — it used to
-    // sit in the reshape menu and come back as a 16:9 file labelled 1.91:1.
+    // 1.91:1 is the Meta link shape and is not in the model's set, so a request
+    // for it must snap to the nearest one rather than mislabel the file.
     expect(nearestModelAspect(1.91)).toBe("16:9");
   });
 

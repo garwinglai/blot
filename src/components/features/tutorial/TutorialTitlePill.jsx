@@ -9,24 +9,14 @@ import TutorialStepDots from "./TutorialStepDots";
  * Top centre, while the walkthrough is running: what this screen is, and why the
  * rest of the account is shut.
  *
- * ⚠️ IT TAKES THE TRIAL COUNTDOWN'S SLOT AND THE COUNTDOWN STANDS DOWN. Both are
- * fixed to the same corner at z-50, and "6 days left on your trial" arriving in
- * the first thirty seconds of an account — over a workspace the owner cannot use
- * yet — is a deadline attached to something they have not been allowed to try.
- * The clock does not start mattering until they can spend against it, so the
- * countdown comes back the moment the tutorial ends. See TrialCountdownPill.
+ * ⚠️ Shares TrialCountdownPill's fixed top-centre slot at z-50. The countdown
+ * stands down while this shows, since a trial deadline means nothing over a
+ * workspace the owner cannot use yet, and returns once the tutorial ends.
  *
- * ⚠️ A ROW OF DOTS, NOT A COUNTER, AND THE DISTINCTION IS WHY THIS CAME BACK.
- * There WAS an "n/8" chip here and it was removed for being a second number
- * competing with the sentence beside it. That was right about the number and
- * wrong about the need: a lock with no length reads as a wall, and the transcript
- * only shows where you are once you scroll it. Dots answer both at a glance and
- * ask nobody to read a figure. Owner's call 2026-09-10. See TutorialStepDots.
+ * The dots (TutorialStepDots) give the lock a length instead of a bare number.
  *
- * ⚠️ THE SUBTITLE HIDES BELOW `sm`, THE DOTS NEVER DO. Something had to give at
- * narrow widths once the row was added, and of the two the dots are the part that
- * cannot be reconstructed from anywhere else on screen. The lock icon already
- * says the account is shut, so the sentence explaining it is the reprise.
+ * The subtitle hides below `sm`; the dots never do, since the lock icon alone
+ * does not say where the owner is in the walkthrough.
  */
 export default function TutorialTitlePill() {
   const { active } = useTutorial();

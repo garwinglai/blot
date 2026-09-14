@@ -40,8 +40,7 @@ export default function RestrictedTopicsField({ items = [], onChange }) {
   return (
     <div>
       <FieldHeader title="Restricted topics" />
-      {/* ⚠️ HIDDEN, NOT DISABLED, WHEN READ-ONLY. A composer that ignores what
-          you type invites the click and then does nothing. See ReadOnlyFields. */}
+      {/* Hidden, not disabled, when read-only. See ReadOnlyFields. */}
       {!readOnly && (
       <div className="flex gap-2 items-start mb-2 max-w-2xl">
         <Input

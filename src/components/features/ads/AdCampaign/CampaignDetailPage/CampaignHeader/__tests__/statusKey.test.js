@@ -7,25 +7,13 @@ const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 
 describe("statusKey", () => {
-  /**
-   * ⚠️ THE BUG THIS EXISTS FOR. getCampaign called transformCampaign without its
-   * extras, so `isSpending` fell to its `|| false` default on every
-   * single-campaign read — and this function turned that into "idle". The
-   * campaign page could not display "Live on Meta" at all: every ACTIVE
-   * campaign, spending or not, read "Idle on Meta", while the list view (which
-   * passed the extras) said "Live" about the same campaign.
-   */
+  // An ACTIVE campaign with isSpending reads "live".
   it("calls a spending campaign live", () => {
     const c = { status: "Active", isSpending: true, createdTime: ago(30 * DAY) };
     expect(statusKey(c, ago(30 * DAY), NOW)).toBe("live");
   });
 
-  /**
-   * ⚠️ "IDLE" IS AN ACCUSATION. It means Meta is running this and charging you
-   * nothing, which points at a broken campaign. A campaign switched on ten
-   * minutes ago has spent nothing because delivery has not started, which is how
-   * every campaign begins.
-   */
+  // "Idle" implies a broken campaign. Inside the first 24 hours no spend is normal.
   it("does not call a just-launched campaign idle", () => {
     const c = { status: "Active", isSpending: false, createdTime: ago(13 * 60_000) };
     expect(statusKey(c, ago(13 * 60_000), NOW)).toBe("live");
@@ -37,11 +25,7 @@ describe("statusKey", () => {
     expect(statusKey(c, ago(30 * DAY), NOW)).toBe("idle");
   });
 
-  /**
-   * ⚠️ NOT KNOWING IS NOT THE SAME AS KNOWING IT ISN'T, and only one of the two
-   * is worth alarming someone about. A failed spend lookup must not manufacture
-   * a problem the campaign may not have.
-   */
+  // A failed spend lookup must not read as "idle".
   it("does not accuse a campaign when the spend check failed", () => {
     const c = {
       status: "Active",
@@ -52,11 +36,7 @@ describe("statusKey", () => {
     expect(statusKey(c, ago(30 * DAY), NOW)).toBe("live");
   });
 
-  /**
-   * The grace runs from when the owner switched it ON, not from when Meta
-   * created the object: a campaign built last week and switched on a minute ago
-   * has had a minute.
-   */
+  // The grace runs from when the owner switched it on, not from Meta's creation time.
   it("measures the grace from go-live, not from creation", () => {
     const c = { status: "Active", isSpending: false, createdTime: ago(30 * DAY) };
     expect(statusKey(c, ago(5 * 60_000), NOW)).toBe("live");

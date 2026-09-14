@@ -2,27 +2,19 @@
  * Benchmark readiness probes — cheap "is there any data?" checks that let the
  * benchmark waterfall (resolveBenchmarks) skip layers that provably can't fire.
  *
- * WHY: verified 2026-06-02 against the live DB — platform_benchmarks has 0 rows,
- * product_learnings has 0 rows, 0 products have calibrated_metrics. So L1-L4 of
- * the 7-layer waterfall never fire; every resolution falls through to the L5-L7
- * curated tables after up to ~7 wasted sequential DB round-trips (L1: 2, L2: 1,
- * L3: 1, L4: up to 4). These probes collapse that to ~2 cheap LIMIT-1 reads.
+ * When L1-L4 have no data, every resolution would otherwise pay up to ~7
+ * sequential DB round-trips (L1: 2, L2: 1, L3: 1, L4: up to 4) before falling
+ * through to the L5-L7 curated tables. These probes collapse that to ~2 cheap
+ * LIMIT-1 reads.
  *
- * AUTO-ACTIVATING: these are data-driven, not a manual feature flag. The moment
- * the cron aggregator populates platform_benchmarks, or a user accrues
- * product_learnings, the matching probe returns true and the layers light up on
- * their own — no flag to remember to flip, and the L1-L4 code stays intact (the
- * data moat blueprint is preserved, just not queried when there's nothing there).
+ * Data-driven, not a feature flag: once platform_benchmarks or product_learnings
+ * has rows, the matching probe returns true and those layers run.
  *
- * FAIL-OPEN: any probe error returns true (run the layer). Skipping is only ever
- * done when we're confident the source is empty; on uncertainty we fall back to
- * the original behavior (query the layer, which returns null → falls through).
- * This also keeps existing resolveBenchmarks tests green — their mocks return
- * layer data, and a mock that doesn't handle the probe shape throws → fail-open.
+ * Fail-open: any probe error returns true (run the layer). A layer is skipped
+ * only when its source is known to be empty.
  *
- * NOTE: not memoized in v1. At MVP traffic the two extra LIMIT-1 reads are
- * negligible. If profiling later shows the probes themselves are hot, memoize
- * the global platform probe (stable, cron-populated) with a short TTL.
+ * Not memoized. If the probes show up hot, memoize the global platform probe
+ * (stable, cron-populated) with a short TTL.
  */
 
 /**

@@ -28,8 +28,8 @@ describe("mergeMessageWindows", () => {
   });
 
   /**
-   * ⚠️ THE WINDOW'S COPY SURVIVES, NOT THE OLDER ONE. The window carries the
-   * streaming, optimistic and just-persisted state — an older page is a plain
+   * ⚠️ The window's copy survives, not the older one. The window carries the
+   * streaming, optimistic and just-persisted state; an older page is a plain
    * historical row, and preferring it would silently revert a message the owner
    * just watched finish.
    */

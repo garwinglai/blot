@@ -1,7 +1,3 @@
-/**
- * Hook for managing mention state (@products, #assets)
- */
-
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { parseInput } from '../utils/parseInput';
 import { filterOptions } from '../utils/filterOptions';
@@ -14,11 +10,9 @@ export function useMentions({ assets, products }) {
   // Internal shape: { assets: [{id,label}], products: [...] }
   // External (returned) shape: id-arrays (see below). Internal carries label so
   // we can prune entries when the user deletes the corresponding `@label` /
-  // `#label` token from the input — without label tracking, removing
-  // a mention from the text leaves a stale id in state, and the backend uses
-  // the wrong (often first) selection. This is the source of the bug where
-  // @-picking product A, deleting it, then @-picking product B still resolved
-  // to A on submit.
+  // `#label` token from the input. Without label tracking, removing a mention
+  // from the text leaves a stale id in state and the backend uses the wrong
+  // (often first) selection.
   const [selectedMentions, setSelectedMentions] = useState({
     assets: [],
     products: [],

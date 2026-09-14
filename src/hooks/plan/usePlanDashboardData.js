@@ -14,19 +14,13 @@ function parseDays(threshold) {
 /**
  * Centralizes all deterministic dashboard computations.
  *
- * Returns the legacy view-model (existing UI relies on this) plus, when the
- * plan is v4.0, an `isV4` flag and a `v4` sub-object built from the Phase 4
- * shape (campaign / ad_sets_v4 / economics / cohort / audit / product). The
- * Phase 5 redesigned components consume `dashboard.v4`; legacy components
- * continue to read the flat fields below.
+ * Returns the flat view-model plus, when the plan is v4.0, an `isV4` flag and a
+ * `v4` sub-object (campaign / ad_sets_v4 / economics / cohort / audit /
+ * product).
  *
- * For v5 plans (plan_version === "5.0"), additionally returns `isV5` + `v5`
- * carrying the native v5 surfaces (hypothesis, test_structure,
- * audienceAdSets, branchPoints, ownership, restraint, sourceInputsSnapshot,
- * playbookVersions). v5 plans also carry the v4 fragment additively per
- * master doc Section 3, so `dashboard.v4` stays populated for backward-
- * compat readers (header, schedule line, audience names) until those
- * surfaces are migrated to v5 fields too.
+ * For v5 plans (plan_version === "5.0"), also returns `isV5` + `v5` with the
+ * native v5 surfaces. v5 plans carry the v4 fragment too, so `dashboard.v4`
+ * stays populated for readers of the header, schedule line, and audience names.
  *
  * @param {object} pd - plan_data from campaign_plans
  * @param {object} brandKit - from useBrandKit()
@@ -40,9 +34,8 @@ export function usePlanDashboardData(pd, brandKit) {
     const v5 = buildV5ViewModel(pd);
     const isV5 = isV5Plan(pd);
 
-    // For v4 plans the campaign block is the source of truth; legacy
-    // budget_cents / schedule still coexist but may be sourced from a
-    // pre-Phase-4 fallback path. Prefer v4 numbers when available.
+    // The v4 campaign block is the source of truth. Legacy budget_cents and
+    // schedule are the fallback.
     const durationDays = v4?.durationDays ?? pd.schedule?.duration_days ?? 14;
     const dailyCents = v4?.dailyCents ?? toDailyCents(pd.budget_cents, pd.budget_period, durationDays);
     const totalSpendCents = (v4?.totalSpendCents ?? dailyCents * durationDays) || 0;
@@ -61,13 +54,10 @@ export function usePlanDashboardData(pd, brandKit) {
     //      predictions + viability + the intake budget simulator. This is the
     //      "what we expect for THIS user" view.
     //   2. pd.resolved_benchmarks — cascade-resolved industry baseline (no
-    //      past blend). Used as fallback when resolved_metrics is missing
-    //      (plan was created before metric persistence was wired, etc.).
-    //   3. Legacy synchronous industry lookup — last-ditch fallback for the
-    //      oldest plans.
-    // Without this priority, the brief funnel showed industry-only numbers
-    // while the same plan's predictions section used past-blended numbers —
-    // two surfaces of the same plan disagreeing on expected conversions.
+    //      past blend). Fallback when resolved_metrics is missing.
+    //   3. Legacy synchronous industry lookup — last-ditch fallback.
+    // Past-blended numbers come first so the brief funnel agrees with the
+    // plan's predictions section on expected conversions.
     const industry = brandKit?.industry || brandKit?.business?.industry || null;
     const blendedSource = pd.resolved_metrics
       ? {

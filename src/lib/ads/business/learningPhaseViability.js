@@ -79,10 +79,10 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
     }
   }
 
-  // Signup-led businesses (SaaS today). The old rule here was "software buyers
-  // sign up for a trial first," stated as a fact about the category. It isn't
-  // one: a SaaS that charges on the landing path IS running a sale, and a
-  // paid subscription start is a purchase Meta can optimize on directly.
+  // Signup-led businesses (SaaS today). A SaaS that charges on the landing path
+  // IS running a sale, and a paid subscription start is a purchase Meta can
+  // optimize on directly — "software buyers sign up for a trial first" isn't a
+  // fact about the category.
   //
   // What actually decides it is signal density. Meta needs ~50 conversions per
   // ad set per week to exit learning. If the revenue event clears that bar at
@@ -127,7 +127,7 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
  * @param {Object|null} [params.brandKit]
  * @param {Object|null} [params.resolvedBenchmarks] - Cascade-resolved + past-blended { cpmCents, ctrPct, cvrPct }. When provided AND objective is Sales, funnel-derived CPA wins over break-even/industry fallbacks. This is the honest projection — Meta charges by CPM and conversion rates, not by the user's product price or margin.
  * @param {string|null} [params.businessModelOverride] - User-acknowledged business model (set when intake detected an industry vs product_type conflict and the user said it was intentional). When provided, it overrides inferBusinessModel(brandKit) inside objective-recommendation logic so a SaaS-industry brand selling a physical product doesn't get recommended Leads.
- * @param {number|null} [params.forcedEffectiveCpaCents] - Caller-provided CPA in cents. When set, bypasses all internal CPA resolution (funnel/break-even/industry) and uses this value as effectiveCpaCents with cpaSource="caller_provided". Use this when the caller has already run the product-specific funnel estimator and wants viability + recommendedBudgetCents to use the SAME number — otherwise viability falls back to industry-pooled benchmarks and produces a contradictory floor (the "$256 vs $2,721" bug).
+ * @param {number|null} [params.forcedEffectiveCpaCents] - Caller-provided CPA in cents. When set, bypasses all internal CPA resolution (funnel/break-even/industry) and uses this value as effectiveCpaCents with cpaSource="caller_provided". Use this when the caller has already run the product-specific funnel estimator and wants viability + recommendedBudgetCents to use the SAME number — otherwise viability falls back to industry-pooled benchmarks and produces a contradictory floor.
  * @returns {{ learningPhaseRisk: "high"|"healthy", deliveryOutcome: "healthy"|"learning_limited_growth"|"learning_limited_indefinite"|null, projectedWeeklyConversions: number, budgetPerAdSetCents: number, effectiveCpaCents: number, cpaSource: "funnel_projection"|"margin"|"industry_benchmark"|"caller_provided", warning: string|null, remedies: string[]|null, advancedDetail: string|null, recommendedBudgetCents: number|null, recommendedObjective: object|null }}
  *
  * deliveryOutcome — structured label the LLM must honor (paired voice rule in
@@ -195,9 +195,8 @@ export function learningPhaseViabilityCheck({
   } else {
     // Sales — funnel projection is the honest cost. Break-even (margin) only
     // tells you what you can AFFORD per sale; it doesn't predict what Meta
-    // will CHARGE per sale. The previous implementation used break-even as if
-    // it were projected, producing optimistic learning-phase verdicts that
-    // contradicted the plan's profitability check.
+    // will CHARGE per sale, and using it as if it were projected produces an
+    // optimistic learning-phase verdict that contradicts the profitability check.
     //
     // Two-tier funnel input lookup so the intake (which calls without
     // resolvedBenchmarks) and the plan (which passes them explicitly) both
@@ -294,12 +293,10 @@ export function learningPhaseViabilityCheck({
     + `Meta finishes learning around 50 a week, so below that your ads cost more and results are less steady until budget goes up.`;
 
   const isProductBusiness = businessModel === "product" || businessModel === "mixed";
-  // "Stay course" detail is now outcome-aware. The prior text ("Meta still
-  // learns who buys") implied progress over time, which is false when
-  // delivery_outcome is "learning_limited_indefinite" — Meta does not lower
-  // the bar. Authoritative framing lives in voice.js's delivery_outcome rule;
-  // the strings here are secondary scaffolding the LLM may quote, so they
-  // must not contradict the rule.
+  // "Stay course" detail must not imply progress over time when delivery_outcome
+  // is "learning_limited_indefinite" — Meta does not lower the bar. Authoritative
+  // framing lives in voice.js's delivery_outcome rule; the strings here are
+  // secondary scaffolding the LLM may quote, so they must not contradict it.
   // Best-practice framing: fund to the floor so the campaign exits learning.
   // Running below it is a fallback the user can CHOOSE when budget is capped —
   // pixel signal is the one consolation, NOT a reason to spend less on purpose.

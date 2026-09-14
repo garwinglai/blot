@@ -15,10 +15,9 @@ const EMPTY = {
 };
 
 /**
- * ⚠️ THE SAME RULES THE API APPLIES, imported from the same module rather than
- * rewritten here. See lib/giveaway/applicationFields for why that matters.
- * Returns the first problem, so the reader fixes one thing at a time instead of
- * being handed six red fields at once.
+ * ⚠️ The same rules the API applies, imported from the same module rather than
+ * rewritten here. Returns the first problem, so the reader fixes one thing at
+ * a time instead of being handed six red fields at once.
  */
 function firstProblem(v) {
   if (!validName(v.firstName)) return "Enter your first name.";
@@ -35,10 +34,10 @@ function firstProblem(v) {
 /**
  * The application form.
  *
- * ⚠️ THE BUTTON IS NEVER DISABLED BY VALIDATION, ONLY BY THE REQUEST IN FLIGHT.
- * A greyed-out submit on a nine-field form is the worst pattern on the web: it
- * tells someone they are wrong without telling them where, and they hunt. It
- * stays live, and pressing it shows the one sentence that says what to fix.
+ * ⚠️ The button is never disabled by validation, only by the request in flight.
+ * A greyed-out submit on a nine-field form tells someone they are wrong
+ * without telling them where. It stays live, and pressing it shows the one
+ * sentence that says what to fix.
  */
 export default function ApplyForm() {
   const [values, setValues] = useState(EMPTY);
@@ -76,8 +75,8 @@ export default function ApplyForm() {
   };
 
   return (
-    // ⚠️ scroll-mt-8 OR THE HERO'S ANCHOR LANDS WITH THE HEADING TOUCHING THE TOP
-    // EDGE. The section is the jump target for "Apply now" above it.
+    // ⚠️ scroll-mt-8, or the hero's anchor lands with the heading touching the
+    // top edge. The section is the jump target for "Apply now" above it.
     <section id="apply-form" className="scroll-mt-8 border-t border-silver/25 py-14">
       <h2 className="text-2xl font-bold tracking-tight text-ink">{APPLY.form.title}</h2>
       <p className="mt-2 text-[15px] text-slate">{APPLY.form.sub}</p>
@@ -87,13 +86,9 @@ export default function ApplyForm() {
           <ApplySuccess />
         ) : (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {/* ⚠️ NO aria-label ON THESE ANY MORE, AND THAT IS THE FIX LANDING
-                RATHER THAN BEING LOST. They carried one while ui/Input rendered
-                its <label> unbound, which made the labels invisible to a screen
-                reader. The primitive now binds label to input by id, so it names
-                the field itself — and an aria-label on top would OVERRIDE that
-                <label> as the accessible name, quietly re-creating two sources of
-                truth for one string. */}
+            {/* ⚠️ No aria-label on these inputs. ui/Input binds its <label> to the
+                input by id, which already names the field; an aria-label on top
+                would override that as the accessible name. */}
             <div className="grid gap-4 sm:grid-cols-2">
               <Input label={APPLY.form.fields.firstName} value={values.firstName} onChange={set("firstName")} disabled={sending} autoComplete="given-name" />
               <Input label={APPLY.form.fields.lastName} value={values.lastName} onChange={set("lastName")} disabled={sending} autoComplete="family-name" />
@@ -102,9 +97,8 @@ export default function ApplyForm() {
             <Input label={APPLY.form.fields.email} type="email" value={values.email} onChange={set("email")} disabled={sending} autoComplete="email" />
             {/* type="tel" is what opens the number pad on a phone. */}
             <Input label={APPLY.form.fields.phone} type="tel" value={values.phone} onChange={set("phone")} disabled={sending} autoComplete="tel" />
-            {/* ⚠️ NOT type="url". That makes the browser demand a scheme and
-                reject "acme.com" before normalizeWebUrl ever sees it, and
-                normalizeWebUrl exists precisely so a bare domain works. */}
+            {/* ⚠️ Not type="url": the browser would demand a scheme and reject
+                "acme.com" before normalizeWebUrl gets to it. */}
             <Input label={APPLY.form.fields.website} value={values.websiteUrl} onChange={set("websiteUrl")} disabled={sending} placeholder="acme.com" autoComplete="url" />
 
             <ApplySelect

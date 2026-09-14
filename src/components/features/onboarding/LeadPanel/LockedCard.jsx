@@ -4,24 +4,15 @@ import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { SCRIPT } from "@/content/onboardingScript";
 
 /**
- * The shape of something Blot has and the visitor has not paid for yet.
+ * The shape of something Blot has and the visitor has not paid for yet. One
+ * shell for every wall in the lead flow, so they read as one boundary.
  *
- * ⚠️ ONE SHELL BECAUSE THERE ARE THREE WALLS AND THEY HAD THREE LOOKS. The brand
- * kit's buyer section was a bordered card with a lock, a sentence and ghost bars;
- * the page analysis was blurred bars under a centred overlay; the chat's finish
- * card was a sentence and a button with no lock at all. Three doors out of the
- * same flow, asking for the same thing, drawn three ways — which reads as three
- * different mechanisms rather than one consistent boundary.
+ * ⚠️ The bars are fake on purpose. A blurred or clipped DOM node still hands its
+ * text to devtools, so leadStore strips real content server-side (toPublicAudit,
+ * toPublicBrand, toPublicCompetitors). Never put real content in here.
  *
- * ⚠️ THE BARS ARE FAKE AND THAT IS THE ENTIRE POINT. Nothing behind a wall in
- * this flow is a real sentence hidden with CSS, because a blurred or clipped DOM
- * node still hands its text to anyone who opens devtools. leadStore strips the
- * real content server-side (toPublicAudit, toPublicBrand, toPublicCompetitors)
- * and these draw the SHAPE of what was removed. Never put real content in here.
- *
- * ⚠️ THE BUTTON LABEL COMES FROM THE SCRIPT, NEVER FROM A CALLER. Every door out
- * of this flow says the same words — see the note on SCRIPT.ready.cta. Three
- * hardcoded variants had already drifted apart once.
+ * The button label comes from SCRIPT.ready.cta, never from a caller, so every
+ * door out says the same words.
  */
 
 // Ragged on purpose. Bars of equal width read as a loading skeleton, which
@@ -50,16 +41,8 @@ export function Ghosts({ count = 3 }) {
  * @param {() => void} props.onUnlock
  */
 /**
- * ⚠️ THE SIZING IS SET HERE FOR ALL THREE WALLS AND MUST STAY THAT WAY. These
- * cards are the only ask in the whole flow, and they were sitting at the same
- * weight as the body copy around them — a 13px sentence over a 14px button,
- * reading as a footnote rather than as the door out. Everything below is one
- * step up from that: more room inside, a sentence you notice, and a button with
- * enough height to look like the thing you are meant to press.
- *
- * ⚠️ ONE STEP, NOT THREE. The bar is "less, but better" — this has to read as
- * the most important thing on the card without shouting over the report it is
- * asking payment for. Anything louder and it becomes an ad on our own page.
+ * Sizing is set here for every wall. These cards are the flow's only ask, so they
+ * sit one step above the body copy around them, and no louder.
  */
 export default function LockedCard({ text, children, busy = false, onUnlock }) {
   return (

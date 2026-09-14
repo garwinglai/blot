@@ -1,5 +1,5 @@
 /**
- * BusinessProfile — Phase A.
+ * BusinessProfile.
  * Builds a structured profile from brand kit + integrations for strategy/guardrails.
  * Never assume AOV/margin; those are optional when user provides them.
  *
@@ -21,7 +21,7 @@
 import { calculateBreakEvenCPA, calculateBreakEvenROAS } from "./mathHelpers";
 import { getBudgetTier } from "./tiers";
 
-/** Sensitive niches that may require confirmation (Phase E). */
+/** Sensitive niches that may require confirmation. */
 export const SENSITIVE_NICHES = ["politics", "health", "finance", "legal"];
 
 /**
@@ -94,7 +94,7 @@ export async function buildBusinessProfile(supabase, userId, opts = {}) {
 }
 
 /**
- * Check if niche requires confirmation before running ads (Phase E).
+ * Check if niche requires confirmation before running ads.
  * @param {string} nicheCategory
  * @returns {boolean}
  */

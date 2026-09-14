@@ -23,17 +23,12 @@ export default function AccountSection({
 
   return (
     <div>
-      {/* ⚠️ THE DARK-MODE SWITCH LEFT THIS HEADING. It sits in the account menu at
-          the foot of the left rail now (RailUserMenu), one click from anywhere,
-          instead of three clicks deep in a settings tab. Two copies of one switch
-          is one too many. */}
       <h2 className="text-lg font-medium text-ink">Hey, it&apos;s you!</h2>
       <p className="text-sm text-slate mb-4">Your account at a glance</p>
 
       {loading ? (
         // Bars where the email and the name will be, so the block below does not
-        // jump when they land. The heading and the buttons underneath never
-        // waited on the session and still do not.
+        // jump when they land. The heading and buttons never wait on the session.
         <div className="space-y-2.5" role="status" aria-label="Loading account">
           <SkeletonBar className="h-3 w-16" />
           <SkeletonBar className="h-4 w-56" />

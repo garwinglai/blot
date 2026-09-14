@@ -37,7 +37,6 @@ export function useMetaInsights(options = {}) {
   const queryString = params.toString();
   const url = `/api/ads/meta/insights${queryString ? `?${queryString}` : ""}`;
 
-  // Only fetch if we have at least objectId or preset=account
   const shouldFetch = options.objectId || options.preset === "account";
 
   const { data, error, isLoading, mutate } = useSWR(

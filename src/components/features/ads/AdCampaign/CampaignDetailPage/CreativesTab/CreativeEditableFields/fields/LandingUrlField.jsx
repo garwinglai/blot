@@ -34,10 +34,10 @@ export default function LandingUrlField({ planId, adIndex, creative, planLanding
   return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} planLandingUrl={planLandingUrl} onSaved={onSaved} />;
 }
 
-// Instant Form: the in-ad form for THIS ad. Prefers the ad's own form (Slice B —
-// per-ad forms) and falls back to the campaign form. Edit opens the full editor
-// (config + Meta-like preview + a per-ad apply picker). Meta needs a privacy
-// policy before the form can go live, so an unfinished form shows a red note.
+// Instant Form: the in-ad form for THIS ad. Prefers the ad's own form and
+// falls back to the campaign form. Edit opens the full editor (config +
+// Meta-like preview + a per-ad apply picker). Meta needs a privacy policy
+// before the form can go live, so an unfinished form shows a red note.
 function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadFormSpec, onLeadFormSaved }) {
   const [editing, setEditing] = useState(false);
   const adFormName = creative?.lead_form_name || leadFormName;

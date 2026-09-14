@@ -1,20 +1,19 @@
 /**
  * Pull a business's own social profiles out of their website HTML.
  *
- * Measured 2026-09-02 on 14 live advertisers: Instagram ~57%, TikTok ~36%,
- * LinkedIn ~14%, at zero API cost (a plain fetch). That beats every paid route
- * for TikTok and LinkedIn, which have no usable search-by-business-name at all.
+ * Zero API cost (a plain fetch), and the best route for TikTok and LinkedIn,
+ * which have no usable search-by-business-name.
  *
- * ⚠️ TWO WAYS THIS SILENTLY RETURNS SOMEBODY ELSE'S ACCOUNT, both seen live:
+ * ⚠️ Two ways this silently returns somebody else's account:
  *
- *   1. SHARE BUTTONS. Nearly every site has "share this on LinkedIn/TikTok",
+ *   1. Share buttons. Nearly every site has "share this on LinkedIn/TikTok",
  *      and those hrefs sit in the same footer as the real profile links. A naive
  *      /linkedin\.com\/(.+)/ grabs `sharing/share-offsite` or `shareArticle` and
- *      calls it the company page. Matching only the PROFILE shapes (/company/,
+ *      calls it the company page. Matching only the profile shapes (/company/,
  *      /in/, /@handle) is what separates them.
- *   2. PLATFORM STATIC ASSETS. Facebook's embedded widgets load scripts from
- *      instagram.com, so 2 of my 14 test sites "had" the handle `rsrc.php`.
- *      That is why RESERVED is checked rather than trusting the regex.
+ *   2. Platform static assets. Facebook's embedded widgets load scripts from
+ *      instagram.com, which yields the fake handle `rsrc.php`. That is why
+ *      RESERVED is checked rather than trusting the regex.
  *
  * Both failures produce a live link to a real page, which nobody double-checks.
  */
@@ -33,7 +32,7 @@ const PATTERNS = {
   instagram: /(?:https?:)?\/\/(?:www\.)?instagram\.com\/([A-Za-z0-9._]{2,30})(?=[/?"'\s]|$)/gi,
   // TikTok profiles are always @-prefixed, which excludes every share url.
   tiktok: /(?:https?:)?\/\/(?:www\.)?tiktok\.com\/@([A-Za-z0-9._]{2,24})(?=[/?"'\s]|$)/gi,
-  // ⚠️ ONLY /company/ AND /in/. `sharing/share-offsite` and `shareArticle` are
+  // ⚠️ Only /company/ and /in/. `sharing/share-offsite` and `shareArticle` are
   // share widgets and match neither.
   linkedin: /(?:https?:)?\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(company|in)\/([A-Za-z0-9\-_%.]{2,60})(?=[/?"'\s]|$)/gi,
 };

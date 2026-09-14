@@ -1,37 +1,22 @@
 /**
  * What this business actually converts, assembled for the goal beat.
  *
- * ## ⚠️ THE GOAL BEAT WAS TOLD TO GROUND IN FOUR THINGS IT COULD NOT SEE
+ * The objective is decided before `diagnose_campaign` loads the page audit, the pixel
+ * resolution and the Meta history. Without this evidence the objective, which every
+ * later number is computed for, would be a confident guess.
  *
- * The guidance for that rung says: "Read how this business actually makes money — what
- * the page asks a visitor to do, whether money changes hands on the site, what their
- * pixel already records, what they have run before". Every one of those arrives at the
- * DIAGNOSIS beat, two rungs later. The page audit, the pixel resolution and the Meta
- * history are all loaded by `diagnose_campaign`, which cannot run until a budget is
- * priced, which cannot happen until the objective is decided.
+ * ## ⚠️ Only the cheap half of the diagnosis
  *
- * So the objective — the decision every later number is computed FOR — was the one
- * decision made with no evidence at all. A prompt that tells a model to read something
- * it has not been given does not produce caution; it produces a confident guess in the
- * shape of a reading. The owner's note was "Assumed sales campaign before ever talking
- * about it... when blot sees the product and business, it should recommend a campaign
- * for the user to confirm instead of jumping straight to a campaign objective".
+ * The landing page is the expensive part (a cold measurement is 17-35 seconds) and it
+ * does not decide an objective. Whether money changes hands and what the account has
+ * already run does: the pixel's 28-day counts (a six-hour cached read) and the
+ * objectives of past campaigns, each about a second.
  *
- * ## ⚠️ THE CHEAP HALF OF THE DIAGNOSIS, AND ONLY THE CHEAP HALF
+ * ## Absence is a first-class answer
  *
- * The expensive part of that read is the landing page: a cold measurement is 17-35
- * seconds and it is the long pole of the whole turn. It is also not what decides an
- * objective. What decides an objective is whether money changes hands and what the
- * account has already done — the pixel's own 28-day counts (a six-hour cached read) and
- * the objectives of their past campaigns. Both are about a second, and the page can
- * still have its say two rungs later where it belongs.
- *
- * ## ⚠️ IT REPORTS WHAT IT COULD NOT SEE, WHICH IS THE POINT
- *
- * An owner with no Meta connection, or a pixel that records nothing, is the common case
- * and the one most likely to produce a fabricated reading. So absence is a first-class
- * answer here: `blind_to` names each signal that was unavailable, so Blot says "I cannot
- * see your pixel, so I am going on what you sell" instead of implying it looked.
+ * No Meta connection, or a pixel that records nothing, is the common case and the most
+ * likely to produce a fabricated reading. `blind_to` names each unavailable signal so
+ * Blot says what it could not see instead of implying it looked.
  *
  * Pure. The caller does the I/O.
  */
@@ -54,10 +39,9 @@ const sum = (volumes, keys) => keys.reduce((n, k) => n + (Number(volumes?.[k]) |
  * What the owner's own pixel recorded in the last 28 days, reduced to the one question
  * the goal beat asks: does money change hands here, or do they collect details?
  *
- * ⚠️ RESOLVED THROUGH THE OWNER'S MAPPING, NEVER RAW EVENT NAMES. A live pixel fires
- * "Lead | Try Free" thirty times and not one is a lead — it fires on the CLICK. Counting
- * a name into a conversion bucket is how button clicks got reported as signups, so this
- * takes the already-resolved standard-event volumes and nothing else.
+ * ⚠️ Takes the already-resolved standard-event volumes, never raw event names. An event
+ * named "Lead | Try Free" can fire on a button click, so counting names would report
+ * clicks as signups.
  */
 export function pixelSignal(volumes) {
   if (!volumes || typeof volumes !== "object") return null;
@@ -70,34 +54,14 @@ export function pixelSignal(volumes) {
 }
 
 /**
- * What they have actually run, grouped by objective.
- *
- * ⚠️ BY THE CAMPAIGN'S DECLARED OBJECTIVE, not by what happened to convert. A leads
- * campaign that caught one stray purchase is still a leads campaign — that is what the
- * owner asked Meta to go and find, and it is the honest answer to "what have you run
- * before". `campaign_objective` rides on every past ad set for exactly this.
- */
-/**
  * Can this budget buy enough of THIS result each week for Meta to learn?
  *
- * ## ⚠️ THE GOAL BEAT RECOMMENDED AN OBJECTIVE AND THEN ARGUED AGAINST IT
+ * The goal is chosen before any projection runs. Recommending an objective the budget
+ * cannot fund, then pricing it next turn, reads as a reversal. What their own past
+ * campaigns cost per result, against the budget they named, is nearly free.
  *
- * Live 2026-09-12, with the budget rung now correctly ahead of the goal rung: Blot
- * recommended Leads at $50/day, the owner agreed, and the very next message said "$50/day
- * is below what this campaign needs to work properly... the recommended floor is
- * $945/day". Both statements are true. Delivered in that order they read as a reversal,
- * and the owner has just agreed to something Blot no longer seems to believe.
- *
- * The cause is that the goal rung is told to price NOTHING — for a good reason, since the
- * projection is a multi-second grounded call that once ran four times in one conversation
- * with four different answers. But "run no projection" became "know nothing about the
- * money", and the one arithmetic fact this decision actually needs is nearly free: what
- * their own past campaigns cost per result, against the budget they just named.
- *
- * ⚠️ THEIR OWN NUMBERS OR NONE. This never estimates a cost per result — it divides spend
- * they really spent by results they really got. An objective they have never run reports
- * `null`, which is the honest answer and reads as "I cannot price this yet" rather than a
- * category guess dressed as their history.
+ * ⚠️ Their own numbers or none. This divides spend they really spent by results they
+ * really got. An objective they have never run reports `null`, never a category guess.
  */
 export function reachAtBudget({ costPerResultCents, dailyBudgetCents }) {
   if (!(costPerResultCents > 0) || !(dailyBudgetCents > 0)) return null;
@@ -109,6 +73,12 @@ export function reachAtBudget({ costPerResultCents, dailyBudgetCents }) {
   };
 }
 
+/**
+ * What they have actually run, grouped by objective.
+ *
+ * ⚠️ By the campaign's declared objective, not by what happened to convert. A leads
+ * campaign that caught one stray purchase is still a leads campaign.
+ */
 export function pastObjectives(adSets, currency = "USD", dailyBudgetCents = null) {
   const byObjective = new Map();
   for (const r of adSets || []) {
@@ -164,20 +134,14 @@ export function buildConversionEvidence({
   let askWhichPixel = null;
 
   /**
-   * ⚠️ EACH ENTRY NAMES THE SIGNAL AND THE CONSEQUENCE, because "no pixel" reads as a
+   * ⚠️ Each entry names the signal and the consequence, because "no pixel" reads as a
    * data note while "do not claim to know what their site records" reads as the
    * instruction it is. Same construction as the diagnosis's must_not_claim.
    */
   const blindTo = [];
   if (!metaConnected && accountsPendingChoice > 1) {
-    /**
-     * ⚠️ CONNECTED TWICE IS NOT DISCONNECTED, AND SAYING SO WAS A LIE ABOUT THEIR OWN
-     * ACCOUNT. Live 2026-09-12 an owner with two accounts and 45 imported campaigns was
-     * told "I can't see your Meta account or pixel" twice in the first two messages, and
-     * eight minutes later the same conversation asked which of their two accounts to
-     * use. The resolver was right to refuse to guess; the sentence built on that refusal
-     * was wrong.
-     */
+    // ⚠️ Connected but ambiguous is not disconnected. Say the history is there and
+    // pending an account choice, never that the account can't be seen.
     blindTo.push(
       `What their pixel records and what they have run before — they have ${accountsPendingChoice}`
       + " ad accounts connected and nothing here says which one this campaign is for, so"
@@ -192,17 +156,11 @@ export function buildConversionEvidence({
     );
   } else {
     /**
-     * ## ⚠️ "I CAN'T SEE YOUR PIXEL" IS FOUR DIFFERENT FACTS AND THREE OF THEM ARE FALSE
-     *
-     * This branch used to fire on a null pixel and say one thing: the pixel could not be
-     * read. For an owner who has simply never finished a build — so nothing pinned a
-     * pixel — that is a false statement about their own account, made on the turn that
-     * decides whether they believe this thing can look anything up. The owner reported it
-     * twice. See resolvePixelChoice for the four states and why they need four sentences.
-     *
-     * ⚠️ THE ASK IS NOT A BLINDNESS. Several readable pixels is Blot having found MORE
-     * than it needed, not less, and filing it under "what I could not see" is what turned
-     * a one-line question into an apology.
+     * ⚠️ "Can't see the pixel" is not one fact. Choosing between several readable
+     * pixels, an unreadable pixel list, no pixel assigned, and a pixel that failed to
+     * read are four different states with four different honest sentences — see
+     * resolvePixelChoice. Several readable pixels is Blot having found more than it
+     * needed, not a blindness, so that state asks a question instead of appearing here.
      */
     if (pixelChoice?.state === "choose") {
       askWhichPixel = {
@@ -245,12 +203,11 @@ export function buildConversionEvidence({
   }
 
   /**
-   * ⚠️ NAMING THIS IS WHAT STOPS THE REVERSAL. With no past cost per result there is no
-   * honest way to say whether their budget reaches the learning floor for ANY objective,
-   * and the projection that could say it runs two rungs later. Blot must recommend on the
-   * shape of the business and say that the budget is still unpriced — in the same breath,
-   * once. Recommending confidently and discovering the problem on the next turn is what
-   * reads as changing its mind.
+   * ⚠️ With no past cost per result there is no honest way to say whether the budget
+   * reaches the learning floor for any objective, and the projection that could say so
+   * runs two rungs later. Recommend on the shape of the business and say the budget is
+   * still unpriced in the same breath, once — recommending confidently now and reversing
+   * next turn reads as changing your mind.
    */
   if (dailyBudgetCents > 0 && !(past || []).some((o) => o.cost_per_result_display)) {
     blindTo.push(
@@ -275,11 +232,8 @@ export function buildConversionEvidence({
     // >1 means connected but ambiguous — see the blind_to branch above.
     accounts_pending_choice: accountsPendingChoice || 0,
     past_objectives: past,
-    /**
-     * ⚠️ ITS OWN KEY, NOT A blind_to LINE. A choice is an action Blot takes this turn;
-     * blind_to is a list of things it must NOT claim. Folding one into the other is how
-     * "which of these three pixels" came out as "I can't see your pixel".
-     */
+    // ⚠️ Its own key, not a blind_to line. A choice is an action Blot takes this turn;
+    // blind_to is a list of things it must not claim.
     ask_which_pixel: askWhichPixel,
     blind_to: blindTo,
   };

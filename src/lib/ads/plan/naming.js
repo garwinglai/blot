@@ -4,7 +4,7 @@
  * editable everywhere: a stored `name_override` always wins over the derived
  * name, so a user rename sticks without freezing the auto-name for siblings.
  *
- * Convention (locked 2026-07-15) — pipe-delimited, plain words, no codes:
+ * Convention — pipe-delimited, plain words, no codes:
  *   Campaign: {Product} | {Objective} | {Funnel} | {YYYY-MM}
  *   Ad set:   {Audience} | {Geo}              (placement only when isolated)
  *   Ad:       {Angle} | {Format} | {Ratio}    (+ vN on a refresh)
@@ -75,8 +75,6 @@ export function buildCampaignName({ productName, objective, audienceType, startD
  *
  * Reads the SAME shapes the brief's Region row reads (deriveGeoNameToken), so a
  * local-radius ad set can never be named after a country it isn't targeting.
- * This used to look only at `countries` and default to "US", which is how a
- * 15-mile Atlanta radius got labelled US in the plan and in Meta.
  */
 export function geoLabel(adSet, planData) {
   const t = adSet?.targeting_core || adSet?.targeting || {};
@@ -154,12 +152,10 @@ export function adSetNavLabel(adSet, index, { planData } = {}) {
 export function formatLabel(creative) {
   const explicit = clean(creative?.format).toLowerCase();
   if (explicit === "video" || creative?.is_video) return "Video";
-  // ⚠️ A COHORT BOX DOES NOT CARRY `format`. It carries media_type and, before anything is
-  // generated, angle.recommended_format — so a video ad read as "Static" everywhere in the
-  // editor. Seen live: an ad titled "Machine Washable | Static" sitting directly above a
-  // Format field that said "Video — set by the asset", next to a playable clip.
-  // creativeMediaType is the existing resolver for exactly this precedence; a third
-  // definition of "is this a video" is how the first two got out of step.
+  // ⚠️ A cohort box does not carry `format` — it carries media_type and, before
+  // anything is generated, angle.recommended_format. creativeMediaType is the
+  // existing resolver for that precedence; a second definition of "is this a
+  // video" here would drift out of step with it.
   if (creativeMediaType(creative) === "video") return "Video";
   // LENGTH, not existence. Every cohort box carries `cards: []` whether or not it
   // is a carousel, and Array.isArray([]) is true — so every single-image ad in the
@@ -188,12 +184,11 @@ export function ratioLabel(creative) {
 /**
  * A stored angle_id back into words: `agency_level_output` → "Agency level output".
  *
- * ⚠️ FOR NAMES THAT LEAVE BLOT. The push writes ad names into Meta, where the
- * owner reads them in Ads Manager next to their other campaigns, and it had only
- * the slug to work with — so a real ad shipped named "3,000 free credits. No
- * agency fees. — agency_level_output_at_a_fraction_of_the_price" (observed
- * 2026-08-17). An internal id is not a name, and the convention at the top of
- * this file is explicit that these are plain words, no codes.
+ * ⚠️ For names that leave Blot. The push writes ad names into Meta, where the
+ * owner reads them in Ads Manager next to their other campaigns, and it may
+ * only have the slug to work with. An internal id is not a name, and the
+ * convention at the top of this file is explicit that these are plain words,
+ * no codes.
  *
  * Prefer a real `angle.label` wherever one is in hand; this is the recovery path
  * for the push, which only ever sees the id. Capped because Ads Manager truncates

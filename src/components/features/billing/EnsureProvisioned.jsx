@@ -6,26 +6,26 @@ import { mutate } from "swr";
 /**
  * Makes sure the signed-in account actually has its signup grant and trial clock.
  *
- * ⚠️ IT RUNS HERE RATHER THAN IN /auth/callback FOR THE SAME REASON ClaimLead
- * DOES, and it is the same bug twice. The callback body only runs when the PKCE
- * code exchange succeeds, and an email confirmation link opened in a different
- * browser than the one that signed up has no code_verifier cookie, so it fails.
- * Supabase has already confirmed the email at that point, so the person just
- * signs in with their password instead — which never touches the callback. They
- * end up on a confirmed, working account with zero credits and a trial pill that
- * cheerfully reads "7 days left", because the trial start falls back to
- * auth.users.created_at while the credit balance has no row to fall back to.
+ * ⚠️ Runs here rather than in /auth/callback, for the same reason ClaimLead
+ * does. The callback body only runs when the PKCE code exchange succeeds, and
+ * an email confirmation link opened in a different browser than the one that
+ * signed up has no code_verifier cookie, so it fails. Supabase has already
+ * confirmed the email at that point, so the person just signs in with their
+ * password instead, which never touches the callback, leaving a confirmed,
+ * working account with zero credits and a trial pill that reads "7 days left"
+ * (the trial start falls back to auth.users.created_at while the credit
+ * balance has no row to fall back to).
  *
- * This sits on the first authenticated PAGE, which every entry path reaches, so
- * no auth route has to remember.
+ * This sits on the first authenticated page, which every entry path reaches,
+ * so no auth route has to remember.
  *
- * ⚠️ THE HEALTHY CASE IS ONE INDEXED LOOKUP. The route checks for the
- * user_credits row and returns; it only provisions when the row is missing. That
- * matters because every signed-in user mounts this and almost none of them need
- * it.
+ * ⚠️ The healthy case is one indexed lookup. The route checks for the
+ * user_credits row and returns; it only provisions when the row is missing.
+ * That matters because every signed-in user mounts this and almost none of
+ * them need it.
  *
- * ⚠️ ONCE PER TAB, VIA sessionStorage, and the grant itself is idempotent in
- * Postgres anyway (unique on user_id, with the 23505 race handled). This only
+ * ⚠️ Once per tab, via sessionStorage. The grant itself is idempotent in
+ * Postgres too (unique on user_id, with the 23505 race handled); this only
  * stops it firing on every client-side navigation.
  */
 

@@ -7,23 +7,22 @@ import { SCRIPT } from "@/content/onboardingScript";
 /**
  * Three competitors, how they buy, their longest-running ads, and Blot's read.
  *
- * ⚠️ THE ADS AND THE SNAPSHOT ARE FREE. THE RECOMMENDATIONS ARE NOT. Every ad
+ * ⚠️ The ads and the snapshot are free, the recommendations are not. Every ad
  * here is a public Ad Library entry the visitor could look up themselves, and
- * the snapshot is observation about ads they can go and check — giving both away
- * costs nothing and is the only demonstration on this page that Blot has
- * judgment rather than an API key. What is walled is the instruction: what THIS
- * business should do about it. leadStore.toPublicCompetitors draws that line
- * server-side, so nothing here can leak it by accident.
+ * the snapshot is observation about ads they can go check — giving both away
+ * is the only demonstration on this page that Blot has judgment rather than an
+ * API key. What's walled is the instruction: what this business should do
+ * about it. leadStore.toPublicCompetitors draws that line server-side, so
+ * nothing here can leak it by accident.
  *
- * ⚠️ THE SET ITSELF IS DRAWN BY THE SHARED CompetitorReport, WHICH THE SIGNED-IN
- * PANEL ALSO USES. Same payload, same component: the claim copies this straight
- * into competitor_research_runs, so two renderers would be two versions of what
- * a competitor looks like. What stays here is what only this surface has — the
- * "first pass" framing, and the wall.
+ * ⚠️ The set itself is drawn by the shared CompetitorReport, which the
+ * signed-in panel also uses — same payload, same component, since the claim
+ * copies this straight into competitor_research_runs. What stays here is what
+ * only this surface has: the "first pass" framing, and the wall.
  *
- * ⚠️ NOT META'S OFFICIAL API. `ads_archive` structurally excludes US commercial
- * ads, so this is the public Ad Library website via ScrapeCreators — the same
- * source the signed-in Research panel reads, so the two never disagree.
+ * ⚠️ Not Meta's official API: `ads_archive` structurally excludes US commercial
+ * ads, so this is the public Ad Library website via ScrapeCreators, the same
+ * source the signed-in Research panel reads.
  */
 export default function LeadCompetitors({ competitors, businessName, onUnlock }) {
   const brands = competitors?.brands || [];
@@ -42,15 +41,10 @@ export default function LeadCompetitors({ competitors, businessName, onUnlock })
     // narrower, quietly moving every breakpoint.
     <div className="h-full min-h-0 space-y-7 overflow-y-auto pr-2 pb-16">
       {/**
-        * ⚠️ THE SEARCH TERMS ARE THE HEADER. This opened with four stacked
-        * paragraphs — a claim, a caveat, the chips, and a note — so the first
-        * thing on a tab about competitors was a wall of 13px grey text, and the
-        * ads started below the fold. "Brands advertising what you sell" was the
-        * worst of them: the tab is called Competitors and the sections below say
-        * it better than a sentence can.
-        *
-        * What survives is what a reader cannot deduce: what Blot searched, and
-        * that they can search differently later.
+        * ⚠️ The search terms are the header: what a reader can't deduce is what
+        * Blot searched and that they can search differently later. Everything
+        * else about the tab, the sections below already say better than a
+        * paragraph up top could.
         */}
       <header>
         {terms.length > 0 && (
@@ -80,11 +74,10 @@ export default function LeadCompetitors({ competitors, businessName, onUnlock })
 }
 
 /**
- * ⚠️ THE COUNT IS REAL AND THE BARS ARE NOT. Same rule as SignupWall: nothing
- * here is a real sentence hidden behind a CSS filter, because a blurred DOM node
- * still hands its text to anyone who opens devtools. The patterns never reach
- * the browser at all. This draws the shape and says how many there are, which is
- * what separates a wall from a bluff.
+ * ⚠️ The count is real and the bars are not, the same rule as SignupWall:
+ * nothing here is a real sentence hidden behind a CSS filter, since a blurred
+ * DOM node still hands its text to anyone who opens devtools. The patterns
+ * never reach the browser at all.
  */
 function WinnersWall({ count, businessName, onUnlock }) {
   return (
@@ -127,23 +120,20 @@ function WinnersWall({ count, businessName, onUnlock }) {
 /**
  * The search ran and nobody cleared the bar.
  *
- * ⚠️ THIS TAB USED TO NOT EXIST IN THIS CASE, AND THAT WAS THE WORSE ANSWER. An
- * empty search returned null, nothing was stored, and the visitor got a greyed
- * out tab beside a warning triangle reading "finding who else advertises here
- * failed" — for a run that searched seven terms, looked at fifty-seven
- * advertisers, and correctly refused to show a cholesterol affiliate as their
- * competitor. Nothing failed. The honest version says what was searched and what
- * came back, which is also the only thing that makes the offer below credible.
+ * ⚠️ An empty search is not a failure and says so plainly: a run that searched
+ * several terms and correctly found no competitor is nothing failing, so the
+ * honest version says what was searched and what came back, which is also
+ * what makes the offer below credible.
  *
- * ⚠️ IT NAMES BOTH REASONS BECAUSE WE CANNOT TELL THEM APART. Either our words
- * are not the words this trade advertises in, or this category genuinely is not
- * buying Meta ads. The second is a real and useful finding for someone about to
- * spend money here, so it is said out loud rather than apologised for.
+ * ⚠️ It names both reasons because we cannot tell them apart: either our words
+ * are not the words this trade advertises in, or this category genuinely
+ * isn't buying Meta ads. The second is a real and useful finding for someone
+ * about to spend money here, so it's said out loud rather than apologised for.
  *
- * ⚠️ AND IT DOES NOT PRETEND SIGNING UP GUARANTEES AN ANSWER. What is behind the
- * signup is a search THEY drive — their own keyword, a competitor they can name
- * — which is a real difference from three rounds of guessing. Promising results
- * we have just failed to find would be the one thing this reader punishes.
+ * ⚠️ It does not pretend signing up guarantees an answer. What's behind the
+ * signup is a search they drive — their own keyword, a competitor they can
+ * name — a real difference from three rounds of guessing, not a promise of
+ * results we've just failed to find.
  */
 function NoneFound({ terms, onUnlock }) {
   return (

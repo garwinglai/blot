@@ -16,16 +16,11 @@ import AdSpecPreview from "./AdSpecPreview";
 import { useMoney } from "@/contexts/CurrencyContext";
 
 /**
- * CampaignActionApprovalCard — unified HITL approval surface for the five
- * Phase 4E campaign actions: pause, resume, scale, duplicate, revert.
+ * CampaignActionApprovalCard — unified HITL approval surface for campaign
+ * actions (see VERB_COPY). Nothing executes until the owner approves.
  *
- * Phase 4I.1 redesign: verb-leads hierarchy, ultra-terse primary copy,
- * warnings as plain-language chips with "Why?" disclosures, reasoning tucked
- * behind a single "Why Blot suggests this" toggle. Data contract is unchanged
- * — only the render layer.
- *
- * Per feedback_no_hard_blocks: warnings display with sources, approve stays live.
- * Per feedback_notification_dismissal_ux: proactive cards render snooze presets.
+ * Warnings display with their sources and never disable Approve. Proactive
+ * cards offer snooze presets.
  */
 
 const SNOOZE_PRESETS = [

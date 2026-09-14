@@ -4,18 +4,13 @@
  * `:id` is a Blot campaign UUID or a Meta campaign id, matching the rest of
  * /api/campaigns.
  *
- * ⚠️ KEYED ON THE CAMPAIGN, NOT THE PLAN, AND THAT IS THE WHOLE POINT. The first
- * version of this lived under /api/plans/:id and the client bailed when it had
- * no plan loaded — which is exactly the case on the campaign page, where the
- * plan is resolved through the Meta id and often isn't there. The owner pressed
- * Resume, nothing happened, and nothing said so. Every surface that shows a
- * campaign has the campaign; only some of them have its plan.
+ * ⚠️ Keyed on the campaign, not the plan. Every surface that shows a campaign has
+ * the campaign, but the campaign page often has no plan loaded.
  *
- * ⚠️ RESUME ACTIVATES THE WHOLE TREE. Meta's own switch is campaign-level, and
- * an earlier cut here flipped only the campaign on that reasoning — but push
- * creates ad sets and ads PAUSED, and any of them can be left paused by a
- * failed activation, so "resume" meant an ACTIVE campaign delivering nothing.
- * It activates ads, ad sets and the campaign, the same as going live.
+ * ⚠️ Resume activates the whole tree. Push creates ad sets and ads PAUSED, and a
+ * failed activation can leave any of them paused, so flipping only the campaign
+ * gives an ACTIVE campaign delivering nothing. It activates ads, ad sets and the
+ * campaign, the same as going live.
  */
 
 import { NextResponse } from "next/server";

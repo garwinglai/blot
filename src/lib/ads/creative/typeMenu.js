@@ -1,42 +1,23 @@
 /**
- * HOW THE WORDS ARE SET — the axis this pipeline never had.
+ * HOW THE WORDS ARE SET — an axis separate from what container holds them.
  *
- * ⚠️⚠️ THE OLD MENU WAS A LIST OF CONTAINERS, NOT A LIST OF TYPE. Of the sixteen entries
- * in OVERLAY_TREATMENTS, eleven name a shape that sits behind the words — a block, a
- * plate, a bar, a pill, a card, a badge, a burst, a tag, a bubble, a scrim, a banner —
- * and three describe the lettering itself. So the only questions the art director was
- * ever asked about text were "what shape holds it" and "where does that shape go", and
- * the answers came back the same way every time.
+ * ⚠️ Case, width and emphasis (the ordinary tools of setting type) are a separate
+ * decision from the container (a block, a plate, a pill, a bar). Left as one
+ * question, "what shape holds the words" crowds out "how do the letters
+ * themselves behave," and colour, weight and size end up the only vocabulary in
+ * play. Splitting HOW from WHAT is the same fix OVERLAY_PLACEMENTS already made
+ * for WHERE from WHAT.
  *
- * ⚠️ MEASURED 2026-09-09 across 214 ads generated in sixty days:
- *
- *     pill              135      condensed              0
- *     highlight blocks   91      gradient scrim         0
- *     plate              21      price burst            0
- *     bare type          17      all caps               2
- *     handwritten        17      emphasis on one word   2
- *     caption bar        11      quote card             1
- *
- * Two treatments cover almost everything. Four menu entries have never been used at
- * all. And the three numbers on the right are the real finding: case, width and
- * emphasis — the ordinary tools of setting type — appear in one per cent of what we
- * ship. Colour, weight and size are the entire vocabulary in play.
- *
- * ⚠️ A SECOND AXIS IS THE FIX, AND THE PRECEDENT IS OVERLAY_PLACEMENTS. That list was
- * added for exactly this reason: the treatments menu described styles, so the model kept
- * reaching for the shapes whose placement was obvious and every ad came out as a bar at
- * the top. Splitting WHERE from WHAT broke the monoculture. This splits HOW from WHAT,
- * for the same reason and in the same shape.
- *
- * ⚠️ SORTED PER BUSINESS TYPE, NEVER SHORTENED. Same contract as
- * partitionFinishesByAwareness and the awareness shot menu: everything stays reachable,
- * because a florist occasionally wants the treatment a SaaS usually wants, and a menu
- * that removes options is a menu that produces four kinds of ad. The fit is stated with
- * its REASON, which is what makes it survive compression into a scene.
+ * ⚠️ Sorted per business type, never shortened. Same contract as
+ * partitionFinishesByAwareness and the awareness shot menu: everything stays
+ * reachable, because a florist occasionally wants the treatment a SaaS usually
+ * wants, and a menu that removes options is a menu that produces four kinds of
+ * ad. The fit is stated with its REASON, which is what makes it survive
+ * compression into a scene.
  */
 
 /**
- * ⚠️ CONTENT AND CRAFT, NEVER GEOMETRY. This pipeline draws its own instructions when
+ * ⚠️ Content and craft, never geometry. This pipeline draws its own instructions when
  * they describe shapes: "fills the frame with deliberate weight and margin" came back as
  * a white border, and "Progress bar" came back as those two words rendered in the ad. So
  * each entry says how the LETTERS behave, and none of them names a container, a

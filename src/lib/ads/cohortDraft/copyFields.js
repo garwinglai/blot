@@ -1,16 +1,10 @@
 /**
  * Editing one wording of an ad's copy without destroying the others.
  *
- * ⚠️ EVERY EDITOR FIELD USED TO REBUILD THE ARRAY FROM ONE STRING. HeadlineField
- * wrote `headlines: [{ text }]`, PrimaryTextField wrote `primary_texts: [{ text }]`,
- * and the API's mergeCopy REPLACES a sub-array rather than merging into it. That
- * was harmless while every array held exactly one item. The moment an ad carries
- * the four other wordings Meta rotates between, the first keystroke in the
- * headline box deletes three of them, silently, with no undo and nothing on
- * screen that ever showed they existed.
- *
- * So the field no longer owns the array. It owns ONE INDEX in it, and everything
- * else is carried through untouched.
+ * ⚠️ Each editor field owns ONE INDEX in its copy array, never the whole array.
+ * An ad carries up to five wordings per field that Meta rotates between; the
+ * API's mergeCopy replaces a sub-array wholesale, so rebuilding the array from
+ * a single string would silently drop every other wording on the first edit.
  *
  * Pure — no React, no IO, so the rule is testable without rendering anything.
  */

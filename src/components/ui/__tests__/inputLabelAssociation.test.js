@@ -5,23 +5,15 @@ import Input from "../Input/Input";
 import TextArea from "../TextArea/TextArea";
 
 /**
- * The label has to be BOUND to the field, not merely next to it.
+ * The label has to be bound to the field, not merely next to it, so a screen
+ * reader and a label click both reach it.
  *
- * ⚠️ THIS IS A RENDER TEST WITH NO TEST-RENDERER DEPENDENCY. There is no
- * jsdom and no @testing-library in this project, and CLAUDE.md bars new
- * libraries — but `react-dom/server` already ships with React, and
- * renderToStaticMarkup is enough to assert markup. `useId` is supported during
- * server rendering, so the generated ids are real.
+ * ⚠️ There is no jsdom or @testing-library in this project, so this renders
+ * with `react-dom/server`'s renderToStaticMarkup and asserts on the markup.
+ * `useId` is supported during server rendering, so the generated ids are real.
  *
- * ⚠️ WHY IT EXISTS: the label used to render as a `<label>` with no htmlFor
- * beside an `<input>` with no id. Nothing connected them, so a screen reader
- * announced "edit text, blank", clicking the label did not focus the field, and
- * autofill lost the hint. It looked correct on screen the entire time, which is
- * exactly why it needs a test rather than an eyeball.
- *
- * Both primitives are asserted together because they are the same component
- * wearing different tags, and letting one drift is how a form ends up with half
- * its fields nameable.
+ * Both primitives are asserted together since they are the same component
+ * wearing different tags.
  */
 
 /** `for="x"` and `id="x"` present and equal. Returns the id, or null. */
@@ -58,12 +50,7 @@ describe.each([
     expect(ids[0], "two fields collided on one id").not.toBe(ids[1]);
   });
 
-  /**
-   * ⚠️ THE REGRESSION GUARD FOR THE OTHER 28 CALL SITES. Only 5 places in the app
-   * pass a label; everything else passes a placeholder and no label. Those must
-   * render exactly the markup they rendered before this change — no id appearing
-   * from nowhere, no stray label.
-   */
+  /** A call site with no label must render exactly as before: no stray id or label. */
   it("changes nothing for a call site that passes no label", () => {
     const html = renderToStaticMarkup(createElement(Component, { placeholder: "Email" }));
     expect(html).not.toContain("<label");

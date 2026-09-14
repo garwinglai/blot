@@ -6,14 +6,14 @@
  * country "US". None of that holds for a German advertiser billing Meta in EUR
  * and selling to German buyers at VAT-inclusive prices.
  *
- * ⚠️ TWO OF THESE FOUR ARE ASKED, NEVER ASSUMED. Currency and country are facts
+ * ⚠️ Two of these four are asked, never assumed. Currency and country are facts
  * we can read (Meta reports the first, the plan carries the second). Tax and
  * copy language are the owner's call: a German shop may price ex-VAT for B2B and
  * may want English ads for an international audience. Guessing either produces
  * confident, wrong output — a break-even that is 19% too generous, or a set of
  * ads in a language the owner cannot use. So `needsTaxAsk` / `needsLanguageAsk`
  * flag them for Blot to raise in conversation, and until the owner answers
- * NOTHING changes: the math stays untaxed and the copy stays English.
+ * nothing changes: the math stays untaxed and the copy stays English.
  *
  * Stored under `business_profiles.campaign_defaults.market` — a jsonb column
  * that already carries arbitrary keys (see lib/assets/brandFace.js), so this
@@ -42,9 +42,9 @@ const COUNTRY_LANGUAGE = {
 
 /**
  * Ad-account timezone → country. The last resort for "where is this business",
- * and for a brand-new signup the ONLY one: Memio Care connected a Europe/Berlin
- * account with no saved country, no address and no plan, so without this Blot
- * would never work out it was German and would never ask about language.
+ * and for a brand-new signup with no saved country, no address and no plan, the
+ * ONLY signal available — without it Blot cannot tell a German account from a
+ * US one and never asks about language.
  *
  * Meta reports the zone per ad account and we already store it. Only the
  * countries the region picker offers — an unmapped zone yields null, which
@@ -80,15 +80,15 @@ const TAX_INCLUSIVE_BY_CUSTOM = new Set([
  * Industries whose ADVERTISING is governed by local law, and the shape of the
  * rule, for the markets outside the US.
  *
- * ⚠️ THIS IS NOT `restrictedFlags` IN playbooks/industriesMeta.js. That field is
- * Meta's PLATFORM POLICY — what the ad account is permitted to run, enforced by
- * Meta, the same in every country. This is national LAW, enforced by regulators,
+ * ⚠️ This is not `restrictedFlags` in playbooks/industriesMeta.js. That field is
+ * Meta's platform policy — what the ad account is permitted to run, enforced by
+ * Meta, the same in every country. This is national law, enforced by regulators,
  * and it differs per country. An ad can sail through Meta review and still be
  * unlawful in Germany. Keyed off the same canonical labels so the two lists
  * cannot drift apart, but deliberately a different set: Meta does not restrict
  * financial or legal advertising, and most of Europe does.
  *
- * The phrasing is the CONCERN, not the rule. We do not know German law and must
+ * The phrasing is the concern, not the rule. We do not know German law and must
  * not pretend to — the value here tells Blot what to point at so the owner can
  * check it with someone who does.
  */
@@ -114,7 +114,7 @@ const REGULATED_INDUSTRY = {
 };
 
 /**
- * ⚠️ MATCHED LOOSELY ON PURPOSE. `business_profiles.industry` should hold a
+ * ⚠️ Matched loosely on purpose. `business_profiles.industry` should hold a
  * canonical label (classifyIndustry pins it to INDUSTRIES), but it is a plain
  * text column that predates that guarantee and older rows carry variants like
  * "Health and Wellness". An exact match would drop the warning silently on
@@ -189,7 +189,7 @@ export function resolveMarket({
       && (currency !== "USD" || (country ? TAX_INCLUSIVE_BY_CUSTOM.has(country) : false)),
     // Ask about language only when we have a concrete alternative to propose.
     needsLanguageAsk: copyLanguage?.asked !== true && Boolean(suggestedLanguage),
-    // ⚠️ NON-US ONLY, AND NULL WHEN WE DO NOT KNOW THE COUNTRY. Blot's whole
+    // ⚠️ Non-US only, and null when we do not know the country. Blot's whole
     // sense of what an ad may say is American, so this exists to say "the rules
     // here are not the ones I know" — which is meaningless advice for a US
     // advertiser and worse than useless for an unknown market, where it would
@@ -207,11 +207,10 @@ function geoIntentCountry(intent) {
 /**
  * The geo to show the strategist when the owner has not set one yet.
  *
- * ⚠️ REPLACES A HARDCODED `{ country: "US" }` IN THREE PLACES. That default did
- * not buy anything — the deterministic pass-through decides real targeting — but
- * it told the model the market was America, so its competitors, CPM
- * expectations and seasonality all reasoned about the wrong country for every
- * advertiser outside the States.
+ * ⚠️ A hardcoded `{ country: "US" }` default here would not buy anything — the
+ * deterministic pass-through decides real targeting — but it would tell the model
+ * the market was America, so its competitors, CPM expectations and seasonality
+ * would all reason about the wrong country for every advertiser outside the States.
  *
  * Returns null when we genuinely do not know, which reads as "unset" rather than
  * asserting a country nobody chose.
@@ -270,9 +269,9 @@ export function netOfTax(cents, tax) {
 /**
  * The inverse: a net amount put back into shelf-price terms.
  *
- * ⚠️ NEEDED WHENEVER A NET NUMBER IS SHOWN TO THE OWNER AS A PRICE. Internally
+ * ⚠️ Needed whenever a net number is shown to the owner as a price. Internally
  * everything works in net revenue once VAT is confirmed, but the owner sets a
- * tax-INCLUSIVE price in their store. Telling a German seller to "raise price to
+ * tax-inclusive price in their store. Telling a German seller to "raise price to
  * €35" against a €49 shelf price reads as a 29% price cut, which is the opposite
  * of the advice. Round-trips with netOfTax to within a cent.
  *

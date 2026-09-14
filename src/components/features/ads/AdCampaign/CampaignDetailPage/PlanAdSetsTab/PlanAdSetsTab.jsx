@@ -34,7 +34,6 @@ const RAIL_WIDTH_KEY = "adSetRailWidth";
  * conversion location on the ad set, so one campaign can mix an Instant Form ad
  * set with a website ad set. Edits PATCH the plan (deep-merge overwrites the
  * ad-set array wholesale) and revalidate.
- *
  */
 export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexProp, hideRail = false }) {
   const { plan, mutate } = useCampaignPlan(campaign?.id);
@@ -46,7 +45,7 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
   // + shows a spinner so the change is visible while the PATCH round-trips.
   const [busy, setBusy] = useState(false);
   // The ad set the owner clicked the bin on, held until they confirm. Removing
-  // one now deletes its ads, so the click opens a dialog rather than acting.
+  // one deletes its ads, so the click opens a dialog rather than acting.
   const [pendingRemoval, setPendingRemoval] = useState(null);
   const [removeError, setRemoveError] = useState(null);
   // Resizable rail width (px), draggable via the divider. Persisted so it sticks
@@ -144,10 +143,7 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
     }
   }
 
-  // "Add an ad set" — append a fresh broad ad set and land on it. The button is a
-  // direct action now: no modal, no chat hand-off. If the user wants Blot to weigh
-  // in on whether to add one (and set up its targeting, ads, and creatives), they
-  // ask Blot in chat, where it recommends and proposes the change for approval.
+  // "Add an ad set": append a fresh broad ad set and land on it.
   async function handleAddAdSet() {
     const newIndex = adSets.length; // buildAddAdSet appends to the end
     setBusy(true);
@@ -162,11 +158,10 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
   /**
    * Remove a set AND its ads, then move the view to a set that still exists.
    *
-   * ⚠️ NOT A PLAN PATCH ANY MORE. An ad set lives on plan_data and its ads live
-   * on the cohort row; patching only the first is what let deleted ads come back
-   * under a neighbouring set. The route writes both in one ordered call, and
-   * returns the same envelope the ads route does so one broadcast updates the
-   * plan cache, the cohort cache, and the chat's ledger card together.
+   * ⚠️ An ad set lives on plan_data and its ads live on the cohort row. A plan
+   * PATCH alone lets deleted ads reappear under a neighbouring set. The route
+   * writes both in one ordered call and returns the ads route's envelope, so one
+   * broadcast updates the plan cache, the cohort cache, and the ledger card.
    */
   async function handleRemoveAdSet(i) {
     setBusy(true);

@@ -307,10 +307,9 @@ describe("POST /api/assets/save-generated — happy path", () => {
 
 // ── replace_saved (the Canvas "Update creative" re-save) ─────────────────
 //
-// The bug this guards: save the card, THEN edit it in the Canvas and commit.
-// The entry still carried the pre-edit asset id, so the idempotent branch handed
-// that asset straight back and the edited pixels never reached the library — with
-// no way to retry, because a saved card shows a badge instead of a Save button.
+// A Canvas edit on an already-saved entry must save the edited pixels as a new
+// asset, not the idempotent return of the pre-edit one — a saved card shows a
+// badge instead of a Save button, so a wrong return can't be retried.
 
 describe("POST /api/assets/save-generated — replace_saved", () => {
   beforeEach(() => {

@@ -3,12 +3,10 @@
 import { Button } from "@/components/ui";
 
 /**
- * The two actions, and what each one costs.
+ * The sweep actions, and what each one costs.
  *
- * ⚠️ THE COST IS ON THE BUTTON, NOT IN A TOOLTIP. Sweeping is ~60 provider
- * calls total; resolving Instagram is one call PER BUSINESS. Those are different
- * enough that pressing the wrong one is a real mistake, and a label that hides
- * it is the label being wrong.
+ * Cost is stated on the page, not in a tooltip. Resolving Instagram is a paid
+ * call per business, so pressing the wrong button is a real mistake.
  */
 export default function SweepControls({
   total, withInstagram, contacted, needsSocials, running, status, error,

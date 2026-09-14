@@ -1,11 +1,8 @@
 /**
  * Column definitions and sorting for the prospects table.
  *
- * ⚠️ EACH COLUMN'S FIRST CLICK GOES THE USEFUL WAY, NOT ALWAYS ASCENDING. A
- * worklist sorted "smallest business first" or "already contacted first" is the
- * answer nobody wants, and making people click twice to get the obvious view is
- * the sort being wrong rather than the user being slow. So: names open A-Z,
- * numbers open biggest-first, and checkboxes open with the ticked ones on top.
+ * Each column's first click goes the useful way: names A-Z, numbers biggest
+ * first, checkboxes and handles with the filled ones on top.
  */
 
 export const COLUMNS = [

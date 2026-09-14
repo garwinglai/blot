@@ -6,11 +6,10 @@ import { createContext, useContext, useEffect } from "react";
  * What the rail tells the rows inside it: whether the names are showing, and how
  * a row reports that it has opened a dropdown.
  *
- * ⚠️ THE DROPDOWNS ARE WHY setMenuOpen EXISTS. Notifications, usage and feedback
- * all anchor with `left-full`, so they hang off the rail's right edge — and
- * reaching one means moving the pointer OUT of the rail, which would collapse it
- * and slide the open dropdown 164px to the left. A row that has something open
- * pins the rail wide until it closes.
+ * setMenuOpen exists for the dropdowns. They anchor with `left-full` off the
+ * rail's right edge, so reaching one moves the pointer out of the rail, which
+ * would collapse it and slide the dropdown left. A row with something open pins
+ * the rail wide until it closes.
  *
  * The default is `expanded: true` so a row rendered outside the rail (a test, or
  * anywhere else it gets reused) shows its name rather than a bare icon.

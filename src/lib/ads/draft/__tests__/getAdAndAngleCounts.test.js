@@ -29,8 +29,7 @@ describe("getAdAndAngleCounts", () => {
 
   it("falls back to ad_set.creative_brief.ad_count when ads_per_ad_set missing", () => {
     // Real-world v4 shape from approved plans — ads_per_ad_set isn't set,
-    // but creative_brief.ad_count is. Prior helper returned 0 here, causing
-    // StrategyParagraph to fabricate a phantom count.
+    // but creative_brief.ad_count is.
     const pd = {
       ad_sets: [
         { creative_brief: { ad_count: 8 } },

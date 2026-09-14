@@ -7,21 +7,16 @@ import { useTutorial } from "@/contexts/TutorialContext";
  * Tell the walkthrough that a Meta connect dialog is on screen, so it stops
  * talking until the dialog is gone.
  *
- * ⚠️ IT EXISTS BECAUSE `metaConnected` IS NOT "THE OWNER IS DONE". The signal
- * flips the moment a spendable ad account lands, and the owner still has an ad
- * account picker and a pixel dialog with a Done button in front of them. The step
- * after Meta therefore typed itself out, three buttons and all, behind a dimmed
- * backdrop — and the dialog closed onto a question that had already finished
- * asking itself. See heldForMetaModal.
+ * ⚠️ `metaConnected` flips once a spendable ad account lands, but the owner can
+ * still have an ad account picker or pixel dialog open in front of them. Without
+ * this, the step after Meta types itself out behind that dialog. See
+ * heldForMetaModal.
  *
- * ⚠️ IT REPORTS OPEN AND CLOSED, NEVER "DISMISSED". Unmounting releases the hold,
- * so closing the dialog, navigating away, or reloading all let the walkthrough
- * carry on. Nothing remembers that a dialog was ever shown, which is what keeps a
- * reload mid-flow from stranding the tour.
+ * Unmounting releases the hold (never "dismissed" explicitly), so closing,
+ * navigating away, or reloading all let the walkthrough carry on.
  *
- * ⚠️ CALL IT UNCONDITIONALLY AND PASS THE FLAG. A modal that returns null before
- * its own hook would break the rules of hooks, and both of these have an early
- * exit — one on `isOpen`, one on a missing integration.
+ * ⚠️ Call it unconditionally and pass the flag as the argument. A modal that
+ * returns null before its own hook call would break the rules of hooks.
  *
  * @param {boolean} open Is this dialog currently on screen?
  */

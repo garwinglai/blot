@@ -14,12 +14,8 @@ import { ANALYSIS_STEPS } from "@/components/features/onboarding/LeadPanel/Analy
 const read = (rel) => readFileSync(join(process.cwd(), "src", rel), "utf8");
 
 describe("the landing page kill switch", () => {
-  /**
-   * ⚠️ OFF UNLESS SOMEBODY OPTS IN, the same rule as the competitor switch.
-   * Production hides the feature without an env change; a developer turns it on
-   * deliberately. A flag that defaults to ON is a flag that ships the thing it
-   * was written to stop.
-   */
+  // Off unless somebody opts in, same rule as the competitor switch — a
+  // flag that defaults to ON ships the thing it was written to stop.
   it("is off by default", () => {
     expect(LANDING_PAGE_ENABLED).toBe(false);
   });
@@ -34,12 +30,9 @@ describe("the landing page kill switch", () => {
   });
 });
 
-/**
- * ⚠️ FIVE WAYS IN, AND HIDING THE RAIL ROW ALONE LEAVES THE WORST ONE OPEN. The
- * welcome tutorial LOCKS the product until every step is done, so a `landing`
- * step surviving the removal of the row it tells people to click would strand
- * every new account behind an instruction it cannot follow.
- */
+// Five ways in. The welcome tutorial locks the product until every step is
+// done, so an ungated `landing` step would strand every new account behind
+// an instruction to click a row that isn't there.
 describe("every way in is gated", () => {
   const FLAG = /LANDING_PAGE_ENABLED/;
 
@@ -61,11 +54,8 @@ describe("every way in is gated", () => {
     it(what, () => expect(read(file)).toMatch(FLAG));
   }
 
-  /**
-   * ⚠️ THE TOOL AND THE PROMPT MOVE TOGETHER OR NOT AT ALL. A tool removed from
-   * under a prompt still describing it is how a model ends up calling something
-   * that is not there, which the owner sees as a turn that does nothing.
-   */
+  // The tool and the prompt gate together — a tool removed from under a
+  // prompt still describing it means the model calls something not there.
   it("removes the chat tool and its instructions in one move", () => {
     const tools = read("lib/ai/agents/blot/simple/buildSimpleTools.js");
     expect(tools).toMatch(/LANDING_PAGE_ENABLED \? \{ open_page_analysis:/);
@@ -73,12 +63,8 @@ describe("every way in is gated", () => {
     expect(prompt).toMatch(/\$\{LANDING_PAGE_ENABLED \?/);
   });
 
-  /**
-   * ⚠️ inspect_website IS NOT GATED, DELIBERATELY. It reads a page and answers in
-   * the reply, opening no panel and keeping no report, so "review my homepage"
-   * still works. Gating it would take a working capability out with the one
-   * being hidden.
-   */
+  // inspect_website stays ungated: it answers in the reply with no panel or
+  // report, so "review my homepage" still works.
   it("leaves inspect_website alone", () => {
     const src = read("lib/ai/agents/blot/simple/buildSimpleTools.js");
     expect(src).toMatch(/inspect_website: createInspectWebsiteTool\(ctx\),/);
@@ -90,11 +76,8 @@ describe("what /start does with it off", () => {
     expect(ANALYSIS_STEPS.map((s) => s.step)).not.toContain("page");
   });
 
-  /**
-   * ⚠️ A LEAD CAPTURED WHILE THE FEATURE WAS ON STILL CARRIES `audit`, and this
-   * is what stops its row reappearing on a refresh — a ticked step under a
-   * checklist that has no such track, describing a tab that does not render.
-   */
+  // A lead captured while the feature was on still carries `audit`; its row
+  // must not reappear on refresh with no track to render it under.
   it("rebuilds no landing page row even for a lead that has an audit", () => {
     const steps = progressFromLead({
       stage: "done",
@@ -104,22 +87,16 @@ describe("what /start does with it off", () => {
     expect(steps.map((s) => s.step)).not.toContain("page");
   });
 
-  /**
-   * ⚠️ THE MEASUREMENT ITSELF, NOT ONLY ITS ROW. Its only consumers are the
-   * track and the tab, so running it would be a PageSpeed lookup and two lead
-   * writes producing something nobody can open.
-   */
+  // Pins that the measurement itself is skipped, not just its row: its only
+  // consumers are the gated track and tab.
   it("never calls readLeadPageSpeed", () => {
     const src = read("app/api/onboarding/analyze/route.js");
     expect(src).toMatch(/!LANDING_PAGE_ENABLED[\s\S]{0,80}readLeadPageSpeed/);
   });
 
-  /**
-   * ⚠️ THE REASON THIS TEST EXISTS: with the page half off nothing writes
-   * `audit`, so an unconditional `lead.brand && lead.audit` is false on every
-   * finished lead — and that branch is the only thing between a reload and a
-   * second four-page crawl plus three model calls.
-   */
+  // With the feature off nothing writes `audit`, so the short-circuit must
+  // accept `!LANDING_PAGE_ENABLED` too, or a reload re-crawls and re-calls
+  // the model for every finished lead.
   it("still short-circuits a reload, so a finished lead is not crawled twice", () => {
     const src = read("app/api/onboarding/analyze/route.js");
     expect(src).toContain("if (lead.brand && (!LANDING_PAGE_ENABLED || lead.audit))");
@@ -140,28 +117,16 @@ describe("what the welcome tutorial does with it off", () => {
     for (const id of SKIPPABLE_STEP_IDS) expect(TUTORIAL_STEP_IDS).toContain(id);
   });
 
-  /**
-   * ⚠️ THE RAIL IS THE SOURCE OF TRUTH FOR THESE NAMES, not a bulleted list
-   * inside the tutorial copy. Both checks used to read the `brand` step's menu
-   * bullets, which stopped existing when that list was cut as redundant, leaving
-   * them asserting things about an empty array. See railRows.js.
-   */
+  // The rail is the source of truth for these names, not a bulleted list
+  // inside the tutorial copy.
   it("keeps Landing page out of the rail entirely", () => {
     expect(RAIL_ROW_LABELS).not.toContain("Landing page");
   });
 
-  /**
-   * ⚠️ A HEADING IS A PROMISE ABOUT A ROW THE OWNER IS ABOUT TO GO LOOKING FOR.
-   * Naming a place the rail does not have sends them scanning it for something
-   * that is not there, on the screen whose job is teaching them where things are.
-   *
-   * ⚠️ SCOPED TO THE HIDDEN FEATURE, NOT TO EVERY HEADING. The general rule —
-   * that a heading naming a panel must match the rail verbatim — lives in
-   * tutorialSteps.test.js along with its one carve-out, because the heading after
-   * Meta is a section of the conversation rather than a place. Restating the
-   * whole rule here meant this file failed for a reason that has nothing to do
-   * with the landing page.
-   */
+  // A heading names a promise about a row that must exist in the rail. The
+  // general rule (a heading naming a panel must match the rail verbatim, with
+  // one carve-out) lives in tutorialSteps.test.js — this only checks it for
+  // the hidden landing feature.
   it("announces no section heading for the hidden landing page", () => {
     const headings = TUTORIAL_STEP_IDS.map((id) => TUTORIAL_SCRIPT[id]?.nextUp).filter(Boolean);
     expect(headings).not.toContain("Landing page");
@@ -174,12 +139,8 @@ describe("what the welcome tutorial does with it off", () => {
   });
 });
 
-/**
- * ⚠️ THE CAMPAIGN BUILD AND THE ANALYST STILL READ PAGES. A campaign's page read
- * is part of judging that campaign, not a destination of its own — owner's
- * explicit call. Gating these would have taken a working feature out with the
- * one being hidden.
- */
+// The campaign build and the analyst still read pages — that's part of
+// judging a campaign, not a destination of its own, so it stays ungated.
 describe("the reads inside a campaign are untouched", () => {
   const FLAG = /LANDING_PAGE_ENABLED/;
 

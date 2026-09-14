@@ -5,15 +5,14 @@ import { join, resolve } from "node:path";
 /**
  * BotID has two halves and they fail in opposite ways.
  *
- * ⚠️ A ROUTE THAT CALLS `checkBotId()` WITHOUT BEING DECLARED IN
- * `instrumentation-client.js` REJECTS EVERY REQUEST IN PRODUCTION, real people
- * included, because the client is what attaches the classification headers. It
- * cannot be caught locally either: local development always reports
- * `isBot: false`, so the route looks perfectly healthy right up until it ships.
- * That is the failure this file exists to prevent.
+ * ⚠️ A route that calls `checkBotId()` without being declared in
+ * `instrumentation-client.js` rejects every request in production, real
+ * people included, because the client is what attaches the classification
+ * headers. Local dev always reports `isBot: false`, so the route looks
+ * healthy right up until it ships. That is the failure this file prevents.
  *
- * The reverse — declared but never checked — only wastes a challenge, so it is
- * asserted too but it is the cheap direction.
+ * The reverse — declared but never checked — only wastes a challenge, so it
+ * is asserted too but it is the cheap direction.
  */
 
 const API_DIR = resolve(__dirname, "..");
@@ -45,12 +44,9 @@ function matches(pattern, path) {
 
 const declared = [...readFileSync(CLIENT, "utf8").matchAll(/path:\s*"([^"]+)"/g)].map((m) => m[1]);
 
-/**
- * ⚠️ A ROUTE NOW ASKS THROUGH `isBlockedBot`, NOT `checkBotId` DIRECTLY, so both
- * spellings count as protection. Matching only the old one would have quietly
- * reported every protected route as unprotected the moment the gate landed —
- * a coverage test that stops seeing the thing it covers is worse than none.
- */
+// ⚠️ A route can ask through `isBlockedBot` instead of `checkBotId` directly,
+// so both spellings count as protection. Matching only one would silently
+// blind this test to routes protected the other way.
 const PROTECTS = /\b(?:checkBotId|isBlockedBot)\s*\(/;
 
 const checking = routeFiles(API_DIR)

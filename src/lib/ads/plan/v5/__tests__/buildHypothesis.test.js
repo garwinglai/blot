@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { buildHypothesis } from "../buildHypothesis";
 
-// Path C contract (2026-05): buildHypothesis consumes PRE-RESOLVED bands
-// (product cache / strategist overlay) and derives cpm/ctr/cvr from the bands
-// array itself — the single source of truth. These fixtures mirror the real
-// ExpectedBand shape that composePrefilled passes in: metric + point + tiered
-// source, one entry per catalog metric.
+// Path C contract: buildHypothesis consumes PRE-RESOLVED bands (product cache
+// / strategist overlay) and derives cpm/ctr/cvr from the bands array itself —
+// the single source of truth. These fixtures mirror the real ExpectedBand
+// shape that composePrefilled passes in: metric + point + tiered source, one
+// entry per catalog metric.
 
 function band(metric, point, { unit = "rate_pct", kind = "stage", source, confidence = "moderate", data_volume = {} } = {}) {
   return {
@@ -93,12 +93,8 @@ describe("buildHypothesis", () => {
     });
   });
 
-  /**
-   * ⚠️ "WEAK" USED TO BE THE ANSWER FOR "WE HAVE NO IDEA". A campaign nobody
-   * could price came back graded weak, which reads as "we ran the numbers and it
-   * is bad" instead of "we are missing the one number that decides it". The
-   * owner cannot act on the first and can act immediately on the second.
-   */
+  // A missing input reads as "unknown," not as a bad grade — the owner can
+  // act on "we're missing the number" and not on "we ran the numbers."
   it("says it does not know rather than grading a campaign it cannot price", () => {
     const h = buildHypothesis({ aovCents: 5000, marginPercent: null });
     expect(h.target_cpa_band.point_estimate_cents).toBe(0);
@@ -106,11 +102,7 @@ describe("buildHypothesis", () => {
     expect(h.profitability_verdict.reasoning).toBeTruthy();
   });
 
-  /**
-   * ⚠️ THE BUG THIS WHOLE CHANGE EXISTS FOR. Live 2026-08-19 a LEADS campaign for
-   * a $59/month product booked 8 projected signups as $473 of revenue, because
-   * the profit math priced every conversion at the product's full price.
-   */
+  // A lead must never be priced at the product's full price.
   describe("a lead is not a sale", () => {
     const LEADS = { ...BASE_INPUTS, objective: "LEADS" };
 
@@ -130,11 +122,8 @@ describe("buildHypothesis", () => {
       expect(h.profitability_verdict.state).not.toBe("unknown");
     });
 
-    /**
-     * ⚠️ THE PROFIT LINE IS PER RESULT, NOT PER SALE. Handing the analyzer a
-     * per-sale break-even as the bar for cost-per-lead is how plan time and
-     * analysis time graded the same campaign against different numbers.
-     */
+    // The break-even bar is per RESULT, not per sale — a lead campaign needs
+    // its own bar.
     it("sets the break-even per LEAD, not per sale", () => {
       const h = buildHypothesis({ ...LEADS, closeRatePct: 25 });
       const econ = h.expected_unit_economics;
@@ -155,7 +144,7 @@ describe("buildHypothesis", () => {
     });
   });
 
-  // Forward-projecting Q4 seasonality (Phase G).
+  // Forward-projecting Q4 seasonality.
   it("November-launched plan produces lower projected ROAS than March-launched (same inputs)", () => {
     const march = buildHypothesis({ ...BASE_INPUTS, launchDate: "2026-03-01T00:00:00Z" });
     const november = buildHypothesis({ ...BASE_INPUTS, launchDate: "2026-11-01T00:00:00Z" });

@@ -5,18 +5,14 @@ import { join } from "path";
 const read = (f) => readFileSync(join(process.cwd(), "src", f), "utf8");
 
 /**
- * ⚠️ SOURCE-TEXT ASSERTIONS, BECAUSE THIS SUITE HAS NO DOM. What is guarded here
- * is a rule that spans several unrelated files: while the welcome tutorial holds
- * the composer shut, nothing anywhere may hand the owner a shortcut past the
- * step being taught, or pretend to send something into a chat that cannot
- * receive it. Nothing throws when one of these breaks — the product just quietly
- * lies to somebody on their first ten minutes with it.
- *
- * ⚠️ EVERY DOOR IS LISTED, NOT JUST THE ONE THAT BROKE LAST. The campaigns
- * shortcut was removed from MetaConnectedModal and left in PixelSelectorModal,
- * which is the same modal reached by the other half of the same Meta connect
- * flow — a test naming only the file that was fixed would have passed all the way
- * through the bug.
+ * Source-text assertions, because this suite has no DOM. What is guarded
+ * here is a rule that spans several unrelated files: while the welcome
+ * tutorial holds the composer shut, nothing anywhere may hand the owner a
+ * shortcut past the step being taught, or pretend to send something into a
+ * chat that cannot receive it. Nothing throws when one of these breaks, the
+ * product just quietly lies to somebody on their first ten minutes with it.
+ * Every door is listed, not just one, since a test naming only one file lets
+ * the same bug live on in a sibling surface.
  */
 
 describe("the campaigns shortcut during the welcome tutorial", () => {
@@ -48,11 +44,7 @@ describe("the campaigns shortcut during the welcome tutorial", () => {
       expect(src).toMatch(/tutorialActive\s*\?/);
     });
 
-    /**
-     * ⚠️ THE MODAL ITSELF STAYS. Confirming the connection worked is the whole
-     * reason it appears, and Done has to remain a way out or the owner is stuck
-     * looking at a dialog with nothing to press.
-     */
+    /** The modal itself stays, and Done must remain a way out of it. */
     it(`${name} still offers Done`, () => {
       expect(read(file)).toContain("Done");
     });
@@ -60,24 +52,19 @@ describe("the campaigns shortcut during the welcome tutorial", () => {
 });
 
 /**
- * ⚠️ THE FIRST LANDING HAS TO BE ONE SCREEN, NOT THREE. The chat column, the rail
- * and the rail's own lock overlay each decided independently whether the
- * walkthrough was running, so an owner arriving out of signup got the full nav
- * and an unlocked composer for a moment, then watched both collapse. Whatever
- * else changes, these three must move together.
+ * The chat column, the rail and the rail's own lock overlay must all move
+ * together on whether the walkthrough is running, or an owner arriving out
+ * of signup sees the full nav and an unlocked composer for a moment before
+ * both collapse.
  */
 describe("the workspace while the walkthrough is being set up", () => {
   it("holds the chat column", () => {
     const src = read("components/features/platform/PersistentChatPanel/PersistentChatPanel.jsx");
     expect(src).toContain("holdForTutorial");
     expect(src).toContain("TutorialLoading");
-    // Ahead of both real views, or it is not a hold.
-    //
-    // ⚠️ MEASURED AGAINST THE VIEWS THEMSELVES, NOT AGAINST HOW THEIR CONDITION
-    // IS SPELLED. This used to look for the literal `!o.hasActiveConversation`,
-    // which broke the moment that test grew a second clause and moved into a
-    // named `showIdle` — a rename failing a lock test teaches people to edit the
-    // test. Both components are what the hold has to come before.
+    // Ahead of both real views, or it is not a hold. Measured against the
+    // views themselves rather than the literal condition that shows them, so
+    // a rename of that condition cannot fail this test.
     const hold = src.indexOf("{holdForTutorial ? (");
     const idle = src.indexOf("<IdleView");
     const active = src.indexOf("<ChatView");
@@ -102,10 +89,9 @@ describe("the workspace while the walkthrough is being set up", () => {
   });
 
   /**
-   * ⚠️ THE HOLD MUST BE ABLE TO GIVE UP. One of its clauses waits on a WRITE (the
-   * tutorial conversation being created), and a write can keep failing — without a
-   * ceiling that is a spinner with no way past it, which is worse than the flash
-   * this replaced.
+   * The hold must be able to give up: one of its clauses waits on a write
+   * (the tutorial conversation being created), and a write can keep failing,
+   * so without a ceiling it is a spinner with no way past it.
    */
   it("cannot hold forever", () => {
     const src = read("contexts/TutorialContext.jsx");
@@ -116,11 +102,9 @@ describe("the workspace while the walkthrough is being set up", () => {
 
 describe("actions the walkthrough is not ready for", () => {
   /**
-   * ⚠️ THE WALKTHROUGH OPENS EVERY ONE OF THESE PANELS AND ASKS THE OWNER TO LOOK
-   * AROUND, WHICH IS EXACTLY WHY THEY NEED GUARDING. Two minutes in, standing in
-   * front of Generate, New campaign and Analyze, with a chat that cannot answer a
-   * question about any of them. Each of these spends real money or starts real
-   * work; none of them is a step.
+   * The walkthrough opens each of these panels and asks the owner to look
+   * around, which is exactly why they need guarding: each spends real money
+   * or starts real work, and none of them is a step.
    */
   const GATED = [
     ["components/features/platform/panels/CampaignsPanel/CampaignsPanel.jsx", "building a campaign"],
@@ -140,9 +124,9 @@ describe("actions the walkthrough is not ready for", () => {
   }
 
   /**
-   * ⚠️ THE AD LIBRARY IS THE EXCEPTION AND MUST STAY ONE. It already owns a Toast
-   * for its save confirmations, so it reads `locked` and routes the message
-   * through that — a second `fixed top-6` notice would stack on the first.
+   * The Ad Library is the exception: it already owns a Toast for its save
+   * confirmations, so it reads `locked` and routes the message through that
+   * rather than stacking a second notice on top.
    */
   it("does not stack a second toast on the Ad Library", () => {
     const src = read("components/features/platform/panels/ResearchPanel/AdLibraryTab.jsx");
@@ -153,11 +137,9 @@ describe("actions the walkthrough is not ready for", () => {
   });
 
   /**
-   * ⚠️ THE CHECK COMES BEFORE THE FLIGHT, NOT AFTER. Both ad walls start the
-   * fly-to-composer animation BEFORE the attach (deliberately — a missing rect
-   * still copies), so a gate below it would let the ad sail down to the composer
-   * and then quietly do nothing. That is the confusing half of the bug with none
-   * of the useful half.
+   * The check comes before the flight, not after: both ad walls start the
+   * fly-to-composer animation before the attach, so a gate below it would let
+   * the ad sail down to the composer and then quietly do nothing.
    */
   it("checks before starting the fly-to-chat animation", () => {
     for (const file of [
@@ -176,10 +158,9 @@ describe("actions the walkthrough is not ready for", () => {
   });
 
   /**
-   * ⚠️ THE THREE PANELS THE TUTORIAL ACTUALLY NEEDS STAY LIVE. Setting a margin,
-   * connecting Meta and reading the brand kit ARE steps — gating any of them
-   * would make the walkthrough impossible to finish, which is a far worse bug
-   * than an ungated button.
+   * The three panels the tutorial actually needs stay live: setting a
+   * margin, connecting Meta and reading the brand kit are steps, and gating
+   * any of them would make the walkthrough impossible to finish.
    */
   it("leaves the panels the walkthrough depends on alone", () => {
     for (const file of [
@@ -204,9 +185,10 @@ describe("actions the walkthrough is not ready for", () => {
   });
 
   /**
-   * ⚠️ THE GATE READS THE SAME FLAG THAT LOCKS THE COMPOSER. PersistentChatPanel
-   * sets `composerLocked = tutorialActive`, so any other source here would
-   * eventually refuse an action while the chat sat open, or the reverse.
+   * The gate reads the same flag that locks the composer:
+   * PersistentChatPanel sets `composerLocked = tutorialActive`, so any other
+   * source here would eventually refuse an action while the chat sat open,
+   * or the reverse.
    */
   it("reads the same signal that locks the composer", () => {
     expect(read("components/features/tutorial/useTutorialGate.js"))

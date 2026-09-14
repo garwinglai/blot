@@ -2,10 +2,8 @@ import { describe, it, expect } from "vitest";
 import { llmPlanToPlanData } from "../llmPlanToPlanData";
 import { buildAdSetLabel } from "../naming";
 
-// Lolliday Studio, 2026-08-13. A florist at 675 Ponce De Leon Ave NE targeting
-// 15 miles. The plan brief read "Within 15 mi of your business". The ad set that
-// transform.js pushes to Meta was named "Prospecting — US", because the name was
-// quoted from the model while the targeting came from savedGeo.
+// A local business targeting a 15-mile radius — the ad set name must follow
+// the real targeting (savedGeo), not a name the model quoted.
 const LOCAL_GEO_INTENT = {
   type: "custom_locations",
   custom_locations: [{ radius: 15, latitude: 33.7726, longitude: -84.3654, distance_unit: "mile" }],

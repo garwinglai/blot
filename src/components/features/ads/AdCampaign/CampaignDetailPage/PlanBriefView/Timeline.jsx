@@ -1,11 +1,8 @@
 "use client";
 
 /**
- * @deprecated since 5.0 — Phase F replaces the hardcoded CHECKPOINTS array
- * with reads from `plan_checkpoints` (master doc Section 14). The dynamic
- * timeline carries past immutable checkpoints + user_action events +
- * future scheduled checkpoints anchored to lifecycle_actions. Retained
- * for now so v5 plans render without a regression.
+ * @deprecated Renders a hardcoded CHECKPOINTS array, not the plan's real
+ * `plan_checkpoints` rows.
  */
 // Phase tones use only brand colors. Apricot signals "warming up" (Learning),
 // plum signals brand-primary "winning" momentum (Scaling), slate signals

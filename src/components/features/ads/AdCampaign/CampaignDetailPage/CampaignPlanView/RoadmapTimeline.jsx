@@ -3,18 +3,13 @@
 /**
  * The flight, drawn to scale.
  *
- * ⚠️ IT EARNS ITS SPACE BY CARRYING A FACT THE PROSE DOES NOT. Read as a list, the
- * three phases look like equal thirds. Drawn to scale on a 30-day flight they are
- * 21% / 24% / 55% — most of the money goes out AFTER the decision to back a winner,
- * which is the single most useful thing an owner can know before approving. A
- * decorative timeline would be slop; this one changes what you understand.
+ * ⚠️ Must stay drawn to scale, not equal thirds. Read as a list the phases
+ * look even; drawn to scale on a 30-day flight they are 21% / 24% / 55%, and
+ * most of the money goes out after the decision to back a winner.
  *
- * ⚠️ ONE TONE FOR ALL THREE SEGMENTS, SEPARATED BY A REAL GAP. The first pass stepped
- * the tone back across them (ink, ink/55, ink/25) to argue that certainty falls off
- * into the future. In dark mode `ink` is a light colour on a dark ground, so ink/25
- * went nearly invisible and the third phase — the longest one, the whole point of the
- * figure — disappeared. A device that only survives one theme is decoration. The gap
- * separates the phases in both.
+ * ⚠️ One tone for all three segments, separated by a real gap, not a tone step
+ * per segment. `ink` is light in dark mode, so a stepped-down tone like ink/25
+ * goes nearly invisible there and would hide the longest (last) phase.
  *
  * Widths come from `flexGrow`, so the bar is proportional at any panel width without
  * measuring anything — the panel is drag-resizable and percentage math would need a

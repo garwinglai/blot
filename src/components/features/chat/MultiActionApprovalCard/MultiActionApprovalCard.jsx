@@ -8,10 +8,9 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useMoney } from "@/contexts/CurrencyContext";
 
 /**
- * MultiActionApprovalCard — Phase 4E.2, redesigned in 4I.1.
- *
- * User asked Blot for multiple actions ("pause this and duplicate it"). Each
- * action is a row with Include/Skip. One submit runs only included rows.
+ * MultiActionApprovalCard — user asked Blot for multiple actions ("pause this
+ * and duplicate it"). Each action is a row with Include/Skip. One submit runs
+ * only included rows.
  *
  * Visual language matches CampaignActionApprovalCard: verb leads, terse
  * primary copy, warnings + detail behind a single "Why?" disclosure per row.
@@ -129,12 +128,8 @@ export default function MultiActionApprovalCard({
     setRowResults(results);
     setPhase("done");
 
-    // ⚠️ THIS MATCHED ON ENTITY IDS ONLY, so a batch of ad/ad-set moves refreshed none of the
-    // campaign-scoped views they changed (`adsets?campaignId=…` never contains a child's id),
-    // and it tested "/api/meta/campaigns" while the route is "/api/ads/meta/campaigns" — dead
-    // string since the routes moved. The parent campaign comes back per row from the execute
-    // response, which is the only place it exists. One mutate for the whole batch: the rows
-    // share a campaign, so per-row would re-read the same endpoints n times.
+    // One mutate for the whole batch: the rows share a campaign, so per-row
+    // would re-read the same endpoints n times.
     revalidateAfterAction({
       campaignId: approved.map((a) => resultsCampaignId[a.row_id]),
       entityId: approved.map((a) => a.entity_id),

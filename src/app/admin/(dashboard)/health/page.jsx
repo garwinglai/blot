@@ -6,9 +6,9 @@ import SystemHealth from "@/components/features/admin/SystemHealth/SystemHealth"
 export const metadata = { title: "System health | Admin | Blot" };
 export const dynamic = "force-dynamic";
 
-// The job list is no longer duplicated here — it lives in services/cron/schedule.js
-// alongside the heartbeat that grades it, so the page can never drift from what
-// actually runs (this copy had been missing grant-credit-cycles entirely).
+// The job list lives in services/cron/schedule.js, alongside the heartbeat
+// that grades it, rather than being duplicated here, so this page can't drift
+// from what actually runs.
 
 export default async function HealthPage() {
   const admin = createAdminClient();

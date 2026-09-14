@@ -12,14 +12,8 @@ describe("legalOptionsFor", () => {
     expect(objectives).not.toContain("OUTCOME_APP_PROMOTION"); // blocked by supportedObjectives
     expect(events_by_objective.OUTCOME_SALES).toContain("PURCHASE");
     // Signup-led businesses need a terminal event that isn't a form fill.
-    /**
-     * ⚠️ ASSERTS THE SET, NOT THE ORDER. The menu now derives from
-     * resolveOptimization, whose lists run closest-to-revenue first
-     * (SUBSCRIBE, COMPLETE_REGISTRATION, LEAD) — the same order the human sees
-     * in the ad-set editor. Pinning a different order here would mean the two
-     * menus disagree again, which is the drift this derivation removed. What
-     * must hold is that all three signup-led events stay legal.
-     */
+    // Asserts the set, not the order: resolveOptimization controls ordering.
+    // What must hold is that all three signup-led events stay legal.
     expect([...events_by_objective.OUTCOME_LEADS].sort()).toEqual(
       ["COMPLETE_REGISTRATION", "LEAD", "SUBSCRIBE"],
     );

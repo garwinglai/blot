@@ -11,16 +11,13 @@ import { actionsForStatus } from "./statusOptions";
  * set and ad beneath it — one vocabulary for "is this running", whatever level
  * you are looking at.
  *
- * ⚠️ IT STILL CONFIRMS, AND THAT IS NOT AN INCONSISTENCY WITH THE ROWS. Pausing
- * one ad stops one ad. This switch starts or stops the whole tree and every
- * dollar under it, and PRODUCTION-GRADE names launching and killing campaigns as
- * the actions that require approval. A per-ad toggle firing immediately and a
- * campaign toggle asking first is the difference in blast radius, not a
- * difference in the control.
+ * ⚠️ This switch still confirms, unlike the per-ad rows. Pausing one ad stops
+ * one ad; this stops the whole tree and every dollar under it, and
+ * PRODUCTION-GRADE requires approval for launching or killing a campaign.
  *
- * ⚠️ NONE OF IT IS UNDONE BY FLIPPING IT BACK — a resumed campaign has already
- * spent, a paused one has already stopped collecting — so the modal says what
- * happens in money terms rather than platform terms.
+ * ⚠️ Nothing here is undone by flipping the switch back — a resumed campaign
+ * has already spent, a paused one has already stopped collecting — so the
+ * modal states the consequence in money terms, not platform terms.
  *
  * Rendered once per screen, in CampaignHeader, on both surfaces (the plan brief
  * and the live campaign) — beside the status pill it moves, off one source of

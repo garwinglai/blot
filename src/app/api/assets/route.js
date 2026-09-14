@@ -25,7 +25,6 @@ export async function GET() {
     const { user, error, supabase } = await getAuthUser();
     if (error) return NextResponse.json({ error }, { status: 401 });
 
-    // Fetch user's assets
     const { data: assets, error: fetchError } = await supabase
       .from("assets")
       .select("*")
@@ -89,7 +88,6 @@ export async function PATCH(request) {
       );
     }
 
-    // Sanitize and get unique filename
     const sanitizedName = sanitizeFilename(file_name);
     const { filename: uniqueName, wasRenamed } = await getUniqueFilename(
       supabase,
@@ -98,7 +96,7 @@ export async function PATCH(request) {
       id // Exclude current asset from duplicate check
     );
 
-    // Update the asset (RLS ensures user can only update their own)
+    // RLS ensures user can only update their own asset.
     const { data: asset, error: updateError } = await supabase
       .from("assets")
       .update({ file_name: uniqueName, updated_at: new Date().toISOString() })
@@ -142,7 +140,6 @@ export async function DELETE(request) {
       return NextResponse.json({ error: "Missing asset id" }, { status: 400 });
     }
 
-    // First get the asset to find storage path + bucket
     const { data: asset, error: fetchError } = await supabase
       .from("assets")
       .select("storage_path, file_type")
@@ -154,7 +151,7 @@ export async function DELETE(request) {
       return NextResponse.json({ error: "Asset not found" }, { status: 404 });
     }
 
-    // Delete from storage (videos live in their own bucket)
+    // Videos live in their own bucket.
     const bucket = asset.file_type === "video" ? "videos" : "assets";
     const { error: storageError } = await supabase.storage
       .from(bucket)
@@ -165,7 +162,6 @@ export async function DELETE(request) {
       // Continue to delete DB record even if storage fails
     }
 
-    // Delete from database
     const { error: deleteError } = await supabase
       .from("assets")
       .delete()

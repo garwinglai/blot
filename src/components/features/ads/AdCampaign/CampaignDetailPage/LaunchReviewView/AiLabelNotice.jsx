@@ -9,32 +9,17 @@ import { disclosureForCreative } from "@/lib/ads/creative/aiMediaDisclosure";
 /**
  * The one job the push cannot do for the owner.
  *
- * Meta requires advertisers to declare AI-made pictures, via a checkbox on the
- * ad — and it is not in the Marketing API, so Blot can neither tick it nor
- * verify it was ticked (see lib/ads/creative/aiMediaDisclosure.js for the probe
- * that established that). Everything else on this page is Blot's to get right.
- * This is the one thing that is the owner's, and it only becomes doable AFTER
- * the push, on a screen that is not this one.
+ * Meta requires advertisers to declare AI-made pictures via a checkbox on the
+ * ad. It is not in the Marketing API, so Blot can neither tick it nor verify it
+ * (see lib/ads/creative/aiMediaDisclosure.js). The owner can only do it after
+ * the push, in Ads Manager.
  *
- * ⚠️ SO IT SITS AT THE TOP AND SHOWS THE BOX. A line of instructions about a
- * control the reader has never seen, on a page they are about to leave, is a
- * line they will not act on. The replica below is what they are hunting for in
- * Ads Manager, drawn rather than screenshotted so it stays sharp and follows
- * the theme.
+ * So it sits at the top and shows a drawn replica of the box, with short words
+ * around it. The box is the instruction. Consequences live behind a disclosure
+ * so the ask stays short and does not read as a threat.
  *
- * ⚠️ AND THE WORDS AROUND IT STAY SHORT. The first version explained how many
- * ads were affected, that Blot could not send the setting, and where in Ads
- * Manager the box lives — all true, and together long enough that the picture
- * of the box stopped being the thing you noticed. The box is the instruction.
- * Anything that is not needed to act goes behind the disclosure.
- *
- * The consequences live behind a disclosure, not in the alert. Leading with
- * penalties on a page whose job is "press launch" reads as a threat; the owner
- * who wants to know what is at stake can open it, and the number of people who
- * tick a box goes up when the ask is short.
- *
- * Renders nothing when every picture is the owner's own — an alert that appears
- * on every campaign regardless is one people learn to scroll past.
+ * Renders nothing when every picture is the owner's own, so it does not become
+ * an alert people learn to scroll past.
  */
 export default function AiLabelNotice({ planId }) {
   const { draft } = useCohortDraft(planId);

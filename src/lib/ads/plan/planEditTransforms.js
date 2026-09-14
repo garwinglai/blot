@@ -372,19 +372,12 @@ export function buildOptimizationEventUpdate(planData, event) {
  */
 export function buildObjectiveUpdate(planData, objective) {
   /**
-   * ⚠️ TWO SPELLINGS, TWO HOMES, AND BOTH WERE WRONG.
-   *
-   * The plan stores its objective in BLOT form ("TRAFFIC") — resolveOptimization
-   * compares against exactly that — while each campaign entry stores META form
-   * ("OUTCOME_TRAFFIC"), which is what push sends and what the brief renders.
-   * The editor hands us Meta form, and writing it straight to both left
-   * `plan_data.objective = "OUTCOME_TRAFFIC"`, matching none of
-   * resolveOptimization's branches, so the plan would have pushed as link clicks.
-   *
-   * And the campaign stamp has to come LAST: adSetContainerPartial rebuilds
-   * `campaigns` from the ORIGINAL plan to re-home the ad sets, so anything
-   * written to campaigns before it is silently reverted. That is why the ad-set
-   * rows correctly went unchecked while the objective on screen never moved.
+   * ⚠️ TWO SPELLINGS, TWO HOMES. plan_data.objective is BLOT form ("TRAFFIC") —
+   * what resolveOptimization compares against — while each campaign entry uses
+   * META form ("OUTCOME_TRAFFIC"), what push sends and the brief renders. The
+   * campaign stamp must be written LAST: adSetContainerPartial rebuilds
+   * `campaigns` from the original plan, so anything written to it earlier is
+   * silently reverted.
    */
   const blot = normalizeToBlotObjective(objective);
   const meta = toMetaObjective(objective);

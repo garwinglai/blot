@@ -8,16 +8,12 @@ const EASE = [0.4, 0, 0.2, 1];
  * The pill, in the air. Rendered for ~400ms after the X is clicked, then it hands
  * over to the rail row.
  *
- * ⚠️ IT IS A GHOST AT THE PILL'S EXACT RECTANGLE, MOVED BY TRANSFORM ONLY. The
- * obvious version animates `top`/`left`/`width` from one rect to the other, which
- * lays out the whole page on every frame of the flight. This is pinned where the
- * pill was and travels on x/y/scale, so the browser only composites.
+ * ⚠️ A ghost pinned at the pill's rectangle and moved by x/y/scale only, so the
+ * browser composites instead of laying out the page every frame. Animating
+ * `top`/`left`/`width` would force layout.
  *
- * ⚠️ IT IS NOT A COPY OF THE PILL'S MARKUP, AND SHOULD NOT BECOME ONE. Keeping the
- * "Pick a plan" button and the X in flight means maintaining the same chrome in
- * two files so that a shrinking, fading object can carry two controls nobody can
- * click. What has to survive the trip is the thing the row inherits: the number
- * of days.
+ * It carries only the label, not the pill's buttons, so the pill's chrome is not
+ * duplicated here. The days count is what the rail row inherits.
  *
  * The reduced-motion case never reaches here — the pill docks outright. See
  * TrialCountdownPill.

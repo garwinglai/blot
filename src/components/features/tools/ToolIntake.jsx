@@ -9,32 +9,24 @@ import { signupPath } from "@/lib/auth/signupPath";
 /**
  * One form, three tools. Email, website, whatever this tool needs, then Run.
  *
- * ⚠️ EMAIL AND WEBSITE ARE ASKED FOR ON ALL THREE, INCLUDING THE ONES WHERE THE
- * WEBSITE IS NOT OBVIOUSLY NEEDED. It is not a toll: Blot reads that one page
- * before every analysis, so an ad critique knows what the company sells and a
- * campaign read knows what a conversion is worth to them. It is also, honestly,
- * half of what we get out of this — and it is worth more than an email alone,
- * because a domain says what kind of business wrote it down.
+ * Email and website are asked for on all three, including the ones where the
+ * website is not obviously needed: Blot reads that page before every
+ * analysis, so an ad critique knows what the company sells and a campaign
+ * read knows what a conversion is worth to them.
  *
- * ⚠️ VALIDATION IS THE SAME FUNCTIONS THE SERVER USES. lib/tools/intake is pure
- * for exactly this reason. A second, stricter rule in the browser refuses
- * addresses that work; a looser one hands the visitor a spinner and a failure
- * instead of a sentence telling them what to fix.
+ * Validation is the same functions the server uses. lib/tools/intake is pure
+ * for exactly this reason: a stricter browser rule would refuse addresses
+ * that work, a looser one hands the visitor a spinner and a failure instead
+ * of a sentence telling them what to fix.
  *
- * ⚠️ THE BUTTON DOES NOT SAY "RUN". Verification comes first, so the click sends
- * an email rather than starting an analysis, and a button that promises the
- * analysis is lying about what happens next.
+ * The button does not say "Run": verification comes first, so the click
+ * sends an email rather than starting an analysis.
  *
- * ⚠️ THERE IS ONE SUCCESS PATH AND IT IS ALWAYS "CHECK YOUR INBOX". Every
- * submission on all three tools sends a link and starts nothing; the analysis
- * only ever begins when that link is opened.
- *
- * A shortcut for browsers that had verified before once lived here — a signed
- * cookie let the server hand the token straight back and the form navigated
- * directly to the running report. It was removed deliberately: the emailed link
- * is the only thing that proves the submitter can read the address, and skipping
- * it means a run can start for an inbox nobody has demonstrated they own. If it
- * is ever wanted again, it belongs behind that same proof, not instead of it.
+ * There is one success path, always "check your inbox". Every submission on
+ * all three tools sends a link and starts nothing; the analysis only begins
+ * when that link is opened. Any shortcut around this must stay behind the
+ * same proof, since the emailed link is the only thing that proves the
+ * submitter can read the address.
  */
 export default function ToolIntake({
   tool,
@@ -43,10 +35,10 @@ export default function ToolIntake({
   extraValid = true,
   buildBody,
   /**
-   * ⚠️ THE URL FIELD MEANS SOMETHING DIFFERENT ON THE LANDING PAGE TOOL. There it
-   * is the page being analyzed; on the other two it is context about the business.
-   * Same input, same validation, different question — so the label is a prop
-   * rather than three copies of this form.
+   * The URL field means something different on the landing page tool: there
+   * it is the page being analyzed, on the other two it is context about the
+   * business. Same input, same validation, different question, so the label
+   * is a prop rather than three copies of this form.
    */
   websiteLabel = "Your website",
   websitePlaceholder = "acme.com",
@@ -109,11 +101,11 @@ export default function ToolIntake({
         </p>
         <p className="mt-3 text-sm text-slate">
           Nothing there in a couple of minutes? Check spam, then{" "}
-          {/* ⚠️ NO RESEND BUTTON, DELIBERATELY. A resend can only find the run by
-              email address, which is the one lookup the store forbids — and a
-              public endpoint that mails an address on request is a way to mail a
-              stranger repeatedly. Submitting again does the same job: a pending
-              run has spent nothing, so it has not used up the free go. */}
+          {/* No resend button, deliberately: a resend can only find the run
+              by email address, which is the one lookup the store forbids,
+              since a public endpoint that mails an address on request is a
+              way to mail a stranger repeatedly. Submitting again does the
+              same job, since a pending run has spent nothing. */}
           <button
             type="button"
             onClick={() => setSentTo(null)}
@@ -198,12 +190,8 @@ export default function ToolIntake({
           <Button type="submit" size="lg" disabled={!canSubmit} loading={submitting}>
             {tool.cta}
           </Button>
-          {/* ⚠️ THE ONE LINE THAT SURVIVED THE CUT, BECAUSE IT CHANGES WHAT
-              HAPPENS NEXT. Everything else under these fields was explaining
-              things the labels already say. This is not an explanation: the
-              button reads "Read my page" and what actually arrives is an email,
-              and a visitor who is not told that reads the inbox screen as a
-              failure. */}
+          {/* The button reads "Read my page" but what arrives is an email, so
+              a visitor not told that reads the inbox screen as a failure. */}
           <p className="mt-3 text-xs text-slate">We&apos;ll email you a link to start it.</p>
         </div>
       </div>

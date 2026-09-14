@@ -66,11 +66,10 @@ describe("buildReplicationInstruction", () => {
     expect(out).not.toMatch(/Add the text/);
   });
 
-  // NO ELEMENTS IS A REAL CASE, not just a not-throwing case: a SaaS or service
-  // business has no product photo and can still say "copy this ad's layout". This
-  // used to fall through to the with-a-product wording, so the instruction told the
-  // model it had been given a product image to preserve when only the reference was
-  // sent — and a model told to keep a product it cannot see invents one.
+  // No elements is a real case, not just a not-throwing case: a SaaS or service
+  // business has no product photo and can still say "copy this ad's layout". The
+  // instruction must never claim a product image was given when only the
+  // reference was sent, or a model told to keep a product it cannot see invents one.
   it("describes only the reference when there is no element to swap in", () => {
     const out = buildReplicationInstruction({ elements: [] });
     expect(out).toContain("You are given 1 image");
@@ -82,12 +81,12 @@ describe("buildReplicationInstruction", () => {
     expect(out).not.toMatch(/provided element/i);
   });
 
-  // ── The advertiser's own mark (issue #8) ─────────────────────────────────────
+  // ── The advertiser's own mark ─────────────────────────────────────────────
   //
-  // A replicated ad shipped still wearing the reference brand's logo. Rule 1 told
-  // the model to "leave out the reference's logo and write the brand name as the
-  // user's own", which it cannot do without the artwork, so it kept the only mark
-  // in the frame.
+  // "Leave out the reference's logo and write the brand name as the user's own"
+  // is not enough on its own: the model cannot draw a logo from a text
+  // description, so it needs the advertiser's own logo image and an explicit
+  // instruction to place it where the reference's mark sat.
   describe("the logo element", () => {
     it("tells the model to put the advertiser's mark where the reference's sits", () => {
       const out = buildReplicationInstruction({
@@ -106,11 +105,9 @@ describe("buildReplicationInstruction", () => {
       expect(out).toMatch(/do not redraw or restyle it/i);
     });
 
-    // ⚠️ THE TRAP. A logo IS an element, so once it started riding along, a
-    // productless replication had exactly one element and fell off the
-    // nothing-to-swap-in branch straight into "place the provided product into the
-    // spot the reference's product occupies" — pointing at a logo. Keying on a
-    // SUBJECT rather than on element count is what closes it.
+    // ⚠️ A logo is an element, so a productless replication with a logo has one
+    // element, not zero. Keying "nothing to swap in" on a subject role rather than
+    // on element count keeps that from pointing the product-swap instruction at a logo.
     it("a logo alone is still nothing to swap in", () => {
       const out = buildReplicationInstruction({ elements: [{ role: "logo" }], fidelity: "exact" });
       expect(out).toContain("You are given 2 image(s)");
@@ -193,15 +190,11 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
   });
 
   it("takes the product's pose from the REFERENCE — not free, not from the photo", () => {
-    // Two wrong answers here, both shipped at some point:
-    //   1. The inspired free-pose licence ("posed however the composition
-    //      needs") invites a restage, which is not what exact means.
-    //   2. "Keep its own shape and proportions true" locked the pose to the
-    //      SUPPLIED PHOTO's geometry, which fought "place it where the
-    //      reference's product sits, at the same scale and angle". Given a
-    //      stacked 3/4 reference and a flat top-down catalog shot, the model
-    //      resolved that contradiction by pasting the flat photo in.
-    // Right answer: design from the photo, pose from the reference.
+    // Two wrong answers: the inspired free-pose licence ("posed however the
+    // composition needs") invites a restage, which is not what exact means; and
+    // locking the pose to the supplied photo's own geometry fights "place it
+    // where the reference's product sits, at the same scale and angle" when the
+    // two don't match. Right answer: design from the photo, pose from the reference.
     const out = exact().toLowerCase();
     expect(out).not.toMatch(/posed however the composition needs/);
     expect(out).not.toMatch(/keep its own shape and proportions true/);
@@ -217,8 +210,8 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
   });
 
   it("keeps the reference's OTHER subjects through the product swap", () => {
-    // The swap is a swap, not a clearing of the hero region. A reference whose
-    // product was a stack of pads with a dog lying on it came back with no dog.
+    // The swap is a swap, not a clearing of the hero region — a person, pet, or
+    // prop near the reference's product must stay in the frame.
     const out = exact().toLowerCase();
     expect(out).toMatch(/keep every other subject in the reference exactly as it is/);
     expect(out).toMatch(/person, pet, hand, or prop stays/);
@@ -226,8 +219,8 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
   });
 
   it("drops the inspired-mode wording that invites a new scene", () => {
-    // This is the whole bug: "imitate its overall look" + "build a new
-    // advertising image" is an instruction to make something similar.
+    // "Imitate its overall look" + "build a new advertising image" is an
+    // instruction to make something similar, not to reproduce it exactly.
     const out = exact().toLowerCase();
     expect(out).not.toMatch(/imitate its overall look/);
     expect(out).not.toMatch(/build a new advertising image/);
@@ -252,9 +245,8 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
   });
 
   it("KEEPS and rewrites the remaining text rather than deleting it", () => {
-    // The bug this replaced: with no headline supplied, exact mode used to strip
-    // every text block, returning a bare product render with the whole ad — the
-    // banner, headline, and offer bar — gone. The text placement IS the layout.
+    // Text placement is part of the layout exact mode exists to keep, so every
+    // text block must be rewritten in place, not removed.
     for (const args of [{}, { headline: "50% OFF" }]) {
       const out = exact(args).toLowerCase();
       expect(out).toMatch(/keep every other text block in place and rewrite its wording/);
@@ -264,19 +256,14 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
 
   it("blocks the competitor's brand marks AND every claim they make", () => {
     // Carrying a claim over puts another company's proof on the user's ad as a
-    // factual statement about THEIR business. Naming only the numeric claims
-    // wasn't enough: a dogfood replication carried a competitor's badge bar
-    // over word for word ("No Training Needed | 100% Leak-Proof") — feature
-    // promises this product had never been verified against.
+    // factual statement about their business, so numeric claims, features, price,
+    // and what the reference's product does all have to be named, not just logos.
     for (const args of [{}, { headline: "50% OFF" }]) {
       const out = exact(args).toLowerCase();
       expect(out).toMatch(/leave out the reference's logo and watermark/);
       expect(out).toMatch(/review counts, star ratings, prices, discount figures/);
       expect(out).toMatch(/guarantees, certifications/);
       expect(out).toMatch(/feature promises/);
-      // ⚠️ PRICE AND PRODUCT DESCRIPTION were added 2026-08-13. A replication of a
-      // competitor's ad carried "$99/month" and "SEO, Reddit & social" onto a $59
-      // Meta-ads product — a false price and someone else's product, as fact.
       expect(out).toMatch(/what the reference's own product does or which channels it covers/);
       expect(out).toMatch(/write the brand name as the user's own/);
       // Replace with something true, don't just blank the area.
@@ -313,10 +300,9 @@ describe("buildReplicationInstruction — describing the advertiser", () => {
     );
   });
 
-  // ⚠️ Supplied without "for background", the description was set into the ad
-  // verbatim: a panel that held three short lines came back a full paragraph.
-  // The facts are there to write FROM, and a rewritten block that outgrows the
-  // one it replaces has reflowed the layout exact mode exists to keep.
+  // ⚠️ The facts are there to write FROM, not to render verbatim — a rewritten
+  // block that outgrows the one it replaces reflows the layout exact mode exists
+  // to keep.
   it("frames the facts as background rather than as copy to render", () => {
     const out = build("A designer pet pee pad.");
     expect(out).toContain("For background,");
@@ -327,10 +313,8 @@ describe("buildReplicationInstruction — describing the advertiser", () => {
     expect(build(null)).toContain("at the same length as the text it replaces");
   });
 
-  // ⚠️ A plain slice cut this description mid-word and the instruction ran on as
-  // "...all from a single AI c Keep every other text block in place" — a fragment
-  // welded to the next sentence. Everything here is joined with a space, so an
-  // inserted sentence has to close itself.
+  // ⚠️ Everything here is joined with a space, so a cut description has to close
+  // itself with a full stop or it welds onto the next sentence mid-word.
   it("cuts a long description at a sentence, never mid-word", () => {
     const out = build(LONG);
     const stated = out.match(/this advertiser sells: (.*?) Keep every other text block/)[1];
@@ -359,16 +343,10 @@ describe("buildReplicationInstruction — describing the advertiser", () => {
     expect(build("   ")).not.toContain("advertiser sells");
   });
 
-  // ⚠️ REVERSED 2026-08-14, owner's call, on live evidence. This used to assert that
-  // inspired mode says nothing about the advertiser — the reasoning being that it
-  // keeps none of the reference's text blocks, so there is nothing to rewrite.
-  //
-  // That reasoning is wrong about what the image model does. It keeps no text
-  // blocks, but it still WRITES words, and with no facts it writes them about the
-  // only business described to it: the reference's. Dogfooded 2026-08-14, a
-  // `like_this` ad for a Meta ads tool came back reading "Seamless file sharing,
-  // storage & collaboration" over an invented domain. Both fidelities need the
-  // facts; they just use them differently.
+  // ⚠️ Inspired mode keeps none of the reference's text blocks, but the image
+  // model still writes new words — and with no facts supplied, it writes them
+  // about the only business described to it: the reference's, not the advertiser's.
+  // Both fidelities need the facts; they just use them differently.
   it("describes the advertiser in inspired mode too, so the words are about THEM", () => {
     const out = buildReplicationInstruction({
       elements: [], fidelity: "inspired", productFacts: "A designer pet pee pad.",
@@ -377,10 +355,9 @@ describe("buildReplicationInstruction — describing the advertiser", () => {
     expect(out).toMatch(/not its business/i);
   });
 
-  // ⚠️ CAUGHT TWICE, ON BOTH PATHS. "blot.ai" came out of inspired, the ban went in
-  // there, and the next dogfood bound as EXACT and shipped "blot.com". Exact is the
-  // worse case: the reference's layout has a URL slot and "rewrite every other text
-  // block" aims the model at it with nothing true to put there.
+  // ⚠️ Both paths need the ban. Exact is the worse case: the reference's layout
+  // can have a URL slot, and "rewrite every other text block" aims the model at
+  // it with nothing true to put there.
   it.each(["inspired", "exact"])("bans an invented domain on the %s path", (fidelity) => {
     const out = buildReplicationInstruction({ elements: [], fidelity });
     expect(out).toMatch(/no web address, domain, @handle or QR code/i);
@@ -395,13 +372,11 @@ describe("buildReplicationInstruction — describing the advertiser", () => {
     expect(out).toMatch(/take its layout, not its colours/i);
   });
 
-  // ⚠️ EXACT RECOLOURS TOO — reversed within the hour, on live evidence. The first
-  // cut left exact alone, reasoning that the owner asked for THAT layout and its
-  // palette is part of it. True when the reference is their own ad; false and
-  // damaging when it is a competitor's, which is the common case. Dogfooding it, a
-  // "keep the layout" request bound as exact and the ad came back in the reference
-  // brand's blue — the precise ad-to-landing-page mismatch this work is about.
-  // Structure is what exact preserves; hue is identity.
+  // ⚠️ Exact recolours too. Leaving the reference's palette alone is only right
+  // when the reference is the advertiser's own ad; when it's a competitor's,
+  // which is the common case, keeping their colors is the exact ad-to-landing-page
+  // mismatch this work exists to prevent. Structure is what exact preserves; hue
+  // is identity.
   it("recolours an exact replication to the advertiser's palette", () => {
     const out = buildReplicationInstruction({
       elements: [], fidelity: "exact", brandColors: ["#7D8791", "#BBA8CF"],
@@ -421,13 +396,10 @@ describe("buildReplicationInstruction — describing the advertiser", () => {
 });
 
 /**
- * ⚠️ WHAT THE ADVERTISER ACTUALLY SELLS.
- *
- * Replication was the last creative path that never saw businessType, so every
- * one of them spoke as if it were swapping a physical SKU. Live 2026-08-13: an
- * event-florals business was told to preserve its service's "label", and a SaaS
- * ad was told to keep a dashboard's "materials". The art director has been
- * business-typed since businessTypeRegisters existed; this makes them agree.
+ * ⚠️ What the advertiser actually sells. Replicating without businessType speaks
+ * as if every subject were a physical SKU — telling a service business to
+ * preserve its "label", or a SaaS ad to keep a dashboard's "materials". This
+ * keeps replication's vocabulary agreeing with the businessType-aware art director.
  */
 describe("buildReplicationInstruction — the subject's own vocabulary", () => {
   const forType = (businessType) =>
@@ -478,13 +450,11 @@ describe("buildReplicationInstruction — the subject's own vocabulary", () => {
   });
 
   /**
-   * ⚠️ THE INSET HOLE. "Leave out the reference's logo and watermark" names ONE
-   * mark, and a frame has many: an exact replication came back clean at the top
-   * level with a third-party wordmark sitting inside a depicted screen. That was
-   * never "the reference's logo", so the line never reached it.
-   *
-   * The t2i path states this about the whole frame; exact mode skips the art
-   * director by design, so it has to be stated here too. Same wording on purpose.
+   * ⚠️ "Leave out the reference's logo and watermark" names one mark, and a frame
+   * can have many — a third-party wordmark inside a depicted screen is not "the
+   * reference's logo". The claim has to cover the whole frame. The t2i path states
+   * this via the art director; exact mode skips the art director, so it has to be
+   * stated here too, in the same wording.
    */
   it("claims the WHOLE frame for the advertiser, not just the reference's own mark", () => {
     const out = buildReplicationInstruction({ elements: [], fidelity: "exact" });
@@ -500,12 +470,9 @@ describe("buildReplicationInstruction — the subject's own vocabulary", () => {
   });
 
   /**
-   * ⚠️ A SUPERLATIVE IS A CLAIM, and the list only named numbers and features.
-   * Replicating the Lumi AI reference on 2026-08-15: wordmark swapped to Blot,
-   * palette swapped, every panel rewritten — and the strapline under the mark came
-   * through word for word as "The world's first fully automated marketing
-   * assistant", asserted about Blot. Not a number, so nothing on the list caught
-   * it, and it reads like boilerplate so a reviewer skims past it.
+   * ⚠️ A superlative is a claim, not just numbers and named features. A carried-over
+   * strapline like "the world's first fully automated marketing assistant" reads
+   * like boilerplate, so it has to be named explicitly or a reviewer skims past it.
    */
   it("refuses to carry over the reference's market-position claims", () => {
     for (const fidelity of ["exact", "inspired"]) {

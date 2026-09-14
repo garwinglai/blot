@@ -65,14 +65,8 @@ export function deriveGeoSummary(geo) {
  * fit in a couple of words. Same branch order and same readers as
  * deriveGeoSummary on purpose: the brief saying "Within 15 mi of your business"
  * while the ad set it describes is named "US" is the failure this exists to
- * prevent.
- *
- * That was live. A florist in Atlanta, targeting a 15-mile radius, got an ad set
- * called "Prospecting — US" (2026-08-13). The targeting was right; only the name
- * lied. Three separate copies of a private `primaryGeoLabel` had drifted apart,
- * and the one the leads path used knew nothing but country codes, so it fell
- * through to a hardcoded "US". An owner reading that name would reasonably
- * believe their $100/day was going nationwide.
+ * prevent — keep this the one place that derives a short geo name, not a second
+ * private copy that can drift out of sync.
  *
  * Returns null when there's nothing to say, so the caller picks its own default.
  *

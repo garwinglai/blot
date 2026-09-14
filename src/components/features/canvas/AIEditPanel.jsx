@@ -74,9 +74,8 @@ export default function AIEditPanel({
         )}
       </button>
 
-      {/* Kept from the old quick-edit pills: background removal runs a dedicated
-          cutout model (birefnet), so it is the one thing here the instruction box
-          genuinely cannot do. The prompt presets went with the section. */}
+      {/* Background removal runs a dedicated cutout model (birefnet), which the
+          instruction box cannot do. */}
       <button
         type="button"
         onClick={() => onAction("remove_bg")}

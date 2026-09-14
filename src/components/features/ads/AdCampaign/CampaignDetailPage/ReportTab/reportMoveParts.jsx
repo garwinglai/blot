@@ -43,15 +43,7 @@ export function MoveIcon({ state, onToggle = null, label = "", busy = false }) {
   const className = `w-4 h-4 shrink-0 ${ICON_COLORS[state] || ICON_COLORS.open}`;
   if (!onToggle) return <Icon className={`${className} mt-px`} aria-hidden="true" />;
 
-  /**
-   * ⚠️ IT LOOKS LIKE A CHECKBOX, SO IT HAS TO BE ONE. The whole moves column reads as a checklist
-   * and every card leads with a check — but ticking one used to be possible only by opening a chat
-   * and telling Blot you had done it. For a task the owner finished in thirty seconds two days ago,
-   * that is a conversation to close a to-do.
-   *
-   * A real button, not a div with a click: it has to be reachable by keyboard and announce its
-   * state, because for some people this is the only way to complete anything on this board.
-   */
+  // A real button with the checkbox role, so it is reachable by keyboard and announces its state.
   const done = state === "done";
   return (
     <button
@@ -107,13 +99,8 @@ export function ResolvedFooter({ state, at, onAskBlot }) {
 }
 
 /**
- * Tag a card's opener with the card's TITLE, so the owner's own message says which one they
- * clicked.
- *
- * The message is otherwise the same four words on every card ("What's this about?"), and clicking
- * three in a row produced three identical bubbles with nothing in the scrollback to tell them
- * apart. The title is the topic and belongs in their message. The detail paragraph under it is the
- * briefing, and does not — that reaches Blot through the card's id either way.
+ * Tag a card's opener with the card's title, so the owner's own message says which one they
+ * clicked. The detail paragraph stays out, since it reaches Blot through the card's id.
  */
 export function withTopic(question, title) {
   return title ? `${question} "${title}"` : question;

@@ -68,9 +68,7 @@ describe("attributionValue", () => {
 
 describe("toPreviewProps — what the placement preview is fed", () => {
   it("reads the copy off ad.creative, where transformAd actually puts it", () => {
-    // ⚠️ The regression this guards: reading headline/body off the AD returns undefined for
-    // every field, and the preview renders an empty card that reads as a broken ad rather
-    // than a mapping mistake.
+    // Reading headline/body off the ad itself returns undefined and renders an empty card.
     const p = toPreviewProps({
       creative: {
         title: "Get 20% off", body: "Ends Sunday", description: "Free shipping",

@@ -1,49 +1,36 @@
 /**
  * Everything the /apply page claims, in one file.
  *
- * ⚠️ THIS PAGE MAKES A FINANCIAL OFFER TO STRANGERS, which is a different kind
- * of copy from the rest of the site. "We spend $3,000 and you repay it only if
- * it works" is a term, not a tagline, and every sentence below that touches
- * money, duration or ownership is one somebody could hold us to. Four of them
- * are marked UNCONFIRMED: they are the mechanics the owner has not yet fixed,
- * and they need a decision before this page carries traffic.
+ * ⚠️ This page makes a financial offer. Every sentence that touches money,
+ * duration or ownership is a term somebody could hold us to. Lines marked
+ * UNCONFIRMED need a decision before this page carries traffic.
  *
- * ⚠️ THE READER ALREADY RUNS ADS. This is the same owner-operator the rest of
- * the site is written for (see CLAUDE.md), and their first reaction to a free
- * $3,000 is "what's the catch". So the catch is stated on the page, above the
- * form, in the same size as the offer. A giveaway that hides its terms until
- * after the form reads like a lead magnet, and this reader has filled in enough
- * of those to recognise one.
+ * The reader already runs ads and asks "what's the catch", so the catch is
+ * stated above the form, the same size as the offer.
  *
- * ⚠️ ONE WINNER. Every count on this page has to agree with that, including the
- * FAQ. If it ever becomes three, `SPOTS` is not the only line to change.
+ * ⚠️ One winner. Every count on the page, including the FAQ, has to agree with
+ * that. `SPOTS` is not the only line to change if it grows.
  */
 
 /** The route. Referenced by the footer link, the sitemap and the JSON-LD. */
 export const APPLY_PATH = "/apply";
 
 /**
- * Is the giveaway launched?
+ * Is the giveaway launched? Flipping this one boolean is the entire launch.
  *
- * ⚠️ FLIPPING THIS ONE BOOLEAN IS THE ENTIRE LAUNCH, and that is why it exists
- * rather than three separate edits. Hiding the footer link alone would NOT have
- * kept this private: the sitemap submits /apply to Google directly, so the page
- * would have been crawled, indexed and served in search results while looking
- * unlaunched to anyone reading the site. "Not linked" and "not discoverable" are
- * different things, and only the second one is what unlaunched means.
- *
- * false hides all three at once:
+ * false hides the page from discovery in all three places at once:
  *   - the footer link (components/features/landing/Footer)
  *   - the sitemap entry (app/sitemap.js)
- *   - and it adds noindex/nofollow to the page (app/apply/page.jsx)
+ *   - noindex/nofollow on the page (app/apply/page.jsx)
  *
- * ⚠️ THE ROUTE STAYS REACHABLE EITHER WAY. /apply is still in middleware's
- * publicRoutes and still renders, so the URL can be sent to someone for review.
- * This controls discovery, not access. Anyone who has the link can open it.
+ * Hiding only the footer link is not enough, since the sitemap submits /apply
+ * to Google directly.
  *
- * ⚠️ noindex IS NOT RETROACTIVE. If this page is ever live long enough to be
- * indexed, flipping this back to false asks Google to drop it but does not
- * un-publish it instantly. Decide before promoting, not after.
+ * ⚠️ This controls discovery, not access. /apply stays in middleware's
+ * publicRoutes, so anyone with the link can open it.
+ *
+ * ⚠️ noindex is not retroactive. Once indexed, flipping back to false asks
+ * Google to drop the page but does not remove it instantly.
  */
 export const APPLY_IS_LIVE = false;
 
@@ -63,10 +50,8 @@ export const APPLY = {
   hero: {
     eyebrow: `${SPOTS} business. $${MONTHLY_SPEND.toLocaleString()} a month.`,
     /**
-     * ⚠️ THE NUMBER AND THE TERM IN ONE SENTENCE, deliberately. Splitting them
-     * across a headline and a subhead means the reader spends the gap between
-     * them assuming the worst, and the worst thing they assume is worse than
-     * what we are actually asking for.
+     * The number and the term stay in one sentence. Split across headline and
+     * subhead, the reader assumes a worse catch than the real one.
      */
     title: "We will spend $3,000 a month on ads for your business",
     sub: "You pay none of it back unless the ads make you money. In exchange, we get to tell the story of what happened.",
@@ -76,9 +61,8 @@ export const APPLY = {
   },
 
   /**
-   * The trade, in two columns. ⚠️ WHAT WE ASK FOR IS THE SAME SIZE ON SCREEN AS
-   * WHAT WE GIVE. This is the section that decides whether the page reads as an
-   * offer or as bait.
+   * The trade, in two columns. What we ask for is the same size on screen as
+   * what we give, so the page reads as an offer and not as bait.
    */
   trade: {
     giveTitle: "What you get",
@@ -97,11 +81,10 @@ export const APPLY = {
       },
       {
         /**
-         * ⚠️ UNCONFIRMED — the exact repayment mechanic. "Unless we make money"
-         * needs a definition (profit? revenue? a ROAS floor? measured over what
-         * window, attributed how?) before this page is promoted. The line below
-         * is honest about there being a written agreement precisely so the page
-         * is not the agreement.
+         * ⚠️ UNCONFIRMED: the exact repayment mechanic. "Unless we make money"
+         * needs a definition (profit, revenue or a ROAS floor, over what window,
+         * attributed how) before this page is promoted. The copy points to a
+         * written agreement so the page is not the agreement.
          */
         title: "You repay nothing if it does not work",
         body: "If the ads do not make you money, you owe us nothing and you keep everything we built. If they do, we agree the split in writing before a single dollar is spent.",
@@ -153,7 +136,7 @@ export const APPLY = {
 
   form: {
     title: "Apply",
-    /** ⚠️ UNCONFIRMED — the review timeline. Set it or cut the sentence. */
+    /** ⚠️ UNCONFIRMED: the review timeline. Set it or cut the sentence. */
     sub: "Two minutes. We read every one and reply either way.",
     submit: "Send my application",
     submitting: "Sending...",
@@ -166,9 +149,8 @@ export const APPLY = {
       arr: "Current revenue, last 12 months",
     },
     /**
-     * ⚠️ THE THREE CHECKBOXES ARE THE RECORD, NOT DECORATION. Each one is stored
-     * as its own column with a CHECK constraint, so an application that exists is
-     * one where all three were ticked. See the migration.
+     * Each checkbox is stored as its own column with a CHECK that it is true, so
+     * an application that exists is one where all three were ticked.
      */
     confirms: {
       us: "My business is based in the United States",
@@ -185,11 +167,8 @@ export const APPLY = {
   },
 
   /**
-   * ⚠️ THE FAQ IS ALSO THE STRUCTURED DATA. These exact pairs are emitted as
-   * FAQPage JSON-LD by the page, which is the one thing on this page with a real
-   * chance of an organic impression. Keep the answers self-contained: a rich
-   * result shows the answer without the page around it, so "see above" is
-   * useless there.
+   * ⚠️ These pairs are also emitted as FAQPage JSON-LD. Keep each answer
+   * self-contained, since a rich result shows it without the page around it.
    */
   faq: {
     title: "The obvious questions",
@@ -233,16 +212,12 @@ export const APPLY = {
 /**
  * Revenue bands for the form.
  *
- * ⚠️ BANDS, NOT A NUMBER FIELD, and it is a conversion decision rather than a
- * lazy one. Asking a stranger to type their exact annual revenue into a public
- * form is where applications die, and this offer only needs to tell a $2m
- * business from a $50k one. See the column comment in the migration.
+ * Bands, not a number field. Asking a stranger for exact revenue loses
+ * applications, and the offer only needs to tell a $2m business from a $50k one.
+ * $50k-$200k a month is $600k-$2.4m a year, so good applicants land in the
+ * middle bands.
  *
- * The bands are cut around the reader this product is for: $50k-$200k a month is
- * $600k-$2.4m a year, so the middle three are where a good applicant lands and
- * the outer two exist to identify the ones who are not a fit yet.
- *
- * ⚠️ THE `value` STRINGS ARE STORED IN THE DATABASE. Renaming one orphans every
+ * ⚠️ The `value` strings are stored in the database. Renaming one orphans every
  * row already written under the old key.
  */
 export const ARR_BRACKETS = [

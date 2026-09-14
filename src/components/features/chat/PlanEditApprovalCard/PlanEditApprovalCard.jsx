@@ -10,7 +10,7 @@ import { useMoney } from "@/contexts/CurrencyContext";
 // detail page — a SIBLING React tree to the chat, with no shared state. So the
 // instant an edit starts applying we fire a window event (scoped by planId) that
 // the launch button listens for and disables itself against, and clear it when the
-// apply settles. Mirrors the existing blot:* window-event pattern used elsewhere.
+// apply settles.
 function emitPlanApply(planId, active) {
   if (typeof window === "undefined" || !planId) return;
   window.dispatchEvent(

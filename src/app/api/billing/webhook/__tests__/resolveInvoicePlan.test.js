@@ -8,12 +8,10 @@ vi.mock("@/services/email", () => ({}));
 const { resolveInvoicePlan } = await import("../route");
 
 /**
- * The regression: a semi-annual subscription resolved as "monthly", which gave
- * the subscriber a SIX MONTH credit cycle (one grant to cover half a year) and
- * made the drip cron skip them forever. It happened because the interval was
- * only ever inferred from our env price-id map and Stripe metadata, and both
- * can be unset. These tests run with NO env price ids configured on purpose —
- * that is the broken condition, and the interval must still come out right.
+ * A semi-annual subscription resolved as "monthly" gets a six-month credit cycle.
+ * The env price-id map and Stripe metadata can both be unset, so these tests run
+ * with NO env price ids configured on purpose, and the interval must still come
+ * out right.
  */
 const stripeWith = (price, metadata = {}) => ({
   subscriptions: { retrieve: async () => ({ items: { data: [{ price }] }, metadata }) },
@@ -39,8 +37,7 @@ describe("resolveInvoicePlan", () => {
     expect(r).toEqual({ plan: "light", interval: "monthly" });
   });
 
-  // The exact coupling that caused the bug: a recognised plan must no longer
-  // drag a wrong interval along with it.
+  // A recognised plan must not drag a wrong interval along with it.
   it("uses metadata for the interval when the price carries no recurring data", async () => {
     const r = await resolveInvoicePlan(
       stripeWith({ id: "price_unknown" }, { plan: "light", interval: "semiannual" }),

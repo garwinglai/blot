@@ -148,9 +148,8 @@ export function computeProductCohortMetrics(productId, orders, customers) {
   const cohort_product_repeat_rate = productRepeaters / cohort.length;
 
   // 6. Product-scoped AOV — average revenue per product-containing order
-  //    across the cohort. Currency-mixed rows are dropped (can't average
-  //    across currencies honestly); a majority-currency pass is a future
-  //    refinement if stores run multi-currency heavily.
+  //    across the cohort. Line items are summed as-is, with no currency
+  //    handling.
   let pricedOrderCount = 0;
   let pricedOrderTotalCents = 0;
   for (const [, productOrders] of productOrdersByCustomer) {
@@ -180,9 +179,8 @@ export function computeProductCohortMetrics(productId, orders, customers) {
   //     while cohort_product_aov_cents above stays at $10 (line-item revenue only).
   //
   //     This is the conversion-value signal that should drive ad break-even
-  //     math — the strategist's resolver writes this to products.aov_cents at
-  //     Shopify sync time, replacing the (less informative) per-line metric
-  //     for that specific use case.
+  //     math. syncProductBasketAovs writes it to products.aov_cents at Shopify
+  //     sync time.
   //
   //     Iterates ALL orders again (not productOrdersByCustomer) because we need
   //     line items the FILTER above dropped (anything that wasn't this product).

@@ -1,31 +1,25 @@
 /**
  * The free Instagram handle, where the Ad Library actually carries one.
  *
- * ⚠️ THE AD SEARCH RESPONSE HAS NO INSTAGRAM FIELD. Probed 2026-09-02 on a full
- * page of results: `instagram_actor_name` and `ig_username` do not exist in this
- * shape at all, even though all 28 ads had run on Instagram. Anything that reads
- * those keys here gets undefined forever. The only Instagram that reaches us is
- * incidental — a url that happens to point at instagram.com:
+ * ⚠️ The ad search response has no Instagram field. `instagram_actor_name` and
+ * `ig_username` do not exist in this shape, even for ads that ran on Instagram.
+ * The only Instagram that reaches us is incidental, a url that happens to point
+ * at instagram.com:
  *
  *   page_profile_uri — the advertiser is Instagram-native, so their "page" IS an
  *                      Instagram profile (arrives as instagram.com/_u/<handle>)
  *   link_url         — the ad's destination happens to be an Instagram profile
  *
- * ⚠️ COVERAGE IS 4% AND IT IS NOT ALWAYS THE BUSINESS. Measured across 6
- * keywords / 113 unique advertisers: 5 had a free handle, and 2 of the 4 that
- * could be checked pointed somewhere else — Whatnot resolved to `lisamarienap`
- * (a creator running branded content) and Willis Cosmetic Surgery to
- * `drzachwillis` (the surgeon's personal account, not the practice).
+ * ⚠️ Coverage is low and the handle is not always the business. It can be a
+ * creator running branded content, or a founder's personal account.
  *
- * So this is a LEAD, not a verified handle, and callers must record the source
+ * So this is a lead, not a verified handle, and callers must record the source
  * so the UI can say which is which. resolveInstagram (the paid companies
- * lookup, 8/10 coverage) is what produces a trustworthy one.
+ * lookup) is what produces a trustworthy one.
  *
- * ⚠️ DO NOT GUESS THE HANDLE FROM THE FACEBOOK ALIAS. It is the obvious free
- * win and it is wrong 9 times out of 10 — measured: cerave -> `ceraveusa`,
- * solawave -> `solawaveco`, whatnot -> `lisamarienap`. Every failure produces a
- * plausible link to a real but wrong account, which is worse than a blank cell
- * because nobody double-checks a link that looks right.
+ * ⚠️ Do not guess the handle from the Facebook alias. It is usually wrong
+ * (cerave -> `ceraveusa`), and a plausible link to a real but wrong account is
+ * worse than a blank cell because nobody double-checks a link that looks right.
  */
 
 /** Reserved Instagram paths a regex would otherwise hand back as a handle. */
