@@ -1079,6 +1079,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             viewedStep={resolvedStep}
             setViewedStep={setViewedStep}
             filling={blotFilling}
+            generating={generatingCreatives}
             onLaunch={handlePush}
             onViewCampaign={handleViewCampaign}
             isLaunched={plan?.status === "pushed" || !!pushSuccess}

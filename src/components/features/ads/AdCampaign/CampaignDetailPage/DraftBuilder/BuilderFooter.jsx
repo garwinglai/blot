@@ -6,8 +6,9 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
 /**
  * One button, and an honest reason when it is off.
  *
- * Off the Review node it reads "Finish and review" and unlocks when the tree
- * has no warnings left. On Review it becomes "Launch as Drafts in Meta" — the
+ * Off the Review node it reads "Review" and unlocks when the tree has no
+ * warnings left. It is the only way to Review: the tree has no row for it. On
+ * Review it becomes "Launch as Drafts in Meta" — the
  * label says drafts because that is what the push actually creates: campaign,
  * ad sets, and ads, all paused, waiting for the owner to turn them on.
  *
@@ -46,7 +47,7 @@ export default function BuilderFooter({
     );
   }
 
-  const label = onReviewNode ? "Launch as Drafts in Meta" : "Finish and review";
+  const label = onReviewNode ? "Launch as Drafts in Meta" : "Review";
   const disabled = onReviewNode ? launchBlocked || !ready : !ready;
   const handler = onReviewNode ? onLaunch : onReview;
 

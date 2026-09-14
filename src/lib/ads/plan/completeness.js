@@ -3,7 +3,7 @@
  *
  * Three surfaces ask that question and they must never disagree:
  *   1. the builder's nav tree (which folder shows a ⚠)
- *   2. the builder's footer (is "Finish and review" clickable)
+ *   2. the builder's footer (is "Review" clickable)
  *   3. the chat prompt (what Blot tells the owner is left)
  *
  * ⚠️ THEY USED TO BE THREE SEPARATE READS. `isPlanComplete` and

@@ -2,6 +2,7 @@
 
 import { PlusIcon, DocumentTextIcon } from "@heroicons/react/24/outline";
 import Tooltip from "@/components/ui/Tooltip";
+import { Button } from "@/components/ui/Button";
 import { adSetNavLabel } from "@/lib/ads/plan/naming";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import NodeMarker from "./NodeMarker";
@@ -17,11 +18,16 @@ import NodeMarker from "./NodeMarker";
  * Selection is by node, and every node maps onto the shared URL params
  * (`?step=`, `?adset=`, `?ad=`) so deep links and the chat's active-ad scoping
  * keep working.
+ *
+ * Review is not a row. It is where the footer's one button goes, so it is
+ * reached the same way from every node, and `?step=launch` still opens it.
  */
 export default function BuilderNavTree({
   planData,
   creatives = [],
   completeness,
+  // ad_index values the running creative batch still owes (generatingAds.js).
+  generatingAds = new Set(),
   node,
   onSelect,
   onAddMore,
@@ -36,9 +42,6 @@ export default function BuilderNavTree({
   }
 
   const campaignMissing = completeness?.campaign?.missing || [];
-  // The review node is ready when everything under it is — it has nothing of
-  // its own to fill in, so it mirrors the tree rather than inventing a state.
-  const allReady = !!completeness?.ok;
 
   return (
     <nav className="self-start sticky top-0 py-1 w-full min-w-0" aria-label="Campaign structure">
@@ -110,6 +113,7 @@ export default function BuilderNavTree({
                           missing={ad.missing}
                           complete={ad.missing.length === 0}
                           loading={loading}
+                          generating={generatingAds.has(ad.adIndex)}
                         />
                       }
                       label={ad.name}
@@ -126,28 +130,14 @@ export default function BuilderNavTree({
             </li>
           );
         })}
-
-        <li className="pt-1">
-          <NodeButton
-            active={node.kind === "review"}
-            onClick={() => onSelect({ kind: "review" })}
-            marker={<NodeMarker complete={allReady} loading={loading} />}
-            label="Review"
-            tooltip="The last read before anything is created on Meta"
-            weight="font-medium"
-          />
-        </li>
       </ul>
 
+      {/* A button, not a row: it adds to the tree rather than being part of it.
+          Full width, so its edges line up with the row highlights above. */}
       {canEdit && (
-        <button
-          type="button"
-          onClick={onAddMore}
-          className="mt-2 w-full inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] text-slate hover:text-plum hover:bg-plum/5 transition-colors"
-        >
-          <PlusIcon className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">Add more</span>
-        </button>
+        <Button variant="outline-plum" size="xs" icon={PlusIcon} fullWidth onClick={onAddMore} className="mt-3">
+          Add
+        </Button>
       )}
     </nav>
   );

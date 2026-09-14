@@ -12,11 +12,28 @@ import Tooltip from "@/components/ui/Tooltip";
  *   ✓  ready
  *   ◯  nothing required is missing, but nothing has been done either
  *
+ * Plus a spinner while the answer is not in yet: slate while the draft loads,
+ * plum while Blot is building this ad. The plum one is the same glyph as the
+ * "Generating creatives" card, so the row and the card read as one event.
+ * Every glyph is 16px, so a swap never moves the label.
+ *
  * ⚠️ THE WARNING NAMES THE FIELDS. "Missing fields required" alone sends the
  * owner clicking through every section hunting for the blank — the tooltip
  * knows exactly which ones, so it says them.
  */
-export default function NodeMarker({ missing = [], complete = false, loading = false }) {
+export default function NodeMarker({ missing = [], complete = false, loading = false, generating = false }) {
+  // Ahead of the warning: an ad mid-build is missing its image by definition,
+  // and a red mark on work that is under way reads as something gone wrong.
+  if (generating) {
+    return (
+      <span
+        className="shrink-0 w-4 h-4 rounded-full border-2 border-plum/25 border-t-plum animate-spin"
+        role="img"
+        aria-label="Building this ad"
+      />
+    );
+  }
+
   if (loading) {
     return (
       <span

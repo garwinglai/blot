@@ -9,6 +9,7 @@ import BuilderFooter from "./BuilderFooter";
 import AddMoreModal from "./AddMoreModal";
 import { useBuilderNode } from "./useBuilderNode";
 import { useRailWidth } from "./useRailWidth";
+import { generatingAdIndexes } from "./generatingAds";
 
 /**
  * A draft campaign as one screen: the structure on the left, whatever is
@@ -47,12 +48,15 @@ export default function DraftBuilder({
   // Blot is writing into this draft right now (fill_campaign_draft). The panes
   // dim rather than unmount, so the owner watches their own form fill in.
   filling = false,
+  // The creative batch is building. Each ad it still owes spins in the tree.
+  generating = false,
   // Rendered flush above the footer, anchored to it, so the "generating
   // creatives" card reads the same on every node instead of each pane carrying
   // its own copy.
   banner = null,
 }) {
   const { node, select } = useBuilderNode({ viewedStep, setViewedStep });
+  const generatingAds = generatingAdIndexes(creatives, generating);
   const { railWidth, startRailDrag } = useRailWidth();
   const [addOpen, setAddOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -132,6 +136,7 @@ export default function DraftBuilder({
             planData={planData}
             creatives={creatives}
             completeness={completeness}
+            generatingAds={generatingAds}
             node={node}
             onSelect={select}
             onAddMore={() => setAddOpen(true)}
