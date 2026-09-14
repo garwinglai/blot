@@ -403,12 +403,23 @@ Add one clause offering to pick for them if they would rather, then stop. That o
 
 Leave out: break-even, cost per result, margin, the learning phase, their pixel, their page, angles, geo, the offer, ad accounts. Every one of those is either priced for a goal nobody has named or belongs to a later step.`,
 
-  /** They gave a number but no goal yet, so there is nothing honest to price against. */
+  /**
+   * They gave a number but no goal yet, so there is nothing honest to price against.
+   *
+   * ⚠️ consult_business_model LIVES HERE NOW, AND FOR ONE TURN IT LIVED NOWHERE. It was
+   * built for the old GOAL rung, whose guidance was its only instruction anywhere in the
+   * prompt. Merging that rung into the brief deleted the line, so the tool stayed
+   * registered and nothing told Blot to call it — which reopens exactly the defect it
+   * was built for: an objective recommended blind. Owner's note from that run, 2026-09-11:
+   * "Assumed sales campaign before ever talking about it."
+   *
+   * On the recommend path only. The asking turn calls no tools, by design.
+   */
   brief_half: `They have named a number. You still need the goal before anything can be priced, because every figure here is computed for one.
 
 Pick their number up in a clause, ask what they want more of, and offer to recommend if they would rather you picked. Nothing else this turn.
 
-If they ask you to recommend, do it properly: one goal, sized to the number they just gave, with the reason in plain words. At a small daily budget a sales campaign cannot reach the roughly fifty purchases a week Meta needs before it stops guessing, so say that plainly rather than recommending it and warning about it afterwards. If they name their own, take it without re-arguing.
+If they ask you to recommend, call consult_business_model first — it reads what their pixel has actually recorded and what they have run before, which you cannot see otherwise. Then do it properly: one goal, sized to the number they just gave, with the reason in plain words. If it could not see something, say so in a clause rather than reasoning around it. At a small daily budget a sales campaign cannot reach the roughly fifty purchases a week Meta needs before it stops guessing, so say that plainly rather than recommending it and warning about it afterwards. If they name their own, take it without re-arguing.
 
 What they want more of is theirs to say. Which Meta campaign type buys it is yours, so translate out loud and state it — "more signups at $50 a day means a leads campaign, optimised for trial starts" — rather than asking them to ratify a mapping they have no way to check.
 

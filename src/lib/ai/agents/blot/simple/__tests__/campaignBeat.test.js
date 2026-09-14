@@ -427,7 +427,31 @@ describe("the brief asks before it recommends", () => {
   /** The recommendation itself belongs to the turn AFTER they answer. */
   it("recommends properly once they ask for one", () => {
     expect(renderBeatBlock(BEATS.BRIEF, { budgetNamed: true }))
-      .toMatch(/If they ask you to recommend, do it properly/);
+      .toMatch(/Then do it properly: one goal/);
+  });
+
+  /**
+   * ⚠️ A TOOL WITH NO INSTRUCTION IS A TOOL THAT NEVER RUNS. consult_business_model's only
+   * mention anywhere in the prompt was the old GOAL rung, and merging that rung into the
+   * brief deleted it. The objective went back to being recommended blind.
+   */
+  it("reads the pixel and past campaigns before recommending an objective", () => {
+    expect(renderBeatBlock(BEATS.BRIEF, { budgetNamed: true }))
+      .toMatch(/If they ask you to recommend, call consult_business_model first/);
+  });
+
+  it("still calls nothing on the asking turn", () => {
+    expect(block).not.toMatch(/call consult_business_model/);
+  });
+
+  /** Every tool the ladder depends on must be named by at least one beat. */
+  it("leaves no strategy tool without an instruction to call it", () => {
+    const all = Object.values(__test__.BEAT_GUIDANCE).join("\n");
+    for (const tool of ["consult_business_model", "consult_budget_assessment", "set_campaign_goal",
+      "diagnose_campaign", "confirm_campaign_diagnosis", "consult_offer_options", "confirm_offer",
+      "confirm_angles", "propose_ad_scenes", "confirm_ad_scenes", "build_campaign"]) {
+      expect(all, `nothing tells Blot to call ${tool}`).toContain(tool);
+    }
   });
 
   it("keeps the goal in the owner's words, not Meta's", () => {
