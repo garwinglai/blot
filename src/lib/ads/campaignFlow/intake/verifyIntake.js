@@ -59,6 +59,9 @@ export function verifyIntake(extracted, transcript) {
     close_rate_pct: e.close_rate_pct > 0 && e.close_rate_pct <= 100 && ownerSaidRate(text, e.close_rate_pct) ? e.close_rate_pct : null,
     lead_value_cents: saidCents(e.lead_value_amount),
     stated_cost_per_result_cents: saidCents(e.cost_per_result_amount),
+    margin_pct: e.margin_pct > 0 && e.margin_pct < 100 && ownerSaidAmount(text, e.margin_pct) ? e.margin_pct : null,
+    unit_cost_cents: saidCents(e.unit_cost_amount),
+    product_type: e.product_type && e.product_type_quote && ownerSaidPhrase(said, e.product_type_quote) ? e.product_type : null,
   };
 }
 

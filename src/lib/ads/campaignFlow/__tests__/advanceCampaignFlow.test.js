@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { advanceCampaignFlow, CONTINUE_WITHOUT_TEXT } from "../advanceCampaignFlow";
 import { mergeIntake } from "../research/researchRecord";
+import { productPatch } from "../research/saveProductFacts";
 
 /** An in-memory conversations row that mergeConversationKey can read and write. */
 function fakeSupabase(metadata = {}) {
@@ -51,6 +52,19 @@ describe("advanceCampaignFlow", () => {
     expect(extract).not.toHaveBeenCalled();
   });
 
+  it("records the owner's go on the strategy Blot just put to them", async () => {
+    const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1 }], agreed_at: null, agreed_version: null };
+    const proposed = [{ role: "assistant", content: "That's the plan. [Go](/action/go)" }];
+
+    const asked = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] }, campaign_strategy: { ...strategy } });
+    const out = await advanceCampaignFlow(args(asked, { transcript: [...proposed, { role: "user", content: "Go" }] }));
+    expect(out.strategy).toMatchObject({ agreed_version: 1, agreed_owner_said: "Go" });
+
+    const changed = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] }, campaign_strategy: { ...strategy } });
+    const kept = await advanceCampaignFlow(args(changed, { transcript: [...proposed, { role: "user", content: "yes but make it $400 a day and drop ad 3" }] }));
+    expect(kept.strategy.agreed_at).toBeNull();
+  });
+
   it("keeps a wave-through across a re-read that found nothing new", async () => {
     const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "margin" }, { id: "voice" }] } });
     await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: gathered([{ id: "margin" }]) }));
@@ -61,6 +75,22 @@ describe("advanceCampaignFlow", () => {
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBe("t");
     await persistResearch({ ...args(supabase), intake: {}, sections: {}, gaps: [{ id: "meta_connection" }] });
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBeNull();
+  });
+});
+
+describe("closing a gap in the answer", () => {
+  it("saves a margin the owner typed before reading again, and names what closed", async () => {
+    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "margin", label: "Profit margin" }] } });
+    const saveFacts = vi.fn(async () => ({ saved: ["margin_percent"] }));
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("margin is about 60%"), extract: async () => ({ margin_pct: 60 }), gather: gathered([]), saveFacts }));
+    expect(saveFacts).toHaveBeenCalledWith(expect.objectContaining({ productId: "p1", verified: { margin_pct: 60 } }));
+    expect(out.closedGaps).toEqual(["Profit margin"]);
+  });
+
+  it("patches only what was asked", () => {
+    const gaps = [{ id: "margin" }];
+    expect(productPatch({ gaps, verified: { unit_cost_cents: 1500, product_type: "service" }, priceCents: 5900 })).toEqual({ margin_percent: 75, cost_cents: 1500 });
+    expect(productPatch({ gaps: [], verified: { margin_pct: 60 }, priceCents: 5900 })).toEqual({});
   });
 });
 

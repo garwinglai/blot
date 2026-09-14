@@ -237,3 +237,21 @@ export function ownerJustAffirmed(history) {
   const said = normalizeSaid(last.content);
   return said.length > 0 && said.length <= 40 && AFFIRMATIVE.test(said);
 }
+
+const GO = /^(y|ya|yes|yep|yeah|yup|sure|ok|okay|go|go ahead|do it|lets do it|lets go|looks good|sounds good|love it|perfect|great|ship it|build it|approved?|agreed?)\b/;
+const QUALIFIED = /\b(but|except|change|instead|only|dont|not|no|wait|actually|before|if)\b|\d/;
+
+/**
+ * A plain yes to Blot's last message, which asked a question or offered the Go button.
+ * Stricter than ownerJustAffirmed because it agrees a whole plan: "yes but make it $400"
+ * is a change, not a go.
+ */
+export function ownerSaidGo(history) {
+  const msgs = (history || []).filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string");
+  const last = msgs.at(-1);
+  const before = msgs.at(-2);
+  if (last?.role !== "user" || before?.role !== "assistant") return false;
+  if (!before.content.includes("?") && !/\]\(\/action\/go\)/i.test(before.content)) return false;
+  const said = normalizeSaid(last.content);
+  return GO.test(said) && !QUALIFIED.test(said) && said.split(" ").length <= 5;
+}

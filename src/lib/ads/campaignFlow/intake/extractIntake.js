@@ -27,6 +27,10 @@ const schema = z.object({
   close_rate_pct: z.number().nullable().describe("The percent of leads they say become paying customers, e.g. 25 for '1 in 4' or '25%'. Null if never said."),
   lead_value_amount: z.number().nullable().describe("What they say one lead is worth to them, in whole currency. Null if never said."),
   cost_per_result_amount: z.number().nullable().describe("What they say a sale or lead ACTUALLY costs them on their own ads today, in whole currency. Null for a hope or a target."),
+  margin_pct: z.number().nullable().describe("The profit margin percent they state for the product. Null if never said."),
+  unit_cost_amount: z.number().nullable().describe("What one unit costs them to make or deliver, in whole currency. Null if never said."),
+  product_type: z.enum(["physical_product", "digital_product", "service", "subscription"]).nullable().describe("Only when they said what kind of product it is."),
+  product_type_quote: z.string().nullable(),
 });
 
 function renderTranscript(transcript) {
