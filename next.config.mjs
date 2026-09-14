@@ -28,22 +28,15 @@ const nextConfig = {
   // 20 of them, including /api/chat/stream — 500'd at module load on Vercel with
   // "ERR_DLOPEN_FAILED: libvips-cpp.so.8.18.3". Globs that match nothing (the linux
   // binaries on a mac build) are a no-op, so listing every platform is safe.
-  //
-  // public/fonts: the ad renderer reads these woff2 files off disk and inlines
-  // them as base64 so a rendered ad never depends on a font CDN. Nothing in JS
-  // imports them, so the tracer can't find them and they'd be absent in prod —
-  // where the failure is silent (ads render in the wrong typeface, not an error).
   outputFileTracingIncludes: {
     "/**": [
       "./node_modules/next/dist/compiled/source-map/**",
       "./node_modules/@img/sharp-libvips-*/**",
       "./node_modules/@img/sharp-linux-*/**",
       "./node_modules/@img/sharp-darwin-*/**",
-      "./public/fonts/**",
       // The ffmpeg binary is fetched by ffmpeg-static's postinstall and referenced only as a
       // runtime path string, so nothing in JS points at it for the tracer to follow. Without
-      // this it is absent in production and text overlay is silently off — the same failure
-      // mode as the fonts above.
+      // this it is absent in production and text overlay is silently off.
       "./node_modules/ffmpeg-static/**",
     ],
   },
