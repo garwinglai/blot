@@ -1,0 +1,79 @@
+/**
+ * Price, check and save a proposed strategy. What propose_strategy runs.
+ *
+ * The strategy is priced for ITS objective and budget, which may differ from what the
+ * owner opened with. When research already priced that objective, its cost projection
+ * is reused, so the blueprint quotes the same cost the research did and no model call is
+ * spent twice; only the arithmetic that depends on the strategy is redone. A strategy
+ * with errors is returned to Blot to fix and never saved.
+ */
+import { priceCampaign } from "@/lib/ads/business/priceCampaign";
+import { buildEconomicsPin } from "@/lib/ads/business/economicsPin";
+import { mergeConversationKey } from "../mergeConversationKey";
+import { readResearch } from "../research/researchRecord";
+import { defaultReaders } from "../research/researchReaders";
+import { withMoney } from "../prompt/factLines";
+import { computeStrategyMath } from "./strategyMath";
+import { checkStrategy } from "./checkStrategy";
+import { persistStrategyVersion, readStrategyRecord } from "./strategyRecord";
+
+/** Research's projection for this objective, in the shape priceCampaign reuses. */
+function projectionFrom(research, objective) {
+  const option = (research?.sections?.economics?.options || []).find((o) => o.objective === objective);
+  const p = option?.projected;
+  if (!(p?.cents > 0)) return null;
+  return {
+    objective,
+    projected_cpa_range_cents: p.range?.mid > 0 ? p.range : { low: Math.round(p.cents * 0.8), mid: p.cents, high: Math.round(p.cents * 1.2) },
+    projected_source: p.source || null,
+    projected_confidence: p.confidence || null,
+  };
+}
+
+export async function recordStrategy({
+  supabase, userId, conversationId, conversation, productId, strategy, industry = null, currency = "USD",
+  readers = defaultReaders, price = priceCampaign, nowIso = new Date().toISOString(),
+}) {
+  const research = readResearch(conversation, { productId });
+  if (!research) return { recorded: false, fix_these: ["Research has not run for this product yet, so there is nothing to argue a strategy from."] };
+
+  const io = { supabase, userId };
+  const [product, market] = await Promise.all([
+    readers.loadProduct({ ...io, productId }),
+    readers.loadMarket(io).catch(() => null),
+  ]);
+  const reused = projectionFrom(research, strategy.objective);
+  const priorKnowledge = reused ? null : await readers.loadPriorKnowledge({ ...io, productId, objective: strategy.objective }).catch(() => null);
+  const priced = await price({
+    objective: strategy.objective, product, dailyBudgetCents: strategy.daily_budget_cents, industry,
+    brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents,
+    closeRatePct: strategy.close_rate_pct, leadValueCents: strategy.lead_value_cents,
+    statedCpaCents: research.intake?.objective === strategy.objective ? research.intake.stated_cost_per_result_cents : null,
+    pin: reused, priorKnowledge,
+  });
+
+  const math = computeStrategyMath({ strategy, priced, product, nowIso });
+  const { errors, warnings } = checkStrategy({ strategy, sections: research.sections, math, priced });
+  if (errors.length) return { recorded: false, fix_these: errors };
+
+  const writeIo = { supabase, userId, conversationId, conversation };
+  const saved = await persistStrategyVersion({ ...writeIo, productId, strategy, math, warnings, nowIso });
+  if (!saved.persisted) return { recorded: false, fix_these: ["The strategy could not be saved. Try propose_strategy again."] };
+
+  // The plan brief reads its projection off this pin, so the built plan quotes the cost the owner agreed to.
+  const range = priced.projected?.range?.mid > 0 ? priced.projected.range : reused?.projected_cpa_range_cents;
+  const pin = buildEconomicsPin({
+    productId, objective: strategy.objective, objectiveOrigin: "user_stated",
+    projectedCpaCents: priced.projected?.cents, projectedRangeCents: range,
+    projectedSource: priced.projected?.source, projectedConfidence: priced.projected?.confidence,
+    engine: "campaign_strategy", pinnedAtIso: nowIso,
+  });
+  if (pin) await mergeConversationKey({ ...writeIo, key: "economics_pin", mutate: () => pin });
+
+  return {
+    recorded: true,
+    version: readStrategyRecord(conversation, { productId })?.current || null,
+    math: withMoney(math, currency),
+    tradeoffs: warnings.map((w) => w.say),
+  };
+}
