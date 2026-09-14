@@ -13,9 +13,6 @@ export const GUARDED_PREFIXES = [
   "/brand",
   "/ads",
   "/onboarding",
-  // /design-preview is the temporary Phase 5 plan-brief design preview surface;
-  // remove from this list when /design-preview is deleted.
-  "/design-preview",
 ];
 
 /**
