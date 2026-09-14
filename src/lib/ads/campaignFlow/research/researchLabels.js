@@ -51,7 +51,10 @@ export const researchLabels = {
     found: (n) => `Looked at ${plural(n, "creative")}`,
   },
   economics: {
-    start: (noun, budgetDisplay) => (budgetDisplay ? `Working out what a ${noun} can cost at ${budgetDisplay} a day` : `Working out what a ${noun} can cost`),
-    found: (e) => (e?.projected_cost_display ? `Priced a ${e.result_noun} at about ${e.projected_cost_display}` : "Couldn't price this yet"),
+    start: (nouns, budgetDisplay) => `Working out what a ${nouns.join(" and a ")} can cost${budgetDisplay ? ` at ${budgetDisplay} a day` : ""}`,
+    found: (section) => {
+      const costed = (section?.options || []).filter((o) => o.projected_cost_display);
+      return costed.length ? `Priced ${costed.map((o) => `a ${o.result_noun} at about ${o.projected_cost_display}`).join(" and ")}` : "Couldn't price this yet";
+    },
   },
 };

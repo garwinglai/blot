@@ -21,7 +21,7 @@ import { buildBrandSection } from "./brandSection";
 import { buildPageSection } from "./pageSection";
 import { buildAccountSection } from "./accountSection";
 import { buildCreativesSection } from "./creativesSection";
-import { buildEconomicsSection } from "./economicsSection";
+import { buildEconomicsSection, buildEconomicsOption, candidateObjectives, resultNoun } from "./economicsSection";
 import { deriveGaps } from "./gaps";
 
 export async function gatherResearch({
@@ -66,13 +66,16 @@ export async function gatherResearch({
   if (integration) progress.done("past", past ? L.past.found(accountSection.past) : "Couldn't read past campaigns");
 
   let economics = buildEconomicsSection(null);
-  if (objective && productRow) {
+  if (productRow) {
+    const objectives = candidateObjectives(objective, productRow.product_type);
     const budget = dailyBudgetCents ? formatMoney(dailyBudgetCents, currency) : null;
-    economics = await tracked(progress, { key: "economics", label: L.economics.start(objective === "LEADS" ? "lead" : "sale", budget), found: L.economics.found, fallback: economics }, async () => buildEconomicsSection(await priceCampaign({
-      objective, product: productRow, dailyBudgetCents, industry,
-      brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents,
-      pin: meta.economics_pin?.product_id === productId ? meta.economics_pin : null, priorKnowledge,
-    }), { currency }));
+    const pin = meta.economics_pin?.product_id === productId ? meta.economics_pin : null;
+    const priceOne = async (candidate) => buildEconomicsOption(await priceCampaign({
+      objective: candidate, product: productRow, dailyBudgetCents, industry,
+      brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents, pin, priorKnowledge,
+    }), { currency });
+    economics = await tracked(progress, { key: "economics", label: L.economics.start(objectives.map(resultNoun), budget), found: L.economics.found, fallback: buildEconomicsSection(null, { reason: "pricing_failed" }) },
+      async () => buildEconomicsSection(await Promise.all(objectives.map(priceOne))));
   }
 
   const sections = {

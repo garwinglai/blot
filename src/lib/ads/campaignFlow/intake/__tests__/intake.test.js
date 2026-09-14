@@ -1,0 +1,49 @@
+import { describe, it, expect, vi } from "vitest";
+import { verifyIntake, ownerSaidAmount, intakeComplete } from "../verifyIntake";
+import { extractIntake } from "../extractIntake";
+
+const t = (...owner) => owner.flatMap((c) => [{ role: "assistant", content: "What can you spend a day, and what do you want more of?" }, { role: "user", content: c }]);
+
+describe("ownerSaidAmount", () => {
+  it("matches the number however it was written", () => {
+    expect(ownerSaidAmount("about $1,500 a month", 1500)).toBe(true);
+    expect(ownerSaidAmount("1.5k/mo", 1500)).toBe(true);
+    expect(ownerSaidAmount("$300/day", 300)).toBe(true);
+    expect(ownerSaidAmount("$1500", 150)).toBe(false);
+  });
+});
+
+describe("verifyIntake", () => {
+  it("keeps a budget the owner said and converts it to daily cents", () => {
+    const v = verifyIntake({ budget_amount: 3000, budget_period: "month", goal: "trial signups", goal_quote: "more trial signups" }, t("3000 a month, want more trial signups"));
+    expect(v.daily_budget_cents).toBe(9868);
+    expect(v.goal).toBe("trial signups");
+    expect(intakeComplete(v)).toBe(true);
+  });
+
+  it("drops a number the owner never typed", () => {
+    const v = verifyIntake({ budget_amount: 500, budget_period: "day", goal: "sales", goal_quote: "sales" }, t("let's grow sales"));
+    expect(v.daily_budget_cents).toBeNull();
+    expect(intakeComplete(v)).toBe(false);
+  });
+
+  it("accepts handing both decisions to Blot", () => {
+    const v = verifyIntake({ budget_deferred_quote: "you pick", goal_deferred_quote: "your call" }, t("you pick the budget, goal is your call too"));
+    expect(v).toMatchObject({ budget_deferred: true, goal_deferred: true });
+    expect(intakeComplete(v)).toBe(true);
+  });
+
+  it("recognises going ahead without the missing information only in their words", () => {
+    expect(verifyIntake({ continue_without_quote: "skip that" }, t("skip that, keep going")).continue_without).toBe(true);
+    expect(verifyIntake({ continue_without_quote: "go ahead without it" }, t("ok")).continue_without).toBe(false);
+  });
+});
+
+describe("extractIntake", () => {
+  it("verifies what the model returns and survives a failed call", async () => {
+    const generate = vi.fn(async () => ({ object: { budget_amount: 200, budget_period: "day", goal: "leads", goal_quote: "more leads" } }));
+    expect((await extractIntake({ transcript: t("$200/day, more leads"), generate })).daily_budget_cents).toBe(20000);
+    const failing = vi.fn(async () => { throw new Error("down"); });
+    expect(intakeComplete(await extractIntake({ transcript: t("$200/day"), generate: failing }))).toBe(false);
+  });
+});

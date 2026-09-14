@@ -1,0 +1,50 @@
+/**
+ * Read the campaign intake out of the conversation: the daily budget, the goal, and
+ * whether the owner handed either one to Blot or asked to go ahead without fixing
+ * what research found missing.
+ *
+ * A fast, non-reasoning model, because this runs before the turn starts and the owner
+ * is waiting. Every value it returns is checked against the owner's own words by
+ * verifyIntake before anything uses it.
+ */
+import { z } from "zod";
+import { generateObjectWithFallback } from "@/lib/ai/core/router";
+import { verifyIntake } from "./verifyIntake";
+
+const RECENT_MESSAGES = 12;
+
+const schema = z.object({
+  budget_amount: z.number().nullable().describe("The number they said they will spend, as written. Null if they never named one."),
+  budget_period: z.enum(["day", "week", "month"]).nullable().describe("What that amount covers. Null if no amount."),
+  budget_deferred_quote: z.string().nullable().describe("Their exact words handing the budget to you, e.g. 'you pick the budget'. Null otherwise."),
+  goal: z.string().nullable().describe("What they want more of, in a few plain words, e.g. 'trial signups'. Null if never said."),
+  goal_quote: z.string().nullable().describe("Their exact words the goal came from."),
+  goal_deferred_quote: z.string().nullable().describe("Their exact words handing the goal to you. Null otherwise."),
+  objective_named: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).nullable().describe("Only when they named a campaign type outright, e.g. 'a leads campaign'."),
+  objective_quote: z.string().nullable(),
+  continue_without_quote: z.string().nullable().describe("Their exact words asking to go ahead without adding the missing information. Null otherwise."),
+});
+
+function renderTranscript(transcript) {
+  return (transcript || []).slice(-RECENT_MESSAGES)
+    .map((m) => `${m.role === "user" ? "OWNER" : "BLOT"}: ${String(m.content || "").slice(0, 800)}`)
+    .join("\n\n");
+}
+
+export async function extractIntake({ transcript, productTitle = null, meter, generate = generateObjectWithFallback }) {
+  const prompt = [
+    `Read this conversation about a Meta ad campaign${productTitle ? ` for ${productTitle}` : ""}.`,
+    "Pull out only what the OWNER said. Quotes must be copied from the owner's messages exactly.",
+    "Leave a field null when the owner has not said it. Never infer a number.",
+    "",
+    renderTranscript(transcript),
+  ].join("\n");
+
+  try {
+    const { object } = await generate("fast", { schema, prompt, temperature: 0, meter }, "claude-haiku");
+    return verifyIntake(object, transcript);
+  } catch (err) {
+    console.warn("[extractIntake] failed (non-fatal):", err?.message || err);
+    return verifyIntake(null, transcript);
+  }
+}

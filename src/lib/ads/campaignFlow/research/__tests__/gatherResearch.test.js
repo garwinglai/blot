@@ -49,7 +49,7 @@ describe("gatherResearch", () => {
     expect(out.sections.page).toMatchObject({ read: true, reused: true });
     expect(out.sections.account.pixel).toMatchObject({ state: "read", leads_28d: 30 });
     expect(out.sections.account.past.count).toBe(1);
-    expect(out.sections.economics).toMatchObject({ priced: true, needs_lead_value: true, projected_cost_display: "$40" });
+    expect(out.sections.economics).toMatchObject({ priced: true, needs_lead_value: true, options: [{ objective: "LEADS", projected_cost_display: "$40" }] });
     expect(out.gaps.map((g) => g.id)).toEqual(["lead_value"]);
 
     const labels = out.progressRows.map((r) => r.label);
@@ -83,6 +83,17 @@ describe("gatherResearch", () => {
     expect(readers.readPixel).not.toHaveBeenCalled();
     expect(readers.loadPastAdSets).not.toHaveBeenCalled();
     expect(out.gaps.map((g) => g.id)).toContain("ad_account_choice");
-    expect(out.sections.economics).toMatchObject({ priced: false, reason: "no_objective" });
+  });
+
+  it("prices every campaign type the product could run when the owner named none", async () => {
+    const base = { supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1", intake: normalizeIntake({ dailyBudgetCents: 30000, goal: "more customers" }), brandKit: BRAND_KIT };
+    const software = await gatherResearch({ ...base, readers: fakeReaders() });
+    expect(software.sections.economics.options.map((o) => o.objective)).toEqual(["SALES", "LEADS"]);
+    expect(software.gaps.map((g) => g.id)).not.toContain("lead_value");
+    expect(software.progressRows.map((r) => r.label)).toContain("Priced a sale at about $40 and a lead at about $40");
+
+    const service = await gatherResearch({ ...base, readers: fakeReaders({ loadProduct: vi.fn(async () => ({ ...BLOT, product_type: "service" })) }) });
+    expect(service.sections.economics.options.map((o) => o.objective)).toEqual(["LEADS"]);
+    expect(service.gaps.map((g) => g.id)).toContain("lead_value");
   });
 });
