@@ -22,14 +22,6 @@
  * so a class assembled from fragments generates no CSS at all.
  */
 
-/**
- *   xs  28  a second action inside a dense row — a card footer, a list item
- *   sm  32  the panel default: toolbars, inline actions, modal footers
- *   md  36  a control on a form row, beside an Input or a SearchInput
- *   lg  44  the one call to action on a marketing page or a full-width modal
- */
-export const CONTROL_HEIGHTS = { xs: "h-7", sm: "h-8", md: "h-9", lg: "h-11" };
-
 export const BUTTON_SIZES = {
   xs: { box: "h-7 px-2.5 gap-1 text-[12px]", icon: "w-3.5 h-3.5" },
   sm: { box: "h-8 px-3 gap-1.5 text-[13px]", icon: "w-4 h-4" },

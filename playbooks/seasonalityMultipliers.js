@@ -23,7 +23,6 @@
 // Cross-industry base: all 21 industries use this unless overridden below.
 //                    Jan   Feb   Mar   Apr   May   Jun   Jul   Aug   Sep   Oct   Nov   Dec
 const BASE =        [0.77, 0.83, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.05, 1.20, 1.15];
-const BASE_REASONS = { peak: "holiday season ad competition", dip: "post-holiday ad spending reset" };
 
 // Industry overrides — only where we have per-vertical monthly data from SuperAds 2025.
 const OVERRIDES = {
@@ -38,8 +37,6 @@ const OVERRIDES = {
   },
 };
 
-const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-
 /** Returns seasonal CPA multiplier. 1.0 = baseline. Clamped 0.5-2.0. */
 export function getSeasonalMultiplier(industryLabel, date = new Date()) {
   const entry = OVERRIDES[industryLabel];
@@ -47,13 +44,3 @@ export function getSeasonalMultiplier(industryLabel, date = new Date()) {
   return Math.max(0.5, Math.min(2.0, mult));
 }
 
-/** Returns human-readable seasonal context, or null if within normal range (0.90-1.05). */
-export function getSeasonalContext(industryLabel, date = new Date()) {
-  const entry = OVERRIDES[industryLabel];
-  const mult = entry ? entry.m[date.getMonth()] : BASE[date.getMonth()];
-  if (mult <= 1.05 && mult >= 0.90) return null;
-  const pct = Math.round(Math.abs(mult - 1.0) * 100);
-  const dir = mult > 1.0 ? "higher" : "lower";
-  const reason = mult > 1.0 ? (entry?.peak || BASE_REASONS.peak) : (entry?.dip || BASE_REASONS.dip);
-  return `Ad costs are typically ${pct}% ${dir} in ${MONTHS[date.getMonth()]} due to ${reason}`;
-}

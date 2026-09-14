@@ -42,5 +42,3 @@ export const HORMOZI_VALUE_EQUATION_PROMPT = `
 - Effort: Reduce friction ("no coding", "easy setup", "beginner-friendly").
 - Avoid generic claims. Lead with outcome and proof when possible.`;
 
-/** Combined Ogilvy + Hormozi block for prompt injection. */
-export const OGILVY_HORMOZI_COMBINED_PROMPT = OGILVY_PROMPT + HORMOZI_VALUE_EQUATION_PROMPT;

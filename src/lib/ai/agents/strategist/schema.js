@@ -306,23 +306,6 @@
 // ── Runtime helpers ──────────────────────────────────────────────────────
 
 /**
- * Minimal shape check — like `validatePlanDataShape` in planDataSchema.js.
- * Returns the array of missing-field paths (empty when valid).
- *
- * @param {*} draft
- * @returns {string[]}
- */
-export function validateWorkingDraft(draft) {
-  if (!draft || typeof draft !== "object") return ["(root is not an object)"];
-  const missing = [];
-  if (!draft.user_inputs || typeof draft.user_inputs !== "object") missing.push("user_inputs");
-  if (!("context_snapshot" in draft)) missing.push("context_snapshot");
-  if (!draft.blot_decisions || typeof draft.blot_decisions !== "object") missing.push("blot_decisions");
-  if (typeof draft.updated_at !== "string") missing.push("updated_at");
-  return missing;
-}
-
-/**
  * Empty working_draft shape for first-turn initialization. context_snapshot
  * stays null until loaders populate it.
  *

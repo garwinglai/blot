@@ -2,11 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-// The arithmetic lives next door and has no dependencies. Re-exported here so
-// the existing import sites keep working; new code should reach for
-// @/utils/colorMath directly.
-export { hexToRgb, formatRgb, isLightColor, migrateColors } from "./colorMath";
-
 /**
  * Naming a colour, without paying for the dictionary up front.
  *
@@ -47,18 +42,6 @@ function loadLookup() {
       });
   }
   return namePromise;
-}
-
-/**
- * The closest name for a hex value. Resolves once the dictionary has loaded.
- *
- * @param {string} hex - Hex color (with or without #)
- * @returns {Promise<string>} Color name like "Electric Violet"
- */
-export async function getColorName(hex) {
-  if (!hex) return "Unknown";
-  const nearest = await loadLookup();
-  return nearest(hex)?.name || "Unknown";
 }
 
 /**

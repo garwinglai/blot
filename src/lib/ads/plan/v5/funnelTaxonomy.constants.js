@@ -103,19 +103,6 @@ export const SAAS_STAGE_REQUIRES = Object.freeze({
   paid: ["pixel_installed", "capi_recommended"],
 });
 
-/**
- * Why `paid` is never an optimization target.
- *
- * Meta's default attribution is 7-day click / 1-day view. Trial-to-paid and
- * free-to-paid conversions land well outside that for most SaaS, so the event
- * either never attributes back to the ad or attributes so sparsely that it
- * cannot train delivery. The plan reasons about `paid` for economics; the
- * strategist optimizes on `signup`. Surfaced to the LLM in buildChoicePrompt.
- *
- * Source: Meta attribution windows (7d click / 1d view default) | confidence: HIGH
- */
-export const PAID_CONVERSION_IS_OUT_OF_WINDOW = true;
-
 export const SAAS_SIGNUP_V1 = Object.freeze({
   id: SAAS_FUNNEL_TAXONOMY_ID,
   video_stages: SAAS_VIDEO_STAGES,
@@ -320,17 +307,6 @@ export const EVERY_BAND_METRIC = Object.freeze(
     .filter((m, i, all) => all.findIndex((o) => o.metric === m.metric) === i),
 );
 
-// Source: kind enum from ALL_BAND_METRICS | confidence: HIGH
-export const BAND_KINDS = Object.freeze(["stage", "delivery", "creative", "intent", "revenue"]);
-
-// Source: tier provenance taxonomy (3-tier cascade) | confidence: HIGH
-export const BAND_TIERS = Object.freeze([
-  "tier1_product_learnings",  // per-campaign metrics from this product's past campaigns
-  "tier1_brand_aggregate",    // brand-level fallback (across products)
-  "tier2_llm_research",       // LLM research with cited sources
-  "tier3_unavailable",        // AI-down sentinel; band has null low/high
-]);
-
 /**
  * Return the band metric catalog for a taxonomy, filtered by creative mix.
  * Static-only campaigns drop video-only metrics (hook, hold_rate).
@@ -368,38 +344,3 @@ export function bandMetricSchema(metric, taxonomyId = FUNNEL_TAXONOMY_ID) {
   return undefined;
 }
 
-/**
- * Convert new-shape `expected_bands` array to the legacy `expected_funnel_bands`
- * shape consumed by computeFunnelStates + funnel-chart UI.
- *
- * Filters to kind="stage" entries and renames fields to the legacy contract.
- * Boundary helper — the analyzer's internal funnel_state model is stage-keyed
- * by design (per master §11), so this conversion preserves the right
- * abstraction at the boundary.
- *
- * Non-stage bands (delivery, creative, intent, revenue) pass through untouched
- * in the source `expected_bands` array; the diagnostic branches that need
- * them (deliveryFailure, hookFailure, checkoutFriction) read them directly
- * by metric key.
- *
- * @param {Array<Object>} expectedBands — new-shape ExpectedBand entries
- * @returns {Array<Object>} legacy stage-band shape
- */
-export function legacyStageBandsFromExpectedBands(expectedBands) {
-  if (!Array.isArray(expectedBands)) return [];
-  return expectedBands
-    .filter((b) => b.kind === "stage")
-    .map((b) => ({
-      stage: b.metric,
-      low_pct: b.low,
-      high_pct: b.high,
-      // Impression band carries counts (not rates); preserve that for UI.
-      ...(b.metric === "impression"
-        ? { low_count: b.low, high_count: b.high, value_kind: "count" }
-        : {}),
-      source: b.source,
-      confidence: b.confidence,
-      data_volume: b.data_volume,
-      requires: b.requires || [],
-    }));
-}

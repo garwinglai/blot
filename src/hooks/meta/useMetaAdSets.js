@@ -63,26 +63,3 @@ export function useMetaAdSets(options = {}) {
   };
 }
 
-/**
- * Hook to fetch a single Meta ad set by ID
- * @param {string} adsetId - Ad Set ID
- * @returns {Object} SWR response with ad set (includes targeting details)
- */
-export function useMetaAdSet(adsetId) {
-  const { data, error, isLoading, mutate } = useSWR(
-    adsetId ? `/api/ads/meta/adsets/${adsetId}` : null,
-    fetcher,
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      dedupingInterval: 60000,
-    }
-  );
-
-  return {
-    adset: data?.adset || null,
-    isLoading,
-    error: error || data?.error,
-    mutate,
-  };
-}

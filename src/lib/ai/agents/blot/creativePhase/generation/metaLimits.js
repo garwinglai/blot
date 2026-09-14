@@ -77,21 +77,3 @@ export function lengthZone(field, text) {
   return "green";
 }
 
-/**
- * Does this text survive on screen without a "See more"? The one question the
- * generation path and the variant gate both need to ask, so they ask it here
- * rather than each reaching for a different threshold.
- */
-export function fitsOnScreen(field, text) {
-  const limits = META_LIMITS[field];
-  if (!limits) return true;
-  return (text || "").length <= limits.display_max;
-}
-
-/**
- * The cap generation is held to. Separate from api_max on purpose: api_max is
- * "Meta will reject this", display_max is "a person will never read this".
- */
-export function shippedMax(field) {
-  return META_LIMITS[field]?.display_max ?? null;
-}

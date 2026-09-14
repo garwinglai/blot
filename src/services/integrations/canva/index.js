@@ -7,4 +7,3 @@ export {
   decodeOAuthState,
 } from "./oauth";
 
-export { refreshCanvaToken } from "./refreshToken";

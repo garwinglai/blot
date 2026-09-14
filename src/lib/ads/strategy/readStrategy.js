@@ -62,11 +62,6 @@ export function isStale(doc, name) {
   return fieldStatus(doc, name) === STATUS.STALE;
 }
 
-/** Blot put it up and nobody has answered. Usable, not attributable. */
-export function isProposed(doc, name) {
-  return fieldStatus(doc, name) === STATUS.PROPOSED;
-}
-
 /**
  * May Blot say the owner agreed to this?
  *

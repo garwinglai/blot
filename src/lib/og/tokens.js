@@ -16,7 +16,6 @@ export const SLATE = "#685F54";
 // someone sees in the share card is what they get when they sign up.
 export const CHAT_GROUND = "#151419"; // --color-paper, dark
 export const CHAT_INK = "#eceaf0"; // --color-ink, dark
-export const APRICOT = "#F4A798"; // --color-apricot-deep, dark: the Analyzing label
 
 // ⚠️ THE USER BUBBLE IS raised (#2b2934), NOT THE card (#1f1d26) THE REAL
 // BUBBLE USES. Against paper, card is a 4% step — correct in the product, where

@@ -1,16 +1,3 @@
-// Visual style tags for brand aesthetics
-export const VISUAL_STYLE_TAGS = [
-  { id: "minimal", label: "Minimal" },
-  { id: "bold", label: "Bold" },
-  { id: "playful", label: "Playful" },
-  { id: "elegant", label: "Elegant" },
-  { id: "modern", label: "Modern" },
-  { id: "vintage", label: "Vintage" },
-  { id: "organic", label: "Organic" },
-  { id: "geometric", label: "Geometric" },
-  { id: "warm", label: "Warm" },
-  { id: "cool", label: "Cool" },
-];
 
 // Industry options for business context — single source of truth is
 // playbooks/industriesMeta.js. This re-export keeps existing consumers

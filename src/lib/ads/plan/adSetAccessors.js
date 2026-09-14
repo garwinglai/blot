@@ -30,11 +30,6 @@ export function getAdSets(planData) {
   return adSetContainer(planData)?.ad_sets ?? [];
 }
 
-/** A stable ref for an ad set at a given index — its own id, else the index. */
-export function adSetRef(adSet, index) {
-  return adSet?.id ?? index;
-}
-
 /** Replace the ad-set list, writing back into whichever shape the plan uses. */
 export function replaceAdSets(planData, nextAdSets) {
   if (Array.isArray(planData?.ad_sets)) {

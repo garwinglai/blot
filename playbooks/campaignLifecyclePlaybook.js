@@ -17,19 +17,6 @@
 import { FATIGUE_THRESHOLDS } from "./creativeFatiguePlaybook";
 import { SCALING_RULES } from "./scalingPlaybook";
 
-export const PLAYBOOK_META = {
-  lastReviewed: "2026-04-17",
-  nextReviewDue: "2026-07-17",
-  sources: [
-    { name: "Meta Help Center — Learning Phase", url: "https://www.facebook.com/business/help/2628521100959440", accessed: "2026-04-17" },
-    { name: "Meta — Budget Change Impact", url: "https://www.facebook.com/business/help/214319341922580", accessed: "2026-04-17" },
-    { name: "Jon Loomer — Dormancy Reset", url: "https://www.jonloomer.com/learning-phase/", accessed: "2026-04-17" },
-    { name: "Benly.ai — Frequency Fatigue", url: "https://benly.ai/blog/ad-frequency", accessed: "2026-03-27" },
-    { name: "Marpipe — Scaling", url: "https://marpipe.com/blog/scaling-meta-ads", accessed: "2026-03-27" },
-  ],
-  valuesToVerify: ["LIFECYCLE_THRESHOLDS"],
-};
-
 /**
  * All thresholds in one place. Tagged with research quality.
  * Referenced by cron pipeline, diagnosis engine, and chat injection.

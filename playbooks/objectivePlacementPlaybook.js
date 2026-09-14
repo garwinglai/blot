@@ -109,30 +109,6 @@ const STAY_WITH_SALES_REASON =
 const WHY_NOT_TRAFFIC =
   "Traffic campaigns find clickers, not buyers. The data doesn't transfer when you switch to Sales later.";
 
-/** User-facing goal keywords. */
-const SALES_GOALS = ["sales", "sell", "conversions", "purchases", "revenue"];
-const LEADS_GOALS = ["leads", "signups", "contacts", "bookings", "donations", "donate", "demos", "demo", "trials", "free trial"];
-const ENGAGEMENT_GOALS = [
-  "engagement", "video views", "reels", "likes", "shares", "comments",
-  "messenger", "video view", "watch",
-];
-
-/**
- * Infer user's stated goal from text.
- * @param {string} text - User message
- * @returns {"sales" | "leads" | "traffic" | "awareness" | "engagement" | null}
- */
-export function inferUserGoal(text) {
-  if (!text || typeof text !== "string") return null;
-  const lower = text.toLowerCase();
-  if (SALES_GOALS.some((g) => lower.includes(g))) return "sales";
-  if (LEADS_GOALS.some((g) => lower.includes(g))) return "leads";
-  if (lower.includes("traffic") || lower.includes("clicks")) return "traffic";
-  if (lower.includes("awareness") || lower.includes("reach")) return "awareness";
-  if (ENGAGEMENT_GOALS.some((g) => lower.includes(g))) return "engagement";
-  return null;
-}
-
 const META_OBJECTIVE_BY_GOAL = {
   leads: "OUTCOME_LEADS",
   traffic: "OUTCOME_TRAFFIC",
@@ -353,14 +329,6 @@ function recommendForLeads({ budgetCents, cplCents, businessModel }) {
   }
 
   return { metaObjective: "OUTCOME_LEADS", userFacingReason: null, recommendationReason: null, insistProceedMessage: null, shouldAskAovMargin: false };
-}
-
-/**
- * Message to surface when user insists on an objective despite recommendation.
- * Use when effectiveObjective differs from user's choice and user_insists_on_objective is true.
- */
-export function getInsistProceedMessage(rec, requestedObjective, budgetDisplay) {
-  return rec.insistProceedMessage ?? rec.recommendationReason ?? null;
 }
 
 const GOAL_TO_META = {

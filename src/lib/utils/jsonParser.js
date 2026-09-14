@@ -154,42 +154,6 @@ function attemptJsonFix(jsonString) {
 }
 
 /**
- * Validate that a parsed JSON object has required fields
- *
- * @param {Object} obj - Parsed JSON object
- * @param {string[]} requiredFields - List of required field names
- * @param {string} context - Context for error messages
- * @throws {Error} If required fields are missing
- */
-export function validateRequiredFields(obj, requiredFields, context = "JSON") {
-  const missing = requiredFields.filter((field) => !(field in obj));
-
-  if (missing.length > 0) {
-    throw new Error(
-      `[${context}] Missing required fields: ${missing.join(", ")}`
-    );
-  }
-}
-
-/**
- * Safe JSON parse with fallback
- * Returns default value instead of throwing on error
- *
- * @param {string} text - Text to parse
- * @param {*} defaultValue - Default value if parsing fails
- * @param {string} context - Context for logging
- * @returns {*} Parsed JSON or default value
- */
-export function safeJsonParse(text, defaultValue = null, context = "JSON") {
-  try {
-    return parseJsonFromResponse(text, context);
-  } catch (error) {
-    console.warn(`[${context}] JSON parse failed, using default:`, error.message);
-    return defaultValue;
-  }
-}
-
-/**
  * Parse a JSON array from an AI response string
  * Similar to parseJsonFromResponse but for arrays
  *

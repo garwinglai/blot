@@ -96,11 +96,3 @@ export async function lookupCompanies(query, { signal } = {}) {
  * appears in the history.
  */
 
-export async function deleteResearchRun(id) {
-  const res = await fetch(`/api/research/runs/${id}`, { method: "DELETE" });
-  if (!res.ok) {
-    const body = await readJson(res);
-    throw new Error(body?.error || `Request failed (HTTP ${res.status})`);
-  }
-  await refreshResearchRuns();
-}

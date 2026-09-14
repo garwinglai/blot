@@ -11,15 +11,6 @@
 
 import { getBusinessModelForIndustry } from "./industriesMeta";
 
-export const BUSINESS_MODELS = {
-  product: "product",
-  service: "service",
-  mixed: "mixed",
-  saas: "saas",
-  creator: "creator",
-  nonprofit: "nonprofit",
-};
-
 /**
  * Infer business model from brand kit data.
  * Priority: industry match → product images present → "service" fallback.

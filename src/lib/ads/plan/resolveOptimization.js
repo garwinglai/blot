@@ -135,7 +135,6 @@ function conversionTarget(source, standardEvent, legalStandardEvents = []) {
   return { custom_event_type: standardEvent };
 }
 
-
 /**
  * The optimization events an objective may actually push, in funnel order:
  * closest to revenue first, then the step-downs that trade signal for volume.
@@ -210,9 +209,6 @@ export function metaGoalForEvent(objective, event) {
   return map[event] || map.default;
 }
 
-/** Events this objective may push that need a pixel to fire at all. */
-export const PIXEL_BACKED_EVENTS = Object.freeze(["LANDING_PAGE_VIEWS"]);
-
 /** Every optimization event this objective can legally push, in funnel order. */
 export function optimizationEventOptions(objective) {
   return OBJECTIVE_EVENTS[objectiveKey(objective)] || ["LINK_CLICK"];
@@ -254,16 +250,6 @@ export function legalOptimizationEvent(objective, event) {
 export function preservedLeadsEvent(adSet) {
   const current = adSet?.optimization_event || adSet?.promoted_object?.custom_event_type || null;
   return legalOptimizationEvent("LEADS", current);
-}
-
-/**
- * True when the objective optimises toward a pixel conversion the OWNER picks.
- * Sales and Leads do; Traffic / Awareness / Engagement have no pixel conversion
- * to get wrong, so they can safely take a computed default.
- */
-export function isConversionObjective(objective) {
-  const key = objectiveKey(objective);
-  return key === "SALES" || key === "LEADS";
 }
 
 /**

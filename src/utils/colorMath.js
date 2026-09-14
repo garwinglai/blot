@@ -29,16 +29,6 @@ export function hexToRgb(hex) {
 }
 
 /**
- * Format RGB as string
- * @param {{ r: number, g: number, b: number }} rgb
- * @returns {string} Like "rgb(123, 104, 238)"
- */
-export function formatRgb(rgb) {
-  if (!rgb) return "";
-  return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
-}
-
-/**
  * Check if a color is too light (close to white/background)
  * Used to add outline to light-colored splats for visibility
  * @param {string} hex - Hex color (with or without #)

@@ -244,16 +244,6 @@ export function getCreativeContext(entry) {
   return ctx;
 }
 
-/**
- * Predicate: can this entry be bound into a cohort box via "Use this creative"?
- * True when it carries a creative_context with a plan_id AND hasn't already
- * been committed (we reuse saved_to_asset_id as the "already used" signal —
- * binding always saves to assets first, so a saved entry is a used one).
- */
-export function isBindableEntry(entry) {
-  return Boolean(getCreativeContext(entry));
-}
-
 // ── UI helpers ───────────────────────────────────────────────────────────
 
 /**

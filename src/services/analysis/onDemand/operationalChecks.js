@@ -142,4 +142,3 @@ export function runOperationalChecks(fresh) {
   return { findings, signals };
 }
 
-export const __test__ = { TRACKING_SUSPECT_MIN_CLICKS };

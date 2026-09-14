@@ -10,19 +10,8 @@
  * - Meta Help Center: Budget acceleration behavior
  */
 
-import { SCALING_RULES, calculateScaledBudget, canScaleVertically, shouldPauseAfterCPARise } from "./scalingPlaybook";
+import { SCALING_RULES, canScaleVertically, shouldPauseAfterCPARise } from "./scalingPlaybook";
 import { getSeasonalMultiplier } from "./seasonalityMultipliers";
-
-export const PLAYBOOK_META = {
-  lastReviewed: "2026-04-17",
-  nextReviewDue: "2026-07-17",
-  sources: [
-    { name: "Meta — Budget Change Impact", url: "https://www.facebook.com/business/help/214319341922580", accessed: "2026-04-17" },
-    { name: "Marpipe — Scaling", url: "https://marpipe.com/blog/scaling-meta-ads", accessed: "2026-03-27" },
-    { name: "Admetrics — Scaling", url: "https://admetrics.io/blog/scaling-facebook-ads", accessed: "2026-03-27" },
-  ],
-  valuesToVerify: ["SCALE_GATE", "PAUSE_GATE", "REVERT_RULES"],
-};
 
 /**
  * Conditions required BEFORE scaling is even considered.
@@ -241,27 +230,6 @@ export function computeAdaptiveCooldownHours({
   else if (inLearning && rawHours === 96) reason = "learning_phase_minimum";
 
   return { hours, reason, inputs };
-}
-
-/**
- * Calculate the recommended new budget after a scale-up.
- * Delegates to scalingPlaybook's calculateScaledBudget.
- *
- * @param {number} currentBudgetCents
- * @returns {{ newBudgetCents: number, increasePct: number, monitorHours: number }}
- */
-export function getScaleRecommendation(currentBudgetCents) {
-  const newBudgetCents = calculateScaledBudget(currentBudgetCents);
-  const increasePct = currentBudgetCents > 0
-    ? Math.round(((newBudgetCents - currentBudgetCents) / currentBudgetCents) * 100)
-    : 0;
-
-  return {
-    newBudgetCents,
-    increasePct,
-    monitorHours: REVERT_RULES.monitorHours,
-    note: `After scaling, monitor CPA for ${REVERT_RULES.monitorHours}h. If CPA rises >${REVERT_RULES.cpaRiseThresholdPct}%, revert and wait ${REVERT_RULES.cooldownDays} days. Note: first ${REVERT_RULES.budgetAccelerationGracePeriod}h may show inflated CPA due to Meta's budget acceleration.`,
-  };
 }
 
 // Re-export for convenience

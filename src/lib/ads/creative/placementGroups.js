@@ -68,21 +68,5 @@ export const PLACEMENT_GROUPS = [
   },
 ];
 
-// The groups the preview editor shows (feed + stories_reels). `other` is
-// push-only — always 1:1, never actionable.
-export const EDITABLE_PLACEMENT_GROUPS = PLACEMENT_GROUPS.filter((g) => g.editable);
-
 export const getPlacementGroup = (id) => PLACEMENT_GROUPS.find((g) => g.id === id) || null;
 
-/**
- * First ratio in a group's preference chain that satisfies `hasRatio(ratio)`.
- * Always resolves — the chains all end at "1:1", the size every ad has.
- * @param {{ratioPreference: string[]}} group
- * @param {(ratio: string) => boolean} hasRatio
- */
-export function servedRatioForGroup(group, hasRatio) {
-  for (const ratio of group.ratioPreference) {
-    if (hasRatio(ratio)) return ratio;
-  }
-  return "1:1";
-}

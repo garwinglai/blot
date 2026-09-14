@@ -74,26 +74,3 @@ export function useMetaAds(options = {}) {
   };
 }
 
-/**
- * Hook to fetch a single Meta ad by ID (includes full creative details)
- * @param {string} adId - Ad ID
- * @returns {Object} SWR response with ad
- */
-export function useMetaAd(adId) {
-  const { data, error, isLoading, mutate } = useSWR(
-    adId ? `/api/ads/meta/ads/${adId}` : null,
-    fetcher,
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      dedupingInterval: 60000,
-    }
-  );
-
-  return {
-    ad: data?.ad || null,
-    isLoading,
-    error: error || data?.error,
-    mutate,
-  };
-}

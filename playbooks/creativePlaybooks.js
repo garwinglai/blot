@@ -20,34 +20,6 @@ export const PLAYBOOK_META = {
   valuesToVerify: [],
 };
 
-/** Eugene Schwartz awareness stages — controls hook/messaging approach. */
-export const AWARENESS_LEVELS = {
-  unaware: { label: "Unaware", hookFocus: "introduce problem or curiosity" },
-  problem_aware: { label: "Problem Aware", hookFocus: "amplify pain, offer hope" },
-  solution_aware: { label: "Solution Aware", hookFocus: "differentiate your solution" },
-  product_aware: { label: "Product Aware", hookFocus: "overcome objections, urgency" },
-  most_aware: { label: "Most Aware", hookFocus: "remind, nudge, strong CTA" },
-};
-
-/** Hook variants by awareness — stub patterns for prompt injection. */
-export const HOOK_VARIANTS = {
-  unaware: ["curiosity gap", "pattern interrupt", "bold claim"],
-  problem_aware: ["agitate", "empathy", "before state"],
-  solution_aware: ["mechanism", "differentiation", "proof"],
-  product_aware: ["objection", "urgency", "social proof"],
-  most_aware: ["reminder", "benefit", "direct CTA"],
-};
-
-/** Creative archetypes — visual/format styles. */
-export const CREATIVE_ARCHETYPES = {
-  ugc: { label: "UGC", description: "User-generated style, authentic feel" },
-  testimonial: { label: "Testimonial", description: "Review or case study focus" },
-  demo: { label: "Demo", description: "Show the product in action" },
-  lifestyle: { label: "Lifestyle", description: "Product in context, aspirational" },
-  product_shot: { label: "Product Shot", description: "Clean product focus" },
-  talking_head: { label: "Talking Head", description: "Person speaking to camera" },
-};
-
 /**
  * Hook patterns by creative angle — Ogilvy + Hormozi-aligned.
  * Each angle maps to proven patterns for opening lines (Meta primary text).
@@ -143,47 +115,3 @@ export const HEADLINE_FORMULAS = {
   ],
 };
 
-/**
- * CTA bank for Meta ads — Meta button types only (never on image).
- * Re-exported from placement playbook for backwards compatibility.
- */
-export { META_CTA_TYPES as CTA_BANK_ECOMMERCE } from "./creativePlacementPlaybook";
-
-/**
- * 5-part CTA framework — structure for strong CTAs.
- * urgency + action + benefit + friction_reducer + cta_text
- */
-export const CTA_FRAMEWORK = {
-  urgency: "Time or scarcity (e.g. 'Limited spots', 'Today only')",
-  action: "Verb (e.g. 'Get', 'Start', 'Try')",
-  benefit: "Outcome (e.g. 'clearer skin', 'more leads')",
-  friction_reducer: "Remove hesitance (e.g. 'free trial', 'no credit card')",
-  cta_text: "Button-style text (e.g. 'Shop Now', 'Learn More')",
-};
-
-/**
- * Infer awareness from campaign objective (stub).
- * @param {string} objective - Meta objective e.g. OUTCOME_SALES
- * @returns {AwarenessLevel}
- */
-export function inferAwarenessFromObjective(objective) {
-  const map = {
-    OUTCOME_AWARENESS: "unaware",
-    OUTCOME_ENGAGEMENT: "problem_aware",
-    OUTCOME_TRAFFIC: "solution_aware",
-    OUTCOME_LEADS: "product_aware",
-    OUTCOME_SALES: "most_aware",
-  };
-  return map[objective] || "solution_aware";
-}
-
-/**
- * Get hook guidance for an awareness level.
- * @param {AwarenessLevel} level
- * @returns {string}
- */
-export function getHookGuidanceForAwareness(level) {
-  const def = AWARENESS_LEVELS[level] || AWARENESS_LEVELS.solution_aware;
-  const variants = HOOK_VARIANTS[level] || HOOK_VARIANTS.solution_aware;
-  return `${def.label}: ${def.hookFocus}. Hook patterns: ${variants.join(", ")}.`;
-}

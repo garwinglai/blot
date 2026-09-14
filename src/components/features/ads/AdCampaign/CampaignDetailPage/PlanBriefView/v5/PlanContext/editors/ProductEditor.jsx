@@ -117,11 +117,3 @@ function dollarsString(cents) {
   return String(Math.round(cents / 100));
 }
 
-export function formatProduct({ priceCents, aovCents, marginPercent }) {
-  // Always render all three so the user can see what's set vs missing and
-  // open the modal to fill in the gap. Same "$—" placeholder convention as
-  // ExpectedOutcomes.
-  const fmtMoney = (cents) => cents != null ? `$${Math.round(cents / 100).toLocaleString()}` : "$—";
-  const fmtPct = (pct) => pct != null ? `${pct}%` : "—";
-  return `Price ${fmtMoney(priceCents)} · Average order value ${fmtMoney(aovCents)} · Margin ${fmtPct(marginPercent)}`;
-}

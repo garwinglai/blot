@@ -11,12 +11,3 @@ export function countLaunchStructure(planData, generatedAds = []) {
   return { campaignsCount, adSetsCount, adsCount };
 }
 
-export function groupAdsByAdSet(generatedAds = []) {
-  const groups = {};
-  for (const ad of generatedAds || []) {
-    const local = ad?.metadata?.ad_set_id_local || "unassigned";
-    if (!groups[local]) groups[local] = [];
-    groups[local].push(ad);
-  }
-  return groups;
-}

@@ -198,11 +198,3 @@ export async function resolveLandingUrl(rawUrl, { cache, cacheUpdates } = {}) {
   return resolution;
 }
 
-// Exported for tests
-export const __test__ = {
-  hashUrl,
-  followRedirect,
-  TRACKER_HOSTS,
-  TRACKER_PATH_PATTERNS,
-  URL_RESOLUTION_TTL_MS,
-};

@@ -186,13 +186,3 @@ export function buildHashedCacheEntry(key, output) {
   };
 }
 
-/**
- * Invalidate a hashed-key cache section (e.g. when delta poll detects a
- * structural change in past Meta data, the relevance match becomes stale).
- *
- * @param {Object} updates - the bag persistCacheUpdates flushes
- * @param {string} section
- */
-export function invalidateHashedCache(updates, section) {
-  updates[section] = null;
-}

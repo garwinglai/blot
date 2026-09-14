@@ -26,16 +26,3 @@ export const READABLE_ASSESSMENTS = Object.freeze(["complete", "complete_early_s
 // Mid-flight, not yet locked.
 export const isProvisionalAssessment = (a) => a === "in_progress";
 
-/**
- * How much to trust a learning when blending it with others — by how settled it
- * is. complete = full flight; early_stop = partial read; in_progress = still
- * running, lowest weight so it nudges the blend, never drives it. Unknown → 0.
- */
-export function assessmentWeight(a) {
-  switch (a) {
-    case "complete": return 1;
-    case "complete_early_stop": return 0.25;
-    case "in_progress": return 0.15;
-    default: return 0;
-  }
-}

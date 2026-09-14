@@ -1,7 +1,6 @@
 export { default as TutorialTranscript } from "./TutorialTranscript";
 export { default as TutorialLoading } from "./TutorialLoading";
 export { default as TutorialJobsCard } from "./TutorialJobsCard";
-export { default as TutorialSectionHeader } from "./TutorialSectionHeader";
 export { default as TutorialTasksDock } from "./TutorialTasksDock";
 export { default as TutorialGlow } from "./TutorialGlow";
 export { default as TutorialPanelWatcher } from "./TutorialPanelWatcher";

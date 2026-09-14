@@ -43,4 +43,3 @@ export function useCustomerLists(enabled = true) {
   };
 }
 
-export const CUSTOMER_LISTS_CACHE_KEY = CACHE_KEY;

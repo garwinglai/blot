@@ -32,22 +32,6 @@ export const TESTING_RULES = {
   BUDGET_PER_VARIATION_MULTIPLIER: 2, // Budget per variation >= 2x target CPA
 };
 
-// Confidence tiers based on conversion count per variant.
-// Industry best practice: 50+ conversions per variant for statistical robustness (AdRow 2026).
-// 25 is the SMB-friendly floor — most small-budget campaigns can't wait for 50.
-export const CONFIDENCE_TIERS = {
-  low:      { min: 0,  max: 24, label: "Low confidence — results may be unreliable" },
-  moderate: { min: 25, max: 49, label: "Moderate confidence — directionally reliable" },
-  high:     { min: 50, max: Infinity, label: "High confidence — statistically robust" },
-};
-
-/** Get confidence tier label for a conversion count. */
-export function getConfidenceTier(conversions) {
-  if (conversions >= CONFIDENCE_TIERS.high.min) return CONFIDENCE_TIERS.high;
-  if (conversions >= CONFIDENCE_TIERS.moderate.min) return CONFIDENCE_TIERS.moderate;
-  return CONFIDENCE_TIERS.low;
-}
-
 /**
  * Check if a test has enough data to evaluate results.
  * @param {number} impressions

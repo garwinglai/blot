@@ -24,15 +24,6 @@ export const META_TO_BLOT = {
 // Future: Google Ads mapping
 // export const BLOT_TO_GOOGLE = { SALES: "MAXIMIZE_CONVERSIONS", ... };
 
-export function toPlatformObjective(blotObjective, platform = "meta") {
-  if (platform === "meta") return BLOT_TO_META[blotObjective] || "OUTCOME_LEADS";
-  return blotObjective;
-}
-
-export function toBlotObjective(platformObjective) {
-  return META_TO_BLOT[platformObjective] || platformObjective;
-}
-
 /** Normalize any objective format (Blot or Meta) to Meta format. */
 export function toMetaObjective(obj) {
   if (!obj) return "OUTCOME_LEADS";

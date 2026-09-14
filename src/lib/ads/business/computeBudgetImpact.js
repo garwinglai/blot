@@ -23,8 +23,7 @@ import { formatMoney } from "@/lib/utils/money";
 import { netOfTax } from "./marketProfile";
 import { OBJECTIVE_BUDGET_KNOWLEDGE, EVENT_NAMES } from "@/playbooks/objectivePlacementPlaybook";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
-import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
-import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
+import { projectCpaFromFunnel } from "@/lib/ads/business/mathHelpers";
 
 /**
  * Pull funnel inputs (CPM, CTR, CVR) from a benchmarks object and project
@@ -49,7 +48,6 @@ function projectSalesCpaFromBenchmarks(benchmarks) {
     source: benchmarks._fromCascade ? "funnel_cascade" : "funnel_industry",
   };
 }
-
 
 const LEARNING_PHASE_EVENTS = 50;
 
@@ -206,166 +204,6 @@ export function computeBudgetImpact({
     statusLabel,
     blotRecommendedDailyCents,
     blotRecommendedReason,
-  };
-}
-
-/**
- * Compute a full test plan from a total budget.
- * Uses phased pacing: Phase 1 (learning) + optional remaining runway.
- *
- * @param {Object} params
- * @param {number} params.totalBudgetCents
- * @param {string} [params.objectiveKey]
- * @param {number|null} [params.marginPercent]
- * @param {number|null} [params.priceCents]
- * @param {string|null} [params.industryCategory]
- * @returns {{ totalBudgetCents: number, dailyCents: number, durationDays: number, budgetType: string, label: string, impact: Object, phasedPlan: Object }}
- */
-export function computeTestPlan({
-  totalBudgetCents,
-  objectiveKey = "OUTCOME_SALES",
-  marginPercent = null,
-  priceCents = null,
-  industryCategory = null,
-  currency = "USD",
-}) {
-  const fmt = (c) => formatMoney(c, currency, { precision: "whole" });
-
-  if (!totalBudgetCents || totalBudgetCents <= 0) {
-    const impact = computeBudgetImpact({ dailyCents: 0, objectiveKey, marginPercent, priceCents, industryCategory, currency });
-    return { totalBudgetCents: 0, dailyCents: 0, durationDays: 7, budgetType: "lifetime", label: `${fmt(0)} over 7 days`, impact };
-  }
-
-  const phasedPlan = computePhasedPlan({ totalBudgetCents, objectiveKey, marginPercent, priceCents, industryCategory });
-  const dailyCents = phasedPlan.phase1.dailyCents;
-  const durationDays = phasedPlan.phase1.durationDays + (phasedPlan.remaining?.durationDays || 0);
-  const impact = computeBudgetImpact({ dailyCents, objectiveKey, marginPercent, priceCents, industryCategory, currency });
-
-  const label = `${fmt(totalBudgetCents)} over ${durationDays} days (${fmt(dailyCents)}/day)`;
-
-  return { totalBudgetCents, dailyCents, durationDays, budgetType: "lifetime", label, impact, phasedPlan };
-}
-
-/**
- * Compute Blot's recommended total test budget from product economics.
- * Target: Phase 1 cost (50 events at seasonally adjusted CPA).
- * Calibrated metrics (per-account CPM/CTR pulled at intake) flow in via
- * resolvedBenchmarks → projectSalesCpaFromBenchmarks; no separate past-CPA
- * blend layer.
- */
-export function computeRecommendedTotalBudget({
-  objectiveKey = "OUTCOME_SALES",
-  marginPercent = null,
-  priceCents = null,
-  industryCategory = null,
-  resolvedBenchmarks = null,
-  expectedAdSetCount = 1,
-  currency = "USD",
-}) {
-  const legacy = lookupIndustryBenchmarks(industryCategory);
-  const benchmarks = overlayBench(resolvedBenchmarks, legacy);
-  let costPerEventCents;
-  let cpaSource = "industry_benchmark";
-  let priceCentsUsed = null;
-  let avgRoasUsed = null;
-  if (objectiveKey === "OUTCOME_SALES") {
-    // Funnel-derived CPA at the midpoint. The simulator now surfaces the
-    // full CPA range (low/mid/high) and confidence indicators alongside this
-    // anchor, so users see uncertainty explicitly instead of having it baked
-    // into a high-end default. If they want a conservative buffer they can
-    // bump the slider up — the band tells them the spread.
-    const funnel = projectSalesCpaFromBenchmarks(benchmarks);
-    if (funnel) {
-      costPerEventCents = funnel.cpaCents;
-      cpaSource = funnel.source;
-    } else if (benchmarks?.cpa_cents) {
-      costPerEventCents = benchmarks.cpa_cents;
-    } else {
-      // Pure guess — label it as such, not as a benchmark (see the twin block above).
-      costPerEventCents = 3800;
-      cpaSource = "hardcoded_fallback";
-    }
-  } else if (objectiveKey === "OUTCOME_TRAFFIC") {
-    costPerEventCents = benchmarks?.cpc_cents || 80;
-  } else if (objectiveKey === "OUTCOME_LEADS") {
-    costPerEventCents = benchmarks?.cpl_cents || 2800;
-  } else if (objectiveKey === "OUTCOME_AWARENESS") {
-    costPerEventCents = benchmarks?.cpm_awareness_cents || 750;
-  } else if (objectiveKey === "OUTCOME_ENGAGEMENT") {
-    costPerEventCents = benchmarks?.cpe_cents || 10;
-  } else if (objectiveKey === "OUTCOME_APP_PROMOTION") {
-    costPerEventCents = benchmarks?.cpi_cents || 300;
-  } else {
-    costPerEventCents = 3800;
-    cpaSource = "hardcoded_fallback";
-  }
-
-  const seasonalMultiplier = getSeasonalMultiplier(industryCategory);
-  costPerEventCents = Math.round(costPerEventCents * seasonalMultiplier);
-
-  // Industry-anchored CPA used for the variance band and the simulator's
-  // "from industry benchmarks" line. With the prior past-CPA blend layer
-  // removed, this equals costPerEventCents — calibrated CPM/CTR from the
-  // account already entered via projectSalesCpaFromBenchmarks above.
-  const industryCpaCents = costPerEventCents;
-
-  // Meta's learning-phase floor is 50 conversions per AD SET per week, not
-  // per campaign. With CBO + multiple ad sets the campaign needs N × 50 to
-  // exit learning across the structure. Default 1 keeps single-ad-set plans
-  // at the original target — callers that know their structure pass the
-  // real ad set count from computeAdSetCount.
-  const TARGET_EVENTS_PER_AD_SET = 50;
-  const adSetCount = Math.max(1, Math.floor(Number(expectedAdSetCount) || 1));
-  const targetEvents = TARGET_EVENTS_PER_AD_SET * adSetCount;
-  const totalBudgetCents = targetEvents * costPerEventCents;
-  const eventName = EVENT_NAMES[objectiveKey] || "events";
-  const perEvent = formatMoney(costPerEventCents, currency, { precision: "whole" });
-  const reason = adSetCount > 1
-    ? `${targetEvents} ${eventName} (${TARGET_EVENTS_PER_AD_SET} per ad set × ${adSetCount} ad sets) at ${perEvent} each, enough for Meta to exit learning phase across the structure.`
-    : `${TARGET_EVENTS_PER_AD_SET} ${eventName} at ${perEvent} each, enough for Meta to exit learning phase.`;
-
-  // Variance band — projects the CPA range from CPM low/high so the simulator
-  // can surface "$240-320/day" instead of a single-point estimate that implies
-  // more confidence than the underlying data supports. Sales-only because it
-  // depends on funnel inputs (CTR/CVR); other objectives have direct cost
-  // benchmarks without natural CPM variance to project from.
-  let totalBudgetRangeCents = null;
-  if (objectiveKey === "OUTCOME_SALES" && benchmarks?.cpm_low_cents && benchmarks?.cpm_high_cents) {
-    const range = projectCpaRangeFromFunnel({
-      cpmLowCents: benchmarks.cpm_low_cents,
-      cpmHighCents: benchmarks.cpm_high_cents,
-      ctrPct: benchmarks.ctr_pct,
-      cvrPct: benchmarks.conversion_rate_pct,
-    });
-    if (range) {
-      // Apply the seasonal multiplier on both endpoints so the band stays
-      // internally consistent with the midpoint cost. Calibrated CPM/CTR
-      // (when present in resolvedBenchmarks) already shaped range.low / high
-      // upstream — no separate past-CPA weighting at this layer.
-      const adjustEndpoint = (cpa) => Math.round(cpa * seasonalMultiplier);
-      const lowCpa = adjustEndpoint(range.low);
-      const highCpa = adjustEndpoint(range.high);
-      totalBudgetRangeCents = {
-        low: targetEvents * lowCpa,
-        high: targetEvents * highCpa,
-      };
-    }
-  }
-
-  return {
-    totalBudgetCents,
-    totalBudgetRangeCents,
-    costPerEventCents,
-    cpaSource,
-    seasonalMultiplier,
-    targetEvents,
-    targetEventsPerAdSet: TARGET_EVENTS_PER_AD_SET,
-    expectedAdSetCount: adSetCount,
-    reason,
-    industryCpaCents,
-    priceCentsUsed,
-    avgRoasUsed,
-    industryCategory,
   };
 }
 

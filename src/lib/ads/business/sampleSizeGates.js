@@ -39,14 +39,6 @@ export const CI_FLOOR_TABLE = Object.freeze({
   frequency_ratio:      { smb: 5,   tight: 20,  denom: "ads_with_7d_window" },
 });
 
-// Cost metrics piggy-back on purchase volume per master §6 (CPA confidence
-// follows purchase confidence). Source: master §6 | confidence: HIGH
-export const COST_METRIC_DENOMS = Object.freeze({
-  cpa_cents: "purchases",
-  cpm_cents: "impressions",
-  cpc_cents: "clicks",
-});
-
 /**
  * @param {Object} args
  * @param {string} args.metric - One of CI_FLOOR_TABLE keys

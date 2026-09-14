@@ -16,17 +16,6 @@
  * }
  */
 
-export const VIDEO_DERIVATION_TYPES = ["reel"];
-
-export function validateGeneratedVideo(entry) {
-  if (!entry || typeof entry !== "object") return { valid: false, reason: "entry must be an object" };
-  if (typeof entry.id !== "string" || entry.id.length === 0) return { valid: false, reason: "id required" };
-  if (typeof entry.url !== "string" || !/^https?:\/\//.test(entry.url)) {
-    return { valid: false, reason: "url must be an http(s) URL" };
-  }
-  return { valid: true, reason: null };
-}
-
 export function makeGeneratedVideo({ id, url, derivation_type = "reel", source_asset_id = null, prompt = null }) {
   return {
     id,

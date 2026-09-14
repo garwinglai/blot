@@ -92,54 +92,6 @@ export function formatAxisValue(metric, v, currency = "USD") {
   return `${prefix}${n}${suffix}`;
 }
 
-function groupKeyFor(row, level) {
-  if (level === "adset") return row.adsetId || "unknown";
-  if (level === "ad") return row.adId || "unknown";
-  return "all";
-}
-
-export function buildTrend(rows, { metric, level = "campaign", labelFor, topN = 5, domain }) {
-  // With no rows we still render the axis (the fixed window) so the empty state
-  // shows real recent dates, just no lines.
-  if (!Array.isArray(rows) || !rows.length) {
-    return { data: domain ? domain.map((date) => ({ date })) : [], series: [] };
-  }
-
-  const groups = new Map();
-  const dateSet = new Set();
-
-  for (const row of rows) {
-    const date = row.dateStart;
-    if (!date) continue;
-    dateSet.add(date);
-    const key = groupKeyFor(row, level);
-    if (!groups.has(key)) groups.set(key, { key, spend: 0, byDate: {}, name: null });
-    const g = groups.get(key);
-    g.spend += row.spend || 0;
-    g.byDate[date] = metricValue(row, metric);
-    if (!g.name) g.name = row.adsetName || row.adName || row.campaignName || null;
-  }
-
-  const dates = domain || Array.from(dateSet).sort();
-  const ranked = Array.from(groups.values())
-    .sort((a, b) => b.spend - a.spend)
-    .slice(0, topN);
-
-  const series = ranked.map((g, i) => ({
-    id: g.key,
-    label: (labelFor && labelFor(g.key)) || g.name || (level === "campaign" ? "Campaign" : g.key),
-    color: TREND_COLORS[i % TREND_COLORS.length],
-  }));
-
-  const data = dates.map((date) => {
-    const point = { date };
-    for (const g of ranked) point[g.key] = g.byDate[date] ?? null;
-    return point;
-  });
-
-  return { data, series };
-}
-
 /**
  * Multi-series builder: plots (entities in scope) × (selected metrics).
  *

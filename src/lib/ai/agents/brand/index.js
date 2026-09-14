@@ -3,6 +3,5 @@
  */
 
 export { analyzeBrandFromContent } from "./brandAnalysis";
-export { analyzeVisualProfile, computeAdGuidance } from "./visualProfileAnalysis";
-export { classifyImages, hasProductImages, calculateResolutionScore, filterImagesBySize } from "./imageClassification";
-export { extractColorHints, isNeutralColor } from "./colorAnalysis";
+export { analyzeVisualProfile } from "./visualProfileAnalysis";
+export { classifyImages, filterImagesBySize } from "./imageClassification";

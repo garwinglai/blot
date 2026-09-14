@@ -78,14 +78,3 @@ export function incrementUsage(limitType, amount = 1) {
   console.log(`[RateLimit] ${limitType}: ${usage[limitType]}/${DAILY_LIMITS[limitType.toUpperCase()]}`);
 }
 
-/** Platform-wide stats (debugging/monitoring) */
-export function getUsageStats() {
-  resetIfNewDay();
-  return {
-    date: usage.date,
-    chat_tokens: { used: usage.chat_tokens, limit: DAILY_LIMITS.CHAT_TOKENS, remaining: Math.max(0, DAILY_LIMITS.CHAT_TOKENS - usage.chat_tokens) },
-    lead_searches: { used: usage.lead_searches, limit: DAILY_LIMITS.LEAD_SEARCHES, remaining: Math.max(0, DAILY_LIMITS.LEAD_SEARCHES - usage.lead_searches) },
-    fal_generations: { used: usage.fal_generations, limit: DAILY_LIMITS.FAL_GENERATIONS, remaining: Math.max(0, DAILY_LIMITS.FAL_GENERATIONS - usage.fal_generations) },
-    onboarding_analyses: { used: usage.onboarding_analyses, limit: DAILY_LIMITS.ONBOARDING_ANALYSES, remaining: Math.max(0, DAILY_LIMITS.ONBOARDING_ANALYSES - usage.onboarding_analyses) },
-  };
-}

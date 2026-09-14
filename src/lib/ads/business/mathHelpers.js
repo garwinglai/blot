@@ -122,50 +122,6 @@ export function projectCpaRangeFromFunnel({ cpmLowCents, cpmHighCents, ctrPct, c
 }
 
 /**
- * Wider CPA range that incorporates per-metric uncertainty, not just CPM
- * low/high. Used when the simulator wants to surface honest projection bands
- * — CTR has measurement noise, CVR has huge uncertainty when industry-only,
- * and the projected CPA's spread reflects all three combined.
- *
- *   CPA_low  = cheapest plausible delivery: CPM_low × (CTR×(1+u_ctr)) × (CVR×(1+u_cvr))
- *   CPA_mid  = midpoint funnel using midpoint CPM
- *   CPA_high = most expensive plausible delivery: CPM_high × (CTR×(1-u_ctr)) × (CVR×(1-u_cvr))
- *
- * @param {Object} params
- * @param {number} params.cpmLowCents
- * @param {number} params.cpmHighCents
- * @param {number} params.ctrPct
- * @param {number} params.cvrPct
- * @param {number} [params.ctrUncertaintyFraction=0.20] - ±20% default for CTR
- * @param {number} [params.cvrUncertaintyFraction=0.50] - ±50% default for CVR (industry-only)
- * @returns {{ low: number, mid: number, high: number } | null}
- */
-export function projectCpaRangeWithUncertainty({
-  cpmLowCents,
-  cpmHighCents,
-  ctrPct,
-  cvrPct,
-  ctrUncertaintyFraction = 0.20,
-  cvrUncertaintyFraction = 0.50,
-} = {}) {
-  if (!cpmLowCents || !cpmHighCents || cpmLowCents <= 0 || cpmHighCents <= 0) return null;
-  if (!ctrPct || ctrPct <= 0 || !cvrPct || cvrPct <= 0) return null;
-  const ctrLow = ctrPct * (1 - ctrUncertaintyFraction);
-  const ctrHigh = ctrPct * (1 + ctrUncertaintyFraction);
-  const cvrLow = cvrPct * (1 - cvrUncertaintyFraction);
-  const cvrHigh = cvrPct * (1 + cvrUncertaintyFraction);
-  const low = projectCpaFromFunnel({ cpmCents: cpmLowCents, ctrPct: ctrHigh, cvrPct: cvrHigh });
-  const high = projectCpaFromFunnel({ cpmCents: cpmHighCents, ctrPct: ctrLow, cvrPct: cvrLow });
-  const mid = projectCpaFromFunnel({
-    cpmCents: Math.round((cpmLowCents + cpmHighCents) / 2),
-    ctrPct,
-    cvrPct,
-  });
-  if (low == null || high == null || mid == null) return null;
-  return { low, mid, high };
-}
-
-/**
  * The recommended learning-phase daily budget, rounded UP to a clean $5.
  *
  * This is the ONE function every surface uses to turn a projected CPA into a
@@ -233,18 +189,3 @@ export function projectPlanEconomics({
   };
 }
 
-/**
- * Min budget options by duration — highlights 50 events, not daily $.
- * @param {number} targetCPACents - Target CPA in cents
- * @param {number} [totalEvents=50] - Events needed to exit learning
- * @returns {{ weeks: number; dailyCents: number; weeklyCents: number }[]}
- */
-export function getMinBudgetOptionsForLearning(targetCPACents, totalEvents = 50) {
-  if (!targetCPACents || targetCPACents <= 0) return [];
-  const totalCents = targetCPACents * totalEvents;
-  return [1, 2, 4].map((weeks) => {
-    const weeklyCents = Math.ceil(totalCents / weeks);
-    const dailyCents = Math.ceil(weeklyCents / 7);
-    return { weeks, dailyCents, weeklyCents };
-  });
-}

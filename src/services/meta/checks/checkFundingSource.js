@@ -149,5 +149,3 @@ export async function checkFundingSource({
   };
 }
 
-// Exported for tests
-export const __test__ = { ACCOUNT_STATUS_LABEL };

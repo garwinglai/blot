@@ -709,19 +709,3 @@ export function frameworkForAwareness(awarenessLevel) {
   }
 }
 
-/**
- * Lookup a framework by id with PAS fallback. Used by runBatch when the
- * generator stores a `framework` id on the cohort row and downstream
- * consumers (validator, regen) need to recover the slot list.
- */
-export function getFramework(frameworkId) {
-  return FRAMEWORKS[frameworkId] || PAS;
-}
-
-/**
- * Slot names a given framework expects, in order. Used by the schema's
- * primary_text_breakdown to validate slot count + names.
- */
-export function slotNamesFor(framework) {
-  return (framework?.slots || []).map((s) => s.name);
-}

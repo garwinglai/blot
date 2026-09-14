@@ -44,12 +44,3 @@ export const MONTHLY_AD_BUDGETS = [
   { value: "unsure", label: "Not sure yet" },
 ];
 
-/** Midpoint in dollars, for pre-filling a starting budget later. null = unknown. */
-export const BUDGET_MIDPOINTS = {
-  under_1k: 600,
-  "1k_3k": 2000,
-  "3k_10k": 6000,
-  "10k_30k": 20000,
-  over_30k: 40000,
-  unsure: null,
-};

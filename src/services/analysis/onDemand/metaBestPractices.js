@@ -14,8 +14,6 @@
  * Last reviewed: 2026-06.
  */
 
-export const META_POLICY_REVIEWED = "2026-06";
-
 export const META_BEST_PRACTICES = [
   "CURRENT META BEST PRACTICE (reviewed 2026-06, sources below). Apply these to the",
   "facts as guidance, not hard rules — where a fact contradicts a guideline, say so.",

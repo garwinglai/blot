@@ -6,9 +6,6 @@
  * opens that one control in a flyout, and a bottom toggle expands every tool.
  */
 
-// Fixed width keeps flyouts and the expanded panel identical, so they read flush.
-export const SIDEBAR_W = "w-[200px]";
-
 /** An icon-only button with a hover tooltip. Hidden tooltip while active. */
 export function IconButton({ icon, label, active = false, onClick }) {
   return (

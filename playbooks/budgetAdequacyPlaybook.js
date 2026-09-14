@@ -63,12 +63,6 @@ export const PLAYBOOK_META = {
 /** @typedef {"OUTCOME_LEADS"|"OUTCOME_SALES"|"OUTCOME_TRAFFIC"|"OUTCOME_ENGAGEMENT"|"OUTCOME_AWARENESS"} MetaObjective */
 
 /**
- * Re-export for Blot: when budget + objective don't align, surface this knowledge.
- * Use with objectivePlacementPlaybook.recommendObjective.
- */
-export { OBJECTIVE_BUDGET_KNOWLEDGE } from "./objectivePlacementPlaybook";
-
-/**
  * Meta's technical minimums vary by account (see minimum-budget API).
  * Industry/common: conversions ~$20/day; traffic/clicks lower.
  */

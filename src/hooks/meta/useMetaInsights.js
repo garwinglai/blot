@@ -73,10 +73,6 @@ export function useMetaDemographics(objectId, datePreset = "maximum") {
   return useMetaInsights({ objectId, preset: "demographics", datePreset });
 }
 
-export function useMetaCountryBreakdown(objectId, datePreset = "maximum") {
-  return useMetaInsights({ objectId, preset: "country", datePreset });
-}
-
 export function useMetaRegionBreakdown(objectId, datePreset = "maximum") {
   return useMetaInsights({ objectId, breakdowns: "region", datePreset });
 }

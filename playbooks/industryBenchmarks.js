@@ -25,8 +25,6 @@
  * REVIEW CADENCE: Quarterly. Next review: 2026-07-03.
  */
 
-const CROSS_INDUSTRY_CPC = 80; // cents — WS25 traffic avg $0.70, blended with leads ~$0.80
-
 /**
  * The CTR + CVR values stored in this file come from Triple Whale / WordStream
  * / Lebesgue / etc., which mostly publish "Meta default CTR" — i.e. CTR (all
@@ -336,39 +334,8 @@ export const INDUSTRY_BENCHMARKS = {
   },
 };
 
-/** Min/max bounds for validation — clamp AI-scraped values into sane ranges. */
-export const BENCHMARK_BOUNDS = {
-  cpc_cents:        { min: 20, max: 500 },
-  cpl_cents:        { min: 200, max: 10000 },
-  cpa_cents:        { min: 500, max: 15000 },
-  cpm_low_cents:    { min: 300, max: 5000 },
-  cpm_high_cents:   { min: 500, max: 8000 },
-  ctr_pct:          { min: 0.3, max: 5.0 },
-  conversion_rate_pct: { min: 0.2, max: 8.0 },
-  avg_roas:         { min: 0.5, max: 15.0 },
-  cpe_cents:            { min: 1, max: 100 },
-  cpm_awareness_cents:  { min: 200, max: 4000 },
-  cpi_cents:            { min: 50, max: 1500 },
-};
-
-/** Clamp benchmarks within sane bounds. */
-export function validateBenchmarks(benchmarks) {
-  if (!benchmarks) return benchmarks;
-  const clamped = { ...benchmarks };
-  for (const [key, { min, max }] of Object.entries(BENCHMARK_BOUNDS)) {
-    if (clamped[key] != null) {
-      clamped[key] = Math.max(min, Math.min(max, clamped[key]));
-    }
-  }
-  return clamped;
-}
-
 import { getBenchmarksKey } from "./industriesMeta";
-import {
-  lookupBenchmarkValues as lookupObjectiveValues,
-  lookupBenchmarkRaw as lookupObjectiveRaw,
-  describeBenchmarkSource as describeObjectiveSource,
-} from "./industryObjectiveBenchmarks";
+import { lookupBenchmarkValues as lookupObjectiveValues, describeBenchmarkSource as describeObjectiveSource } from "./industryObjectiveBenchmarks";
 
 /** Returns curated benchmarks for the industry, or null if no Wave 1 data.
  *  Resolves via industriesMeta.benchmarksKey so strategically-split labels
@@ -430,13 +397,6 @@ export function lookupBenchmark(industryLabel, objective) {
       ? Math.round((raw.conversion_rate_pct / INDUSTRY_CTR_LINK_RATIO) * 100) / 100
       : null,
   };
-}
-
-/** Same as lookupBenchmark but returns raw cells with source metadata. */
-export function lookupBenchmarkWithSources(industryLabel, objective) {
-  if (!industryLabel || !objective) return null;
-  const benchmarksKey = getBenchmarksKey(industryLabel) ?? industryLabel;
-  return lookupObjectiveRaw(benchmarksKey, objective);
 }
 
 export function describeBenchmarkSource(industryLabel, objective, metricKey) {

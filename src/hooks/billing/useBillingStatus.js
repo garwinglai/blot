@@ -1,6 +1,6 @@
 "use client";
 
-import useSWR, { preload } from "swr";
+import useSWR from "swr";
 
 export const BILLING_STATUS_KEY = "billing-status";
 
@@ -59,11 +59,6 @@ export function useBillingStatus({ enabled = true } = {}) {
     error,
     refresh: mutate,
   };
-}
-
-/** Warm the cache before anything renders it (rail hover, post-checkout). */
-export function preloadBillingStatus() {
-  return preload(BILLING_STATUS_KEY, fetchBillingStatus);
 }
 
 export default useBillingStatus;

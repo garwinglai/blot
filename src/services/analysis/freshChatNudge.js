@@ -44,4 +44,3 @@ export function evaluateFreshChatNudge({ history = [], activeCampaignId = null, 
   return { distinctCampaigns, userTurns, shouldNudge };
 }
 
-export const FRESH_CHAT_NUDGE_THRESHOLDS = { MIN_DISTINCT_CAMPAIGNS, MIN_USER_TURNS };

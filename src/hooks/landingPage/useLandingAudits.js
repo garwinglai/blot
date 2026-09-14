@@ -94,11 +94,3 @@ export async function runLandingAudit({ url, productId, objective, forceFresh },
   return body?.audit || null;
 }
 
-export async function deleteLandingAudit(id) {
-  const res = await fetch(`/api/landing-page/audits/${id}`, { method: "DELETE" });
-  if (!res.ok) {
-    const body = await readJson(res);
-    throw new Error(body?.error || `Request failed (HTTP ${res.status})`);
-  }
-  await refreshLandingAudits();
-}

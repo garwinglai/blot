@@ -122,4 +122,3 @@ export function standardEventCounts(actions) {
   return Object.keys(out).length ? out : null;
 }
 
-export const __test__ = { EVENT_CODE_TO_ACTION, EXTRA_ALIASES };

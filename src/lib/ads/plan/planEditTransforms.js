@@ -213,16 +213,6 @@ function firstGeoTargeting(planData) {
   return { countries: ["US"], regions: [], custom_locations: [], local_address: null };
 }
 
-/**
- * Toggle Advantage+ audience across every ad set (v5 flat boolean).
- */
-export function buildAdvantageAudienceUpdate(planData, enabled) {
-  return fanOutAdSets(planData, (a) => ({
-    ...a,
-    targeting: { ...(a?.targeting || {}), advantage_audience: enabled },
-  }));
-}
-
 // Swap only the CBO/ABO token of a delivery_type, preserving the audience
 // suffix (ADVANTAGE_AUDIENCE vs PLAIN). Advantage+ Shopping (ASC) is inherently
 // campaign-budget, so it never converts to ABO.
@@ -250,29 +240,6 @@ export function buildBudgetLevelUpdate(planData, level) {
   }
   if (planData.delivery_type) update.delivery_type = swapBudgetLevel(planData.delivery_type, lvl);
   return update;
-}
-
-/**
- * Set the audience approach across every ad set. Advantage+ hands targeting to
- * Meta (age/gender become soft hints Meta can exceed, so we only set the flag).
- * Detailed targeting is manual: advantage_audience off + a hard age range and
- * gender. Written flat (age_min/age_max/genders) to match the push + display
- * read. genders: [] = all, [1] = men, [2] = women.
- */
-export function buildAudienceUpdate(planData, { advantage, ageMin, ageMax, genders } = {}) {
-  if (advantage !== false) {
-    return fanOutAdSets(planData, (a) => ({
-      ...a,
-      targeting: { ...(a?.targeting || {}), advantage_audience: true },
-    }));
-  }
-  const lo = Math.min(65, Math.max(13, Math.round(Number(ageMin) || 18)));
-  const hi = Math.min(65, Math.max(lo, Math.round(Number(ageMax) || 65)));
-  const g = Array.isArray(genders) ? genders.filter((x) => x === 1 || x === 2) : [];
-  return fanOutAdSets(planData, (a) => ({
-    ...a,
-    targeting: { ...(a?.targeting || {}), advantage_audience: false, age_min: lo, age_max: hi, genders: g },
-  }));
 }
 
 /**

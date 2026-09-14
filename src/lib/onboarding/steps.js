@@ -36,11 +36,6 @@ export const SURVEY_STEP_KEYS = {
   "survey-budget": "monthlyAdBudget",
 };
 
-// The setup progress bar counts only real setup work. The survey carries its
-// own "Question N of 3" counter and the paywall carries none, so neither may
-// inflate the denominator the user was shown on step 1.
-export const SETUP_STEPS = new Set(["website-url", "shopify-products", NAME_STEP, "confirm"]);
-
 /** Plain-language names, for anywhere a step is reported rather than rendered. */
 export const STEP_LABELS = {
   "website-url": "Website",

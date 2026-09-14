@@ -5,6 +5,5 @@ export { useMetaAds, preloadMetaAds } from "./useMetaAds";
 export {
   useMetaInsights,
   useMetaDemographics,
-  useMetaCountryBreakdown,
   useMetaRegionBreakdown,
 } from "./useMetaInsights";

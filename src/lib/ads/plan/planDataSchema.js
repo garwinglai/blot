@@ -1,4 +1,3 @@
-import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 /**
  * plan_data schema — the contract between Blot's planning layer (Phase 4)
@@ -27,7 +26,6 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  *     for Messaging) when they ship. Keep the schema additive.
  */
 
-
 // ──────────────────────────────────────────────────────────────────────────
 // Top-level plan_data
 // ──────────────────────────────────────────────────────────────────────────
@@ -53,7 +51,6 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  *   Used by Phase 5 UI to render plain-language explanations.
  */
 
-
 // ──────────────────────────────────────────────────────────────────────────
 // Objective + constraint
 // ──────────────────────────────────────────────────────────────────────────
@@ -73,7 +70,6 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  *
  * @typedef {"STANDARD" | "SPECIAL_AD_CATEGORY"} ConstraintRegime
  */
-
 
 // ──────────────────────────────────────────────────────────────────────────
 // Campaign
@@ -133,7 +129,6 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  * @property {string | null} application_id
  * @property {string | null} object_store_url
  */
-
 
 // ──────────────────────────────────────────────────────────────────────────
 // Ad sets
@@ -245,7 +240,6 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  * @property {number} max — 65+ convention. Locked to 65 under SAC.
  */
 
-
 // ──────────────────────────────────────────────────────────────────────────
 // Economics + cohort
 // ──────────────────────────────────────────────────────────────────────────
@@ -331,7 +325,6 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  * )} AdSetCountReason
  */
 
-
 // ──────────────────────────────────────────────────────────────────────────
 // Product focus
 // ──────────────────────────────────────────────────────────────────────────
@@ -347,7 +340,6 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  * @property {string | null} image_url — For plan brief rendering.
  * @property {string | null} landing_page_url — For ad CTA link.
  */
-
 
 // ──────────────────────────────────────────────────────────────────────────
 // Audit trail
@@ -373,7 +365,6 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  *   (e.g. "retention_justified", "b2b_high_cpa", "shopify_cohort_strong").
  * @property {string} explanation — Plain-language explanation for the UI.
  */
-
 
 // ──────────────────────────────────────────────────────────────────────────
 // Example shape (for reference — not exported)
@@ -529,7 +520,6 @@ const EXAMPLE_PLAN_DATA = {
 };
 */
 
-
 // ──────────────────────────────────────────────────────────────────────────
 // Runtime helpers (exported)
 // ──────────────────────────────────────────────────────────────────────────
@@ -539,18 +529,6 @@ export const PLAN_VERSION = "4.0";
 
 /** v5 plan schema version. */
 export const PLAN_VERSION_V5 = "5.0";
-
-/**
- * Default v5 funnel taxonomy (master doc Section 5).
- *
- * No longer the ONLY value — signup-led businesses carry `saas_signup_v1`.
- * The plan's actual id is resolved per product by resolveFunnelTaxonomyId and
- * stamped on plan_data.funnel_taxonomy_id; this constant is only the fallback
- * for plans that predate the second taxonomy.
- *
- * @see src/lib/ads/plan/v5/funnelTaxonomy.constants.js
- */
-export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
 
 /**
  * v5 top-level required keys (added to plan_data alongside the v4 fields,
@@ -714,12 +692,6 @@ export const SUPPORTED_OBJECTIVES = Object.freeze([
   "OUTCOME_AWARENESS",
 ]);
 
-/** Constraint regimes. */
-export const CONSTRAINT_REGIMES = Object.freeze({
-  STANDARD: "STANDARD",
-  SPECIAL_AD_CATEGORY: "SPECIAL_AD_CATEGORY",
-});
-
 /** Objective → Advantage+ state mapping. */
 export const ADVANTAGE_STATE_BY_OBJECTIVE = Object.freeze({
   OUTCOME_SALES: "ADVANTAGE_PLUS_SALES",
@@ -739,74 +711,3 @@ export const AD_SET_ROLE = Object.freeze({
   RETENTION: "retention",
 });
 
-/**
- * Minimal runtime shape check — verifies a plan_data object has the top-level
- * fields the schema requires. Returns an array of missing-field paths (empty
- * when valid). Keep this cheap; deep validation lives in tests.
- *
- * @param {any} planData
- * @returns {string[]} missing-field paths
- */
-export function validatePlanDataShape(planData) {
-  const missing = [];
-  if (!planData || typeof planData !== "object") return ["(root is not an object)"];
-  const required = [
-    "plan_version",
-    "objective",
-    "constraint_regime",
-    "special_ad_categories",
-    "campaign",
-    "ad_sets",
-    "economics",
-    "cohort",
-    "product_focus",
-    "audit",
-  ];
-  for (const key of required) {
-    if (!(key in planData)) missing.push(key);
-  }
-  // Canonical ad sets live under campaigns[]; flat ad_sets is the legacy
-  // duplicate. Flag empty only when a structure container exists but flattens
-  // to zero ad sets (a bare draft with neither container is not flagged here).
-  if (
-    (Array.isArray(planData.ad_sets) || Array.isArray(planData.campaigns)) &&
-    getAdSetsFromPlan(planData).length === 0
-  ) {
-    missing.push("ad_sets (empty — must contain 1 or 2)");
-  }
-  if (planData.plan_version && planData.plan_version !== PLAN_VERSION && planData.plan_version !== PLAN_VERSION_V5) {
-    missing.push(`plan_version (expected ${PLAN_VERSION} or ${PLAN_VERSION_V5}, got ${planData.plan_version})`);
-  }
-  return missing;
-}
-
-/**
- * Minimal runtime shape check for v5 plan_data. Returns missing-field paths.
- * v5 adds the additive top-level keys defined in V5PlanDataAdditive; v4
- * fields stay required for backward compat per master doc Section 3.
- *
- * @param {any} planData
- * @returns {string[]} missing-field paths
- */
-export function validateV5PlanDataShape(planData) {
-  const missing = validatePlanDataShape(planData);
-  if (!planData || typeof planData !== "object") return missing;
-  if (planData.plan_version !== PLAN_VERSION_V5) return missing;
-  const v5Required = [
-    "version", "business_model", "funnel_taxonomy_id",
-    "playbook_versions", "source_inputs_snapshot",
-    "hypothesis", "test_structure", "audience",
-    "branch_points", "ownership", "restraint",
-  ];
-  for (const key of v5Required) if (!(key in planData)) missing.push(key);
-  if (planData.audience && !Array.isArray(planData.audience.ad_sets)) missing.push("audience.ad_sets");
-  if (Array.isArray(planData.branch_points) && planData.branch_points.length !== 11) {
-    missing.push(`branch_points (expected 11, got ${planData.branch_points.length})`);
-  }
-  // Path C: hypothesis must carry `expected_bands` (unified shape, kind-tagged).
-  // Old `expected_funnel_bands` is deprecated; consumers read from expected_bands.
-  if (planData.hypothesis && !Array.isArray(planData.hypothesis.expected_bands)) {
-    missing.push("hypothesis.expected_bands");
-  }
-  return missing;
-}

@@ -12,24 +12,6 @@
  * 1-2 quarters.
  */
 
-export const PLAYBOOK_META = {
-  lastReviewed: "2026-05-25",
-  nextReviewDue: "2026-08-25",
-  sources: [
-    { name: "Meta Business Help Center — Business Manager", url: "https://www.facebook.com/business/help/1710077379203657" },
-    { name: "Meta Business Help Center — Ad Accounts", url: "https://www.facebook.com/business/help/910137316041095" },
-    { name: "Meta Pixel setup", url: "https://www.facebook.com/business/help/952192354843755" },
-    { name: "Conversions API", url: "https://www.facebook.com/business/help/2041148702652965" },
-    { name: "Domain verification", url: "https://www.facebook.com/business/help/286768115176155" },
-    { name: "Aggregated Event Measurement", url: "https://www.facebook.com/business/help/721422165168355" },
-    { name: "Business Manager roles", url: "https://www.facebook.com/business/help/289207354498410" },
-    { name: "Partner access (agency)", url: "https://www.facebook.com/business/help/1717412048538287" },
-    { name: "Ad account payment methods", url: "https://www.facebook.com/business/help/716180208457684" },
-    { name: "Account spending limit", url: "https://www.facebook.com/business/help/216104260295453" },
-  ],
-  valuesToVerify: ["menu paths (Meta restructures UI labels regularly)", "domain verification methods", "AEM event slot count"],
-};
-
 /**
  * Knowledge block injected when the classifier tags the turn with
  * `meta_platform_setup`. Built to answer "how do I set up X" questions

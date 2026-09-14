@@ -41,9 +41,6 @@ export const OptimizationEvent = Object.freeze({
   LINK_CLICK: "LINK_CLICK",
 });
 
-/** Meta's learning-phase threshold in weekly events per ad set (FACT). */
-export const LEARNING_PHASE_WEEKLY_EVENTS = WEEKLY_EVENT_TARGET;
-
 /**
  * Pick the optimization event from an already-projected weekly PURCHASE count.
  * The single source of truth for "which event clears Meta's ~50/week learning

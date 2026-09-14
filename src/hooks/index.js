@@ -23,7 +23,6 @@ export {
   preloadMetaAds,
   useMetaInsights,
   useMetaDemographics,
-  useMetaCountryBreakdown,
   useMetaRegionBreakdown,
 } from "./meta";
 
@@ -50,7 +49,4 @@ export { useNotifications } from "./notifications";
 
 // Campaign health
 export { useCampaignHealth, useCampaignBenchmarks } from "./campaign";
-
-// Settings
-export { useEmailPreferences } from "./settings";
 

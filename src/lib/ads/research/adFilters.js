@@ -44,9 +44,6 @@ export function daysRunning(ad) {
   return Math.max(0, Math.floor((Date.now() - t) / 86_400_000));
 }
 
-/** Runtime filter values — a ceiling in days, or "any". */
-export const RUNTIME_FILTERS = ["any", "30", "60", "90"];
-
 /**
  * Narrow a loaded set. Unknown values pass everything through, so a stale filter
  * can never silently empty the grid.

@@ -26,8 +26,3 @@ export const GLOW_COLORS = [
   "var(--glow-4)",
 ];
 
-/**
- * @deprecated Kept as an alias so nothing breaks mid-refactor. Both names now
- * resolve to the same theme-aware tokens; there is no second palette to pick.
- */
-export const GLOW_COLORS_LIGHT = GLOW_COLORS;
