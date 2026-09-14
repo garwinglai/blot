@@ -1235,6 +1235,7 @@ async function runBlotImpl(args) {
     toolError,
     producedRealArtifact,
     content: finalContent,
+    atBuild: phase === PHASES.CREATIVES || phase === PHASES.BUILD,
   });
 
   /**

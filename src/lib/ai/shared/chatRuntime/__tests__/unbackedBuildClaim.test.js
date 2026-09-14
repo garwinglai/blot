@@ -71,7 +71,7 @@ describe("applyStreamFailureCorrection", () => {
     // ⚠️ There is no error card for this case, because nothing errored. The only place
     // to put the truth is beside the claim.
     const out = applyStreamFailureCorrection({
-      toolError: null, producedRealArtifact: false, content: LIVE_FALSE_CLAIM,
+      toolError: null, producedRealArtifact: false, content: LIVE_FALSE_CLAIM, atBuild: true,
     });
     expect(out).toContain(UNBACKED_BUILD_CORRECTION);
     expect(out).toContain("I've confirmed the shots");
@@ -79,9 +79,16 @@ describe("applyStreamFailureCorrection", () => {
 
   it("leaves a healthy turn that really built something untouched", () => {
     const out = applyStreamFailureCorrection({
-      toolError: null, producedRealArtifact: true, content: LIVE_FALSE_CLAIM,
+      toolError: null, producedRealArtifact: true, content: LIVE_FALSE_CLAIM, atBuild: true,
     });
     expect(out).toBe(LIVE_FALSE_CLAIM);
+  });
+
+  /** Live 2026-09-14, the reply asking for budget and goal, before anything could be built. */
+  it("says nothing before the build step, where building means planning", () => {
+    const text = "Got it. I'm building this for the Blot product.\n\n"
+      + "**What is your daily budget, and what is your primary goal for this campaign?**";
+    expect(applyStreamFailureCorrection({ toolError: null, producedRealArtifact: false, content: text })).toBe(text);
   });
 
   it("still handles a stream failure the way it always did", () => {
@@ -95,10 +102,10 @@ describe("applyStreamFailureCorrection", () => {
 
   it("never doubles a correction on a retry or re-persist", () => {
     const once = applyStreamFailureCorrection({
-      toolError: null, producedRealArtifact: false, content: LIVE_FALSE_CLAIM,
+      toolError: null, producedRealArtifact: false, content: LIVE_FALSE_CLAIM, atBuild: true,
     });
     const twice = applyStreamFailureCorrection({
-      toolError: null, producedRealArtifact: false, content: once,
+      toolError: null, producedRealArtifact: false, content: once, atBuild: true,
     });
     expect(twice).toBe(once);
   });
