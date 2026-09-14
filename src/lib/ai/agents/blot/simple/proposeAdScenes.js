@@ -1,10 +1,10 @@
 /**
- * propose_ad_scenes — draft the PICTURE for each ad and put it to the owner.
+ * propose_ad_scenes — draft the PICTURE for each ad that needs one and put it to the owner.
  *
- * The second creative gate (issue #8). Agreeing the angles used to be the last
- * word before Blot wrote a ~200-word image prompt alone and spent credits on it.
- * The owner saw the result, not the decision. Three ads shipped wrong because of
- * it: a claim stated four times, a third-party wordmark, a reference brand's logo.
+ * Runs in the creatives step, once the owner has agreed the strategy. The strategy
+ * already holds every ad's angle, hook, reason and awareness, so this reads them by
+ * ad_index and the model passes only what shapes the picture. An ad that runs the
+ * owner's own finished ad needs no picture and is refused.
  *
  * This renders NOTHING. It returns the drafted scenes as facts and Blot puts them
  * in chat as a short summary block; the owner replies in their own words ("make the
@@ -44,23 +44,14 @@ import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/
 import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofInventory";
 import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { ownerWords, ownerReallySaid, ownerJustAffirmed } from "./ownerQuote";
-import {
-  readCampaignDiagnosis, diagnosisSettled, bypassCampaignDiagnosis,
-} from "@/lib/ads/business/campaignDiagnosis";
 import { resolvePictureWords } from "@/lib/ads/creative/ownerPictureWords";
 import { readExcusedImages, persistExcusedImages } from "@/lib/ads/creative/excusedSharedImages";
 import { adLabelList } from "@/lib/ads/creative/adNumbering";
-import { readStrategyWithLegacy } from "@/lib/ads/strategy/legacyStrategy";
-import { fieldValue, fieldStatus } from "@/lib/ads/strategy/readStrategy";
-import { persistStrategyField } from "@/lib/ads/strategy/persistStrategy";
-import {
-  STATUS as STRATEGY_STATUS,
-  SOURCE as STRATEGY_SOURCE,
-} from "@/lib/ads/strategy/strategyShape";
+import { readStrategyRecord, currentStrategy, isAgreed } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
+import { adsNeedingCreative } from "@/lib/ads/campaignFlow/phase";
 
 const MAX_ADS = 12;
 
-/** One ad's angle, as the LLM hands it over. Mirrors angleProposalSchema's core. */
 /**
  * The extra direction a VIDEO ad needs, appended to whatever the user asked for.
  *
@@ -98,41 +89,10 @@ function videoSceneLock(userChange) {
   return userChange ? `${userChange}\n\n${lock}` : lock;
 }
 
+// Everything here shapes the PICTURE. The angle, hook, buyer reason and awareness are
+// read from the agreed strategy by ad_index, never retyped by the model.
 const adSceneInputSchema = z.object({
-  ad_index: z.number().int().min(0).describe("0-based position of this ad in the set."),
-  angle_label: z.string().min(1).describe("The angle this ad argues, as agreed with the user."),
-  // ⚠️ THE OWNER HAS READ THIS LINE. Pass the wording you actually put to them in the
-  // angles beat, not a fresh take on it — the picture is now held to this line, and a
-  // rewrite here rewrites what they agreed to.
-  hook: z.string().optional()
-    .describe(
-      "The approved opening line this ad's copy leads with, word for word as you put it "
-      + "to the owner. The picture is held to it: on_image_text may say MORE, but a line "
-      + "that says it differently is refused and the agreed one is set instead.",
-    ),
-  buyer_reason: z.string().optional().describe("The distinct reason THIS buyer acts."),
-  /**
-   * ⚠️ THIS FIELD HAD NO `.describe()`, WHICH IS THE SAME AS NOT HAVING THE FIELD.
-   *
-   * angleProposalSchema records the identical bug one file over: it carried TWO awareness
-   * keys, one described and one silent, every model filled the described one, and every
-   * reader read the silent one — so the whole awareness mechanism ran in its default for
-   * months. Verified again on the live scenes of 2026-09-11: not one of them carried an
-   * awareness key, so the shot menu's awareness partition and AWARENESS_CHROME did
-   * nothing on any chat-drafted ad.
-   *
-   * Left a loose string rather than an enum on purpose — an enum that trips fails the
-   * WHOLE object and loses the shot (see artDirectAd's LIMITS). The value is matched
-   * leniently downstream and falls back to the campaign's settled stage.
-   */
-  awareness: z.string().optional()
-    .describe(
-      "What THIS ad's reader already knows: unaware / problem_aware / solution_aware / "
-      + "product_aware / most_aware. Per ad, not per set — SPREAD the set across stages "
-      + "rather than stacking one, because five ads all written for people at the finish "
-      + "line only ever talk to people already there. It decides how loud the layout is, "
-      + "so an ad with the wrong stage looks nothing like what its reader needs.",
-    ),
+  ad_index: z.number().int().min(0).describe("0-based position of this ad in the agreed strategy."),
   // ⚠️ IS THIS AD A VIDEO? Dogfooded 2026-08-12: this tool had no idea, and drafted a
   // video ad's scene exactly like a still — "the pad caught mid-toss into an open
   // washing machine" with a handwritten annotation and an arrow. Two things went wrong
@@ -161,15 +121,6 @@ const adSceneInputSchema = z.object({
       + "machine means the product is gone by the end. Pick the moment just BEFORE or just "
       + "AFTER instead: the pad resting half-in the open drum, a hand holding it at the door.",
     ),
-  // ⚠️ THE WORDS ON THE PICTURE. Without this the ad argues NOTHING visually.
-  //
-  // The scene is drafted here, at planning time, before any ad copy exists — and the
-  // approved scene then bypasses artDirectAd at render, which is where an ad's
-  // overlay claim used to be injected. Net effect, dogfooded 2026-08-11: campaign ads
-  // came back showing invented interface chrome ("Campaign Ready", "Launch") and no
-  // reason to care. A scroller learns nothing about what this business does. Meta
-  // truncates the text above the image to "... See more", so the picture is often the
-  // only argument that gets read.
   /**
    * ⚠️⚠️ WHAT THE OWNER ASKED THE PICTURE TO LOOK LIKE — AND IT HAD NO WAY IN.
    *
@@ -225,6 +176,10 @@ const adSceneInputSchema = z.object({
       + "when they described an angle but wrote no line — then on_image_text is yours to "
       + "write, which is the normal case.",
     ),
+  // ⚠️ THE WORDS ON THE PICTURE. An approved scene bypasses artDirectAd at render, so
+  // the claim has to be in the scene, and Meta truncates the text above the image, so
+  // the picture is often the only argument that gets read.
+  //
   // ⚠️ NO LENGTH CAP, and its absence is the decision. A 60-character max lived here
   // and cost every ad a worse headline to enforce a number nobody had measured. It was
   // never Meta's — Meta dropped its 20% text rule in 2021 and does not read the letters
@@ -247,9 +202,9 @@ const adSceneInputSchema = z.object({
       + "(\"Run ads through Blot for 3 months. Don't earn back your fee? We refund it.\") "
       + "earns the words it takes. Never cut a claim down to the point that it stops "
       + "arguing. "
-      + "IF YOU HAVE ALREADY PUT A HOOK TO THE OWNER, THIS CARRIES IT — repeat it, or extend "
-      + "it (\"Machine washable. Just toss it in.\" carries \"Just toss it in\"). A line that "
-      + "reworks it is refused, because they agreed to the wording, not the gist. "
+      + "It carries this ad's hook from the agreed strategy: repeat it, or extend it "
+      + "(\"Machine washable. Just toss it in.\" carries \"Just toss it in\"). A line that "
+      + "rewords the hook is replaced by the hook, because the owner agreed the wording. "
       // ⚠️⚠️ IT MUST ARGUE THIS AD'S OWN ANGLE, and nothing said so. Dogfooded
       // 2026-08-17: the ad whose angle WAS "3-month challenge + refund guarantee"
       // came back reading "AI manages your ads. You keep the profit." — a generic
@@ -349,8 +304,19 @@ const adSceneInputSchema = z.object({
   }).optional()
     .describe(
       "Set when the user asked THIS ad to copy an image they shared. The shot is then "
-      + "drafted by reading that image, not invented from scratch.",
+      + "drafted by reading that image, not invented from scratch. An ad the strategy "
+      + "builds on a shared image copies it, inspired, unless you set this.",
     ),
+});
+
+/**
+ * ⚠️ AWARENESS IS PER-AD, NOT PER-SET, so it cannot live in `registerOpts` with the
+ * evidence gates. A set spreads across stages, so one shared awareness would be wrong
+ * for most of the ads in it.
+ */
+const optsForAd = (ad, opts) => ({
+  ...opts,
+  awareness: ad?.awareness || null,
 });
 
 /**
@@ -366,49 +332,13 @@ const adSceneInputSchema = z.object({
  *
  * The person and testimonial gates are applied by registerNamesForBusinessType via
  * opts, so a register removed for lack of consent can never be chosen back in.
- */
-/**
- * ⚠️ IT REPORTS HOW IT RESOLVED, AND IT USED TO REPORT ONLY WHAT TO. Two paths reach
- * the positional fallback — the model naming a shot this business does not have, which
- * warns, and the model naming nothing at all, which was completely silent. Layer 0 then
- * stored the resolved name with no record of where it came from, so a set reading
- * `one card / big type / stand-in object` was indistinguishable from a set where the
- * model chose nothing and got slots 0, 1 and 2. Owner asked "why did Blot hit the
- * fallback?" on 2026-08-19 and the honest answer was that nothing knew.
+ *
+ * It reports how it resolved as well as what to: "off_menu" when the model named a
+ * shot this business lacks, "unstated" when it named none. Both land on the positional
+ * slot, and only the source tells them apart from a real choice.
  *
  * @returns {{name: string, source: "chosen"|"off_menu"|"unstated"}}
  */
-/**
- * ⚠️ AWARENESS IS PER-AD, NOT PER-SET, so it cannot live in `registerOpts` with the
- * evidence gates. A set is meant to SPREAD across stages — that instruction is in
- * the angle prompt — so one shared awareness would be wrong for most of the ads in
- * any set worth building.
- */
-/**
- * The awareness stage the owner and Blot settled for this campaign.
- *
- * Read through the strategy document, which folds in the diagnosis for conversations
- * that predate it — so this works on an in-flight campaign with nothing backfilled.
- * Null when nothing was ever settled, which is honest: the art direction then runs its
- * no-awareness default rather than being handed a guess.
- */
-function readSettledAwareness(conversation) {
-  try {
-    const productId = conversation?.metadata?.active_product_id || null;
-    if (!productId) return null;
-    const doc = readStrategyWithLegacy(conversation, { productId });
-    const value = fieldValue(doc, "awareness");
-    return typeof value === "string" && value.trim() ? value.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-const optsForAd = (ad, opts) => ({
-  ...opts,
-  awareness: ad?.awareness || null,
-});
-
 export function pickRegister(ad, businessType, opts) {
   const adOpts = optsForAd(ad, opts);
   const chosen = typeof ad?.register === "string" ? ad.register.trim() : "";
@@ -426,29 +356,6 @@ export function pickRegister(ad, businessType, opts) {
   return { name: registerForAdIndex(ad?.ad_index, businessType, adOpts), source: "unstated" };
 }
 
-/**
- * One register per ad, and no two the same.
- *
- * ⚠️ THE SPREAD WAS PROSE, AND PROSE LOST. `register`'s describe() has said "Give
- * each ad in the set a DIFFERENT one so the set spreads" since the model was handed
- * the choice. Live 2026-08-19, a three-ad Blot set came back as two flat fields of
- * violet with a headline and nothing else — both ads on `big type on brand colour`,
- * ~60% type and 40% empty frame, no product anywhere. The third ad was a replication
- * of something the owner built in Canva, and it was the only one that looked like a
- * campaign.
- *
- * The menu is ordered so the first slots are different MEDIA, not just different
- * subjects — a screen, then pure type, then a real object (see SAAS_REGISTERS). That
- * ordering only pays off if a set actually spans it, so the spread is now mechanical:
- * the model's judgement stands wherever it does not collide, and a collision falls
- * back to this ad's own positional slot, then walks the menu for the first shot
- * nobody has taken.
- *
- * Same shape as every other fix here — the menu and the facts are given, the
- * judgement is the model's, and the one invariant that kept breaking is enforced.
- *
- * @returns {Map<number, {name: string, source: string}>} ad_index → shot + how it got there
- */
 /**
  * The claim-alone register composes AROUND whatever sits low in the frame, so it is the
  * one shot that cannot be left with nothing there.
@@ -469,6 +376,17 @@ export function reassuranceForScene(ad, register, offer = null) {
   return live && live.length <= 28 ? live : null;
 }
 
+/**
+ * One register per ad, and no two the same.
+ *
+ * The menu is ordered so the first slots are different MEDIA, not just different
+ * subjects — a screen, then pure type, then a real object (see SAAS_REGISTERS). That
+ * ordering only pays off if a set actually spans it, so the spread is mechanical: the
+ * model's judgement stands wherever it does not collide, and a collision falls back to
+ * this ad's own positional slot, then walks the menu for the first shot nobody has taken.
+ *
+ * @returns {Map<number, {name: string, source: string}>} ad_index → shot + how it got there
+ */
 export function spreadRegisters(ads, businessType, opts) {
   const menu = registerNamesForBusinessType(businessType, opts);
   const taken = new Set();
@@ -491,24 +409,54 @@ export function spreadRegisters(ads, businessType, opts) {
   return out;
 }
 
+/** What an ad argues, as the art director and the angle hash read it. */
+const angleOf = (ad) => ({
+  label: ad.angle_label,
+  hook: ad.hook || null,
+  buyer_reason: ad.buyer_reason || null,
+  awareness: ad.awareness || null,
+});
+
+/**
+ * A scene request with the strategy's side of the ad filled in by position: its angle,
+ * hook, reason and awareness, the offer when it runs on this ad, and the shared image
+ * the strategy builds it on as an inspired reference. A reference named in the call,
+ * or carried from the shot on file, wins over that default.
+ */
+function withStrategyAd(entry, strategy, carriedReference = null) {
+  const ad = strategy.ads[entry.ad_index];
+  const { offer } = strategy;
+  const strategyReference = ad.creative_source === "owner_reference" && ad.asset_id
+    ? { asset_id: ad.asset_id, fidelity: "inspired" }
+    : null;
+  const reference = entry.reference || carriedReference || strategyReference;
+  return {
+    ...entry,
+    angle_label: ad.angle,
+    hook: ad.hook,
+    buyer_reason: ad.buyer_reason,
+    awareness: ad.awareness || strategy.awareness || null,
+    offer: offer && (offer.applies_to_ad_index == null || offer.applies_to_ad_index === entry.ad_index)
+      ? offer.description
+      : null,
+    ...(reference ? { reference } : {}),
+  };
+}
+
 export function createProposeAdScenesTool(context) {
   const { supabase, userId, conversationId, conversation } = context;
 
   return tool({
     description:
-      "Draft the PICTURE for each ad and show it to the user before anything renders. "
-      + "Call this AFTER the angles are agreed and BEFORE build_campaign — the build "
-      + "generates from approved scenes and invents nothing, so a campaign cannot be "
-      + "built until this has been through. Returns one scene per ad as plain text: "
-      + "post them in chat as a short summary block (one line of what the picture is "
-      + "per ad) and ask if they want anything changed. Do NOT paste the raw text "
-      + "verbatim if it runs long — summarize the shot in your own words, faithfully. "
-      + "When the user asks to change one ad, call this again with `revise` naming "
-      + "that ad and what they said; only that ad is re-drafted. When they say go, "
-      + "call confirm_ad_scenes.",
+      "Draft the picture for the ads in the agreed strategy that need one, and show them to the "
+      + "user before anything renders. Pass each ad by ad_index with what shapes its picture: its "
+      + "angle, hook and copy come from the strategy. An ad that runs the owner's own finished ad "
+      + "needs no picture. Returns one scene per ad: put them to the user as one line each and ask "
+      + "if they want anything changed. To change one ad, call again with `revise` for that ad. "
+      + "When they say go, call confirm_ad_scenes.",
     inputSchema: z.object({
       ads: z.array(adSceneInputSchema).min(1).max(MAX_ADS).optional()
-        .describe("Every ad in the set, with its agreed angle. Required on the FIRST draft."),
+        .describe("One entry per ad that needs a picture. Required on the first draft."),
       revise: z.object({
         ad_index: z.number().int().min(0),
         user_change: z.string().min(1)
@@ -520,8 +468,6 @@ export function createProposeAdScenesTool(context) {
           ),
       }).optional()
         .describe("Re-draft ONE ad after feedback. The others are untouched."),
-      product_id: z.string().optional()
-        .describe("The campaign's product, so the art director can see its photo."),
       // ⚠️ THE ESCAPE HATCH FOR THE UNBOUND-REFERENCE GUARD BELOW. Not a hard block:
       // a user can share a finished ad without wanting it copied, and the guard must
       // not make that unsayable. It just has to be SAID, once, rather than happening
@@ -548,18 +494,45 @@ export function createProposeAdScenesTool(context) {
           + "not ask for them. Silences the dropped-reference check for those ids.",
         ),
     }),
-    execute: async ({ ads, revise, product_id, images_not_being_copied }) => {
+    execute: async ({ ads, revise, images_not_being_copied }) => {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation in scope." });
 
+      const productId = context.mentionScope?.activeProductId || conversation?.metadata?.active_product_id || null;
+      const record = readStrategyRecord(conversation, { productId });
+      if (!isAgreed(record)) {
+        return JSON.stringify({
+          error: "There is no agreed strategy to draft pictures for.",
+          suggestion: "Pictures are drafted for the ads in the agreed strategy. Get the user's go on the strategy first.",
+        });
+      }
+      const { strategy } = currentStrategy(record);
+      const needPicture = adsNeedingCreative(record);
+
+      const inputAds = Array.isArray(ads) ? ads : [];
+      const asked = [...new Set([...inputAds.map((a) => a.ad_index), ...(revise ? [revise.ad_index] : [])])];
+      const notInStrategy = asked.filter((i) => !strategy.ads[i]);
+      const ownersOwnAd = asked.filter((i) => strategy.ads[i]?.creative_source === "owner_asset");
+      if (notInStrategy.length || ownersOwnAd.length) {
+        return JSON.stringify({
+          error: "Only ads in the agreed strategy that need a picture can be drafted.",
+          ...(notInStrategy.length ? { not_in_strategy: notInStrategy } : {}),
+          ...(ownersOwnAd.length ? { runs_the_users_own_ad: ownersOwnAd } : {}),
+          ad_indexes_needing_a_picture: needPicture,
+          suggestion: needPicture.length
+            ? "Call again with only the ad_indexes that need a picture."
+            : "Every ad runs the user's own finished ad, so there is nothing to draft.",
+        });
+      }
+
       const existing = readApprovedScenes(conversation);
 
-      // A revision needs the angle it was drafted against, which the caller may not
-      // repeat. Fall back to the stored label so a one-ad tweak doesn't require
-      // re-sending the whole set.
-      let targets = Array.isArray(ads) ? ads : [];
+      // The full set, each ad filled in from the strategy. A revision may name one ad
+      // without resending the set, so its target is rebuilt from ad_index alone.
+      const setAds = inputAds.map((a) => withStrategyAd(a, strategy));
+      let targets = setAds;
       if (revise) {
-        const fromArgs = targets.find((a) => a.ad_index === revise.ad_index);
+        const fromArgs = inputAds.find((a) => a.ad_index === revise.ad_index);
         const stored = existing.find((s) => s.ad_index === revise.ad_index);
         if (!fromArgs && !stored) {
           return JSON.stringify({
@@ -586,7 +559,7 @@ export function createProposeAdScenesTool(context) {
         const drawnAwaitingYes = stored?.scene && stored.source === "user_edited" && !stored.approved_at;
         if (drawnAwaitingYes && !revise.again) {
           return JSON.stringify({
-            scenes: [{ ad_index: revise.ad_index, drafted_for_angle: stored.angle_label || null, scene: stored.scene }],
+            scenes: [{ ad_index: revise.ad_index, angle_label: stored.angle_label || null, scene: stored.scene }],
             already_drafted: true,
             awaiting: "user_confirmation",
             say_to_user:
@@ -598,25 +571,19 @@ export function createProposeAdScenesTool(context) {
               + "a FURTHER change should you call propose_ad_scenes again with `revise.again`.",
           });
         }
-        // ⚠️ THE REFERENCE HAS TO SURVIVE A REVISE, and it could not: this fallback
-        // rebuilt the target from ad_index and angle_label ALONE, so an ad that was
-        // copying the user's image silently stopped copying it the moment they asked
-        // for any tweak. The model re-sends `ads` only sometimes, and nothing here
-        // noticed the difference. Carry what was already agreed for this ad; an
-        // explicit reference in this call still wins.
-        const base = fromArgs || { ad_index: revise.ad_index, angle_label: stored?.angle_label || "" };
-        if (!base.reference && stored?.reference_asset_id) {
-          base.reference = {
-            asset_id: stored.reference_asset_id,
-            fidelity: stored.fidelity || "inspired",
-          };
-        }
-        targets = [base];
+        // ⚠️ THE REFERENCE HAS TO SURVIVE A REVISE. The model re-sends `ads` only
+        // sometimes, so an ad copying the user's image carries the reference it was
+        // drafted with; an explicit reference in this call still wins.
+        const carried = stored?.reference_asset_id
+          ? { asset_id: stored.reference_asset_id, fidelity: stored.fidelity || "inspired" }
+          : null;
+        targets = [withStrategyAd(fromArgs || { ad_index: revise.ad_index }, strategy, carried)];
       }
       if (targets.length === 0) {
         return JSON.stringify({
           error: "No ads to draft.",
-          suggestion: "Pass `ads` with one entry per ad and its agreed angle.",
+          suggestion: "Pass `ads` with one entry per ad that needs a picture.",
+          ad_indexes_needing_a_picture: needPicture,
         });
       }
 
@@ -640,7 +607,7 @@ export function createProposeAdScenesTool(context) {
       for (const ad of targets) {
         const decided = resolvePictureWords({
           ownerWords: ad?.owner_words,
-          // The line already put to the owner and agreed in the angles beat.
+          // This ad's hook in the agreed strategy.
           agreedHook: ad?.hook,
           blotWords: ad?.on_image_text,
           ownerSaid: userSaid,
@@ -676,31 +643,27 @@ export function createProposeAdScenesTool(context) {
       // is not a guard — this repo already learned that the hard way with the
       // generate_ad question flow. So the tool refuses to redraw: a plain call with
       // live drafts already on file returns THOSE, unchanged and unpaid for, and
-      // points at confirm_ad_scenes. Only an explicit `revise` redraws.
-      // ⚠️ KEYED ON ad_index, NOT on the angle text. The first version of this guard
-      // compared an angle hash and so did nothing at all: the model retypes the angles
-      // on every call (it has no memory of the last one) and paraphrases as it goes —
-      // "Product Novelty / AI Automation" became "Automation / Novelty" became "AI
-      // Automation" — so the hash never matched, the guard stepped aside, and the loop
-      // it was written to stop ran anyway. Position is the only stable key here.
-      // Re-drawing is an explicit act (`revise`), never inferred from retyped text.
+      // points at confirm_ad_scenes. Only an explicit `revise`, or a change to what the
+      // shot has to carry, redraws.
       if (!revise) {
-        // ⚠️ WORDS THE OWNER CHANGED MAKE A STORED SHOT STALE, and only theirs do.
-        // Live 2026-08-19 the owner gave exact headlines for all three ads; Blot
-        // re-drafted one, and reported all three as revised. The other two kept the
-        // shots drafted before the request and rendered the old wording.
-        //
-        // Safe against the paraphrase drift this guard exists for: it fires only on
-        // OWNER-VERIFIED words (owner_words, checked against what they typed), so Blot
-        // rewording its own on_image_text between turns still redraws nothing.
+        // ⚠️ WORDS THE OWNER CHANGED MAKE A STORED SHOT STALE, and only theirs do. It
+        // fires only on OWNER-VERIFIED words (owner_words, checked against what they
+        // typed), so Blot rewording its own on_image_text between turns redraws nothing.
         const wordsChanged = (ad) => {
           const decided = pictureWords.get(ad.ad_index);
           if (decided?.source !== "owner" || !decided.words) return false;
           const stored = existing.find((s) => s.ad_index === ad.ad_index)?.on_image_text;
           return Boolean(stored) && stored !== decided.words;
         };
-        const stale = targets.filter(wordsChanged);
-        // Redraw exactly the ads whose words moved, and nothing else.
+        // A shot drafted for an angle the agreed strategy has since changed argues the
+        // old one. The angle comes from the strategy, not the model, so its hash only
+        // moves when the owner agreed a change.
+        const angleMoved = (ad) => {
+          const drafted = existing.find((s) => s.ad_index === ad.ad_index)?.angle_hash;
+          return Boolean(drafted) && drafted !== angleHash(angleOf(ad));
+        };
+        const stale = targets.filter((ad) => wordsChanged(ad) || angleMoved(ad));
+        // Redraw exactly the ads that moved, and nothing else.
         if (stale.length > 0) targets = stale;
         const live = stale.length === 0
           && targets.every((ad) => existing.find((s) => s.ad_index === ad.ad_index)?.scene);
@@ -709,20 +672,10 @@ export function createProposeAdScenesTool(context) {
             const stored = existing.find((s) => s.ad_index === ad.ad_index);
             return {
               ad_index: ad.ad_index,
-              // The angle it was DRAFTED for, not the one just retyped — that is the
-              // whole point of showing it. If the user really did rewrite this ad's
-              // angle, this is where it becomes visible.
-              drafted_for_angle: stored.angle_label || null,
               // ⚠️ THE SCENE TEXT IS DELIBERATELY WITHHELD — same fix as generate_ad's
-              // handback. This used to return every shot's full description while
-              // say_to_user said "Do NOT describe them to the user again". Given the
-              // descriptions, the model described them: the owner reads the same set of
-              // shots twice and is asked to approve the same thing twice, which is the
-              // "Blot keeps confirming the angles over and over" complaint.
-              //
-              // What stays is what a DECISION needs: which ad, which angle it was drawn
-              // for (so a rewritten angle is still detectable), and whether it is already
-              // approved. Nothing here can be read back to the user as news.
+              // handback. Handed the descriptions, the model describes them again and the
+              // owner is asked to approve the same shots twice. What stays is what a
+              // DECISION needs: which ad, and whether it is already approved.
               approved: Boolean(stored.approved_at),
             };
           });
@@ -742,9 +695,7 @@ export function createProposeAdScenesTool(context) {
                 + "If their last message MEANS yes — any wording, read for intent rather than "
                 + "matched against a list of words — call "
                 + "confirm_ad_scenes NOW. If they asked to change one, call propose_ad_scenes "
-                + "again with `revise` for that ad. If `drafted_for_angle` above no longer "
-                + "matches the angle that ad is arguing, that ad's angle was rewritten since — "
-                + "`revise` that one. Otherwise just answer them, without re-drafting."
+                + "again with `revise` for that ad. Otherwise just answer them, without re-drafting."
               : "These shots are already approved. Call build_campaign.",
           });
         }
@@ -793,7 +744,8 @@ export function createProposeAdScenesTool(context) {
         industry: brandKit?.industry || null,
         audience: brandKit?.target_audience || null,
       };
-      const grounded = await fetchProductGrounding(supabase, userId, product_id || null);
+      // The strategy's product, so the art director can see its photo.
+      const grounded = await fetchProductGrounding(supabase, userId, record.product_id || null);
       const hasProductPhoto = Boolean(grounded?.image_url);
 
       // ⚠️ THE MARK HAS TO BE IN THE SCENE THE OWNER APPROVES. generateOneCreative resolves
@@ -891,16 +843,13 @@ export function createProposeAdScenesTool(context) {
 
       // Slots are known before any call runs, so every ad can be told what the
       // others took — the thing that actually spreads a set under concurrency.
-      const allIndexes = (Array.isArray(ads) && ads.length ? ads : targets).map((a) => a.ad_index);
+      const wholeSet = setAds.length ? setAds : targets;
+      const allIndexes = wholeSet.map((a) => a.ad_index);
       // ⚠️ ONE MAP, READ TWICE. Each ad's brief names its own register AND lists what
       // the peers took, which is what actually spreads a set. Now that the model can
       // choose, computing the peers positionally would describe a set nobody is
       // making — every ad told the others took slots it no longer holds.
-      const registerByIndex = spreadRegisters(
-        (Array.isArray(ads) && ads.length ? ads : targets),
-        businessType,
-        registerOpts,
-      );
+      const registerByIndex = spreadRegisters(wholeSet, businessType, registerOpts);
 
       /**
        * The fields EVERY scene return carries, whichever branch built it.
@@ -969,7 +918,7 @@ export function createProposeAdScenesTool(context) {
       // 2026-08-12 the model passed one anyway and read it out, in the SAME breath as "no words
       // on screen. The action does all the talking. On-image text reads ...". It narrates its
       // own arguments, so the only reliable fix is to refuse the call.
-      const textOnVideo = (ads || []).filter(
+      const textOnVideo = inputAds.filter(
         (a) => a?.media_format === "video" && String(a?.on_image_text || "").trim(),
       );
       if (textOnVideo.length > 0) {
@@ -1076,14 +1025,18 @@ export function createProposeAdScenesTool(context) {
           });
         }
         const claimed = new Set(requested.map((r) => r.asset_id));
-        // Every OTHER ad's stored reference is already spoken for. Scoped to ads this
-        // call is not touching, so re-drafting an ad cannot launder its own dropped
-        // reference back into the claimed set.
+        // Every OTHER ad's image is already spoken for: its stored reference, or the image
+        // the strategy assigns it (a finished ad of theirs that runs as it is, or a
+        // reference for an ad drafted in another call). Scoped to ads this call is not
+        // touching, so re-drafting an ad cannot launder its own dropped reference back
+        // into the claimed set.
+        const untouched = (adIndex) => !targets.some((t) => t?.ad_index === adIndex);
         for (const s of existing) {
-          if (s?.reference_asset_id && !targets.some((t) => t?.ad_index === s.ad_index)) {
-            claimed.add(s.reference_asset_id);
-          }
+          if (s?.reference_asset_id && untouched(s.ad_index)) claimed.add(s.reference_asset_id);
         }
+        strategy.ads.forEach((a, i) => {
+          if (a.asset_id && untouched(i)) claimed.add(a.asset_id);
+        });
         // Mirror resolveReference's lone-image rule: `reference: {}` with no asset_id
         // legitimately binds the only shared image, so it claims it here too. Without
         // this the guard refuses the exact shorthand the resolver exists to support.
@@ -1160,25 +1113,8 @@ export function createProposeAdScenesTool(context) {
 
       // ⚠️ ONE CALL PER AD. See the file header: a single call shown every angle
       // anchors and returns the same shot N times.
-      /**
-       * ⚠️ THE CAMPAIGN'S SETTLED STAGE IS THE FLOOR, NOT THE ANSWER.
-       *
-       * A set is meant to spread across stages, so one shared awareness would be wrong
-       * for most ads in any set worth building — which is why the model is asked per ad
-       * just above. But NO awareness is worse than the centre of gravity: it is what the
-       * diagnosis settled with the owner, and it is what the beat guidance tells the set
-       * to spread AROUND. A null here silently runs the art direction in its
-       * no-awareness default, which is what every chat-drafted ad did until now.
-       */
-      const settledAwareness = readSettledAwareness(context.conversation);
-
       const drafted = await Promise.all(targets.map(async (ad) => {
-        const angle = {
-          label: ad.angle_label,
-          hook: ad.hook || null,
-          buyer_reason: ad.buyer_reason || null,
-          awareness: ad.awareness || settledAwareness || null,
-        };
+        const angle = angleOf(ad);
         const mineRegister = registerByIndex.get(ad.ad_index)?.name;
         const peers = [...new Set(allIndexes.filter((i) => i !== ad.ad_index)
           .map((i) => registerByIndex.get(i)?.name))]
@@ -1351,7 +1287,7 @@ export function createProposeAdScenesTool(context) {
           // coming back as. A video carries no lettering at all, so it never takes one.
           reassurance: isVideo
             ? null
-            : reassuranceForScene(ad, registerByIndex.get(ad.ad_index)?.name, ad?.offer),
+            : reassuranceForScene(ad, registerByIndex.get(ad.ad_index)?.name, ad.offer),
           // The one instruction the art director cannot infer: the frame will MOVE, and
           // i2v continues whatever action it depicts.
           //
@@ -1494,72 +1430,6 @@ export function createProposeAdScenesTool(context) {
         // approved as the words on this picture, and the build renders from it.
       });
 
-      /**
-       * ⚠️ IF WE GOT AS FAR AS DRAWING PICTURES, THE DIAGNOSIS RUNG IS OVER — SAY SO
-       * HONESTLY. A shot cannot exist before the angles, and the angles come after the
-       * diagnosis, so reaching here with an unanswered diagnosis means the conversation
-       * walked past it. Stamping `bypassed_at` (never `approved_at`) records that the
-       * beat ended without agreement, which is what stops the angles and the copy citing
-       * a stage "we agreed" when nobody agreed to anything.
-       *
-       * Fire-and-forget: a failed stamp costs an honest label, never the turn.
-       */
-      {
-        const productId = context.conversation?.metadata?.active_product_id || null;
-        const diagnosis = readCampaignDiagnosis(context.conversation, { productId });
-        if (diagnosis && !diagnosisSettled(diagnosis)) {
-          await bypassCampaignDiagnosis({
-            supabase, userId, conversationId, conversation: context.conversation,
-            bypassedAtIso: draftedAt,
-          }).catch(() => {});
-        }
-
-        /**
-         * ## ⚠️ THE ANGLES THIS TOOL IS DRAWING FOR WERE BEING THROWN AWAY
-         *
-         * Live 2026-09-12: a campaign was built with three angles, and the strategy
-         * document recorded none of them. `confirm_angles` never fired — Blot wrote
-         * "I've finalized the diagnosis and the angle set" in prose and called nothing —
-         * so the only record of what that campaign argued was the ad copy itself.
-         *
-         * That is the failure class documented on confirm_ad_scenes, and the fix that
-         * works for it is not more instruction. It is putting the write on a tool the
-         * model actually calls. This one it always calls, because it produces something
-         * the owner can see, and it ALREADY carries everything the field needs:
-         * angle_label, hook, buyer_reason and awareness, per ad.
-         *
-         * ⚠️ RECORDED AS PROPOSED, NEVER AGREED. `confirm_angles` holds the transcript
-         * gate, and it is the only thing that can honestly claim the owner signed off. A
-         * backfill knows what was DRAWN, not what was AGREED, and recording the stronger
-         * status would launder a guess into an approval — which is the same defect one
-         * layer down.
-         *
-         * ⚠️ AND IT NEVER OVERWRITES A REAL CONFIRMATION. If confirm_angles did fire,
-         * that record is settled and carries the owner's words; this must not replace it
-         * with a weaker one written microseconds later.
-         */
-        const existingAngles = readStrategyWithLegacy(context.conversation, { productId });
-        if (productId && fieldStatus(existingAngles, "angles") === STRATEGY_STATUS.UNSET) {
-          const drawn = ok
-            .map((s) => ({
-              label: s.angle_label || null,
-              buyer_reason: s.buyer_reason || null,
-              hook: s.hook || null,
-              awareness: s.awareness || null,
-              angle_strategy: null,
-              thesis_slot: null,
-            }))
-            .filter((a) => a.label);
-          if (drawn.length) {
-            await persistStrategyField({
-              supabase, userId, conversationId, conversation: context.conversation,
-              productId, name: "angles", value: drawn,
-              status: STRATEGY_STATUS.PROPOSED, source: STRATEGY_SOURCE.BLOT_PROPOSED,
-            }).catch(() => {});
-          }
-        }
-      }
-
       const copied = ok.filter((s) => s.reference_asset_id);
       return JSON.stringify({
         scenes: ok.map((s) => ({
@@ -1622,19 +1492,19 @@ export function createProposeAdScenesTool(context) {
           + "this turn. If they name a change, call propose_ad_scenes again with "
           + "`revise`. If they say go, call confirm_ad_scenes."
           + (copied.length
-            ? ` Ad(s) ${copied.map((s) => s.ad_index).join(", ")} copy the image the user shared, `
+            ? ` ${adLabelList(copied.map((s) => s.ad_index))} ${copied.length === 1 ? "copies" : "copy"} the image the user shared, `
               + "so say which one copies it and how faithfully."
             : "")
           + (copied.some((s) => s.read_failed)
             // Honest, not alarming: the ad still builds from their image, the written
             // description is just vaguer than usual. Hiding that would have them
             // approve a specific-sounding plan that was never specific.
-            ? ` For ad(s) ${copied.filter((s) => s.read_failed).map((s) => s.ad_index).join(", ")} `
+            ? ` For ${adLabelList(copied.filter((s) => s.read_failed).map((s) => s.ad_index))} `
               + "the detailed read of their image didn't come through, so that description "
               + "is general. The ad still builds FROM their image. Say so plainly in one "
               + "clause and offer to describe it themselves if they want it tighter."
             : "")
-          + (failed.length ? ` Ad(s) ${failed.join(", ")} failed to draft — say so and offer a retry.` : ""),
+          + (failed.length ? ` ${adLabelList(failed)} failed to draft — say so and offer a retry.` : ""),
       });
     },
   });

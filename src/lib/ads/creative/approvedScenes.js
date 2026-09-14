@@ -40,6 +40,7 @@
  */
 
 import { createHash } from "crypto";
+import { adLabel, adLabelList } from "./adNumbering";
 
 export const APPROVED_SCENES_KEY = "approved_ad_scenes";
 
@@ -309,16 +310,17 @@ export function renderAdScenesBlock(scenes, { building = false } = {}) {
 
   const pending = list.filter((s) => !s.approved_at);
   const approved = list.filter((s) => s.approved_at);
-  const label = (s) => (s.angle_label ? ` — ${s.angle_label}` : "");
+  // The label is what the user reads; ad_index is the key the tools take.
+  const label = (s) => `${adLabel(s.ad_index)} (ad_index ${s.ad_index})${s.angle_label ? ` — ${s.angle_label}` : ""}`;
 
   const lines = [
     "[AD PICTURES ALREADY DRAFTED THIS CHAT]",
-    ...list.map((s) => `- Ad ${s.ad_index}${label(s)}: ${s.approved_at ? "APPROVED" : "drafted, awaiting the user's go"}.`),
+    ...list.map((s) => `- ${label(s)}: ${s.approved_at ? "APPROVED" : "drafted, awaiting the user's go"}.`),
   ];
 
   if (pending.length > 0) {
     lines.push(
-      `The shot${pending.length > 1 ? "s" : ""} for ad ${pending.map((s) => s.ad_index).join(", ")} `
+      `The shot${pending.length > 1 ? "s" : ""} for ${adLabelList(pending.map((s) => s.ad_index))} `
       + "have ALREADY been drafted and shown to the user, and they are saved. You wrote them; "
       + "you just cannot see them in the history above. Do NOT draft them again and do NOT "
       + "describe them again as if they were new."

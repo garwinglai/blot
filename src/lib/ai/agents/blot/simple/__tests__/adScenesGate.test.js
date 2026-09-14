@@ -63,20 +63,81 @@ const mirroringPersist = async ({ conversation, scenes }) => {
   return { persisted: true, count: merged.length };
 };
 
-const ANGLES = [
-  { ad_index: 0, angle_label: "Automation", hook: "Ads that run themselves", buyer_reason: "drowning in manual work" },
-  { ad_index: 1, angle_label: "Guarantee", hook: "You can't lose money", buyer_reason: "afraid spend is wasted" },
-  { ad_index: 2, angle_label: "Agency cost", hook: "Stop paying 3k a month", buyer_reason: "agency is too expensive" },
-];
-
-const ctx = (over = {}) => ({
-  supabase: {},
-  userId: "u1",
-  conversationId: "c1",
-  conversation: { metadata: {} },
-  brandKit: { business_name: "Blot", industry: "Technology & SaaS", target_audience: "founders" },
+/** One ad of the agreed strategy. The scene tools read its angle, hook, reason and awareness. */
+const strategyAd = (angle, hook, buyer_reason, over = {}) => ({
+  angle,
+  angle_strategy: "pain",
+  buyer_reason,
+  awareness: "problem_aware",
+  hook,
+  primary_text: `${hook}. More in the post.`,
+  headline: angle,
+  creative_source: "generate",
+  asset_id: null,
+  from_owner: false,
   ...over,
 });
+
+const STRATEGY_ADS = [
+  strategyAd("Automation", "Ads that run themselves", "drowning in manual work"),
+  strategyAd("Guarantee", "You can't lose money", "afraid spend is wasted", { awareness: "solution_aware" }),
+  strategyAd("Agency cost", "Stop paying 3k a month", "agency is too expensive", { awareness: "product_aware" }),
+];
+
+/** The campaign_strategy record as strategyRecord.js stores it, agreed by default. */
+const strategyRecord = ({ ads = STRATEGY_ADS, agreed = true, productId = "p1", ...strategy } = {}) => ({
+  version: 2,
+  product_id: productId,
+  current: 1,
+  versions: [{
+    n: 1,
+    at: "2026-09-01T00:00:00.000Z",
+    strategy: { awareness: "problem_aware", offer: null, ads, ...strategy },
+    math: null,
+    warnings: [],
+  }],
+  agreed_at: agreed ? "2026-09-01T00:05:00.000Z" : null,
+  agreed_version: agreed ? 1 : null,
+});
+
+/** The strategy with ad 0's hook swapped, for the picture-words cases. */
+const withHook = (hook) => strategyRecord({
+  ads: [strategyAd("Automation", hook, "drowning in manual work"), ...STRATEGY_ADS.slice(1)],
+});
+
+// The model passes only ad_index and what shapes the picture.
+const ANGLES = STRATEGY_ADS.map((_, i) => ({ ad_index: i }));
+
+const hashFor = (ad) => angleHash({ label: ad.angle, hook: ad.hook, buyer_reason: ad.buyer_reason });
+
+/** A shot on file for ad i, drafted against the strategy as it stands. */
+const storedScene = (i, over = {}) => ({
+  ad_index: i,
+  scene: `a shot for ${STRATEGY_ADS[i].angle}`,
+  angle_label: STRATEGY_ADS[i].angle,
+  angle_hash: hashFor(STRATEGY_ADS[i]),
+  approved_at: null,
+  source: "blot",
+  ...over,
+});
+
+/** Tool context. The conversation always carries the agreed strategy unless told otherwise. */
+const ctx = ({ strategy = strategyRecord(), ...over } = {}) => {
+  const conversation = over.conversation || { metadata: {} };
+  conversation.metadata = {
+    active_product_id: "p1",
+    campaign_strategy: strategy,
+    ...(conversation.metadata || {}),
+  };
+  return {
+    supabase: {},
+    userId: "u1",
+    conversationId: "c1",
+    brandKit: { business_name: "Blot", industry: "Technology & SaaS", target_audience: "founders" },
+    ...over,
+    conversation,
+  };
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -124,12 +185,40 @@ describe("propose_ad_scenes", () => {
     expect(new Set(assigned).size).toBe(3);
   });
 
-  it("stamps the angle hash so a later angle edit can invalidate it", async () => {
+  it("reads each ad's angle, hook, reason and awareness from the agreed strategy", async () => {
+    await createProposeAdScenesTool(ctx()).execute({ ads: ANGLES });
+    const guarantee = artDirectAd.mock.calls.map(([a]) => a.angle).find((a) => a.label === "Guarantee");
+    expect(guarantee).toEqual({
+      label: "Guarantee",
+      hook: "You can't lose money",
+      buyer_reason: "afraid spend is wasted",
+      awareness: "solution_aware",
+    });
+  });
+
+  it("ignores angle text the model types, since position picks the strategy's ad", async () => {
+    await createProposeAdScenesTool(ctx()).execute({
+      ads: [{ ad_index: 0, angle_label: "Something else", hook: "A hook nobody agreed" }],
+    });
+    expect(artDirectAd.mock.calls[0][0].angle).toMatchObject({
+      label: "Automation", hook: "Ads that run themselves",
+    });
+  });
+
+  it("falls back to the set's awareness when an ad has none", async () => {
+    const strategy = strategyRecord({
+      awareness: "unaware",
+      ads: [strategyAd("Automation", "Ads that run themselves", "drowning in manual work", { awareness: null })],
+    });
+    await createProposeAdScenesTool(ctx({ strategy })).execute({ ads: [{ ad_index: 0 }] });
+    expect(artDirectAd.mock.calls[0][0].angle.awareness).toBe("unaware");
+  });
+
+  it("stamps the strategy's angle and its hash on the saved draft", async () => {
     await createProposeAdScenesTool(ctx()).execute({ ads: ANGLES });
     const saved = persistApprovedScenes.mock.calls[0][0].scenes;
-    expect(saved[0].angle_hash).toBe(angleHash({
-      label: "Automation", hook: "Ads that run themselves", buyer_reason: "drowning in manual work",
-    }));
+    expect(saved[0].angle_label).toBe("Automation");
+    expect(saved[0].angle_hash).toBe(hashFor(STRATEGY_ADS[0]));
   });
 
   it("saves drafts UNAPPROVED — proposing is not consenting", async () => {
@@ -151,21 +240,116 @@ describe("propose_ad_scenes", () => {
     expect(out.say_to_user).toMatch(/crop/i);
   });
 
+  describe("only ads in the agreed strategy that need a picture", () => {
+    const expectNothingSpent = () => {
+      expect(artDirectAd).not.toHaveBeenCalled();
+      expect(generateReplicationConcept).not.toHaveBeenCalled();
+      expect(persistApprovedScenes).not.toHaveBeenCalled();
+    };
+
+    it("refuses when there is no strategy", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(ctx({ strategy: null })).execute({ ads: ANGLES }));
+      expect(out.error).toMatch(/no agreed strategy/i);
+      expect(out.suggestion).toMatch(/go on the strategy/i);
+      expectNothingSpent();
+    });
+
+    it("refuses a strategy the owner has not agreed yet", async () => {
+      const tool = createProposeAdScenesTool(ctx({ strategy: strategyRecord({ agreed: false }) }));
+      const out = JSON.parse(await tool.execute({ ads: ANGLES }));
+      expect(out.error).toMatch(/no agreed strategy/i);
+      expectNothingSpent();
+    });
+
+    it("refuses a strategy agreed for a different product", async () => {
+      const tool = createProposeAdScenesTool(ctx({ strategy: strategyRecord({ productId: "p2" }) }));
+      const out = JSON.parse(await tool.execute({ ads: ANGLES }));
+      expect(out.error).toMatch(/no agreed strategy/i);
+      expectNothingSpent();
+    });
+
+    it("takes the active product from the mention scope, and grounds on it", async () => {
+      const tool = createProposeAdScenesTool(ctx({
+        strategy: strategyRecord({ productId: "p2" }),
+        mentionScope: { activeProductId: "p2" },
+      }));
+      const out = JSON.parse(await tool.execute({ ads: [ANGLES[0]] }));
+      expect(out.scenes).toHaveLength(1);
+      expect(fetchProductGrounding).toHaveBeenCalledWith({}, "u1", "p2");
+    });
+
+    it("refuses an ad_index the strategy does not have", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(ctx()).execute({
+        ads: [ANGLES[0], { ad_index: 5 }],
+      }));
+      expect(out.error).toMatch(/agreed strategy/i);
+      expect(out.not_in_strategy).toEqual([5]);
+      expect(out.ad_indexes_needing_a_picture).toEqual([0, 1, 2]);
+      expectNothingSpent();
+    });
+
+    describe("an ad that runs the owner's own finished ad", () => {
+      const withOwnAd = (over = {}) => ctx({
+        strategy: strategyRecord({
+          ads: [
+            ...STRATEGY_ADS.slice(0, 2),
+            strategyAd("Real results", "Our own ad", "trusts a real customer", {
+              creative_source: "owner_asset", asset_id: "asset-own-1",
+            }),
+          ],
+        }),
+        ...over,
+      });
+
+      it("refuses to draft a picture for it and names the ads that need one", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(withOwnAd()).execute({ ads: ANGLES }));
+        expect(out.runs_the_users_own_ad).toEqual([2]);
+        expect(out.ad_indexes_needing_a_picture).toEqual([0, 1]);
+        expectNothingSpent();
+      });
+
+      it("refuses a revise of it too", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(withOwnAd()).execute({
+          revise: { ad_index: 2, user_change: "make it brighter" },
+        }));
+        expect(out.runs_the_users_own_ad).toEqual([2]);
+        expectNothingSpent();
+      });
+
+      it("does not count their finished ad as a dropped reference", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(withOwnAd({
+          sharedImages: [{ asset_id: "asset-own-1", url: "https://cdn/own.png", ad_ready: true }],
+        })).execute({ ads: [ANGLES[0], ANGLES[1]] }));
+        expect(out.error).toBeUndefined();
+        expect(out.scenes).toHaveLength(2);
+      });
+    });
+
+    it("sets the strategy's offer as the fine print on the claim-alone shot", async () => {
+      const strategy = strategyRecord({
+        offer: { type: "discount_percent", description: "30% off", applies_to_ad_index: null },
+      });
+      await createProposeAdScenesTool(ctx({ strategy })).execute({
+        ads: [{ ad_index: 0, register: "big type on brand colour" }],
+      });
+      expect(artDirectAd.mock.calls[0][0].reassurance).toBe("30% off");
+    });
+
+    it("keeps an offer scoped to another ad off this one", async () => {
+      const strategy = strategyRecord({
+        offer: { type: "discount_percent", description: "30% off", applies_to_ad_index: 1 },
+      });
+      await createProposeAdScenesTool(ctx({ strategy })).execute({
+        ads: [{ ad_index: 0, register: "big type on brand colour" }],
+      });
+      expect(artDirectAd.mock.calls[0][0].reassurance).toBeNull();
+    });
+  });
+
   describe("revising one ad", () => {
     const withDrafts = () => ctx({
       conversation: {
-        metadata: {
-          approved_ad_scenes: {
-            scenes: ANGLES.map((a) => ({
-              ad_index: a.ad_index,
-              scene: `a shot for ${a.angle_label}`,
-              angle_label: a.angle_label,
-              angle_hash: "h",
-              approved_at: null,
-              source: "blot",
-            })),
-          },
-        },
+        metadata: { approved_ad_scenes: { scenes: ANGLES.map((a) => storedScene(a.ad_index)) } },
       },
     });
 
@@ -203,19 +387,23 @@ describe("propose_ad_scenes", () => {
       expect(persistApprovedScenes.mock.calls[0][0].scenes[0].source).toBe("user_edited");
     });
 
-    it("works from the stored angle when the caller doesn't resend the set", async () => {
+    it("takes the angle from the strategy when the caller doesn't resend the set", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(withDrafts()).execute({
         revise: { ad_index: 2, user_change: "make it a split screen" },
       }));
       expect(out.scenes[0].ad_index).toBe(2);
+      expect(out.scenes[0].angle_label).toBe("Agency cost");
       expect(artDirectAd).toHaveBeenCalledTimes(1);
+      expect(artDirectAd.mock.calls[0][0].angle).toMatchObject({
+        label: "Agency cost", hook: "Stop paying 3k a month", awareness: "product_aware",
+      });
     });
 
     it("errors when asked to revise an ad that was never drafted", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(ctx()).execute({
-        revise: { ad_index: 7, user_change: "x" },
+        revise: { ad_index: 1, user_change: "x" },
       }));
-      expect(out.error).toMatch(/No ad 7 to revise/);
+      expect(out.error).toMatch(/No ad 1 to revise/);
       expect(artDirectAd).not.toHaveBeenCalled();
     });
 
@@ -332,7 +520,8 @@ describe("propose_ad_scenes", () => {
     fetchProductGrounding.mockResolvedValue({
       image_url: "https://cdn/p.png", title: "Ellie Pad", description: "a pad",
     });
-    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]], product_id: "p1" });
+    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
+    expect(fetchProductGrounding).toHaveBeenCalledWith({}, "u1", "p1");
     expect(artDirectAd.mock.calls[0][0].productImageUrls).toEqual(["https://cdn/p.png"]);
     expect(artDirectAd.mock.calls[0][0].product)
       .toEqual({ title: "Ellie Pad", description: "a pad", price: null });
@@ -347,7 +536,7 @@ describe("propose_ad_scenes", () => {
     fetchProductGrounding.mockResolvedValue({
       image_url: null, title: "Blot Pro", description: "ads on autopilot", price: "$59",
     });
-    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]], product_id: "p1" });
+    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
     expect(artDirectAd.mock.calls[0][0].product.price).toBe("$59");
   });
 
@@ -362,23 +551,11 @@ describe("propose_ad_scenes", () => {
   // The prompt block gives Blot the memory back, but the guard has to be in the TOOL:
   // this repo already learned that a prompt-only fix doesn't hold.
   describe("a repeat call with drafts already on file", () => {
-    const liveDrafts = () => ctx({
+    const liveDrafts = (over = {}) => ctx({
       conversation: {
-        metadata: {
-          approved_ad_scenes: {
-            scenes: ANGLES.map((a) => ({
-              ad_index: a.ad_index,
-              scene: `a shot for ${a.angle_label}`,
-              angle_label: a.angle_label,
-              angle_hash: angleHash({
-                label: a.angle_label, hook: a.hook, buyer_reason: a.buyer_reason,
-              }),
-              approved_at: null,
-              source: "blot",
-            })),
-          },
-        },
+        metadata: { approved_ad_scenes: { scenes: ANGLES.map((a) => storedScene(a.ad_index)) } },
       },
+      ...over,
     });
 
     it("spends NOTHING and re-draws nothing", async () => {
@@ -417,11 +594,8 @@ describe("propose_ad_scenes", () => {
       expect(out.awaiting).toBe("user_confirmation");
     });
 
-    // ⚠️ AND IT HOLDS WHEN THE ANGLE TEXT MOVES. The first version of this guard keyed
-    // on an angle hash and therefore never fired at all: the model retypes the angles
-    // every call and paraphrases, so the hash never matched and the loop ran anyway.
-    // Re-drawing is `revise`, never an inference from retyped text.
-    it("still refuses to redraw when the angle text was reworded", async () => {
+    // The angle comes from the strategy, so text the model retypes cannot move it.
+    it("does not redraw when the model retypes an angle differently", async () => {
       const reworded = [
         { ...ANGLES[0], angle_label: "Automation", hook: "Ads that run themselves, hands off" },
         ANGLES[1], ANGLES[2],
@@ -430,19 +604,32 @@ describe("propose_ad_scenes", () => {
       expect(artDirectAd).not.toHaveBeenCalled();
     });
 
-    // ...but the rewrite has to be VISIBLE, or a genuinely stale shot renders silently.
-    it("reports which angle each shot was drafted for, so a rewrite can be spotted", async () => {
-      const out = JSON.parse(await createProposeAdScenesTool(liveDrafts()).execute({
-        ads: [{ ...ANGLES[0], angle_label: "Something else entirely" }, ANGLES[1], ANGLES[2]],
-      }));
-      expect(out.drafted_ads[0].drafted_for_angle).toBe("Automation");
-      expect(out.say_to_user).toMatch(/drafted_for_angle/);
-      expect(out.say_to_user).toMatch(/revise/);
+    it("redraws only the ad whose angle the agreed strategy has changed since", async () => {
+      const strategy = strategyRecord({
+        ads: [
+          STRATEGY_ADS[0],
+          strategyAd("Guarantee", "Earn it back or it's free", "afraid spend is wasted"),
+          STRATEGY_ADS[2],
+        ],
+      });
+      const out = JSON.parse(await createProposeAdScenesTool(liveDrafts({ strategy })).execute({ ads: ANGLES }));
+      expect(artDirectAd).toHaveBeenCalledTimes(1);
+      expect(artDirectAd.mock.calls[0][0].angle.hook).toBe("Earn it back or it's free");
+      expect(out.scenes.map((s) => s.ad_index)).toEqual([1]);
+    });
+
+    it("leaves a shot with no angle hash on file alone", async () => {
+      const c = liveDrafts({ strategy: withHook("A different hook") });
+      for (const s of c.conversation.metadata.approved_ad_scenes.scenes) s.angle_hash = null;
+      await createProposeAdScenesTool(c).execute({ ads: ANGLES });
+      expect(artDirectAd).not.toHaveBeenCalled();
     });
 
     it("still re-drafts an ad added to the set after the first pass", async () => {
-      const plusOne = [...ANGLES, { ad_index: 3, angle_label: "Speed", hook: "live today", buyer_reason: "no time" }];
-      await createProposeAdScenesTool(liveDrafts()).execute({ ads: plusOne });
+      const strategy = strategyRecord({
+        ads: [...STRATEGY_ADS, strategyAd("Speed", "live today", "no time")],
+      });
+      await createProposeAdScenesTool(liveDrafts({ strategy })).execute({ ads: [...ANGLES, { ad_index: 3 }] });
       expect(artDirectAd).toHaveBeenCalledTimes(4);
     });
 
@@ -517,25 +704,63 @@ describe("propose_ad_scenes", () => {
      * shipped saying "Full Meta campaigns, one AI chat".
      */
     it("carries the agreed picture words on an exact copy", async () => {
-      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
-        ads: [{
-          ...ANGLES[0],
-          hook: "Meta ads that run itself",
-          reference: { asset_id: "asset-ref-1", fidelity: "exact" },
-        }],
+      const out = JSON.parse(await createProposeAdScenesTool(withShared({
+        strategy: withHook("Meta ads that run itself"),
+      })).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1", fidelity: "exact" } }],
       }));
       expect(out.scenes[0].words_on_the_picture).toBe("Meta ads that run itself");
     });
 
     it("carries them on an inspired restaging too", async () => {
-      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
-        ads: [{
-          ...ANGLES[0],
-          hook: "Meta ads that run itself",
-          reference: { asset_id: "asset-ref-1", fidelity: "inspired" },
-        }],
+      const out = JSON.parse(await createProposeAdScenesTool(withShared({
+        strategy: withHook("Meta ads that run itself"),
+      })).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1", fidelity: "inspired" } }],
       }));
       expect(out.scenes[0].words_on_the_picture).toBe("Meta ads that run itself");
+    });
+
+    describe("an ad the strategy builds on their image", () => {
+      const onTheirImage = (over = {}) => withShared({
+        strategy: strategyRecord({
+          ads: [
+            STRATEGY_ADS[0],
+            strategyAd("Guarantee", "You can't lose money", "afraid spend is wasted", {
+              creative_source: "owner_reference", asset_id: "asset-ref-1",
+            }),
+          ],
+        }),
+        ...over,
+      });
+
+      it("copies that image, inspired, when the call names no reference", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(onTheirImage()).execute({
+          ads: [ANGLES[0], ANGLES[1]],
+        }));
+        expect(out.error).toBeUndefined();
+        expect(generateReplicationConcept).toHaveBeenCalledTimes(1);
+        expect(generateReplicationConcept.mock.calls[0][0].referenceAdUrl).toBe("https://cdn/automation.png");
+        const saved = persistApprovedScenes.mock.calls[0][0].scenes.find((s) => s.ad_index === 1);
+        expect(saved.reference_asset_id).toBe("asset-ref-1");
+        expect(saved.fidelity).toBe("inspired");
+      });
+
+      it("lets a reference named in the call win", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(onTheirImage()).execute({
+          ads: [{ ad_index: 1, reference: { asset_id: "asset-ref-1", fidelity: "exact" } }],
+        }));
+        expect(out.scenes[0].fidelity).toBe("exact");
+        expect(generateReplicationConcept).not.toHaveBeenCalled();
+      });
+
+      it("does not flag the image as dropped while its ad waits for another call", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(onTheirImage()).execute({
+          ads: [ANGLES[0]],
+        }));
+        expect(out.error).toBeUndefined();
+        expect(out.scenes).toHaveLength(1);
+      });
     });
 
     it("keeps the owner's own line over a replication's freshly written one", async () => {
@@ -575,7 +800,7 @@ describe("propose_ad_scenes", () => {
       }));
       expect(out.scenes[0].copies_the_users_shared_image).toBe(true);
       expect(out.scenes[0].fidelity).toBe("exact");
-      expect(out.say_to_user).toMatch(/copy the image the user shared/);
+      expect(out.say_to_user).toMatch(/Ad 1 copies the image the user shared/);
     });
 
     // ⚠️ EXACT IS NOT WRITTEN UP. The build skips the art director on exact
@@ -821,18 +1046,7 @@ describe("propose_ad_scenes", () => {
       // live shape. The revise then arrives for ad 1 carrying no reference.
       const drafted = withShared({
         conversation: {
-          metadata: {
-            approved_ad_scenes: {
-              scenes: ANGLES.map((a) => ({
-                ad_index: a.ad_index,
-                scene: `a shot for ${a.angle_label}`,
-                angle_label: a.angle_label,
-                angle_hash: "h",
-                approved_at: null,
-                source: "blot",
-              })),
-            },
-          },
+          metadata: { approved_ad_scenes: { scenes: ANGLES.map((a) => storedScene(a.ad_index)) } },
         },
       });
       const out = JSON.parse(await createProposeAdScenesTool(drafted).execute({
@@ -959,9 +1173,9 @@ describe("propose_ad_scenes — whose words go on the picture", () => {
     expect(out.scenes[0].these_words_are_the_users_own).toBeUndefined();
   });
 
-  it("writes its own line when no hook was put to the owner", async () => {
-    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
-      ads: [{ ...ANGLES[0], hook: undefined, on_image_text: "Meta campaigns in 60 seconds" }],
+  it("writes its own line when the strategy ad has no hook", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief({ strategy: withHook("") })).execute({
+      ads: [{ ...ANGLES[0], on_image_text: "Meta campaigns in 60 seconds" }],
     }));
     expect(out.error).toBeUndefined();
     expect(out.scenes[0].words_on_the_picture).toBe("Meta campaigns in 60 seconds");
@@ -972,8 +1186,8 @@ describe("propose_ad_scenes — whose words go on the picture", () => {
   it("sets a long agreed line rather than a shorter rewrite of it", async () => {
     const long =
       "Run your ads through Blot for 3 months. If you don't earn back your subscription fee, we refund it.";
-    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
-      ads: [{ ...ANGLES[0], hook: long, on_image_text: "Don't earn back your sub fee? We refund it." }],
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief({ strategy: withHook(long) })).execute({
+      ads: [{ ...ANGLES[0], on_image_text: "Don't earn back your sub fee? We refund it." }],
     }));
     expect(out.error).toBeUndefined();
     expect(out.scenes[0].words_on_the_picture).toBe(long);
@@ -1036,9 +1250,8 @@ describe("propose_ad_scenes — whose words go on the picture", () => {
 describe("propose_ad_scenes — the owner changes the words", () => {
   const BRIEF = "For ad 1 i want to keep the headline: Meta campaigns that run themselves. "
     + "For ad 2 use Still losing money on Meta ads.";
-  const stored = (over = {}) => ({
-    ad_index: 0, scene: "a shot on file", angle_hash: "h", approved_at: null,
-    source: "blot", on_image_text: "One chat runs your whole Meta campaign", ...over,
+  const stored = (over = {}) => storedScene(over.ad_index ?? 0, {
+    scene: "a shot on file", on_image_text: "One chat runs your whole Meta campaign", ...over,
   });
   const withStored = (scenes, history = BRIEF) => ctx({
     conversation: { metadata: { approved_ad_scenes: { scenes } } },
@@ -1118,6 +1331,9 @@ describe("confirm_ad_scenes", () => {
     const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({ ad_indexes: [0] }));
     expect(out.approved_ad_indexes).toEqual([0]);
     expect(persistApprovedScenes.mock.calls[0][0].scenes.map((s) => s.ad_index)).toEqual([0]);
+    expect(out.awaiting_approval).toEqual([1]);
+    // The key stays 0-based; what Blot says is the 1-based label.
+    expect(out.say_to_user).toMatch(/^Ad 2 still needs the user's go/);
   });
 
   /**
@@ -1356,19 +1572,20 @@ describe("signing the ad", () => {
  * write on_image_text for every ad and that instruction wins on a busy turn.
  */
 describe("drafting the frame for a video ad", () => {
+  const washable = () => strategyRecord({
+    ads: [strategyAd("Machine washable", "Just toss it in", "hates scrubbing pet beds")],
+  });
   // ⚠️ on_image_text is added only for the IMAGE cases now. Passing it alongside
   // media_format:"video" is REFUSED outright (see "refusing on-image text for a video"), so a
   // fixture that sends both no longer reaches the art director at all.
   const oneAd = (over = {}) => ([{
     ad_index: 0,
-    angle_label: "Machine washable",
-    hook: "Just toss it in",
     ...(over.media_format === "video" ? {} : { on_image_text: "Machine washable. Just toss it in." }),
     ...over,
   }]);
 
   async function draft(over) {
-    const tool = createProposeAdScenesTool(ctx());
+    const tool = createProposeAdScenesTool(ctx({ strategy: washable() }));
     await tool.execute({ ads: oneAd(over) });
     return artDirectAd.mock.calls[0][0];
   }
@@ -1415,6 +1632,7 @@ describe("drafting the frame for a video ad", () => {
 
   it("keeps the user's own change as the lead, with the lock appended", async () => {
     const tool = createProposeAdScenesTool(ctx({
+      strategy: washable(),
       conversation: { metadata: { approved_ad_scenes: { scenes: [
         { ad_index: 0, angle_label: "Machine washable", scene: "old shot", source: "blot" },
       ] } } },
@@ -1430,6 +1648,7 @@ describe("drafting the frame for a video ad", () => {
 
   it("leaves an image ad's user change untouched", async () => {
     const tool = createProposeAdScenesTool(ctx({
+      strategy: washable(),
       conversation: { metadata: { approved_ad_scenes: { scenes: [
         { ad_index: 0, angle_label: "Machine washable", scene: "old shot", source: "blot" },
       ] } } },
@@ -1451,25 +1670,24 @@ describe("drafting the frame for a video ad", () => {
  * inverted: the approval and the artefact disagree, just in the other direction.
  */
 describe("what the owner is told a video ad says", () => {
+  const tossItIn = () => ctx({
+    strategy: strategyRecord({
+      ads: [strategyAd("Machine washable", "Toss it in the wash", "hates scrubbing pet beds")],
+    }),
+  });
+
   async function result(media_format) {
-    const tool = createProposeAdScenesTool(ctx());
+    const tool = createProposeAdScenesTool(tossItIn());
     const out = JSON.parse(await tool.execute({
-      ads: [{
-        ad_index: 0,
-        angle_label: "Machine washable",
-        on_image_text: "Toss it in the wash. Done.",
-        media_format,
-      }],
+      ads: [{ ad_index: 0, on_image_text: "Toss it in the wash. Done.", media_format }],
     }));
     return out;
   }
 
   // The well-formed video call: no on_image_text at all, which is the contract now.
   async function resultNoText(media_format) {
-    const tool = createProposeAdScenesTool(ctx());
-    return JSON.parse(await tool.execute({
-      ads: [{ ad_index: 0, angle_label: "Machine washable", media_format }],
-    }));
+    const tool = createProposeAdScenesTool(tossItIn());
+    return JSON.parse(await tool.execute({ ads: [{ ad_index: 0, media_format }] }));
   }
 
   it("never mentions words on the picture for a video", async () => {
@@ -1521,7 +1739,7 @@ describe("refusing on-image text for a video", () => {
   it("refuses the call rather than quietly ignoring the words", async () => {
     const tool = createProposeAdScenesTool(ctx());
     const out = JSON.parse(await tool.execute({
-      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "video", on_image_text: "Toss it in." }],
+      ads: [{ ad_index: 0, media_format: "video", on_image_text: "Toss it in." }],
     }));
     expect(out.error).toMatch(/carries no words in the picture/i);
     expect(out.ads_at_fault).toEqual([0]);
@@ -1531,7 +1749,7 @@ describe("refusing on-image text for a video", () => {
   it("names the fix, so the retry is obvious", async () => {
     const tool = createProposeAdScenesTool(ctx());
     const out = JSON.parse(await tool.execute({
-      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "video", on_image_text: "Toss it in." }],
+      ads: [{ ad_index: 0, media_format: "video", on_image_text: "Toss it in." }],
     }));
     expect(out.suggestion).toMatch(/OMITTED/);
     expect(out.suggestion).toMatch(/burned on/);
@@ -1540,7 +1758,7 @@ describe("refusing on-image text for a video", () => {
   it("leaves an image ad alone", async () => {
     const tool = createProposeAdScenesTool(ctx());
     const out = JSON.parse(await tool.execute({
-      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "image", on_image_text: "Toss it in." }],
+      ads: [{ ad_index: 0, media_format: "image", on_image_text: "Toss it in." }],
     }));
     expect(out.error).toBeUndefined();
     expect(artDirectAd).toHaveBeenCalled();
@@ -1560,7 +1778,7 @@ describe("reading the drafted action back against the bar", () => {
     }));
     const tool = createProposeAdScenesTool(ctx());
     return JSON.parse(await tool.execute({
-      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "video" }],
+      ads: [{ ad_index: 0, media_format: "video" }],
     }));
   };
 
@@ -1594,7 +1812,7 @@ describe("reading the drafted action back against the bar", () => {
     artDirectAd.mockImplementation(async () => ({ prompt: "a still", summary: "s", motion: null }));
     const tool = createProposeAdScenesTool(ctx());
     const out = JSON.parse(await tool.execute({
-      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "image", on_image_text: "Claim" }],
+      ads: [{ ad_index: 0, media_format: "image", on_image_text: "Claim" }],
     }));
     expect(out.not_filmable).toBeUndefined();
   });
