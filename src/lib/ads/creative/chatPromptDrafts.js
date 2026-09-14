@@ -167,7 +167,7 @@ export function mergeChatDrafts(existing, incoming) {
 /**
  * The pending drafts as a prompt block — Blot's memory of having drafted.
  *
- * ⚠️ Without this the beat cannot complete: on the turn the owner says "go", Blot has
+ * ⚠️ Without this the draft cannot be approved: on the turn the owner says "go", Blot has
  * no record of the draft and no id to pass, so it drafts again and asks again.
  */
 export function renderChatDraftsBlock(drafts) {

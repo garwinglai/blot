@@ -97,7 +97,7 @@ export function buildDiagnosisIntent({ product, objective, industry = null, nowI
       product_url: url,
       industry,
     },
-    // Every campaign this beat plans is cold prospecting. Retention is a later,
+    // Every campaign the chat plans is cold prospecting. Retention is a later,
     // explicit choice, and claiming it here would match the wrong history.
     planned_audience_role: "cold",
     planned_optimization_event: objective ? defaultOptimizationEvent(objective) : null,

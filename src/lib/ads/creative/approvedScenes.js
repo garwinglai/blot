@@ -3,7 +3,7 @@
  *
  * ## Why they live on the CONVERSATION
  *
- * The approval beat happens during planning, right after the angles are agreed and
+ * Pictures are approved during planning, after the strategy is agreed and
  * BEFORE build_campaign runs. At that moment there is no `campaign_plans` row and no
  * cohort, so `phase_state` (which lives on `creative_cohort_drafts.locked_state`)
  * does not exist yet and cannot hold them. The conversation does, and it already
@@ -254,9 +254,9 @@ export function invalidateStaleScenes(scenes, adsWithAngles) {
 }
 
 /**
- * The state of the picture beat, as a prompt block — Blot's memory of it.
+ * The state of the pictures, as a prompt block — Blot's memory of them.
  *
- * ⚠️ Without this, the beat cannot complete. `toMessages()` rebuilds history as
+ * ⚠️ Without this, approval cannot complete. `toMessages()` rebuilds history as
  * {role, content} only, so a tool RESULT never survives into the next turn
  * (project_tool_results_dont_survive_turns). On the turn where the owner says "looks
  * good", Blot has no record of ever having drafted anything — so it re-calls

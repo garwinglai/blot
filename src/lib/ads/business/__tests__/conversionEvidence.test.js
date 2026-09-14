@@ -67,11 +67,9 @@ describe("pastObjectives", () => {
 });
 
 /**
- * ## ⚠️ The goal beat must not recommend an objective and then argue against it
- *
  * Recommending an objective and budget, then telling the owner in the very next
- * message that the budget they just agreed to is too low, reads as a reversal —
- * both statements can be true and still land as Blot changing its mind.
+ * message that the budget they just agreed to is too low, reads as a reversal.
+ * The reach at their budget has to be known when the objective is recommended.
  */
 describe("sizing the objective to the budget they already named", () => {
   it("says how many results a week this budget buys at their own cost", () => {

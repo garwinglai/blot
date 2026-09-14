@@ -25,7 +25,7 @@ export const VIDEO_ADS_ENABLED = process.env.VIDEO_ADS_ENABLED === "true";
  * ships from the fourth.
  *
  * ⚠️ Off because it costs whole ads, not because carousels are bad. propose_ad_scenes
- * has no carousel drafting path, so offering the format from the angles beat leaves
+ * has no carousel drafting path, so offering the format in the strategy leaves
  * Blot with nothing to draft it with once the user picks it — a stalled build is
  * worse than not offering the format at all.
  *

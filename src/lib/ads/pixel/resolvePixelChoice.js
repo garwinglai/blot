@@ -12,7 +12,7 @@
  *   choose         several, none pinned         name them and ask which
  *
  * ⚠️ One pixel is not a choice. Asking "which of your 1 pixels" is the
- * interrogation this beat exists to avoid; with one candidate the answer is
+ * interrogation this exists to avoid; with one candidate the answer is
  * already decided and Blot should simply read it.
  *
  * ⚠️ The listing costs a Graph call, so it only runs when it can change the

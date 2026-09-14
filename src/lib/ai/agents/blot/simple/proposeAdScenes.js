@@ -943,7 +943,7 @@ export function createProposeAdScenesTool(context) {
       // complete, so nothing in the result showed the swap or the drop. The run
       // before it bound neither and said "Exact layout from your reference" twice.
       //
-      // planningBlocks already spells all of this out in prose and it did not hold.
+      // The prompt already spelled all of this out in prose and it did not hold.
       // Same lesson as generate_ad's owner_said gate: the guard has to be IN THE TOOL.
       // This runs BEFORE the per-ad art direction, so a refusal costs nothing.
       //

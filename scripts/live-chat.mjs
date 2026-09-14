@@ -74,7 +74,7 @@ const PRODUCT = opt("product", null);
  * ⚠️ TAPPING A CHOICE CARD IS NOT TYPING ITS LABEL. The ad-account picker resolves from
  * `extraMetadata.selectedAdAccountId`, which the composer attaches when the owner taps a
  * Choice — typing "Blot Ads Manager" into the box sends no such field and the picker asks
- * again, forever. Without this flag the whole diagnosis beat is unreachable from here,
+ * again, forever. Without this flag research never gets past the account gap from here,
  * which is a gap in the harness rather than in the product.
  */
 const AD_ACCOUNT = opt("ad-account", null);
