@@ -1,0 +1,62 @@
+/**
+ * What is wrong with a proposed strategy, in two kinds.
+ *
+ * ERRORS are claims the research cannot back or ads the build cannot make: a finding
+ * cited to a page that never loaded, an image id nobody shared. The strategy is not
+ * recorded until they are fixed, because a blueprint resting on them is false.
+ * WARNINGS are real tradeoffs the owner must hear (a budget under the learning floor,
+ * ads too thin to read one by one). They never stop anything. Pure.
+ */
+const HAS_SOURCE = {
+  product: (s) => Boolean(s.product?.found),
+  brand: (s) => Boolean(s.brand?.found),
+  page: (s) => Boolean(s.page?.read || s.page?.site_copy?.length),
+  account: (s) => Boolean(s.account?.meta?.connected && (s.account.past?.count > 0 || s.account.pixel?.state === "read")),
+  economics: (s) => Boolean(s.economics?.priced),
+  history: (s) => Boolean(s.history?.campaign_count > 0),
+  creatives: (s) => Boolean(s.creatives?.shared?.length || s.creatives?.references?.length),
+  owner: () => true,
+};
+
+const TRADEOFFS = {
+  budget_below_learning_floor: "The budget is below what it takes for Meta to finish learning, so results stay volatile for the whole test.",
+  ads_too_thin_to_read_individually: "Each ad gets too few results to pick a winner with confidence, so the read is directional.",
+  test_ends_before_learning_finishes: "The test ends before Meta can finish learning.",
+  projected_cost_above_break_even: "The projected cost per result is above break-even, so each result loses money at this projection.",
+  lead_value_unknown: "Without a close rate, cost per lead has nothing to be judged against.",
+  offer_cost_unconfirmed: "Break-even after the offer rests on a margin cost nobody has confirmed.",
+};
+
+export function checkStrategy({ strategy, sections, math, priced }) {
+  const s = sections || {};
+  const errors = [];
+  const warnings = [];
+
+  for (const f of strategy.findings) {
+    if (!HAS_SOURCE[f.source]?.(s)) errors.push(`"${f.claim}" is cited to ${f.source}, but the research has nothing from ${f.source}. Remove it or cite what you actually have.`);
+  }
+
+  const shared = new Set((s.creatives?.shared || []).map((c) => c.asset_id));
+  strategy.ads.forEach((ad, i) => {
+    if (ad.creative_source === "owner_asset" && !ad.asset_id) errors.push(`Ad ${i + 1} runs the owner's image but names no asset_id.`);
+    if (ad.asset_id && !shared.has(ad.asset_id)) errors.push(`Ad ${i + 1} uses asset ${ad.asset_id}, which the owner never shared in this conversation.`);
+  });
+
+  const strategyByAngle = new Map();
+  for (const ad of strategy.ads) {
+    const angle = ad.angle.trim().toLowerCase();
+    const other = [...strategyByAngle.entries()].find(([a, st]) => a !== angle && st === ad.angle_strategy);
+    if (other) warnings.push({ code: "duplicate_motivation", say: `"${ad.angle}" and "${other[0]}" attack the same motivation, so they may test one idea twice.` });
+    strategyByAngle.set(angle, ad.angle_strategy);
+  }
+
+  const flag = (code, when) => { if (when) warnings.push({ code, say: TRADEOFFS[code] }); };
+  flag("budget_below_learning_floor", priced?.budget_verdict && priced.budget_verdict !== "adequate");
+  flag("ads_too_thin_to_read_individually", math.each_ad_readable === false);
+  flag("test_ends_before_learning_finishes", math.learning_days > strategy.duration_days);
+  flag("projected_cost_above_break_even", math.projected_cost_cents > 0 && math.break_even_per_result_cents > 0 && math.projected_cost_cents > math.break_even_per_result_cents);
+  flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0));
+  flag("offer_cost_unconfirmed", strategy.offer && strategy.offer.margin_impact_pct_points == null && strategy.offer.type !== "lead_magnet");
+
+  return { errors, warnings };
+}

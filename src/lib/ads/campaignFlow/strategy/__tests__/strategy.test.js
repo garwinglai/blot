@@ -1,0 +1,86 @@
+import { describe, it, expect } from "vitest";
+import { strategyInputSchema } from "../strategySchema";
+import { computeStrategyMath } from "../strategyMath";
+import { checkStrategy } from "../checkStrategy";
+import { readStrategyRecord, currentStrategy, isAgreed } from "../strategyRecord";
+
+const BLOT = { id: "p1", title: "Blot", product_type: "subscription", price_cents: 5900, margin_percent: 75 };
+
+const ad = (over = {}) => ({
+  angle: "Fire your agency", angle_strategy: "cost_value", buyer_reason: "they pay $3k a month for slow work",
+  awareness: "solution_aware", hook: "Your agency costs more than your ads.", primary_text: "x", headline: "y",
+  creative_source: "generate", asset_id: null, from_owner: false, ...over,
+});
+
+const strategy = (over = {}) => strategyInputSchema.parse({
+  objective: "SALES", objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
+  budget_origin: "owner_stated", duration_days: 14, geo_scope: "national", geo_places: [],
+  lead_destination: null, close_rate_pct: null,
+  buyer: { who: "owners", does_today: "run ads themselves", believes: "agencies are the only upgrade", friction: "trust", trigger: "a bad month" },
+  awareness: "solution_aware", offer: null,
+  ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
+  findings: [{ claim: "Their page has no proof above the fold", source: "page" }],
+  change_summary: null, ...over,
+});
+
+const priced = { projected: { cents: 4000, range: { low: 3200, mid: 4000, high: 4800 }, source: "category_research" }, break_even_per_sale_cents: 4425, weekly_results: 52.5, learning_floor_daily_cents: 28570, days_to_learning_events: 7, budget_verdict: "adequate" };
+const NOW = "2026-09-14T12:00:00.000Z";
+
+describe("computeStrategyMath", () => {
+  it("splits the budget across ads and says whether each can be read", () => {
+    const m = computeStrategyMath({ strategy: strategy(), priced, product: BLOT, nowIso: NOW });
+    expect(m).toMatchObject({ ad_count: 2, angle_count: 2, per_ad_daily_cents: 15000, results_over_test: 105, results_per_ad: 52, each_ad_readable: true });
+    expect(m).toMatchObject({ start_date: "2026-09-15", learning_read_date: "2026-09-22", decision_date: "2026-09-29" });
+    expect(m.break_even_per_result_cents).toBe(4425);
+    expect(m.pause_above_cents).toBeGreaterThan(m.scale_below_cents);
+  });
+
+  it("moves break-even when the offer costs margin", () => {
+    const m = computeStrategyMath({ strategy: strategy({ offer: { type: "discount_percent", description: "20% off", margin_impact_pct_points: 20 } }), priced, product: BLOT, nowIso: NOW });
+    expect(m.offer_moves_break_even_cents).toBeLessThan(0);
+    expect(m.break_even_per_result_cents).toBeLessThan(4425);
+  });
+
+  it("prices a lead off the close rate and emits no rules without one", () => {
+    const leads = strategy({ objective: "LEADS", lead_destination: "WEBSITE", close_rate_pct: 25 });
+    expect(computeStrategyMath({ strategy: leads, priced, product: BLOT, nowIso: NOW }).break_even_per_result_cents).toBe(1106);
+    const unknown = computeStrategyMath({ strategy: { ...leads, close_rate_pct: null }, priced, product: BLOT, nowIso: NOW });
+    expect(unknown.break_even_per_result_cents).toBeNull();
+    expect(unknown.rules_unavailable_reason).toBe("no_per_result_break_even");
+  });
+});
+
+describe("checkStrategy", () => {
+  const sections = { page: { read: false, site_copy: [] }, creatives: { shared: [{ asset_id: "a1" }] }, economics: { priced: true } };
+
+  it("refuses a finding cited to research that does not exist", () => {
+    const s = strategy();
+    const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
+    expect(errors[0]).toMatch(/cited to page/);
+  });
+
+  it("refuses an image the owner never shared", () => {
+    const s = strategy({ findings: [{ claim: "x", source: "owner" }], ads: [ad({ creative_source: "owner_asset", asset_id: "zzz" })] });
+    const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
+    expect(errors).toEqual(["Ad 1 uses asset zzz, which the owner never shared in this conversation."]);
+  });
+
+  it("warns about tradeoffs without blocking", () => {
+    const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 5000, ads: [ad(), ad({ angle: "Cheaper than a hire" })] });
+    const thin = { ...priced, budget_verdict: "inadequate" };
+    const { errors, warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: thin, product: BLOT, nowIso: NOW }), priced: thin });
+    expect(errors).toEqual([]);
+    expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "ads_too_thin_to_read_individually"]);
+  });
+});
+
+describe("strategy record", () => {
+  it("reads only version 2 for the same product", () => {
+    const record = { version: 2, product_id: "p1", current: 2, versions: [{ n: 1 }, { n: 2 }], agreed_at: "t", agreed_version: 1 };
+    const conversation = { metadata: { campaign_strategy: record } };
+    expect(readStrategyRecord(conversation, { productId: "p2" })).toBeNull();
+    expect(readStrategyRecord({ metadata: { campaign_strategy: { version: 1, product_id: "p1" } } }, { productId: "p1" })).toBeNull();
+    expect(currentStrategy(readStrategyRecord(conversation, { productId: "p1" })).n).toBe(2);
+    expect(isAgreed(record)).toBe(false);
+  });
+});

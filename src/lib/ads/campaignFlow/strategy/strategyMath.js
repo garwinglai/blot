@@ -1,0 +1,68 @@
+/**
+ * The numbers a strategy commits to, computed in code so Blot never states one it made.
+ *
+ * Input is the proposed strategy plus the campaign priced for ITS objective and budget.
+ * Output is what the blueprint quotes: spend per ad, results over the test, when
+ * learning can finish, whether each ad gets enough results to read on its own,
+ * break-even after the offer, and the scale and pause lines. Pure.
+ */
+import { MIN_CONVERSIONS_PER_AD } from "@/lib/ads/business/computeTestSize";
+import { buildScalePauseRules } from "@/lib/ads/business/buildScalePauseRules";
+import { computeOfferImpact } from "@/lib/ads/strategy/offerImpact";
+import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
+
+const DAY_MS = 86400000;
+const addDays = (iso, days) => new Date(Date.parse(iso) + days * DAY_MS).toISOString().slice(0, 10);
+
+export function computeStrategyMath({ strategy, priced, product, nowIso }) {
+  const adCount = strategy.ads.length;
+  const angleCount = new Set(strategy.ads.map((a) => a.angle.trim().toLowerCase())).size;
+  const budget = strategy.daily_budget_cents;
+  const cost = priced?.projected?.cents || null;
+  const start = addDays(nowIso || new Date().toISOString(), 1);
+
+  const offer = strategy.offer
+    ? computeOfferImpact({ product, offer: { ...strategy.offer, aov_impact_pct: null } })
+    : null;
+  const closeRate = strategy.objective === "LEADS" ? strategy.close_rate_pct : null;
+  const perSaleAfter = offer?.after?.break_even_cents ?? priced?.break_even_per_sale_cents ?? null;
+  const perResultAfter = strategy.objective === "SALES" ? perSaleAfter
+    : strategy.objective === "LEADS" && closeRate > 0 && perSaleAfter ? Math.round(perSaleAfter * (closeRate / 100))
+      : null;
+
+  const resultsOverTest = cost ? Math.floor((budget * strategy.duration_days) / cost) : null;
+  const perAdResults = resultsOverTest == null ? null : Math.floor(resultsOverTest / adCount);
+  const learningDays = priced?.days_to_learning_events ?? null;
+
+  const rules = buildScalePauseRules({
+    targetCpaCents: perSaleAfter,
+    breakEvenPerResultCents: perResultAfter,
+    expectedCpaCents: cost,
+    objective: toMetaObjective(strategy.objective),
+  });
+
+  return {
+    ad_count: adCount,
+    angle_count: angleCount,
+    per_ad_daily_cents: Math.floor(budget / adCount),
+    projected_cost_cents: cost,
+    projected_range_cents: priced?.projected?.range || null,
+    projection_source: priced?.projected?.source || null,
+    weekly_results: priced?.weekly_results ?? null,
+    results_over_test: resultsOverTest,
+    results_per_ad: perAdResults,
+    each_ad_readable: perAdResults == null ? null : perAdResults >= MIN_CONVERSIONS_PER_AD,
+    min_results_per_ad: MIN_CONVERSIONS_PER_AD,
+    learning_floor_daily_cents: priced?.learning_floor_daily_cents ?? null,
+    learning_days: learningDays,
+    start_date: start,
+    learning_read_date: learningDays ? addDays(start, learningDays) : null,
+    decision_date: addDays(start, strategy.duration_days),
+    break_even_per_sale_cents: perSaleAfter,
+    break_even_per_result_cents: perResultAfter,
+    offer_moves_break_even_cents: offer?.applied ? offer.break_even_delta_cents : null,
+    scale_below_cents: rules.scaling_rules[0]?.cpa_threshold_cents ?? null,
+    pause_above_cents: rules.pausing_rules.find((r) => r.id === "pause_break_even")?.cpa_threshold_cents ?? null,
+    rules_unavailable_reason: rules.rules_unavailable_reason || null,
+  };
+}
