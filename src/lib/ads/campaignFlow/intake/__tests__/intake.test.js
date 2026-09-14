@@ -40,6 +40,14 @@ describe("verifyIntake", () => {
   });
 });
 
+describe("the owner's own numbers", () => {
+  it("keeps a close rate, a lead's worth and a real cost only as the owner wrote them", () => {
+    const v = verifyIntake({ close_rate_pct: 25, lead_value_amount: 400, cost_per_result_amount: 38 }, t("about 1 in 4 leads close, a lead is worth $400 to us, and they cost $38 now"));
+    expect(v).toMatchObject({ close_rate_pct: 25, lead_value_cents: 40000, stated_cost_per_result_cents: 3800 });
+    expect(verifyIntake({ close_rate_pct: 30 }, t("most of them close")).close_rate_pct).toBeNull();
+  });
+});
+
 describe("extractIntake", () => {
   it("verifies what the model returns and survives a failed call", async () => {
     const generate = vi.fn(async () => ({ object: { budget_amount: 200, budget_period: "day", goal: "leads", goal_quote: "more leads" } }));

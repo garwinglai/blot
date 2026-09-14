@@ -14,10 +14,13 @@ export const RESEARCH_VERSION = 1;
 export const OBJECTIVES = Object.freeze(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
 
 /** The three things a campaign needs before any research is worth running. */
+const positiveInt = (n) => (Number.isFinite(n) && n > 0 ? Math.round(n) : null);
+
 export function normalizeIntake({
   dailyBudgetCents = null, budgetDeferred = false, goal = null, goalDeferred = false, objective = null, currency = "USD",
+  closeRatePct = null, leadValueCents = null, statedCostPerResultCents = null,
 } = {}) {
-  const budget = Number.isInteger(dailyBudgetCents) && dailyBudgetCents > 0 ? dailyBudgetCents : null;
+  const budget = positiveInt(dailyBudgetCents);
   const upper = typeof objective === "string" ? objective.replace(/^OUTCOME_/, "").toUpperCase() : null;
   const cleanGoal = typeof goal === "string" && goal.trim() ? goal.trim() : null;
   return {
@@ -27,6 +30,9 @@ export function normalizeIntake({
     goal_deferred: !cleanGoal && Boolean(goalDeferred),
     objective: OBJECTIVES.includes(upper) ? upper : null,
     currency: currency || "USD",
+    close_rate_pct: closeRatePct > 0 && closeRatePct <= 100 ? closeRatePct : null,
+    lead_value_cents: positiveInt(leadValueCents),
+    stated_cost_per_result_cents: positiveInt(statedCostPerResultCents),
   };
 }
 
@@ -46,6 +52,9 @@ export function mergeIntake(saved, verified, { currency } = {}) {
     goalDeferred: newGoal ? v.goal_deferred : s.goal_deferred,
     objective: v.objective_named || (newGoal ? null : s.objective),
     currency: currency || s.currency,
+    closeRatePct: v.close_rate_pct ?? s.close_rate_pct,
+    leadValueCents: v.lead_value_cents ?? s.lead_value_cents,
+    statedCostPerResultCents: v.stated_cost_per_result_cents ?? s.stated_cost_per_result_cents,
   });
 }
 

@@ -92,8 +92,14 @@ describe("gatherResearch", () => {
     expect(software.gaps.map((g) => g.id)).not.toContain("lead_value");
     expect(software.progressRows.map((r) => r.label)).toContain("Priced a sale at about $40 and a lead at about $40");
 
-    const service = await gatherResearch({ ...base, readers: fakeReaders({ loadProduct: vi.fn(async () => ({ ...BLOT, product_type: "service" })) }) });
+    const serviceReaders = () => fakeReaders({ loadProduct: vi.fn(async () => ({ ...BLOT, product_type: "service" })) });
+    const service = await gatherResearch({ ...base, readers: serviceReaders() });
     expect(service.sections.economics.options.map((o) => o.objective)).toEqual(["LEADS"]);
     expect(service.gaps.map((g) => g.id)).toContain("lead_value");
+
+    // The owner answers in chat, and the next read closes the gap.
+    const answered = await gatherResearch({ ...base, intake: normalizeIntake({ dailyBudgetCents: 30000, goal: "more customers", closeRatePct: 25 }), readers: serviceReaders() });
+    expect(answered.gaps.map((g) => g.id)).not.toContain("lead_value");
+    expect(answered.sections.economics.options[0].break_even_per_result_cents).toBe(1106);
   });
 });

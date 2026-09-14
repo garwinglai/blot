@@ -1,7 +1,8 @@
 /**
- * Read the campaign intake out of the conversation: the daily budget, the goal, and
+ * Read the campaign intake out of the conversation: the daily budget, the goal,
  * whether the owner handed either one to Blot or asked to go ahead without fixing
- * what research found missing.
+ * what research found missing, and the numbers only they know (a close rate, what a
+ * lead is worth, what a result really costs them today).
  *
  * A fast, non-reasoning model, because this runs before the turn starts and the owner
  * is waiting. Every value it returns is checked against the owner's own words by
@@ -23,6 +24,9 @@ const schema = z.object({
   objective_named: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).nullable().describe("Only when they named a campaign type outright, e.g. 'a leads campaign'."),
   objective_quote: z.string().nullable(),
   continue_without_quote: z.string().nullable().describe("Their exact words asking to go ahead without adding the missing information. Null otherwise."),
+  close_rate_pct: z.number().nullable().describe("The percent of leads they say become paying customers, e.g. 25 for '1 in 4' or '25%'. Null if never said."),
+  lead_value_amount: z.number().nullable().describe("What they say one lead is worth to them, in whole currency. Null if never said."),
+  cost_per_result_amount: z.number().nullable().describe("What they say a sale or lead ACTUALLY costs them on their own ads today, in whole currency. Null for a hope or a target."),
 });
 
 function renderTranscript(transcript) {

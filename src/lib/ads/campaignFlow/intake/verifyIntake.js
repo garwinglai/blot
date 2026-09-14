@@ -22,6 +22,15 @@ export function ownerSaidAmount(text, amount) {
   return tokens.some((t) => (t.endsWith("k") ? Number(t.slice(0, -1)) * 1000 : Number(t)) === amount);
 }
 
+/** "25%" as written, or "1 in 4" / "one out of four" reduced to 25. */
+function ownerSaidRate(text, pct) {
+  if (ownerSaidAmount(text, pct)) return true;
+  const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const n = (w) => words[w] || Number(w);
+  const pairs = String(text || "").toLowerCase().matchAll(/(\w+)\s+(?:in|out of)\s+(\w+)/g);
+  return [...pairs].some(([, a, b]) => n(b) > 0 && Math.round((n(a) / n(b)) * 100) === Math.round(pct));
+}
+
 function ownerSaidPhrase(said, quote) {
   const q = normalizeSaid(quote);
   return q.length >= 3 && said.includes(q);
@@ -36,6 +45,7 @@ export function verifyIntake(extracted, transcript) {
   const budgetOk = period && ownerSaidAmount(text, e.budget_amount);
   const dailyCents = budgetOk ? Math.round((e.budget_amount * 100) / DAYS_PER[period]) : null;
   const goal = e.goal && e.goal_quote && ownerSaidPhrase(said, e.goal_quote) ? e.goal : null;
+  const saidCents = (amount) => (ownerSaidAmount(text, amount) ? Math.round(amount * 100) : null);
 
   return {
     daily_budget_cents: dailyCents > 0 ? dailyCents : null,
@@ -46,6 +56,9 @@ export function verifyIntake(extracted, transcript) {
     objective_named: e.objective_named && e.objective_quote && ownerSaidPhrase(said, e.objective_quote) ? e.objective_named : null,
     // Only from the latest message: a "skip it" said about something else earlier doesn't wave through today's gaps.
     continue_without: Boolean(e.continue_without_quote) && ownerSaidPhrase(normalizeSaid(ownerMessages(transcript).at(-1)), e.continue_without_quote),
+    close_rate_pct: e.close_rate_pct > 0 && e.close_rate_pct <= 100 && ownerSaidRate(text, e.close_rate_pct) ? e.close_rate_pct : null,
+    lead_value_cents: saidCents(e.lead_value_amount),
+    stated_cost_per_result_cents: saidCents(e.cost_per_result_amount),
   };
 }
 

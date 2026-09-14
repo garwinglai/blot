@@ -73,6 +73,9 @@ export async function gatherResearch({
     const priceOne = async (candidate) => buildEconomicsOption(await priceCampaign({
       objective: candidate, product: productRow, dailyBudgetCents, industry,
       brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents, pin, priorKnowledge,
+      closeRatePct: intake.close_rate_pct, leadValueCents: intake.lead_value_cents,
+      // A real cost belongs to one kind of result, so it can't price a sale and a lead at once.
+      statedCpaCents: objectives.length === 1 ? intake.stated_cost_per_result_cents : null,
     }), { currency });
     economics = await tracked(progress, { key: "economics", label: L.economics.start(objectives.map(resultNoun), budget), found: L.economics.found, fallback: buildEconomicsSection(null, { reason: "pricing_failed" }) },
       async () => buildEconomicsSection(await Promise.all(objectives.map(priceOne))));
