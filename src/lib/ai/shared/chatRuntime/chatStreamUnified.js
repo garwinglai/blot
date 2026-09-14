@@ -25,6 +25,8 @@ import {
   TOOL_RESULT_STEPS,
   toMessages,
 } from "./constants";
+import { untilStalled } from "./streamStall";
+import { applyCutOffNote } from "./streamFailure";
 
 /** The status line once a tool has answered: the tool's own words for what comes next, else the turn's. */
 function resultStep(toolName, output, restingStatus) {
@@ -173,6 +175,13 @@ export async function* chatStreamUnified({
         )
       : tools;
 
+  // Ends the provider request when the stream goes quiet for too long (see streamStall.js).
+  // `abortSignal` stays the client's own, so the checks below still mean "the owner left".
+  const stallAbort = new AbortController();
+  const providerSignal = abortSignal
+    ? AbortSignal.any([abortSignal, stallAbort.signal])
+    : stallAbort.signal;
+
   const { result } = streamTextWithFallback(
     "chat",
     {
@@ -204,12 +213,14 @@ export async function* chatStreamUnified({
       // thinking started drawing on it. If a cap is ever wanted, pick the number
       // deliberately rather than inheriting a typo.
       providerOptionsFor,
-      ...(abortSignal && { abortSignal }),
+      abortSignal: providerSignal,
     },
     preferredModel,
   );
 
   let fullContent = "";
+  // Set when the model stream went quiet past its limit and the turn was ended for it.
+  let cutOff = null;
   let pendingAction = null;
   const campaignActionPayloads = [];
   let promptForChoice = null;
@@ -270,7 +281,22 @@ export async function* chatStreamUnified({
   // on the slowest turns was a random phrase. Say what the turn is about first.
   if (restingStatus) yield { thinking: restingStatus };
 
-  for await (const part of result.fullStream) {
+  /**
+   * ⚠️ A STREAM THAT STOPS SENDING IS NOT A STREAM THAT ENDED. Live 2026-09-14 (ca29e25f):
+   * the strategy text stopped mid-word and the turn waited on the next part for twenty
+   * minutes, so nothing below ran: no reply saved, no bill, no `done`. The guard ends the
+   * loop instead, and the turn finishes with what already streamed.
+   */
+  const parts = untilStalled(result.fullStream, (state) => {
+    cutOff = state;
+    stallAbort.abort(new Error("model stream stalled"));
+    console.warn(
+      `[chatStream] model stream quiet for ${state.quietMs}ms after "${state.lastPart}" `
+        + `(inside text: ${state.insideText}, tools running: ${state.toolsRunning}). Ending the turn.`,
+    );
+  });
+
+  for await (const part of parts) {
     if (!ttftLogged && (part.type === "reasoning-delta" || part.type === "text-delta" || part.type === "tool-call")) {
       dogfoodLog(`[perf] chat turn first-token ${Date.now() - turnStart}ms (${part.type})`);
       ttftLogged = true;
@@ -590,6 +616,13 @@ export async function* chatStreamUnified({
     }
   }
 
+  // The owner already saw the text that streamed. Say it was cut off, in the reply itself.
+  if (cutOff) {
+    const noted = applyCutOffNote(fullContent);
+    yield { content: noted.slice(fullContent.length), done: false };
+    fullContent = noted;
+  }
+
   // ── Multi-step fallback ──────────────────────────────────────────────
   // When maxSteps silently fails to produce follow-up text after tool calls,
   // make a manual continuation call. Same pattern as chatStreamWithTools.
@@ -598,8 +631,11 @@ export async function* chatStreamUnified({
     consultTools.length > 0 && consultTools.some((t) => lastToolResults[t.toolCallId]);
   const contentTooShort = fullContent.trim().length < 150;
 
+  // Neither retry runs after a stall: the turn has already waited past its limit, and the
+  // owner gets the cut-off note rather than a second model call standing in for the reply.
   const needsFallback =
     !abortSignal?.aborted
+    && !cutOff
     && lastToolCalls.length > 0
     && !pendingAction
     && !choiceOwnsTheTurn(promptForChoice)
@@ -659,6 +695,7 @@ export async function* chatStreamUnified({
   // ── No-output retry ─────────────────────────────────────────────────
   if (
     !abortSignal?.aborted
+    && !cutOff
     && !fullContent.trim()
     && lastToolCalls.length === 0
     && !pendingAction
@@ -728,13 +765,15 @@ export async function* chatStreamUnified({
   // the whole prompt. Billing the last step alone charged a fraction of what we
   // actually paid, and it did so silently: the number looked entirely plausible.
   // `totalUsage` is the sum across all steps, which is the bill.
+  // After a stall these promises belong to a stream that may never settle, so the turn
+  // is billed on the estimate below instead of waiting on them.
   let usage;
   try {
-    usage = await result.totalUsage;
+    usage = cutOff ? null : await result.totalUsage;
   } catch {
     usage = null;
   }
-  if (!hasUsage(usage)) {
+  if (!cutOff && !hasUsage(usage)) {
     // A provider or SDK shape without totalUsage still gives us the last step.
     // Undercounts a multi-step turn, but it beats billing nothing.
     try {
@@ -751,7 +790,7 @@ export async function* chatStreamUnified({
   // multiplying tokens by our own table. Only OpenRouter reports a cost, so this
   // is null on the Claude and Gemini paths and the table stays the fallback.
   try {
-    const reported = costFromProviderMetadata(await result.providerMetadata);
+    const reported = cutOff ? null : costFromProviderMetadata(await result.providerMetadata);
     if (reported) billable = { ...billable, reportedCostUsd: reported };
   } catch {
     // Provider metadata is best-effort; never let it break the turn.

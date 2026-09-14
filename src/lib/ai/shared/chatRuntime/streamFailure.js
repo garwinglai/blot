@@ -151,6 +151,21 @@ export const UNBACKED_LAUNCH_CORRECTION =
   + "The ads are a draft in Blot. They run only after you click Review, then Launch as Drafts in Meta, and turn them on there.";
 
 /**
+ * The model stopped sending partway through the reply and the turn was ended for it (see
+ * streamStall.js). Unlike a stream failure this says nothing about what was or wasn't
+ * created: tools that ran before the silence did their work, and the reply is what's missing.
+ */
+export const CUT_OFF_NOTE =
+  "This reply was cut off because the model stopped responding partway through. "
+  + "Say \"continue\" and I'll pick up where it stopped.";
+
+export function applyCutOffNote(content) {
+  const text = content || "";
+  if (text.includes(CUT_OFF_NOTE)) return text;
+  return text.trim() ? `${text.trimEnd()}\n\n${CUT_OFF_NOTE}` : CUT_OFF_NOTE;
+}
+
+/**
  * @param {Object} args
  * @param {{toolName?: string}|null} args.toolError
  * @param {boolean} args.producedRealArtifact — an image, plan, or report exists.
