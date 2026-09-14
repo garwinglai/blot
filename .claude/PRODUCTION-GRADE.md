@@ -21,13 +21,6 @@ Primary goals:
 
 If a change reduces clarity, structure, or quality, do not implement it.
 
-Refer to:
-- /docs/product.md
-- /docs/agent-loop.md
-- /docs/creative-system.md
-- /docs/experimentation-framework.md
-- /docs/quality-bar.md
-
 ---
 
 ## 2. Architecture Constraints (Non-Negotiable)
@@ -102,8 +95,6 @@ Every campaign must include:
 - Scale threshold
 
 Do not generate random variations without structured intent.
-
-Refer to /docs/experimentation-framework.md.
 
 ---
 

@@ -39,8 +39,8 @@ Tests use **vitest**. Test files live in `__tests__/` directories alongside sour
 ### Stack
 - **Framework**: Next.js 15 (App Router), React 19, Tailwind CSS 4
 - **Database/Auth**: Supabase (Postgres + Google OAuth / Email)
-- **AI**: Vercel AI SDK 6.x. Models registered in [modelRegistry.js](src/lib/ai/core/modelRegistry.js): Claude Sonnet 4.6 (flagship), Claude Haiku 4.5 (fast), GPT-5.2 via OpenRouter, OpenRouter Auto.
-- **Image Generation**: Fal.ai (Flux models)
+- **AI**: Vercel AI SDK 6.x. Models and fallback chains live in [modelRegistry.js](src/lib/ai/core/modelRegistry.js): Claude Opus 4.8 and Sonnet 4.6 for analysis, Sonnet 4.6 for chat, Haiku 4.5 / o4-mini / Gemini for fast calls, GPT-5.2 and o4-mini via OpenRouter.
+- **Image and video generation**: Fal.ai (nano-banana, Flux, Veo, Kling)
 - **Web**: Firecrawl (scrape), Exa.ai (search)
 - **Ads Platform**: Meta Marketing API
 - **Payments**: Stripe
@@ -48,54 +48,49 @@ Tests use **vitest**. Test files live in `__tests__/` directories alongside sour
 
 ### Path Aliases (jsconfig.json)
 - `@/*` → `./src/*`
-- `@/config/*` → `./config/*`
 - `@/playbooks/*` → `./playbooks/*`
 
 ### Source Layout
 
 ```
 src/
-├── app/                    # Next.js App Router
-│   ├── (platform)/         # Auth-protected routes (home, settings, brand, ads, outreach)
-│   ├── api/                # API routes — chat entry: api/chat/stream/
-│   ├── auth/               # OAuth callback
+├── app/
+│   ├── (platform)/         # Signed-in app. The layout renders the workspace (rail + panel + chat) itself
+│   ├── api/                # API routes. Chat entry: api/chat/stream/route.js
+│   ├── start/              # Onboarding, before the account exists
+│   ├── admin/              # Admin dashboard
 │   └── page.jsx            # Landing page
 ├── components/
 │   ├── ui/                 # Reusable primitives (Button, Input, Modal, Chip, etc.)
-│   ├── layout/             # CenteredLayout, SideNavLayout
-│   └── features/           # Domain components (home, chat, ads, brand, landing, etc.)
+│   └── features/           # Domain components (chat, ads, platform panels, landing-v2, tutorial, etc.)
 ├── lib/
 │   ├── ai/
-│   │   ├── agents/         # blot (unified entry), strategist, analyst, converse,
-│   │   │                   # adCopy, brand, leads, titler
-│   │   ├── core/           # modelRegistry, router, models
-│   │   └── shared/         # chatRuntime/chatStreamUnified, thinkingPhrases, etc.
-│   ├── ads/                # Business logic (intake state, plan structure, guardrails, strategy)
-│   ├── brand/              # Brand analysis (colors, logos, visual profile)
-│   └── utils/              # Shared utilities (rate limiting, etc.)
-├── services/               # External APIs (meta, fal, firecrawl, exa, database, email)
+│   │   ├── agents/         # blot (runBlot + simple/ tools and prompts), analyst, converse,
+│   │   │                   # strategist, brand, titler
+│   │   ├── core/           # modelRegistry, router
+│   │   └── shared/         # chatRuntime/chatStreamUnified, voice, webSearch, etc.
+│   ├── ads/                # Business logic (plan, creative, guardrails, strategy, research)
+│   ├── billing/            # Credits, trial, plans
+│   └── utils/              # Shared utilities
+├── services/               # External APIs and server work (meta, fal, firecrawl, analysis, database, email)
 ├── hooks/                  # SWR-based data hooks
-├── contexts/               # React contexts (Workspace, Canvas, ImageWorkspace)
-├── data/                   # Static data (ad layouts, wireframes, nav config)
-├── constants/              # App constants
-└── middleware.js           # Auth + allowlist route protection
-config/blotGuardrails.js    # Safety constraints (prohibited niches, budget floors)
-playbooks/*.js              # Domain decision logic (budget, creative, placement, strategy)
+├── contexts/               # React contexts (Workspace, Tutorial, Canvas, Theme, Currency)
+├── content/                # Copy and static content (landing, onboarding script, ad templates)
+├── data/, constants/       # Static option lists and constants
+└── middleware.js           # Auth + route protection
+playbooks/*.js              # Domain reference data (benchmarks, compliance, placement, video)
 ```
 
 ### Key Data Flows
 
 **Chat turn:**
-1. `POST /api/chat/stream` → auth + rate limit ([streamHandler.js](src/app/api/chat/stream/streamHandler.js))
-2. [runBlot.js](src/lib/ai/agents/blot/runBlot.js) is the unified LLM entry. Per turn it computes state (`hasWorkingDraft`, `phase`, `intent`), builds the prompt, and composes tools via `buildBlotTools` — gated by context (planning tools when a working draft exists, campaign-action tools when a campaign is in scope).
-3. The campaign-pinned route (conversation has `metadata.campaign_id`) bypasses `runBlot` for a strict data-grounded analyst persona via `runStreamController`.
-4. Streaming uses `chatStreamUnified` (SSE events) and persists assistant messages.
+1. `POST /api/chat/stream` ([route.js](src/app/api/chat/stream/route.js)) handles auth, credits, context assembly (brand kit, campaign, panel, landing page) and mode classification.
+2. [runBlot.js](src/lib/ai/agents/blot/runBlot.js) is the only LLM entry for chat. Per turn it derives state, builds the prompt (`buildSimplePrompt` or `buildSimpleCreativePrompt`) and the tool set (`buildSimpleTools` or `buildSimpleCreativeTools`). A campaign-pinned conversation (`metadata.campaign_id`) runs in analyze mode with the strict analyst block.
+3. Streaming uses `chatStreamUnified` (SSE events) and persists assistant messages.
 
-**Intake (campaign creation):** 5-question conversational flow — goal, budget, products, landing_page, margin. State lives in `conversations.metadata.intake_state` ([intakeState.js](src/lib/ads/business/intakeState.js)).
+**Plan lifecycle:** Plans persist to the `campaign_plans` table (single source of truth). On push, the plan syncs to the Meta Marketing API.
 
-**Plan lifecycle:** Approved plans persist to the `campaign_plans` table (single source of truth — `campaign_drafts` removed). On push, plan syncs to Meta Marketing API.
-
-**Tools** ([toolRegistry.js](src/lib/ai/agents/blot/toolRegistry.js)) are a façade composing per-agent builders (strategist, analyst, converse). Each tool returns structured data rendered as a specific UI component (ApprovalCards, Choices). Add new tools to the appropriate agent's `buildTools`, not a flat registry.
+**Tools** are composed in [buildSimpleTools.js](src/lib/ai/agents/blot/simple/buildSimpleTools.js), which pulls in the analyst, converse, strategist and image tool builders. Each tool returns structured data rendered as a specific UI component (ApprovalCards, Choices).
 
 ## Non-Negotiable Constraints
 
@@ -126,9 +121,9 @@ From `.cursor/rules/architecture.mdc`:
 - **50–80 lines max per file**. Break into sub-components when longer.
 - **Component folders**: `ComponentName/ComponentName.jsx` with optional sub-components and `index.js` barrel export.
 - **Routes are thin wrappers** — no layout/padding logic in `app/` route files.
-- **Check `components/ui/` and `components/layout/`** before building new primitives.
+- **Check `components/ui/`** before building new primitives.
 - **Data hooks in `hooks/`** (SWR), external API calls in `services/`.
-- **Use layout components** (`SideNavLayout`, `CenteredLayout`) — never add custom `px-*`, `py-*`, `max-w-*` directly to pages.
+- **No plan or spec files in the repo.** Plans that ship become code and commit messages. Decisions worth keeping go in memory.
 
 ## Environment Variables
 
