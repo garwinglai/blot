@@ -137,9 +137,10 @@ export const UNBACKED_BUILD_CORRECTION =
  * @param {boolean} args.producedRealArtifact — an image, plan, or report exists.
  *        Deliberately NOT "the reply was long". A sentence is not an artifact.
  * @param {string} args.content — the assistant text as it stands.
+ * @param {boolean} [args.atBuild] — the conversation is at the step where the build runs.
  * @returns {string} the text to persist and show.
  */
-export function applyStreamFailureCorrection({ toolError, producedRealArtifact, content }) {
+export function applyStreamFailureCorrection({ toolError, producedRealArtifact, content, atBuild = false }) {
   const text = content || "";
 
   if (isStreamFailure(toolError)) {
@@ -154,8 +155,12 @@ export function applyStreamFailureCorrection({ toolError, producedRealArtifact, 
    * The stream finished, no tool threw, and the message still says a campaign is being
    * built that is not. There is no error card for this because nothing errored — the
    * only place to put the truth is next to the claim.
+   *
+   * Only at the build step. Before it, "I'm building this for your product" means the
+   * plan is under way, nobody expects anything to be generating, and a correction
+   * contradicts an honest message.
    */
-  if (claimsUnbackedBuild(text, producedRealArtifact)) {
+  if (atBuild && claimsUnbackedBuild(text, producedRealArtifact)) {
     if (text.includes(UNBACKED_BUILD_CORRECTION)) return text;
     return `${text.trimEnd()}\n\n${UNBACKED_BUILD_CORRECTION}`;
   }

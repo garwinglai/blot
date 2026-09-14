@@ -45,6 +45,7 @@ import {
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import {
+  BEATS,
   resolveCampaignBeat,
   resolveCampaignIntent,
   beatEffort,
@@ -1464,6 +1465,7 @@ async function runBlotImpl(args) {
     toolError,
     producedRealArtifact,
     content: finalContent,
+    atBuild: beat === BEATS.PICTURES || beat === BEATS.BUILD,
   });
 
   /**

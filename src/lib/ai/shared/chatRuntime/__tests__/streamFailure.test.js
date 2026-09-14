@@ -69,6 +69,7 @@ describe("applyStreamFailureCorrection", () => {
       toolError: { toolName: "edit_image", error: "422" },
       producedRealArtifact: false,
       content: THE_LIE,
+      atBuild: true,
     });
     // The stream did not fail, so the stream wording must not appear.
     expect(out).not.toContain(STREAM_FAILURE_CORRECTION);
