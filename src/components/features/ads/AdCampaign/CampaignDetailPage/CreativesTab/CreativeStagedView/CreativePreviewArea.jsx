@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
 import { ArrowPathIcon, ChevronLeftIcon } from "@heroicons/react/24/outline";
+import { Button } from "@/components/ui/Button";
 import { useAssets } from "@/hooks/brand";
 import {
   FeedAdPreview,
@@ -364,45 +364,13 @@ function firstVariantText(arr) {
 }
 
 /**
- * Inline button on the ad-title row (right-aligned) to redraft the ad.
- * Dark "ink" pill wrapped in a 2px animated brand-gradient ring — same
- * color cycle as the WorkspaceShell splitter. No blur: the ring stays
- * tight to the button so it reads as one compact unit next to the ad
- * title. Hover inverts to a paper pill with ink text.
+ * Redraft the ad, on the ad-title row. The shared ink button: square corners like the
+ * page's other controls, and it spins its own icon while the redraft runs.
  */
 function RegenerateAllButton({ onClick, disabled = false, loading = false }) {
   return (
-    <motion.div
-      animate={{
-        backgroundPositionX: ["100%", "0%"],
-        backgroundPositionY: ["0%", "100%"],
-      }}
-      transition={{
-        // Speed up the gradient cycle while regenerating — gives the
-        // button a perceptible "I'm working" energy without changing
-        // layout. Returns to the calm 3.5s drift when idle.
-        duration: loading ? 1.4 : 3.5,
-        repeat: Infinity,
-        ease: "linear",
-      }}
-      style={{
-        background:
-          "linear-gradient(225deg, var(--color-plum) 0%, var(--color-apricot) 25%, var(--color-grape) 50%, var(--color-apricot) 75%, var(--color-plum) 100%)",
-        backgroundSize: "300% 300%",
-        padding: "2px",
-      }}
-      className="inline-block rounded-full"
-    >
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={disabled || loading}
-        aria-busy={loading}
-        className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-coal text-cream hover:bg-paper hover:text-ink text-[11px] font-medium transition-colors disabled:opacity-70 disabled:cursor-wait"
-      >
-        <ArrowPathIcon className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-        {loading ? "Regenerating…" : "Regenerate ad"}
-      </button>
-    </motion.div>
+    <Button variant="secondary" size="sm" icon={ArrowPathIcon} onClick={onClick} disabled={disabled} loading={loading} aria-busy={loading}>
+      {loading ? "Regenerating…" : "Regenerate ad"}
+    </Button>
   );
 }
