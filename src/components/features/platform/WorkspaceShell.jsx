@@ -18,6 +18,8 @@ const MAX_PANEL_PCT = 80;
 // The pixel floors below still apply, so a narrow window gives the panel its
 // minimum rather than a strict half.
 const DEFAULT_PANEL_PCT = 50;
+// A campaign's plan opens wider: its builder runs a menu, a form and an ad preview side by side.
+const PLAN_PANEL_PCT = 60;
 
 // Hard pixel floor for the panel, on top of the percent floor. Per-panel: the
 // dense table panels (campaign detail + plan brief carry multi-column financial
@@ -51,21 +53,23 @@ function minPanelPct(containerWidth, panel) {
 }
 
 export default function WorkspaceShell() {
-  const { activePanel, closePanel } = useWorkspace();
+  const { activePanel, panelData, closePanel } = useWorkspace();
   const { accounts } = useMetaAccounts();
   const containerRef = useRef(null);
   const [panelPct, setPanelPct] = useState(DEFAULT_PANEL_PCT);
   const [isDragging, setIsDragging] = useState(false);
+  const showsPlan = activePanel === "campaigns" && Boolean(panelData?.campaignId);
 
-  // Snap back to the default width every time the active panel changes, so a
-  // panel dragged wider doesn't hand its width to the next one opened. Effect
-  // fires only on activePanel transitions, so dragging the splitter mid-session
-  // doesn't get clobbered.
+  // Snap back to the default width every time the active panel changes, or the
+  // Campaigns panel moves between its list and a campaign's plan, so a panel dragged
+  // wider doesn't hand its width to the next one opened. Moving between two plans, or
+  // dragging the splitter mid-session, doesn't get clobbered.
   useEffect(() => {
     if (!activePanel) return;
     const minPct = minPanelPct(containerRef.current?.getBoundingClientRect().width, activePanel);
-    setPanelPct(Math.min(MAX_PANEL_PCT, Math.max(minPct, DEFAULT_PANEL_PCT)));
-  }, [activePanel]);
+    const openPct = showsPlan ? PLAN_PANEL_PCT : DEFAULT_PANEL_PCT;
+    setPanelPct(Math.min(MAX_PANEL_PCT, Math.max(minPct, openPct)));
+  }, [activePanel, showsPlan]);
 
   // Percent-based width scales with the container, so shrinking the window can
   // push a fixed pct below MIN_PANEL_PX. Re-clamp on resize to keep the floor.
