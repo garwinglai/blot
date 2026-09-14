@@ -1485,7 +1485,7 @@ export function createProposeAdScenesTool(context) {
           // been built when all that existed was text. Say what these are.
           "NOTHING has been generated yet and no credits have been spent — these are "
           + "DESCRIPTIONS of the pictures you are about to have made, and this is the "
-          + "user's chance to change them before anything is drawn. Make that clear. "
+          + "user's chance to change them before any image is generated. Make that clear. "
           + "Put them to the user NOW as a short block — one ad per line, what the "
           + "picture IS in plain language, no hex codes and no crop/watermark talk. Then "
           + "ask if they want anything changed, and STOP. Do not call build_campaign in "

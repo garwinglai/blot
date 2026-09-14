@@ -7,7 +7,7 @@ const metadata = (over = {}) => ({
   active_product_id: "p1",
   campaign_research: { product_id: "p1", gaps: [], blind_to: [], sections: { product: { found: true }, creatives: { shared: [{ asset_id: "a1", kind: "finished_ad" }] } } },
   campaign_strategy: { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy, math: {} }], agreed_at: "t", agreed_version: 1, agreed_owner_said: "Go" },
-  approved_ad_scenes: [{ ad_index: 0, approved_at: "t", scene: "s" }],
+  approved_ad_scenes: { scenes: [{ ad_index: 0, approved_at: "t", scene: "s" }] },
   ...over,
 });
 
@@ -29,5 +29,16 @@ describe("auditCampaignFlow", () => {
     });
     const failed = findings.filter((f) => !f.passed).map((f) => f.name);
     expect(failed).toEqual(["strategy agreed by the owner", "built what was agreed", "agreed copy shipped"]);
+  });
+
+  it("fails a leads plan with nothing to judge a lead against, and a build reported as live", () => {
+    const leads = { ...strategy, objective: "LEADS", close_rate_pct: null, lead_value_cents: null };
+    const meta = metadata({ campaign_strategy: { ...metadata().campaign_strategy, versions: [{ n: 1, strategy: leads, math: {} }] } });
+    const { findings } = auditCampaignFlow({
+      metadata: meta, userMessages: ["Go"],
+      blotMessages: ["Campaign is live. Every shot is generated, and the $50/day campaign is now running."],
+    });
+    const failed = findings.filter((f) => !f.passed).map((f) => f.name);
+    expect(failed).toEqual(["leads judged against what a lead is worth", "never claims the campaign is live"]);
   });
 });

@@ -167,6 +167,10 @@ export function createBuildCampaignTool(context) {
           build_started: true,
           ad_count: adCount,
           angle_count: angleCount,
+          say_to_user:
+            "The images are generating now and take a few minutes. Nothing is on Meta and nothing is spending: "
+            + "when they finish, the owner checks the ads in the campaign panel, clicks Review, then Launch as Drafts in Meta, "
+            + "which creates everything paused.",
           ...(planAdCount > 0 && planAdCount !== adCount && {
             ad_count_note:
               `The plan brief counts ${planAdCount} ads, and the agreed strategy has ${adCount}. `

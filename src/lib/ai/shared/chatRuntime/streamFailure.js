@@ -132,6 +132,25 @@ export const UNBACKED_BUILD_CORRECTION =
   + "Tell me to build it and I'll run it properly.";
 
 /**
+ * A claim that the campaign is on Meta. Chat never launches one: the owner launches the
+ * draft from the campaign panel, so at the build step this is false even when the build
+ * really ran. Live 2026-09-14, the reply to a build that had just started generating:
+ * "Campaign is live. Every shot is generated, and the $50/day lead-gen campaign is now running."
+ */
+const LAUNCH_CLAIM = /\b(?:campaign|ads?|it)(?:'s|\s+(?:is|are))\s+(?:now\s+)?(?:live|running|launched|on meta)\b|\b(?:went|gone)\s+live\b|\bhas\s+(?:been\s+)?launched\b/i;
+const NOT_YET = /\b(?:not|nothing|isn'?t|aren'?t|won'?t|never|until|before)\b/i;
+
+export function claimsLaunch(content) {
+  return (content || "")
+    .split(/(?<=[.!?])\s+/)
+    .some((s) => LAUNCH_CLAIM.test(s) && !CONDITIONAL.test(s) && !NOT_YET.test(s) && !s.includes("?"));
+}
+
+export const UNBACKED_LAUNCH_CORRECTION =
+  "One correction on the message above: nothing is live on Meta and nothing is spending. "
+  + "The ads are a draft in Blot. They run only after you click Review, then Launch as Drafts in Meta, and turn them on there.";
+
+/**
  * @param {Object} args
  * @param {{toolName?: string}|null} args.toolError
  * @param {boolean} args.producedRealArtifact — an image, plan, or report exists.
@@ -163,6 +182,9 @@ export function applyStreamFailureCorrection({ toolError, producedRealArtifact, 
   if (atBuild && claimsUnbackedBuild(text, producedRealArtifact)) {
     if (text.includes(UNBACKED_BUILD_CORRECTION)) return text;
     return `${text.trimEnd()}\n\n${UNBACKED_BUILD_CORRECTION}`;
+  }
+  if (atBuild && claimsLaunch(text) && !text.includes(UNBACKED_LAUNCH_CORRECTION)) {
+    return `${text.trimEnd()}\n\n${UNBACKED_LAUNCH_CORRECTION}`;
   }
 
   return text;

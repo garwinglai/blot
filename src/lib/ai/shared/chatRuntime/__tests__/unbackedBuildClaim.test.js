@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   claimsUnbackedBuild,
+  claimsLaunch,
   applyStreamFailureCorrection,
   UNBACKED_BUILD_CORRECTION,
+  UNBACKED_LAUNCH_CORRECTION,
   STREAM_FAILURE_CORRECTION,
   STREAM_TOOL_NAME,
 } from "../streamFailure";
@@ -115,5 +117,35 @@ describe("applyStreamFailureCorrection", () => {
     expect(applyStreamFailureCorrection({
       toolError: null, producedRealArtifact: false, content: text,
     })).toBe(text);
+  });
+});
+
+/** The real reply to a build that had just started generating, 2026-09-14, verbatim. */
+const LIVE_LAUNCH_CLAIM = "Campaign is live. Every shot is generated, and the $50/day lead-gen campaign is now running.\n\n"
+  + "Meta will take a little time to start delivering, so I'd give it until at least the 16th before looking for the first signup.";
+
+describe("claimsLaunch", () => {
+  it("catches the live message that said a draft was running on Meta", () => {
+    expect(claimsLaunch(LIVE_LAUNCH_CLAIM)).toBe(true);
+    expect(claimsLaunch("Your ads are now live.")).toBe(true);
+  });
+
+  it("leaves the honest versions alone", () => {
+    for (const honest of [
+      "Nothing is live yet. The images are generating now.",
+      "Once you launch it from the plan, the campaign is live.",
+      "The campaign isn't running until you turn it on in Meta.",
+      "Want me to walk you through what happens before it goes live?",
+    ]) expect(claimsLaunch(honest), honest).toBe(false);
+  });
+
+  it("corrects it at the build step even though the build really ran", () => {
+    const out = applyStreamFailureCorrection({ toolError: null, producedRealArtifact: true, content: LIVE_LAUNCH_CLAIM, atBuild: true });
+    expect(out).toContain(UNBACKED_LAUNCH_CORRECTION);
+    expect(applyStreamFailureCorrection({ toolError: null, producedRealArtifact: true, content: out, atBuild: true })).toBe(out);
+  });
+
+  it("says nothing outside the build step, where a campaign really can be live", () => {
+    expect(applyStreamFailureCorrection({ toolError: null, producedRealArtifact: false, content: LIVE_LAUNCH_CLAIM })).toBe(LIVE_LAUNCH_CLAIM);
   });
 });

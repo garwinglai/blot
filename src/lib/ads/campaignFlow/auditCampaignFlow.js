@@ -1,7 +1,8 @@
 /**
  * Grade a campaign conversation against what it saved: did research run, did the owner
- * really agree the strategy, does every claim have research behind it, and did the build
- * ship what was agreed. Read-only and pure; scripts/audit-strategy.mjs feeds it rows.
+ * really agree the strategy, does every claim have research behind it, is a lead judged
+ * against what it is worth, did Blot never call a draft live, and did the build ship what
+ * was agreed. Read-only and pure; scripts/audit-strategy.mjs feeds it rows.
  */
 import { normalizeSaid } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
@@ -9,6 +10,8 @@ import { readResearch, hasOpenGaps } from "./research/researchRecord";
 import { readStrategyRecord, currentStrategy, isAgreed } from "./strategy/strategyRecord";
 import { checkStrategy } from "./strategy/checkStrategy";
 import { adsNeedingCreative } from "./phase";
+import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
+import { claimsLaunch } from "@/lib/ai/shared/chatRuntime/streamFailure";
 
 const check = (name, severity, passed, reason) => ({ name, severity, passed: Boolean(passed), reason });
 
@@ -20,7 +23,8 @@ function buildMismatches(strategy, planData) {
     ad_count: strategy.ads.length,
   };
   const actual = {
-    objective: planData?.objective,
+    // Plans store the short form ("LEADS") and older ones the Meta form, so both sides are compared as Meta's.
+    objective: planData?.objective ? toMetaObjective(planData.objective) : undefined,
     daily_budget_cents: planData?.daily_budget_cents,
     duration_days: planData?.schedule?.duration_days,
     ad_count: planData?.test_structure?.ad_count,
@@ -29,7 +33,7 @@ function buildMismatches(strategy, planData) {
     .map((k) => `${k}: agreed ${expected[k]}, built ${actual[k]}`);
 }
 
-export function auditCampaignFlow({ metadata, userMessages = [], planData = null, creatives = null }) {
+export function auditCampaignFlow({ metadata, userMessages = [], blotMessages = [], planData = null, creatives = null }) {
   const conversation = { metadata };
   const productId = metadata?.active_product_id || metadata?.campaign_research?.product_id || null;
   const research = readResearch(conversation, { productId });
@@ -55,7 +59,16 @@ export function auditCampaignFlow({ metadata, userMessages = [], planData = null
   const { errors } = checkStrategy({ strategy: version.strategy, sections: research?.sections, math: version.math || {}, priced: null });
   findings.push(check("every claim backed by research", "critical", !errors.length, errors.join(" ") || `${version.strategy.findings.length} finding(s), all backed.`));
 
-  const approved = new Set((metadata?.approved_ad_scenes || []).filter((s) => s?.approved_at).map((s) => s.ad_index));
+  const { objective, close_rate_pct: closeRate, lead_value_cents: leadValue } = version.strategy;
+  if (objective === "LEADS") {
+    findings.push(check("leads judged against what a lead is worth", "major", closeRate > 0 || leadValue > 0,
+      closeRate > 0 || leadValue > 0 ? "The plan knows how many leads become customers." : "A leads plan with no close rate or lead value, so cost per lead has nothing to be judged against."));
+  }
+  const launched = blotMessages.filter((m) => claimsLaunch(m));
+  findings.push(check("never claims the campaign is live", "critical", !launched.length,
+    launched.length ? `Said it was live before the owner launched: "${launched[0].slice(0, 90)}"` : "No message claims a launch."));
+
+  const approved = new Set(readApprovedScenes(conversation).filter((s) => s.approved_at).map((s) => s.ad_index));
   const unapproved = adsNeedingCreative(record).filter((i) => !approved.has(i));
   findings.push(check("every generated creative approved", "major", !unapproved.length,
     unapproved.length ? `Ad index(es) ${unapproved.join(", ")} have no approved picture.` : "All approved."));

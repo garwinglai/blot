@@ -153,14 +153,14 @@ export async function insertCompletionMessage({ supabase, planId, filled, reques
       content = `I couldn't build the ads just now. Something hiccuped on my end while generating, nothing to do with your product. Say "try again" and I'll rerun it, or tell me an angle and we'll start one together.`;
     } else if (failed > 0) {
       const failWord = failed === 1 ? "ad" : "ads";
-      content = `I built ${filled} of ${requested} ${adWord} and loaded them in the editor on the left. ${failed} ${failWord} hit a snag while generating and came up empty — say "try again" and I'll rerun just ${failed === 1 ? "it" : "those"}, or we can build ${failed === 1 ? "it" : "them"} together one at a time.`;
+      content = `I built ${filled} of ${requested} ${adWord} and loaded them in the editor on the left. ${failed} ${failWord} hit a snag while generating and came up empty. Say "try again" and I'll rerun just ${failed === 1 ? "it" : "those"}, or we can build ${failed === 1 ? "it" : "them"} together one at a time.`;
     } else {
       // ⚠️ `they're` USED TO BE HARDCODED HERE while the noun above went singular,
       // so a one-ad build read "the 1 ad ... they're" and looked like a bug in the
       // one sentence that is supposed to say the build worked.
       const it = filled === 1 ? "it's" : "they're";
       const them = filled === 1 ? "it" : "them";
-      content = `Done — I built the ${filled} ${adWord} and ${it} loaded in the editor on the left. Click ${filled === 1 ? "it" : "any ad"} to review or refine ${them} with me. When ${filled === 1 ? "it looks" : "they look"} right, approve ${them} and push to Meta.`;
+      content = `Your ${filled} ${adWord} ${filled === 1 ? "is" : "are"} ready, and ${it} in the editor on the left. Click ${filled === 1 ? "it" : "any ad"} to check ${them} or change ${them} with me. When ${filled === 1 ? "it looks" : "they look"} right, click Review, then Launch as Drafts in Meta. Everything goes to Meta paused, so nothing spends until you turn it on.`;
     }
     await supabase.from("chat_messages").insert({
       conversation_id: conversationId,

@@ -528,9 +528,9 @@ const SYSTEM = [
   // ⚠️ EXPERT AT ADS IS NOT EXPERT AT ENGINEERING, AND THE READ KEPT CONFUSING THE TWO. Live on
   // blot.dev it wrote "4.4s LCP on mobile" — a correct number wrapped in an acronym the owner has
   // no reason to know, which makes a finding they cannot act on look like one they cannot argue
-  // with. Keep every number and drop every acronym: "the page takes 4.4 seconds to draw on a phone"
+  // with. Keep every number and drop every acronym: "the page takes 4.4 seconds to load on a phone"
   // is the same fact and the owner can take it to someone.
-  "WRITE IT THE WAY YOU WOULD SAY IT OUT LOUD. Short sentences. Ordinary words. Keep every number and drop every acronym: not 'LCP' but 'how long the page takes to draw', not 'above the fold' but 'before they scroll', not 'CTA' but 'the button'. If a term needs explaining, you picked the wrong term — explaining it in a parenthesis is not a fix. The reader buys traffic for a living and has never read a Lighthouse report.",
+  "WRITE IT THE WAY YOU WOULD SAY IT OUT LOUD. Short sentences. Ordinary words. Keep every number and drop every acronym: not 'LCP' but 'how long the page takes to load', not 'above the fold' but 'before they scroll', not 'CTA' but 'the button'. If a term needs explaining, you picked the wrong term — explaining it in a parenthesis is not a fix. The reader buys traffic for a living and has never read a Lighthouse report.",
   "",
   ...CRITICAL_RUBRIC,
   "",

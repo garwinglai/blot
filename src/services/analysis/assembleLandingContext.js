@@ -127,7 +127,7 @@ function speedLine(speed) {
   const pair = desktop == null || lcp <= 2500
     ? ""
     : desktop <= 2500
-      ? ` It draws in ${secs(desktop)}s on a DESKTOP, so the page is too heavy for a phone rather than slow to serve — that is about what the page loads, not about hosting.`
+      ? ` It loads in ${secs(desktop)}s on a DESKTOP, so the page is too heavy for a phone rather than slow to serve — that is about what the page loads, not about hosting.`
       : ` It is also ${secs(desktop)}s on a DESKTOP, so it is slow for everyone — that points at hosting or the server, not at anything on the page.`;
   return `\nLoad speed: ${secs(lcp)}s on a phone arriving from an ad (${verdict} by Google's thresholds).${pair}`;
 }

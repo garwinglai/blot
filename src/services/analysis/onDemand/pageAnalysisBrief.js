@@ -546,7 +546,7 @@ function speedLine(speed) {
   const source = speed.paid?.source || speed.direct?.source || "a simulated mobile run";
 
   const lines = [
-    `LOAD SPEED: ${secs(paid)}s to draw the main content on a phone for someone arriving FROM AN AD (${verdict} by Chrome's thresholds: good under 2.5s, poor over 4s). Source: ${source}.`,
+    `LOAD SPEED: ${secs(paid)}s to load the main content on a phone for someone arriving FROM AN AD (${verdict} by Chrome's thresholds: good under 2.5s, poor over 4s). Source: ${source}.`,
     // ⚠️ IT TOLD THE OWNER TO GO AND RUN THE TOOL THAT PRODUCED THIS NUMBER (live, blot.dev). The
     // provenance was in the line above and the model read it as background rather than as "you
     // already have this". A report that recommends fetching what it just handed you reads as
@@ -609,7 +609,7 @@ function speedLine(speed) {
   if (desktopLcp != null && paid > 2500) {
     lines.push(
       desktopLcp <= 2500
-        ? `The same page draws in ${secs(desktopLcp)}s on a DESKTOP, so this is a phone problem, not a server one:`
+        ? `The same page loads in ${secs(desktopLcp)}s on a DESKTOP, so this is a phone problem, not a server one:`
           + ` the page is too heavy for a phone's connection and processor. That points at what the page SENDS`
           + ` (large images, scripts), and it is the developer's call which. Do not guess at the cause.`
         : `It is also ${secs(desktopLcp)}s on a DESKTOP, so this is NOT a phone problem — the page is slow for`

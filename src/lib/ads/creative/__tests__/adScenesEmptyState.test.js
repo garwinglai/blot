@@ -20,7 +20,7 @@ describe("renderAdScenesBlock — nothing drafted yet", () => {
 
   it("says what a description written first actually costs", () => {
     const block = renderAdScenesBlock([], { building: true });
-    expect(block).toMatch(/is not what gets drawn/i);
+    expect(block).toMatch(/is not what gets generated/i);
     expect(block).toMatch(/asked a second time/i);
   });
 

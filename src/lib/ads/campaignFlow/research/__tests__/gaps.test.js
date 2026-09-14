@@ -4,6 +4,7 @@ import { buildProductSection } from "../productSection";
 import { buildBrandSection } from "../brandSection";
 import { buildAccountSection } from "../accountSection";
 import { buildPageSection } from "../pageSection";
+import { buildEconomicsSection } from "../economicsSection";
 
 const sectionsFor = ({ product, brandKit = {}, account = null, page = {} }) => ({
   product: buildProductSection(product),
@@ -29,6 +30,22 @@ describe("deriveGaps", () => {
       account: { integration: { id: "i" } },
     }));
     expect(gaps).toEqual([]);
+  });
+
+  /**
+   * Live 2026-09-14: "$50/day and I want more signups" on a subscription. Sales priced, so the
+   * trial-to-paid rate was never asked, and the strategy told the owner to scale while a
+   * signup cost under the $44 profit on a paying customer.
+   */
+  it("asks how many leads become customers when the owner wants leads, even if a sale priced", () => {
+    const options = [
+      { objective: "SALES", priced: true, needs_lead_value: false },
+      { objective: "LEADS", priced: true, needs_lead_value: true },
+    ];
+    expect(buildEconomicsSection(options, { goal: "more signups" }).needs_lead_value).toBe(true);
+    expect(buildEconomicsSection(options, { goal: "book more calls" }).needs_lead_value).toBe(true);
+    expect(buildEconomicsSection(options, { goal: "more sales" }).needs_lead_value).toBe(false);
+    expect(deriveGaps({ economics: buildEconomicsSection(options, { goal: "free trials" }) }).gaps.map((g) => g.id)).toEqual(["lead_value"]);
   });
 
   it("states what cannot be fixed now instead of asking for it", () => {

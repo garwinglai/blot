@@ -53,7 +53,8 @@ describe("insertCompletionMessage — honest about partial failures, never hides
 
   it("all built → plain done", async () => {
     const msg = await messageFor({ filled: 3, requested: 3 });
-    expect(msg).toMatch(/^Done — I built the 3 ads/);
+    expect(msg).toMatch(/^Your 3 ads are ready/);
+    expect(msg).toMatch(/click Review, then Launch as Drafts in Meta/);
     expect(msg).not.toMatch(/snag|couldn't/i);
   });
 
@@ -76,7 +77,7 @@ describe("insertCompletionMessage — honest about partial failures, never hides
 
   it("without a requested count, does not fabricate a failure", async () => {
     const msg = await messageFor({ filled: 2, requested: null });
-    expect(msg).toMatch(/^Done — I built the 2 ads/);
+    expect(msg).toMatch(/^Your 2 ads are ready/);
   });
 
   it("reads as one sentence about one ad when only one was built", async () => {
@@ -84,7 +85,7 @@ describe("insertCompletionMessage — honest about partial failures, never hides
     // read "the 1 ad ... they're" — broken grammar in the one sentence whose whole
     // job is to say the build worked. Live 2026-09-09.
     const msg = await messageFor({ filled: 1, requested: 1 });
-    expect(msg).toMatch(/^Done — I built the 1 ad and it's loaded/);
+    expect(msg).toMatch(/^Your 1 ad is ready, and it's in the editor/);
     expect(msg).not.toMatch(/\bthey're\b|\bthey look\b|\bany ad\b/);
   });
 });

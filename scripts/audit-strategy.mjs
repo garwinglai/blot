@@ -67,13 +67,14 @@ if (!rows.length) die("nothing to audit");
 async function turnData(row) {
   const planId = row.metadata?.active_plan_id || null;
   const [{ data: messages }, plan, cohort] = await Promise.all([
-    admin.from("chat_messages").select("content").eq("conversation_id", row.id).eq("role", "user"),
+    admin.from("chat_messages").select("role, content, created_at").eq("conversation_id", row.id).order("created_at"),
     planId ? admin.from("campaign_plans").select("plan_data").eq("id", planId).maybeSingle() : { data: null },
     planId ? admin.from("creative_cohort_drafts").select("creatives").eq("plan_id", planId).maybeSingle() : { data: null },
   ]);
   return {
     metadata: row.metadata,
-    userMessages: (messages || []).map((m) => m.content || ""),
+    userMessages: (messages || []).filter((m) => m.role === "user").map((m) => m.content || ""),
+    blotMessages: (messages || []).filter((m) => m.role === "assistant").map((m) => m.content || ""),
     planData: plan?.data?.plan_data || null,
     creatives: cohort?.data?.creatives || null,
   };

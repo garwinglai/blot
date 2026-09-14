@@ -81,7 +81,7 @@ export async function gatherResearch({
       statedCpaCents: objectives.length === 1 ? intake.stated_cost_per_result_cents : null,
     }), { currency });
     economics = await tracked(progress, { key: "economics", label: L.economics.start(objectives.map(resultNoun), budget), found: L.economics.found, fallback: buildEconomicsSection(null, { reason: "pricing_failed" }) },
-      async () => buildEconomicsSection(await Promise.all(objectives.map(priceOne))));
+      async () => buildEconomicsSection(await Promise.all(objectives.map(priceOne)), { goal: intake.goal }));
   }
 
   const sections = {

@@ -25,7 +25,7 @@ const TRADEOFFS = {
   ads_too_thin_to_read_individually: "Each ad gets too few results to pick a winner with confidence, so the read is directional.",
   test_ends_before_learning_finishes: "The test ends before Meta can finish learning.",
   projected_cost_above_break_even: "The projected cost per result is above break-even, so each result loses money at this projection.",
-  lead_value_unknown: "Without a close rate, cost per lead has nothing to be judged against.",
+  lead_value_unknown: "A lead isn't a paying customer. Without knowing how many leads become customers, cost per lead can't be judged against the profit on a sale, so there is no cost at which to scale or pause yet.",
   offer_cost_unconfirmed: "Break-even after the offer rests on a margin cost nobody has confirmed.",
 };
 

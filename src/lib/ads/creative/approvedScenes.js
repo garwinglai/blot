@@ -302,7 +302,7 @@ export function renderAdScenesBlock(scenes, { building = false } = {}) {
       + "an ANGLE, which is what the ad ARGUES — not a shot, which is what it LOOKS LIKE. "
       + "Those are decided by different steps and the second one has not run.",
       "So: say you are drafting the shots, call propose_ad_scenes, and describe what it "
-      + "hands back. A description you write first is not what gets drawn — the tool never "
+      + "hands back. A description you write first is not what gets generated — the tool never "
       + "reads it — so any approval it collects is for a picture that will not be made, and "
       + "the user has to be asked a second time about the real one.",
     ].join("\n");
