@@ -7,15 +7,9 @@ import { ageInWords } from "@/lib/utils/ageInWords";
 /**
  * The terms of the read: what it was judged against, and what it was judged to be.
  *
- * ⚠️ WHAT THE OWNER CHOSE HAS TO BE VISIBLE, NOT INFERRED FROM THE FINDINGS. The product and the
- * objective decide what half the report even means — the same page is fine for collecting an email
- * and not ready for a checkout — and they were buried mid-sentence in a grey line under the
- * verdict. Someone reopening a report a week later could not tell whether a finding was strange
- * because the page is strange or because they had picked the wrong product.
- *
- * ⚠️ AND THE ABSENCE OF A CHOICE IS ITSELF WORTH SHOWING. "No specific product" is why the match
- * check is missing, and "General review" is why nothing is judged against a campaign goal. Rendered
- * as blanks those look like Blot forgot; named, they read as a setting the owner can change.
+ * The product and objective decide what half the report means, so they are shown explicitly. An
+ * absent choice is named ("No specific product", "General review") rather than left blank, so it
+ * reads as a setting and explains a missing match check or goal.
  *
  * The address and the link to it live in the panel header, which is sticky, so this does not repeat
  * them.
@@ -32,12 +26,6 @@ export default function PageAnalyzed({ audit, devices = [] }) {
   const read = [
     audit.page_type ? `Judged as ${lowerFirst(audit.page_type)}` : null,
     `read ${devices.length === 2 ? "on a phone and a desktop" : devices[0] === "desktop" ? "on a desktop" : "on a phone"}`,
-    /**
-     * ⚠️ AN AGE FOR A RECENT READ, A DATE FOR AN OLD ONE. "read on Aug 28" is the correct label a
-     * week later and a misleading one the same afternoon — it reads as "just now" for anything that
-     * happened today, which is exactly when a campaign build is most likely to be reusing it. Same
-     * failure the build note had, and the same fix.
-     */
     audit.created_at ? readWhen(audit.created_at) : null,
   ].filter(Boolean).join(", ");
 

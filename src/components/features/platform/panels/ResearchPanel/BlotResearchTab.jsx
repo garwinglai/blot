@@ -18,29 +18,19 @@ import ResearchProgress from "./ResearchProgress";
 /**
  * Blot's Research: the deep read of a competitive set.
  *
- * ⚠️ THE FIRST RUN AN OWNER SEES IS USUALLY ONE THEY NEVER STARTED. The signup
- * flow researches their competitors before the account exists, and the claim
- * writes that in as run #1 — so an account that has never opened this tab still
- * opens on a real report about its own market, with the patterns that were
- * walled behind the signup now readable. The source line says where it came
- * from, because otherwise the best moment in the product reads as a bug.
+ * The first run an owner sees is often one the signup flow ran before the
+ * account existed, claimed in as their first run. RunMeta's source line says so.
  *
- * ⚠️ THREE SCREENS, AND WHICH ONE SHOWS IS DERIVED FROM ONE PIECE OF STATE: the
- * run that is selected. None selected is the form, a stream in flight is the
- * checklist, a selection is that report. A second "mode" flag beside the stream
- * status is how those two disagree and the panel shows a form over a finished
- * run.
+ * ⚠️ Which of three screens shows is derived from the selected run and the
+ * stream: none selected is the form, a stream in flight is the checklist, a
+ * selection is that report. A separate mode flag would be able to disagree.
  *
- * ⚠️ NOTHING IS SELECTED WHEN THE PANEL OPENS, AND THAT IS DELIBERATE. It used to
- * fall back to the newest run, so the surface for STARTING research opened on
- * research already done and the way to begin was to dismiss what was there.
- * Opening is a fresh start; the newest run is one click away in the header list,
- * which is why that list now shows from the FIRST run rather than the second.
+ * Nothing is selected when the panel opens. Opening is a fresh start, and past
+ * runs are one click away in the header list.
  *
- * ⚠️ THE SELECTED RUN IS LOCAL STATE, NOT panelData. A panelData key the URL does
- * not carry is deleted a tick after it is set (see project_panel_data_url_echo),
- * so a half-measure would look like the selection randomly resetting. Deep
- * linking a run needs its own param in syncUrl, the way the audit id has one.
+ * ⚠️ The selected run is local state, not panelData. A panelData key the URL does
+ * not carry is deleted a tick after it is set, so deep linking a run needs its
+ * own param in syncUrl, the way the audit id has one.
  */
 export default function BlotResearchTab({ openKey = 0 }) {
   const { runs, latest, retentionDays, isLoading } = useResearchRuns();
@@ -60,13 +50,8 @@ export default function BlotResearchTab({ openKey = 0 }) {
 
   const activeId = selectedId;
 
-  /**
-   * ⚠️ THE NEWEST RUN ARRIVES WITH THE LIST, SO THE COMMON OPEN FETCHES ONCE.
-   * The detail call cannot start until the list names an id, so serving the
-   * default selection from `latest` is what removes a whole round trip of
-   * skeleton from opening the panel. Passing null as the SWR key is what stops
-   * the second request happening anyway.
-   */
+  // The newest run arrives with the list, so it is served from `latest` without
+  // a detail fetch. A null SWR key stops the second request.
   const servedByLatest = !!latest && activeId === latest.id;
   const {
     run: fetchedRun,
@@ -76,14 +61,9 @@ export default function BlotResearchTab({ openKey = 0 }) {
   const run = servedByLatest ? latest : fetchedRun;
   const loadingRun = servedByLatest ? false : loadingFetched;
 
-  /**
-   * ⚠️ THE NEW RUN IS SELECTED HERE RATHER THAN INSIDE THE SUBMIT HANDLER. The
-   * row has to exist in the history list before selecting it means anything, and
-   * that list is refetched by refreshResearchRuns — so selecting it in the same
-   * tick as the result arrives races the refetch and lands on a run the list has
-   * never heard of. Reacting to the result instead is what makes the report open
-   * on the thing that was just made.
-   */
+  // ⚠️ The new run is selected in reaction to the stream result, not inside the
+  // submit handler. Selecting it there races refreshResearchRuns and lands on a
+  // run the history list does not have yet.
   useEffect(() => {
     const made = stream.result?.run;
     if (!made) return;
@@ -93,12 +73,9 @@ export default function BlotResearchTab({ openKey = 0 }) {
   }, [stream.result]);
 
   /**
-   * ⚠️ EVERY OPEN LANDS ON THE FORM. Not just the first: the panel is kept
-   * mounted with its display toggled, so without this the tab comes back showing
-   * whatever report was last read — which is the state this surface exists to
-   * get you OUT of. A run in flight is the one thing that survives, because
-   * closing the panel does not cancel it and coming back to a blank form would
-   * suggest it had been thrown away.
+   * ⚠️ Every open lands on the form. The panel stays mounted with its display
+   * toggled, so there is no unmount to reset it. A run in flight survives,
+   * because closing the panel does not cancel it.
    */
   useEffect(() => {
     if (!openKey) return;
@@ -107,12 +84,8 @@ export default function BlotResearchTab({ openKey = 0 }) {
   }, [openKey]);
 
   const start = ({ productId, competitors, keywords }) => {
-    /**
-     * ⚠️ THE CHECKLIST NAMES WHAT IS ACTUALLY BEING SEARCHED. Only one side of
-     * the form is sent, so whichever arrived is the subject — falling through to
-     * the business name while the run searches three phrases the owner typed
-     * would describe a different job from the one they are waiting on.
-     */
+    // The checklist names what is actually being searched. Only one side of the
+    // form is sent, so whichever arrived is the subject.
     setSubject(
       competitors.length ? competitors.map((c) => c.page_name).join(", ")
         : keywords?.length ? keywords.join(", ")
@@ -131,16 +104,10 @@ export default function BlotResearchTab({ openKey = 0 }) {
 
   return (
     <div className="@container flex h-full min-h-0 flex-col">
-      {/* ⚠️ THE CHROME PAINTS ON FRAME ONE. Only the report below skeletons —
-          returning early on isLoading would blank the whole tab, including the
-          controls that are usable the moment the list arrives.
+      {/* The chrome paints on frame one. Only the report below skeletons.
 
-          ⚠️ THE HEADER SURVIVES THE FORM, and that is the whole reason past
-          research is reachable — now doubly so, because the form is where every
-          open lands. The one screen where an owner is about to SPEND on a run
-          must not also be the screen with no way to see they already paid for
-          that run last week. The list stays put on the right; the title slot
-          holds a way back, when there is somewhere to go back to.
+          ⚠️ The header must render while the form is open, so past research stays
+          reachable on the screen where an owner is about to spend on a run.
 
           It sits a row below the tabs, so it clears the panel's close X
           (absolute top-3 right-3) without needing padding of its own. */}
@@ -165,19 +132,8 @@ export default function BlotResearchTab({ openKey = 0 }) {
               </h3>
             )}
           </div>
-          {/**
-            * ⚠️ SOLID, BECAUSE IT IS THE ONE CONTROL HERE THAT DOES SOMETHING NEW
-            * — and it sits beside a control that merely looks something up. Both
-            * were the same grey text, so the button that SPENDS money and the
-            * button that browses what you already own were indistinguishable at a
-            * glance and a click apart. Filled versus quiet is the whole
-            * distinction: one starts work, the other opens a list.
-            *
-            * ⚠️ "NEW RESEARCH", NOT "NEW". The sidebar's own New button starts a
-            * new CHAT, and two controls a few hundred pixels apart both reading
-            * "New" is a coin flip about what you are about to lose. Found by a
-            * test that meant to click this one and started a chat instead.
-            */}
+          {/* Solid, because it starts paid work, beside the quiet history list.
+              Not labelled just "New": the sidebar's New button starts a chat. */}
           {!showForm && (
             <Button
               size="xs"
@@ -217,11 +173,9 @@ export default function BlotResearchTab({ openKey = 0 }) {
 
         {!showForm && !running && (loadingRun || (isLoading && !run)) && <ReportSkeleton />}
 
-        {/* ⚠️ A REPORT THAT FAILS TO LOAD MUST SAY SO. Without this the tab has a
-            state where the list has rows, the detail fetch has failed, and every
-            other branch is false — so the panel renders an empty column that
-            reads as "your research is gone". Deleting a run in another tab is
-            enough to reach it. */}
+        {/* ⚠️ A report that fails to load must say so. Otherwise every other branch
+            is false and the panel renders an empty column that reads as "your
+            research is gone", e.g. after a run is deleted in another tab. */}
         {!showForm && !running && runError && !loadingRun && (
           <p className="px-1 py-8 text-center text-sm leading-relaxed text-slate">
             Couldn&rsquo;t open that research.
@@ -246,12 +200,8 @@ export default function BlotResearchTab({ openKey = 0 }) {
 }
 
 /**
- * Where this run came from and what it searched.
- *
- * ⚠️ THE SOURCE LINE EXISTS FOR EXACTLY ONE CASE and it is the common one: a
- * brand-new account opening on research it never asked for. Without a sentence
- * saying it came from the signup analysis, the best moment in the product reads
- * as a bug.
+ * Where this run came from and what it searched. The source line tells a new
+ * account that research it never asked for came from the signup analysis.
  */
 function RunMeta({ run }) {
   const terms = Array.isArray(run.keywords) ? run.keywords : [];

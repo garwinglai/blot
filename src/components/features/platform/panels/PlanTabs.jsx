@@ -3,15 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // Sliding underline, same motion and treatment as the campaign detail tabs so
-// the two surfaces read as one system. Tab widths differ ("Pushed to Meta" vs
-// "Drafts"), so the indicator measures the active button and animates transform
-// + width to match.
-//
-// ⚠️ IT USED TO BE A SOLID PLUM PILL. A filled accent block spends the one
-// accent colour on navigation, and the campaign detail tabs had already moved
-// off it for the same reason. Two treatments for one idea is one too many. The
-// measurement machinery is unchanged; only the indicator moved from behind the
-// label to under it.
+// the two surfaces read as one system. Tab widths differ, so the indicator
+// measures the active button and animates transform + width to match.
 export default function PlanTabs({ activeTab, onTabChange, tabs }) {
   const btnRefs = useRef({});
   const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
@@ -63,10 +56,8 @@ export default function PlanTabs({ activeTab, onTabChange, tabs }) {
                 {tab.count}
               </span>
             )}
-            {/* ⚠️ THE WALKTHROUGH'S POINTER, WHEN A CALLER SUPPLIES ONE. The ring
-                is absolutely positioned and inherits its shape from this button,
-                which is already `relative`, so nothing here needs sizing. Only
-                CreativesTabs passes it. See TutorialTabGlow. */}
+            {/* Optional walkthrough pointer. It is absolutely positioned against
+                this `relative` button, so nothing here needs sizing. See TutorialTabGlow. */}
             {tab.overlay}
           </button>
         );

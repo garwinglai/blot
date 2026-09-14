@@ -7,29 +7,17 @@ import CompetitorAdTile from "./CompetitorAdTile";
 /**
  * One rival: who they are, how they buy, and their longest-running ads.
  *
- * ⚠️ THE MIX IS A STRATEGY READ, NOT DECORATION. "Six ads, all video" and "six
- * ads, all catalog carousels" are two different competitors needing two
- * different answers, and the mix is one of the very few things the Ad Library
- * gives away for free — no spend, no impressions, no click-through. How somebody
- * buys is most of what can honestly be known about how they buy.
+ * The media mix is a strategy read, not decoration. "Six ads, all video" and
+ * "six ads, all catalog carousels" are different competitors, and the mix is one
+ * of the few things the Ad Library gives away, with no spend or click-through.
  *
- * ⚠️ ONE LINE OF IDENTITY, ONE LINE OF FACTS. This was three rows before the ads
- * — name and count, then the domain, then a row of pills — so every brand cost
- * three rows of chrome and the sections read as one grey column. The facts are
- * the same; they are a single dot-separated line at one size.
+ * One line of identity, one line of facts, drawn as plain dot-separated text
+ * rather than pills.
  *
- * ⚠️ THE MEDIA MIX LOST ITS PILLS ON PURPOSE. Two pill styles on one surface
- * (filled for search terms, outlined for counts) asked the reader to learn a
- * distinction that carries almost no meaning. One pill style survives, on the
- * search terms, where the pill IS the point.
- *
- * ⚠️ THE NUMBER IS NOT DECORATION. Several sections of near-identical shape are
- * hard to hold apart while scrolling; an index says how many there are and where
- * you are without a word of copy.
+ * The index number tells near-identical sections apart while scrolling.
  */
 export default function BrandSection({ brand, index, divided, id }) {
-  // Domain and mix on one line: both are small facts about the same brand, and
-  // stacking them gave each the weight of a heading.
+  // Domain and mix on one line: both are small facts about the same brand.
   const facts = [
     brand.link_domain?.toLowerCase(),
     ...mediaMixPills(brand.ads).map((p) => `${p.count} ${p.label}`),
@@ -53,15 +41,11 @@ export default function BrandSection({ brand, index, divided, id }) {
           <p className="mt-1 pl-[22px] text-[12px] text-slate">{facts.join("  ·  ")}</p>
         )}
 
-        {/* ⚠️ A SECOND LINE, NOT SIX FACTS ON ONE. Identity and format mix answer
-            "who is this and how do they buy"; these answer "how long does their
-            work survive", which is a different question and the one nobody else
-            shows. Run together on one line all six became a grey smear.
+        {/* A second line for durability: "how long does their work survive" is a
+            different question from who they are and how they buy.
 
-            The median is the strategist's number here: "longest 8mo" says a
-            concept survived, "half under 11d" says how fast they cycle
-            everything else. adStats has computed it from the start and nothing
-            ever drew it. */}
+            The median matters here: "longest 8mo" says a concept survived, "half
+            under 11d" says how fast they cycle everything else. */}
         {durability.length > 0 && (
           <p className="mt-0.5 pl-[22px] text-[12px] tabular-nums text-slate">
             {durability.join("  ·  ")}
@@ -69,13 +53,9 @@ export default function BrandSection({ brand, index, divided, id }) {
         )}
       </header>
 
-      {/* ⚠️ NO ADS IS A FINDING, NOT AN EMPTY GRID. A brand only reaches this
-          section with nothing in it when the owner named it themselves, and
-          "they have stopped advertising in this market" is one of the more
-          useful things research can tell you — it is why the rival went quiet,
-          not a failure to look. Measured on Allbirds: 0 active US ads against 30
-          worldwide. Rendering the empty grid instead left a brand heading
-          floating over blank space, which reads as broken. */}
+      {/* No ads is a finding, not an empty grid. A brand only reaches this section
+          with no ads when the owner named it, and "they have stopped advertising
+          in this market" is useful to know. */}
       {brand.ads.length === 0 ? (
         <p className="rounded-lg border border-dashed border-silver/30 px-4 py-5 text-[12.5px] leading-relaxed text-slate">
           Not running any ads here right now. Their page exists and has run ads

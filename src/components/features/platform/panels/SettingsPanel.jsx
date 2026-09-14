@@ -16,10 +16,8 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 // right tab. Switching tabs re-opens the panel with new data, which keeps the
 // URL in sync via WorkspaceContext.syncUrl.
 //
-// ⚠️ INTEGRATIONS IS NOT A TAB HERE ANY MORE — it is its own panel and its own
-// rail row (`?panel=integrations`, see IntegrationsPanel). The `/settings` shim
-// rewrites `tab=integrations` and every OAuth return to that panel, so old links
-// and the callbacks still land in the right place.
+// Integrations is its own panel (`?panel=integrations`, see IntegrationsPanel).
+// The `/settings` shim rewrites `tab=integrations` and OAuth returns to it.
 const TABS = [
   { id: "account", label: "Account" },
   { id: "billing", label: "Billing" },

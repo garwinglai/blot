@@ -1,18 +1,9 @@
 /**
  * Whether picking a product should fill in its address, and what with.
  *
- * ⚠️ "DO NOT OVERWRITE WHAT THEY TYPED" WAS RIGHT AND THE TEST FOR IT WAS WRONG. The guard was
- * `if (url.trim()) return` — anything in the box stops the prefill. But the box is not always the
- * owner's: the previous product put a URL there too, so switching products was blocked by our own
- * prefill and the form quietly kept the FIRST product's page. Pick the Ellie Pad, switch to
- * something else, hit Analyze, and Blot reads the wrong page and reports on it confidently.
- *
- * The missing piece is knowing which URL WE wrote. Compared against that, the rule becomes what it
- * was always meant to be: replace our own prefill, never touch a word the owner typed. As soon as
- * they edit a single character the value stops matching and the box is theirs again.
- *
- * Pure and separate so the rule can be tested without mounting a form — this is exactly the kind of
- * three-line condition that reads as obviously correct and is not.
+ * ⚠️ Replace our own prefill, never what the owner typed. Comparing against the URL we last wrote
+ * is what tells the two apart: a non-empty box alone would block switching products and leave the
+ * first product's page in place. Editing one character makes the box theirs.
  *
  * @param {Object} args
  * @param {string} args.url        what is in the box now

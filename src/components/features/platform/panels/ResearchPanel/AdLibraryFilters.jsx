@@ -9,24 +9,16 @@ import { AD_LIBRARY_GROUPS, activeFilterCount } from "@/lib/ads/research/adLibra
 /**
  * Meta's own Ad Library filters, in the panel's top-right corner.
  *
- * ⚠️ ONLY FILTERS THE PROVIDER ACTUALLY HONOURS ARE HERE, AND EACH ONE WAS
- * PROBED. Meta's public library offers language, platform and advertiser too;
- * sending those to our provider changes nothing at all — probed 2026-09-01 on
- * "protein powder", `languages=es` and `platform=INSTAGRAM` return the identical
- * result set, ad for ad. A control that silently does nothing is worse than no
- * control, because the owner then believes the grid was filtered. See
- * lib/ads/research/adLibraryFilters.js for what survived.
+ * ⚠️ Only filters the provider actually honours are here. Meta's public library
+ * also offers language and platform, but sending those to our provider returns
+ * the same result set, and a control that silently does nothing makes the owner
+ * believe the grid was filtered. See lib/ads/research/adLibraryFilters.js.
  *
- * ⚠️ THESE ARE SEARCH TERMS, NOT VIEW CONTROLS, WHICH IS WHY THEY ARE NOT BESIDE
- * THE CHIPS. The All/Video/Static chips over the grid narrow ads already paid
- * for and never hit the network. Changing anything here runs a new search. The
- * copy says so on the panel rather than leaving it to be discovered by the
- * result.
+ * These are search terms, not view controls: changing one runs a new search, and
+ * the footer copy says so.
  *
- * ⚠️ PORTALLED, LIKE EVERY OTHER POPOVER IN A PANEL. It sits inside two clipping
- * ancestors, and this one is hard against the right edge — the exact case that
- * lost half its rows before SelectPopover was portalled. Same placement maths and
- * the same anchoring hook, so "closes when its tab is hidden" is answered once.
+ * Portalled, like every other popover in a panel, because it sits inside two
+ * clipping ancestors. Uses SelectPopover's placement and anchoring hook.
  */
 export default function AdLibraryFilters({ value, onChange, disabled }) {
   const { open, setOpen, rect, anchorRef, floatRef } = useAnchoredPopover();
@@ -46,10 +38,6 @@ export default function AdLibraryFilters({ value, onChange, disabled }) {
         }`}
       >
         <AdjustmentsHorizontalIcon className="h-4 w-4" />
-        {/* ⚠️ IT SAYS WHAT IT HOLDS. "Filters" was fair when this was three
-            groups; with status and media type moved into the toolbar it is one
-            list of countries, and a generic label over a specific list is the
-            label being wrong rather than the list needing a tooltip. */}
         Country
         {/* The count is the only thing on screen that says a search was narrowed,
             so a grid that came back short has a reason attached to it. */}

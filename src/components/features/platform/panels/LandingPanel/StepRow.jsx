@@ -5,12 +5,8 @@ import { CheckIcon } from "@heroicons/react/24/outline";
 /**
  * One step of the three that make up a page read.
  *
- * ⚠️ THE MARK GOES GREEN WHEN ANSWERED, NOT WHEN REQUIRED. Only the URL is actually needed; the
- * product and the objective are optional and Blot runs without them. But an unlabelled dropdown
- * offering "Not for a specific product" tells the owner nothing about what it is FOR or what
- * answering it buys them. Numbering the three, labelling each, and marking the ones they have
- * answered turns two mystery boxes into a short, obviously-finishable form — and makes the value of
- * filling them in visible rather than something they have to be nagged about.
+ * The mark goes green when a step is answered, not when it is required. Only the URL is needed.
+ * The product and objective are optional, and marking them shows what answering buys.
  *
  * The hint under each label is what that answer unlocks, never a scolding for leaving it blank.
  */
@@ -31,10 +27,8 @@ export default function StepRow({ index, label, hint, complete, className = "", 
         {complete ? <CheckIcon className="w-3 h-3" strokeWidth={3} /> : index}
       </span>
 
-      {/* ⚠️ THE CONTROL IS PUSHED TO THE BOTTOM (mt-auto) SO SIDE-BY-SIDE STEPS LINE UP. Two steps
-          sharing a row have hints of different lengths, so one wraps to two lines and the other to
-          one — left to flow, their dropdowns would sit at different heights and the row would read
-          as misaligned. */}
+      {/* mt-auto pushes the control to the bottom so side-by-side steps with hints of different
+          lengths keep their dropdowns aligned. */}
       <div className="min-w-0 flex-1 flex flex-col">
         <label className="block text-[12.5px] font-medium text-ink">{label}</label>
         {hint && <p className="text-[11.5px] text-slate leading-snug">{hint}</p>}

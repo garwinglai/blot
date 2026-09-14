@@ -15,13 +15,9 @@ import { Button, IconButton } from "@/components/ui";
  * estimate, because nothing here knows either. It says where the work is
  * happening and what will appear when it is done.
  *
- * ⚠️ AND IT IS NOT A DEAD END. Whoever asked Blot to build it can change their
- * mind halfway through, so both ways out sit on the row rather than being
- * something to discover. Both stop the turn Blot is in the middle of: the button
- * then opens the same builder the "+ Campaign" manual path opens, and the ✕ just
- * stops. ⚠️ THE ✕ IS NOT A "HIDE THIS". Leaving Blot planning a campaign in the
- * background after the owner has closed the only thing telling them it is
- * happening is how credits get spent on a campaign nobody is waiting for.
+ * Both exits stop the turn Blot is in. The button then opens the manual
+ * builder, and the ✕ just stops. ⚠️ The ✕ is not "hide this": Blot planning on
+ * after the row is closed spends credits on a campaign nobody is waiting for.
  */
 export default function BlotBuildingRow({ productName, onStop, onBuildMyself, busy = false, error = null }) {
   return (

@@ -13,10 +13,6 @@ import { selectDrafts, sortDrafts, DEFAULT_SORT_DIR } from "./draftSelectors";
  * The Drafts tab — every campaign being planned, Blot-built or hand-built,
  * before it reaches Meta. Once pushed, a campaign moves itself to On Meta,
  * where its live numbers are.
- *
- * Lifted out of the old Plans panel unchanged apart from losing its second tab:
- * "Pushed to Meta" duplicated the On Meta tab beside it, and a pushed plan's
- * record is still one click away from the campaign's own footer.
  */
 export default function DraftsList({ onOpenDraft, onNewCampaign }) {
   const { campaigns, isLoading, deleteCampaigns } = useCampaigns();

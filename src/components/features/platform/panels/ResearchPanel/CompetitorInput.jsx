@@ -11,37 +11,20 @@ import { useAnchoredPopover } from "@/components/ui/SelectPopover/useAnchoredPop
 /**
  * Name the competitors you want looked at, or name none and let Blot find them.
  *
- * ⚠️ A TYPED NAME IS NOT AN ADVERTISER, AND RESOLVING IT SILENTLY WOULD RESEARCH
- * THE WRONG COMPANY. The Ad Library matches names fuzzily and its first result is
- * regularly not the brand anyone meant — measured live, "Bloom" returns Asharq
- * Bloomberg, Bloomberg and Mike Bloomberg before anything called Bloom, and
- * "Allbirds" returns the real 267k-follower page beside a 32-follower "Allbirds
- * Nordic" and an unrelated page filed under Business Supply Service. So a name
- * becomes a pill only after a human has pointed at a specific page, and the
- * follower count and category are shown because they are what makes that choice
- * possible.
+ * ⚠️ A typed name is not an advertiser. The Ad Library matches names fuzzily and
+ * its first result is often not the brand anyone meant, so a name becomes a pill
+ * only after the owner picks a specific page. Follower count and category are
+ * shown because they tell same-named pages apart.
  *
- * ⚠️ THE COMMA COMMITS, WHICH IS WHY IT IS NOT THE SEARCH TRIGGER. Typing
- * "Rhykin, PuppyPad" should feel like a list, but each name still has to be
- * resolved, so the comma opens the picker for what was typed rather than
- * silently accepting it.
+ * A comma opens the picker for what was typed rather than accepting it, since
+ * each name still has to be resolved.
  *
- * ⚠️ THE LIST FLOATS OVER THE FORM RATHER THAN PUSHING IT DOWN. It used to be a
- * sibling in the column, so six rows of matches shoved the run button most of a
- * screen lower — the field you were typing in stayed put while everything you
- * were about to click ran away from the pointer, and on a short panel the button
- * left the viewport entirely. Anchored and portalled, for the same reason the
- * other popovers in this panel are: the panel clips twice over, so an absolute
- * list would simply be cut off instead.
+ * The list floats over the form (anchored and portalled) so matches never push
+ * the run button away, and the panel's clipping cannot cut it off.
  *
- * ⚠️ IT SEARCHES AS YOU TYPE, BUT NOT ON EVERY KEYSTROKE, AND THE GAP BETWEEN
- * THOSE IS THE WHOLE DESIGN. Resolving a name costs one provider credit and
- * about six seconds — measured at 5.8s, 6.4s and 5.5s across three consecutive
- * lookups, because the provider scrapes the Ad Library website. Firing per
- * keystroke would spend six credits typing "Rhykin" and leave five slow requests
- * racing to overwrite each other's results. So a pause in typing is the trigger:
- * it feels like search-as-you-type and costs one call. Enter still fires
- * immediately for anyone who does not want to wait for the pause.
+ * ⚠️ It searches on a pause in typing, not every keystroke. Each lookup costs one
+ * provider credit and about six seconds, so per-keystroke lookups would spend a
+ * credit per letter and race each other. Enter fires immediately.
  */
 const MAX = 5;
 const DEBOUNCE_MS = 450;
@@ -78,11 +61,8 @@ export default function CompetitorInput({ picked, onChange, disabled }) {
     }
   }, [picked]);
 
-  /**
-   * ⚠️ THE TIMER IS CLEARED ON EVERY CHANGE, INCLUDING UNMOUNT. Without the
-   * cleanup a lookup fires after the owner has picked someone and moved on,
-   * which spends a credit and then calls setState on a component that is gone.
-   */
+  // ⚠️ The timer is cleared on every change, including unmount. Otherwise a lookup
+  // fires after the owner has moved on and spends a credit.
   useEffect(() => {
     const query = text.replace(/,/g, "").trim();
     if (query.length < MIN_CHARS || full) return undefined;
@@ -96,9 +76,8 @@ export default function CompetitorInput({ picked, onChange, disabled }) {
   useEffect(() => () => abortRef.current?.abort(), []);
 
   /**
-   * ⚠️ THE FLOATING LIST OPENS ON WORK, NOT ON FOCUS. There is nothing to show
-   * until a lookup is running or has answered, and a panel that appeared on
-   * focus would cover the form every time the field was clicked into.
+   * The floating list opens on work, not on focus: nothing shows until a lookup
+   * is running or has answered.
    *
    * A click outside still closes it (the hook), and typing again re-opens it —
    * `looking` flips, which is a change this effect sees.
@@ -172,19 +151,8 @@ export default function CompetitorInput({ picked, onChange, disabled }) {
         />
       </div>
 
-      {/* ⚠️ THE DROPDOWN ITSELF APPEARS ON THE KEYSTROKE, NOT WHEN THE ANSWER
-          DOES. Resolving a name takes six seconds — measured across three
-          consecutive lookups at 5.8s, 6.4s and 5.5s, because the provider
-          scrapes the Ad Library website — and a line of grey text under an
-          unchanged input does not read as "working", it reads as "nothing
-          happened, press it again". Rows in the shape of the real ones say the
-          list is coming and where it will be.
-
-          ⚠️ SIX SECONDS IS ALSO WHY THE LOOKUP IS DEBOUNCED RATHER THAN FIRED PER
-          KEYSTROKE. At one provider credit per call, typing "Rhykin" would spend
-          six of them on five requests racing to overwrite each other.
-
-          ⚠️ AND IT FLOATS, so none of it moves the run button. */}
+      {/* Skeleton rows appear as soon as a lookup starts, so a six-second wait
+          reads as working and shows where the list will be. */}
       {open && rect && createPortal((
         <div
           ref={floatRef}
@@ -224,10 +192,7 @@ export default function CompetitorInput({ picked, onChange, disabled }) {
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-medium text-ink">{c.page_name}</span>
-                      {/* ⚠️ THE FOLLOWER COUNT IS THE DECIDING FACT. Two pages with
-                          the same name are told apart by how many people follow
-                          them, not by their category — a 32-follower page is not
-                          the brand anyone meant. */}
+                      {/* The follower count is what tells same-named pages apart. */}
                       <span className="block truncate text-[11.5px] text-slate">
                         {[c.category, followers(c)].filter(Boolean).join(" · ")}
                       </span>

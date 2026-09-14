@@ -3,16 +3,11 @@
 /**
  * What to do about it, with each claim declaring how it was reached.
  *
- * ⚠️ COUNTED AND READ ARE DIFFERENT CLAIMS AND THE PAGE SAYS SO. "21 of 21 ads
+ * Counted and read are different claims, and the page says so. "21 of 21 ads
  * are static" is arithmetic a reader can check against the cards above. "Follow
- * the newest winner, not the oldest" is a judgement about a trajectory. Printing
- * them in the same voice asks the reader to trust both equally, and the second
- * is the one that will occasionally be wrong. `evidence_kind` is a column on the
- * findings table for exactly this reason, so the distinction survives into
+ * the newest winner, not the oldest" is a judgement that will occasionally be
+ * wrong. `evidence_kind` carries the distinction in the data, so it survives into
  * campaign planning rather than living in a UI convention.
- *
- * ⚠️ THIS REPLACED WinnersList, WHICH SHOWED ONLY THE MODEL'S PATTERNS. The
- * counted findings did not exist as data then. Both kinds render here.
  */
 const COUNTED = "counted";
 

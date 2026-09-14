@@ -11,16 +11,12 @@ const TONE = { good: "text-sage-deep", warn: "text-amber-deep", bad: "text-apric
 /**
  * How fast the page is for someone arriving from an ad. One row of facts, not a paragraph.
  *
- * ⚠️ THE PAID NUMBER IS THE VERDICT AND THE GAP IS THE FIX. Every page here is one somebody pays to
- * reach, so the honest figure is the tagged one — checking the bare address is how a slow page
- * passes inspection. When the same page is fast typed directly and slow from an ad, the cause is a
- * cache missing because Meta appends tracking tags: a setting, not a rebuild, and invisible
- * everywhere else.
+ * ⚠️ The paid (tagged) number is the verdict, because a bare-address check lets a slow page pass.
+ * When a page is fast typed directly but slow from an ad, the likely cause is a cache miss on Meta's
+ * tracking tags.
  *
- * ⚠️ SAY WHERE THE NUMBER CAME FROM. It is usually a Lighthouse SIMULATION, not a measurement of
- * their visitors, and presenting a prediction as a measurement is the one way this can mislead. The
- * first version read `speed.source` — which is always undefined, because the provenance lives on
- * `speed.paid.source` — so that line silently never rendered.
+ * Always say where the number came from. It is usually a Lighthouse simulation, not a measurement
+ * of real visitors. Provenance lives on `speed.paid.source`, read through speedSource.
  */
 export default function SpeedBlock({ speed, previous }) {
   const seconds = paidLoadSeconds(speed);
@@ -28,20 +24,9 @@ export default function SpeedBlock({ speed, previous }) {
 
   const verdict = speedVerdict(seconds);
   /**
-   * ⚠️ THE LAB SCORE IS HIDDEN WHENEVER REAL VISITORS ANSWERED THE QUESTION, and
-   * that is a correction, not a preference. The header read "Google rates it
-   * 55/100" directly beside "1.1s good", both attributed to Google, with nothing
-   * saying they measure different things — one is a throttled simulation on a
-   * mid-tier phone, the other is what Chrome users actually experienced over 28
-   * days. A reader cannot reconcile them and concludes the report is confused.
-   *
-   * ⚠️ IT IS ALSO UNSTABLE. The same page scored 55 and 44 minutes apart, which
-   * invites a re-check that disagrees with the report.
-   *
-   * When there is no field data the verdict already rests on that same lab run,
-   * so the score and the seconds agree and the badge is coherent. Nothing is
-   * lost either way: the ACTIONABLE half of the lab run is the per-file causes
-   * list below, which Lighthouse measured and which renders regardless.
+   * The lab score is hidden whenever field data exists. A throttled simulation beside real-visitor
+   * timing reads as a contradiction, and the lab score varies between runs. Without field data the
+   * verdict rests on the same lab run, so the two agree. The per-file causes list renders either way.
    */
   const measured = speedIsFieldMeasured(speed);
   const score = measured ? null : lighthouseScore(speed);
@@ -51,9 +36,7 @@ export default function SpeedBlock({ speed, previous }) {
   const provenance = speedSource(speed);
   const steady = speedIsSteady(speed);
   const directSeconds = paidLoadSeconds({ paid: speed?.direct });
-  // ⚠️ ONLY WHEN THE DESKTOP CONTROL AGREES AND THE RUNS DO NOT DISAGREE — see tagGapWorthShowing.
-  // This paragraph told the owner to book a developer for a CDN fix on a page whose desktop run,
-  // carrying the same tags, came back in 1.3s.
+  // ⚠️ Only when the desktop control agrees and the runs do not disagree. See tagGapWorthShowing.
   const gap = directSeconds != null && seconds - directSeconds >= 1 && tagGapWorthShowing(speed)
     ? seconds - directSeconds
     : null;
@@ -63,16 +46,11 @@ export default function SpeedBlock({ speed, previous }) {
   const source = citedSource("lcp");
   const causes = speedCauses(speed);
 
-  // ⚠️ ONE DECIMAL IMPLIES A PRECISION TWO DISAGREEING RUNS DO NOT SUPPORT. See speedIsSteady.
+  // One decimal only when the runs agree. See speedIsSteady.
   const shown = steady ? `${seconds.toFixed(1)}s` : `about ${Math.round(seconds)}s`;
 
   return (
-    /**
-     * ⚠️ A SECTION LIKE THE OTHERS, NOT A PANEL. This was a bordered card with a 22px number, which
-     * made the one measurement on the page shout louder than the findings the owner came for — and
-     * it was the only framed thing in a report that has no other frames. Same heading, same type
-     * scale, same left edge as everything else. The number is still the biggest thing IN it.
-     */
+    // A plain section like the rest of the report, so the measurement does not outshout the findings.
     <section>
       <div className="flex items-baseline justify-between gap-3 mb-1">
         <h3 className="text-[13px] font-semibold text-ink uppercase tracking-wide">Load speed</h3>
@@ -101,9 +79,8 @@ export default function SpeedBlock({ speed, previous }) {
         )}
       </p>
 
-      {/* ⚠️ THE SECOND MEASUREMENT'S WHOLE PURPOSE. A phone number alone says "slow"; the pair says
-        whether to call a developer or a host. Absent when the desktop pass failed or when the page
-        is not slow to begin with — a fast page does not need to be told which kind of fast it is. */}
+      {/* The desktop run tells a heavy page from a slow host. Absent when the desktop pass failed
+        or the page is not slow on a phone. */}
       {diagnosis && (
         <p className="mt-2 text-[13px] text-ink leading-snug">
           <span className="font-medium">{diagnosis.headline}.</span>{" "}
@@ -111,9 +88,8 @@ export default function SpeedBlock({ speed, previous }) {
         </p>
       )}
 
-      {/* ⚠️ MEASURED PER FILE BY GOOGLE, NOT INFERRED BY BLOT — which is the only reason a cause
-        appears on this page at all. Everything the read says about speed without this list is
-        limited to how slow it is and which kind of problem it is. */}
+      {/* Causes are measured per file by Lighthouse, not inferred by Blot, which is why they may
+        appear here at all. */}
       {causes.length > 0 && (
         <ul className="mt-2 space-y-1">
           {causes.map((c) => (

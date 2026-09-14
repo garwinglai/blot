@@ -8,31 +8,20 @@ import { ASSETS_KEY } from "@/hooks/brand/useAssets";
  * What a panel needs before it can paint, started while the pointer is still
  * travelling toward it.
  *
- * ⚠️ A PANEL OPEN USED TO START BOTH SLOW THINGS ON THE CLICK. Opening a panel
- * downloads its JavaScript chunk AND asks the server for its data, and neither
- * began until the button fired — so every first open cost a chunk fetch plus a
- * round trip, in series, with a skeleton over the top of it. The rail expands on
- * hover, which means we learn where someone is going a few hundred milliseconds
- * before they get there, and that was going to waste.
+ * Opening a panel downloads its JavaScript chunk and fetches its data. The rail
+ * expands on hover, so both can start before the click.
  *
- * ⚠️ THE LOADERS HERE ARE THE SAME FUNCTION OBJECTS ContextPanel PASSES TO
- * `dynamic()`, ON PURPOSE. Prefetching a DIFFERENT `() => import(…)` of the same
- * path would still warm webpack's module cache, but keeping one registry is what
- * stops a renamed panel file from silently prefetching nothing while the panel
- * itself carries on loading — the failure would be invisible, because the only
- * symptom is the latency coming back.
+ * ⚠️ These loaders are the same function objects ContextPanel passes to
+ * `dynamic()`. One registry means a renamed panel file cannot silently prefetch
+ * nothing while the panel itself still loads.
  */
 export const PANEL_LOADERS = {
   campaigns: () => import("./panels/CampaignsPanel"),
   research: () => import("./panels/ResearchPanel/ResearchPanel"),
   /**
-   * ⚠️ TWO IMPORTS, AND THE SECOND ONE IS THE POINT. ProductsPanel is a thin
-   * wrapper whose real content is a `lazy()` import of ProductManagementPanel, so
-   * warming only the wrapper warmed almost nothing: the inner chunk did not start
-   * until the wrapper had rendered, which is after the click. Measured on the dev
-   * server, Products was the one panel hover did not help (322ms cold vs 348ms
-   * hovered, while Brand/Landing/Integrations went 325ms -> 48ms). Loading both
-   * together also makes the un-hovered click parallel instead of serial.
+   * ⚠️ Two imports. ProductsPanel is a thin wrapper around a `lazy()` import of
+   * ProductManagementPanel, so warming only the wrapper would not start the inner
+   * chunk until after the click. Loading both also parallelises an unhovered click.
    */
   products: () =>
     Promise.all([
@@ -52,23 +41,13 @@ const json = (url) => fetch(url).then((r) => r.json());
 /**
  * The one request each panel blocks on, keyed EXACTLY as its hook keys it.
  *
- * ⚠️ THE KEY AND THE FETCHER BOTH HAVE TO MATCH THE HOOK OR THIS IS A WASTED
- * REQUEST. SWR caches by key, so `"brand-kit"` warmed here is only read by a
- * hook that also asks for `"brand-kit"` — warming `/api/brand-kit` instead would
- * fill a cache entry nothing ever reads, and cost a round trip to do it.
+ * ⚠️ The key and the fetcher must both match the hook. SWR caches by key, so
+ * warming `/api/brand-kit` instead of `"brand-kit"` would fill a cache entry
+ * nothing reads.
  *
  * Only the request the panel cannot paint without belongs here. Prefetching is
  * spending someone's bandwidth on a guess, and a hover is a weak guess: a
  * pointer crossing the rail on its way somewhere else fires every row it passes.
- *
- * ⚠️ MEASURED 2026-09-05: THE CHUNK IS THE WIN HERE, NOT THIS. The workspace
- * shell already fetches /api/brand-kit, /api/shopify/products, /api/assets and
- * /api/campaigns on page load, before any hover — so for those four this preload
- * finds a filled cache and fires nothing. It is not wasted (it dedupes onto a
- * still-in-flight request when someone hovers within the first second, and it
- * becomes load-bearing the day the shell stops fetching eagerly, which it should)
- * but do not expect it to move a number today. What moved the number was
- * PANEL_LOADERS: ~325ms cold to ~48ms hovered on the dev server.
  */
 const PANEL_DATA = {
   campaigns: () => preload(CAMPAIGNS_LIST_KEY, () => json("/api/campaigns").then((d) => d.campaigns || [])),
@@ -79,11 +58,9 @@ const PANEL_DATA = {
   products: () => preload("shopify-products", () => json("/api/shopify/products").then((d) => d.products || [])),
   brandkit: () => preload("brand-kit", () => json("/api/brand-kit")),
   /**
-   * ⚠️ THE SAME KEY AS brandkit, AND IT IS NOT A DUPLICATE. The Ad Library tab
-   * cannot search until it knows what the owner sells, so the brand kit sits in
-   * FRONT of a ~7s provider call rather than in front of a render — every
-   * millisecond it costs is a millisecond that call has not started. SWR dedupes
-   * by key, so warming it from two rails is one request either way.
+   * The same key as brandkit on purpose. The Ad Library tab cannot search until
+   * it knows what the owner sells, so the brand kit gates a slow provider call.
+   * SWR dedupes by key, so it is one request either way.
    */
   research: () => preload("brand-kit", () => json("/api/brand-kit")),
 };

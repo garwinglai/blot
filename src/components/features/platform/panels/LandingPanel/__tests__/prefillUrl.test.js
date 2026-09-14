@@ -2,11 +2,8 @@ import { describe, it, expect } from "vitest";
 import { nextPrefill } from "../prefillUrl";
 
 /**
- * ⚠️ THE BUG THIS EXISTS FOR: SWITCHING PRODUCTS KEPT THE FIRST ONE'S PAGE. The guard was
- * `if (url.trim()) return` — anything in the box stops the prefill — which is right for something
- * the owner typed and wrong for the URL our own previous prefill put there. So the second product
- * silently never took, and Blot read the first product's page and reported on it with full
- * confidence. A wrong page analysed successfully is the worst failure this form has.
+ * Switching products must replace our own previous prefill, or Blot silently analyses the first
+ * product's page.
  */
 describe("filling in the address when a product is picked", () => {
   const A = "https://shop.com/products/ellie-pad";
@@ -16,15 +13,14 @@ describe("filling in the address when a product is picked", () => {
     expect(nextPrefill({ url: "", prefilled: "", productUrl: A })).toBe(A);
   });
 
-  /** The case that was broken: our own prefill is not the owner's input. */
+  /** Our own prefill is not the owner's input. */
   it("replaces the address a previous product put there", () => {
     expect(nextPrefill({ url: A, prefilled: A, productUrl: B })).toBe(B);
   });
 
   /**
-   * ⚠️ THE HALF THAT MUST NOT REGRESS. The page someone wants read is often not the product's
-   * canonical URL — a dedicated landing page, a variant, a campaign-specific page — and replacing
-   * what they typed would analyse the wrong page and look like it worked.
+   * ⚠️ A typed address is often not the product's canonical URL (a landing page, a variant), so
+   * replacing it would analyse the wrong page and look like it worked.
    */
   it("never touches an address the owner typed", () => {
     expect(nextPrefill({ url: "https://shop.com/lp/summer", prefilled: "", productUrl: A })).toBe(null);

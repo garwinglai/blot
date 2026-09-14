@@ -7,8 +7,7 @@ import {
 } from "../auditPresentation";
 
 describe("a failed read never looks like a clean page", () => {
-  // "Your page is fine" and "nobody could open your page" are different facts, and the second one
-  // silently wearing the first one's clothes is the worst outcome this surface has.
+  // "Your page is fine" and "nobody could open your page" must never look the same.
   it("gives a dead link its own header, not an empty verdict", () => {
     const v = presentVerdict({ status: "dead", error: "That address returns 404." });
     expect(v.failed).toBe(true);
@@ -59,11 +58,7 @@ describe("where a finding lives, in words the owner can act on", () => {
     expect(locationLabel({ section: 2 })).toBe("Applies to the whole page");
   });
 
-  /**
-   * Desktop findings used to be unclickable, because the viewer could only draw the mobile capture
-   * and a desktop section number would have scrolled it to a place computed from a different set of
-   * screens. Both viewports are stored and served now, so the exclusion is gone with its reason.
-   */
+  /** Both viewports are stored and served, so a finding on either device is locatable. */
   it("is clickable whenever a finding names a device and a place on it", () => {
     expect(isLocatable({ viewport: "desktop", section: 2 })).toBe(true);
     expect(isLocatable({ viewport: "mobile", section: 2 })).toBe(true);
@@ -73,11 +68,7 @@ describe("where a finding lives, in words the owner can act on", () => {
   });
 });
 
-/**
- * ⚠️ SECTION NUMBERS RESTART PER DEVICE, so a section is only a place once you know which render it
- * was counted on. Pick the wrong one and the crop shows a different part of the page with total
- * confidence, which is worse than showing no picture at all.
- */
+/** Section numbers restart per device, so the wrong device shows the wrong part of the page. */
 describe("which device's picture a finding gets", () => {
   it("resolves 'both' to the phone, where the ad clicks land", () => {
     expect(shotViewport({ viewport: "both", section: 3 })).toBe("mobile");
@@ -101,11 +92,7 @@ describe("which device's picture a finding gets", () => {
   });
 });
 
-/**
- * ⚠️ THE DESKTOP READING EXISTS TO NAME THE CULPRIT, NOT TO ADD A NUMBER. "Your page takes 4.4
- * seconds" is true and useless — the fix is either a developer (too much on the page for a phone)
- * or a host (slow for everyone), and one measurement cannot tell them apart.
- */
+/** The desktop reading tells a heavy page (whoever built it) from slow hosting (the host). */
 describe("what kind of slow the page is", () => {
   const pair = (phone, desktop) => ({
     paid: { lab: { largest_contentful_paint_ms: phone * 1000 } },
@@ -125,11 +112,7 @@ describe("what kind of slow the page is", () => {
     expect(d.detail).toMatch(/hosting/i);
   });
 
-  /**
-   * ⚠️ THE CASE A RATIO GETS WRONG. Desktop beats mobile on nearly every page, so "1.5x faster"
-   * would call this a phone problem — when 3.2s on a desktop is itself slow and the truthful answer
-   * is that the page is slow for everyone. Chrome's 2.5s line, not one we invented.
-   */
+  /** A ratio gets this wrong: 3.2s on a desktop is itself slow by Chrome's 2.5s line. */
   it("does not call a faster-but-still-slow desktop fine", () => {
     expect(speedDiagnosis(pair(4.4, 3.2)).detail).toMatch(/hosting/i);
   });
@@ -177,12 +160,7 @@ describe("speed, judged by Google's thresholds rather than ours", () => {
   });
 });
 
-/**
- * ⚠️ THE BUG THIS EXISTS FOR. The provenance lives on `speed.paid.source`, not `speed.source`. The
- * panel read the wrong path, so a line reading "one simulated mobile run (no real-visitor data for
- * this page or this site yet)" never rendered — and a Lighthouse PREDICTION was shown to the owner
- * as a measurement of their real visitors, with a decimal place on it.
- */
+/** The provenance lives on `speed.paid.source`, not `speed.source`. */
 describe("the number is never presented as more than it is", () => {
   const sourced = (s) => ({ paid: { source: s, lab: { largest_contentful_paint_ms: 4390 } } });
 
@@ -199,8 +177,7 @@ describe("the number is never presented as more than it is", () => {
     expect(speedSource({})).toBeNull();
   });
 
-  // blot.dev measured 4390ms tagged and 5771ms untagged in the same pass. Quoting "4.4s" to a tenth
-  // implies a precision that pair does not support.
+  // Quoting "4.4s" to a tenth implies a precision this pair does not support.
   it("calls the reading unsteady when the two runs disagree by over a second", () => {
     expect(speedIsSteady({
       paid: { lab: { largest_contentful_paint_ms: 4390 } },
@@ -223,9 +200,7 @@ describe("the number is never presented as more than it is", () => {
 describe("how much work a fix is, which is what turns a list into a plan", () => {
   it("names each level in the owner's terms", () => {
     expect(effortLabel("quick")).toBe("Quick fix");
-    // ⚠️ IT USED TO SAY "NEEDS A DEVELOPER", which asserts something about the reader that is
-    // usually wrong: most people running their own ads are on Shopify, Wix or a funnel builder, or
-    // the site was built by someone they no longer talk to. How BIG the job is, is the useful half.
+    // Says how big the job is, not who does it.
     expect(effortLabel("project")).toBe("Bigger job");
   });
 
@@ -259,12 +234,7 @@ describe("the before/after, which is what makes fixing the page feel worth it", 
   });
 });
 
-/**
- * ⚠️ SEVERITY IS A PROPERTY OF A RUN, NOT OF A ROW. Printed on every finding it said "Worth fixing"
- * four times in five — the least informative word in the line, in the position the eye lands on.
- * The list is already sorted worst-first, so all a per-row label ever conveyed was where one
- * severity ends and the next begins, which a heading says once and says better.
- */
+/** Severity is a heading per run of findings, not a label on every row. */
 describe("findings group under their severity", () => {
   const f = (severity, action) => ({ severity, action, section: 0 });
 
@@ -274,7 +244,7 @@ describe("findings group under their severity", () => {
     expect(groups[0].items).toHaveLength(2);
   });
 
-  /** ⚠️ ONE RANKED TO-DO LIST. Restarting at 1 per group turns a priority order into three lists. */
+  /** One ranked to-do list. Restarting at 1 per group would split the priority order. */
   it("numbers straight through the groups rather than restarting", () => {
     const groups = groupBySeverity([f("critical", "a"), f("important", "b"), f("minor", "c")]);
     expect(groups.flatMap((g) => g.items.map((i) => i.index))).toEqual([1, 2, 3]);
@@ -300,10 +270,8 @@ describe("findings group under their severity", () => {
 });
 
 /**
- * ⚠️ THE DESKTOP RUN IS THE CONTROL FOR THE CACHE STORY, because it carries the same tracking tags.
- * Live on blot.dev: 7.2s on a phone with tags, 4.1s typed directly, 1.3s on a desktop WITH THE SAME
- * TAGS. If tags were bypassing a cache the desktop run would be slow too — it was the fastest of the
- * three. Blot led with "fix the CDN cache", marked needs-a-developer, on evidence that refuted it.
+ * The desktop run carries the same tracking tags, so it is the control for the cache story. A fast
+ * desktop run rules out tags bypassing a cache.
  */
 describe("when the tag gap is worth showing at all", () => {
   const trio = (phone, direct, desktop) => ({
@@ -326,22 +294,13 @@ describe("when the tag gap is worth showing at all", () => {
     expect(tagGapWorthShowing(trio(7.2, 6.5, null))).toBe(true);
   });
 
-  /**
-   * ⚠️ A GAP BETWEEN TWO DISAGREEING RUNS IS NOT A GAP. This domain measured 4248, 4254, 4287 and
-   * 4381ms, then 7185, 7232 and 7334ms, on one untouched URL. speedIsSteady already prints "about
-   * 7s" for that reason; quoting a precise 3.1s difference underneath contradicted it.
-   */
+  /** A gap between two runs that disagree is noise, and would contradict speedIsSteady's "about". */
   it("drops it when the two mobile runs disagree by more than a second", () => {
     expect(tagGapWorthShowing(trio(7.2, 4.1, 6.9))).toBe(false);
   });
 });
 
-/**
- * ⚠️ THE HALF OF THE SPEED SECTION THAT IS NOT A GUESS. Everything else Blot says about a slow page
- * is bounded by what a screenshot and a timing can show; these come from Lighthouse, per file, in
- * the same run the number came from. The report used to end at "7 seconds" and leave the owner to
- * work out why themselves, while we stored the answer and never drew it.
- */
+/** Causes come from Lighthouse, per file, in the same run the number came from. */
 describe("what Google measured as the cause, ready to render", () => {
   const speed = (opportunities) => ({ paid: { lab: { opportunities } } });
 
@@ -374,16 +333,8 @@ describe("what Google measured as the cause, ready to render", () => {
 });
 
 /**
- * ⚠️ THE ONE WAY THE SPEED SECTION CAN MISLEAD: calling a simulation a
- * measurement. `speedIsFieldMeasured` has to agree with `paidLoadSeconds` about
- * WHICH reading is on screen, every time, or the report attributes a throttled
- * Lighthouse run to the owner's real visitors.
- *
- * The live case that prompted this: nomohaus.com showed "Google rates it 55/100"
- * beside "1.1s good", both credited to Google. The 1.1s was genuine field data
- * (verified against the PageSpeed API: loadingExperience came back keyed to the
- * page URL, not an origin fallback). The 55 was one throttled simulation, and it
- * scored 44 on a re-run eleven minutes later.
+ * `speedIsFieldMeasured` must agree with `paidLoadSeconds` about which reading is on screen, or the
+ * report attributes a throttled Lighthouse run to the owner's real visitors.
  */
 describe("which reading the verdict rests on", () => {
   const field = (ms) => ({ largest_contentful_paint_ms: ms });
@@ -418,8 +369,7 @@ describe("which reading the verdict rests on", () => {
       {},
     ];
     for (const speed of shapes) {
-      // Whenever there IS a number, the label must be one or the other, never
-      // undefined — and no number at all must never claim to be measured.
+      // The label is always a boolean, and no number never claims to be measured.
       const seconds = paidLoadSeconds(speed);
       expect(typeof speedIsFieldMeasured(speed)).toBe("boolean");
       if (seconds == null) expect(speedIsFieldMeasured(speed)).toBe(false);

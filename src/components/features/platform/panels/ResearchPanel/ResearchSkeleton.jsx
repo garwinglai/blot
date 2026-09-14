@@ -8,14 +8,11 @@
  * the layout around when the fetch returns. Flat pulse, no shimmer — same
  * convention as MediaSkeleton.
  *
- * ⚠️ IT IS A COLUMN WALL OF MIXED SHAPES, BECAUSE THE GRID IT STANDS IN FOR IS.
- * A neat grid of squares promised a layout the results no longer have, so the
- * moment they arrived the whole panel jumped — which is the one thing a skeleton
- * exists to prevent.
+ * A column wall of mixed shapes, like the masonry it stands in for, so results
+ * land without the panel jumping.
  *
- * ⚠️ THE SHAPES CYCLE, THEY ARE NOT RANDOM. Math.random() here renders one set on
- * the server and another on the client, which is a hydration mismatch: React
- * throws the server markup away and the panel flashes.
+ * ⚠️ The shapes cycle, they are not random. Math.random() would render one set on
+ * the server and another on the client, a hydration mismatch that flashes the panel.
  *
  * Eight cards is roughly two screens at the panel's usual width: enough to read
  * as "ads are coming", short of pretending we know how many there are.

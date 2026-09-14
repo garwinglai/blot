@@ -8,25 +8,17 @@ import { MAX_KEYWORDS, normalizeKeyword, addKeyword } from "@/lib/ads/research/r
 /**
  * Phrases the owner wants searched, in their own words.
  *
- * ⚠️ THE POINT IS THAT BLOT DOES NOT GET TO REWRITE THEM. Left alone, Blot picks
- * the search terms itself, and it is picking from a brand read rather than from
- * the thing the owner actually competes on — a live run spent all three rounds on
- * "Atlanta party backdrop rental", "Atlanta event backdrop rental" and "party
- * backdrop rental Atlanta". An owner who already knows the phrase their rivals
- * bid on can hand it over, and it is searched verbatim.
+ * ⚠️ Blot does not rewrite them. They are searched verbatim, for the owner who
+ * already knows the phrase their rivals bid on.
  *
- * ⚠️ OPTIONAL, AND IT HAS TO STAY THAT WAY. Knowing the right phrase is exactly
- * the expertise Blot is supposed to supply. This is for the owner who has it, not
- * a question put to the owner who does not.
+ * Optional, and it has to stay that way. Knowing the right phrase is the
+ * expertise Blot is supposed to supply.
  *
- * ⚠️ EACH KEYWORD IS A PAID SEARCH, WHICH IS WHERE THE CAP COMES FROM. Five is
- * already more rounds of searching than Blot does on its own.
+ * Each keyword is a paid search, which is where the MAX_KEYWORDS cap comes from.
  *
- * ⚠️ THE ADD BUTTON LIVES INSIDE THE FIELD AND ONLY ONCE THERE IS SOMETHING TO
- * ADD. A tag input that only commits on Enter loses the phrase of anyone who
- * types it and then clicks the run button — they never see it become a pill and
- * the run goes without it. A visible target is the fix; showing it over an empty
- * field would just be a dead control sitting there.
+ * The Add button sits inside the field once there is something to add. A tag
+ * input that only commits on Enter loses the phrase of anyone who types it and
+ * then clicks the run button.
  */
 export default function KeywordInput({ picked, onChange, disabled }) {
   const [text, setText] = useState("");

@@ -7,23 +7,17 @@ import { cardImageUrl, useMediaSrc } from "@/components/features/platform/panels
 /**
  * One competitor ad, drawn the way the Ad Library draws it.
  *
- * ⚠️ THE SHAPE IS COPIED FROM META ON PURPOSE. Header, then the copy, then the
- * creative, then a footer with the destination and the button. An owner-operator
- * who already runs ads has scrolled the Ad Library; matching its layout means
- * they read these without being taught a new card, and they can check any of
- * them against the real thing. A square thumbnail grid was faster to build and
- * threw away the copy, which is half of what makes an ad worth studying.
+ * The shape copies Meta's on purpose: header, copy, creative, then a footer with
+ * the destination and the button. Owners who run ads already read this layout,
+ * and can check any card against the real thing.
  *
- * ⚠️ VIDEOS PLAY ONLY WHILE THEY ARE ON SCREEN, WHICH IS HOW THEY CAN ALL PLAY.
- * Fifteen fbcdn mp4s autoplaying at once is tens of megabytes and a stuttering
- * scroll on the device most of these visitors are using. An IntersectionObserver
- * starts each as it enters and pauses it as it leaves, so every visible card is
- * moving at a fraction of the bandwidth. Off screen it holds the poster frame,
- * which is what a paused video shows anyway.
+ * ⚠️ Videos play only while on screen. Many fbcdn mp4s autoplaying at once cost
+ * tens of megabytes and stutter the scroll, so an IntersectionObserver plays each
+ * as it enters and pauses it as it leaves.
  *
- * ⚠️ MUTED AND playsInline ARE NOT STYLE CHOICES. Every browser blocks autoplay
- * with sound, and iOS Safari takes an unmuted video fullscreen. Without both,
- * this silently does not play on a phone.
+ * ⚠️ muted and playsInline are required. Browsers block autoplay with sound, and
+ * iOS Safari takes an unmuted video fullscreen, so without both it will not play
+ * on a phone.
  */
 export default function CompetitorAdTile({ ad }) {
   const { src, onError, failed } = useMediaSrc(cardImageUrl(ad));
@@ -34,9 +28,8 @@ export default function CompetitorAdTile({ ad }) {
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
-    // ⚠️ play() REJECTS, and an unhandled rejection here is a console error on
-    // every card. Browsers refuse autoplay for reasons we cannot detect ahead of
-    // time (data saver, reduced motion at the OS level, a backgrounded tab).
+    // ⚠️ play() can reject for reasons we cannot detect ahead of time (data saver,
+    // OS-level reduced motion, a backgrounded tab), so the rejection is caught.
     const io = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) el.play().catch(() => {});
@@ -50,11 +43,9 @@ export default function CompetitorAdTile({ ad }) {
 
   const days = runningDays(ad);
   /**
-   * ⚠️ TRIMMED BEFORE THE TRUTHINESS CHECK. Meta returns a whitespace-only body
-   * on some ads, and " " is truthy — so `bodies[0] || ""` kept it and the card
-   * rendered an empty paragraph where the copy should be. Seen live on two
-   * different advertisers. When the body is blank the headline moves up rather
-   * than leaving a hole.
+   * ⚠️ Trimmed before the truthiness check. Meta returns a whitespace-only body on
+   * some ads, and " " is truthy. When the body is blank the headline moves up
+   * rather than leaving an empty paragraph.
    */
   const rawBody = (ad.ad_creative_bodies?.[0] || "").trim();
   const headline = (ad.ad_creative_link_titles?.[0] || "").trim();
@@ -63,10 +54,9 @@ export default function CompetitorAdTile({ ad }) {
     <article className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-silver/30 bg-raised">
       <header className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-2">
         <span className="truncate text-[12.5px] font-semibold text-ink">{ad.page_name}</span>
-        {/* ⚠️ RUN TIME IS THE ONLY PERFORMANCE SIGNAL THAT EXISTS HERE. Meta
-            publishes no spend, no impressions and no click-through, so how long
-            an ad has survived is the entire basis for calling anything a winner.
-            The dot is green because still-running is the good state. */}
+        {/* Run time is the only performance signal here, since Meta publishes no
+            spend, impressions or click-through. The dot is green because
+            still-running is the good state. */}
         {days != null && (
           <span className="flex shrink-0 items-center gap-1 text-[11.5px] text-slate">
             <span className="h-1.5 w-1.5 rounded-full bg-sage" aria-hidden="true" />
@@ -78,13 +68,9 @@ export default function CompetitorAdTile({ ad }) {
       {/* Meta clamps the body to a few lines with a "See more". Three lines is
           the same idea without a control that would do nothing here.
 
-          ⚠️ THE GAP BELOW IS A MARGIN, NOT PADDING, AND THE CLAMP IS WHY. A clamp
-          is `overflow: hidden`, which clips at the PADDING box — so with `pb-2`
-          the fourth line rendered into that 8px strip and a sliver of it showed
-          under the ellipsis. Measured: a 59px content box (exactly three lines)
-          inside a 67px padding box, with line four visible in the difference.
-          Margin sits outside the clip, so there is nothing for text to bleed
-          into. */}
+          ⚠️ The gap below is a margin, not padding. A clamp is `overflow: hidden`,
+          which clips at the padding box, so bottom padding would show a sliver
+          of the fourth line under the ellipsis. */}
       {(rawBody || headline) && (
         <p className="line-clamp-3 px-3 mb-2 text-[12px] leading-relaxed text-slate">
           {rawBody || headline}
@@ -128,15 +114,12 @@ export default function CompetitorAdTile({ ad }) {
       {(ad.link_domain || headline || ad.cta_text) && (
         <footer className="flex items-center justify-between gap-2 border-t border-silver/20 px-3 py-2">
           <span className="min-w-0">
-            {/* ⚠️ THE HOST IS THE LABEL, THE LINK IS THE PAGE. Meta shows the bare
-                domain and so do we, but "see the landing page" means the page
-                this ad sells on, not the brand's homepage. Older stored runs
-                have no link_url, so the host stays plain text rather than
-                becoming a dead link.
+            {/* The host is the label, the link is the page this ad sells on. Runs
+                without link_url keep the host as plain text rather than a dead link.
 
-                rel is not decoration here: this is a competitor's url opened
-                from inside the owner's account. noreferrer keeps our panel out
-                of their analytics, and nofollow keeps us from endorsing it. */}
+                rel matters: this is a competitor's url opened from the owner's
+                account. noreferrer keeps our panel out of their analytics, and
+                nofollow keeps us from endorsing it. */}
             {ad.link_domain && (ad.link_url ? (
               <a
                 href={ad.link_url}
@@ -169,9 +152,8 @@ export default function CompetitorAdTile({ ad }) {
 }
 
 /**
- * ⚠️ ROUNDED DOWN TO THE UNIT THAT IS TRUE. "14 months" from a start date we
- * trust to the day is false precision on a number Meta itself only reports as a
- * start; "over a year" is the claim the data actually supports.
+ * Rounded down to the unit the data supports. Past a year, "over a year" avoids
+ * false precision on a number Meta only reports as a start date.
  */
 function formatRun(days) {
   if (days < 45) return `${days}d running`;

@@ -6,17 +6,8 @@ import { BrandKitSection, TABS } from "@/components/features/settings/BrandKitSe
 // directly would pick up the wrong panel's data while this panel is hidden
 // but mounted alongside other persistent panels.
 //
-// Legacy panelData.tab values from before the 3-tab refactor:
-//   "industry" → industry/AOV/margin lived in its own top-level tab; now
-//                merged into the Business tab.
-//   "brand"    → still routes to the Brand tab.
-// Unknown values fall through to the default ("business").
-/**
- * ⚠️ DERIVED, NOT RETYPED. This was a hand-written copy of the tab keys and it drifted
- * the first time a tab was added: "images" landed in BrandKitSection on 2026-09-09 and
- * a deep link to it would have fallen through to Business, silently, with nothing to
- * catch it. One list, read from the component that owns the tabs.
- */
+// Derived from TABS, not retyped, so a new tab is reachable by deep link
+// instead of silently falling through to "business".
 const CURRENT_TABS = new Set(TABS.map((t) => t.key));
 
 // Renamed tabs, still reachable by their old keys. A stored panelData.tab
@@ -36,15 +27,10 @@ function mapLegacyTab(tab) {
 export default function BrandKitPanel({ panelData }) {
   const initialTab = mapLegacyTab(panelData?.tab);
 
-  // ⚠️ THIS WAS THE ONE PANEL WITH NO NAME ON IT. Every other panel opens with
-  // its title on the first frame; this one opened straight into the import box,
-  // so the only thing telling you where you were was the rail behind it. The
-  // title sits outside the scroll area, like Settings and Guides, so it survives
-  // scrolling to the bottom of a long tab. pr-10 keeps it clear of the panel's
-  // close button, which is absolutely positioned at top-3 right-3.
-  //
-  // @container moved up here from the scroll div so the header can share the
-  // section's own width breakpoint and their left edges line up.
+  // The title sits outside the scroll area, so it stays visible on long tabs.
+  // pr-10 keeps it clear of the panel's close button (absolute top-3 right-3).
+  // @container is on the outer div so the header shares the section's width
+  // breakpoint and their left edges line up.
   return (
     <div className="@container flex flex-col h-full overflow-hidden">
       <div className="shrink-0 pl-4 @min-[480px]:pl-8 pr-10 pt-3 pb-1">

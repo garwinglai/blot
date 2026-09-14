@@ -3,16 +3,10 @@
 import { CheckIcon } from "@heroicons/react/24/outline";
 
 /**
- * What the page already does well.
+ * What the page already does well. Shown open, before the findings, as short ticked lines, so an
+ * owner does not "fix" what is working while acting on the rest.
  *
- * ⚠️ FIRST AND OPEN, WHICH REVERSES THE EARLIER CALL. It was collapsed below the findings on the
- * reasoning that nobody opens an audit to read praise — true, but it made the report a list of
- * complaints, and an owner who cannot see what is working will "fix" it while acting on the rest.
- * The problem was never that this came first, it was that it arrived as five sentences of prose.
- * Ticks and short lines cost about a centimetre and read in one pass.
- *
- * ⚠️ NO COUNT IN THE HEADING. "Already working (2)" beside "5 to change" turns the section into a
- * scoreline, and a page with one strength and one problem is not a page that is half right.
+ * No count in the heading. Beside the findings count it would read as a scoreline.
  */
 export default function WorkingList({ items = [] }) {
   if (!items.length) return null;

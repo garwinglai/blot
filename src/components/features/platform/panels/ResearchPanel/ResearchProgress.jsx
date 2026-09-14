@@ -6,17 +6,12 @@ import { stepStates } from "@/lib/ads/research/researchProgressSteps";
 /**
  * What Blot is doing, while it does it.
  *
- * ⚠️ THESE ARE REAL EVENTS, NOT A TIMED ANIMATION, AND THAT IS THE WHOLE REASON
- * THE ROUTE STREAMS. The landing panel's checklist advances on elapsed-time
- * estimates because a page read is a fixed pipeline — this is not: a run takes
- * one to three rounds of searching depending on what comes back, and reads a
- * different number of libraries each time. A timer would be wrong most runs.
+ * ⚠️ These are real streamed events, not a timed animation. A run takes one to
+ * three rounds of searching and reads a different number of libraries each time,
+ * so a timer would be wrong most runs.
  *
- * ⚠️ THE SEARCH TERMS ARE THE POINT OF SHOWING ANY OF THIS. Every competitor,
- * every ad and every line of the read is downstream of the phrases Blot chose,
- * and they are the one decision the owner can look at and know is wrong. Putting
- * them on screen while it works is what makes a 60-second wait an audition
- * rather than a spinner.
+ * The search terms are shown because everything downstream depends on them, and
+ * they are the one decision the owner can check while it works.
  */
 const LABELS = {
   started: "Working out what to search for",
@@ -44,11 +39,6 @@ export default function ResearchProgress({ progress = [], subject, named = false
       <div className="w-full max-w-sm space-y-5">
         <div>
           <p className="text-[15px] font-semibold text-ink">Researching {subject}</p>
-          {/* ⚠️ TWO OR THREE MINUTES, NOT "ABOUT A MINUTE". A five-brand run
-              measured 175 seconds end to end: three Ad Library searches, five
-              library reads, three model passes and 25 thumbnails mirrored. The
-              old line was a guess, and a wait that runs to triple what was
-              promised reads as broken rather than thorough. */}
           <p className="mt-1 text-[12.5px] leading-relaxed text-slate">
             Two or three minutes. You can leave this tab and come back.
           </p>

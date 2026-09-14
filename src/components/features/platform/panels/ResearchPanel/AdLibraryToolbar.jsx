@@ -26,37 +26,25 @@ const STATUS_OPTIONS = [
 /**
  * Everything that decides what is in the grid, in one row.
  *
- * ⚠️ IT IS A BOX, NOT A PICKER, AND THE BOX IS PRE-FILLED. An industry dropdown
- * implied Meta classified these ads — it has no industry facet — and it searched
- * the industry's NAME, which is two or three words Meta then has to match all
- * of. This opens holding one word an advertiser would really write ("saas", "pet
- * store"), taken from what the owner sells, and lets them type anything else.
+ * The keyword box opens pre-filled with a word an advertiser would really write
+ * ("saas", "pet store"), taken from what the owner sells. Meta has no industry
+ * facet to pick from.
  *
- * ⚠️ THE TWO MODES ARE TWO DIFFERENT QUESTIONS, WHICH IS WHY THEY ARE TABS AND
- * NOT ONE CLEVER BOX. A keyword answers "who is advertising on this phrase"; an
- * advertiser answers "what is this brand running". They take different provider
- * endpoints, resolve differently (a business name has to be POINTED AT, because
- * the Ad Library's first name match is regularly the wrong company), and return
- * different sized corpora — measured on Rhykin Pet Co, the keyword search found
- * 3 of their ads and their library holds 833. Guessing which one an owner meant
- * from what they typed would be wrong often, and wrong in a way that looks like
- * a thin result rather than a misread.
+ * Keyword and business are separate modes because they are different questions
+ * on different provider endpoints. A business has to be picked from a list,
+ * since the Ad Library's first name match is often the wrong company. Guessing
+ * the mode from the text would look like a thin result rather than a misread.
  *
- * ⚠️ THE KEYWORD BOX SEARCHES ON SUBMIT, NOT AS YOU TYPE. A full Ad Library page
- * is one provider call of about seven seconds. Firing on a pause would spend one
- * on "mer", "meri" and "merin" on the way to "merino". The business box is the
- * opposite — it must search as you type, because its whole job is offering names
- * to choose between — so it debounces instead. See BusinessSearch.
+ * ⚠️ The keyword box searches on submit, not as you type, because each search is
+ * a paid provider call of about seven seconds. The business box offers names as
+ * you type, so it debounces instead. See BusinessSearch.
  *
- * ⚠️ ONLY ONE OF THE THREE FILTERS COSTS MONEY, AND IT IS NOT THE OBVIOUS ONE.
- * Status is a provider parameter — changing it runs a new search. Format and
- * running time sift ads already on screen and are free forever. The note inside
- * the status list is what keeps four identical-looking controls from lying about
- * which one spends.
+ * ⚠️ Only status costs money. It is a provider parameter, so changing it runs a
+ * new search. Format and running time filter ads already loaded. The note in the
+ * status list says so.
  *
- * ⚠️ CAROUSEL IS RECOGNISED, NOT SEARCHED. Meta's media_type offers ALL / VIDEO /
- * MEME / IMAGE_AND_MEME and no carousel bucket, so we can filter the ones a
- * search happened to return but never ask for more of them.
+ * Carousel is recognised, not searched. Meta's media_type has no carousel
+ * bucket, so we can filter the ones a search returned but never ask for more.
  */
 export default function AdLibraryToolbar({
   mode, onModeChange,
@@ -77,10 +65,7 @@ export default function AdLibraryToolbar({
 
   return (
     <div className="space-y-2">
-      {/* ⚠️ TABS, NOT A DROPDOWN, BECAUSE THE MODE CHANGES WHAT THE BOX BELOW
-          DOES. A picker would hide the choice behind a click on the exact
-          surface where knowing it is the difference between typing a phrase and
-          typing a brand. Both are visible, one is on. */}
+      {/* Tabs, not a dropdown, because the mode changes what the box below does. */}
       <div className="flex items-center gap-1" role="tablist" aria-label="What to search">
         {MODES.map((m) => (
           <button
@@ -100,10 +85,9 @@ export default function AdLibraryToolbar({
 
       {/* Wraps rather than shrinks: this is a side panel, and four controls
           squeezed onto one line at 320px is four truncated labels. */}
-      {/* ⚠️ THE SUBMIT IS GUARDED ON THE MODE, NOT JUST ON THE TERM. Both boxes
-          live inside this one form, so in business mode an Enter that escaped
-          BusinessSearch's own handler would run the KEYWORD box's stale phrase —
-          a search for something the owner is not even looking at. */}
+      {/* ⚠️ Submit is guarded on the mode, not just the term. Both boxes share this
+          form, so an Enter that escapes BusinessSearch's handler would otherwise
+          run the keyword box's stale phrase. */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -111,9 +95,7 @@ export default function AdLibraryToolbar({
         }}
         className="flex flex-wrap items-center gap-2"
       >
-        {/* h-9 on every control in the row, matching SelectPopover's field
-            height — a search box a third taller than the filters beside it reads
-            as two rows of chrome that happen to share a line. */}
+        {/* h-9 on every control in the row, matching SelectPopover's field height. */}
         {mode === "business" ? (
           <BusinessSearch
             value={business}
@@ -136,10 +118,8 @@ export default function AdLibraryToolbar({
               // phrase types straight underneath the button and disappears.
               className="h-9 w-full rounded-md border border-silver bg-paper pl-8 pr-[76px] text-sm text-ink placeholder:text-slate/70 hover:border-slate/40 focus:border-plum focus:outline-none disabled:opacity-50"
             />
-            {/* ⚠️ A VISIBLE BUTTON, BECAUSE ENTER IS NOT AN AFFORDANCE. The box
-                has always searched on submit, and submit was a keypress nobody
-                was told about — on a surface that opens pre-filled, an owner who
-                edits the phrase and waits is waiting for nothing. */}
+            {/* A visible button, because Enter alone is not discoverable on a box
+                that opens pre-filled. */}
             <SearchButton disabled={!term || searching} busy={searching} />
           </div>
         )}

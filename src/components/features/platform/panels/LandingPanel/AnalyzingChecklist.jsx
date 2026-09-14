@@ -7,17 +7,11 @@ import { CheckIcon } from "@heroicons/react/24/outline";
  * What Blot is doing while the owner waits.
  *
  * The read takes 30 to 60 seconds — two page captures, a speed measurement, and a vision pass over
- * every screen — which is far too long for a spinner. Naming the steps makes the wait legible and,
- * incidentally, is the first time the owner learns how much work this is.
+ * every screen — which is far too long for a spinner.
  *
- * ⚠️ THE STEPS ARE REAL, THE TIMINGS ARE ESTIMATES, AND THE LAST TICK IS NOT. Every item here is
- * genuinely happening (see auditLandingPage: both viewports scrape in parallel, speed reads
- * alongside them, then one vision call). What we cannot know from the browser is WHEN each finishes,
- * because the route returns once at the end. So the intermediate ticks are elapsed-time estimates.
- *
- * The final step never ticks on a timer — it completes only when the response actually lands. That
- * is the difference between a progress indicator that is roughly right and one that tells you it is
- * finished while it is still working, which is the version that gets caught.
+ * ⚠️ The steps are real (see auditLandingPage) but the route returns once at the end, so the
+ * intermediate ticks are elapsed-time estimates. The final step never ticks on a timer. It
+ * completes only when the response lands, so the list never claims to be finished early.
  */
 const STEPS = [
   { label: "Opening your page on a phone", at: 4000 },

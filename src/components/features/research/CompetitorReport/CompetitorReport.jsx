@@ -10,27 +10,19 @@ import ReportNav from "./ReportNav";
 /**
  * A competitive set, drawn the same way wherever it is read.
  *
- * ⚠️ ONE RENDERER FOR THE PRE-SIGNUP READ AND THE SIGNED-IN ONE. Both are the
+ * ⚠️ One renderer for the pre-signup read and the signed-in one. Both are the
  * same payload — services/onboarding/competitorResearch.js produces it, and it
  * reaches the panel through competitor_research_* rows recomposed by
- * services/research/researchPayload.js — so drawing them with two components is
- * how they drift into disagreeing about what a competitor looks like. What
- * differs between the surfaces is props.
+ * services/research/researchPayload.js — so the surfaces differ only in props.
  *
- * ⚠️ THE TWO SURFACES WANT OPPOSITE ORDERS, AND BOTH ARE RIGHT. Pre-signup the
- * findings go LAST: numbers about ads a stranger has not seen yet are a claim,
- * while the same numbers under the ads are a conclusion they just watched Blot
- * reach. In the panel the owner already bought the argument and came back to
- * work, so the answer leads and the ads underneath are the receipts.
- * `summaryFirst` is which of those two readers is holding it.
+ * The two surfaces want opposite orders. Pre-signup the findings go last, as a
+ * conclusion under ads the reader just saw. In the panel the answer leads and
+ * the ads underneath are the receipts. `summaryFirst` picks which.
  *
- * ⚠️ FOUR SECTIONS, AND THEY ANSWER FOUR QUESTIONS. Who you are up against, what
- * they put on the table, what has survived, and what to do about it. The stat
- * row, the slate bar chart, the angle bar list and the hook comma-list are all
- * gone: they described the set from four angles without ever reaching a
- * decision, and two of them drew a chart of a single value.
+ * Four sections answer four questions: who you are up against, what they put on
+ * the table, what has survived, and what to do about it.
  *
- * ⚠️ IT NEEDS AN @container ANCESTOR. The brand grids and the nav are
+ * ⚠️ It needs an @container ancestor. The brand grids and the nav are
  * container-queried, not viewport-queried, because both surfaces sit beside a
  * column the reader can resize.
  */
@@ -44,9 +36,8 @@ export default function CompetitorReport({
   if (!brands.length) return null;
 
   /**
-   * ⚠️ `findings` IS THE NEW SHAPE AND `winners` IS THE OLD ONE. Runs stored
-   * before the findings table existed carry only winners, and they still render
-   * — as read-kind findings, which is exactly what a winner always was.
+   * ⚠️ Some stored runs carry only `winners`, not `findings`. They still render,
+   * as read-kind findings.
    */
   const findings = Array.isArray(competitors.findings) && competitors.findings.length
     ? competitors.findings
@@ -80,9 +71,7 @@ export default function CompetitorReport({
 
   const body = (
     <div className="min-w-0 space-y-7">
-      {/* ⚠️ THE READ LEADS, AND IT IS THE ONLY PROSE ABOVE THE EVIDENCE. It used
-          to sit inside the chart card, which put a model's sentence inside a
-          frame that otherwise contains nothing but arithmetic. */}
+      {/* The read leads, and it is the only prose above the evidence. */}
       {competitors.read && (
         <p className="max-w-[46ch] text-[17px] font-medium leading-snug tracking-[-0.008em] text-ink">
           {competitors.read}

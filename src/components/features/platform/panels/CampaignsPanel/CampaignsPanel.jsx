@@ -19,14 +19,9 @@ import BlotBuildingRow from "./BlotBuildingRow";
 import { selectDrafts } from "./draftSelectors";
 
 /**
- * ⚠️ THE DETAIL PAGE AND THE CREATE FLOW ARE LAZY, AND THE LIST IS WHY. These
- * were plain imports, so opening the campaigns LIST downloaded the whole detail
- * page — which statically reaches ReportTab → ReportChart → recharts, 101 KB
- * gzipped of charting library for a screen that draws no charts — plus the
- * entire create flow. Neither is on screen when the panel opens.
- *
- * Nobody waits for them either: the rail warms this panel on hover, so by the
- * time a row is clicked these are already fetching in the background.
+ * The detail page and the create flow are lazy so the list does not download
+ * them. The detail page statically reaches ReportChart and recharts, and neither
+ * is on screen when the panel opens.
  */
 const CampaignDetailContent = dynamic(
   () => import("@/components/features/ads/AdCampaign/CampaignDetailPage/CampaignDetailContent"),
@@ -39,19 +34,13 @@ const STORAGE_KEY = "blot.campaigns.selectedAccountId";
 /**
  * Campaigns — the one panel for every campaign, at every stage.
  *
- * ⚠️ IT USED TO BE TWO PANELS. "Ads" listed what was live on Meta and "Plans"
- * listed what Blot had drafted, side by side in the sidebar with no way to see
- * that they were the same campaigns at different ages. A campaign that got
- * pushed vanished from one list and appeared in the other, and nothing on
- * either surface said so.
- *
- * Now: one title, one ad account, two tabs. On Meta is what is running; Drafts
+ * One title, one ad account, two tabs. On Meta is what is running; Drafts
  * is what is still being decided. A push moves the row between them on its own,
  * because the split is derived from the campaign's own state.
  *
  * @param {string} [campaignId] — open this campaign's detail instead of the list
  * @param {string} [tab] — the CAMPAIGN DETAIL tab ("campaign" | "report"), not
- *   this panel's list tab. Deep links have carried this key for a long time.
+ *   this panel's list tab. Existing deep links carry this key.
  * @param {"meta"|"drafts"} [listTab] — which list tab to land on
  * @param {boolean} [draftView] — the id is a Blot draft, not a Meta campaign
  * @param {"manual"} [create] — open the create flow on that method's first
@@ -63,21 +52,14 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   const { accounts, isLoading: accountsLoading } = useMetaAccounts();
   const { campaigns } = useCampaigns();
   const [selectedAccountId, setSelectedAccountId] = useState(null);
-  // Default to what is RUNNING, not what is half-written. Drafts opened first, so the
-  // panel led with unfinished work every time — the live account is the thing an owner
-  // came to look at. An explicit listTab (returning from a detail) still wins.
+  // Default to what is running, not what is half-written. An explicit listTab
+  // (returning from a detail) still wins.
   const [activeTab, setActiveTab] = useState(listTab === "drafts" ? "drafts" : "meta");
   const [createOpen, setCreateOpen] = useState(false);
   const [createMethod, setCreateMethod] = useState(null);
   const { createDraft, busy: draftBusy, error: draftError } = useCreateManualDraft();
-  /**
-   * ⚠️ THE WALKTHROUGH OPENS THIS PANEL AND ASKS THE OWNER TO LOOK, NOT TO BUILD.
-   * Its campaigns step is "open Campaigns and have a look" — so somebody two
-   * minutes into their first session is standing in front of a New campaign
-   * button with a chat that cannot answer a single question about it. Building
-   * one here mid-tour also strands them: the builder hands off to chat, which is
-   * locked until the tutorial ends.
-   */
+  // Creating is refused during the walkthrough: the builder hands off to chat,
+  // which stays locked until the tutorial ends.
   const gate = useTutorialGate();
   const openCreate = (method) => {
     if (gate.block()) return;
@@ -109,9 +91,8 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   };
 
   // The unit every number in this panel is in. Meta bills each ad account in its
-  // own currency, so a German account's spend is euros — reading it as dollars
-  // was silently wrong on every table below. Falls back to the first connected
-  // account (which is what the panel shows before a selection is restored) and
+  // own currency, so a German account's spend is euros. Falls back to the first
+  // connected account (what the panel shows before a selection is restored) and
   // finally to USD.
   const activeCurrency = useMemo(() => {
     const selected = accounts.find((a) => a.id === selectedAccountId);
@@ -186,14 +167,8 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
       >
         {/* min-h matches the panel's absolute X close (top-3 right-3, 28px) so
             the title sits on its line, and pr-10 keeps this row clear of it.
-
-            ⚠️ THE ACCOUNT SWITCHER SITS NEXT TO THE TITLE, NOT ACROSS FROM IT.
-            Pinned right, it was squeezed between the tab row's buttons and the
-            X close, so a perfectly ordinary account name ("Blot Ads Manager")
-            rendered as "Blot Ads Ma..." — the panel showed a truncated version
-            of the one thing that says what every number below is scoped to.
-            Left-aligned it reads as a continuation of the title and takes all
-            the width the row is not using. */}
+            The account switcher sits next to the title so it gets the row's
+            spare width and account names do not truncate. */}
         <div className="flex items-center gap-3 mb-3 pl-1 pr-10 min-h-[28px]">
           <h2 className="shrink-0 text-lg font-semibold text-ink">Campaigns</h2>
           <AdAccountSwitcher

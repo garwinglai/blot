@@ -6,24 +6,12 @@ import { TEMPLATE_INDUSTRIES } from "@/content/adTemplates";
 /**
  * The category picker over the grid.
  *
- * ⚠️ IT WAS A WRAPPED ROW OF THIRTEEN CHIPS, AND THAT ROW BEHAVED LIKE THE
- * HEADING. Two lines of filled pills above the grid outweighed the sentence that
- * says what a template actually is, so the panel opened by explaining its filter
- * and buried its point. One control on the instruction's own line gives that copy
- * the top of the panel back, and the categories are still all one click away.
+ * Uses the same FilterSelect as the Ad Library toolbar, not a native <select>,
+ * so it matches the panel's other dropdowns.
  *
- * ⚠️ IT IS THE AD LIBRARY'S FILTER, NOT A NATIVE <select>. This shipped for a day
- * as one, and a native select opens the operating system's menu — grey, system
- * font, system highlight — directly beside a panel whose every other dropdown is
- * paper, silver, and a plum check. The two grids of clickable ads already share a
- * reflow ladder and an instruction line on purpose; the filter above them is the
- * third thing that has to match.
- *
- * ⚠️ "All" IS null, NOT AN ID. It has to mean "no filter applied" rather than a
- * thirteenth category, so templatesForIndustry and the empty state can tell the
- * difference between a library with nothing in it and an industry that has not
- * been generated yet. The empty string is the option key and it converts back
- * here, at the boundary, so nothing downstream learns a second spelling of "all".
+ * "All" is null, not an id, so templatesForIndustry treats it as no filter. The
+ * empty-string option key converts back to null here, so nothing downstream
+ * sees a second spelling of "all".
  */
 export default function IndustrySelect({ selected, onSelect }) {
   const options = [

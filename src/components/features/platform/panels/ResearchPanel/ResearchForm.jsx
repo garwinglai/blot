@@ -12,36 +12,21 @@ import KeywordInput from "./KeywordInput";
 /**
  * What to research. One required question and one optional one.
  *
- * ⚠️ THE PRODUCT IS REQUIRED, AND "EVERYTHING I SELL" IS GONE. It read like the
- * safe default and it was the worst answer available: the search terms are built
- * from what the run is about, so a whole catalogue produces terms broad enough to
- * find rivals in four different categories at once and a report that is a survey
- * of nobody's competitors. A run costs real money and takes minutes — spending
- * that on "everything" is spending it on nothing. Naming one product is also what
- * will make a December run comparable to an October one.
+ * ⚠️ The product is required, with no catch-all option. Search terms are built
+ * from what the run is about, so a whole catalogue produces terms too broad to
+ * find real competitors, on a run that costs money and takes minutes.
  *
- * ⚠️ AN OWNER WITH NO PRODUCTS IS NOT AN OWNER TO TURN AWAY. Requiring the field
- * would otherwise dead-end anyone whose catalogue has not been imported yet, on
- * the screen they came to for research. The list carries the way out: add a
- * product without leaving the form and it is selected when they land back — the
- * same flow the landing-page form already uses.
+ * An owner with no products can add one from the list without leaving the form,
+ * and it is selected when they land back, like the landing-page form.
  *
- * ⚠️ KEYWORD OR COMPETITOR, NEVER BOTH, AND THE TOGGLE EXISTS TO MAKE THAT
- * VISIBLE RATHER THAN SILENT. They were two optional fields side by side, which
- * invited filling in both — and the engine does not treat them as equals: naming
- * a competitor skips the keyword search outright, so every phrase the owner typed
- * was quietly discarded on a run they paid for. A choice the code was already
- * making belongs on screen where it can be argued with.
+ * ⚠️ Keyword or competitor, never both. The engine skips the keyword search when
+ * a competitor is named, so the toggle makes that choice visible instead of
+ * silently discarding typed phrases.
  *
- * ⚠️ THE KEYWORD SIDE STAYS OPTIONAL WITHIN ITS OWN MODE, and that is the
- * difference between the two. Picking the phrase is the expertise Blot is FOR —
- * an owner who does not have it leaves the box empty and Blot chooses. Naming a
- * competitor has no such fallback: "search by competitor" with no competitor is
- * not a request.
+ * The keyword side is optional within its mode, since Blot picks the terms when
+ * it is empty. Competitor mode needs at least one name.
  *
- * ⚠️ IT NAMES THE BUSINESS IN THE BUTTON. Our owner is deciding whether Blot can
- * think, and a generic "Start research" tells them nothing; a button that already
- * knows their business proves Blot read it before they asked.
+ * The button names the business, which shows Blot already read it.
  */
 export default function ResearchForm({ businessName, onRun, running, error }) {
   const { products, isLoading, refetch } = useProducts();
@@ -53,12 +38,7 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
 
   const byCompetitor = mode === "competitor";
 
-  /**
-   * ⚠️ SWITCHING CLEARS THE SIDE BEING LEFT. Keeping it would put the form back
-   * in the state the toggle was added to remove — three phrases still in state,
-   * invisible, riding along on a run that will ignore them. What is on screen is
-   * what runs.
-   */
+  // ⚠️ Switching clears the side being left, so what is on screen is what runs.
   const pickMode = (next) => {
     if (next === mode) return;
     setMode(next);
@@ -72,13 +52,8 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
   const hasProducts = productOptions.length > 0;
 
   const product = productOptions.find((o) => o.key === productId);
-  /**
-   * ⚠️ WHAT THE LINE UNDER THE BUTTON PROMISES HAS TO BE WHAT ACTUALLY RUNS.
-   * Named competitors replace the search outright; the owner's own keywords
-   * replace the terms Blot would have picked. Saying "your product" while the
-   * run searches three phrases they typed would be the caption lying about a
-   * paid job.
-   */
+  // ⚠️ The line under the button must name what actually runs: named competitors
+  // replace the search, and typed keywords replace the terms Blot would pick.
   const subject = byCompetitor
     ? competitors.map((c) => c.page_name).join(", ")
     : keywords.length
@@ -133,10 +108,7 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
 
             <div className="space-y-1.5">
               <span className="block text-[12.5px] font-medium text-ink">How should Blot find them?</span>
-              {/* ⚠️ KEYWORD IS THE DEFAULT SIDE because it is the one that works
-                  with nothing typed in it. An owner who already knows who they
-                  are up against will go and say so; one who does not would hit a
-                  required field on a screen they came to for answers. */}
+              {/* Keyword is the default side because it works with nothing typed in it. */}
               <div className="flex items-center gap-1" role="group" aria-label="How to search">
                 {[["keyword", "By keyword"], ["competitor", "By competitor"]].map(([key, label]) => (
                   <button
@@ -177,8 +149,7 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
             size="md"
             fullWidth
             // Only the chosen side is sent. The engine treats a named competitor
-            // as replacing the keyword search, so sending both would re-create
-            // the silent discard this toggle exists to end.
+            // as replacing the keyword search, so both would silently drop keywords.
             onClick={() => onRun({
               productId,
               competitors: byCompetitor ? competitors : [],
@@ -189,9 +160,7 @@ export default function ResearchForm({ businessName, onRun, running, error }) {
             {running ? "Researching…" : `Research competitors${businessName ? ` for ${businessName}` : ""}`}
           </Button>
 
-          {/* ⚠️ THE LINE UNDER THE BUTTON SAYS WHY IT IS OFF, NOT JUST THAT IT IS.
-              A disabled button with a neutral caption beside it is the version of
-              this screen where someone clicks twice and leaves. */}
+          {/* The line under the button says why it is off, not just that it is. */}
           <p className="text-center text-[11.5px] text-slate">
             {!productId
               ? hasProducts

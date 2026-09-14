@@ -1,10 +1,9 @@
 /**
  * How an audit reads to the owner. Pure functions, no JSX, so the copy is testable on its own.
  *
- * ⚠️ THERE IS NO SCORE HERE AND THERE MUST NOT BE ONE. A composite 0-100 would be normalized
- * factors multiplied by weights we invented — fake rigor with no empirical basis, and it collapses
- * to every page scoring about the same, which teaches the owner to ignore it. The verdict is words,
- * the counts are counts, and the only number presented is Google's own, labelled as Google's.
+ * ⚠️ No composite score. Invented weights would be fake rigor and every page would score about the
+ * same. The verdict is words, the counts are counts, and the only score shown is Google's, labelled
+ * as Google's.
  */
 
 /** The verdict, in the owner's language rather than the enum's. */
@@ -52,14 +51,9 @@ export function severityLabel(severity) {
 }
 
 /**
- * How much work it is for them. The axis that turns a list of complaints into a plan: an owner
- * deciding what to do before lunch needs to know which of these is a copy edit and which is a
- * developer's afternoon. It is what an agency tells you and a checker does not.
+ * How much work a fix is, so an owner can turn the list into a plan. The labels say how big the
+ * job is, not who does it: most owners are on a site builder and may not have a developer.
  */
-// ⚠️ "NEEDS A DEVELOPER" ASSUMED SOMETHING ABOUT THE READER THAT IS USUALLY WRONG. Most people
-// running their own ads are on Shopify, Wix or a funnel builder, or the site was built by someone
-// they no longer talk to. The useful half of this label is HOW BIG the job is; who does it is not
-// ours to assert.
 const EFFORT_LABEL = { quick: "Quick fix", moderate: "Some work", project: "Bigger job" };
 
 export function effortLabel(effort) {
@@ -81,16 +75,10 @@ export function countLine(findings = []) {
 /**
  * The findings, grouped under their severity, still in one continuous ranking.
  *
- * ⚠️ SEVERITY BELONGS TO A RUN OF FINDINGS, NOT TO EACH ONE. Printed per row it said "Worth fixing"
- * four times in five, which spends the start of every line — where the eye lands — on the least
- * informative word in it, and pushes the thing the owner came to read to the right. Ranged right
- * instead, it sat at a ragged margin and drifted away from the title it qualified.
+ * The list arrives sorted worst-first, so severity is a heading per run of findings rather than a
+ * label on every row. An out-of-order severity starts a new group rather than merging.
  *
- * The list is ALREADY sorted worst-first, so the only thing a per-row label ever told anyone was
- * where one severity ends and the next begins. A heading says that once and says it better.
- *
- * ⚠️ THE NUMBERS RUN STRAIGHT THROUGH THE GROUPS. It stays one ranked to-do list — restarting at 1
- * under each heading would turn a priority order into three unrelated lists.
+ * ⚠️ The numbers run straight through the groups, so it stays one ranked to-do list.
  */
 export function groupBySeverity(findings = []) {
   const groups = [];
@@ -105,9 +93,8 @@ export function groupBySeverity(findings = []) {
 /**
  * Where a finding lives on the page, in words the owner can act on.
  *
- * ⚠️ NEVER SHOW THE SECTION NUMBER ITSELF. It is an artifact of how the page was photographed; the
- * owner has never seen one and cannot find "section 4". It survives in the data purely so clicking
- * the row can scroll the screenshot there.
+ * ⚠️ Never show the section number itself. It is an artifact of how the page was photographed, and
+ * the owner cannot find "section 4". It exists in the data only to scroll the screenshot.
  */
 export function locationLabel(finding) {
   if (!finding?.viewport || !finding.section) return "Applies to the whole page";
@@ -123,10 +110,9 @@ export function isLocatable(finding) {
 /**
  * Which device's picture to show for a finding.
  *
- * ⚠️ SECTION NUMBERS RESTART PER DEVICE, so a section is only a place once you know which render it
- * was counted on. 'both' is genuinely ambiguous — it means the problem is true on either, not that
- * the number works on either — and mobile is the right resolution because that is where nearly
- * every ad click lands and where the model does most of its counting.
+ * ⚠️ Section numbers restart per device, so a section is only a place once you know its render.
+ * 'both' means the problem is true on either, not that the number works on either. It resolves to
+ * mobile, where most ad clicks land.
  */
 export function shotViewport(finding) {
   if (!finding?.section || !finding.viewport) return null;
@@ -151,11 +137,8 @@ export function lighthouseScore(speed) {
 /**
  * Is the number on screen a MEASUREMENT of real visitors, or a SIMULATION?
  *
- * ⚠️ IT MIRRORS paidLoadSeconds' FALLBACK CHAIN EXACTLY, AND HAS TO. The two
- * answer halves of one question — "how fast" and "how do we know" — and if the
- * orders ever drift, the report labels a simulated number as a measurement or
- * the reverse. That is the single way this section can mislead, which is why the
- * chain is written out again rather than inferred from whether `field` exists
+ * ⚠️ Mirrors paidLoadSeconds' fallback chain exactly. If the orders drift, the report labels a
+ * simulated number as a measurement or the reverse. Do not infer it from whether `field` exists
  * somewhere on the object.
  */
 export function speedIsFieldMeasured(speed) {
@@ -178,11 +161,9 @@ export function paidLoadSeconds(speed) {
 /**
  * Where the number came from, in the owner's words.
  *
- * ⚠️ THE PROVENANCE LIVES ON THE READING, NOT ON THE WRAPPER. `readSpeed` returns
- * `{paid, direct, stale, ...}` and each of `paid`/`direct` carries its own `source`. The first
- * version of this panel read `speed.source`, which is always undefined — so a line reading "one
- * simulated mobile run (no real-visitor data for this page or this site yet)" never rendered, and a
- * Lighthouse PREDICTION was shown to the owner as a measurement of their real visitors.
+ * ⚠️ The provenance lives on the reading, not the wrapper. `readSpeed` returns
+ * `{paid, direct, stale, ...}` and each of `paid`/`direct` carries its own `source`. `speed.source`
+ * is always undefined.
  */
 export function speedSource(speed) {
   return speed?.paid?.source || speed?.direct?.source || null;
@@ -191,10 +172,8 @@ export function speedSource(speed) {
 /**
  * Do the two runs of this page actually agree?
  *
- * ⚠️ WHEN THEY DO NOT, ONE DECIMAL PLACE IS A LIE. blot.dev measured 4.4s tagged and 5.8s untagged
- * in the same pass. Quoting "4.4s" to a tenth implies a precision the pair does not support, and an
- * owner who re-runs it and sees 5.8s stops believing the whole report. Whole seconds and an honest
- * "about" cost nothing and survive the re-run.
+ * When the tagged and untagged runs differ by a second or more, one decimal place implies precision
+ * the pair does not support, so the headline uses whole seconds and "about".
  */
 export function speedIsSteady(speed) {
   const paid = paidLoadSeconds(speed);
@@ -212,12 +191,8 @@ export function speedVerdict(seconds) {
 }
 
 /**
- * What Google measured as the cause, ready to render.
- *
- * ⚠️ THE REPORT SHOWED A NUMBER AND NO CAUSE, so "your page takes 7 seconds" was the end of the
- * section and the owner's next move was to go and work out why themselves. Lighthouse names the
- * actual files and the milliseconds each one costs, in the same response the number came from — we
- * were storing that and not drawing it.
+ * What Google measured as the cause, ready to render. Lighthouse names the files and the
+ * milliseconds each costs, in the same run the number came from.
  *
  * Capped at three: the point is the one or two that cost the most, not a build report.
  */
@@ -235,14 +210,10 @@ export function speedCauses(speed) {
 /**
  * Whether the tag-appended gap is worth showing at all.
  *
- * ⚠️ THE DESKTOP RUN CARRIES THE SAME TAGS, WHICH MAKES IT THE CONTROL. Live on blot.dev: 7.2s on a
- * phone with tags, 4.1s typed directly, 1.3s on a DESKTOP WITH THE SAME TAGS. If tracking tags were
- * bypassing a cache, the desktop run would be slow too — it was the fastest of the three. The panel
- * showed the cache paragraph anyway.
+ * ⚠️ The desktop run carries the same tags, which makes it the control. If tags were bypassing a
+ * cache, the desktop run would be slow too, so a fast desktop run rules the cache story out.
  *
- * ⚠️ AND A GAP BETWEEN TWO DISAGREEING RUNS IS NOT A GAP. speedIsSteady already knows this domain
- * swings seconds between identical runs, which is why the headline reads "about 7s". Quoting a
- * precise 3.1s difference underneath it contradicted the caution directly above it.
+ * A gap between two runs that speedIsSteady says disagree is noise, not a gap.
  */
 export function tagGapWorthShowing(speed) {
   const desktop = paidLoadSeconds({ paid: speed?.desktop });
@@ -251,16 +222,11 @@ export function tagGapWorthShowing(speed) {
 }
 
 /**
- * Whether a slow page is slow because it is HEAVY or because it is HOSTED badly.
+ * Whether a slow page is slow because it is HEAVY or because it is HOSTED badly. The desktop
+ * reading splits the two: too much on the page for a phone, or a server slow for everybody.
  *
- * ⚠️ ONE NUMBER CANNOT TELL THE OWNER WHO TO CALL. "Your page takes 4.4 seconds" is true and
- * useless: the fix is either "there is too much on it for a phone" (a designer, a developer, an
- * image) or "your server is slow for everybody" (a host). The desktop reading, which costs nothing
- * because it rides the same batch of requests, splits those apart.
- *
- * ⚠️ THE TEST IS WHETHER DESKTOP IS ACTUALLY FINE, NOT WHETHER IT IS FASTER. Desktop beats mobile
- * on nearly every page, so a ratio would call 4.4s-against-3.2s a phone problem when 3.2s is itself
- * slow. Chrome's own 2.5s line, the same one the verdict above uses.
+ * ⚠️ The test is whether desktop is actually fine (Chrome's 2.5s line), not whether it is faster.
+ * Desktop beats mobile on nearly every page, so a ratio would misread a slow desktop as fine.
  */
 export function speedDiagnosis(speed) {
   const phone = paidLoadSeconds(speed);

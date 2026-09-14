@@ -4,18 +4,12 @@ import { IntegrationsSection } from "@/components/features/settings/Integrations
 
 /**
  * Integrations, as a destination of its own in the rail rather than a tab inside
- * Settings.
+ * Settings. The `/settings` shim rewrites `tab=integrations` and OAuth returns
+ * to `?panel=integrations`.
  *
- * ⚠️ IT USED TO BE `?panel=settings&tab=integrations`. Connecting Meta, Shopify
- * and Canva is not account admin — it is the first thing an owner does and the
- * thing half the product is blocked on until it is done, so burying it three
- * clicks deep behind an avatar made the one step everything waits on the hardest
- * one to find. Every old deep link still lands here: the `/settings` shim rewrites
- * `tab=integrations` (and every OAuth return) to `?panel=integrations`.
- *
- * ⚠️ IT IS NOT IN PERSISTENT_PANELS, unlike the rail rows above it. Mounting
- * fresh is what makes the `mutate("user-integrations")` on mount mean anything —
- * a connection revoked in another tab shows as revoked the next time this opens.
+ * ⚠️ Not in PERSISTENT_PANELS. Mounting fresh runs IntegrationsSection's
+ * `mutate("user-integrations")`, so a connection revoked in another tab shows
+ * as revoked the next time this opens.
  */
 export default function IntegrationsPanel() {
   return (

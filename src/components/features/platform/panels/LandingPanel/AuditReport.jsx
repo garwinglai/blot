@@ -9,21 +9,10 @@ import FindingCard from "./FindingCard";
 import { presentVerdict, countLine, groupBySeverity } from "./auditPresentation";
 
 /**
- * The report.
+ * The report. One column, read straight through like a document: each section is a small heading
+ * over plain content, with nothing boxed and nothing hidden. The whole page is in a drawer.
  *
- * ⚠️ ONE COLUMN, AND LOSING THE SECOND ONE IS THE POINT. A full-page screenshot pinned beside the
- * findings spent a third of the panel showing mostly parts of the page no finding was about. The
- * whole page is a drawer away now, for the things a single screen cannot show.
- *
- * ⚠️ NOTHING HERE IS A BOX AND NOTHING IS HIDDEN. The first build framed the verdict in a coloured
- * rule, the findings in bordered cards and the speed in a panel, then hid half of each finding
- * behind a click — three containers and a disclosure widget stacked down one column, which reads as
- * a dashboard rather than a document. Every section is now a small heading over plain content that
- * can be read straight through, or handed to whoever is doing the work.
- *
- * ⚠️ WHAT IS WORKING COMES BEFORE WHAT TO CHANGE, reversing the first build. Praise was last and
- * collapsed, on the reasoning that nobody opens an audit to read it — the result read as a list of
- * complaints, and an owner acting on it will happily "improve" the two things carrying the page.
+ * What is working comes before what to change, so an owner does not "improve" what carries the page.
  *
  * Order: what was read, the read itself, how fast it is, what is right, what they see first, what
  * to change.
@@ -41,11 +30,8 @@ export default function AuditReport({ audit, previous, devices = [], drawerOpen,
   return (
     <div className="relative h-full min-h-0">
       <div className="h-full min-h-0 overflow-y-auto pr-2 space-y-6">
-        {/* ⚠️ THE VERDICT BANNER IS GONE. "Fix these first" in tone colour above a paragraph that
-          said the same thing more precisely was a headline for its own summary, and the loudest
-          thing on a page whose job is the list below it. The counts moved onto the section heading
-          they actually describe. A failed read still gets its own header — "your page is fine" and
-          "nobody could open your page" must never look the same. */}
+        {/* Only a failed read gets a header, so "your page is fine" and "nobody could open your
+          page" never look the same. */}
         {verdict?.failed && (
           <header>
             <div className="flex items-center gap-2">

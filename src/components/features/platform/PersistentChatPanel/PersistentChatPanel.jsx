@@ -20,13 +20,8 @@ import { useChatOrchestration } from "./useChatOrchestration";
 
 /**
  * What the composer's lock overlay says while the welcome tutorial has the gate
- * on.
- *
- * ⚠️ AN OVERLAY, NOT A PLACEHOLDER. This started as placeholder text and it was
- * too quiet: the model picker and the send arrow still looked pressable, so the
- * only signal that nothing would happen was a line of grey. Passing `lockLabel`
- * is what turns ChatInput's `disabled` into an explained lock — see
- * ChatInputLockOverlay.
+ * on. Passing `lockLabel` is what turns ChatInput's `disabled` into an explained
+ * lock, see ChatInputLockOverlay.
  */
 const LOCKED_LABEL = "Complete Tutorial to Unlock Chat";
 // The last step, where the lock becomes the button that opens the product.
@@ -45,23 +40,17 @@ export default function PersistentChatPanel() {
   const { activePanel, closePanel } = useWorkspace();
 
   /**
-   * ⚠️ THE TUTORIAL ENDS ON A CLICK IN THE COMPOSER, NOT ON THE LAST STEP
-   * TICKING. `unlock` is a real step whose only action is this, so the gate comes
-   * off where the owner is about to start typing instead of while they are
-   * looking at a panel. Marking it done empties the step list, which is what
+   * The tutorial ends on a click in the composer. `unlock` is a real step whose
+   * only action is this, and marking it done empties the step list, which
    * completes the tutorial and fires the celebration.
    */
   const readyToUnlock = tutorialActive && stepId === "unlock";
 
   /**
-   * ⚠️ IT SHUTS WHATEVER PANEL IS OPEN, BECAUSE THE ENDING NEEDS THE WHOLE
-   * WIDTH. The last steps send the owner into Integrations and Campaigns, so
-   * they almost always arrive here with a panel taking three fifths of the
-   * screen — and the celebration, the outro and the three things to try first
-   * would land in the narrow column left over. Closing is also the honest
-   * gesture: the walkthrough is over, so the thing it was pointing at goes away.
+   * Unlocking shuts any open panel, so the celebration and outro get the full
+   * width.
    *
-   * ⚠️ ONLY WHEN ONE IS ACTUALLY OPEN. closePanel records a place in the trail,
+   * ⚠️ Only when one is actually open. closePanel records a place in the trail,
    * so calling it on an already-closed panel puts a duplicate step in Back.
    */
   const handleUnlock = useCallback(() => {
@@ -70,52 +59,39 @@ export default function PersistentChatPanel() {
   }, [activePanel, closePanel, markDone]);
 
   /**
-   * ⚠️ THE COMPOSER IS LOCKED BY THE TUTORIAL, NOT BY THE THREAD. Someone whose
-   * walkthrough is unfinished cannot type anywhere, because there is nowhere
-   * else to be — New chat and History are refused upstream and the URL is
-   * steered back. Gating on "is this the tutorial thread" instead would leave a
-   * typeable composer on any stale /home/<id> a browser had remembered.
+   * ⚠️ The composer is locked by the tutorial, not by the thread. Gating on "is
+   * this the tutorial thread" would leave a typeable composer on any stale
+   * /home/<id> a browser remembered.
    */
   const composerLocked = tutorialActive;
 
   /**
    * Hold the whole chat column until the walkthrough can actually be drawn.
    *
-   * ⚠️ THE SECOND CLAUSE IS THE NAVIGATION, AND IT IS THE HALF THE CONTEXT CANNOT
-   * SEE. `settling` ends the moment the tutorial has a conversation id, but the
-   * owner is not IN that thread yet — useTutorialConversation is still steering
-   * the router there. Without this, the gap between "id exists" and "URL agrees"
-   * paints the empty thread that used to sit between the composer and the
-   * walkthrough. Only `currentId` knows, and only this component has it.
+   * ⚠️ The second clause covers navigation. `settling` ends once the tutorial has
+   * a conversation id, but useTutorialConversation may still be steering the
+   * router there, and only this component has `currentId` to tell.
    *
-   * ⚠️ IT NEVER TRAPS ANYONE. Both clauses need a live tutorial (or, for the
-   * fetch, a hint that one fetch always resolves), so a finished account, a
-   * failed request and an impersonated visit all fall straight through to the
-   * ordinary product.
+   * It never traps anyone: the second clause needs a live tutorial, and
+   * `settling` ends on a real answer or its time ceiling, so a finished account,
+   * a failed request and an impersonated visit fall through.
    */
   const holdForTutorial =
     tutorialSettling || (tutorialActive && Boolean(tutorialConvId) && o.currentId !== tutorialConvId);
 
   /**
-   * ⚠️ TWO SOURCES, BECAUSE THE ROW'S FLAG ARRIVES A BEAT LATE. The durable
-   * answer is `metadata.welcome_tutorial` on the conversation, which is what
-   * keeps this true forever — the owner comes back to the thread long after the
-   * tutorial is finished. But `conversationData` is an SWR read, so on the frame
-   * the tutorial navigates into its own thread the flag is not there yet, and
-   * the transcript would pop in a moment after the chat. The tutorial's own
-   * pointer covers exactly that window and nothing else.
+   * Two sources, because the row's flag arrives a beat late. The durable answer is
+   * `metadata.welcome_tutorial` on the conversation, but that is an SWR read, so
+   * the tutorial's own pointer covers the first frame after navigating in.
    */
   const isTutorialThread = o.isTutorialThread || (!!tutorialConvId && tutorialConvId === o.currentId);
 
   /**
    * The "copy an ad" task, ticked by the thing it describes actually happening.
    *
-   * ⚠️ A REFERENCE IMAGE IN THE SEND IS THE SIGNAL, AND IT IS THE ONLY HONEST
-   * ONE AVAILABLE HERE. `isReference` is set by the composer for an ad dragged
-   * or copied out of Ad templates or Competitor ads (see buildProductImages) and
-   * for nothing else, so it means exactly "they brought me an ad to work from".
-   * Watching for a generated image instead would tick this for any creative at
-   * all, including the third-ranked way we just told them was the worst one.
+   * A reference image in the send is the signal. The composer sets `isReference`
+   * only for an ad brought in from Ad templates or Competitor ads (see
+   * buildProductImages), while a generated image would tick it for any creative.
    */
   const handleSend = useCallback(
     (...args) => {
@@ -127,31 +103,22 @@ export default function PersistentChatPanel() {
   );
 
   /**
-   * ⚠️ FILLING THE COMPOSER TICKS NOTHING, AND NEITHER DOES SENDING. A suggested
-   * prompt is a question asked, not work done — "analyze a campaign" is finished
-   * by an analysis existing, which the Plan tab stamps, not by the request going
-   * out. An earlier version armed the task here and stamped it on the next send,
-   * which checked the box before Blot had answered.
+   * ⚠️ Filling the composer ticks nothing, and neither does sending. A suggested
+   * prompt is a question asked, not work done: "analyze a campaign" is finished
+   * by an analysis existing, which the Plan tab stamps.
    */
   const fillComposer = useCallback((text) => setPrefillText(text), [setPrefillText]);
 
   /**
    * Greeting and composer, rather than a conversation.
    *
-   * ⚠️ AN OPEN BUT EMPTY THREAD COMES HERE TOO, AND THAT IS THE SECOND CLAUSE.
-   * A conversation exists from the moment its row is minted, so a first turn
-   * that never lands — a refused turn, a dropped connection, a tab closed
-   * mid-send — leaves one that is open and says nothing. The active view's
-   * answer to that was a composer pinned to the bottom of a black column with
-   * no explanation above it. The idle view is the same composer with the
-   * greeting back, which is where somebody who has not said anything yet
-   * belongs. See `isEmptyThread`, which only fires on a real server answer of
-   * zero, never on a read still in flight.
+   * An open but empty thread comes here too. A conversation exists from the
+   * moment its row is minted, so a first turn that never lands leaves an empty
+   * thread, and the greeting fits it better. `isEmptyThread` only fires on a real
+   * server answer of zero, never on a read still in flight.
    *
-   * ⚠️ NEVER THE TUTORIAL'S OWN THREAD. It is empty by design — the whole
-   * walkthrough is derived rather than written to chat_messages — so sending it
-   * here would throw the script away and leave a locked composer with nothing
-   * left to read above it.
+   * ⚠️ Never the tutorial's own thread. It is empty by design (the walkthrough is
+   * derived, not written to chat_messages), so the idle view would hide the script.
    */
   const showIdle = !o.hasActiveConversation || (o.isEmptyThread && !isTutorialThread);
 
@@ -170,10 +137,8 @@ export default function PersistentChatPanel() {
         />
       </div>
       <AnimatePresence mode="wait" initial={false}>
-        {/* ⚠️ AHEAD OF BOTH VIEWS, BECAUSE EITHER ONE IS A LIE RIGHT NOW. Idle
-            offers a composer and suggested prompts to somebody who is about to be
-            locked; Active shows an empty thread whose contents are still being
-            derived. See holdForTutorial. */}
+        {/* ⚠️ Ahead of both views, because neither is true yet while the
+            walkthrough is being set up. See holdForTutorial. */}
         {holdForTutorial ? (
           <TutorialLoading key="tutorial-loading" />
         ) : showIdle ? (
@@ -197,11 +162,9 @@ export default function PersistentChatPanel() {
           />
         ) : (
           <ChatView
-            /* ⚠️ THE KEY BELONGS ON THIS ELEMENT, NOT ON THE DIV INSIDE IT.
-               AnimatePresence identifies its children by key and this one had
-               none, so the swap between the idle view and the conversation was
-               being matched on position rather than identity — which is how a
-               `mode="wait"` handoff drops a frame with neither side on screen. */
+            /* ⚠️ The key belongs on this element. AnimatePresence identifies its
+               children by key, and matching on position drops a frame with
+               neither side on screen during the `mode="wait"` handoff. */
             key={`active-${o.homeResetKey}`}
             o={o}
             onSend={handleSend}
@@ -251,25 +214,15 @@ export default function PersistentChatPanel() {
 
 function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutorialThread, onFillComposer }) {
   /**
-   * ⚠️ PICKING A WALKTHROUGH TASK WRITES A MESSAGE, AND THIS IS WHAT SHOWS IT.
-   * Blot's answer to a choice is a real row in the thread now, so it lands at the
-   * BOTTOM of the conversation instead of at the top of it — but the write happens
-   * in TutorialContext, several trees away from the SWR key that holds the message
-   * list. The event is how the two meet. Same shape as `blot:products-saved`.
-   */
-  /**
-   * ⚠️ AND THE VIEW HAS TO FOLLOW IT DOWN. The dock is docked to the composer,
-   * so it is on screen whether or not the bottom of the conversation is — and a
-   * reader scrolled up to look at something earlier is exactly who presses it.
-   * Follow mode had turned itself off by then, so the indicator and the answer
-   * both grew the transcript somewhere they could not see, and the row ticking
-   * was the only evidence anything had happened. Owner's report 2026-09-10.
+   * ⚠️ Picking a walkthrough task writes a real message row, but the write happens
+   * in TutorialContext, far from the SWR key holding the message list. The event
+   * is how the two meet. Same shape as `blot:products-saved`.
    *
-   * Two moments, because there are two height changes: `blot:tutorial-speaking`
-   * at the click (the thinking row) and `blot:tutorial-choice` when the write
-   * comes back (the answer). Arming at the first is what makes the second
-   * scroll on its own — see useHomeScroll — but the explicit jump on both keeps
-   * it honest if the reader scrolls again in between.
+   * The view also follows it down, since the task dock is on screen even when the
+   * reader has scrolled up. Two height changes: `blot:tutorial-speaking` at the
+   * click (the thinking row) and `blot:tutorial-choice` when the write returns.
+   * Arming at the first makes the second scroll (see useHomeScroll), and jumping
+   * on both covers a scroll in between.
    */
   const refetch = o.refetchMessages;
   const followNow = o.followNow;
@@ -291,14 +244,11 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
   const footer = (
     <div className="sticky bottom-0 z-20">
       {/* px-4 matches the message list's gutter (ActiveView) so the composer
-          and the messages share the same inset from the chat card's border,
-          and the composer's animated border ring clears the scroll container's
-          right-side scrollbar + overflow-x-hidden clip when a panel narrows
-          the chat column. */}
-      {/* ⚠️ bg-sand, MATCHING THE CHAT COLUMN IN WorkspaceShell. The chat has no
-          card of its own any more — it is the page ground — so this fill has to
-          be that same ground, and it has to stay opaque or the conversation
-          scrolls visibly behind the composer. */}
+          and the messages share the same inset, and the composer's animated
+          border ring clears the scroll container's right-side scrollbar +
+          overflow-x-hidden clip when a panel narrows the chat column. */}
+      {/* ⚠️ bg-sand, matching the chat column in WorkspaceShell. It must stay
+          opaque or the conversation scrolls visibly behind the composer. */}
       <div className="relative px-4 pt-2 pb-3 bg-sand">
         {/* Soft separator above the composer — a shadow only as wide as the
             input (max-w-2xl), fading out toward both the left and right edges
@@ -322,12 +272,10 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
           </div>
         )}
         <div className="max-w-2xl mx-auto">
-          {/* ⚠️ THE SAME SLOT THE EDIT LEDGER USES, AND ONLY ONE OF THESE IS EVER
-              UP. The jobs card runs during the tutorial; the ledger needs a plan,
-              which needs a finished tutorial. Sharing the slot is what keeps the
-              composer from being pushed down by a stack of unrelated boxes.
-              The task dock is NOT here — it goes inside ChatInput, below the
-              thumbnail row. See its `aboveInput` prop. */}
+          {/* The jobs card shares the edit ledger's slot, and only one is ever up:
+              the jobs card runs during the tutorial, and the ledger needs a plan,
+              which needs a finished tutorial. The task dock goes inside ChatInput
+              instead, see its `aboveInput` prop. */}
           {isTutorialThread && <TutorialJobsCard />}
           <EditLedgerCard
             ledger={o.editLedger}
@@ -350,9 +298,8 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
             compact={!!o.plan}
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
-            // Below the thumbnail row, hard against the box they type into —
-            // stacked above ChatInput it landed above the images and read as a
-            // third unrelated band. See ChatInput's `aboveInput`.
+            // Below the thumbnail row, hard against the box they type into.
+            // See ChatInput's `aboveInput`.
             aboveInput={
               isTutorialThread && !composerLocked
                 ? <TutorialTasksDock />
@@ -361,11 +308,9 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
             // View Draft rides the image row above the composer so the pill and
             // the draft thumbnails share one line instead of stacking.
             //
-            // ⚠️ THE DRAFT COMES FIRST AND THE ANALYSIS SECOND, AND THAT ORDER IS THE POINT.
-            // The campaign is what the owner asked for; the page read is what Blot noticed on the
-            // way. Reversed, the row opens by drawing them away from the thing they came for.
-            // Both are conditional and independent — a page analyzed in chat with no campaign
-            // built shows only the second, which is correct.
+            // The draft comes first and the analysis second: the campaign is what the owner
+            // asked for, and the page read is what Blot noticed on the way. Both are
+            // conditional and independent.
             composerPills={
               o.hasPlan || o.hasPageAudit ? (
                 <>
@@ -393,17 +338,13 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <ActiveView
           footer={footer}
-          /* ⚠️ ABOVE THE MESSAGES, IN THE SAME SCROLL CONTAINER, WHICH IS WHY
-             THIS IS A PROP AND NOT AN OVERLAY. The tutorial's scripted half is
-             derived from progress rather than stored as messages, so it has no
-             rows to interleave — it is simply what the thread opens with, and
-             Blot's first real reply lands underneath it. Renders nothing on an
-             account that never had a tutorial. */
+          /* Above the messages, in the same scroll container, so it is a prop and
+             not an overlay. The tutorial's scripted half is derived from progress
+             rather than stored as messages, so the thread opens with it and
+             Blot's first real reply lands underneath. */
           prelude={isTutorialThread ? <TutorialTranscript /> : null}
-          /* ⚠️ UNDER THE MESSAGES, BECAUSE THAT IS WHERE THE ANSWER WILL LAND.
-             Picking a suggestion or pressing Complete writes a real row, and for
-             the second before it arrives the chat showed nothing — so the press
-             read as having missed. See TutorialSayingRow. */
+          /* Under the messages, where the answer to a pressed suggestion will
+             land, so the press shows something right away. See TutorialSayingRow. */
           coda={isTutorialThread ? <TutorialSayingRow /> : null}
           messages={o.msgs}
           isLoading={o.showLoading}

@@ -4,19 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import usePageImage from "@/hooks/landingPage/usePageImage";
 
 /**
- * The whole page, as the owner would scroll it, with the place a finding is about banded.
+ * The whole page, as the owner would scroll it, with the place a finding is about banded. Shown in
+ * PageDrawer.
  *
- * ⚠️ IT USED TO BE A COLUMN AND IT IS NOW A DRAWER — see PageDrawer. Pinned beside the findings it
- * spent a third of the panel showing mostly parts of the page nothing was about. What it is
- * genuinely good at is the findings a crop CANNOT show: flow across screens, a thing repeated four
- * times, how far down the page the offer finally appears. That is worth opening for, not worth
- * having open.
- *
- * ⚠️ THE SCROLL MATH DEPENDS ON THE RENDER WIDTH MATCHING THE TILER'S. A finding's `section` was
- * produced by slicing the page into one-screen tiles at VIEWPORTS[viewport].width; the API renders
- * this image at the same width and hands back `sectionHeight` in those pixels. So section N begins
- * at (N-1) * sectionHeight, scaled by however wide we are actually drawing it. That scaling is also
- * what lets a 1024px desktop render sit in the same drawer as a 640px phone one with no new maths.
+ * ⚠️ The scroll math depends on the render width matching the tiler's. A finding's `section` comes
+ * from slicing the page into one-screen tiles at VIEWPORTS[viewport].width, and the API renders this
+ * image at the same width and returns `sectionHeight` in those pixels. Section N begins at
+ * (N-1) * sectionHeight, scaled by the drawn width.
  */
 export default function PageViewer({ auditId, viewport = "mobile", activeSection = 0 }) {
   const { image, state } = usePageImage(
@@ -64,21 +58,11 @@ export default function PageViewer({ auditId, viewport = "mobile", activeSection
 
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto rounded-lg bg-paper/40">
-      {/**
-       * ⚠️ THE PHONE RENDER IS HELD NARROWER THAN THE DESKTOP ONE, AND BOTH SCALE WITH THE PANEL.
-       * Stretching a 640px phone capture across a full-width drawer blows it up to nearly double
-       * size — text the size of a headline, a hero the height of the screen, a page that reads as
-       * nothing like what a visitor sees. But a FIXED 400px cap does not scale: drag the panel wider
-       * and the desktop render grew while the phone sat there, so the two stopped being comparable
-       * at exactly the moment there was room to compare them.
-       *
-       * A percentage keeps the proportion at every panel width. Clamped at both ends so a narrow
-       * panel does not shrink it to a thumbnail and a very wide one does not undo the point.
-       *
-       * ⚠️ THE BAND LIVES IN HERE, NOT IN THE SCROLLER. Positioned against the scroll container it
-       * spanned the full drawer while the image sat centred inside it, so the highlight ran off both
-       * sides of the thing it was highlighting.
-       */}
+      {/* The phone render is held narrower than the desktop one with a clamped percentage, so it
+          is not blown up past life size and both scale with the panel.
+
+          ⚠️ The band is positioned inside this wrapper, not the scroller, so it spans only the
+          centred image. */}
       <div
         className="relative mx-auto w-full"
         style={{ maxWidth: viewport === "desktop" ? "100%" : "clamp(220px, 46%, 560px)" }}

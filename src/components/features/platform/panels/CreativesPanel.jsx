@@ -8,11 +8,8 @@ import AdTemplatesTab from "./AdTemplatesTab";
  * Creatives — everything that goes INTO an ad, and the ads other people are
  * running.
  *
- * ⚠️ IT WAS "ASSETS" AND THE PANEL ID STILL IS. Only the name changed: an owner
- * uploading a product photo and an owner looking at a rival's ad are doing the
- * same job an hour apart, and they were two rows in the rail pretending to be
- * different places. `?panel=assets` still opens this, and the chat scope is
- * unchanged.
+ * The panel id is `assets`, so `?panel=assets` opens this. Only the on-screen
+ * name is "Creatives".
  *
  * The third tab is a different panel — see CreativesTabs for why.
  */

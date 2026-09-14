@@ -48,10 +48,9 @@ export function useChatOrchestration() {
   );
   const { products } = useProducts();
   const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openConvRequest, openPanel, closePanel, setActiveConversationId } = useWorkspace();
-  // Is the draft already on screen? The Plans panel merged into Campaigns, so
-  // "the panel showing this draft" is the Campaigns panel in its draft view —
-  // NOT a panel of its own. Every auto-open below asks this before sliding the
-  // panel open over something the user is already looking at.
+  // Is the draft already on screen? That is the Campaigns panel in its draft
+  // view. Every auto-open below asks this before sliding the panel open over
+  // something the user is already looking at.
   const draftPanelOpen = activePanel === "campaigns" && !!panelData?.draftView;
   const newChatSignalRef = useRef(newChatSignal);
   const librarySignalRef = useRef(librarySignal);
@@ -66,11 +65,9 @@ export function useChatOrchestration() {
 
   /**
    * The welcome tutorial lives in a conversation of its own, and this is what
-   * mints it and keeps the owner in it. Mounted here rather than in the panel
-   * because everything it needs — the create call, the navigate, the current id
-   * — is already in hand at this level, and duplicating that plumbing one layer
-   * up is how two surfaces end up disagreeing about which chat is open. Does
-   * nothing at all on an account with no tutorial running.
+   * mints it and keeps the owner in it. Mounted here because the create call,
+   * the navigate and the current id are already in hand, so there is one source
+   * for which chat is open. Does nothing on an account with no tutorial running.
    */
   useTutorialConversation({ currentId, createConversation, navigateToConversation });
 
@@ -91,10 +88,10 @@ export function useChatOrchestration() {
     loadOlder, hasMoreOlder, isLoadingOlder,
   } = useChat(currentId);
 
-  // A /c/<id> that no longer resolves — a deleted chat, a stale link, another
-  // account's id — used to leave the panel on a permanently empty conversation.
-  // Drop the id and open a new chat instead. resetConversation only rewrites the
-  // path segment, so an open panel (?panel=…) survives.
+  // A /c/<id> that no longer resolves (a deleted chat, a stale link, another
+  // account's id) drops the id and opens a new chat instead of an empty
+  // conversation. resetConversation only rewrites the path segment, so an open
+  // panel (?panel=…) survives.
   useEffect(() => {
     if (conversationMissing) resetConversation();
   }, [conversationMissing, resetConversation]);
@@ -184,8 +181,6 @@ export function useChatOrchestration() {
       try { localStorage.setItem(`blot:pageAuditViewed:${currentId}`, "1"); } catch {}
     }
   }, [currentId]);
-  // First entry after onboarding is WorkspaceContext's business now — the
-  // welcome tour covers the whole workspace, not just this column.
 
   function displayMessages() {
     const base = pendingMessage && messages.length === 0
@@ -245,12 +240,10 @@ export function useChatOrchestration() {
     return () => window.removeEventListener("blot:chat-prefill", onPrefill);
   }, []);
 
-  // Auto-send: callers (e.g. CampaignDetailContent's handleApprove on first-
-  // time plan approval) dispatch `blot:auto-send` with `detail.text` to
-  // post a user message and trigger a normal chat turn — gives the user
-  // an immediate user-bubble + thinking indicator + streamed Blot response
-  // with full BLOT_VOICE + BLOT_FORMAT, instead of a silent fire-and-forget
-  // assistant insert. Read via ref so this listener stays stable.
+  // Auto-send: callers dispatch `blot:auto-send` with `detail.text` to post a
+  // user message and run a normal chat turn, so the user sees a bubble, the
+  // thinking indicator and a streamed reply rather than a silent assistant
+  // insert. handleSend is read via ref so this listener stays stable.
   useEffect(() => {
     function onAutoSend(e) {
       const text = e?.detail?.text;
@@ -286,10 +279,8 @@ export function useChatOrchestration() {
         typeof e?.detail?.displayText === "string" && e.detail.displayText.trim()
           ? e.detail.displayText.trim()
           : null;
-      // WHICH button was pressed on the card. The two mean different things — "Ask Blot" is the
-      // owner asking why this was raised, "Next" is them ready to get on with it — and without
-      // this the route sees the same id either way and answers both the same. That is how a
-      // "read my landing page" task came back offering to read the landing page.
+      // Which button was pressed on the card. "Ask Blot" asks why this was raised and "Next"
+      // means get on with it. Without this the route sees the same id either way.
       const focusIntent = ["explain", "proceed"].includes(e?.detail?.intent) ? e.detail.intent : null;
       const extraBody =
         campaignId || focusRecommendationId || ledgerItemId
@@ -403,28 +394,17 @@ export function useChatOrchestration() {
 
   const handleSend = useCallback(
     async (content, mentions, model, _ar, _layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null, contextImageUrl = null, additionalExtraBody = null) => {
-      // Submitting always means "show me what I just sent". Fire it here,
-      // synchronously in the click/Enter handler, BEFORE any state update —
-      // so follow mode is already on by the time React commits the optimistic
-      // message and the ResizeObserver fires. Deliberately ahead of the
-      // queue-if-streaming branch below: a queued send never flips isLoading,
-      // so it would otherwise leave a scrolled-up reader stranded.
-      // ⚠️ BEFORE followNow, BEFORE THE OPTIMISTIC BUBBLE, BEFORE ANYTHING.
-      // The server gate refuses this turn anyway, but it only gets to say so
-      // after the request is out — which is why an expired trial used to watch
-      // its own message appear, start streaming, and only THEN meet the paywall.
-      // The bubble showing up and being yanked back is the worst version of this
-      // moment.
+      // ⚠️ The trial check comes before followNow and the optimistic bubble, so an
+      // expired trial never sees its message appear and then get refused.
       //
       // Read from the SWR cache the countdown pill already keeps warm, so this
-      // costs no round-trip. Stale or missing reads FALL THROUGH to sending and
+      // costs no round-trip. Stale or missing reads fall through to sending and
       // let the server decide: refusing a paying customer on a stale client
       // value is far worse than one wasted request.
       if (trialExpired) {
-        // A bubble AND the modal. The modal can be dismissed, and without a trace
-        // in the thread the chat would sit there having visibly done nothing with
-        // what the owner just typed. The bubble is local-only — nothing was sent,
-        // so nothing should be written to chat_messages.
+        // A bubble and the modal, so the thread shows what happened even if the
+        // modal is dismissed. The bubble is local-only: nothing was sent, so
+        // nothing is written to chat_messages.
         appendLocalNotice(
           "Your free trial has ended. Pick a plan to keep going. Everything you have made is saved, and anything already running on Meta keeps running.",
           "trial_over",
@@ -435,16 +415,18 @@ export function useChatOrchestration() {
         return;
       }
 
+      // Submitting always means "show me what I just sent". Fired synchronously,
+      // before any state update, so follow mode is on when React commits the
+      // optimistic message. Ahead of the queue branch below, because a queued
+      // send never flips isLoading and would leave a scrolled-up reader stranded.
       followNow();
-      // Fill in mentions from the message text when the caller didn't pass
-      // any (some callers ship `null`/{}).
-      // Idempotent for organic sends — they pass already-resolved mentions
-      // and the resolver yields the same ids.
       // Tie the notification permission prompt to this real user gesture —
       // browsers reject requestPermission outside one. No-ops after the first
       // grant/deny, so it only ever prompts once.
       ensureNotifyPermission();
 
+      // Fill in mentions from the message text when the caller didn't pass
+      // any. Idempotent for organic sends, which pass already-resolved mentions.
       const hasResolvedMentions =
         mentions && Object.values(mentions).some((arr) => Array.isArray(arr) && arr.length > 0);
       const effectiveMentions = hasResolvedMentions
@@ -468,10 +450,9 @@ export function useChatOrchestration() {
       /**
        * Start a FRESH conversation instead of continuing this one.
        *
-       * "+ Campaign → Blot builds it" means a new campaign, and the chat it
-       * happens in has to be new too: build_campaign refuses to run when a plan
-       * is already in scope, so sending it into whatever thread is open lands
-       * the owner on an "edit the existing plan?" card they never asked for.
+       * "+ Campaign → Blot builds it" means a new campaign, so the chat it
+       * happens in is new too. A conversation holds one draft plan, and a build
+       * in a thread that already has one surfaces that plan instead of a new one.
        * Routed through here rather than by calling handleNewChat first, because
        * the reset is a re-render away — this closure would still read the OLD
        * currentId and send into the very conversation it just left.
@@ -524,10 +505,9 @@ export function useChatOrchestration() {
         // editing — even before Blot has "adopted" it into conversation metadata.
         const effectivePlanId = extraMetadata?.scopePlanId || resolvedPlanId;
         // Send the planId whenever the conversation is scoped to a plan — the
-        // server reads plan_data fresh from the DB, so we don't gate on the plan
-        // hook having loaded plan_data (which left Blot without the live structure
-        // for the first turns after opening a plan). The client plan_data rides
-        // along only when it's for THIS plan (else the server-fresh copy wins).
+        // server reads plan_data fresh from the DB, so this does not wait for the
+        // plan hook to load. The client plan_data rides along only when it's for
+        // THIS plan (else the server-fresh copy wins).
         const planContextFields = effectivePlanId
           ? {
               planId: effectivePlanId,
@@ -689,9 +669,9 @@ export function useChatOrchestration() {
     abortChat?.();
   }, [abortChat]);
 
-  // Same Stop, reachable from outside the chat column. The plan panel's "Cancel"
-  // on an in-progress ad build needs to interrupt the turn it started, and it has
-  // no handle on the orchestration — mirrors the blot:auto-send seam in reverse.
+  // Same Stop, reachable from outside the chat column via `blot:chat-stop`, for
+  // surfaces that must interrupt a turn they started but have no handle on the
+  // orchestration. Mirrors the blot:auto-send seam in reverse.
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     window.addEventListener("blot:chat-stop", handleStop);
@@ -713,18 +693,15 @@ export function useChatOrchestration() {
     setShowLibrary(false);
   }, [selectConversation]);
 
-  // Workspace bridge — a panel (e.g. the Plan list) asked to open a specific
-  // conversation. Switch to it unless it's already the active chat.
+  // Workspace bridge — a panel asked to open a specific conversation. Switch to
+  // it unless it's already the active chat.
   //
-  // Use navigateToConversation (history.replaceState) here, NOT selectConversation
-  // (router.push). The panel that fired this request (PlanPanel.openPlan) just set
-  // ?panel=plan&cid=<campaign> via history.replaceState. A router.push races with
-  // that replaceState — it doesn't update window.location synchronously, so the
-  // panel's tab-sync replaceState re-pins the OLD path and the conversation-path
-  // update is dropped. The browser URL then keeps the previously-viewed
-  // conversation in the path while cid points at the new plan, and a refresh loads
-  // the wrong chat. navigateToConversation writes path + current search in one
-  // replaceState, so it composes with the panel's writes and the URL stays correct.
+  // ⚠️ Use navigateToConversation (history.replaceState), NOT selectConversation
+  // (router.push). The requesting panel has just written its own params with
+  // replaceState, and router.push does not update window.location synchronously,
+  // so the panel's next replaceState re-pins the OLD path and a refresh loads the
+  // wrong chat. navigateToConversation writes path + current search in one
+  // replaceState, so it composes with the panel's writes.
   useEffect(() => {
     if (!openConvRequest || openConvRequest.seq === openConvSeqRef.current) return;
     openConvSeqRef.current = openConvRequest.seq;
@@ -749,10 +726,8 @@ export function useChatOrchestration() {
   /**
    * Is the open chat the welcome tutorial's own thread?
    *
-   * ⚠️ THE ROW'S FLAG, NOT THE TUTORIAL'S POINTER, because this has to stay true
-   * forever. The three activation items live above this composer and only this
-   * one, and the owner comes back to the thread long after the tutorial is
-   * finished and its progress record has stopped being interesting.
+   * The row's flag, not the tutorial's pointer, because this has to stay true
+   * after the tutorial is finished and the owner comes back to the thread.
    */
   const isTutorialThread = Boolean(
     conversationData?.conversation?.metadata?.welcome_tutorial,
@@ -790,16 +765,14 @@ export function useChatOrchestration() {
 
   const hasPlan = Boolean(resolvedPlanId);
 
-  // Auto-close plan panel when SWITCHING CONVERSATIONS to one without a plan.
-  // We explicitly do NOT close on first mount, on a new chat, or on
-  // hasPlan/activePanel-only changes, because:
-  //   - Initial mount: the URL has ?panel=plan&pid=X but the conversation's
-  //     plan link hasn't resolved yet, so hasPlan is false transiently →
-  //     the panel would close on refresh (bug #2).
-  //   - Manual open (e.g., "Review new plan" CTA from a duplicate result):
-  //     the plan doesn't belong to the current conversation, so hasPlan is
-  //     false even though the user just asked to see it (bug #4).
-  // Solution: only close when the conversation id actually CHANGES.
+  // Auto-close the draft panel only when SWITCHING CONVERSATIONS to one without
+  // a plan. Not on first mount, on a new chat, or on hasPlan/activePanel-only
+  // changes, because:
+  //   - Initial mount: the conversation's plan link hasn't resolved yet, so
+  //     hasPlan is false transiently and the panel would close on refresh.
+  //   - Manual open of a plan from another conversation: hasPlan is false even
+  //     though the user just asked to see it.
+  // So it closes only when the conversation id actually changes.
   const prevConvIdForPanelCloseRef = useRef(null);
   useEffect(() => {
     if (prevConvIdForPanelCloseRef.current === null) {
@@ -807,8 +780,7 @@ export function useChatOrchestration() {
       return;
     }
     if (prevConvIdForPanelCloseRef.current !== currentId) {
-      //   - New chat (currentId → null): the user clicked "New" in the rail, not a
-      //     conversation. Whatever they were reading stays open.
+      // A new chat (currentId → null) leaves whatever they were reading open.
       if (currentId && !hasPlan && draftPanelOpen) closePanel();
       prevConvIdForPanelCloseRef.current = currentId;
     }
@@ -845,11 +817,9 @@ export function useChatOrchestration() {
     if (campaignId) openPanel("campaigns", { campaignId, draftView: true });
   }, [msgs, draftPanelOpen, openPanel, resolvedPlanId, plan]);
 
-  // Auto-open the plan panel when a freshly BUILT plan lands (build_campaign or
+  // Auto-open the draft panel when a freshly BUILT plan lands (build_campaign or
   // propose_plan_document). The "View plan" pill still shows, but the user
-  // shouldn't have to click to see the plan they just asked for — slide it open
-  // immediately. Drafts force the "plan" tab, which stacks the brief and the
-  // creatives, so a unified build's ads fill in live right below the brief.
+  // shouldn't have to click to see the plan they just asked for.
   // One-shot per message id (mirrors the update_plan auto-open above).
   const autoOpenedPlanDocRef = useRef(null);
   useEffect(() => {
@@ -883,14 +853,13 @@ export function useChatOrchestration() {
   /**
    * Which landing-page analysis the "View Page Analysis" pill opens.
    *
-   * ⚠️ THREE SOURCES, IN THIS ORDER, BECAUSE EACH COVERS A HOLE THE OTHERS LEAVE.
+   * Three sources, in this order, because each covers a hole the others leave.
    *   1. The conversation's own metadata. Written by runBlot at the end of the turn, so it
-   *      survives a reload and does not depend on any message being rendered — the pill is chrome
-   *      on the composer, not a card in the thread.
+   *      survives a reload and does not depend on any message being rendered.
    *   2. The loaded plan. On the turn the campaign is built, the conversation row is written after
    *      the stream closes; this is already in hand from usePlan and fills that gap.
-   *   3. The messages. Covers scrolling back into an older conversation whose metadata predates
-   *      this, and reads most-recent-first so a re-analysis wins over the read it replaced.
+   *   3. The messages, for conversations without that metadata. Read most-recent-first so a
+   *      re-analysis wins over the read it replaced.
    *
    * The plan's copy lives on `destination_check` rather than in a field of its own — see
    * checkPlanDestination, which stamps it where the Review step already reads.
@@ -914,9 +883,8 @@ export function useChatOrchestration() {
   /**
    * When that analysis was actually read — which is NOT when this campaign was built.
    *
-   * ⚠️ THE PILL SAYS THIS BECAUSE BLOT WILL NOT. A build reuses a page read for up to a week and the
-   * note tells Blot to say how old it is; it dropped that sentence on three consecutive live builds,
-   * presenting a two-hour-old read as a fresh look. Rendered from data, it cannot be dropped.
+   * A build can reuse a page read for up to a week, and Blot does not reliably say how old it is.
+   * Rendered from data on the pill, the age cannot be dropped.
    *
    * Only the plan knows it — `destination_check.analyzed_at` is the stored audit's own created_at,
    * stamped at build time. Null on a read this turn produced, where a bare pill reads as "just now".
@@ -957,18 +925,15 @@ export function useChatOrchestration() {
 
   const handleViewPlan = useCallback(() => {
     if (!resolvedPlanId) return;
-    // Drafts (Blot's plans) live in the Plan panel. Open it with the linked
-    // campaign_entity_id and tab=plan so CampaignDetailContent renders the
-    // plan view (URL: panel=plan&cid=…&tab=plan). Mirrors CampaignLinkCard.
+    // Drafts (Blot's plans) open in the Campaigns panel's draft view by the
+    // linked campaign_entity_id, so CampaignDetailContent renders the plan view.
     //
     // Sources for the campaign id, in order of preference:
     //   1. plan.campaign_entity_id — authoritative when usePlan has loaded
-    //      and the row was created/backfilled with the link.
-    //   2. message metadata — older plans (pre-Phase 1A backfill miss) may
-    //      have NULL campaign_entity_id on the row, but the chat still has
-    //      a CampaignLinkCard message whose metadata.campaign_entity_id is
-    //      the same value. Scan most-recent-first so reruns prefer fresh
-    //      entries.
+    //      and the row carries the link.
+    //   2. message metadata — a plan row may have a NULL campaign_entity_id
+    //      while the chat still has a CampaignLinkCard message carrying it.
+    //      Scan most-recent-first so reruns prefer fresh entries.
     let campaignId = plan?.campaign_entity_id || null;
     if (!campaignId && Array.isArray(msgs)) {
       for (let i = msgs.length - 1; i >= 0; i--) {
@@ -985,7 +950,7 @@ export function useChatOrchestration() {
     }
   }, [resolvedPlanId, plan, msgs, draftPanelOpen, panelData?.campaignId, openPanel, closePanel, setPlanViewed]);
 
-  // ── Edit ledger (BLOT-EDIT-LEDGER) ──────────────────────────────────────────
+  // ── Edit ledger ─────────────────────────────────────────────────────────────
   // Manual strategic edits accumulate in conversations.metadata.edit_ledger and
   // surface as a card above the composer. Re-review runs ONE Blot re-analysis
   // over all of them; Deny discards. Either clears the ledger.
@@ -1027,10 +992,9 @@ export function useChatOrchestration() {
   const onLedgerReReview = useCallback(async () => {
     const entries = editLedger?.entries || [];
     if (!entries.length) return;
-    // Gate on credits FIRST. Re-review fires an LLM turn (reevaluate_plan); if the
-    // user can't afford it, keep the ledger card so they can re-review once they
-    // top up. Clearing it here (the old behavior) lost their accumulated edits to
-    // an out-of-credits turn that never ran.
+    // ⚠️ Gate on credits FIRST. Re-review fires an LLM turn (reevaluate_plan); if
+    // the user can't afford it, keep the ledger card so the accumulated edits are
+    // not lost and they can re-review once they top up.
     if (!(await ensureCredits())) return;
     const list = entries.map((e) => `${e.label} ${e.from} to ${e.to}`).join(", ");
     window.dispatchEvent(
@@ -1132,7 +1096,6 @@ export function useChatOrchestration() {
     followNow,
     // Plan
     plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
-    // Business profile derivations
     // Handlers
     handleSend, handleStop, handleCancelQueued, queuedMessage, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,

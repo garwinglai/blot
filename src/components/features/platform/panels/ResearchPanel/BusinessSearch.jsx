@@ -15,28 +15,21 @@ const MIN_CHARS = 2;
 /**
  * Find one advertiser, then read everything they run.
  *
- * ⚠️ A TYPED NAME IS NOT AN ADVERTISER, AND RESOLVING IT SILENTLY WOULD READ THE
- * WRONG COMPANY. The Ad Library matches names fuzzily and its first result is
- * regularly not the brand anyone meant — measured live, "Bloom" returns Asharq
- * Bloomberg, Bloomberg and Mike Bloomberg before anything called Bloom, and
- * "Allbirds" returns the real 267k-follower page beside a 32-follower "Allbirds
- * Nordic". So a name becomes a search only after a human has pointed at a
- * specific page, and the follower count is shown because it is the fact that
- * makes that choice possible.
+ * ⚠️ A typed name is not an advertiser. The Ad Library matches names fuzzily and
+ * its first result is often not the brand anyone meant ("Bloom" returns
+ * Bloomberg first), so a name becomes a search only after the owner picks a
+ * specific page. The follower count is shown because it tells same-named pages
+ * apart.
  *
- * ⚠️ IT SEARCHES AS YOU TYPE, BUT NOT ON EVERY KEYSTROKE, AND THE GAP BETWEEN
- * THOSE IS THE WHOLE DESIGN. Resolving a name costs one provider credit and
- * about six seconds (measured 5.8s / 6.4s / 5.5s across three lookups, because
- * the provider scrapes the Ad Library website). Firing per keystroke would spend
- * six credits typing "Rhykin" and leave five slow requests racing to overwrite
- * each other. Enter fires immediately for anyone who does not want to wait.
+ * ⚠️ It searches as you type, debounced. Each lookup costs one provider credit
+ * and about six seconds, so firing per keystroke would spend a credit per letter
+ * and race slow requests. Enter fires immediately.
  *
- * ⚠️ THE SKELETON APPEARS ON THE KEYSTROKE, NOT WHEN THE ANSWER DOES. Six seconds
- * of an unchanged input does not read as "working", it reads as "nothing
- * happened, press it again".
+ * The skeleton appears on the keystroke, not when the answer does, so the wait
+ * reads as working.
  *
- * ⚠️ PORTALLED, like every other popover in this panel: it sits inside two
- * clipping ancestors, so an absolutely positioned list is simply cut off.
+ * Portalled, like every other popover in this panel, because it sits inside two
+ * clipping ancestors.
  */
 export default function BusinessSearch({ value, onChange, onPick, disabled }) {
   const { open, setOpen, close, rect, anchorRef, floatRef } = useAnchoredPopover();
@@ -64,11 +57,8 @@ export default function BusinessSearch({ value, onChange, onPick, disabled }) {
     }
   }, []);
 
-  /**
-   * ⚠️ THE TIMER IS CLEARED ON EVERY CHANGE, INCLUDING UNMOUNT. Without the
-   * cleanup a lookup fires after the owner has picked someone and moved on,
-   * which spends a credit and then sets state on a component that is gone.
-   */
+  // ⚠️ The timer is cleared on every change, including unmount. Otherwise a lookup
+  // fires after the owner has moved on and spends a credit.
   useEffect(() => {
     if (value.trim().length < MIN_CHARS) return undefined;
     const id = setTimeout(() => look(value), DEBOUNCE_MS);
@@ -116,12 +106,9 @@ export default function BusinessSearch({ value, onChange, onPick, disabled }) {
         className="h-9 w-full rounded-md border border-silver bg-paper pl-8 pr-[76px] text-sm text-ink placeholder:text-slate/70 hover:border-slate/40 focus:border-plum focus:outline-none disabled:opacity-50"
       />
 
-      {/* ⚠️ THIS ONE LOOKS THE LIST UP, IT DOES NOT RUN THE SEARCH — and the
-          difference is the whole design of this box. A brand name is not an
-          advertiser until a human has pointed at a page, so the button skips the
-          debounce and offers the matches; picking one is what reads their
-          library. It is `type="button"` (via onClick) because both boxes share
-          one form, and a bare button would submit the keyword box's phrase. */}
+      {/* Looks the list up without waiting for the debounce. Picking a match is
+          what runs the search. It is `type="button"` (via onClick) because both
+          boxes share one form, and a bare button would submit the keyword box. */}
       <SearchButton
         onClick={() => look(value)}
         disabled={disabled || looking || value.trim().length < MIN_CHARS}
@@ -167,10 +154,7 @@ export default function BusinessSearch({ value, onChange, onPick, disabled }) {
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-medium text-ink">{c.page_name}</span>
-                      {/* ⚠️ THE FOLLOWER COUNT IS THE DECIDING FACT. Two pages with
-                          the same name are told apart by how many people follow
-                          them, not by their category — a 32-follower page is not
-                          the brand anyone meant. */}
+                      {/* The follower count is what tells same-named pages apart. */}
                       <span className="block truncate text-[11.5px] text-slate">
                         {[c.category, followers(c)].filter(Boolean).join(" · ")}
                       </span>

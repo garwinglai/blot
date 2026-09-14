@@ -24,8 +24,6 @@ import ResearchSkeleton from "./ResearchSkeleton";
 import ResearchFilters from "./ResearchFilters";
 import CompetitorAdCard from "./CompetitorAdCard";
 import CompetitorAdModal from "./CompetitorAdModal";
-// Moved up a level when Ad templates started flying too: two panels use it and
-// nothing in it is research-specific.
 import AdFlightOverlay from "@/components/features/platform/AdFlightOverlay";
 
 /** How long a filter burst is allowed to settle before it costs a search. */
@@ -43,13 +41,10 @@ const PRELOAD_MARGIN = "600px";
  * How far the reader must have moved since the last auto-page before scrolling
  * may buy another one.
  *
- * ⚠️ IT IS THE ONLY THING LEFT BOUNDING WHAT THE SCROLL CAN SPEND, now that the
- * Load more button is gone and there is no page cap. Each page is a live
- * provider call — paging is the one request searchCache.js never serves — so the
- * rule is one page per scroll GESTURE, not one per intersection. Without it, a
- * sentinel that never leaves the viewport (a filter leaving three cards on
- * screen, an observer re-armed by a re-render) can page the whole library while
- * the reader does nothing at all.
+ * ⚠️ This is the only bound on what scrolling can spend. Each page is a live
+ * provider call (searchCache.js never serves paging), so the rule is one page per
+ * scroll gesture, not one per intersection. Without it, a sentinel that never
+ * leaves the viewport can page the whole library while the reader does nothing.
  *
  * 24px is under any real scroll to a new bottom and over macOS rubber-banding,
  * so honest scrolling never notices it exists.
@@ -59,28 +54,12 @@ const SCROLL_NUDGE_PX = 24;
 /**
  * The Ad Library tab: Meta's own Ad Library, driven by keyword.
  *
- * ⚠️ THIS IS THE WHOLE OF THE OLD ResearchPanel, MOVED UNCHANGED. Every behaviour
- * here — the per-conversation cache, the cursor-per-media-type paging, the
- * optimistic save that mirrors into the asset library — was the panel before it
- * grew a second tab, and the move was deliberately mechanical so nothing about it
- * had to be re-earned. Only two things left: the "Research" heading and the tab
- * bar, which belong to the shell in ResearchPanel.jsx.
+ * It opens with the box pre-filled with one word for what the owner sells and
+ * has already run that search. A chat card seeds the same state. See
+ * lib/ads/research/industrySearch.js.
  *
- * ⚠️ IT SEARCHES BEFORE IT IS ASKED, FROM A BOX THAT OPENS PRE-FILLED. Every ad
- * on this tab used to arrive from chat, so a tab named "Ad Library" opened on a
- * grid with no way to search it; then a blank keyword box, which asked the owner
- * to guess what Meta would match; then an industry dropdown, which implied Meta
- * had industries and searched their multi-word names. It now opens holding one
- * word for what the owner sells and has already run it. The chat card still seeds
- * the same state, and everything downstream — the cache, the cursors, the
- * persisted set — is untouched. See lib/ads/research/industrySearch.js.
- *
- * ⚠️ IT IS A UTILITY, NOT THE PRODUCT. Everything on this tab is a view of a free
- * public tool the owner could open in another window. Meta publishes no spend,
- * impressions or click-through, so nothing here is ranked by performance and no
- * copy may imply it is. The paragraph that used to say so on screen was removed
- * at the owner's request — the constraint did not go with it. The deep read lives
- * on the other tab.
+ * ⚠️ Meta publishes no spend, impressions or click-through, so nothing here is
+ * ranked by performance and no copy may imply it is.
  */
 export default function AdLibraryTab({
   openKey = 0, openWasReplay = false, filters = AD_LIBRARY_DEFAULTS, onFiltersChange,
@@ -105,9 +84,6 @@ export default function AdLibraryTab({
   const convIdRef = useRef(convId);
   convIdRef.current = convId;
 
-  // Competitor ads (Meta Ad Library) are the panel's only view. The Instagram
-  // own-posts view is parked with its Settings integration — ResearchViewTabs and
-  // InstagramResearch stay on disk, unimported, for when that comes back.
   const [searchAds, setSearchAds] = useState([]);
   const [searchTerm, setSearchTerm] = useState(null);
   const [country, setCountry] = useState("US");
@@ -120,37 +96,27 @@ export default function AdLibraryTab({
   // "All" in the panel means "whatever that search covered", not "everything".
   const [searchMediaType, setSearchMediaType] = useState("ALL");
   // Start loading when a saved set is about to be restored, so opening the panel
-  // lands on a skeleton rather than flashing "Find competitor ads" at someone
-  // whose research is one fetch away. Effects run after the first paint, so
-  // useState(false) here guarantees a frame of the wrong screen — and that frame
-  // is the whole panel reading as empty. Nothing to restore (a fresh chat, or a
-  // chat card that already handed us its ads) starts false and stays false.
+  // lands on a skeleton rather than a frame of the empty state. Effects run after
+  // the first paint, so starting false would guarantee that frame. Nothing to
+  // restore (a fresh chat, or a chat card that handed us its ads) starts false.
   const [loading, setLoading] = useState(
     () => !!activeConversationId && !panelData?.ads?.length,
   );
   const [loadingMore, setLoadingMore] = useState(false);
   // Whether a search is in flight. Separate from `loading` (restoring a
-  // conversation's set) because a re-search has to hide ads that ARE loaded —
-  // the old ones belong to the industry that was showing before it.
+  // conversation's set) because a re-search has to hide ads that ARE loaded.
   const [searching, setSearching] = useState(false);
   /**
    * What is in the search box.
    *
-   * ⚠️ IT IS NOT PART OF clearDisplay. Opening the panel is a fresh start for the
-   * GRID — see the reset effect below — but a phrase the owner typed is a
-   * standing choice, not stale results. Clearing it would bounce someone who is
-   * studying an adjacent market back to their own on every reopen, and would
-   * leave an empty box over ads it no longer describes.
+   * ⚠️ Not part of clearDisplay. Opening the panel resets the grid, but a typed
+   * phrase is a standing choice, and clearing it would bounce an owner studying an
+   * adjacent market back to their own on every reopen.
    */
   const [query, setQuery] = useState("");
   /**
    * Which of the two questions the box is asking, and what is typed in the
-   * business one.
-   *
-   * ⚠️ THE MODE IS NOT PART OF clearDisplay EITHER. Like the phrase, it is a
-   * standing choice about what the owner is doing, not a property of the results
-   * on screen — snapping back to keyword on every reopen would undo a decision
-   * they made deliberately.
+   * business one. The mode is not part of clearDisplay either, for the same reason.
    */
   const [searchMode, setSearchMode] = useState("keyword");
   const [businessQuery, setBusinessQuery] = useState("");
@@ -164,10 +130,8 @@ export default function AdLibraryTab({
   /**
    * The ad open in the detail modal, or null.
    *
-   * ⚠️ IT HOLDS THE AD, NOT AN ID. The grid re-sorts and re-filters under it and a
-   * page can land mid-read, so resolving an id back to a row on every render is a
-   * modal that can empty itself while someone is looking at it. The ad object is
-   * already immutable for the session; keeping it is the whole fix.
+   * ⚠️ It holds the ad, not an id. The grid re-sorts, re-filters and pages under
+   * it, so resolving an id on every render could empty the modal mid-read.
    */
   const [detailAd, setDetailAd] = useState(null);
   const closeDetail = useCallback(() => setDetailAd(null), []);
@@ -194,17 +158,8 @@ export default function AdLibraryTab({
    */
   const [exhausted, setExhausted] = useState(false);
 
-  /**
-   * ⚠️ NOTHING SCROLLS THE READER ANY MORE, AND THE DELETION IS THE POINT. A page
-   * used to arrive on a click, so jumping to the first new ad was answering the
-   * question that click asked. Pages now arrive because the reader is already
-   * scrolling — moving them mid-gesture would be the panel wrestling them for the
-   * scrollbar. The gridRef, the scrollToId state and the effect that resolved it
-   * all went with the button.
-   */
-
   // Per-conversation research, kept for the session so returning to a chat shows
-  // its results — including everything pulled via "Find 10 more". The panel is a
+  // its results, including paged ads. The panel is a
   // persistent panel (mounted once), so this Map survives navigation. The DB
   // (/api/research/latest) is the cross-reload baseline.
   // Map<convId, { ads, searchTerm, pageId, country, cursors, searchMediaType }>.
@@ -215,24 +170,16 @@ export default function AdLibraryTab({
    * bought it. Map<researchCacheKey, { ads, searchTerm, pageId, country, cursors,
    * searchMediaType }>.
    *
-   * ⚠️ IT IS WHAT MAKES BACK FREE. Every entry on the workspace trail is a search
-   * the owner already ran, so without this, walking back through three searches
-   * would buy all three again — a provider call each, 3 to 45 seconds each, for
-   * results we held minutes ago. It pays for itself on ordinary use too: flipping
-   * country US → CA → US costs two calls instead of three.
+   * ⚠️ This is what makes Back free. Every trail entry is a search already run,
+   * so without it walking back would buy each search again (a provider call of 3
+   * to 45 seconds each).
    *
-   * ⚠️ SESSION-ONLY AND DELIBERATELY SO. The Ad Library moves slowly but it does
-   * move, and a set cached across reloads would be a stale answer with a
-   * confident grid around it. A refresh starts clean.
+   * Session-only on purpose: the Ad Library moves, so a refresh starts clean.
    *
-   * ⚠️ IT IS NOT lib/ads/research/searchCache.js DOING THE SAME JOB TWICE. That
-   * one is server-side, shared across every owner, and covers FIRST PAGES ONLY —
-   * a cursor is a position in a live result set, so it can never serve a paged
-   * one. This holds what is actually on THIS owner's screen, pages included, and
-   * returns it with no round trip at all. Replaying a step off the trail needs
-   * exactly that: stepping back to a wall the owner had scrolled forty ads down
-   * has to come back forty ads down, and the server cache would hand back page
-   * one of it.
+   * It does not duplicate lib/ads/research/searchCache.js. That cache is
+   * server-side and covers first pages only. This one holds what is on this
+   * owner's screen, pages included, so a replayed step comes back as far down as
+   * the owner had scrolled.
    */
   const searchCacheRef = useRef(new Map());
   // Enough for a long session's worth of trail (MAX_TRAIL is 20) with room for
@@ -251,11 +198,9 @@ export default function AdLibraryTab({
     const next = {
       ads: s.ads || [],
       searchTerm: s.searchTerm ?? null,
-      // ⚠️ WHICH QUESTION THESE ADS ANSWER, AND IT HAS TO TRAVEL WITH THEM. A set
-      // pulled from one advertiser's library is paged by page id; a keyword set
-      // is paged by its phrase. Load more with the wrong one appends a different
-      // corpus mid-scroll, and the only visible symptom is a brand's wall filling
-      // up with strangers.
+      // ⚠️ Which question these ads answer travels with them. An advertiser set is
+      // paged by page id and a keyword set by its phrase. Paging with the wrong one
+      // appends a different corpus mid-scroll.
       pageId: s.pageId ?? null,
       country: s.country || "US",
       cursors: s.cursors || {},
@@ -289,20 +234,15 @@ export default function AdLibraryTab({
    * — so a second search is a second place, and Back returns to the first one.
    * Three pieces: compose the view, publish it, replay one.
    *
-   * ⚠️ THE VIEW IS PUBLISHED FROM THE HANDLERS, NOT FROM AN EFFECT WATCHING THE
-   * STATE. An effect cannot tell a move from its own consequences: submitting a
-   * keyword resets three view controls synchronously and then lands a search
-   * five seconds later, which is two state changes for one action — and it would
-   * have recorded two steps, the first of them a place the owner was never in.
-   * A handler knows what was asked at the moment it is asked, so it records the
-   * ASK. Everything else — the opening search, a conversation restoring, a
-   * replay landing — LANDS instead, and a land is not a step.
+   * ⚠️ The view is published from the handlers, not from an effect watching state.
+   * One action can cause several state changes (a keyword submit resets view
+   * controls, then lands a search later), and an effect would record each as a
+   * step. Handlers record the ask. The opening search, a conversation restoring
+   * and a replay landing all land instead, and a land is not a step.
    *
-   * ⚠️ THE WHOLE BLOCK SITS THIS EARLY IN THE FILE ON PURPOSE. The conversation
-   * effect below lands a view, and a useCallback named in an effect's dependency
-   * array is read while the component renders, not when the effect runs — so
-   * declaring these after their first use is a TDZ crash on the first paint, not
-   * a lint warning.
+   * ⚠️ This block must stay above the conversation effect. A useCallback named in
+   * an effect's dependency array is read during render, so declaring it after its
+   * first use is a TDZ crash on first paint.
    */
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
@@ -359,13 +299,10 @@ export default function AdLibraryTab({
    * The country/status a REPLAY pushed up to the shell, waiting to come back
    * down as a new `filters` prop.
    *
-   * ⚠️ IT IS THE ONE PLACE A REPLAY CAN LOOK LIKE A CHOICE. Everything else the
-   * trail replays is set here, but country and status live on the shell (the
-   * popover that owns them is in the panel header), so a replay has to hand them
-   * up and wait — and the settle effect then sees exactly what it sees when the
-   * owner picks a country by hand. Matching on the VALUES rather than on a timer
-   * makes the two tellable apart deterministically: whatever comes back carrying
-   * the pair the replay sent is that replay's echo, and an echo is not a step.
+   * ⚠️ Country and status live on the shell, so a replay hands them up and the
+   * settle effect sees the same change a manual pick causes. Matching on the
+   * values, not a timer, tells them apart: a change carrying the pair the replay
+   * sent is its echo, and an echo is not a step.
    */
   const pendingReplayFiltersRef = useRef(null);
 
@@ -373,14 +310,10 @@ export default function AdLibraryTab({
    * Durably persist the conversation's research set onto its research message so
    * it survives reload. Fire-and-forget: the session cache already reflects it.
    *
-   * ⚠️ IT ONLY HAS SOMEWHERE TO WRITE IF BLOT HAS RUN RESEARCH IN THIS CHAT. The
+   * ⚠️ It only has somewhere to write if Blot has run research in this chat. The
    * route updates the latest message carrying `research_results` and creates
-   * nothing — so a keyword typed into the box in a chat where Blot never
-   * searched is held in session state and lost on reload. That is the honest
-   * limit of persisting research ON a message: the panel would have to write a
-   * message of its own into the transcript to fix it, which is a bigger decision
-   * than a search box. The set survives panel closes, tab switches and chat
-   * navigation; it does not survive a refresh.
+   * nothing, so a search in a chat where Blot never searched lives only in
+   * session state and is lost on reload.
    */
   const persistResearch = useCallback((ads, nextCursors, mediaType, pageId = null) => {
     const id = convIdRef.current;
@@ -393,46 +326,29 @@ export default function AdLibraryTab({
         ads,
         cursors: nextCursors || {},
         media_type: mediaType || "ALL",
-        // ⚠️ WITHOUT THIS, A RESTORED ADVERTISER WALL PAGES BY ITS OWN NAME. The
-        // set comes back looking right and the first "load more" quietly appends
-        // whoever else mentions that brand — a wrong corpus with no error.
+        // ⚠️ Without this, a restored advertiser set pages by the brand's name and
+        // appends whoever else mentions it.
         page_id: pageId,
       }),
     }).catch(() => {});
   }, []);
 
   /**
-   * ⚠️ EVERY OPEN LANDS ON AN EMPTY GRID. The tab is kept mounted with its display
-   * toggled, so without this it comes back showing the last search's ads — stale
-   * results under a control that has moved on since.
+   * ⚠️ Every open lands on an empty grid. The tab stays mounted with its display
+   * toggled, so without this it would show the last search's ads. The empty grid
+   * is also what arms the auto-search to re-run the box's term.
    *
-   * ⚠️ WHICH IS WHAT ARMS THE AUTO-SEARCH, not just what tidies up. The effect
-   * that runs the selected industry fires on an empty grid, so this is the thing
-   * that makes reopening the panel re-run the search rather than show a frozen
-   * one. The industry itself deliberately survives — see `industryId`.
+   * ⚠️ It clears the display, not the data. The session cache and persisted set
+   * survive, so switching chats still restores.
    *
-   * ⚠️ IT CLEARS THE DISPLAY, NOT THE DATA. Wiping the session cache and the
-   * persisted set too would mean opening the panel silently destroyed research
-   * the owner paid for. This decides only what is on screen; switching to another
-   * chat and back still restores.
+   * ⚠️ Except when a chat card opened it. openKey is derived in the parent's
+   * effect, so it lands one commit after the card seeds its ads. The check is
+   * whether this open's openTick matches the one the card seeded at, read through
+   * a ref (openTick as a dependency would clear on every tab switch) and consumed
+   * on read so a later plain reopen still resets.
    *
-   * ⚠️ UNLESS A CHAT CARD OPENED IT, AND DECLARATION ORDER DOES NOT SAVE THAT —
-   * THE TWO ARE NOT IN THE SAME COMMIT. openKey is derived in an effect in the
-   * PARENT, so it always lands one commit late: the card seeds its ads first,
-   * then this fires and would clear them. "View competitor ads" would open on an
-   * empty box.
-   *
-   * So the question this asks is "did THIS open carry a payload", answered by the
-   * openTick the card effect last seeded at. Read through a ref, because taking
-   * openTick as a dependency would clear on every tab switch (a tab switch passes
-   * `{ tab }`, so it bumps). Consumed on read, or a plain reopen after a card
-   * open would keep matching a tick that has not moved and never reset.
-   *
-   * ⚠️ AND NOT WHEN BACK OR FORWARD OPENED IT EITHER, for the same reason one
-   * commit later. A step restores the grid in the replay effect below, then this
-   * fires and would wipe it — see ResearchPanel, which decides `openWasReplay`
-   * because only the parent can tell an arrival from a step taken inside a panel
-   * that was already open.
+   * ⚠️ And not when Back or Forward opened it: the replay restores the grid a
+   * commit earlier. ResearchPanel decides `openWasReplay`.
    */
   const openTickRef = useRef(openTick);
   openTickRef.current = openTick;
@@ -456,7 +372,7 @@ export default function AdLibraryTab({
         searchTerm: panelData.searchTerm,
         country: panelData.country,
         // Seed the cursor under the media type it was fetched with, so the first
-        // "Load more" continues that search instead of restarting it.
+        // page load continues that search instead of restarting it.
         cursors: panelData.cursor ? { [media]: panelData.cursor } : {},
         searchMediaType: media,
       });
@@ -464,11 +380,8 @@ export default function AdLibraryTab({
   }, [openTick, panelData?.ads, panelData?.searchTerm, setResearch]);
 
   /**
-   * What the grid is showing, mirrored into a ref.
-   *
-   * ⚠️ SO THE CONVERSATION EFFECT CAN READ IT WITHOUT DEPENDING ON IT. Listing
-   * the ads as a dependency would re-run that effect on every appended page,
-   * and the effect's whole job is to decide what to show when the CHAT changes.
+   * What the grid is showing, mirrored into a ref so the conversation effect can
+   * read it without re-running on every appended page.
    */
   const shownRef = useRef(null);
   shownRef.current = { ads: searchAds, searchTerm, pageId: searchPageId, country, cursors, searchMediaType };
@@ -486,14 +399,9 @@ export default function AdLibraryTab({
 
     if (!convId) { clearDisplay(); landEmptyView(); setLoading(false); return; }
 
-    /**
-     * ⚠️ A SEARCH RUN BEFORE THE CHAT EXISTED BELONGS TO THE CHAT THAT APPEARS.
-     * The box made this reachable for the first time: ads used to arrive only
-     * from a chat card, which cannot exist without a conversation, so `prev` was
-     * never null while anything was on screen. Now an owner can open a fresh
-     * chat, search "merino wool", type one message — and the conversation id
-     * arriving would have run the branch below and wiped a search they paid for.
-     */
+    // ⚠️ A search run before the chat existed belongs to the chat that appears.
+    // Otherwise the new conversation id runs the branch below and wipes a search
+    // the owner paid for.
     if (prev === null && shownRef.current.ads.length) {
       const held = shownRef.current;
       cacheRef.current.set(convId, held);
@@ -543,8 +451,8 @@ export default function AdLibraryTab({
             searchTerm: research.search_term,
             pageId: research.page_id ?? null,
             country: research.country,
-            // `cursors` on newer rows; older rows only ever stored a single
-            // `cursor`, which belonged to whatever media type they searched.
+            // Rows carry either `cursors` or a single `cursor`, which belongs to
+            // whatever media type that row searched.
             cursors: research.cursors || (research.cursor ? { [media]: research.cursor } : {}),
             searchMediaType: media,
           });
@@ -573,14 +481,11 @@ export default function AdLibraryTab({
    * The box opens holding a word for what the owner sells — "saas", "pet store"
    * — so the tab has already searched something real by the time they look at it.
    *
-   * ⚠️ `|| cur` AND NOT A PLAIN ASSIGNMENT. The brand kit arrives from SWR, so
-   * this effect can fire long after the owner has typed something of their own,
-   * and a straight set would overwrite it mid-keystroke. It seeds an empty box
-   * once and never speaks again.
+   * ⚠️ `|| cur`, not a plain assignment. The brand kit arrives from SWR and can
+   * land after the owner has typed, and a plain set would overwrite them.
    *
    * Null when the brand kit has no industry yet, or carries a label the term map
-   * has never heard of. The box then opens empty and waits, which is the honest
-   * answer: there is nothing to search on the owner's behalf.
+   * does not know. The box then opens empty.
    */
   const defaultTerm = defaultSearchTerm(business?.industry);
   useEffect(() => {
@@ -590,48 +495,29 @@ export default function AdLibraryTab({
   /**
    * Run a search — a keyword, or everything one advertiser is running.
    *
-   * ⚠️ A pageId MAKES THE TERM A LABEL, NOT A QUERY. When it is set the provider
-   * is asked for that page's library and the term is only what the grid and the
-   * empty state call it — searching a brand's NAME instead would return whoever
-   * ELSE mentions them, which is a different question and usually the wrong one.
+   * ⚠️ A pageId makes the term a label, not a query. The provider is asked for
+   * that page's library. Searching a brand's name would return whoever else
+   * mentions them.
    *
-   * ⚠️ AND A pageId FORCES MEDIA "ALL". The advertiser endpoint has no media
-   * filter, so narrowing there is a filter the provider ignores while the panel
-   * claims the grid was narrowed. The format control still works — it sifts what
-   * came back — but the CURSOR has to be filed under the type actually used, or
-   * load more pages a result set that was never fetched.
+   * ⚠️ A pageId forces media "ALL", because the advertiser endpoint has no media
+   * filter. The cursor is banked under the media type the search actually ran
+   * under, since paging reads cursors[media] and the wrong key pages a different
+   * result set.
    *
-   * ⚠️ IT BANKS THE CURSOR UNDER THE MEDIA TYPE IT RAN UNDER, not always "ALL".
-   * Load more reads cursors[media] and a cursor filed under the wrong key pages a
-   * different result set — see the note on `cursors`.
-   *
-   * ⚠️ IT DOES NOT TOUCH THE VIEW CONTROLS, AND THAT MOVED HERE FROM THERE. They
-   * used to reset on every search, back when the only search was a new keyword
-   * and a "video only" chip left over from the last one silently hid most of the
-   * new set. Status and country re-run the SAME search with one parameter
-   * changed, so resetting there throws away a filter the owner set seconds ago
-   * for no reason. Resetting is now the job of the two events that really do
-   * change the subject: picking an industry, and clearDisplay.
+   * ⚠️ It does not reset the view controls. Status and country re-run the same
+   * search with one parameter changed, so a reset here would throw away filters
+   * the owner just set. A new subject (handleSubmitQuery, clearDisplay) resets them.
    */
   const handleSearch = useCallback(async (term, opts = filtersRef.current, pageId = null) => {
     if (!term) return;
     const f = withDefaults(opts);
     const media = pageId ? "ALL" : f.mediaType;
-    /**
-     * ⚠️ THE OLDER SEARCH IS ABORTED, NOT LEFT TO RACE. Filters can start one
-     * while another is in flight, and today's provider takes anywhere from 3 to
-     * 45 seconds — so without this the SLOWER response wins and the grid ends up
-     * showing the filter set the owner moved away from.
-     */
+    // ⚠️ Abort the older search rather than let it race. The provider takes 3 to
+    // 45 seconds, so otherwise the slower response wins and shows stale filters.
     searchAbortRef.current?.abort();
 
-    /**
-     * ⚠️ THE CACHE IS CHECKED BEFORE A SPINNER IS EVEN SHOWN, and that is the
-     * point of putting it here rather than at the call sites. Back, forward, a
-     * country flipped and flipped again, and a chat card re-opening the same
-     * search all land in this one function — a hit returns the set on the same
-     * frame, with no flash of skeleton over ads we already have.
-     */
+    // The cache is checked here, before any spinner, so every caller (Back,
+    // Forward, a filter flipped back, a chat card) gets a hit on the same frame.
     const key = researchCacheKey({ term, pageId, country: f.country, status: f.status, media });
     const hit = searchCacheRef.current.get(key);
     if (hit) {
@@ -667,12 +553,8 @@ export default function AdLibraryTab({
       if (!res.ok) throw new Error(data?.error || `Search failed (HTTP ${res.status})`);
 
       const ads = data.ads || [];
-      /**
-       * ⚠️ THE CURSOR IS FILED UNDER THE MEDIA TYPE THE SEARCH RAN UNDER, not
-       * always "ALL". A cursor belongs to the WHOLE param set, so a page taken
-       * under a video-only search is not a position in the unfiltered results —
-       * paging it from the wrong key returns a different corpus mid-scroll.
-       */
+      // ⚠️ Filed under the media type the search ran under. A cursor belongs to the
+      // whole param set, so paging from the wrong key returns a different corpus.
       const nextCursors = { [media]: data.cursor || null };
       // The term is kept even when nothing came back, so the empty state can name
       // what was searched instead of inviting a search that just happened.
@@ -680,9 +562,8 @@ export default function AdLibraryTab({
         ads, searchTerm: term, pageId, country: f.country, cursors: nextCursors, searchMediaType: media,
       };
       setResearch(set);
-      // ⚠️ AN EMPTY RESULT IS CACHED TOO. "Meta has nothing for this phrase" is an
-      // answer, and buying it a second time to be told the same thing is the one
-      // case where re-searching is guaranteed to be wasted money.
+      // An empty result is cached too. "Meta has nothing for this phrase" is an
+      // answer, and buying it twice is wasted money.
       cacheSearch(key, set);
       persistResearch(ads, nextCursors, media, pageId);
     } catch (err) {
@@ -696,16 +577,11 @@ export default function AdLibraryTab({
   }, [setResearch, persistResearch, cacheSearch]);
 
   /**
-   * Changing a filter re-runs the keyword under it.
+   * Changing a filter re-runs the keyword under it. There is no "apply": an old
+   * grid under changed filters would show ads that do not match the controls. It
+   * costs a provider call, which is why the popover says so.
    *
-   * ⚠️ THESE ARE SEARCH TERMS, SO THERE IS NO "APPLY". Leaving the old grid on
-   * screen under changed filters would show ads that do not match the controls
-   * describing them, which is the one thing a filter must never do. It costs a
-   * provider call, which is why the popover says so.
-   *
-   * ⚠️ SKIPPED WHEN THERE IS NOTHING SEARCHED, and on the first render. Filters
-   * chosen before a keyword are just the parameters of the search about to be
-   * typed — re-running here would search an empty string.
+   * Skipped on the first render and when nothing has been searched yet.
    */
   const searchAbortRef = useRef(null);
   const firstFilterPass = useRef(true);
@@ -721,31 +597,23 @@ export default function AdLibraryTab({
       // bought with a different provider call.
       recordSearchView({ country: f.country, status: f.status });
     }
-    // ⚠️ A BEAT BEFORE FIRING, BECAUSE EVERY CLICK IN THAT POPOVER COSTS A SEARCH.
-    // Country is ten options in a row: walking US → CA → GB to find the right one
-    // is three provider calls without this, and the first two are already stale
-    // by the time they land.
+    // ⚠️ Let a burst of clicks settle first, because every filter change costs a
+    // provider call and the intermediate ones would already be stale.
     const t = setTimeout(() => handleSearch(searchTermRef.current, filters), FILTER_SETTLE_MS);
     return () => clearTimeout(t);
   }, [filters, handleSearch, recordSearchView]);
 
   /**
-   * A submitted phrase is a new subject.
-   *
-   * ⚠️ IT RESETS THE VIEW CONTROLS, because they describe the OLD result set. A
-   * "carousel only" filter left on from real estate hides almost all of pet
-   * supplies, and the sort is an order over ads that are gone. Status and country
-   * deliberately do NOT do this — see handleSearch.
+   * A submitted phrase is a new subject, so it resets the view controls, which
+   * describe the old result set. Status and country do not reset them, see
+   * handleSearch.
    */
   const handleSubmitQuery = useCallback((term) => {
     setFormat("all");
     setMaxDays("any");
     setSortBy("relevance");
-    // ⚠️ RECORDED FROM THE ASK, BEFORE THE SEARCH RUNS AND WHETHER OR NOT IT
-    // FINDS ANYTHING. A search that comes back empty is still somewhere the
-    // owner went, and replaying it has to reproduce the empty grid — recording
-    // on success instead would quietly drop exactly the steps someone is most
-    // likely to want to walk back out of.
+    // Recorded from the ask, before the search runs. An empty result is still a
+    // place the owner went, and replaying it must reproduce the empty grid.
     recordSearchView({
       mode: "keyword", term, pageId: "", format: "all", maxDays: "any", sortBy: "relevance",
     });
@@ -755,31 +623,20 @@ export default function AdLibraryTab({
   /**
    * "Copy this ad" sends it to the composer, with the ask already written.
    *
-   * ⚠️ IT IS BEHIND A NAMED BUTTON NOW, NOT THE CARD'S CLICK. This rewrites the
-   * composer, attaches a reference and opens the product picker — a whole turn's
-   * worth of intent — and firing it from a bare click on the wall meant the only
-   * way to READ an ad was to commit to remaking it. Two buttons reach it: "Copy
-   * ad" on the card's hover, and "Copy this ad" in CompetitorAdModal. Both hand
-   * over a rect so the flight starts from the picture that was clicked. The drag
-   * path is unchanged, because dragging into the composer already IS the act.
+   * Reached by explicit buttons ("Copy ad" on the card's hover, "Copy this ad" in
+   * CompetitorAdModal), not the card's click, because it rewrites the composer
+   * and opens the product picker. Both pass a rect for the flight.
    *
-   * ⚠️ IT HANDS OVER A URL TO FETCH, NOT AN IMAGE — the same payload the drag
-   * path builds, so both routes land in one place (useChatInputDrop). Meta's
-   * creative urls are signed and expire, so the composer re-hosts the bytes
-   * before they are worth anything to an image model.
+   * It hands over a URL to fetch, in the same payload the drag path builds, so
+   * both land in useChatInputDrop. Meta's creative urls are signed and expire, so
+   * the composer re-hosts the bytes.
    *
-   * ⚠️ AN AD WITH NO STILL HAS NOTHING TO COPY. Some carry only a video whose
-   * poster frame never resolved; sending one would prefill an ask about an image
-   * that is not there. The card is still readable and still opens on Meta.
+   * An ad with no still image has nothing to copy.
    */
   const handleCopyAd = useCallback((ad, rect) => {
-    /**
-     * ⚠️ THE LOCK IS CHECKED BEFORE ANYTHING ELSE, INCLUDING THE FLIGHT. The
-     * walkthrough opens this very panel while the composer is shut, so without
-     * this the ad flew to a box that would silently refuse it. Said in the toast
-     * rather than in `actionError`: nothing is wrong with the ad, and the header
-     * error line is where "that ad has no still" belongs.
-     */
+    // ⚠️ The tutorial lock is checked first, before the flight, so an ad never
+    // flies to a composer that will refuse it. It uses the toast, not
+    // `actionError`, because nothing is wrong with the ad.
     if (copyLocked) {
       setToast(COPY_LOCKED_NOTICE);
       return;
@@ -791,17 +648,12 @@ export default function AdLibraryTab({
     setActionError(null);
 
     /**
-     * ⚠️ THE FLIGHT IS COSMETIC AND MUST STAY THAT WAY. It says where the ad went
-     * — the panel is on the right (or the modal centre-screen), the composer
-     * bottom-left, and a thumbnail appearing silently down there was a state
-     * change with no event attached. It is started BEFORE the attach and depends
-     * on nothing it returns, so a missing rect or a reader who has asked for less
-     * motion simply gets the result without the picture of it.
+     * ⚠️ The flight is cosmetic. It shows where the ad went, starts before the
+     * attach and depends on nothing it returns, so a missing rect or reduced
+     * motion still copies.
      *
-     * ⚠️ THE RECT IS MEASURED BY THE CALLER, ON THE CLICK. From the card that is
-     * a live masonry over lazily decoding images; from the modal it is an element
-     * the same handler is about to dismiss. Either way, a rect read one tick
-     * later belongs somewhere else or nowhere.
+     * ⚠️ The caller measures the rect on the click. The card sits in a live
+     * masonry and the modal is about to be dismissed, so a later read is wrong.
      */
     const stillMoves = typeof window !== "undefined"
       && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -821,12 +673,9 @@ export default function AdLibraryTab({
   /**
    * Read everything one advertiser is running.
    *
-   * ⚠️ BY PAGE ID, NEVER BY NAME. Searching "Rhykin Pet Co" as a keyword returns
-   * ads whose TEXT contains those words — their own, plus whoever else mentions
-   * them — and only the handful that happened to match. Their actual library held
-   * 833 against a keyword search's 3 (measured). The page id is already on every
-   * ad the panel is showing, so a card click needs no lookup at all; the business
-   * box has to resolve one because a typed name is not yet an advertiser.
+   * ⚠️ By page id, never by name. A name searched as a keyword returns only the
+   * ads whose text contains it, including other brands mentioning it. A card
+   * already carries the page id, and the business box resolves one.
    */
   const handlePickBusiness = useCallback(({ page_id: pageId, page_name: name }) => {
     if (!pageId) return;
@@ -848,38 +697,24 @@ export default function AdLibraryTab({
     handlePickBusiness({ page_id: ad.page_id, page_name: ad.page_name });
   }, [handlePickBusiness]);
 
-  /**
-   * ⚠️ SWITCHING MODE DOES NOT SEARCH, AND THAT IS THE DIFFERENCE BETWEEN THE TWO
-   * BOXES. A keyword mode still holds a phrase that could be re-run, but the
-   * business box holds a NAME that has not been resolved to a page yet — running
-   * on the switch would either search a brand's name as a keyword (the wrong
-   * question) or search nothing at all.
-   */
+  // ⚠️ Switching mode does not search. The business box holds a name not yet
+  // resolved to a page, so running on the switch would ask the wrong question.
   const handleModeChange = useCallback((next) => setSearchMode(next), []);
 
   /**
-   * Status is the one control in the toolbar that spends money.
+   * Status is the one toolbar control that spends money.
    *
-   * ⚠️ IT WRITES TO THE SHELL'S FILTERS RATHER THAN RUNNING A SEARCH ITSELF, so
-   * the settle-and-re-run effect above handles it like every other provider
-   * parameter. Calling handleSearch here directly would fire immediately AND
-   * again 450ms later when `filters` changed — two paid searches for one click.
+   * ⚠️ It writes to the shell's filters and lets the settle effect above run the
+   * search. Also searching here would buy two paid searches for one click.
    */
   const handleStatusChange = useCallback((status) => {
     onFiltersChange?.({ ...withDefaults(filtersRef.current), status });
   }, [onFiltersChange]);
 
   /**
-   * The three free controls, wrapped so each one is a step.
-   *
-   * ⚠️ THEY COST NOTHING AND THEY ARE STILL MOVES. Format, running time and sort
-   * never touch the network — they sift and reorder ads already paid for — but
-   * they change what is on the screen, which is the only test that matters for a
-   * back button. They are also the likeliest thing an owner wants to undo:
-   * narrowing to carousels, seeing four ads, and wanting the wall back is one
-   * click if these are steps and a re-derivation from memory if they are not.
-   *
-   * Replaying one is free, so nothing here needs guarding against cost.
+   * The three free controls, wrapped so each one is a step. Format, running time
+   * and sort never touch the network, but they change what is on screen, which is
+   * what Back walks. Replaying one is free.
    */
   const handleFormatChange = useCallback((next) => {
     setFormat(next);
@@ -899,20 +734,16 @@ export default function AdLibraryTab({
   /**
    * Back and forward, landing a place this tab recorded earlier.
    *
-   * ⚠️ IT REPLAYS THE ASK AND LETS handleSearch ANSWER IT, rather than restoring
-   * a snapshot of ads. Every place on the trail is a search this session already
-   * ran, so the result cache holds it and the grid comes back on the same frame
-   * — with the difference that if the cache HAS been evicted, the owner gets the
-   * real current answer instead of a set that looks live and is an hour old.
+   * It replays the ask and lets handleSearch answer it, usually from the result
+   * cache on the same frame. If the entry was evicted, the owner gets a fresh
+   * answer rather than a stale snapshot.
    *
-   * ⚠️ COUNTRY AND STATUS GO UP, NOT ACROSS. They belong to the shell, so this
-   * hands them to onFiltersChange and lets the settle effect run the search —
-   * writing them here as well would fire two searches for one step. Announced
-   * through pendingReplayFiltersRef first so that effect knows the change coming
-   * back down is this replay's echo and not the owner picking a country.
+   * ⚠️ Country and status go up to the shell via onFiltersChange, and the settle
+   * effect runs the search. Searching here too would fire two searches for one
+   * step. pendingReplayFiltersRef marks the change as this replay's echo.
    *
-   * ⚠️ AND IT IGNORES A REPLAY MEANT FOR ANOTHER PANEL. viewReplay is the
-   * workspace's single channel; every panel hears every step.
+   * viewReplay is the workspace's single channel, so a replay for another panel
+   * is ignored, but its seq is still banked first.
    */
   const replaySeqRef = useRef(viewReplay?.seq ?? 0);
   useEffect(() => {
@@ -923,9 +754,7 @@ export default function AdLibraryTab({
 
     const v = viewReplay.view;
     if (!v) {
-      // A place from before anything was searched here. Put the grid back to
-      // empty rather than leaving the last search sitting under a stack that
-      // has moved past it.
+      // A place from before anything was searched here, so empty the grid.
       clearDisplay();
       return;
     }
@@ -951,26 +780,21 @@ export default function AdLibraryTab({
   /**
    * The tab searches itself on arrival, so it is never an empty grid.
    *
-   * ⚠️ ONLY WHEN THERE IS NOTHING ALREADY ON SCREEN, and each of the three ways
-   * something can be is checked separately. A chat card's payload arrives in the
-   * SAME commit as the open, so `searchAds` is still stale-empty here — hence the
-   * panelData check, without which "View competitor ads" would race its own card
-   * and could overwrite it. A restored conversation arrives a fetch later, hence
-   * the `loading` check. And a search that legitimately found nothing sets
-   * searchTerm with no ads, hence checking that too rather than just the count.
+   * ⚠️ Only when nothing is already on screen, checked three ways. A chat card's
+   * payload arrives in the same commit as the open, while `searchAds` is still
+   * empty, so panelData is checked or the card races its own search. A restored
+   * conversation arrives a fetch later (`loading`). A search that found nothing
+   * sets searchTerm with no ads.
    *
-   * ⚠️ THE ATTEMPT IS MARKED, NOT THE SUCCESS. A failed search leaves the grid
-   * empty and searchTerm null — exactly the state this effect fires on — so
-   * marking on success would retry forever, once per render, spending a provider
-   * call each time. The owner presses Search to try again.
+   * ⚠️ The attempt is marked, not the success. A failed search leaves exactly the
+   * state this effect fires on, so marking on success would retry forever at a
+   * provider call each time.
    *
-   * ⚠️ KEYED ON THE CONVERSATION AS WELL AS THE OPEN, because switching chats
-   * empties the grid without reopening the panel. One search per open per chat.
+   * Keyed on the conversation as well as the open, because switching chats
+   * empties the grid without reopening the panel.
    *
-   * ⚠️ IT READS THE BOX THROUGH A REF. Depending on `query` would fire a paid
-   * search on the way to a typed phrase — "s", "sa", "saa" — since every one of
-   * those leaves the grid empty and the box non-empty, which is exactly the state
-   * this effect wants.
+   * ⚠️ It reads the box through a ref. Depending on `query` would fire a paid
+   * search on every keystroke of a typed phrase.
    */
   const queryRef = useRef(query);
   queryRef.current = query;
@@ -985,13 +809,8 @@ export default function AdLibraryTab({
     const runKey = `${openKey}:${convId ?? "new"}`;
     if (autoRanRef.current === runKey) return;
     autoRanRef.current = runKey;
-    /**
-     * ⚠️ LANDED, NOT RECORDED — THE OWNER DID NOT DO THIS. The tab searches
-     * itself on arrival, so recording it would put a step on the stack for
-     * merely opening the panel, and Back would offer to return the owner to the
-     * search they are already looking at. Landing tells the trail where they are
-     * so their FIRST real search has somewhere to come back to.
-     */
+    // ⚠️ Landed, not recorded: the owner did not do this. Recording would stack a
+    // Back step for merely opening the panel.
     landSearchView({
       mode: "keyword", term, pageId: "", format: "all", maxDays: "any", sortBy: "relevance",
     });
@@ -1014,11 +833,9 @@ export default function AdLibraryTab({
     };
     try {
       setActionError(null);
-      // The card's icon spins for the duration. This is a real wait — the bytes
-      // are pulled from Meta's CDN, copied into our bucket, and mirrored into the
-      // asset library — so the honest sequence is: spinner while it runs, then
-      // confirm what actually happened. Confirming on the click instead meant the
-      // notice could promise the asset library before the mirror had run.
+      // The card's icon spins for the duration. The bytes are pulled from Meta's
+      // CDN, copied into our bucket and mirrored into the asset library, so the
+      // toast confirms only after the save reports what actually happened.
       setSavingId(ad.id);
       let mirrored = true;
       await mutate(
@@ -1039,9 +856,8 @@ export default function AdLibraryTab({
       );
       if (mirrored) {
         setToast("Saved to My creatives");
-        // ⚠️ The row was written server-side, so the Assets panel's own SWR cache
-        // knows nothing about it — without this, opening Assets showed a stale list
-        // until a manual refresh. Same key the assets hook uses.
+        // ⚠️ The row was written server-side, so the Assets panel's SWR cache
+        // knows nothing about it until revalidated. Same key the assets hook uses.
         revalidateAssets();
       } else {
         setActionError("Saved to your research, but this one has no still image we can store, so it won't appear in My creatives to tag in chat.");
@@ -1079,8 +895,7 @@ export default function AdLibraryTab({
       setSavingId(metaAdId);
       await removeRowOptimistically(row.id);
       // Removing takes the asset back out of the library, so it needs the same
-      // confirmation and the same cache refresh as saving — otherwise the Assets
-      // panel keeps showing an ad the owner just removed.
+      // confirmation and assets cache refresh as saving.
       setToast("Removed from My creatives");
       revalidateAssets();
     } catch (err) {
@@ -1091,20 +906,18 @@ export default function AdLibraryTab({
     }
   };
 
-  // Load more pages the ACTIVE format, so asking for more video gets more video
-  // rather than another mixed page you'd have to filter again. This is the only
-  // control in the panel that spends a paid search, hence the explicit label.
+  // Paging uses the ACTIVE format, so more video brings more video rather than
+  // another mixed page.
   //
   // "All" pages whatever the original search covered — if Blot searched video,
   // "all" here still means that video search, not a fresh unfiltered one.
   //
-  // ⚠️ CAROUSEL PAGES THE UNFILTERED SEARCH, because Meta has no carousel bucket
-  // (see formatToApiMedia). It is the one format we can recognise and cannot ask
-  // for, so the button below deliberately does not promise it.
+  // Carousel pages the unfiltered search, because Meta has no carousel bucket
+  // (see formatToApiMedia).
   //
-  // ⚠️ AND AN ADVERTISER WALL ALWAYS PAGES UNFILTERED, because the advertiser
-  // endpoint takes no media type at all. Sending one would be a filter the
-  // provider ignores while the cursor is filed under a key nothing fetched.
+  // ⚠️ An advertiser set always pages unfiltered, because the advertiser endpoint
+  // takes no media type. The cursor would otherwise be filed under a key nothing
+  // fetched.
   const loadMoreApiMedia = searchPageId
     ? "ALL"
     : format === "all" ? searchMediaType : formatToApiMedia(format);
@@ -1114,16 +927,14 @@ export default function AdLibraryTab({
     setLoadingMore(true);
     setActionError(null);
     try {
-      // ⚠️ PAGE THE SAME SUBJECT THE GRID CAME FROM. An advertiser wall continued
-      // by its NAME appends whoever else mentions that brand — a different corpus
-      // arriving mid-scroll, with nothing on screen to say so.
+      // ⚠️ Page the same subject the grid came from. An advertiser set continued by
+      // name appends whoever else mentions that brand.
       const qs = new URLSearchParams(
         searchPageId ? { pageId: searchPageId, country } : { query: searchTerm, country },
       );
       if (loadMoreApiMedia !== "ALL") qs.set("media_type", loadMoreApiMedia);
-      // ⚠️ THE SAME ACTIVE STATUS AS THE SEARCH THIS IS CONTINUING. Paging under
-      // the default would quietly drop back to live-only ads halfway down a grid
-      // the owner had asked to include stopped ones in.
+      // ⚠️ Same status as the search being continued. Paging under the default
+      // would drop back to live-only ads mid-grid.
       const status = withDefaults(filtersRef.current).status;
       if (status !== "ACTIVE") qs.set("status", status);
       // No cursor for this media type yet means we've never paged it — start at
@@ -1139,15 +950,8 @@ export default function AdLibraryTab({
       const fresh = (data.ads || []).filter((a) => !seen.has(a.id));
       const nextCursors = { ...cursors, [loadMoreApiMedia]: data.cursor || null };
 
-      /**
-       * ⚠️ NO CURSOR IS THE ONLY PROOF THERE IS NOTHING LEFT, AND AN EMPTY PAGE
-       * IS NOT. A page can come back entirely duplicate — one advertiser running
-       * the same creative across a page boundary — while more pages exist behind
-       * it, so treating "nothing new" as the end stops paging a search that had
-       * plenty more. The old copy declared the search over on any empty page and
-       * sent the owner off to pick a different keyword, which was that mistake
-       * said out loud.
-       */
+      // ⚠️ Only a missing cursor proves there is nothing left. A page can come back
+      // entirely duplicate while more pages exist behind it.
       if (!data.cursor) setExhausted(true);
       if (!fresh.length) {
         // Bank the cursor so the next attempt moves forward instead of buying
@@ -1163,11 +967,9 @@ export default function AdLibraryTab({
         ads: combined, searchTerm, pageId: searchPageId, country, cursors: nextCursors, searchMediaType,
       };
       setResearch(set);
-      // ⚠️ THE PAGED SET REPLACES WHAT THE CACHE HELD FOR THIS SEARCH. Without
-      // this, stepping away and back would serve the FIRST page of a wall the
-      // owner had scrolled forty ads down — the cache quietly undoing the paging
-      // it was added to protect. The key is the search's, not the page's; the
-      // status has to come from the same place the request did.
+      // ⚠️ The paged set replaces what the cache held for this search, or stepping
+      // away and back would serve only the first page. The key is the search's,
+      // and the status must come from the same place the request did.
       cacheSearch(
         researchCacheKey({
           term: searchTerm,
@@ -1196,9 +998,8 @@ export default function AdLibraryTab({
   /**
    * What the owner filtered to, said back to them when it matched nothing.
    *
-   * ⚠️ NAME BOTH FILTERS, NOT THE FIRST ONE THAT IS SET. "No carousels" under a
-   * grid that is also capped at 30 days blames the wrong control, and the owner
-   * widens the one that was not the problem.
+   * Names both filters, not just the first one set, so the owner widens the
+   * right control.
    */
   const formatWord = { image: "images", video: "video ads", carousel: "carousels" }[format] || "ads";
   const emptyFilterLabel = maxDays === "any"
@@ -1208,12 +1009,9 @@ export default function AdLibraryTab({
   /**
    * How much is on screen, and how much was paid for.
    *
-   * ⚠️ TWO NUMBERS WHENEVER A FILTER IS ON, because "21 ads" over a grid the
-   * owner narrowed reads as everything the search found — and the next thing
-   * they do is buy another page looking for ads they already have. A page is
-   * neither a fixed size nor 50: Meta returns ~30 and rankCompetitorAds collapses
-   * repeated creatives, so a page lands at roughly 17-25 cards and the only
-   * honest way to say how many are loaded is to count them.
+   * Two numbers whenever a filter is on, because one count over a narrowed grid
+   * reads as everything the search found. Page size varies (rankCompetitorAds
+   * collapses repeated creatives), so the loaded ads are counted.
    */
   const hasResults = !!searchTerm && searchAds.length > 0;
   const countLine = visibleAds.length === searchAds.length
@@ -1221,21 +1019,16 @@ export default function AdLibraryTab({
     : `Showing ${visibleAds.length} of ${searchAds.length} loaded`;
 
   /**
-   * Buy the next page a little before the reader reaches the bottom. This is the
-   * ONLY way to page now — the Load more button is gone, because a button beside
-   * a wall that already loads itself is a control with nothing left to do.
+   * Buy the next page a little before the reader reaches the bottom. Scrolling is
+   * the only way to page.
    *
-   * ⚠️ EVERY GUARD IN HERE IS A GUARD ON SPENDING, and with the button went the
-   * page cap it used to hand off to. The scroll nudge replaces it: the reader has
-   * to have MOVED since the last auto-page, so a sentinel that never leaves the
-   * viewport — a filter leaving three cards on screen, an observer re-armed by a
-   * re-render — buys one page and then waits for a human. Honest scrolling pages
-   * forever, because a reader going down a wall always moves more than 24px.
+   * ⚠️ Every guard here is a guard on spending. The reader must have moved since
+   * the last auto-page (SCROLL_NUDGE_PX), so a sentinel that never leaves the
+   * viewport buys one page and then waits for a human.
    *
-   * ⚠️ READ THROUGH REFS, NOT DEPS. handleLoadMore is rebuilt every render, so
-   * depending on it would tear down and rebuild the observer constantly — and an
-   * observer rebuilt mid-scroll re-fires on an element already in view, which is
-   * a second page bought for the same scroll.
+   * ⚠️ Read through refs, not deps. handleLoadMore is rebuilt every render, and an
+   * observer rebuilt mid-scroll re-fires on an element already in view, buying a
+   * second page for the same scroll.
    */
   const scrollRef = useRef(null);
   const sentinelRef = useRef(null);
@@ -1258,14 +1051,9 @@ export default function AdLibraryTab({
     }, { root, rootMargin: PRELOAD_MARGIN });
     io.observe(el);
     return () => io.disconnect();
-    /**
-     * ⚠️ `searching` IS A DEPENDENCY BECAUSE THE SENTINEL UNMOUNTS WITH THE WALL.
-     * A re-search (status, country) hides the grid while it runs and mounts a
-     * fresh sentinel when it lands — and an observer still holding the DETACHED
-     * one never fires again. Nothing breaks visibly: preloading just silently
-     * stops working after the first filter change, which is the kind of thing
-     * that gets found months later.
-     */
+    // ⚠️ `searching` is a dependency because the sentinel unmounts with the wall.
+    // A re-search mounts a fresh sentinel, and an observer holding the detached
+    // one silently stops preloading.
   }, [hasResults, searching]);
 
   // Unified favorite toggle for the detail modal — one control where the card
@@ -1279,12 +1067,9 @@ export default function AdLibraryTab({
   /**
    * A search we are about to run, which is not the same as an empty tab.
    *
-   * ⚠️ WITHOUT THIS THE PANEL OPENS ON "PICK AN INDUSTRY" AND THEN SEARCHES. The
-   * industry comes from the brand kit over SWR, so between the first paint and
-   * its answer the grid is empty with a search already on its way — and telling
-   * the owner to do the thing that is happening is worse than a spinner. Same
-   * lesson as `loading`'s initial value: effects run after the paint, so the
-   * wrong screen gets a frame unless something holds it.
+   * The default term comes from the brand kit over SWR, so until it answers the
+   * grid is empty with a search on its way. This holds the skeleton instead of
+   * flashing the empty state.
    *
    * A brand with no industry at all resolves to false here, and the empty state
    * is then the right answer — nobody is about to search anything.
@@ -1293,18 +1078,8 @@ export default function AdLibraryTab({
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
-      {/* ⚠️ THE PICKER REPLACED A KEYWORD BOX, WHICH REPLACED A STRIP THAT
-          REPEATED THE KEYWORD BACK AT YOU. Each step removed a thing the owner
-          had to do before seeing an ad; this one removes the last of them.
-
-          The panel's own heading moved up to the shell when this became a tab —
-          a title repeated under a tab bar that already names the surface is one
-          label too many.
-
-          The saved-ads grid used to live behind a "Saved" toggle here. Saving now
-          writes the ad into the asset library, so the Assets panel IS the saved
-          view — a second place to look at the same ads was one surface too many,
-          and it was the surface where they were NOT taggable. */}
+      {/* Saved ads have no view here. Saving writes the ad into the asset
+          library, where it is taggable in chat. */}
       <div className="mb-3 px-1">
         <AdLibraryToolbar
           mode={searchMode}
@@ -1330,30 +1105,12 @@ export default function AdLibraryTab({
         <p className="mb-3 px-1 text-xs text-apricot">{actionError}</p>
       )}
 
-      {/* ⚠️ THE ONE LINE THAT SURVIVED, AND IT IS AN INSTRUCTION RATHER THAN A
-          CAVEAT. Three paragraphs used to sit here — the industry-to-keyword
-          explainer, a drag-into-chat tip, and a note that Meta publishes no spend
-          — and all three were preamble above the thing the tab exists for. This
-          one earns its line because a wall of images gives no clue that the
-          images are buttons: clicking one is the panel's whole point and is
-          otherwise undiscoverable. */}
-      {/* ⚠️ THE SORT SITS HERE RATHER THAN OVER THE GRID, and the pairing is the
-          point: this row is "what you are looking at and how it is ordered". A
-          lone dropdown floating above the wall read as a third row of chrome.
-          Only once there is something to order — a sort over nothing is a dead
-          control, and the sentence still needs its line either way. */}
+      {/* One row: what you are looking at and how it is ordered. The sort shows
+          only once there is something to order. */}
       <div className="mb-3 flex items-center justify-between gap-2 px-1">
-        {/* ⚠️ IT IS THE ONLY THING THAT SAYS THE IMAGES ARE BUTTONS, so it is
-            drawn as an instruction rather than a caption. At 11px slate it sat
-            below the threshold anyone reads on a wall of full-colour creative —
-            the copy was already right and simply invisible. Ink weight and the
-            cursor glyph carry it now. */}
-        {/* ⚠️ IT NAMES BOTH ACTIONS, BECAUSE THERE ARE TWO NOW. It read "Click an
-            ad to copy for your product" while the click did the copying; the
-            hover now offers View and Copy ad, and a line still promising that a
-            click copies would be the wall making a promise it no longer keeps.
-            The word "hover" is what makes the buttons findable at all — they are
-            invisible until the pointer is over a card. */}
+        {/* The only cue that the cards have actions, so it is drawn as an
+            instruction in ink with the cursor glyph. It names both hover actions,
+            which stay invisible until the pointer is over a card. */}
         <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
           <CursorArrowRaysIcon className="h-4 w-4 shrink-0 text-plum" />
           Hover an ad to view it or copy it for your product
@@ -1373,12 +1130,9 @@ export default function AdLibraryTab({
             {!loading && !arriving && !searching && searchAds.length === 0 && (
               <EmptyState
                 icon={<MagnifyingGlassIcon className="w-10 h-10" />}
-                /* ⚠️ A SEARCH THAT FOUND NOTHING IS NOT AN EMPTY TAB. Inviting a
-                   search that just ran, and failed, reads as the box being
-                   broken. Naming the phrase back says it worked and the Ad
-                   Library holds nothing for it — and names the thing to change,
-                   since Meta matches only ads carrying EVERY word, so a long
-                   phrase is a narrow search. */
+                /* A search that found nothing names the phrase back, so it reads
+                   as a real answer rather than a broken box. Meta matches only
+                   ads carrying every word, so the copy suggests fewer words. */
                 title={searchTerm ? `No ads for “${searchTerm}”` : "Search Meta's Ad Library"}
                 description={
                   searchTerm
@@ -1390,24 +1144,17 @@ export default function AdLibraryTab({
             {!searching && searchAds.length > 0 && (
               <>
                 {visibleAds.length === 0 ? (
-                  /* ⚠️ IT CANNOT SAY "SCROLL FOR MORE", WHICH IS THE ONLY THING
-                     LEFT THAT PAGES. An empty grid has nothing to scroll, so the
-                     wall cannot grow its way out of this — the filter is the only
-                     way out and the copy has to say so. Naming the count is what
-                     makes that obvious: 48 loaded and 0 matching is a fact about
-                     the filter, while "nothing matches" reads as a dead search. */
+                  /* An empty filtered grid has nothing to scroll, so it cannot page
+                     its way out. The copy names the loaded count and points at the
+                     filter as the way out. */
                   <p className="text-sm text-slate text-center mt-8 px-6 leading-relaxed">
                     {`None of the ${searchAds.length} ads loaded are ${emptyFilterLabel}.`}
                     <br />
                     <span className="text-slate">Widen a filter to see what did load.</span>
                   </p>
                 ) : (
-                  /* ⚠️ COLUMNS, NOT A GRID, BECAUSE THE CARDS ARE NO LONGER ONE
-                     SHAPE. Ads run 1:1, 4:5, 9:16 and 16:9, and a grid row is as
-                     tall as its tallest cell — so a single story-format ad in a
-                     row of squares padded the other three with dead space. Cards
-                     flow down each column instead and pack against whatever is
-                     above them, which is what makes the wall look scattered.
+                  /* Columns, not a grid, because ads run 1:1, 4:5, 9:16 and 16:9
+                     and a grid row pads to its tallest cell.
 
                      break-inside-avoid is what stops a card being sliced in half
                      across a column boundary. */
@@ -1429,11 +1176,8 @@ export default function AdLibraryTab({
                   </div>
                 )}
 
-                {/* ⚠️ THE SENTINEL SITS INSIDE THE SCROLLER, BELOW THE WALL, AND
-                    ITS HEIGHT IS THE PRELOAD. A zero-height element at the very
-                    bottom is only "reached" once the reader is already staring at
-                    empty space; the observer's rootMargin is what buys the page
-                    before that, and this is just the thing it watches. */}
+                {/* The sentinel sits inside the scroller, below the wall. The
+                    observer's rootMargin is what loads the page early. */}
                 <div ref={sentinelRef} aria-hidden className="h-px w-full" />
 
                 {/* Auto-paging is silent by design — no spinner mid-scroll — but
@@ -1448,13 +1192,9 @@ export default function AdLibraryTab({
         )}
       </div>
 
-      {/* ⚠️ THE FOOTER IS A READOUT NOW, NOT A CONTROL. Load more went when the
-          wall started loading itself: a button whose only job was the thing
-          scrolling already does is a control asking to be clicked for nothing.
-          What is left is the part the button could not answer — how much is here
-          — and, once the provider runs out, the fact that the bottom is the
-          bottom. Both belong outside the scroller so they are readable without
-          reaching the end of a wall that keeps growing. */}
+      {/* The footer is a readout, not a control: how much is loaded and, once the
+          provider runs out, that the bottom is the bottom. It sits outside the
+          scroller so it is readable without reaching the end. */}
       {hasResults && (
         <div className="shrink-0 pt-3 mt-1 border-t border-slate/15">
           {/* Two numbers when a filter is on, because a single count over a
@@ -1468,16 +1208,11 @@ export default function AdLibraryTab({
         </div>
       )}
 
-      {/* ⚠️ THE CARD'S CLICK LANDS HERE, AND COPYING IS THE BUTTON INSIDE IT. A
-          click on the wall used to fire the copy flow directly, which made the
-          only way to READ an ad a commitment to remaking it — the headline, the
-          primary text, the CTA and the video were all on Meta, one tab away, on
-          the panel whose whole job is judging creative. The modal is where those
-          live; "Copy this ad" in its footer is the deliberate second click.
+      {/* A card click opens this modal to read the ad. Copying is its explicit
+          "Copy this ad" button.
 
-          ⚠️ THE MODAL CLOSES BEFORE THE COPY RUNS, and the order matters: the
-          flight starts from the creative's rect, so the rect is read here — while
-          the modal is still on screen — and handed straight to handleCopyAd. */}
+          ⚠️ The rect is read while the modal is still on screen, then the modal
+          closes and the copy runs. */}
       <CompetitorAdModal
         ad={detailAd}
         isOpen={!!detailAd}

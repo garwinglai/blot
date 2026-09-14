@@ -15,14 +15,7 @@ import { nextPrefill } from "./prefillUrl";
 /**
  * Three steps: what you sell, what you want, and the page. Only the last is required.
  *
- * ⚠️ THE PRODUCT IS WHAT TURNS THE MATCH CHECK ON, and it stays optional on purpose. Without it Blot
- * cannot compare the page to anything, and the honest failure is to SAY so — the alternative it used
- * to reach for was reading a price off the page and reporting it back as verified, which proves only
- * that the page agrees with itself.
- *
- * ⚠️ THE OBJECTIVE AND PRODUCT COME FIRST, BEFORE THE URL. They decide what Blot judges the page
- * against, so asking for them after the address made them look like afterthoughts on the thing that
- * mattered. Asked first, in order, they read as the setup for the read rather than extra fields.
+ * The product turns the match check on, and stays optional on purpose.
  *
  * Only the product ID is posted. The price is read server-side from the record, because the whole
  * value of the check is catching "your record says $34.95, the page says $37.00", and a price the
@@ -37,14 +30,7 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
   const [productId, setProductId] = useState(null);
   const [objective, setObjective] = useState(null);
   const [touched, setTouched] = useState(false);
-  /**
-   * The last address WE filled in, so switching products can replace it.
-   *
-   * ⚠️ WITHOUT THIS, THE SECOND PRODUCT NEVER TOOK. The prefill was guarded by "is the box empty",
-   * which our own previous prefill fails — so picking a second product left the FIRST one's URL in
-   * place and Blot read the wrong page. Held as state rather than a ref because the comparison
-   * happens during an event, not a render.
-   */
+  // The last address we filled in, so switching products can replace it. See nextPrefill.
   const [prefilled, setPrefilled] = useState("");
   const [addingProduct, setAddingProduct] = useState(false);
 
@@ -52,11 +38,9 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
    * The address chat sent over, when the owner asked Blot to analyze a page and pressed the button
    * under its reply.
    *
-   * ⚠️ CONSUMED ONCE AND CLEARED, or it re-fills the box every time they come back to this screen
-   * — including after they have analyzed that page, edited the address, and pressed Analyze again.
-   * ⚠️ AND IT OVERWRITES WHAT IS THERE, unlike the product prefill below. This one is the owner's
-   * own explicit instruction one click ago; deferring to a leftover value from a previous session
-   * would ignore the thing they just asked for.
+   * ⚠️ Consumed once and cleared, or it re-fills the box every time they come back to this screen.
+   * It overwrites what is there, unlike the product prefill, because it is the owner's explicit
+   * instruction one click ago.
    */
   useEffect(() => {
     if (!landingPrefill) return;
@@ -79,18 +63,12 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
     onAnalyze({ url: normalized, productId: productId || null, objective: objective || null });
   };
 
-  /**
-   * Picking a product fills in the address it already knows — including when a different product
-   * already filled it in. It still never overwrites what the OWNER typed: the page they want read is
-   * often not the product's canonical URL, and silently replacing it would analyze the wrong page
-   * and look like it worked. See nextPrefill for the distinction that makes both true at once.
-   */
+  // Picking a product fills in its known address, replacing an earlier product's prefill but never
+  // what the owner typed. See nextPrefill.
   const pickProduct = (id, known = null) => {
     setProductId(id);
-    // ⚠️ `known` IS FOR THE JUST-CREATED PRODUCT, AND IT IS NOT OPTIONAL THERE. After ProductModal
-    // saves, `products` in this closure is still the list from before the refetch, so looking the new
-    // id up here finds nothing and the URL is silently not prefilled — the one case where prefilling
-    // helps most. The caller passes the record it already has instead of racing SWR for it.
+    // ⚠️ Pass `known` for a just-created product. After ProductModal saves, `products` in this
+    // closure is the pre-refetch list, so the lookup finds nothing and the URL is not prefilled.
     const productUrl = known ?? products.find((p) => p.dbId === id)?.product_url;
     const next = nextPrefill({ url, prefilled, productUrl });
     if (next === null) return;
@@ -98,10 +76,8 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
     setPrefilled(next);
   };
 
-  // ⚠️ `dbId` IS THE ROW ID; `id` IS THE SHOPIFY ID. Sending the Shopify one fails the API's UUID
-  // check, which resolves the product to null — and that does not error, it silently turns the match
-  // check off. productChoices already keys on dbId; products without one are dropped rather than
-  // offered as a choice that cannot work.
+  // ⚠️ `dbId` is the row id, `id` is the Shopify id. The Shopify id fails the API's UUID check,
+  // which silently turns the match check off. Products without a dbId are not offered.
   const productOptions = [
     { key: "", label: "Not for a specific product" },
     ...productChoices(products.filter((p) => p.dbId)),
@@ -110,11 +86,8 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
   // `goodFor` is the objective's own "best for" list, so the description cannot drift from the
   // options the rest of the app offers.
   //
-  // ⚠️ "GENERAL REVIEW" IS THE ABSENCE OF AN OBJECTIVE, NOT A SIXTH ONE. It posts no objective, so
-  // buildPageAnalysisBrief omits the conversion-action line and judges the page on its own terms —
-  // the behaviour was always there, hiding behind a label ("Not sure yet") that read as a gap the
-  // owner should come back and fill rather than a legitimate choice. A separate option doing the
-  // same thing would be two doors to one room.
+  // "General review" is the absence of an objective, not another one. It posts no objective, so
+  // buildPageAnalysisBrief omits the conversion-action line and judges the page on its own terms.
   const objectiveOptions = [
     { key: "", label: "General review", description: "No campaign in mind, just read the page" },
     ...OBJECTIVE_OPTIONS.map((o) => ({
@@ -178,8 +151,6 @@ export default function AnalyzeForm({ onAnalyze, running, error }) {
               <Button type="submit" size="md" disabled={!valid || running} className="relative shrink-0">
                 {/* Only while it can actually be pressed: a shimmer on a dead button reads as broken. */}
                 {!running && valid && <AnimatedBorder rounded="rounded-md" />}
-                {/* Just "Analyze": the heading above already says what is being analyzed, and the
-                    full sentence twice in 200px was the redundancy, not emphasis. */}
                 <span className="relative">Analyze</span>
               </Button>
             </div>
