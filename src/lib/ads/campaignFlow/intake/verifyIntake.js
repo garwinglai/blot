@@ -11,9 +11,8 @@ import { normalizeSaid } from "@/lib/ai/agents/blot/simple/ownerQuote";
 
 const DAYS_PER = { day: 1, week: 7, month: 30.4 };
 
-function ownerText(transcript) {
-  return (transcript || []).filter((m) => m?.role === "user").map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
-}
+const ownerMessages = (transcript) => (transcript || []).filter((m) => m?.role === "user").map((m) => (typeof m.content === "string" ? m.content : ""));
+const ownerText = (transcript) => ownerMessages(transcript).join("\n");
 
 /** "1500" matches "$1,500", "1.5k" or "1500"; digits only, so "150" never matches "1500". */
 export function ownerSaidAmount(text, amount) {
@@ -45,9 +44,10 @@ export function verifyIntake(extracted, transcript) {
     goal,
     goal_deferred: !goal && Boolean(e.goal_deferred_quote) && ownerSaidPhrase(said, e.goal_deferred_quote),
     objective_named: e.objective_named && e.objective_quote && ownerSaidPhrase(said, e.objective_quote) ? e.objective_named : null,
-    continue_without: Boolean(e.continue_without_quote) && ownerSaidPhrase(said, e.continue_without_quote),
+    // Only from the latest message: a "skip it" said about something else earlier doesn't wave through today's gaps.
+    continue_without: Boolean(e.continue_without_quote) && ownerSaidPhrase(normalizeSaid(ownerMessages(transcript).at(-1)), e.continue_without_quote),
   };
 }
 
 /** Enough to start research: a budget (or "you pick") and a goal (or "you pick"). */
-export const intakeComplete = (v) => Boolean((v?.daily_budget_cents || v?.budget_deferred) && (v?.goal || v?.goal_deferred || v?.objective_named));
+export const intakeComplete = (v) => Boolean((v?.daily_budget_cents || v?.budget_deferred) && (v?.goal || v?.goal_deferred || v?.objective || v?.objective_named));

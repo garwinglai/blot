@@ -36,6 +36,7 @@ describe("verifyIntake", () => {
   it("recognises going ahead without the missing information only in their words", () => {
     expect(verifyIntake({ continue_without_quote: "skip that" }, t("skip that, keep going")).continue_without).toBe(true);
     expect(verifyIntake({ continue_without_quote: "go ahead without it" }, t("ok")).continue_without).toBe(false);
+    expect(verifyIntake({ continue_without_quote: "skip that" }, t("skip that, keep going", "done, margin is saved")).continue_without).toBe(false);
   });
 });
 

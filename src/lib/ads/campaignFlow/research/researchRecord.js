@@ -15,17 +15,38 @@ export const OBJECTIVES = Object.freeze(["SALES", "LEADS", "TRAFFIC", "AWARENESS
 
 /** The three things a campaign needs before any research is worth running. */
 export function normalizeIntake({
-  dailyBudgetCents = null, budgetDeferred = false, goal = null, objective = null, currency = "USD",
+  dailyBudgetCents = null, budgetDeferred = false, goal = null, goalDeferred = false, objective = null, currency = "USD",
 } = {}) {
   const budget = Number.isInteger(dailyBudgetCents) && dailyBudgetCents > 0 ? dailyBudgetCents : null;
   const upper = typeof objective === "string" ? objective.replace(/^OUTCOME_/, "").toUpperCase() : null;
+  const cleanGoal = typeof goal === "string" && goal.trim() ? goal.trim() : null;
   return {
     daily_budget_cents: budget,
     budget_deferred: !budget && Boolean(budgetDeferred),
-    goal: typeof goal === "string" && goal.trim() ? goal.trim() : null,
+    goal: cleanGoal,
+    goal_deferred: !cleanGoal && Boolean(goalDeferred),
     objective: OBJECTIVES.includes(upper) ? upper : null,
     currency: currency || "USD",
   };
+}
+
+/**
+ * This turn's verified intake over the saved one: a value the owner just said replaces
+ * the old one, and a turn that said nothing about the budget keeps the budget.
+ */
+export function mergeIntake(saved, verified, { currency } = {}) {
+  const s = saved || {};
+  const v = verified || {};
+  const newBudget = Boolean(v.daily_budget_cents || v.budget_deferred);
+  const newGoal = Boolean(v.goal || v.goal_deferred || v.objective_named);
+  return normalizeIntake({
+    dailyBudgetCents: newBudget ? v.daily_budget_cents : s.daily_budget_cents,
+    budgetDeferred: newBudget ? v.budget_deferred : s.budget_deferred,
+    goal: newGoal ? v.goal : s.goal,
+    goalDeferred: newGoal ? v.goal_deferred : s.goal_deferred,
+    objective: v.objective_named || (newGoal ? null : s.objective),
+    currency: currency || s.currency,
+  });
 }
 
 export function readResearch(conversation, { productId } = {}) {
@@ -40,6 +61,17 @@ export function hasOpenGaps(record) {
   return Boolean(record?.gaps?.length) && !record?.continued_without_at;
 }
 
+/**
+ * A re-read keeps the owner's "go ahead without it" unless it found something missing
+ * they haven't seen yet: waving through a missing margin isn't waving through a
+ * disconnected ad account.
+ */
+function keepsContinuedWithout(existing, productId, gaps) {
+  if (!existing?.continued_without_at || existing.product_id !== productId) return null;
+  const seen = new Set((existing.gaps || []).map((g) => g.id));
+  return (gaps || []).every((g) => seen.has(g.id)) ? existing.continued_without_at : null;
+}
+
 export async function persistResearch({
   supabase, userId, conversationId, conversation, productId, intake, sections, gaps, blindTo, nowIso,
 }) {
@@ -47,7 +79,7 @@ export async function persistResearch({
   return mergeConversationKey({
     supabase, userId, conversationId, conversation,
     key: CAMPAIGN_RESEARCH_KEY,
-    mutate: () => ({
+    mutate: (existing) => ({
       version: RESEARCH_VERSION,
       product_id: productId,
       intake,
@@ -55,7 +87,7 @@ export async function persistResearch({
       gaps: gaps || [],
       blind_to: blindTo || [],
       gathered_at: at,
-      continued_without_at: null,
+      continued_without_at: keepsContinuedWithout(existing, productId, gaps),
     }),
   });
 }
