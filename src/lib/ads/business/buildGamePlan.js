@@ -24,7 +24,11 @@ import { getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
  * @param {string} params.audienceStrategy - cold | cold_plus_lookalike | full_funnel
  * @param {string} params.optimizationEvent - PURCHASE, ADD_TO_CART, LEAD, etc.
  * @param {boolean} params.hasPixel - Whether active Meta pixel exists
- * @param {number|null} [params.targetCpaCents] - Break-even CPA, drives scale/pause rules
+ * @param {number|null} [params.targetCpaCents] - Per-SALE break-even (aov × margin)
+ * @param {number|null} [params.breakEvenPerResultCents] - Break-even for ONE RESULT of this
+ *   campaign. On SALES that equals targetCpaCents; on LEADS it is smaller by the close
+ *   rate, and without it the scale/pause rules refuse to emit rather than grade a lead
+ *   against a sale. See buildScalePauseRules' header.
  * @param {number|null} [params.expectedCpaCents] - Phase 4C Bayesian projection, nullable
  * @param {string|null} [params.objective] - Meta objective (OUTCOME_SALES, OUTCOME_LEADS, etc.)
  * @returns {Object} game_plan
@@ -36,6 +40,7 @@ export function buildGamePlan({
   optimizationEvent = "PURCHASE",
   hasPixel = false,
   targetCpaCents = null,
+  breakEvenPerResultCents = null,
   expectedCpaCents = null,
   objective = null,
 }) {
@@ -50,6 +55,7 @@ export function buildGamePlan({
   const contingencies = buildContingencies(optimizationEvent);
   const scalePauseRules = buildScalePauseRules({
     targetCpaCents,
+    breakEvenPerResultCents,
     expectedCpaCents,
     objective,
   });

@@ -245,7 +245,21 @@ export async function loadStrategistContext({
         // landing URL normalization with redirect-following for trackers)
         // can read prior resolutions and write new ones to
         // metadata.strategist_cache.url_resolutions.
-        loader: () => loadPastMetaAdSets({ supabase, userId, cache, cacheUpdates: updates }),
+        /**
+         * ⚠️ WHICH ACCOUNT'S HISTORY. An owner with several ad accounts is usually
+         * running several businesses, so an unscoped read plans this campaign off
+         * another business's results — numbers that are real, specific and about
+         * somebody else. The conversation remembers the answer once the account card
+         * has been answered; without it resolveAdAccount refuses to guess and this
+         * loader returns null rather than reading an arbitrary account.
+         */
+        loader: () => loadPastMetaAdSets({
+          supabase,
+          userId,
+          cache,
+          cacheUpdates: updates,
+          adAccountId: conversation?.metadata?.selected_ad_account_id || null,
+        }),
       }),
     ]);
 

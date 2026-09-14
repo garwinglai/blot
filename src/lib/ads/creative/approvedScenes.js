@@ -126,6 +126,30 @@ function normalizeScene(raw) {
     register_source: typeof raw.register_source === "string" && raw.register_source.trim()
       ? raw.register_source.trim().slice(0, 20)
       : null,
+    /**
+     * ⚠️ THE OTHER THREE DECISIONS, DROPPED BY THIS SAME WHITELIST UNTIL NOW.
+     *
+     * `register` above carries the note explaining that it "used to die here". These
+     * are the identical bug one layer over: artDirectAd decides a finish, a type
+     * setting and the evidence behind the shot, each added with a comment arguing
+     * that a decision nobody can read is one nobody can grade, and all three were
+     * computed, used to write the scene, and thrown away by this whitelist.
+     *
+     * It matters because the suspicion is that every menu in this pipeline collapses
+     * onto its rotation's starting point — 15 registers, 5 finishes, 10 type
+     * treatments, and six live prompts that all took the positional default. Proving
+     * or refuting that meant reading raw prompt strings by hand. With these
+     * persisted it is a query.
+     */
+    finish: typeof raw.finish === "string" && raw.finish.trim()
+      ? raw.finish.trim().slice(0, 40)
+      : null,
+    type_setting: typeof raw.type_setting === "string" && raw.type_setting.trim()
+      ? raw.type_setting.trim().slice(0, 60)
+      : null,
+    evidence: typeof raw.evidence === "string" && raw.evidence.trim()
+      ? raw.evidence.trim().slice(0, 400)
+      : null,
   };
 }
 

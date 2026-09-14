@@ -304,6 +304,24 @@ export const campaignPlanInputSchema = z.object({
         .describe(
           "'user_stated' = the user explicitly named this objective this conversation (e.g. 'run a traffic campaign') — the strategist then honors it and flags any tradeoff instead of re-picking. 'blot_inferred' = you chose it from context; the strategist keeps the final call and may pick a better fit.",
         ),
+      /**
+       * ⚠️ WHAT A LEAD IS WORTH. Without one of these two, a LEADS campaign has no
+       * break-even per result, and the brief's scale/pause rules refuse to emit rather
+       * than grade a lead against a sale (see buildScalePauseRules). The diagnosis beat
+       * asks for the close rate for exactly this reason — pass what the owner said.
+       */
+      close_rate_pct: z
+        .number()
+        .min(0)
+        .max(100)
+        .optional()
+        .describe("LEADS only. The share of leads that become paying customers, 0-100, as the OWNER stated it. Never your estimate. This is what turns a cost per lead into a cost per customer, and without it the plan cannot say whether a lead price is good or ruinous."),
+      lead_value_cents: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe("LEADS only. What the owner says ONE lead is worth in cents, when they name a figure directly instead of a close rate. Takes precedence over close_rate_pct."),
       lead_destination: z
         .enum(["WEBSITE", "INSTANT_FORM"])
         .optional()
@@ -960,6 +978,7 @@ export async function runCampaignPlanEmit({ args, context }) {
           pin: buildEconomicsPin({
             productId: resolvedProductId,
             objective: args.objective,
+            objectiveOrigin: args.objective_origin,
             projectedCpaCents: budgetRec.projected_cpa_cents,
             projectedRangeCents: budgetRec.projected_cpa_range_cents,
             projectedSource: budgetRec.projected_source,

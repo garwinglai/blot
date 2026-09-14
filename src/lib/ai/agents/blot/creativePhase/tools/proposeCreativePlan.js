@@ -17,13 +17,33 @@ import { MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 // Anchor source enum — must match the types renderAnchorBlock surfaces in
 // the [ANCHORS] system-prompt section. Forces Blot to ground every angle
 // in a real signal type, not a free-text citation.
+/**
+ * ⚠️ AN ENUM WITH NO TRUTHFUL OPTION PRODUCES A FALSE ANSWER, NOT A REFUSAL.
+ *
+ * Live 2026-09-10 two angles were stored with `anchor_source: "product_description"`.
+ * Neither quote came from the product description — both were `branding.value_props`
+ * entries, character for character. The model was not being careless; there was no
+ * value_props option, no pain_points option, and no [ANCHORS] block to check against,
+ * so it picked the nearest label and moved on.
+ *
+ * The four added here are the sources the planning prompt actually renders now, so the
+ * field can be answered honestly. `value_prop` is deliberately listed LAST and called
+ * out in the description, because an angle anchored on a capability line is the weakest
+ * kind and naming it should feel like an admission.
+ */
 export const ANCHOR_SOURCE_TYPES = [
   "review",
   "brand_voice_example",
   "past_winner",
   "landing_page",
+  "page_finding",
+  "pain_point",
+  "use_case",
+  "positioning",
+  "owner_said",
   "product_description",
   "brand_voice_rule",
+  "value_prop",
 ];
 
 export const angleProposalSchema = z.object({
@@ -53,7 +73,7 @@ export const angleProposalSchema = z.object({
   anchor_quote: z.string().min(8)
     .describe("Verbatim snippet from the anchor source that powers this angle. Must be real text from [ANCHORS] — never fabricate. PREFER unique anchors across the cohort. If you reuse an anchor, the angle_strategy MUST be different from the other angle using the same anchor."),
   anchor_source: z.enum(ANCHOR_SOURCE_TYPES)
-    .describe("Which anchor type the quote came from. Must match a section that appeared in [ANCHORS]."),
+    .describe("Where the quote actually came from. Name it HONESTLY — if you took the line from the brand's value propositions, say value_prop, do not say product_description. 'page_finding', 'pain_point', 'use_case' and 'positioning' are in the [ANGLE FEEDSTOCK] and [THE DIAGNOSIS] blocks; 'owner_said' is something the user typed in this thread. ⚠️ value_prop is the WEAKEST anchor there is — it is the company describing itself, so an ad built on one reads like a brochure. If more than one angle in the set is anchored on a value_prop, go back to the feedstock and find a real buyer reason instead."),
   // Differentiation forcing function — answers 'why can't a competitor in
   // this category claim this same angle?' If you can't answer this in one
   // sentence, the angle is generic slop and shouldn't be proposed.
@@ -98,13 +118,13 @@ export const angleProposalSchema = z.object({
   awareness: z.enum(AWARENESS_STAGES)
     .describe("REQUIRED. What this ad's reader ALREADY KNOWS: unaware (doesn't know they have the problem) / problem_aware (feels it, doesn't know solutions exist) / solution_aware (knows solutions, not yours) / product_aware (knows yours, hasn't bought) / most_aware (ready, needs a reason now). Pick the stage this angle actually speaks to. SPREAD the cohort across stages rather than stacking one — a set of five most_aware offer ads only ever talks to people already at the finish line. Sub-threshold budgets should concentrate on solution_aware and product_aware, where conversion is cheapest; add problem_aware only when there is volume to buy reach. This drives how loud the ad's layout should be, so getting it wrong makes an ad that looks nothing like what its reader needs."),
   angle_strategy: z.enum(ANGLE_STRATEGIES)
-    .describe("Which buyer motivation this angle attacks. PICK ONE. Across the cohort, MAXIMIZE diversity — propose at most ONE angle per strategy when the buffet has ≤8 angles. pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer. Actively REACH PAST the one or two most obvious selling points — mine the reviews and brand for a strong, less-obvious motivation (a specific pain moment, a risk/objection to remove, an identity or status the buyer wants, a novelty) so the test explores real territory instead of the same two angles every time. A good media buyer tests bets, not just the obvious. CONDITIONAL: use social_proof ONLY when real reviews/sales data exist, and offer ONLY when a real promotion (discount, free shipping, bundle, guarantee) exists — never invent either. If you can't fit a unique strategy, drop the angle instead of duplicating one."),
+    .describe("Which buyer motivation this angle attacks. PICK ONE, and NO TWO ANGLES IN A SET MAY SHARE ONE — if you cannot find a unique motivation for an angle, drop it rather than duplicate. The full list is pain / urgency / time_saving / effort_saving / identity / status / novelty / risk_reversal / social_proof / authority / objection / cost_value / offer / comparison. ⚠️ objection (the thing they believe that is wrong), comparison (why not the alternative they are already looking at) and urgency (why now rather than eventually) are the three most under-used and are usually where a non-obvious angle lives — reach for them before defaulting to pain and cost_value. CONDITIONAL: social_proof ONLY when real reviews or sales data exist, and offer ONLY when a real promotion exists — never invent either."),
   // Strategy decisions surfaced to the user at proposal time so they can
   // see+approve them BEFORE generation runs. Today these are derived inside
   // the per-ad prompt; making them load-bearing at the angle level means
   // the user reviews them as part of the angle, not as a hidden detail.
   body_framework: z.enum(FRAMEWORK_IDS).optional()
-    .describe("Which body framework drives this angle's copy structure. Use HPPA (Hook-Payoff-Proof-Ask) — the v1 framework for every awareness level. (BAB / PROOF_REVERSAL / OFFER_URGENCY are reserved for v2 and not yet built; picking them falls back to HPPA.) Optional during transition; v2 will be required."),
+    .describe("Which body framework drives this angle's copy structure. LEAVE IT OFF unless you have a specific reason to override: the angle's awareness stage already selects the right one — unaware and problem_aware take HPPA (Hook-Payoff-Proof-Ask), solution_aware takes BAB (Hook-After-Bridge-Ask), product_aware takes PROOF_REVERSAL (Hook-Proof-Objection-Ask), most_aware takes OFFER_URGENCY (Hook-Stack-Reason-Ask). Set it only to deliberately run a different structure than the stage implies. AIDA has no slots built and falls back to HPPA."),
   headline_strategy: z.enum(HEADLINE_STRATEGIES).optional()
     .describe("Which headline strategy this angle's headline will use. Vary across the cohort for diversity — don't propose three angles all using number_anchor. Pick the strategy that the anchor_quote supports best. Optional during transition; v2 will be required."),
   // The ACTUAL hook line you showed the user — the concrete opening the ad leads
