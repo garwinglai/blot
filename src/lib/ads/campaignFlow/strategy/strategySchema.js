@@ -43,6 +43,7 @@ export const strategyInputSchema = z.object({
   daily_budget_cents: z.number().int().positive(),
   budget_origin: z.enum(["owner_stated", "blot_recommended"]).describe("owner_stated when they named the number, blot_recommended when you chose it."),
   duration_days: z.number().int().min(3).max(90).describe("How long the test runs before the first real decision."),
+  duration_why: z.string().describe("Why this length: how many results it buys at the expected cost, what they can decide by then, and why not shorter or longer."),
   geo: z.object({
     scope: z.enum(["local", "city", "regional", "national", "international"]).describe("local is a radius around the business address. city needs no address."),
     cities: z.array(placeSchema).describe("For city. Empty otherwise."),
@@ -73,6 +74,7 @@ export const strategyInputSchema = z.object({
     applies_to_ad_index: z.number().int().min(0).nullable().describe("Null runs it on every ad. A 0-based index keeps it to the one ad whose angle it is."),
   }).nullable().describe("Null means full price."),
   ads: z.array(adSchema).min(1).max(12),
+  structure_why: z.string().describe("Why this many ads and angles at this budget: the spend and results each ad gets, and why not fewer or more."),
   findings: z.array(z.object({
     claim: z.string().describe("A finding the strategy rests on, stated plainly."),
     source: z.enum(EVIDENCE_SOURCES).describe("Which part of the research it comes from, or owner for something they said."),

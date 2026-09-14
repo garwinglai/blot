@@ -16,13 +16,14 @@ const offer = (over = {}) => ({ type: "discount_percent", description: "20% off"
 
 const strategy = (over = {}) => strategyInputSchema.parse({
   objective: "SALES", objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
-  budget_origin: "owner_stated", duration_days: 14,
+  budget_origin: "owner_stated", duration_days: 14, duration_why: "two weeks buys 50 sales, enough to read each ad",
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: null, close_rate_pct: null, lead_value_cents: null,
   bid_posture: "neutral", seed_interests: [], targeting_reason: "Broad lets Meta find buyers from the creative.",
   buyer: { who: "owners", does_today: "run ads themselves", believes: "agencies are the only upgrade", friction: "trust", trigger: "a bad month" },
   awareness: "solution_aware", offer: null,
   ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
+  structure_why: "two ads, one per angle, so each gets half the budget",
   findings: [{ claim: "Their page has no proof above the fold", source: "page" }],
   change_summary: null, ...over,
 });
@@ -37,6 +38,15 @@ describe("computeStrategyMath", () => {
     expect(m).toMatchObject({ start_date: "2026-09-15", learning_read_date: "2026-09-22", decision_date: "2026-09-29" });
     expect(m.break_even_per_result_cents).toBe(4425);
     expect(m.pause_above_cents).toBeGreaterThan(m.scale_below_cents);
+  });
+
+  it("prices the lengths and ad counts it did not choose, so each call can be argued", () => {
+    const m = computeStrategyMath({ strategy: strategy(), priced, product: BLOT, nowIso: NOW });
+    // $300 a day at $40 a result.
+    expect(m.results_by_test_length_days).toEqual({ 14: 105, 28: 210, 60: 450, 90: 675 });
+    expect(m.results_per_ad_by_ad_count).toMatchObject({ 1: 105, 2: 52, 4: 26, 6: 17 });
+    // Two ads at 25 results each is 50 results, 50 × $40 / $300 a day.
+    expect(m.days_until_each_ad_readable).toBe(7);
   });
 
   it("moves break-even when the offer costs margin", () => {

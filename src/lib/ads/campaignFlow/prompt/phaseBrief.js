@@ -55,7 +55,8 @@ Then write the blueprint for the owner. Cover, in whatever order and format read
 - the plan: objective, daily budget, how long the test runs and the dates that matter, what each result should cost and what they can expect to get
 - who the ads talk to
 - how many ads and angles, and for each ad its angle, hook, primary text and headline, plus the offer if there is one. Show an ad built on their own image with its thumbnail beside its copy.
-- why this strategy, this timeline and these angles, and the tradeoffs from propose_strategy in plain words
+- the reason for each call you made (objective, test length, number of ads and angles, audience), argued from the math: what a shorter or longer test and fewer or more ads would buy instead. If the math says the set can't be read, change it or say why it still fits.
+- the tradeoffs from propose_strategy in plain words, and anything they went ahead without: what it leaves open and what to send you to close it
 - how you'll judge it once live: when to read it, what cost scales, what cost pauses
 End by asking for their go, with the go_button propose_strategy returned on its own line as the last thing in the message.`;
 

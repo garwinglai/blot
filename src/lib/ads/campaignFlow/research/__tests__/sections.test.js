@@ -74,17 +74,24 @@ describe("buildAccountSection", () => {
     expect(buildAccountSection({ account: { integration: null, needsChoice: false } }).missing).toEqual(["meta_connection"]);
   });
 
-  it("reads pixel counts and groups past spend by objective", () => {
+  /**
+   * Live 2026-09-14: one campaign spent $345 for 1 lead, another $25 for 5. Both were set
+   * aside as too thin, yet the objective total averaged them to "$62 a lead" and Blot
+   * quoted it as their history.
+   */
+  it("reads pixel counts and never averages past campaigns it set aside as too thin", () => {
+    const adSet = (id, spend, conversions) => ({ ad_set_id: id, campaign_id: `c${id}`, campaign: `Campaign ${id}`, campaign_objective: "OUTCOME_LEADS", performance: { spend_cents: spend, conversions } });
     const s = buildAccountSection({
       account: { integration: { id: "i1", metadata: { ad_account_name: "Blot Ads" } } },
       pixelVolumes: { PURCHASE: 12, LEAD: 0 },
-      pastAdSets: [{ ad_set_id: "s1", campaign_id: "c1", campaign_objective: "OUTCOME_LEADS", performance: { spend_cents: 34547, conversions: 1 } }],
+      pastAdSets: [adSet("s1", 34547, 1), adSet("s2", 2471, 5)],
       objective: "LEADS",
       dailyBudgetCents: 5000,
     });
     expect(s.pixel).toMatchObject({ state: "read", purchases_28d: 12 });
-    expect(s.past.count).toBe(1);
-    expect(s.past.by_objective[0]).toMatchObject({ objective: "LEADS", results: 1 });
+    expect(s.past.count).toBe(2);
+    expect(s.past.by_objective).toBeUndefined();
+    expect(s.past.set_aside.map((a) => a.spend_display)).toEqual(["$345.47", "$24.71"]);
   });
 });
 

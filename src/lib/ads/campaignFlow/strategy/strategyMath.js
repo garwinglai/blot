@@ -38,8 +38,12 @@ export function computeStrategyMath({ strategy, priced, product, nowIso }) {
     : strategy.objective === "LEADS" ? leadBreakEven(strategy, perSaleAfter, priced?.revenue_per_order_cents)
       : null;
 
-  const resultsOverTest = cost ? Math.floor((budget * strategy.duration_days) / cost) : null;
+  const resultsOver = (days) => (cost ? Math.floor((budget * days) / cost) : null);
+  const resultsOverTest = resultsOver(strategy.duration_days);
   const perAdResults = resultsOverTest == null ? null : Math.floor(resultsOverTest / adCount);
+  // The alternatives, so a length and an ad count are argued against what else the budget buys.
+  const lengths = [...new Set([14, 28, 60, 90, strategy.duration_days])].sort((a, b) => a - b);
+  const adCounts = [...new Set([1, 2, 3, 4, 6, adCount])].sort((a, b) => a - b);
   const learningDays = priced?.days_to_learning_events ?? null;
 
   const rules = buildScalePauseRules({
@@ -61,6 +65,9 @@ export function computeStrategyMath({ strategy, priced, product, nowIso }) {
     results_per_ad: perAdResults,
     each_ad_readable: perAdResults == null ? null : perAdResults >= MIN_CONVERSIONS_PER_AD,
     min_results_per_ad: MIN_CONVERSIONS_PER_AD,
+    days_until_each_ad_readable: cost ? Math.ceil((adCount * MIN_CONVERSIONS_PER_AD * cost) / budget) : null,
+    results_by_test_length_days: cost ? Object.fromEntries(lengths.map((d) => [d, resultsOver(d)])) : null,
+    results_per_ad_by_ad_count: resultsOverTest == null ? null : Object.fromEntries(adCounts.map((n) => [n, Math.floor(resultsOverTest / n)])),
     learning_floor_daily_cents: priced?.learning_floor_daily_cents ?? null,
     learning_days: learningDays,
     start_date: start,

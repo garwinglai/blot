@@ -32,15 +32,23 @@ export function buildAccountSection({
         : pixelVolumes ? { state: "read", ...pixelSignal(pixelVolumes) }
           : { state: "unreadable" };
 
-  const past = connected && Array.isArray(pastAdSets)
-    ? {
-      ...selectPastEvidence({
-        pastAdSets, relevance: pastRelevance, objective, pinnedCampaignId,
-        productId, productNames: taggedProductNames, currency,
-      }),
-      by_objective: pastObjectives(pastAdSets, currency, dailyBudgetCents),
-    }
-    : null;
+  const past = connected && Array.isArray(pastAdSets) ? pastSection() : null;
+
+  /**
+   * Totals by objective cover only the ad sets the evidence floors kept. Averaging the
+   * ones set aside as too thin blends a $345 lead with a $5 one into a cost nobody paid,
+   * and Blot quoted that average as their history. Set-aside campaigns still arrive one
+   * by one, each with why it can't be planned from.
+   */
+  function pastSection() {
+    const evidence = selectPastEvidence({
+      pastAdSets, relevance: pastRelevance, objective, pinnedCampaignId,
+      productId, productNames: taggedProductNames, currency,
+    });
+    const keptIds = new Set((evidence.used || []).map((u) => u.ad_set_id));
+    const kept = pastAdSets.filter((r) => keptIds.has(r?.ad_set_id));
+    return kept.length ? { ...evidence, by_objective: pastObjectives(kept, currency, dailyBudgetCents) } : evidence;
+  }
 
   const missing = [];
   if (!connected && !choosingAccount) missing.push("meta_connection");
