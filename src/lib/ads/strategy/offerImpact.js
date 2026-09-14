@@ -1,18 +1,9 @@
 /**
  * What an offer does to the money, stated as a before and an after.
  *
- * ## Why this is its own function
- *
- * The offer's economic impact is already applied in two places — the budget cascade and
- * the plan brief — through one shared helper, so the budget card and the brief cannot
- * split-brain. But both of those run at BUILD time, long after the owner agreed to a
- * budget that was priced without the offer. Nothing has ever told them the number moved.
- *
- * This is the same arithmetic, run at the moment the offer is decided, so Blot can say
- * "that takes your break-even from $31 to $25" in the turn where it is still free to
- * change their mind. It deliberately reuses applyOfferToEconomics rather than
- * recomputing the impact, because a third opinion on what a discount costs is exactly
- * the split-brain the shared helper exists to prevent.
+ * The same arithmetic the budget cascade and the plan brief apply at build time, through
+ * the same shared helper, run when a strategy is priced so the owner hears how the offer
+ * moves break-even before they agree to it.
  *
  * ## ⚠️ REVENUE PER ORDER, NOT THE BASKET AOV
  *
@@ -102,22 +93,4 @@ export function computeOfferImpact({
       : after.break_even_cents - before.break_even_cents,
     unknowable: null,
   };
-}
-
-/**
- * Is the projected cost per sale now above what a sale can pay for?
- *
- * ⚠️ THE ONE QUESTION AN OFFER CAN CHANGE THE ANSWER TO. A campaign that was
- * comfortably profitable at full price can go underwater on a discount, and that flip
- * is the entire reason to show the owner a number instead of a reassuring sentence.
- * Returns null when either side is unknown rather than a cheerful false.
- */
-export function goesUnderwater(impact, projectedCpaCents) {
-  const after = impact?.after?.break_even_cents;
-  if (!Number.isFinite(after) || !Number.isFinite(projectedCpaCents)) return null;
-  const wasFine = Number.isFinite(impact?.before?.break_even_cents)
-    ? projectedCpaCents <= impact.before.break_even_cents
-    : null;
-  const nowFine = projectedCpaCents <= after;
-  return { now_underwater: !nowFine, flipped: wasFine === true && !nowFine };
 }
