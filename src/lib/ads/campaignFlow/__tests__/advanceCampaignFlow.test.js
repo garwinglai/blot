@@ -27,6 +27,14 @@ describe("advanceCampaignFlow", () => {
     expect(out.gathered).toBe(false);
   });
 
+  it("reads intake with no product picked, and researches nothing", async () => {
+    const supabase = fakeSupabase();
+    const gather = gathered();
+    const out = await advanceCampaignFlow(args(supabase, { productId: null, transcript: t("$300/day, more trial signups"), extract: async () => ({ daily_budget_cents: 30000, goal: "trial signups" }), gather }));
+    expect(gather).not.toHaveBeenCalled();
+    expect(out.intake).toMatchObject({ daily_budget_cents: 30000, goal: "trial signups" });
+  });
+
   it("reads and saves research the turn the intake completes", async () => {
     const supabase = fakeSupabase();
     const gather = gathered([{ id: "margin" }]);

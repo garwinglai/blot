@@ -66,15 +66,16 @@ const STATUS = {
 /**
  * How hard a turn reasons, and on which model.
  *
- * The strategy is the turn the whole campaign is argued on, and it happens once, so the
- * first proposal is written by the strongest model at the deepest tier whatever the
- * composer is set to. Discussing or revising it after that is judgment on a document
- * that already exists, so it stays on the chat model.
+ * The strategy is the turn the whole campaign is argued on, so the first proposal is
+ * written by the strongest model whatever the composer is set to. It runs at the middle
+ * effort: the numbers are already computed, research may have run earlier in the same
+ * request, and the request has five minutes. Discussing or revising it afterwards is
+ * judgment on a document that already exists, so it stays on the chat model.
  */
 export function phaseSettings(phase, { strategy = null } = {}) {
   const writesStrategy = phase === PHASES.STRATEGY && !currentStrategy(strategy);
   if (writesStrategy) {
-    return { effortTier: EFFORT_TIERS.DEEP, forcedModel: "claude-opus", restingStatus: "Writing your strategy...", writesStrategy };
+    return { effortTier: EFFORT_TIERS.MID, forcedModel: "claude-opus", restingStatus: "Writing your strategy...", writesStrategy };
   }
   const effortTier = phase === PHASES.INTAKE || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
   const restingStatus = phase === PHASES.STRATEGY ? "Working through your strategy..." : STATUS[phase] || null;

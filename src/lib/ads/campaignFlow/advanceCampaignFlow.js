@@ -53,12 +53,18 @@ export async function advanceCampaignFlow({
   extract = extractIntake, gather = gatherResearch, saveFacts = saveProductFacts, nowIso,
 }) {
   const io = { supabase, userId, conversationId, conversation };
+  // No product yet: nothing to research, but what they said about budget and goal still
+  // counts, so the next question asks only for what is missing.
+  if (!productId) {
+    const verified = await extract({ transcript, productTitle: null, meter });
+    return { gathered: false, intake: mergeIntake(null, verified, { currency }), research: null, strategy: null };
+  }
   const saved = readResearch(conversation, { productId });
   let step = { gathered: false };
 
-  if (productId && (!saved || hasOpenGaps(saved))) {
+  if (!saved || hasOpenGaps(saved)) {
     step = await advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso });
-  } else if (productId) {
+  } else {
     const strategy = readStrategyRecord(conversation, { productId });
     if (strategy?.current && !isAgreed(strategy) && ownerSaidGo(transcript)) {
       await markStrategyAgreed({ ...io, ownerSaid: lastUserText(transcript), nowIso });

@@ -43,8 +43,8 @@ describe("hasCampaignIntent", () => {
 });
 
 describe("phaseSettings", () => {
-  it("puts only the first strategy on Opus at the deep tier", () => {
-    expect(phaseSettings(PHASES.STRATEGY)).toMatchObject({ effortTier: EFFORT_TIERS.DEEP, forcedModel: "claude-opus", writesStrategy: true });
+  it("puts only the first strategy on Opus", () => {
+    expect(phaseSettings(PHASES.STRATEGY)).toMatchObject({ effortTier: EFFORT_TIERS.MID, forcedModel: "claude-opus", writesStrategy: true });
     expect(phaseSettings(PHASES.STRATEGY, { strategy: strategy() })).toMatchObject({ effortTier: EFFORT_TIERS.MID, forcedModel: null });
     expect(phaseSettings(PHASES.INTAKE).effortTier).toBe(EFFORT_TIERS.BASE);
     expect(phaseSettings(PHASES.GAPS).restingStatus).toBe("Going over what's missing...");
