@@ -24,7 +24,6 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/ads/creative/applyAssetMapping", () => ({ applyAssetMapping: vi.fn((a) => a) }));
 vi.mock("@/lib/ai/agents/blot/simple/ownerQuote", async (orig) => orig());
 
 import { ownerWords, ownerReallySaid, normalizeSaid } from "../ownerQuote";

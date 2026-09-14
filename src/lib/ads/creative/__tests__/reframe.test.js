@@ -92,7 +92,6 @@ describe("recomposeInstruction", () => {
  */
 describe("which instruction each caller uses", () => {
   const AUTOMATED = [
-    "app/api/cohort-drafts/[planId]/rows/[adIndex]/reframe/route.js",
     "app/api/cohort-drafts/[planId]/use-creative/route.js",
   ];
 

@@ -1,23 +1,12 @@
 import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 
 /**
- * The rail's rows, as data.
+ * The rail's rows, as plain data. AppRail maps them to icons, and the tutorial
+ * tests check its "Next up: Creatives" headings against the same list, so a
+ * heading can never name a row the owner won't find.
  *
- * ⚠️ IT EXISTS SO THE TUTORIAL CAN CHECK ITSELF AGAINST THE REAL MENU. The
- * walkthrough prints "Next up: Creatives" headings, and the whole point of that
- * word is that the owner is about to go looking for it in the rail on the left.
- * A test used to validate those headings against a bulleted list of the menu
- * inside the tutorial copy, which worked right up until that list was removed as
- * redundant — at which point the headings were validated against nothing.
- *
- * ⚠️ PURE, AND THAT IS WHY IT IS NOT IN AppRail. Icons are React and the rail is
- * a client component that pulls motion and heroicons, so a node test cannot
- * import it. Labels and ids are plain data and belong somewhere plain. AppRail
- * maps these to icons and owns everything about how they look.
- *
- * ⚠️ IT IS THE ROWS, NOT EVERY PANEL. Integrations and Settings live behind the
- * account menu at the foot of the rail, so they are deliberately absent: a
- * tutorial heading naming one would send the owner scanning a rail it is not in.
+ * Kept free of React so a node test can import it. Settings and Integrations
+ * live in the account menu, not the rail, so they are deliberately absent.
  */
 export const RAIL_ROWS = [
   { id: "campaigns", label: "Campaigns" },

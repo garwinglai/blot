@@ -21,7 +21,6 @@ import { deriveWatchConditions, evaluateWatchTriggers, partitionConditions, days
 import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "@/services/analysis/monitor/buildMonitorSnapshot";
 import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
 import { readCreativeOffer } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
-import { assessAngleFidelity, summarizeFidelityGaps } from "@/lib/ai/agents/blot/creativePhase/generation/angleFidelity";
 
 const RUN = process.env.DOGFOOD_DB === "1";
 const DOGFOOD_USER = process.env.DOGFOOD_USER || "9f1e3e8e-807c-4bec-8678-4d1339812bd1"; // garwing@blot.dev
@@ -159,37 +158,6 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
       const trips = [...planTrips, ...metricTrips];
       if (trips.length === 0) L("  → nothing tripped (healthy / too early)");
       else trips.forEach((t) => L(`  → TRIP [${t.key}]: ${t.message} ${t.decision}`));
-    }
-    expect(true).toBe(true);
-  });
-
-  it("CREATIVE FIDELITY — do the locked angles on real plans carry what generation needs?", async () => {
-    // The angle is discussed + locked, and buildAdPrompt reads every field — but
-    // each is optional and silently falls back when absent (invented hook,
-    // framework swap). This reads the REAL locked angles off creative_cohort_drafts
-    // and reports where a chat agreement wouldn't reach the ad. Read-only.
-    L("═══ CREATIVE ANGLE FIDELITY ═══");
-    const planIds = plans.map((p) => p.id);
-    if (!planIds.length) { L("no plans — skipping."); return; }
-    const { data: drafts } = await supabase
-      .from("creative_cohort_drafts")
-      .select("plan_id, creatives")
-      .in("plan_id", planIds);
-    const withAngles = (drafts || []).filter((d) => Array.isArray(d.creatives) && d.creatives.some((c) => c?.angle));
-    if (!withAngles.length) { L("no locked angles yet — build a campaign through lock_creative_angles first."); return; }
-    for (const d of withAngles) {
-      const angles = [];
-      const seen = new Set();
-      for (const c of d.creatives) {
-        const label = c?.angle?.label;
-        if (c?.angle && label && !seen.has(label)) { seen.add(label); angles.push(c.angle); }
-      }
-      L(`plan ${d.plan_id.slice(0, 8)}: ${angles.length} locked angle(s)`);
-      for (const a of angles) {
-        const f = assessAngleFidelity(a);
-        if (f.faithful) L(`  ✓ "${a.label}" — faithful (hook + strategy + framework + buyer_reason all locked)`);
-        else L(`  ⚠ "${a.label}" — gaps: ${summarizeFidelityGaps(f)} → ${f.gaps.map((g) => g.effect).join("; ")}`);
-      }
     }
     expect(true).toBe(true);
   });

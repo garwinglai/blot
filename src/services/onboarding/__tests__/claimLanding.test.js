@@ -176,19 +176,13 @@ describe("what the claim hands the first screen", () => {
    */
   it("enrols the welcome tutorial only where onboarding completes", () => {
     const claim = read("services/onboarding/claimLead.js");
-    const complete = read("app/api/onboarding/complete/route.js");
 
-    // Both onboarding-completing writes enrol.
     expect(claim).toContain("enrollInTutorial");
     expect(claim).toContain("onboarding_completed: true");
-    expect(complete).toContain("enrollInTutorial");
-    expect(complete).toContain("onboarding_completed: true");
 
-    // And nothing else does, except the dev-only reset, which is guarded on the
-    // environment in the route itself.
+    // And nothing else does.
     const callers = grepRepo("enrollInTutorial");
     expect(callers.sort()).toEqual([
-      "app/api/onboarding/complete/route.js",
       "lib/tutorial/enrollTutorial.js",
       "services/onboarding/claimLead.js",
     ]);

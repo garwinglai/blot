@@ -1,6 +1,6 @@
 # Evals — Synthetic regression suite for Blot's LLM-driven decisions
 
-Blot's LLM calls (plan generation, vision pass, analyzer synthesis) are the parts most prone to silent regression: a prompt tweak or model swap can break creative quality without breaking a single unit test. This eval suite freezes a small set of representative business profiles, runs them through the live services, and grades the output along two axes:
+Blot's LLM calls (plan generation) are the parts most prone to silent regression: a prompt tweak or model swap can break creative quality without breaking a single unit test. This eval suite freezes a small set of representative business profiles, runs them through the live services, and grades the output along two axes:
 
 - **Deterministic checks** — math, compliance, Meta constraints, internal consistency, citation validity. Boolean pass/fail.
 - **LLM judges** — angle quality, strategy coherence, etc. 1-5 scores with reasoning.
@@ -15,7 +15,7 @@ npm run eval
 npm run eval -- --profile skincare-dtc-50day
 
 # Run a specific runner only
-npm run eval -- --runner analyzer
+npm run eval -- --runner plan
 
 # Skip LLM judges (faster + cheaper for CI on every commit)
 npm run eval -- --no-llm
@@ -29,7 +29,7 @@ The runner writes a JSON report to `evals/reports/<timestamp>.json` and prints a
 evals/
   profiles/              ← JSON fixtures (one per business archetype)
   expected-shapes/       ← Markdown describing what "good output" looks like for each profile
-  runners/               ← Per-system runners (plan, cohort, analyzer, vision)
+  runners/               ← Per-system runners (plan)
   checks/                ← Pure-JS deterministic checks
   judges/                ← LLM-driven judges (1-5 scores)
   cli.js                 ← CLI entry point

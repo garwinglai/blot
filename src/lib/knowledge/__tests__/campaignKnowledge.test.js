@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { redactText, redactDeep } from "../redactBrand";
 import { campaignKnowledgeRow, budgetBand } from "../campaignKnowledgeRow";
-import { buildCrossAccountPriors, MIN_SAMPLE } from "../crossAccountPriors";
 
 describe("redactBrand", () => {
   it("strips the brand but keeps the lesson", () => {
@@ -75,38 +74,5 @@ describe("campaignKnowledgeRow", () => {
   it("returns null without a learning or a plan", () => {
     expect(campaignKnowledgeRow({ learning: null, plan })).toBeNull();
     expect(campaignKnowledgeRow({ learning: settled, plan: null })).toBeNull();
-  });
-});
-
-describe("buildCrossAccountPriors", () => {
-  const row = (spend, results, clicks = 100, impressions = 10000) => ({
-    spend_cents: spend, result_count: results, clicks, impressions, roas: 2, days_with_data: 14,
-    winning_angles: ["social proof"], losing_angles: [],
-  });
-
-  it("returns null below the minimum sample so one stranger is not a benchmark", () => {
-    expect(buildCrossAccountPriors([row(10000, 5)])).toBeNull();
-    expect(buildCrossAccountPriors(Array(MIN_SAMPLE - 1).fill(row(10000, 5)))).toBeNull();
-  });
-
-  // Pooling, not averaging: a $50 campaign must not outvote a $5,000 one.
-  it("pools counts rather than averaging per-campaign rates", () => {
-    const priors = buildCrossAccountPriors([row(100000, 10), row(5000, 5), row(5000, 5)]);
-    // 110000 cents over 20 results = 5500, not the mean of the three CPAs.
-    expect(priors.cpa_cents).toBe(5500);
-    expect(priors.campaigns).toBe(3);
-    expect(priors.source).toBe("cross_account");
-  });
-
-  it("ranks angles by how many campaigns saw them win", () => {
-    const priors = buildCrossAccountPriors([row(1000, 1), row(1000, 1), row(1000, 1)]);
-    expect(priors.winning_angles[0]).toEqual({ angle: "social proof", campaigns: 3 });
-  });
-
-  it("survives rows with missing metrics instead of emitting NaN", () => {
-    const sparse = { spend_cents: null, result_count: null, clicks: null, impressions: null };
-    const priors = buildCrossAccountPriors([sparse, sparse, sparse]);
-    expect(priors.cpa_cents).toBeNull();
-    expect(priors.ctr_pct).toBeNull();
   });
 });

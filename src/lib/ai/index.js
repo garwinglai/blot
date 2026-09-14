@@ -9,6 +9,6 @@
  * - diagnostics/      v5 diagnostic helpers
  */
 
-export { chatModel, fastModel, visionModel, generateTextWithFallback, generateObjectWithFallback, streamTextWithFallback, buildMentionContext } from "./core";
+export { generateTextWithFallback, generateObjectWithFallback, streamTextWithFallback } from "./core";
 export { generateTitle } from "./agents/titler";
-export { analyzeBrandFromContent, extractLogoUrl, analyzeVisualProfile, classifyImages, filterImagesBySize } from "./agents/brand";
+export { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "./agents/brand";

@@ -11,7 +11,7 @@ import {
   RectangleStackIcon,
   ShoppingBagIcon,
 } from "@heroicons/react/24/outline";
-import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
+import { RAIL_ROWS } from "@/lib/workspace/railRows";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useTutorial } from "@/contexts/TutorialContext";
 import { FEATURE } from "@/lib/tutorial/tutorialSteps";
@@ -27,47 +27,22 @@ import RailLogo from "./RailLogo";
 import RailUserMenu from "./RailUserMenu";
 
 /**
- * The panels, in the order an owner meets them.
- *
- * ⚠️ RESEARCH IS NOT MISSING, IT MOVED. Competitor ads are a tab of Creatives now
- * (see CreativesTabs) — the same public Ad Library, one click from the creatives
- * it exists to inform, instead of a fifth destination competing with them. The
- * `research` panel id still exists and still deep-links; nothing points at it from
- * here.
- *
- * ⚠️ SETTINGS IS NOT MISSING EITHER, AND NOR IS INTEGRATIONS. Both live behind
- * the account row at the foot of the rail — see RailUserMenu. Integrations had a
- * row of its own for a while, on the reasoning that connecting Meta is the step
- * the whole product waits on; it is a once-per-account job rather than a place
- * anyone returns to, so it is back in the account menu and the rail is a row
- * shorter for it. Owner's call 2026-09-10.
- *
- * ⚠️ LANDING PAGE IS GONE FROM HERE ON A KILL SWITCH, NOT DELETED. The panel,
- * its routes and its deep links all still work — this only stops it being a
- * destination people can walk into. See landingPageEnabled.js, and note that the
- * two welcome-tutorial steps pointing at this row are gated by the same flag.
+ * The panel rows come from RAIL_ROWS so the tutorial's "Next up" headings are
+ * tested against the menu people actually see. Settings and Integrations live
+ * in RailUserMenu. The landing row is behind LANDING_PAGE_ENABLED.
  */
-const PANEL_ITEMS = [
-  { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns" },
-  // ⚠️ TWO PANELS, ONE ROW. Competitor ads is the `research` panel rendered as the
-  // third Creatives tab, so without `also` the row would go dark the moment you
-  // opened that tab — the rail saying you are nowhere while the panel says you are
-  // in Creatives.
-  { id: "assets", icon: PhotoIcon, label: "Creatives", also: ["research"] },
-  // ⚠️ A GLOBE, NOT A DOCUMENT AND NOT A BROWSER WINDOW. It was DocumentIcon,
-  // which made a third rectangle in a six-row column — Campaigns is a stack of
-  // them and Creatives is a photo frame — and at 18px this column is sorted by
-  // silhouette before anything else is read. WindowIcon is the more literal
-  // "web page" but it is a rectangle too, so it fixes nothing. The globe is the
-  // only round shape here, which is what makes the row findable without reading
-  // it, and it says "a page on the web" rather than "a file". The usual globe
-  // risk (locale, region) does not apply: nothing in this rail switches either.
-  ...(LANDING_PAGE_ENABLED
-    ? [{ id: "landing", icon: GlobeAltIcon, label: "Landing page" }]
-    : []),
-  { id: "products", icon: ShoppingBagIcon, label: "Products" },
-  { id: "brandkit", icon: PaintBrushIcon, label: "Brand" },
-];
+const ROW_ICONS = {
+  campaigns: RectangleStackIcon,
+  assets: PhotoIcon,
+  // The only round icon in the column, so the row is findable by shape at 18px.
+  landing: GlobeAltIcon,
+  products: ShoppingBagIcon,
+  brandkit: PaintBrushIcon,
+};
+// Competitor ads is the `research` panel shown as a Creatives tab, so the
+// Creatives row stays lit while that tab is open.
+const ROW_ALSO = { assets: ["research"] };
+const PANEL_ITEMS = RAIL_ROWS.map((row) => ({ ...row, icon: ROW_ICONS[row.id], also: ROW_ALSO[row.id] }));
 
 const EASE = [0.4, 0, 0.2, 1];
 

@@ -37,7 +37,6 @@ const ALLOWLIST = new Map([
   ["lib/ai/agents/blot/imageTools/upscaleImage.js", "upscale is mechanical"],
   // DERIVATIVE: re-renders an image the owner already approved into another ratio.
   // Gating these would mean approving the same picture three times.
-  ["app/api/cohort-drafts/[planId]/rows/[adIndex]/reframe/route.js", "ratio variant of an approved image"],
   ["app/api/cohort-drafts/[planId]/use-creative/route.js", "ratio variants on approval"],
   // DIRECT MANIPULATION: the owner is the author, live, on their own canvas.
   ["app/api/canvas/edit/route.js", "canvas is direct manipulation"],

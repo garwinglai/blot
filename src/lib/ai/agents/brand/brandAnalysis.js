@@ -8,9 +8,6 @@ import { ANALYSIS_SYSTEM_PROMPT } from "./analysisPrompts";
 import { extractColorHints } from "./colorAnalysis";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 
-// Re-export logoExtraction for backwards compatibility
-export { extractLogoUrl } from "./logoExtraction";
-
 /**
  * Combine content from multiple crawled pages
  */

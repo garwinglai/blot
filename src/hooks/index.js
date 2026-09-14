@@ -27,9 +27,6 @@ export {
   useMetaRegionBreakdown,
 } from "./meta";
 
-// Ads (generated ads, layers, editor)
-export { useAds, useAd, useAdLayers, useAdEditor } from "./ads";
-
 // Integrations
 export { useIntegrations } from "./integrations";
 
@@ -37,20 +34,11 @@ export { useIntegrations } from "./integrations";
 export { useExecuteBlotAction } from "./actions";
 
 // UI utilities
-export { useClickOutside, useTypewriter } from "./ui";
+export { useClickOutside } from "./ui";
 
 // Feedback
 export { useFeedback } from "./feedback";
 export { useReviewPrompt } from "./reviews";
-
-// Onboarding
-export {
-  useOnboarding,
-  useBackgroundImport,
-  useBackgroundShopifyHydration,
-  useShopifyData,
-  usePlatformDetection,
-} from "./onboarding";
 
 // Getting Started
 
@@ -61,10 +49,8 @@ export { useProducts } from "./products";
 export { useNotifications } from "./notifications";
 
 // Campaign health
-export { useCampaignHealth, useCampaignsHealth, useCampaignBenchmarks, useMarkViewed } from "./campaign";
+export { useCampaignHealth, useCampaignBenchmarks } from "./campaign";
 
 // Settings
 export { useEmailPreferences } from "./settings";
 
-// Utils
-export { useAutoSave } from "./utils";

@@ -1,7 +1,6 @@
 export { formatCurrency, formatNumber, formatDate, formatAdSetBudget, extractResultsFromInsightRow, displayCtr, formatCtr } from "./utils";
 export { TableLoading, TableError, TableEmpty } from "./TableStates";
 export { default as FrequencyBadge } from "./FrequencyBadge";
-export { default as RowFunnel } from "./RowFunnel";
 export { default as FlowBar } from "./FlowBar";
 export { default as AdPreview } from "./AdPreview";
 export { funnelStages, objectiveFamily } from "./funnelStages";

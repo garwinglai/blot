@@ -1,1 +1,0 @@
-export { GradientTile } from "./GradientTile";

@@ -4,7 +4,7 @@
  *
  *   npm run eval                          ← run every profile through every runner
  *   npm run eval -- --profile <id>        ← single profile
- *   npm run eval -- --runner analyzer     ← single runner across all profiles
+ *   npm run eval -- --runner plan         ← single runner across all profiles
  *   npm run eval -- --no-llm              ← skip LLM judges (cheaper CI runs)
  *
  * Reports go to evals/reports/<iso>.json + a console summary.
