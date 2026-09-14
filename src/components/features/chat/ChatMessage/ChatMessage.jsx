@@ -5,7 +5,6 @@ import { motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
-import { ChevronRightIcon as ChevronRightSolid } from "@heroicons/react/24/solid";
 import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
@@ -34,7 +33,7 @@ import FreshChatSuggestion from "./FreshChatSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
 import BuildMethodChoice from "./BuildMethodChoice";
 import PanelLinkButton from "./PanelLinkButton";
-import GoTab, { linkText } from "./GoTab";
+import ActionTab, { linkText } from "./ActionTab";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import OpenPageAnalysisCard from "../OpenPageAnalysisCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
@@ -118,29 +117,6 @@ const AI_MENTION_COLORS = {
   asset: "text-plum",
   integration: "brand-sweep-text font-semibold",
 };
-
-/**
- * Inline chip that sends a reply for the owner. The AI writes [label](/action/say?text=...)
- * to send those words. The go button is its own row: see GoTab.
- *
- * `stale` disables the chip once the owner has moved past this turn, so a tap in
- * scrollback can't answer a question that is no longer open.
- */
-function ActionChip({ children, text, onSendMessage, stale }) {
-  const disabled = !onSendMessage || stale || !text;
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={() => onSendMessage?.(text)}
-      title={stale ? "You've already moved past this — start a new turn to continue." : undefined}
-      className="inline-flex items-center gap-0.5 mx-1 px-2.5 py-1 rounded-md bg-plum text-on-plum text-[11px] font-semibold leading-none align-middle hover:bg-plum/85 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-plum transition-colors cursor-pointer"
-    >
-      <span>{children}</span>
-      <ChevronRightSolid className="w-3 h-3" />
-    </button>
-  );
-}
 
 /** Markdown rendering for AI messages — clean, on-brand typography.
  *
@@ -245,12 +221,11 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
         : null;
       return <PanelLinkButton panel={panel} panelData={panelData}>{children}</PanelLinkButton>;
     }
-    if (href?.toLowerCase() === "/action/go") {
-      return <GoTab label={linkText(children).trim() || "Go"} onSendMessage={onSendMessage} stale={goChipStale} />;
-    }
-    if (href?.toLowerCase().startsWith("/action/say?")) {
-      const text = new URLSearchParams(href.split("?")[1]).get("text")?.trim();
-      return <ActionChip text={text} onSendMessage={onSendMessage} stale={goChipStale}>{children}</ActionChip>;
+    // A reply button: the go button sends its own label, a say button sends its `text`.
+    if (href?.toLowerCase() === "/action/go" || href?.toLowerCase().startsWith("/action/say?")) {
+      const label = linkText(children).trim() || "Go";
+      const reply = href.includes("?") ? new URLSearchParams(href.split("?")[1]).get("text")?.trim() : label;
+      return <ActionTab label={label} reply={reply} onSendMessage={onSendMessage} stale={goChipStale} />;
     }
     // Strip internal app links the AI hallucinates (e.g. /home/...) — render as plain text
     if (!href || href.startsWith("/")) return <span>{children}</span>;
@@ -258,12 +233,12 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   },
 }; }
 
-// Collapse blank-line gaps before panel buttons and say chips so they fold into the
-// prior paragraph and render inline instead of being parsed as their own <p> block.
-// The go button is left on its own line: it is a full-width row.
+// Collapse blank-line gaps before panel buttons so they fold into the prior paragraph
+// and render inline instead of being parsed as their own <p> block. Reply buttons are
+// left on their own line: each is a full-width row.
 function inlinePanelLinks(md) {
   if (!md) return md;
-  return md.replace(/\n[ \t]*\n+(\[[^\]\n]+\]\(\/(?:panel\/|action\/say\?)[^)\n]+\))/g, " $1");
+  return md.replace(/\n[ \t]*\n+(\[[^\]\n]+\]\(\/panel\/[^)\n]+\))/g, " $1");
 }
 
 // Hide card markers ([[SETUP_CARD]], [[PROFIT_CARD]], [[FUNNEL_CARD]]) and

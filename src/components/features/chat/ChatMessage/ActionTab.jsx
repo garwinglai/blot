@@ -10,21 +10,22 @@ export function linkText(node) {
 }
 
 /**
- * The owner's next move, as a full-width row under Blot's message. The AI writes
- * [label](/action/go), where the label says what tapping starts ("Approve and draft the
- * ad images"). A tap sends that label as the owner's reply.
+ * A reply the owner can send with one tap, as a full-width row under Blot's message.
+ * The AI writes [label](/action/go), where the label says what tapping starts ("Approve
+ * and draft the ad images") and is sent as the reply, or [label](/action/say?text=...),
+ * which sends `text`.
  *
  * Same plum wash and edge as the working checklist, so the two read as one family: that
  * box is Blot's turn, this one is theirs. `stale` disables it once the conversation has
  * moved past the message.
  */
-export default function GoTab({ label, onSendMessage, stale }) {
-  const disabled = !onSendMessage || stale || !label;
+export default function ActionTab({ label, reply = label, onSendMessage, stale }) {
+  const disabled = !onSendMessage || stale || !reply;
   return (
     <button
       type="button"
       disabled={disabled}
-      onClick={() => onSendMessage?.(label)}
+      onClick={() => onSendMessage?.(reply)}
       title={stale ? "You've already moved past this. Start a new turn to continue." : undefined}
       className="group mt-2 flex w-full items-center justify-between gap-3 rounded-xl border border-plum/25 bg-plum/[0.06] px-4 py-3 text-left text-sm font-semibold text-plum transition-colors hover:border-plum/45 hover:bg-plum/[0.12] disabled:cursor-default disabled:opacity-50 disabled:hover:border-plum/25 disabled:hover:bg-plum/[0.06] cursor-pointer"
     >

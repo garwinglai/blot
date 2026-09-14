@@ -1,24 +1,31 @@
 import { describe, it, expect } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import GoTab, { linkText } from "../GoTab";
+import ActionTab, { linkText } from "../ActionTab";
 
 // No jsdom in this project: render to markup and assert on it.
-describe("GoTab", () => {
+describe("ActionTab", () => {
   it("reads the label however the markdown renderer nested it", () => {
     expect(linkText("Approve and draft the ad images")).toBe("Approve and draft the ad images");
     expect(linkText(["Approve and ", createElement("strong", null, "build")])).toBe("Approve and build");
   });
 
   it("is a full-width row that names the next step", () => {
-    const html = renderToStaticMarkup(createElement(GoTab, { label: "Approve and build the campaign", onSendMessage: () => {} }));
+    const html = renderToStaticMarkup(createElement(ActionTab, { label: "Approve and build the campaign", onSendMessage: () => {} }));
     expect(html).toContain("w-full");
     expect(html).toContain("Approve and build the campaign");
     expect(html).not.toMatch(/disabled=""/);
   });
 
+  it("can send words other than its label", () => {
+    const sent = [];
+    const tab = ActionTab({ label: "Continue without these", reply: "Continue without these gaps", onSendMessage: (t) => sent.push(t) });
+    tab.props.onClick();
+    expect(sent).toEqual(["Continue without these gaps"]);
+  });
+
   it("can't be tapped once the conversation moved past it", () => {
-    const html = renderToStaticMarkup(createElement(GoTab, { label: "Approve and build the campaign", onSendMessage: () => {}, stale: true }));
+    const html = renderToStaticMarkup(createElement(ActionTab, { label: "Continue without these", onSendMessage: () => {}, stale: true }));
     expect(html).toMatch(/disabled=""/);
   });
 });
