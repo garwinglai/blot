@@ -8,7 +8,6 @@
  * slowest reader, usually a cold page read. Every reader keeps its own catch: one miss
  * costs its section, never the research.
  */
-import { resolveBusinessHomepage } from "@/lib/ads/plan/planAccessors";
 import { normalizeWebUrl, isWebUrl } from "@/lib/utils/webUrl";
 import { priceCampaign } from "@/lib/ads/business/priceCampaign";
 import { pixelMappingGate } from "@/lib/ads/pixel/pixelEventMap";
@@ -27,7 +26,7 @@ import { deriveGaps } from "./gaps";
 
 export async function gatherResearch({
   supabase, userId, conversation, productId, productTitle = null, intake,
-  brandKit = null, businessProfile = null, sharedImages = [], referenceUrls = [],
+  brandKit = null, sharedImages = [], referenceUrls = [],
   selectedAdAccountId = null, pinnedCampaignId = null, emitSSE = null, readers = defaultReaders,
 }) {
   const progress = createResearchProgress(emitSSE);
@@ -43,7 +42,9 @@ export async function gatherResearch({
     readers.loadMarket(io).catch(() => null),
   ]);
   const integration = account?.integration || null;
-  const rawUrl = productRow?.product_url || resolveBusinessHomepage(businessProfile, brandKit);
+  // The landing page is the product's own page. Without one nothing is read and the owner is asked for it:
+  // their homepage is a different page, and findings from it would be argued as if the ads land there.
+  const rawUrl = productRow?.product_url || null;
   const url = rawUrl && isWebUrl(normalizeWebUrl(rawUrl)) ? normalizeWebUrl(rawUrl) : null;
 
   progress.start("brand", L.brand.start());

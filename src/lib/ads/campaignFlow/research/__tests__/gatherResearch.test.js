@@ -38,6 +38,21 @@ function fakeReaders(overrides = {}) {
 const BRAND_KIT = { industry: "Technology & SaaS", business_description: "AI media buyer", target_audience: "owner-operators", brand_voice_examples: ["plain"] };
 
 describe("gatherResearch", () => {
+  // Dogfood 2026-09-15: with the product's link removed, research read the business homepage and argued from it.
+  it("reads only the product's own page, and asks for it when there is none", async () => {
+    const readPage = vi.fn(async () => ({ audit: { status: "ok", findings: [] } }));
+    const out = await gatherResearch({
+      supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1", productTitle: "Blot",
+      intake: normalizeIntake({ dailyBudgetCents: 5000, goal: "more trial signups", objective: "LEADS" }),
+      brandKit: { ...BRAND_KIT, website_url: "https://blot.dev" }, businessProfile: { source_url: "https://blot.dev" },
+      readers: { ...fakeReaders(), loadProduct: async () => ({ ...BLOT, product_url: null }), readPage },
+    });
+    expect(readPage).not.toHaveBeenCalled();
+    expect(out.sections.page).toMatchObject({ read: false, reason: "no_url" });
+    expect(out.gaps.map((g) => g.id)).toContain("product_url");
+    expect(out.gaps.map((g) => g.id)).not.toContain("lead_destination");
+  });
+
   it("reads every source, streams a row per source, and asks what a lead is worth", async () => {
     const events = [];
     const out = await gatherResearch({
