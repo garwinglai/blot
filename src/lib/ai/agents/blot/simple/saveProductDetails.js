@@ -37,7 +37,7 @@ export function createSaveProductDetailsTool(ctx) {
       "AOV — or when the user corrects an existing value. product_id MUST come from the " +
       "@-mention / get_top_products / consult_product_catalog (a real catalog " +
       "id, never invented). Pass only the fields the user actually gave; omit " +
-      "the rest. After this returns ok, re-run the economics math and build — " +
+      "the rest. After this returns ok, re-run the economics and build — " +
       "do NOT tell the user to edit Shopify.",
     inputSchema: z
       .object({

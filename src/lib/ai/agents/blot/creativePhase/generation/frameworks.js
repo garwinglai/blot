@@ -633,7 +633,7 @@ const ANGLE_STRATEGY_GUIDANCE = {
   authority: "Sells expertise. Attaches credibility — expert-validated, science-backed, named-source endorsed.",
   objection: "Corrects a belief that is stopping the purchase. Names the thing the audience assumes about this category and shows why it is wrong for THIS product ('you think it needs replacing every month — it doesn't'). Distinct from risk_reversal, which removes fear with a guarantee: this removes fear by correcting a fact. The belief must be one buyers really hold — take it from reviews, objections the owner reports, or the category's common wisdom, never invented so it can be knocked down.",
   comparison: "Sells the switch. Puts this product against the specific alternative the audience uses now — a competing product, the DIY way, or doing nothing — and shows what changes. Name the alternative honestly and compare on something real and checkable; never disparage a named competitor or claim a superiority the brand facts do not support.",
-  cost_value: "Sells the dollar math. Shows what the audience saves or what they get for less than they expected.",
+  cost_value: "Sells the dollar value. Shows what the audience saves or what they get for less than they expected.",
   offer: "Sells the deal itself — a discount, free shipping, bundle, or limited-time promotion as the reason to act now. Only valid when a REAL offer exists in the brand context or the conversation; never invent a promotion.",
   // ⚠️ RETIRED — kept so stored cohorts still render their own meaning. See
   // RETIRED_ANGLE_STRATEGIES.

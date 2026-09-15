@@ -298,7 +298,7 @@ export const campaignPlanInputSchema = z.object({
         .enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"])
         .default("SALES")
         .describe(
-          "The campaign objective to build. SALES / LEADS are the conversion objectives (sized from product economics). TRAFFIC (clicks to a destination), AWARENESS (reach / recall), ENGAGEMENT (post + video interactions) are the upper-funnel objectives — no cost-per-sale math applies. Default to the conversion objective that matches how the business makes money; pass an upper-funnel one when that is genuinely the user's goal or they asked for it.",
+          "The campaign objective to build. SALES / LEADS are the conversion objectives (sized from product economics). TRAFFIC (clicks to a destination), AWARENESS (reach / recall), ENGAGEMENT (post + video interactions) are the upper-funnel objectives — no cost per sale applies. Default to the conversion objective that matches how the business makes money; pass an upper-funnel one when that is genuinely the user's goal or they asked for it.",
         ),
       objective_origin: z
         .enum(["user_stated", "blot_inferred"])
@@ -584,7 +584,7 @@ export async function runCampaignPlanEmit({ args, context }) {
         return JSON.stringify({
           error: "budget_not_confirmed",
           say_to_user: isUpperFunnel
-            ? "Before I build, I need a budget from you. This is an upper-funnel objective, so there's no cost-per-sale math to size it — in one reply, name the daily budget you'd run for this goal and ask them to confirm it or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'."
+            ? "Before I build, I need a budget from you. This is an upper-funnel objective, so there's no cost per sale to size it from — in one reply, name the daily budget you'd run for this goal and ask them to confirm it or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'."
             : "Before I build, I need a budget from you. Call consult_budget_assessment, then in one reply: name the single daily budget you'd run (the expected-cost end of the recommended range), show the full range so they see the ceiling, and ask them to confirm that number or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'.",
         });
       }

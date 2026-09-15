@@ -43,7 +43,7 @@ export function createRecordAnalysisOutcomeTool(context) {
       "manual task, you RESTATE it and ASK to save; you record in a LATER turn once they agree. Never " +
       "call this in the same message you ask. Capture a reusable NUMBER (a lead-to-sale close rate, a " +
       "true average order value, a refund rate) as a durable_fact so it feeds future analysis and the " +
-      "profit math. For a finished manual task, set monitor_note to what should be watched next. After " +
+      "profit figures. For a finished manual task, set monitor_note to what should be watched next. After " +
       "recording, do NOT regenerate the report in chat — point the owner to the Reanalyze button.",
     inputSchema: z.object({
       ledgerItemId: z
@@ -66,7 +66,7 @@ export function createRecordAnalysisOutcomeTool(context) {
           scope: z.enum(["campaign", "business"]).optional().describe("'business' (default for a close rate / store-wide value) applies to all the owner's campaigns; 'campaign' is this one only."),
         })
         .optional()
-        .describe("Set when the answer is a reusable number that should feed future analysis and the math."),
+        .describe("Set when the answer is a reusable number that should feed future analysis and the profit figures."),
     }),
     execute: async ({ ledgerItemId, kind, answer_text, monitor_note, durable_fact }) => {
       if (!supabase || !userId) {

@@ -115,7 +115,7 @@ export function createProposePlanDocumentTool(context) {
       // Per-order revenue for the VALUE side (break-even / target CPA / ROAS).
       // The honest SoT: unit price by default, raised only by a per-plan or
       // measured override. Break-even math reads THIS, not aov_cents or price_cents.
-      revenue_per_order_cents: z.number().int().min(0).nullish().describe("Per-order revenue for break-even math — unit price by default, raised by a measured/override AOV"),
+      revenue_per_order_cents: z.number().int().min(0).nullish().describe("Per-order revenue for break-even — unit price by default, raised by a measured/override AOV"),
       revenue_source: z.string().nullish().describe("Where revenue_per_order_cents came from (product_price | product_basket_aov | past_campaign_aov)"),
       // Unit price in cents — passed through from the user's selected products row.
       // The ACQUISITION side (funnel CVR/events) keys on this. Persisted for the brief.

@@ -39,7 +39,7 @@ export function createSaveMarketPreferencesTool(ctx) {
       "This WRITES the owner's settings, so call it ONLY after they have actually answered — " +
       "never to record your own assumption, and never in the same message you ask. " +
       "Pass only what they answered; omit the rest. Once saved, Blot stops asking, break-even " +
-      "math nets out the tax, and creative is generated in the chosen language.",
+      "nets out the tax, and creative is generated in the chosen language.",
     inputSchema: z
       .object({
         prices_include_tax: z.boolean().nullable().optional()

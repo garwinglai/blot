@@ -66,7 +66,7 @@ const PERFORMANCE_PHRASES = [
   "Following the money...",
   "Squinting at the numbers...",
   "Separating noise from signal...",
-  "Checking the math...",
+  "Checking the numbers...",
   "Pulling the thread...",
   "Comparing notes...",
   "Looking for the catch...",

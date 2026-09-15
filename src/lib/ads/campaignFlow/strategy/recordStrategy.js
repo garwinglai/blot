@@ -87,7 +87,7 @@ export async function recordStrategy({
   return {
     recorded: true,
     version: record?.current || null,
-    math: withMoney(math, currency),
+    numbers: withMoney(math, currency),
     tradeoffs: warnings.map((w) => w.say),
     go_button: `[${agreeButtonLabel(record)}](/action/go)`,
   };

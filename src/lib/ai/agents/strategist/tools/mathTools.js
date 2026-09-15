@@ -133,7 +133,7 @@ export function createMathTools(ctx) {
       description: "Full profitability projection for a campaign: budget × duration " +
         "→ projected impressions × CTR × CVR → conversions × AOV → revenue minus " +
         "ad cost minus COGS. Returns projected CPA, ROAS, gross profit, and a " +
-        "verdict on whether the math closes.",
+        "verdict on whether the campaign makes a profit at that budget.",
       inputSchema: z.object({
         daily_budget_cents: z.number().int().positive(),
         duration_days: z.number().int().positive(),
@@ -296,7 +296,7 @@ export function createMathTools(ctx) {
     }),
 
     project_outcome_at_budget: tool({
-      description: "Slider math: given a daily budget + duration, return projected " +
+      description: "Budget slider: given a daily budget + duration, return projected " +
         "weekly events, days to exit learning, and profitability verdict. Use when " +
         "exploring budget options with the user.",
       inputSchema: z.object({

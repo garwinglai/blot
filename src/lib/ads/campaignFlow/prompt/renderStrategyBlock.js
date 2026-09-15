@@ -37,7 +37,7 @@ export function renderStrategyBlock(record, { currency = "USD" } = {}) {
     factLines(withMoney(rest, currency)).join("\n"),
     ["ADS", ...adLines(ads)].join("\n"),
     ["FINDINGS IT RESTS ON", ...findings.map((f) => `- ${f.claim} (${f.source})`)].join("\n"),
-    ["MATH (every figure you state comes from here)", ...factLines(withMoney(version.math, currency), "  ")].join("\n"),
+    ["NUMBERS (every figure you state comes from here)", ...factLines(withMoney(version.math, currency), "  ")].join("\n"),
     version.warnings?.length ? ["TRADEOFFS THE OWNER HAS TO HEAR", ...version.warnings.map((w) => `- ${w.say}`)].join("\n") : null,
   ].filter(Boolean).join("\n\n");
 }
