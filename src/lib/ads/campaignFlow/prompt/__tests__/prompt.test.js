@@ -52,6 +52,7 @@ describe("renderCampaignTail", () => {
     expect(tail).toMatch(/First call propose_strategy/);
     expect(tail).toContain("go_button");
     expect(tail).toContain("then put {{ads}} on its own line");
+    expect(tail).toContain("decide what the test has to answer and what judges it, then size the ads and the length to answer it");
   });
 
 });
@@ -67,6 +68,7 @@ describe("renderPhaseBrief", () => {
   /** Live 2026-09-14: an answer to "why that budget?" had no tab, so "looks good, go ahead" after it wasn't taken as a go. */
   it("keeps the approve tab on every reply while the strategy waits", () => {
     expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed })).toContain("End every reply with [Approve and draft the ad images](/action/go)");
+    expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed })).toContain("Its numbers are goals the test works toward");
   });
 
   it("ends the planned shots with the tab that approves them", () => {

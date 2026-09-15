@@ -22,7 +22,7 @@ export const LEARNING_EVENTS_PER_WEEK = 50;
 async function projectCost({ objective, product, statedCpaCents, pin, priorKnowledge, breakEvenCents, funnelArgs, engines }) {
   if (statedCpaCents > 0) return { cents: statedCpaCents, range: null, source: "owner_reported", confidence: "moderate" };
   if (pin?.projected_cpa_range_cents?.mid > 0 && pin.objective === objective) {
-    return { cents: pin.projected_cpa_range_cents.mid, range: pin.projected_cpa_range_cents, source: pin.projected_source || "pinned", confidence: pin.projected_confidence || null };
+    return { cents: pin.projected_cpa_range_cents.mid, range: pin.projected_cpa_range_cents, source: pin.projected_source || "pinned", confidence: pin.projected_confidence || null, cpm_cents: pin.projected_cpm_cents || null };
   }
   const funnel = await engines.funnel(funnelArgs).catch(() => null);
   const research = funnel ? { ...funnel.range, confidence: funnel.confidence, source: "category benchmarks" } : null;
@@ -31,7 +31,7 @@ async function projectCost({ objective, product, statedCpaCents, pin, priorKnowl
     priorKnowledge, research, breakEvenCpaCents: breakEvenCents || 0, productName: product?.title || "this product",
   }).catch(() => null);
   if (weighed?.cents > 0) {
-    return { cents: weighed.cents, range: weighed.weighted_toward === "category_research" ? funnel?.range || null : null, source: weighed.weighted_toward, confidence: weighed.confidence, rationale: weighed.rationale, sources: funnel?.sources || null };
+    return { cents: weighed.cents, range: weighed.weighted_toward === "category_research" ? funnel?.range || null : null, source: weighed.weighted_toward, confidence: weighed.confidence, rationale: weighed.rationale, sources: funnel?.sources || null, cpm_cents: funnel?.cpm_cents || null };
   }
   return null;
 }

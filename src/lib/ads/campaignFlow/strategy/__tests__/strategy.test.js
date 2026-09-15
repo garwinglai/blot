@@ -23,6 +23,7 @@ const strategy = (over = {}) => strategyInputSchema.parse({
   buyer: { who: "owners", does_today: "run ads themselves", believes: "agencies are the only upgrade", friction: "trust", trigger: "a bad month" },
   awareness: "solution_aware", offer: null,
   ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
+  test_plan: { question: "which angle brings buyers cheaper", compares: "angles", judged_on: "results" },
   structure_why: "two ads, one per angle, so each gets half the budget",
   findings: [{ claim: "Their page has no proof above the fold", source: "page" }],
   change_summary: null, ...over,
@@ -76,7 +77,7 @@ describe("checkStrategy", () => {
   });
 
   it("refuses an image the owner never shared", () => {
-    const s = strategy({ findings: [{ claim: "x", source: "owner" }], ads: [ad({ creative_source: "owner_asset", asset_id: "zzz" })] });
+    const s = strategy({ test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }], ads: [ad({ creative_source: "owner_asset", asset_id: "zzz" })] });
     const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors).toEqual(["Ad 1 uses asset zzz, which the owner never shared in this conversation."]);
   });
@@ -92,6 +93,7 @@ describe("checkStrategy", () => {
   it("refuses a raw photo run as a finished ad, a city campaign with no city, and an offer pinned past the set", () => {
     const withPhoto = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "photo" }], references: [] } };
     const s = strategy({
+      test_plan: { question: "q", compares: "nothing", judged_on: "results" }, 
       findings: [{ claim: "x", source: "owner" }],
       ads: [ad({ creative_source: "owner_asset", asset_id: "a1" })],
       geo: { scope: "city", cities: [], states: [], countries: [], radius_miles: null },
@@ -106,24 +108,45 @@ describe("checkStrategy", () => {
   });
 
   it("warns about tradeoffs without blocking", () => {
-    const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 5000, ads: [ad(), ad({ angle: "Cheaper than a hire" })] });
+    const s = strategy({ test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 5000, ads: [ad(), ad({ angle: "Cheaper than a hire" })] });
     const thin = { ...priced, budget_verdict: "inadequate" };
     const { errors, warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: thin, product: BLOT, nowIso: NOW }), priced: thin });
     expect(errors).toEqual([]);
-    expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "ads_too_thin_to_read_individually"]);
+    expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "few_results_overall"]);
   });
 
   /** Live 2026-09-14 (9ab58ecb): 4 ads over 14 days at about 5 sales each, defended as "longer just delays the decision". */
-  it("says what would make thin ads readable: fewer ads, or the days these ads need", () => {
+  it("sends back a test plan the budget can't deliver, and says what it would take", () => {
     const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 20000, ads: [ad(), ad({ angle: "B" }), ad({ angle: "C" }), ad({ angle: "D" })] });
-    const p = { ...priced, projected: { ...priced.projected, cents: 13600 } };
-    const { warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: p, product: BLOT, nowIso: NOW }), priced: p });
-    // $200 a day at $136 is 20 sales over 14 days: 5 per ad with 4, and 25 per ad needs 68 days.
-    expect(warnings.find((w) => w.code === "ads_too_thin_to_read_individually").say)
-      .toBe("Each ad gets about 5 results over 14 days, short of the 25 it takes to pick a winner, so the read is directional. No ad count or length within six weeks reaches 25 at this budget, so read the angles together.");
-    const cheaper = { ...p, projected: { ...p.projected, cents: 4000 } };
-    const { warnings: w2 } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: cheaper, product: BLOT, nowIso: NOW }), priced: cheaper });
-    expect(w2.find((w) => w.code === "ads_too_thin_to_read_individually").say).toContain("2 ads over the same 14 days would give each 35, or these 4 ads would need 20 days.");
+    const p = { ...priced, projected: { ...priced.projected, cents: 13600, cpm_cents: 1500 } };
+    const check = (plan) => checkStrategy({ strategy: { ...s, test_plan: plan }, sections, math: computeStrategyMath({ strategy: { ...s, test_plan: plan }, priced: p, product: BLOT, nowIso: NOW }), priced: p });
+    // $200 a day at $136 is 20 sales over 14 days: 5 per angle across 4, and 25 each needs 68 days.
+    expect(check({ question: "q", compares: "angles", judged_on: "results" }).errors).toEqual([
+      "The test plan calls the winning angle on sales, but each angle gets about 5 in 14 days, and a call takes about 25 each: about 68 days at this budget. Change what it compares or judges on, the length, or the number of angles, whichever serves the owner best.",
+    ]);
+    // 4 ads seen 5,000 times each at $15 per 1,000 views takes 2 days, so an early call on attention holds.
+    const early = check({ question: "q", compares: "ads", judged_on: "views_then_results" });
+    expect(early.errors).toEqual([]);
+    expect(early.warnings.find((w) => w.code === "few_results_overall").say).toBe("The whole test buys about 20 sales, so the cost per sale it finds is an early signal to adjust from, not yet a number to plan on.");
+    expect(check({ question: "q", compares: "nothing", judged_on: "results" }).errors).toEqual([]);
+    expect(check({ question: "q", compares: "angles", judged_on: "results" }).errors).toHaveLength(1);
+  });
+
+  it("sends back a sentence Blot's copy repeats across angles, for any brand", () => {
+    const close = (angle, text, over) => ad({ angle, primary_text: text, ...over });
+    const check = (ads) => {
+      const s = strategy({ test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }], ads });
+      return checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced }).errors;
+    };
+    expect(check([
+      close("Comfort", "Soft merino wool all day. Wildly comfortable, super natural. Free returns, always. Shop now."),
+      close("Materials", "Made from wool, not plastic. Wildly comfortable, super natural. Free returns, always. Shop now."),
+      close("Comfort", "Cool in summer, warm in winter. Wildly comfortable, super natural."),
+    ])).toEqual([
+      "\"Wildly comfortable, super natural\" is in Ad 1, Ad 2 and Ad 3, which argue different angles, so they end on the same argument. Keep it in the ad whose angle it serves and give the others their own.",
+    ]);
+    expect(check([close("Comfort", "Soft all day. You approve every move."), close("Comfort", "Light as air. You approve every move.")])).toEqual([]);
+    expect(check([close("Comfort", "Soft all day. You approve every move.", { from_owner: true }), close("Price", "Half the cost. You approve every move.")])).toEqual([]);
   });
 
   it("refuses a monthly price in the copy that isn't the subscription's", () => {
@@ -143,7 +166,7 @@ describe("checkStrategy", () => {
     const say = (warnings, code) => warnings.find((w) => w.code === code)?.say;
     expect(say(above("category_research"), "projected_cost_above_break_even")).toMatch(/^The benchmark cost per result is above break-even. That is the gap the test has to close/);
     expect(say(above("category_research"), "budget_below_learning_floor")).toMatch(/^At the benchmark cost/);
-    expect(say(above("own_history"), "projected_cost_above_break_even")).toMatch(/loses money/);
+    expect(say(above("own_history"), "projected_cost_above_break_even")).toMatch(/has to bring it down before more budget pays off/);
   });
 });
 

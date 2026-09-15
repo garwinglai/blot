@@ -7,9 +7,11 @@
  *
  *   npx vite-node --config vitest.config.js scripts/campaign-scenarios/run.mjs --scenario late-answers,pushback
  *   npx vite-node --config vitest.config.js scripts/campaign-scenarios/run.mjs --account research-e2e@blot.dev --out /tmp/runs
+ *   npx vite-node --config vitest.config.js scripts/campaign-scenarios/run.mjs --scenario you-pick --repeat 3
  *
  * Every run starts at once, except `serial` runs, which queue per account because they
- * share its lifetime value. Each report is written to --out as <scenario>.md.
+ * share its lifetime value. Each report is written to --out as <scenario>.md, and --repeat
+ * runs each scenario that many times, to see whether the same owner gets the same plan.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -27,7 +29,9 @@ const MAX_TURNS = 16;
 const PRODUCT_FIELDS = "margin_percent, product_type, cost_cents, product_url";
 const db = clients(process.env);
 
-const wanted = SCENARIOS.filter((s) => (!opt("scenario") || opt("scenario").split(",").includes(s.name)) && (!opt("account") || s.account.email === opt("account")));
+const picked = SCENARIOS.filter((s) => (!opt("scenario") || opt("scenario").split(",").includes(s.name)) && (!opt("account") || s.account.email === opt("account")));
+const REPEAT = Math.max(1, Number(opt("repeat", 1)));
+const wanted = picked.flatMap((s) => Array.from({ length: REPEAT }, (_, i) => (i ? { ...s, name: `${s.name}-${i + 1}` } : s)));
 
 function stepOf(meta, lastBlotMeta) {
   if (lastBlotMeta?.build_method_choice) return "method";
@@ -44,12 +48,14 @@ function tap(blot, kind) {
   return say.find((t) => /continue without/i.test(t)) || null;
 }
 
-async function snapshot(conversationId, sinceIso) {
+/** Blot's replies to the owner's latest message. Rows are matched by order, not by this machine's clock, which drifts from the database's. */
+async function snapshot(conversationId) {
   const [{ data: conv }, { data: rows }] = await Promise.all([
     db.admin.from("conversations").select("metadata").eq("id", conversationId).maybeSingle(),
-    db.admin.from("chat_messages").select("role, content, metadata, created_at").eq("conversation_id", conversationId).gt("created_at", sinceIso).order("created_at"),
+    db.admin.from("chat_messages").select("role, content, metadata, created_at").eq("conversation_id", conversationId).order("created_at"),
   ]);
-  const blotRows = (rows || []).filter((r) => r.role === "assistant");
+  const lastOwner = (rows || []).findLastIndex((r) => r.role === "user");
+  const blotRows = (rows || []).slice(lastOwner + 1).filter((r) => r.role === "assistant");
   return {
     meta: conv?.metadata || {}, blot: blotRows.map((r) => r.content).join("\n\n---\n\n"), lastBlotMeta: blotRows.at(-1)?.metadata,
     model: blotRows.map((r) => r.metadata?.served_by?.model).filter(Boolean).join(", ") || "none",
@@ -89,10 +95,9 @@ async function runScenario(scenario) {
   try {
     for (let n = 1; n <= MAX_TURNS; n += 1) {
       const step = stepOf(prev.meta, prev.lastBlotMeta);
-      const sentAt = new Date().toISOString();
       console.log(`  [${scenario.name}] turn ${n} (${step}) owner: ${owner.content}`);
       const wire = await sendTurn(BASE, cookie, { conversationId, ...owner });
-      const now = await snapshot(conversationId, sentAt);
+      const now = await snapshot(conversationId);
       const stepAfter = stepOf(now.meta, now.lastBlotMeta);
       const drafted = (m) => Math.max(0, ...((m?.approved_ad_scenes?.scenes) || []).map((s) => Date.parse(s.drafted_at || 0)));
       const turn = {
@@ -139,12 +144,26 @@ function savedDuringRun(meta) {
   return { margin_percent: p.margin_pct ?? null, product_type: p.type ?? null };
 }
 
+/** The test the recorded strategy runs, on one line, so repeated runs can be compared. */
+function designLine(record) {
+  const v = record?.versions?.find((x) => x.n === record.current);
+  if (!v) return "no strategy recorded";
+  const { strategy: s, math: m, warnings } = v;
+  const plan = s.test_plan ? `compares ${s.test_plan.compares} on ${s.test_plan.judged_on}: "${s.test_plan.question}"` : "no test plan";
+  return [
+    `${s.objective} · $${s.daily_budget_cents / 100}/day · ${s.duration_days} days · ${m.ad_count} ads, ${m.angle_count} angles`,
+    `${plan} · about ${m.results_per_side ?? "?"} per side (call possible by day ${m.days_until_results_call ?? "?"}) · ${m.results_over_test ?? "?"} results over the test`,
+    `warnings: ${(warnings || []).map((w) => w.code).join(", ") || "none"}`,
+  ].join("\n");
+}
+
 function writeReport({ scenario, conversationId, turns, final, grades }) {
   fs.mkdirSync(OUT, { recursive: true });
   const file = path.join(OUT, `${scenario.name}.md`);
   const body = [
     `# ${scenario.name} (${scenario.account.email})`,
     `conversation ${conversationId} · stopped: ${final.stopped} · $${final.costUsd.toFixed(2)}`,
+    "", "## Design", designLine(final.strategy),
     "", "## Grades", ...(grades.length ? grades.map((g) => `- ${g.level} ${g.name}: ${g.detail}`) : ["- all checks passed"]),
     "", "## Turns",
     ...turns.flatMap((t) => [
@@ -163,6 +182,7 @@ async function runAndReport(scenario) {
     const file = writeReport(run);
     const fails = run.grades.filter((g) => g.level === "FAIL").length;
     console.log(`● ${scenario.name}: ${fails ? `${fails} FAIL` : "pass"}, ${run.grades.length - fails} warn · ${run.final.stopped} · $${run.final.costUsd.toFixed(2)} · ${file}`);
+    console.log(`  ${designLine(run.final.strategy).replace(/\n/g, "\n  ")}`);
   } catch (err) {
     console.log(`● ${scenario.name}: ERROR ${err.message}`);
   }

@@ -87,7 +87,7 @@ export async function gatherResearch({
   const sections = {
     product: buildProductSection(productRow, { currency, statedLtvCents: market?.statedLtvCents }),
     brand,
-    page: buildPageSection({ url, audit: pageRes?.audit || null, reused: Boolean(pageRes?.reused), scrapedPages: brandKit?.scraped_pages }),
+    page: buildPageSection({ url, audit: pageRes?.audit || null, reused: Boolean(pageRes?.reused), scrapedPages: brandKit?.scraped_pages, priceCents: productRow?.price_cents, currency }),
     account: accountSection,
     economics,
     history: priorKnowledge ? { campaign_count: priorKnowledge.campaign_count, last_run_date: priorKnowledge.last_run_date, economics: priorKnowledge.economics, creative: priorKnowledge.creative } : null,

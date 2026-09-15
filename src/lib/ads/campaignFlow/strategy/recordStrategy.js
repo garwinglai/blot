@@ -28,6 +28,7 @@ function projectionFrom(research, objective) {
     projected_cpa_range_cents: p.range?.mid > 0 ? p.range : { low: Math.round(p.cents * 0.8), mid: p.cents, high: Math.round(p.cents * 1.2) },
     projected_source: p.source || null,
     projected_confidence: p.confidence || null,
+    projected_cpm_cents: p.cpm_cents || null,
   };
 }
 
@@ -72,7 +73,7 @@ export async function recordStrategy({
     projectedSource: priced.projected?.source, projectedConfidence: priced.projected?.confidence,
     engine: "campaign_strategy", pinnedAtIso: nowIso,
   });
-  if (pin) await mergeConversationKey({ ...writeIo, key: "economics_pin", mutate: () => pin });
+  if (pin) await mergeConversationKey({ ...writeIo, key: "economics_pin", mutate: () => ({ ...pin, projected_cpm_cents: priced.projected?.cpm_cents || null }) });
 
   const record = readStrategyRecord(conversation, { productId });
   return {

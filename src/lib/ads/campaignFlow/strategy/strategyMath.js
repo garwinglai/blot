@@ -10,6 +10,7 @@ import { MIN_CONVERSIONS_PER_AD } from "@/lib/ads/business/computeTestSize";
 import { buildScalePauseRules } from "@/lib/ads/business/buildScalePauseRules";
 import { computeOfferImpact } from "@/lib/ads/strategy/offerImpact";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
+import { daysToResults, daysToViews, VIEWS_TO_COMPARE } from "../research/testReads";
 
 const DAY_MS = 86400000;
 const addDays = (iso, days) => new Date(Date.parse(iso) + days * DAY_MS).toISOString().slice(0, 10);
@@ -45,6 +46,10 @@ export function computeStrategyMath({ strategy, priced, product, nowIso }) {
   const lengths = [...new Set([14, 28, 60, 90, strategy.duration_days])].sort((a, b) => a - b);
   const adCounts = [...new Set([1, 2, 3, 4, 6, adCount])].sort((a, b) => a - b);
   const learningDays = priced?.days_to_learning_events ?? null;
+  // What the test plan plays against each other, and when each side can be judged.
+  const compares = strategy.test_plan?.compares;
+  const sides = compares === "angles" ? angleCount : compares === "ads" ? adCount : 1;
+  const cpm = priced?.projected?.cpm_cents || null;
 
   const rules = buildScalePauseRules({
     targetCpaCents: perSaleAfter,
@@ -68,6 +73,12 @@ export function computeStrategyMath({ strategy, priced, product, nowIso }) {
     days_until_each_ad_readable: cost ? Math.ceil((adCount * MIN_CONVERSIONS_PER_AD * cost) / budget) : null,
     results_by_test_length_days: cost ? Object.fromEntries(lengths.map((d) => [d, resultsOver(d)])) : null,
     results_per_ad_by_ad_count: resultsOverTest == null ? null : Object.fromEntries(adCounts.map((n) => [n, Math.floor(resultsOverTest / n)])),
+    sides_compared: sides,
+    results_per_side: resultsOverTest == null ? null : Math.floor(resultsOverTest / sides),
+    days_until_results_call: daysToResults({ budgetCents: budget, costCents: cost, sides }),
+    views_per_side: cpm ? Math.floor((budget * strategy.duration_days * 1000) / cpm / sides) : null,
+    min_views_to_compare: VIEWS_TO_COMPARE,
+    days_until_views_call: daysToViews({ budgetCents: budget, cpmCents: cpm, sides }),
     learning_floor_daily_cents: priced?.learning_floor_daily_cents ?? null,
     learning_days: learningDays,
     start_date: start,

@@ -8,6 +8,7 @@
  */
 import { formatMoney } from "@/lib/utils/money";
 import { LEARNING_EVENTS_PER_WEEK } from "@/lib/ads/business/priceCampaign";
+import { describeTestReads } from "./testReads";
 
 const NOUN = { SALES: "sale", LEADS: "lead" };
 
@@ -43,11 +44,12 @@ export function buildEconomicsOption(priced, { currency = "USD" } = {}) {
     learning_floor_display: money(priced.learning_floor_daily_cents),
     daily_budget_display: money(priced.daily_budget_cents),
     learning_floor_basis: cost && priced.learning_floor_daily_cents
-      ? `${money(priced.learning_floor_daily_cents)} a day buys ${LEARNING_EVENTS_PER_WEEK} ${noun}s a week at ${money(cost)} each, which is what Meta needs to finish learning.`
+      ? `At a ${money(cost)} goal per ${noun}, ${money(priced.learning_floor_daily_cents)} a day aims for the ${LEARNING_EVENTS_PER_WEEK} ${noun}s a week Meta needs to finish learning.`
       : null,
     budget_basis: cost && priced.daily_budget_cents > 0
-      ? `${money(priced.daily_budget_cents)} a day at ${money(cost)} per ${noun} is about ${priced.weekly_results} ${noun}s a week.`
+      ? `At a ${money(cost)} goal per ${noun}, ${money(priced.daily_budget_cents)} a day aims for about ${priced.weekly_results} ${noun}s a week.`
       : null,
+    what_this_budget_can_learn: describeTestReads({ budgetCents: priced.daily_budget_cents, costCents: cost, cpmCents: priced.projected?.cpm_cents, noun, currency }),
   };
 }
 

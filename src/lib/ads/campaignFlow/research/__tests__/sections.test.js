@@ -67,6 +67,24 @@ describe("buildPageSection", () => {
     expect(s.promotion).toBe("20% off");
     expect(s.findings[0].issue).toBe("No price");
   });
+
+  it("marks a finding that quotes a price other than the product's, for any product", () => {
+    const audit = {
+      status: "ok",
+      summary: "A clean page for a $50/month tool.",
+      findings: [
+        { issue: "The hero shows $50/month, a demo's budget", fix: "Lead with the price" },
+        { issue: "Priced at $59 but it's below the fold" },
+        { issue: "Says $590/year beside the $59 plan" },
+        { issue: "No reviews" },
+      ],
+    };
+    const s = buildPageSection({ url: "https://a.com", audit, priceCents: 5900 });
+    expect(s.summary_price_note).toBe("This names $50, but the product's price on record is $59. Use the price on record.");
+    expect(s.findings.map((f) => f.price_note)).toEqual([s.summary_price_note, null, null, null]);
+    expect(buildPageSection({ url: "https://a.com", audit: { status: "ok", findings: [{ issue: "costs $590/year" }] }, priceCents: 5900 }).findings[0].price_note).toMatch(/names \$590,/);
+    expect(buildPageSection({ url: "https://a.com", audit }).summary_price_note).toBeNull();
+  });
 });
 
 describe("buildAccountSection", () => {

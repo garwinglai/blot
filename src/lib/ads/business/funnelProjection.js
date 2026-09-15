@@ -61,6 +61,8 @@ export async function buildFunnelProjection({
 
   return {
     projected_cpa_cents: range.mid,
+    // What 1,000 views cost, so a test can be sized by how soon each ad is seen, not only by results.
+    cpm_cents: estimate.cpm_cents.mid ?? null,
     recommended_daily_cents: recommendedLearningDailyCents(range.mid),
     range,
     confidence,

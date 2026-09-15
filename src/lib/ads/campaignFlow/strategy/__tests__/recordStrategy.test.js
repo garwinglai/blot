@@ -25,6 +25,7 @@ const leads = (over) => strategyInputSchema.parse({
   bid_posture: "neutral", seed_interests: [], targeting_reason: "Broad.",
   buyer: { who: "founders", does_today: "hire freelancers", believes: "creative needs a retainer", friction: "trust", trigger: "a tired ad" },
   awareness: "problem_aware", offer: null, ads: [ad("Tired ads"), ad("No retainer")],
+  test_plan: { question: "which reason books more calls", compares: "nothing", judged_on: "results" },
   structure_why: "two angles", findings: [{ claim: "They close 1 in 4 calls", source: "owner" }], change_summary: null, ...over,
 });
 

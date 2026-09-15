@@ -5,8 +5,11 @@
  * cited to a page that never loaded, an image id nobody shared. The strategy is not
  * recorded until they are fixed, because a blueprint resting on them is false.
  * WARNINGS are real tradeoffs the owner must hear (a budget under the learning floor,
- * ads too thin to read one by one). They never stop anything. Pure.
+ * a test too small to plan on). They never stop anything. Whether the test can make the
+ * call it promises is checkTestPlan's, and the ads' words are checkCopy's. Pure.
  */
+import { checkTestPlan } from "./checkTestPlan";
+import { wrongPrices, repeatedLines } from "./checkCopy";
 const HAS_SOURCE = {
   product: (s) => Boolean(s.product?.found),
   brand: (s) => Boolean(s.brand?.found),
@@ -23,7 +26,7 @@ const FINISHED = new Set(["finished_ad", "video_ad"]);
 const TRADEOFFS = {
   budget_below_learning_floor: "The budget is below what it takes for Meta to finish learning, so results stay volatile for the whole test.",
   test_ends_before_learning_finishes: "The test ends before Meta can finish learning.",
-  projected_cost_above_break_even: "The projected cost per result is above break-even, so each result loses money at this projection.",
+  projected_cost_above_break_even: "The expected cost per result is above break-even, so the test has to bring it down before more budget pays off.",
   lead_value_unknown: "A lead isn't a paying customer. Without knowing how many leads become customers, cost per lead can't be judged against the profit on a sale, so there is no cost at which to scale or pause yet.",
   offer_cost_unconfirmed: "Break-even after the offer rests on a margin cost nobody has confirmed.",
 };
@@ -33,32 +36,6 @@ const BENCHMARK_TRADEOFFS = {
   budget_below_learning_floor: "At the benchmark cost the budget is under what Meta needs to finish learning, so early costs will swing. The real cost the test finds decides how far off that is.",
   projected_cost_above_break_even: "The benchmark cost per result is above break-even. That is the gap the test has to close, and only real costs show how big it is. Creative, audience and the landing page are how it comes down.",
 };
-
-/** Too few results per ad, with what would fix it: fewer ads over the same days, or the days these ads need. */
-function thinAdsSay(strategy, math) {
-  const min = math.min_results_per_ad || 25;
-  const count = strategy.ads.length;
-  const fewer = Object.entries(math.results_per_ad_by_ad_count || {})
-    .map(([n, per]) => [Number(n), per]).filter(([n, per]) => n > 1 && n < count && per >= min).sort((a, b) => b[0] - a[0])[0];
-  const fixes = [
-    fewer ? `${fewer[0]} ads over the same ${strategy.duration_days} days would give each ${fewer[1]}` : null,
-    math.days_until_each_ad_readable <= 45 ? `these ${count} ads would need ${math.days_until_each_ad_readable} days` : null,
-  ].filter(Boolean);
-  const said = `Each ad gets about ${math.results_per_ad} results over ${strategy.duration_days} days, short of the ${min} it takes to pick a winner, so the read is directional.`;
-  return fixes.length ? `${said} ${fixes.join(", or ")}.` : `${said} No ad count or length within six weeks reaches ${min} at this budget, so read the angles together.`;
-}
-
-const MONTHLY_PRICE = /\$(\d[\d,]*(?:\.\d{2})?)\s*(?:\/\s*mo(?:nth)?\b|a month|per month)/gi;
-
-/** A monthly price in the copy that isn't the subscription's price. */
-function wrongPrices(strategy, product) {
-  const price = product?.type === "subscription" ? Number(String(product.price_display || "").replace(/[^\d.]/g, "")) : null;
-  if (!(price > 0)) return [];
-  return strategy.ads.flatMap((ad, i) => [...`${ad.hook} ${ad.primary_text} ${ad.headline}`.matchAll(MONTHLY_PRICE)]
-    .map((m) => Number(m[1].replace(/,/g, "")))
-    .filter((said) => said !== price)
-    .map((said) => `Ad ${i + 1}'s copy says $${said} a month, but ${product.title || "the product"} is ${product.price_display} a month. Use that price or leave the price out.`));
-}
 
 export function checkStrategy({ strategy, sections, math, priced }) {
   const s = sections || {};
@@ -88,7 +65,7 @@ export function checkStrategy({ strategy, sections, math, priced }) {
   if (g.scope === "city" && !g.cities.length) errors.push("A city campaign needs its cities.");
   if (g.scope === "regional" && !g.states.length) errors.push("A regional campaign needs its states.");
   if (g.scope === "international" && !g.countries.length) errors.push("An international campaign needs its countries.");
-  errors.push(...[...new Set(wrongPrices(strategy, s.product))]);
+  errors.push(...wrongPrices(strategy, s.product), ...repeatedLines(strategy));
 
   const pin = strategy.offer?.applies_to_ad_index;
   if (pin != null && pin >= strategy.ads.length) errors.push(`The offer is pinned to ad index ${pin}, but there are only ${strategy.ads.length} ads.`);
@@ -104,11 +81,11 @@ export function checkStrategy({ strategy, sections, math, priced }) {
   const benchmark = priced?.projected?.source === "category_research";
   const flag = (code, when) => { if (when) warnings.push({ code, say: (benchmark && BENCHMARK_TRADEOFFS[code]) || TRADEOFFS[code] }); };
   flag("budget_below_learning_floor", priced?.budget_verdict && priced.budget_verdict !== "adequate");
-  if (math.each_ad_readable === false) warnings.push({ code: "ads_too_thin_to_read_individually", say: thinAdsSay(strategy, math) });
   flag("test_ends_before_learning_finishes", math.learning_days > strategy.duration_days);
   flag("projected_cost_above_break_even", math.projected_cost_cents > 0 && math.break_even_per_result_cents > 0 && math.projected_cost_cents > math.break_even_per_result_cents);
   flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0) && !(strategy.lead_value_cents > 0));
   flag("offer_cost_unconfirmed", strategy.offer && strategy.offer.margin_impact_pct_points == null && strategy.offer.type !== "lead_magnet");
 
-  return { errors, warnings };
+  const plan = checkTestPlan({ strategy, math });
+  return { errors: [...errors, ...plan.errors], warnings: [...warnings, ...plan.warnings] };
 }

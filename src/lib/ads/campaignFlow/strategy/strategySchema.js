@@ -9,6 +9,10 @@
  *
  * Ads are listed one per ad, in order. Their position is their identity (Ad 1 is index
  * 0) and ads sharing an angle label test the same angle.
+ *
+ * Fields are in the order a media buyer decides them, because the model commits in the
+ * order it writes: what the research shows, the objective and buyer, what the test has to
+ * answer, then the ads, and the length last, sized to answer it.
  */
 import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
@@ -38,12 +42,39 @@ const placeSchema = z.object({
 });
 
 export const strategyInputSchema = z.object({
+  findings: z.array(z.object({
+    claim: z.string().describe("A finding the strategy rests on, stated plainly."),
+    source: z.enum(EVIDENCE_SOURCES).describe("Which part of the research it comes from, or owner for something they said."),
+  })).min(1),
   objective: z.enum(OBJECTIVES),
   objective_why: z.string().describe("Why this objective, from what the research found."),
   daily_budget_cents: z.number().int().positive(),
   budget_origin: z.enum(["owner_stated", "blot_recommended"]).describe("owner_stated when they named the number, blot_recommended when you chose it."),
+  buyer: z.object({
+    who: z.string(),
+    does_today: z.string().describe("What they do about the problem now."),
+    believes: z.string().describe("A belief that stands between them and buying."),
+    friction: z.string().describe("What stops them once they want it."),
+    trigger: z.string().describe("The moment the problem bites."),
+  }),
+  awareness: z.enum(AWARENESS_STAGES).describe("The centre of gravity for the whole set."),
+  test_plan: z.object({
+    question: z.string().describe("The one thing this test is meant to answer, in plain words."),
+    compares: z.enum(["angles", "ads", "nothing"]).describe("What is played against each other: angles (which reason to buy wins), ads (which single ad wins), or nothing (one read of what a result really costs)."),
+    judged_on: z.enum(["results", "views_then_results"]).describe("results: the call is made on sales or leads. views_then_results: an early call on how each pulls attention, then results decide."),
+  }).describe("Decided before the ads and the length, which are sized to answer it from what this budget can learn."),
+  offer: z.object({
+    type: z.enum(OFFER_TYPES),
+    description: z.string().describe("The offer as the buyer reads it."),
+    margin_impact_pct_points: z.number().nullable().describe("Margin points the offer costs. Null when the owner has not confirmed a figure."),
+    aov_impact_pct: z.number().nullable().describe("How the offer moves order value, in percent. Null for no change."),
+    new_customer_only: z.boolean(),
+    applies_to_ad_index: z.number().int().min(0).nullable().describe("Null runs it on every ad. A 0-based index keeps it to the one ad whose angle it is."),
+  }).nullable().describe("Null means full price."),
+  ads: z.array(adSchema).min(1).max(12),
+  structure_why: z.string().describe("Why this many ads and angles: how they answer the test plan at this budget, and why not fewer or more."),
   duration_days: z.number().int().min(3).max(90).describe("How long the test runs before the first real decision."),
-  duration_why: z.string().describe("Why this length: how many results it buys at the expected cost, what they can decide by then, and why not shorter or longer."),
+  duration_why: z.string().describe("Why this length: when the test plan's call can be made at this budget, and why not shorter or longer."),
   geo: z.object({
     scope: z.enum(["local", "city", "regional", "national", "international"]).describe("local is a radius around the business address. city needs no address."),
     cities: z.array(placeSchema).describe("For city. Empty otherwise."),
@@ -57,27 +88,5 @@ export const strategyInputSchema = z.object({
   bid_posture: z.enum(["neutral", "aggressive", "profit_protective"]).describe("neutral lets Meta bid. profit_protective caps cost at break-even and only fits an owner who said margins are tight. aggressive trades cost for volume."),
   seed_interests: z.array(z.string()).max(6).describe("Interest names to narrow a cold audience for a genuinely niche product. Empty keeps targeting broad."),
   targeting_reason: z.string().describe("One sentence on the audience call."),
-  buyer: z.object({
-    who: z.string(),
-    does_today: z.string().describe("What they do about the problem now."),
-    believes: z.string().describe("A belief that stands between them and buying."),
-    friction: z.string().describe("What stops them once they want it."),
-    trigger: z.string().describe("The moment the problem bites."),
-  }),
-  awareness: z.enum(AWARENESS_STAGES).describe("The centre of gravity for the whole set."),
-  offer: z.object({
-    type: z.enum(OFFER_TYPES),
-    description: z.string().describe("The offer as the buyer reads it."),
-    margin_impact_pct_points: z.number().nullable().describe("Margin points the offer costs. Null when the owner has not confirmed a figure."),
-    aov_impact_pct: z.number().nullable().describe("How the offer moves order value, in percent. Null for no change."),
-    new_customer_only: z.boolean(),
-    applies_to_ad_index: z.number().int().min(0).nullable().describe("Null runs it on every ad. A 0-based index keeps it to the one ad whose angle it is."),
-  }).nullable().describe("Null means full price."),
-  ads: z.array(adSchema).min(1).max(12),
-  structure_why: z.string().describe("Why this many ads and angles at this budget: the spend and results each ad gets, and why not fewer or more."),
-  findings: z.array(z.object({
-    claim: z.string().describe("A finding the strategy rests on, stated plainly."),
-    source: z.enum(EVIDENCE_SOURCES).describe("Which part of the research it comes from, or owner for something they said."),
-  })).min(1),
   change_summary: z.string().nullable().describe("On a revision: what changed from the last version and why. Null on the first proposal."),
 });

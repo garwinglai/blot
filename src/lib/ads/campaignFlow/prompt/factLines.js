@@ -8,7 +8,9 @@
  */
 import { formatMoney } from "@/lib/utils/money";
 
-const SKIP = new Set(["missing", "id", "ad_set_id", "campaign_id", "tagged_product_id", "candidates", "cents", "range", "sources", "matcher_ran", "basis"]);
+// unit_economics and budget_verdict are verdicts ("loss_making_at_projection", "inadequate") on
+// numbers that are only goals, so they stay out of what Blot reads; the figures they judge don't.
+const SKIP = new Set(["missing", "id", "ad_set_id", "campaign_id", "tagged_product_id", "candidates", "cents", "range", "sources", "matcher_ran", "basis", "unit_economics", "budget_verdict"]);
 
 const isEmpty = (v) => v == null || v === "" || (Array.isArray(v) && v.every(isEmpty))
   || (typeof v === "object" && !Array.isArray(v) && Object.values(v).every(isEmpty));
