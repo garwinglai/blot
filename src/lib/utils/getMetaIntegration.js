@@ -6,6 +6,8 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getLongLivedToken, expiresAtIso, isTokenExpired } from "@/services/integrations";
 import { touchLastSynced } from "@/lib/utils/touchLastSynced";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { defaultAdAccountRow } from "@/lib/ads/meta/defaultAdAccount";
 
 /**
  * The ad account's billing currency — the unit of EVERY Meta number (spend,
@@ -29,7 +31,16 @@ export function getAdCurrency(integration) {
 
 /**
  * Get the user's Meta integration with validation
- * @param {string} adAccountId - Optional specific ad account ID to use
+ *
+ * ⚠️ WITH NO ACCOUNT NAMED, THIS IS THE OWNER'S DEFAULT ACCOUNT. It used to be
+ * `integrations[0]` off an unordered query, so an owner with two businesses got a
+ * different account from one request to the next, and the chat tools, the analyst
+ * and the UI routes that call this with no argument disagreed with each other.
+ * See defaultAdAccount.js.
+ *
+ * @param {string} adAccountId - Optional specific ad account ID to use. When given,
+ *   only that account is returned: a caller that asked for one account must never
+ *   be handed another account's data.
  * @returns {Object} { user, integration, supabase, error, status }
  */
 export async function getMetaIntegration(adAccountId = null) {
@@ -45,22 +56,12 @@ export async function getMetaIntegration(adAccountId = null) {
     };
   }
 
-  // Build the query
-  let query = supabase
-    .from("user_integrations")
-    .select("*")
-    .eq("user_id", user.id)
-    .eq("platform", "meta")
-    .eq("is_active", true)
-    .not("ad_account_id", "is", null);
-
-  // If specific ad account requested, filter by it
-  if (adAccountId) {
-    query = query.eq("ad_account_id", adAccountId);
-  }
-
-  // Get the integration(s)
-  const { data: integrations, error: fetchError } = await query;
+  // Ordered, so "the oldest account" is the same row on every request.
+  const { data: allRows, error: fetchError } = await rowsForUser(supabase, user.id, "*");
+  const withAccount = (allRows || []).filter((r) => r.ad_account_id);
+  const integrations = adAccountId
+    ? withAccount.filter((r) => r.ad_account_id === adAccountId)
+    : withAccount;
 
   if (fetchError) {
     console.error("[getMetaIntegration] Fetch error:", fetchError);
@@ -73,18 +74,9 @@ export async function getMetaIntegration(adAccountId = null) {
     };
   }
 
-  if (!integrations || integrations.length === 0) {
-    // Check if there's an integration pending account selection
-    const { data: pendingIntegration } = await supabase
-      .from("user_integrations")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("platform", "meta")
-      .eq("is_active", true)
-      .is("ad_account_id", null)
-      .single();
-
-    if (pendingIntegration) {
+  if (integrations.length === 0) {
+    // A row with no ad account: connected, but no account to use yet.
+    if (!adAccountId && (allRows || []).some((r) => !r.ad_account_id)) {
       return {
         user,
         integration: null,
@@ -103,8 +95,7 @@ export async function getMetaIntegration(adAccountId = null) {
     };
   }
 
-  // Use the first integration if multiple (or the specific one if adAccountId was provided)
-  const integration = integrations[0];
+  const integration = adAccountId ? integrations[0] : defaultAdAccountRow(integrations);
 
   if (!integration.access_token) {
     return {

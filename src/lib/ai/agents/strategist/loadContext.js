@@ -43,6 +43,8 @@ import { loadAudiences } from "./loaders/audiencesLoader";
 import { loadCohortMetrics } from "./loaders/cohortLoader";
 import { loadDiscoveryIntent } from "./loaders/discoveryIntentLoader";
 import { loadPageContext } from "./loaders/pageContextLoader";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 
 /**
  * Read the user's stated daily-equivalent from working_draft. Returns null
@@ -183,6 +185,17 @@ export async function loadStrategistContext({
   let benchmarks = null;
 
   if (mode === "plan" || mode === "analyze") {
+    /**
+     * ⚠️ THE ACCOUNT IS PART OF THE CACHE KEY. These sections live on the conversation
+     * for hours, so a plain "meta_account" key kept serving the old account after the
+     * owner changed their default or picked another account in this chat. Resolving
+     * the account first is one cheap read; a different account is simply a miss.
+     */
+    const selectedAdAccountId = conversation?.metadata?.selected_ad_account_id || null;
+    const { data: metaRows } = await rowsForUser(supabase, userId, "ad_account_id, metadata");
+    const metaAccountId = accountRowFor(metaRows, selectedAdAccountId)?.ad_account_id || null;
+    const byAccount = (section) => (metaAccountId ? `${section}:${metaAccountId}` : section);
+
     const [productsRes, metaAccount, calibrated, pastLearnings, benchmarksData, audiences, cohortRes, pastAdSets] = await Promise.all([
       loadSection({
         // v3 cache key — hint mode now returns the chosen product ONLY (no
@@ -193,12 +206,12 @@ export async function loadStrategistContext({
         loader: () => loadProducts({ supabase, userId, chosenProductIdHint }),
       }),
       loadSection({
-        cache, updates, section: "meta_account", ttlMs: TTL.meta_account,
-        loader: () => loadMetaAccount({ supabase, userId }),
+        cache, updates, section: byAccount("meta_account"), ttlMs: TTL.meta_account,
+        loader: () => loadMetaAccount({ supabase, userId, adAccountId: metaAccountId }),
       }),
       loadSection({
-        cache, updates, section: "calibrated", ttlMs: TTL.calibrated,
-        loader: () => loadCalibrated({ supabase, userId, objective }),
+        cache, updates, section: byAccount("calibrated"), ttlMs: TTL.calibrated,
+        loader: () => loadCalibrated({ supabase, userId, objective, adAccountId: metaAccountId }),
       }),
       loadSection({
         cache, updates, section: "past_learnings", ttlMs: TTL.past_learnings,

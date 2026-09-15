@@ -4,7 +4,8 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
 
 /**
  * Hook to fetch connected Meta ad accounts for the current user
- * Returns all Meta integrations (one per connected ad account)
+ * Returns all Meta integrations (one per connected ad account), the default first,
+ * so a caller that falls back to `accounts[0]` lands on the owner's default.
  */
 export function useMetaAccounts() {
   const { data, error, isLoading, mutate } = useSWR(
@@ -19,6 +20,8 @@ export function useMetaAccounts() {
 
   return {
     accounts: data?.accounts || [],
+    defaultAccountId: data?.defaultAccountId || null,
+    needsDefault: !!data?.needsDefault,
     isLoading,
     error: error || data?.error,
     mutate,

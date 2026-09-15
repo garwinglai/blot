@@ -22,6 +22,8 @@ import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
 import { standardEventVolumes, mappingState, eventsFromVolumes } from "@/lib/ads/pixel/pixelEventMap";
 import { resolveAdAccount } from "@/lib/ads/meta/resolveAdAccount";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 
 /**
  * Top products by recency. Returns up to N entries with name, price, margin,
@@ -149,20 +151,16 @@ export async function loadProducts({ supabase, userId, limit = 30, chosenProduct
  * not just the "no pixel" case. Pixel list call fails soft → returns just
  * the default pixel from metadata so existing behavior holds.
  */
-export async function loadMetaAccount({ supabase, userId }) {
+export async function loadMetaAccount({ supabase, userId, adAccountId = null }) {
   try {
-    // One integration row per granted ad account — a multi-account user has
-    // several. .maybeSingle() ERRORS on >1 row (returns null), which silently
-    // dropped page_id/pixel from strategist context. Take the first row with an
-    // ad account, matching getMetaIntegration's default resolution.
-    const { data: rows } = await supabase
-      .from("user_integrations")
-      .select("id, ad_account_id, metadata, access_token")
-      .eq("user_id", userId)
-      .eq("platform", "meta")
-      .eq("is_active", true)
-      .not("ad_account_id", "is", null);
-    const data = (rows || [])[0] || null;
+    /**
+     * ⚠️ THE ACCOUNT THIS CHAT IS WORKING IN, THEN THE DEFAULT. This took the first
+     * row of an unordered query, so for an owner with two businesses the plan's pixel,
+     * page and currency could come from the other business while research read this
+     * one. Same rule as getMetaIntegration and the chat route (defaultAdAccount.js).
+     */
+    const { data: rows } = await rowsForUser(supabase, userId, "id, ad_account_id, metadata, access_token");
+    const data = accountRowFor(rows, adAccountId);
     if (!data?.ad_account_id) return null;
     const md = data.metadata || {};
 
@@ -247,7 +245,7 @@ export async function loadMetaAccount({ supabase, userId }) {
 
     return {
       ad_account_id: data.ad_account_id,
-      ad_account_name: md.ad_account_name || null,  // stored at select-accounts time; used in setup card
+      ad_account_name: md.ad_account_name || null,  // stored at connect time; used in setup card
       // The unit every Meta figure in this plan is in, and the timezone Meta
       // reports it against. Both were fetched into `md` and then dropped at the
       // compose step, so the strategist priced German plans in dollars.
@@ -309,16 +307,11 @@ export async function loadMetaAccount({ supabase, userId }) {
  * industry priors. Reuses the existing rollup pipeline. Returns null when no
  * past campaigns or no Meta integration.
  */
-export async function loadCalibrated({ supabase, userId, objective }) {
+export async function loadCalibrated({ supabase, userId, objective, adAccountId = null }) {
   try {
-    const { data: integration } = await supabase
-      .from("user_integrations")
-      .select("access_token, ad_account_id")
-      .eq("user_id", userId)
-      .eq("platform", "meta")
-      .eq("is_active", true)
-      .not("ad_account_id", "is", null)
-      .maybeSingle();
+    // Not .maybeSingle(): that errors on a second account and reads as "no history".
+    const { data: rows } = await rowsForUser(supabase, userId, "access_token, ad_account_id, metadata");
+    const integration = accountRowFor(rows, adAccountId);
     if (!integration?.access_token) return null;
 
     const all = await getCampaigns(integration.access_token, integration.ad_account_id, {

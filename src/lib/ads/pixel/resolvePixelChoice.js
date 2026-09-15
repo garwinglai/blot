@@ -77,12 +77,11 @@ export async function resolvePixelChoice({ integration, rows = null, listPixels,
   if (!integration?.access_token) return { state: PIXEL_STATE.NOT_CONNECTED };
 
   /**
-   * ⚠️ Across every row, not just this one's metadata. The multi-account
-   * model is one row per ad account, and `pickPixelId` prefers a pixel
-   * somebody has actually measured over whichever row happens to be first
-   * (see pixelIntegrationRows).
+   * ⚠️ This account's pixel only. It used to search every row, so an owner with two
+   * businesses could have research read the other business's pixel under this
+   * account's name (see pixelIntegrationRows).
    */
-  const pinned = pickPixelId(rows && rows.length ? rows : [integration]);
+  const pinned = pickPixelId(rows && rows.length ? rows : [integration], integration.ad_account_id);
   if (pinned) return { state: PIXEL_STATE.READ, pixelId: pinned, pinned: true };
 
   let found = [];
@@ -121,7 +120,7 @@ export async function resolvePixelChoiceForUser({ supabase, userId, integration,
      * problem.
      */
     try {
-      const { data } = await rowsForUser(supabase, userId, "id, metadata");
+      const { data } = await rowsForUser(supabase, userId, "id, ad_account_id, metadata");
       rows = data || null;
     } catch { rows = null; }
   }

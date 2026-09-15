@@ -47,7 +47,7 @@ describe("resolvePixelChoice", () => {
     const listPixels = lister([{ id: "999" }]);
     const out = await resolvePixelChoice({
       integration: INTEGRATION,
-      rows: [{ metadata: { pixel_id: "123" } }],
+      rows: [{ ad_account_id: "act_1", metadata: { pixel_id: "123" } }],
       listPixels,
     });
     expect(out).toMatchObject({ state: PIXEL_STATE.READ, pixelId: "123", pinned: true });
@@ -95,25 +95,46 @@ describe("resolvePixelChoice", () => {
     expect(out).toMatchObject({ state: PIXEL_STATE.NONE, unreadable: true });
   });
 
-  // Search across every row: one row per ad account is the model, and the
-  // pinned pixel may sit on a row other than the one resolveAdAccount returned.
-  it("finds a pixel pinned on another one of the owner's rows", async () => {
-    const out = await resolvePixelChoice({
-      integration: INTEGRATION,
-      rows: [{ metadata: {} }, { metadata: { pixel_id: "onrow2" } }],
-      listPixels: lister([]),
-    });
-    expect(out.pixelId).toBe("onrow2");
-  });
-
-  /** A measured pixel beats a merely-named one — pixelIntegrationRows' own rule. */
-  it("prefers the pixel somebody actually measured", async () => {
+  // ⚠️ One row per ad account, and an owner with two accounts is usually two
+  // businesses. A pixel saved on the other account is the other business's pixel.
+  it("never reads a pixel saved on another ad account", async () => {
+    const listPixels = lister([]);
     const out = await resolvePixelChoice({
       integration: INTEGRATION,
       rows: [
-        { metadata: { pixel_id: "named" } },
-        { metadata: { pixel_event_volumes_meta: { pixel_id: "measured", fetched_at: ago(1) } } },
+        { ad_account_id: "act_1", metadata: {} },
+        { ad_account_id: "act_other", metadata: { pixel_id: "other_business" } },
       ],
+      listPixels,
+    });
+    expect(out.pixelId).toBeUndefined();
+    expect(out.state).toBe(PIXEL_STATE.NONE);
+    expect(listPixels).toHaveBeenCalledWith("t", "act_1");
+  });
+
+  /** The owner's saved pick beats a pixel that was merely measured on the same account. */
+  it("prefers the pixel the owner saved on this account", async () => {
+    const out = await resolvePixelChoice({
+      integration: INTEGRATION,
+      rows: [{
+        ad_account_id: "act_1",
+        metadata: {
+          pixel_id: "saved",
+          pixel_event_volumes_meta: { pixel_id: "measured", fetched_at: ago(1) },
+        },
+      }],
+      listPixels: lister([]),
+    });
+    expect(out.pixelId).toBe("saved");
+  });
+
+  it("falls back to this account's measured pixel when none is saved", async () => {
+    const out = await resolvePixelChoice({
+      integration: INTEGRATION,
+      rows: [{
+        ad_account_id: "act_1",
+        metadata: { pixel_event_volumes_meta: { pixel_id: "measured", fetched_at: ago(1) } },
+      }],
       listPixels: lister([]),
     });
     expect(out.pixelId).toBe("measured");

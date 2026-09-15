@@ -92,7 +92,9 @@ describe("the producers and the resolver agree on a key name", () => {
           select: () => chain,
           eq: () => chain,
           not: () => chain,
+          order: () => chain,
           maybeSingle: () => Promise.resolve({ data: null, error: null }),
+          then: (resolve) => resolve({ data: [], error: null }),
         };
         return chain;
       },

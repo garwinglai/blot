@@ -1,32 +1,38 @@
 "use client";
 
+import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
+
+/**
+ * One row per thing needed, with the link to go set it up on the right. No
+ * numbers: none of these is a sequence. `description` is optional and sits under
+ * the title when a caller has one.
+ */
 export default function RequirementsList({ requirements }) {
+  if (!requirements?.length) return null;
+
   return (
-    <div className="space-y-4 mb-6">
-      {requirements.map((req, index) => (
-        <div key={index} className="flex gap-3">
-          <div className="flex-shrink-0 w-6 h-6 rounded-full bg-plum/10 text-plum text-sm font-medium flex items-center justify-center">
-            {index + 1}
-          </div>
-          <div className="flex-1">
-            <h3 className="text-sm font-medium text-ink">{req.title}</h3>
-            <p className="text-xs text-slate mt-0.5">{req.description}</p>
-            {req.link && (
-              <a
-                href={req.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-plum hover:underline mt-1"
-              >
-                {req.linkText}
-                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                </svg>
-              </a>
+    <ul className="rounded-lg border border-silver/50 divide-y divide-silver/40">
+      {requirements.map((req) => (
+        <li key={req.title} className="flex items-start justify-between gap-4 px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="text-[13px] text-ink">{req.title}</p>
+            {req.description && (
+              <p className="text-[12px] text-slate leading-relaxed mt-0.5">{req.description}</p>
             )}
           </div>
-        </div>
+          {req.link && (
+            <a
+              href={req.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center gap-1 text-[12px] text-plum hover:underline leading-5"
+            >
+              {req.linkText}
+              <ArrowTopRightOnSquareIcon className="w-3 h-3" />
+            </a>
+          )}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

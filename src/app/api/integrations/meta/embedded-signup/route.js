@@ -6,16 +6,22 @@
  * exchanges it for a system-user access token, discovers the granted
  * Page / Pixel / Instagram assets, and persists everything to
  * user_integrations (one row per granted ad account).
+ *
+ * ⚠️ The owner's default account and pixel are NOT decided here. The client opens
+ * the default-account and default-pixel modals straight after this returns. This
+ * route only carries over earlier picks and fills in single-answer cases. See
+ * connectRows.js.
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { exchangeEmbeddedSignupCode, createMetaClient } from "@/services/integrations";
+import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import {
-  exchangeEmbeddedSignupCode,
-  createMetaClient,
-  filterAccessibleAdAccounts,
-  extractGrantedBusinessIds,
-} from "@/services/integrations";
+  filterGrantedAdAccounts, priorChoicesByAccount, defaultAccountIdAfterConnect, accountChoiceFields,
+} from "@/services/integrations/meta/connectRows";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { metaAccountsPayload, META_ACCOUNT_COLUMNS } from "@/lib/ads/meta/metaAccountsPayload";
 
 export async function POST(request) {
   try {
@@ -39,23 +45,7 @@ export async function POST(request) {
       metaClient.getPages().catch(() => ({ data: [] })),
     ]);
 
-    // Three-stage filter — same lenient policy as the legacy callback so we
-    // never end up with an empty list when Meta returned accounts.
-    const rawAdAccounts = adAccountsData.data || [];
-    const grantedBusinessIds = extractGrantedBusinessIds(debugData);
-    let adAccounts = [];
-    if (grantedBusinessIds) {
-      adAccounts = rawAdAccounts.filter(
-        (a) => a?.business?.id && grantedBusinessIds.has(String(a.business.id)),
-      );
-    }
-    if (adAccounts.length === 0) {
-      adAccounts = filterAccessibleAdAccounts(rawAdAccounts);
-    }
-    if (adAccounts.length === 0 && rawAdAccounts.length > 0) {
-      adAccounts = rawAdAccounts;
-    }
-
+    const adAccounts = filterGrantedAdAccounts(adAccountsData.data, debugData);
     const hasAdAccounts = adAccounts.length > 0;
     const pages = pagesData.data || [];
     // Embedded Signup forces the user to pick exactly one Page in the popup, so
@@ -65,23 +55,24 @@ export async function POST(request) {
     const primaryPage = pages[0] || null;
     const instagramAccount = primaryPage?.instagram_business_account || null;
 
-    // Discover the first pixel for each granted ad account in parallel.
+    // Each account's pixels, so a pixel is only saved when there is one answer.
+    // null means the listing failed, which keeps an earlier pick rather than dropping it.
     const pixelsByAccount = new Map();
     await Promise.all(
       adAccounts.map(async (a) => {
-        try {
-          const px = await metaClient.getAdAccountPixels(a.id);
-          const firstPixel = px?.data?.[0];
-          if (firstPixel) {
-            pixelsByAccount.set(a.id, {
-              pixel_id: firstPixel.id,
-              pixel_name: firstPixel.name,
-              pixel_status: firstPixel.last_fired_time ? "active" : "inactive",
-            });
-          }
-        } catch { /* pixel discovery is optional */ }
+        const pixels = await getPixelsForAdAccount(accessToken, a.id).catch(() => null);
+        pixelsByAccount.set(a.id, pixels);
       }),
     );
+
+    // Read the owner's earlier picks before the rows holding them are replaced.
+    const { data: priorRows } = await supabase
+      .from("user_integrations")
+      .select("ad_account_id, metadata")
+      .eq("user_id", user.id)
+      .eq("platform", "meta");
+    const priorChoices = priorChoicesByAccount(priorRows);
+    const defaultAccountId = defaultAccountIdAfterConnect(adAccounts, priorChoices);
 
     // Hard-delete any existing Meta rows — a fresh Embedded Signup grant fully
     // replaces prior ones, matching the legacy callback's behavior.
@@ -133,7 +124,12 @@ export async function POST(request) {
             all_available_accounts: adAccounts.map((x) => ({
               id: x.id, name: x.name, status: x.account_status, currency: x.currency,
             })),
-            ...(pixelsByAccount.get(a.id) || {}),
+            ...accountChoiceFields({
+              accountId: a.id,
+              defaultAccountId,
+              prior: priorChoices.get(a.id),
+              pixels: pixelsByAccount.get(a.id),
+            }),
           },
         }))
       : [{
@@ -161,12 +157,18 @@ export async function POST(request) {
       return NextResponse.json({ error: "Failed to save integration" }, { status: 500 });
     }
 
+    // The saved rows, read back the way GET /accounts reads them, so the default-account
+    // dialog opens off this response instead of waiting on a second request. Left out
+    // when the read fails, and the dialog fetches the list itself.
+    const { data: savedRows, error: readError } = await rowsForUser(supabase, user.id, META_ACCOUNT_COLUMNS);
+
     return NextResponse.json({
       status: hasAdAccounts ? "connected" : "setup_required",
       ad_accounts_connected: adAccounts.length,
+      default_ad_account_id: defaultAccountId,
       page_connected: !!primaryPage,
-      pixel_connected: pixelsByAccount.size > 0,
       instagram_connected: !!instagramAccount,
+      accounts: readError ? null : metaAccountsPayload(savedRows),
     });
   } catch (err) {
     console.error("[Meta Embedded Signup] Error:", err);

@@ -39,6 +39,8 @@ import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers"
 import { buildDestinationCheckNote } from "@/lib/ads/plan/checkPlanDestination";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { pixelMappingGate } from "@/lib/ads/pixel/pixelEventMap";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 
 /**
  * Fetch the user's Meta access token from any active meta integration row.
@@ -530,13 +532,10 @@ export async function runCampaignPlanEmit({ args, context }) {
        * only never-answered blocks, and it fails open on anything unknown.
        */
       {
-        const { data: metaRows } = await supabase
-          .from("user_integrations")
-          .select("metadata")
-          .eq("user_id", userId)
-          .eq("platform", "meta")
-          .eq("is_active", true);
-        const metaMeta = (metaRows || []).find((r) => r.metadata?.pixel_id)?.metadata || null;
+        // The account this plan is built on, the same one loadStrategistContext reads.
+        // "Any row with a pixel" gated the build on another business's pixel.
+        const { data: metaRows } = await rowsForUser(supabase, userId, "ad_account_id, metadata");
+        const metaMeta = accountRowFor(metaRows, conversation?.metadata?.selected_ad_account_id)?.metadata || null;
         const blocked = pixelMappingGate({ objective: args.objective, metadata: metaMeta });
         if (blocked) return JSON.stringify({ error: blocked.message, code: blocked.code });
       }

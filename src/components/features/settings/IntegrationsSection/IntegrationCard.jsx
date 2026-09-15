@@ -3,14 +3,12 @@
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { AnimatedBorder, AnimatedDots } from "@/components/ui";
 import { formatLastSynced } from "../utils";
-import MetaPixelInfo from "./MetaPixelInfo";
+import MetaAccountRow from "./MetaAccountRow";
 
 export default function IntegrationCard({ integration, handlers, connecting, disconnecting }) {
   const { name, description, logo, status, userIntegration } = integration;
   const isConnected = status === "connected";
-  // Meta gets its header/body divider for free from the pixel block; other
-  // connected cards need an explicit line in the same spot to match.
-  const showPixelBlock = integration.id === "meta" && userIntegration?.ad_account_id;
+  const isIdle = !connecting && !disconnecting;
 
   return (
     <div className={`relative rounded-md p-4 h-full flex flex-col transition-colors ${getStyles(status, connecting, disconnecting)}`}>
@@ -31,9 +29,7 @@ export default function IntegrationCard({ integration, handlers, connecting, dis
         </div>
       </div>
 
-      {isConnected && !connecting && !disconnecting && !showPixelBlock && (
-        <div className="relative mt-3 border-t border-slate/15" />
-      )}
+      {isConnected && isIdle && <div className="relative mt-3 border-t border-slate/15" />}
 
       {!isConnected && !connecting && <p className="relative text-xs text-slate mt-2 flex-1">{description}</p>}
 
@@ -49,13 +45,19 @@ export default function IntegrationCard({ integration, handlers, connecting, dis
         </p>
       )}
 
-      {isConnected && integration.id === "meta" && userIntegration?.ad_account_id && !connecting && !disconnecting && (
-        <MetaPixelInfo metadata={userIntegration.metadata} onSelectPixel={() => handlers.onSelectPixel?.(integration)} />
+      {isConnected && isIdle && hasMetaSettings(integration) ? (
+        <MetaAccountRow integration={integration} handlers={handlers} />
+      ) : (
+        <ActionButtons integration={integration} handlers={handlers} status={status} connecting={connecting} disconnecting={disconnecting} />
       )}
-
-      <ActionButtons integration={integration} handlers={handlers} status={status} connecting={connecting} disconnecting={disconnecting} />
     </div>
   );
+}
+
+// A connected Meta card manages its account, pixel, reconnect and disconnect behind
+// one row (MetaAccountRow), so it has no Disconnect button of its own.
+function hasMetaSettings(integration) {
+  return integration.id === "meta" && !!integration.userIntegration?.ad_account_id;
 }
 
 function getStyles(status, connecting, disconnecting) {
@@ -94,7 +96,7 @@ function StatusLabel({ status, username, connecting, disconnecting }) {
   if (status === "connected" && username) return <p className="text-xs text-slate truncate">Connected as {username}</p>;
   if (status === "needs_reconnection") return <span className="text-xs text-apricot-deep">Connection expired</span>;
   if (status === "setup_required") return <span className="text-xs text-apricot">Setup required</span>;
-  if (status === "select_account") return <span className="text-xs text-plum">Select ad account</span>;
+  if (status === "select_account") return <span className="text-xs text-plum">Choose a default ad account</span>;
   return null;
 }
 
@@ -129,7 +131,7 @@ function ActionButtons({ integration, handlers, status, connecting, disconnectin
     return (
       <div className="relative mt-3 flex gap-2">
         <button onClick={() => handlers.onSelectAccount?.(integration)} disabled={connecting} className="flex-1 px-3 py-1.5 text-sm text-plum border border-plum/50 rounded-md hover:bg-plum/10 disabled:opacity-50">
-          Select Account
+          Choose default
         </button>
         <button onClick={() => handlers.onDisconnect?.(integration)} disabled={disconnecting} className="px-3 py-1.5 text-sm text-slate rounded-md hover:bg-coal/5 disabled:opacity-50">
           {disconnecting ? <AnimatedDots /> : "Disconnect"}

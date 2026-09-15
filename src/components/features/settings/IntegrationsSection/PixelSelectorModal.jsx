@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { CheckIcon } from "@heroicons/react/24/solid";
 import { ModalPortal } from "@/components/ui";
 import { useTutorial } from "@/contexts/TutorialContext";
 import { useMetaModalHold } from "@/components/features/tutorial/useMetaModalHold";
@@ -9,53 +8,63 @@ import PixelStatusBadge from "./PixelStatusBadge";
 import MissingPixelHint from "./MissingPixelHint";
 
 /**
- * ⚠️ No shortcut to Campaigns during the welcome tutorial, same rule as
- * MetaConnectedModal. Done is the only way out while the tutorial runs.
+ * The default pixel, the second dialog after connecting Meta.
  *
- * The rule lives here, not in the caller, so no caller can reintroduce the
- * shortcut by passing the prop. SavedScreen renders Done full-width when
- * onGoToCampaigns is null.
+ * ⚠️ ONLY THE DEFAULT ACCOUNT'S PIXELS. refresh-pixels and select-pixel resolve the
+ * same account (the plan's, when `planId` is given, else the default), so the list
+ * can no longer mix one business's pixels into another's. The account name and the
+ * pixel already saved come back from that call, not from a row picked client-side.
+ *
+ * ⚠️ No shortcut to Campaigns during the welcome tutorial. Done is the only way out
+ * while the tutorial runs. The rule lives here, not in the caller, so no caller can
+ * reintroduce the shortcut by passing the prop. SavedScreen renders Done full-width
+ * when onGoToCampaigns is null.
  *
  * The walkthrough waits for this to close, since `metaConnected` is already
  * true once the ad account is saved. See useMetaModalHold.
  */
-export default function PixelSelectorModal({ integration, onSelect, onGoToCampaigns, onClose }) {
+export default function PixelSelectorModal({ isOpen, planId = null, onSelect, onGoToCampaigns, onClose }) {
   const { active: tutorialActive } = useTutorial();
-  useMetaModalHold(Boolean(integration));
+  useMetaModalHold(Boolean(isOpen));
   const [pixels, setPixels] = useState([]);
+  const [account, setAccount] = useState({ adAccountId: null, adAccountName: null, currentPixelId: null });
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
 
-  const metadata = integration?.userIntegration?.metadata;
-  const alreadySelected = metadata?.pixel_id;
-
-  // Reset internal state on re-open — the modal stays mounted (parent always
-  // renders it, guarded via `if (!integration) return null`), so stale state
+  // Reset internal state on re-open — the modal stays mounted, so stale state
   // would show a previous session's success screen on the next open.
   useEffect(() => {
-    if (!integration) return;
+    if (!isOpen) return;
     setSaved(false);
     setSaving(false);
     setError(null);
-    setSelectedId(alreadySelected || null);
+    setSelectedId(null);
     refreshPixels();
-  }, [integration]);
+  }, [isOpen]);
 
   const refreshPixels = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/integrations/meta/refresh-pixels", { method: "POST" });
+      const res = await fetch("/api/integrations/meta/refresh-pixels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId }),
+      });
       const data = await res.json();
-      if (data.pixels?.length) {
-        setPixels(data.pixels);
-        if (data.pixels.length === 1) setSelectedId(data.pixels[0].id);
-        else if (alreadySelected) setSelectedId(alreadySelected);
-      } else {
-        setPixels([]);
-      }
+      const list = data.pixels || [];
+      setPixels(list);
+      setAccount({
+        adAccountId: data.adAccountId || null,
+        adAccountName: data.adAccountName || null,
+        currentPixelId: data.currentPixelId || null,
+      });
+      // The saved pick when it is still on the account, else the only pixel.
+      setSelectedId((prev) => prev
+        || (list.some((p) => p.id === data.currentPixelId) ? data.currentPixelId : null)
+        || (list.length === 1 ? list[0].id : null));
     } catch { setError("Couldn't load pixels"); }
     setLoading(false);
   };
@@ -65,10 +74,11 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
     setSaving(true);
     setError(null);
     try {
+      // The account the list came from, so the save cannot land anywhere else.
       const res = await fetch("/api/integrations/meta/select-pixel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pixelId: selectedId }),
+        body: JSON.stringify({ pixelId: selectedId, planId, adAccountId: account.adAccountId }),
       });
       if (!res.ok) { setError((await res.json()).error || "Couldn't save"); return; }
       setSaved(true);
@@ -77,7 +87,8 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
     finally { setSaving(false); }
   };
 
-  if (!integration) return null;
+  if (!isOpen) return null;
+  const adAccountName = account.adAccountName;
 
   return (
     <ModalPortal>
@@ -90,7 +101,7 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
             saved screen, "Select a pixel" + its description are stale copy. */}
         {!saved && (
           <div className="p-6 pb-0">
-            <ModalHeader onClose={onClose} />
+            <ModalHeader onClose={onClose} adAccountName={adAccountName} />
           </div>
         )}
 
@@ -99,8 +110,8 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
             <SavedScreen
               onDone={onSelect}
               onGoToCampaigns={tutorialActive ? null : onGoToCampaigns}
-              adAccountName={metadata?.ad_account_name}
-              pixelName={pixels.find((p) => p.id === selectedId)?.name || metadata?.pixel_name}
+              adAccountName={adAccountName}
+              pixelName={pixels.find((p) => p.id === selectedId)?.name || null}
             />
           </div>
         ) : loading && pixels.length === 0 ? (
@@ -109,7 +120,7 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
           <div className="p-6 pt-4">
             <NoPixelsState
               onClose={onClose}
-              adAccountName={metadata?.ad_account_name}
+              adAccountName={adAccountName}
               onRefresh={refreshPixels}
               refreshing={loading}
             />
@@ -123,7 +134,7 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
             onSkip={() => { setSelectedId(null); setSaved(true); }}
             saving={saving}
             error={error}
-            adAccountName={metadata?.ad_account_name}
+            adAccountName={adAccountName}
             onRefresh={refreshPixels}
             refreshing={loading}
           />
@@ -134,13 +145,14 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
   );
 }
 
-function ModalHeader({ onClose }) {
+function ModalHeader({ onClose, adAccountName }) {
   return (
     <div className="flex items-start justify-between mb-5">
       <div className="space-y-1">
-        <h2 className="text-[15px] font-medium text-ink">Select a pixel</h2>
+        <h2 className="text-[15px] font-medium text-ink">Default pixel</h2>
         <p className="text-[13px] text-slate leading-snug">
-          Pixels track events like purchases, add to carts, and link clicks.
+          {adAccountName ? `Pixels on ${adAccountName}. ` : ""}
+          Blot tracks purchases, leads and signups with the one you pick.
         </p>
       </div>
       <button onClick={onClose} className="p-1 -mr-1 -mt-1 text-slate hover:text-ink transition-colors shrink-0">

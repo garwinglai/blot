@@ -22,15 +22,21 @@ const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit",
 const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "brandkit", "landing"]);
 
 /**
- * "plan" is an alias for the Campaigns panel's draft view, not a panel.
+ * "plan" and "integrations" are aliases, not panels.
  *
- * "plan" is the id in deep links (`?panel=plan&cid=…`), the chat's View Draft
- * pill, and many chat cards, so it is rewritten here in one place.
+ * "plan" is the Campaigns panel's draft view. It is the id in deep links
+ * (`?panel=plan&cid=…`), the chat's View Draft pill, and many chat cards.
+ * "integrations" is the Integrations tab in Settings. It was its own panel until
+ * 2026-09-14, and chat cards, guides, the Meta launch check and old links still
+ * open it by that name. Both are rewritten here in one place.
  *
- * ⚠️ It stays in VALID_PANELS. That list is what the URL restore checks, so
- * dropping the id would make those links open nothing.
+ * ⚠️ Both stay in VALID_PANELS. That list is what the URL restore checks, so
+ * dropping an id would make those links open nothing.
  */
 function resolvePanel(panel, data) {
+  if (panel === "integrations") {
+    return { panel: "settings", data: { ...(data || {}), tab: "integrations" } };
+  }
   if (panel !== "plan") return { panel, data };
   const next = { ...(data || {}) };
   // A bare open ("show me my drafts") lands on the Drafts tab; an open with an
@@ -38,6 +44,17 @@ function resolvePanel(panel, data) {
   if (next.campaignId) next.draftView = true;
   else next.listTab = "drafts";
   return { panel: "campaigns", data: next };
+}
+
+/**
+ * The name the welcome tutorial locks a place by.
+ *
+ * ⚠️ The Integrations tab keeps the lock it had as a panel. Settings is never
+ * locked (see ALWAYS_OPEN), so checking the panel alone would open Meta connect
+ * before the tutorial's Meta step.
+ */
+function lockFeatureFor(panel, data) {
+  return panel === "settings" && data?.tab === "integrations" ? FEATURE.INTEGRATIONS : panel;
 }
 
 export function WorkspaceProvider({ children }) {
@@ -160,12 +177,13 @@ export function WorkspaceProvider({ children }) {
        * ⚠️ The second half of the tutorial's lock. This effect writes activePanel
        * directly rather than through applyPanel, so without this a bookmarked
        * `/home?panel=campaigns` would skip the gate. Checked on the resolved
-       * panel, because `?panel=plan` resolves to Campaigns.
+       * panel and tab, because `?panel=plan` resolves to Campaigns and
+       * `?panel=integrations` to a Settings tab. See lockFeatureFor.
        *
        * Leaves the parameter in the URL. Rewriting it here would fight the
        * restore on the first frame of a session.
        */
-      if (!isUnlockedRef.current(panel)) return;
+      if (!isUnlockedRef.current(lockFeatureFor(panel, next))) return;
       setActivePanel(panel);
       setPanelDataByPanel((prev) => ({ ...prev, [panel]: next }));
       // A URL restore is where the session STARTS, not a step within it — record it
@@ -253,6 +271,8 @@ export function WorkspaceProvider({ children }) {
     const nextData = data === undefined
       ? (panelDataByPanelRef.current[panel] ?? {})
       : (data ?? {});
+    // The tab's own lock, checked once the tab is known. See lockFeatureFor.
+    if (!isUnlockedRef.current(lockFeatureFor(panel, nextData))) return;
     // ⚠️ The panel's own view is dropped when the panel changes and kept when it
     // does not. A view belongs to one panel (the Ad Library's search term means
     // nothing on Campaigns), and keeping it within a panel lets a sub-view change

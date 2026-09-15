@@ -23,6 +23,8 @@ import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBe
 import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
 import { getCampaigns } from "@/services/meta";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 import { effectiveAov, effectiveMargin } from "../resolvers";
 
 const ok = (data) => JSON.stringify({ ok: true, ...data });
@@ -222,14 +224,10 @@ export function createMathTools(ctx) {
       }),
       execute: async ({ objective }) => {
         try {
-          const { data: integration } = await ctx.supabase
-            .from("user_integrations")
-            .select("access_token, ad_account_id")
-            .eq("user_id", ctx.userId)
-            .eq("platform", "meta")
-            .eq("is_active", true)
-            .not("ad_account_id", "is", null)
-            .maybeSingle();
+          // This chat's account. `.maybeSingle()` errored on a second account and
+          // reported "no Meta" to an owner with years of history.
+          const { data: rows } = await rowsForUser(ctx.supabase, ctx.userId, "access_token, ad_account_id, metadata");
+          const integration = accountRowFor(rows, ctx.adAccountId);
           if (!integration?.access_token) return ok({ calibrated: null, reason: "no_meta_integration" });
           const all = await getCampaigns(integration.access_token, integration.ad_account_id, {
             datePreset: "maximum",

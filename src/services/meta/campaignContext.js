@@ -63,7 +63,6 @@ export async function fetchCampaignContext(campaignId, options = {}) {
       regionRes,
       placementRes,
       deviceRes,
-      accountSpend,
     ] = await Promise.all([
       getCampaign(token, campaignId, { datePreset }),
       getAdSets(token, campaignId, { datePreset, includeInsights: true }),
@@ -73,12 +72,20 @@ export async function fetchCampaignContext(campaignId, options = {}) {
       getInsightsByRegion(token, campaignId, { datePreset }).catch(() => ({ data: [] })),
       getInsightsByPlacement(token, campaignId, { datePreset }).catch(() => ({ data: [] })),
       getInsightsByDevice(token, campaignId, { datePreset }).catch(() => ({ data: [] })),
-      // Account-wide spend cap — the limit that throttles every campaign when hit.
-      // Injected so chat answers "what's my spend cap?" from data, not a tool call.
-      integration.ad_account_id
-        ? getAdAccountSpendingStatus(token, integration.ad_account_id).catch(() => null)
-        : Promise.resolve(null),
     ]);
+
+    /**
+     * ⚠️ THE CAMPAIGN'S OWN AD ACCOUNT, NOT THE DEFAULT. A campaign in another of the
+     * owner's accounts reported the default account's spend limit and currency under
+     * this campaign's name. Meta names the account on the campaign; our campaigns
+     * table does not store it.
+     */
+    const owner = await campaignAccountRow(campaign, integration);
+    // Account-wide spend cap — the limit that throttles every campaign when hit.
+    // Injected so chat answers "what's my spend cap?" from data, not a tool call.
+    const accountSpend = owner.adAccountId
+      ? await getAdAccountSpendingStatus(owner.row.access_token, owner.adAccountId).catch(() => null)
+      : null;
 
     // Diagnostic: breakdown row counts. 0 across the board on a campaign that DID deliver points at
     // an empty/failed live breakdown fetch (e.g. a dormant "In Meta drafts" campaign) — distinct
@@ -98,7 +105,7 @@ export async function fetchCampaignContext(campaignId, options = {}) {
       accountSpend,
       // Fallback unit when the live spend-status call failed — every figure in
       // the summary is in the ad account's currency either way.
-      currency: getAdCurrency(integration),
+      currency: getAdCurrency(owner.row),
     });
     // `ads` rides back alongside the rendered summary so callers can join the live ad
     // ids to Blot's own records (the creative genome) without a second Meta fetch.
@@ -107,6 +114,19 @@ export async function fetchCampaignContext(campaignId, options = {}) {
     const { error: errMsg, status: errStatus } = await handleMetaError(err, { supabase, integrationId: integration?.id, metadata: integration?.metadata });
     return { summary: "", error: errMsg, status: errStatus };
   }
+}
+
+/**
+ * The connected row for the account a campaign lives in, and that account's id.
+ * Falls back to the resolved row when Meta did not name the account or the owner
+ * has not connected it to Blot.
+ */
+async function campaignAccountRow(campaign, fallback) {
+  const raw = campaign?.accountId ? String(campaign.accountId) : null;
+  const adAccountId = raw ? (raw.startsWith("act_") ? raw : `act_${raw}`) : fallback.ad_account_id;
+  if (!adAccountId || adAccountId === fallback.ad_account_id) return { row: fallback, adAccountId };
+  const { integration } = await getMetaIntegration(adAccountId);
+  return { row: integration || fallback, adAccountId };
 }
 
 /**

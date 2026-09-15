@@ -1,222 +1,87 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { CheckIcon } from "@heroicons/react/24/solid";
-import { ModalPortal } from "@/components/ui";
+import { useEffect, useState } from "react";
+import { ChoiceModal } from "@/components/ui";
 import { useMetaModalHold } from "@/components/features/tutorial/useMetaModalHold";
 
-const ACCOUNT_STATUS = {
-  1: { label: "Active", color: "text-sage-deep" },
-  2: { label: "Disabled", color: "text-apricot-deep" },
-  3: { label: "Unsettled", color: "text-amber-deep" },
-  7: { label: "Pending Review", color: "text-slate" },
-  100: { label: "Pending Closure", color: "text-slate" },
-  101: { label: "Closed", color: "text-slate" },
-  201: { label: "Any Closed", color: "text-slate" },
-  202: { label: "Any Active", color: "text-sage-deep" },
+const STATUS_LABEL = {
+  1: "Active", 2: "Disabled", 3: "Unsettled", 7: "Pending review", 100: "Pending closure", 101: "Closed",
 };
 
-export default function AdAccountSelectorModal({
-  integration,
-  adAccounts,
-  onSelect,
-  onConnectPixel,
-  onClose,
-}) {
-  const [selectedIds, setSelectedIds] = useState([]);
+/**
+ * The owner's default ad account, the first of the two dialogs after connecting Meta.
+ *
+ * The default is what Blot plans, reads and launches in whenever nothing names a
+ * different account, so an owner running two businesses never gets one business's
+ * numbers under the other's name. Shown only when several accounts were granted.
+ * With one, that account is the default already. See defaultAdAccount.js.
+ *
+ * ⚠️ The walkthrough hold starts here, at the first dialog. Picking an account makes
+ * `metaConnected` true, so a later start lets Blot speak behind the pixel dialog.
+ * See useMetaModalHold.
+ */
+export default function AdAccountSelectorModal({ isOpen, accounts = [], defaultAccountId = null, onSaved, onClose }) {
+  const [value, setValue] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  /**
-   * ⚠️ The walkthrough hold starts here, at the first of three dialogs. Picking an
-   * account makes `metaConnected` true, so a later start lets Blot speak behind
-   * the pixel dialog. See useMetaModalHold.
-   */
-  useMetaModalHold(Boolean(integration && adAccounts?.length));
+  useMetaModalHold(Boolean(isOpen));
 
-  // Reset internal state whenever the modal re-opens. The parent keeps this
-  // component mounted (guarded via `if (!integration) return null`), so stale
-  // state would leak across disconnect/reconnect cycles without this.
   useEffect(() => {
-    if (integration) {
-      setSelectedIds([]);
-      setSaving(false);
-      setError(null);
-    }
-  }, [integration]);
+    if (!isOpen) return;
+    setValue(defaultAccountId);
+    setSaving(false);
+    setError(null);
+  }, [isOpen, defaultAccountId]);
 
-  if (!integration || !adAccounts?.length) return null;
+  const options = accounts.map((a) => ({
+    key: a.id,
+    label: a.name,
+    sublabel: `${a.id} · ${a.currency}`,
+    disabled: a.status === 2,
+    detail: {
+      heading: a.name,
+      body: "Blot plans new campaigns, reads results and launches here. A single campaign can still run in another account from its launch review.",
+      facts: [
+        { label: "Currency", value: a.currency },
+        { label: "Status", value: STATUS_LABEL[a.status] || "Unknown" },
+        { label: "Pixel", value: a.pixelName || "None saved yet" },
+      ],
+    },
+  }));
 
-  const toggleAccount = (accountId) => {
-    setSelectedIds((prev) =>
-      prev.includes(accountId)
-        ? prev.filter((id) => id !== accountId)
-        : [...prev, accountId]
-    );
-  };
-
-  const selectAll = () => {
-    const selectableIds = adAccounts
-      .filter((a) => a.status !== 2)
-      .map((a) => a.id);
-    setSelectedIds(selectableIds);
-  };
-
-  const deselectAll = () => {
-    setSelectedIds([]);
-  };
-
-  const handleSave = async () => {
-    if (selectedIds.length === 0) return;
-
+  async function save() {
     setSaving(true);
     setError(null);
-
     try {
-      const res = await fetch("/api/integrations/meta/select-accounts", {
+      const res = await fetch("/api/integrations/meta/default-account", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ adAccountIds: selectedIds }),
+        body: JSON.stringify({ adAccountId: value }),
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Failed to save selection");
-        return;
-      }
-
-      // Saved. Hand off straight to the pixel selector, with no success screen
-      // in between.
-      onSelect?.();
-      onConnectPixel?.();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not save your default account");
+      await onSaved?.(value);
     } catch (err) {
-      setError("Something went wrong. Please try again.");
+      setError(err.message || "Something went wrong. Try again.");
     } finally {
       setSaving(false);
     }
-  };
-
-  const selectableCount = adAccounts.filter((a) => a.status !== 2).length;
-  const allSelected = selectedIds.length === selectableCount;
+  }
 
   return (
-    <ModalPortal>
-    <div className="fixed inset-0 z-[100] flex items-center justify-center">
-      <div
-        className="absolute inset-0 bg-coal/50 backdrop-blur-sm"
-        onClick={onClose}
-      />
-
-      {/* Frame: column layout with pinned header + actions, scrollable list.
-          max-h-[85vh] leaves breathing room on shorter viewports. */}
-      <div className="relative bg-paper rounded-xl shadow-xl max-w-lg w-full mx-4 flex flex-col max-h-[85vh]">
-        <div className="p-6 pb-0">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-5">
-          <div className="space-y-1">
-            <h2 className="text-[15px] font-medium text-ink">Select ad accounts</h2>
-            <p className="text-[13px] text-slate leading-snug">Pick one or more accounts for Blot to run campaigns on.</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1 -mr-1 -mt-1 text-slate hover:text-ink transition-colors shrink-0"
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        </div>
-
-        {/* On successful save, handleSave closes this modal and opens
-            PixelSelectorModal directly. */}
-        <>
-            <div className="px-6">
-            {/* Selection toolbar — quiet, right-aligned, low contrast */}
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] text-slate">
-                {selectedIds.length > 0 ? `${selectedIds.length} selected` : " "}
-              </span>
-              <button
-                onClick={allSelected ? deselectAll : selectAll}
-                className="text-[11px] text-slate hover:text-ink transition-colors"
-              >
-                {allSelected ? "Deselect all" : "Select all"}
-              </button>
-            </div>
-            </div>
-
-            {/* Scrollable account list — only this panel scrolls; header and
-                actions stay pinned. min-h-0 lets flex + overflow cooperate. */}
-            <div className="px-6 flex-1 overflow-y-auto min-h-0">
-            <div className="space-y-0.5 -mx-1">
-              {adAccounts.map((account) => {
-                const status = ACCOUNT_STATUS[account.status] || { label: "Unknown", color: "text-slate" };
-                const isSelected = selectedIds.includes(account.id);
-                const isDisabled = account.status === 2;
-
-                return (
-                  <button
-                    key={account.id}
-                    onClick={() => !isDisabled && toggleAccount(account.id)}
-                    disabled={isDisabled}
-                    className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-md transition-colors text-left ${
-                      isSelected
-                        ? "bg-coal/5"
-                        : isDisabled
-                          ? "opacity-40 cursor-not-allowed"
-                          : "hover:bg-slate/5"
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected ? "bg-coal border-ink" : "border-slate/30"
-                      }`}
-                    >
-                      {isSelected && <CheckIcon className="w-2.5 h-2.5 text-cream" />}
-                    </span>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[13px] font-medium text-ink truncate">{account.name}</span>
-                        <span className={`text-[10px] ${status.color}`}>{status.label}</span>
-                      </div>
-                      <div className="text-[11px] text-ink/45 mt-0.5">
-                        {account.id} · {account.currency}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            </div>
-
-            {/* Pinned footer — error + actions */}
-            <div className="p-6 pt-4 space-y-3">
-              {error && (
-                <div className="px-3 py-2 rounded-md text-[12px] text-apricot-deep bg-apricot/10/50 border border-apricot/30/60">
-                  {error}
-                </div>
-              )}
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={handleSave}
-                  disabled={selectedIds.length === 0 || saving}
-                  className="flex-1 px-3 py-2 bg-plum text-on-plum rounded-md text-[13px] font-medium hover:bg-plum/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                >
-                  {saving ? "Saving…" : "Connect"}
-                </button>
-                <button
-                  onClick={onClose}
-                  className="text-[12px] text-slate hover:text-ink transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </>
-      </div>
-    </div>
-    </ModalPortal>
+    <ChoiceModal
+      isOpen={isOpen}
+      title="Default ad account"
+      description="You connected more than one ad account. Pick the one Blot should use unless you say otherwise."
+      options={options}
+      value={value}
+      onChange={setValue}
+      onCancel={onClose}
+      onContinue={save}
+      continueLabel="Save"
+      cancelLabel="Not now"
+      busy={saving}
+      error={error}
+    />
   );
 }

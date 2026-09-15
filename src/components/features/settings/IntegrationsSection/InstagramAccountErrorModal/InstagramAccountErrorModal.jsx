@@ -19,7 +19,9 @@ export default function InstagramAccountErrorModal({ integration, message, onRet
           "Your Instagram account needs to be a business or creator account that's linked to a Facebook Page you manage. Set up both, then reconnect."}
       </p>
 
-      <RequirementsList requirements={requirements} />
+      <div className="mb-6">
+        <RequirementsList requirements={requirements} />
+      </div>
 
       <div className="flex flex-col gap-2">
         <button

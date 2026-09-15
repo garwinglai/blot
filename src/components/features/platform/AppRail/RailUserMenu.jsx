@@ -12,6 +12,7 @@ import {
 import { useClickOutside, useUser } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { signOutUser } from "@/lib/auth/signOut";
+import { FEATURE } from "@/lib/tutorial/tutorialSteps";
 import { useRail, useRailMenu } from "./RailContext";
 import ThemeChoice from "./ThemeChoice";
 
@@ -25,17 +26,10 @@ import ThemeChoice from "./ThemeChoice";
  * for it. The panel itself is unchanged: these rows open the same
  * `?panel=settings&tab=…` deep links the row did.
  *
- * ⚠️ INTEGRATIONS CAME BACK, 2026-09-10, OWNER'S CALL. It had a rail row for a
- * while on the reasoning that connecting Meta is the step every campaign waits
- * on. True, and still not a destination: it is a once-per-account job, and a
- * permanent row for a thing you touch once is the row that makes the other five
- * harder to scan. The one door it lost is the tutorial's rail glow, which is not
- * the door that step actually uses — TutorialConnectCard opens this panel from
- * the chat card itself.
- *
- * ⚠️ IT OPENS A PANEL, NOT A SETTINGS TAB, so it is NOT in SETTINGS_ITEMS. Those
- * three all go to `?panel=settings&tab=…`; this one is `?panel=integrations` and
- * folding it into that list would send it to a tab that no longer exists.
+ * ⚠️ INTEGRATIONS IS A SETTINGS TAB AGAIN, 2026-09-14, OWNER'S CALL. It is a
+ * once-per-account job, not a destination, so it lives here with the rest of
+ * Settings rather than as a rail row. The tutorial holds it shut until the Meta
+ * step, so its row hides until then, the same as its tab.
  *
  * ⚠️ USAGE ARRIVED HERE, AND IT DID NOT GET ITS OWN ROW. It used to be a rail
  * row with a popover of credit bars — the same bars the billing tab draws, one
@@ -48,6 +42,7 @@ const SETTINGS_ITEMS = [
   { tab: "account", label: "Account", icon: UserIcon },
   { tab: "billing", label: "Billing and usage", icon: CreditCardIcon },
   { tab: "notifications", label: "Notifications", icon: BellIcon },
+  { tab: "integrations", label: "Integrations", icon: PuzzlePieceIcon, feature: FEATURE.INTEGRATIONS },
 ];
 
 // Two letters off the name, or off the email when there is no name. Enough to
@@ -65,7 +60,7 @@ function initialsFrom(name, email) {
 export default function RailUserMenu() {
   const { expanded } = useRail();
   const { user, userName, email } = useUser();
-  const { activePanel, openPanel } = useWorkspace();
+  const { activePanel, openPanel, isUnlocked } = useWorkspace();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const ref = useRef(null);
@@ -76,15 +71,13 @@ export default function RailUserMenu() {
   const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture || null;
   const initials = initialsFrom(userName, email);
 
-  const goToSettings = useCallback((tab) => {
-    setOpen(false);
-    openPanel("settings", { tab });
-  }, [openPanel]);
-
-  const goToIntegrations = useCallback(() => {
-    setOpen(false);
-    openPanel("integrations");
-  }, [openPanel]);
+  const goToSettings = useCallback(
+    (tab) => {
+      setOpen(false);
+      openPanel("settings", { tab });
+    },
+    [openPanel]
+  );
 
   const handleSignOut = useCallback(async () => {
     if (signingOut) return;
@@ -103,11 +96,8 @@ export default function RailUserMenu() {
         aria-haspopup="menu"
         aria-label={email ? `Account: ${email}` : "Account"}
         title={expanded ? undefined : email || "Account"}
-        // ⚠️ INTEGRATIONS COUNTS AS ACTIVE HERE TOO, or the rail says you are
-        // nowhere while the panel in front of you says otherwise — the same bug
-        // the Creatives row's `also` list exists to prevent.
         className={`flex w-full items-center gap-2.5 rounded-md px-[9px] py-1.5 text-left transition-colors ${
-          activePanel === "settings" || activePanel === "integrations"
+          activePanel === "settings"
             ? "bg-slate/10"
             : "hover:bg-slate/5"
         }`}
@@ -119,16 +109,16 @@ export default function RailUserMenu() {
             slot pushed it four pixels right of every icon above it, and dropping a
             22px child into an 18px grid cell did not centre it either. */}
         <span className="relative h-[18px] w-[18px] shrink-0">
-        <span className="absolute left-1/2 top-1/2 grid h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 place-items-center overflow-hidden rounded-full bg-plum text-[9px] font-semibold text-on-plum">
-          {avatarUrl ? (
-            // Plain <img>: the URL is a Google CDN host we don't control, and
-            // next/image would need it allow-listed in next.config to render at
-            // all — a broken avatar for every OAuth account.
-            <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            initials
-          )}
-        </span>
+          <span className="absolute left-1/2 top-1/2 grid h-[22px] w-[22px] -translate-x-1/2 -translate-y-1/2 place-items-center overflow-hidden rounded-full bg-plum text-[9px] font-semibold text-on-plum">
+            {avatarUrl ? (
+              // Plain <img>: the URL is a Google CDN host we don't control, and
+              // next/image would need it allow-listed in next.config to render at
+              // all — a broken avatar for every OAuth account.
+              <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              initials
+            )}
+          </span>
         </span>
         <span
           aria-hidden={!expanded}
@@ -166,22 +156,11 @@ export default function RailUserMenu() {
           </div>
 
           <div className="py-1">
-            {SETTINGS_ITEMS.map(({ tab, label, icon: Icon }) => (
-              <MenuRow key={tab} icon={Icon} label={label} onClick={() => goToSettings(tab)} />
-            ))}
-          </div>
-
-          {/* ⚠️ ITS OWN GROUP, ABOVE THE THEME SWITCH. Integrations is the only
-              row here that opens a working surface rather than account admin, so
-              sitting it under Account/Billing/Notifications would read as a
-              fourth settings tab — which is exactly what it used to be, and
-              exactly the confusion it was moved out of. */}
-          <div className="border-t border-slate/10 py-1">
-            <MenuRow
-              icon={PuzzlePieceIcon}
-              label="Integrations"
-              onClick={goToIntegrations}
-            />
+            {SETTINGS_ITEMS.filter((item) => !item.feature || isUnlocked(item.feature)).map(
+              ({ tab, label, icon: Icon }) => (
+                <MenuRow key={tab} icon={Icon} label={label} onClick={() => goToSettings(tab)} />
+              )
+            )}
           </div>
 
           {/* The theme switch is the one control that acts rather than navigates,

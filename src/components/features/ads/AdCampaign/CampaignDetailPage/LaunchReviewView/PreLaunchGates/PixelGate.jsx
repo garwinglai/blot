@@ -109,8 +109,11 @@ function PixelPickerBody({ isOpen, onClose, onConnected, planId, recommended, cu
     setLoading(true);
     setFetchError(null);
     try {
+      // The plan's own account's pixels, never a merge of every account's.
       const res = await fetch("/api/integrations/meta/refresh-pixels", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Failed (${res.status})`);
@@ -131,7 +134,7 @@ function PixelPickerBody({ isOpen, onClose, onConnected, planId, recommended, cu
       inFlightRef.current = false;
       setLoading(false);
     }
-  }, [recommendedId]);
+  }, [recommendedId, planId]);
 
   // Initial fetch when the modal opens. Resets transient state too.
   useEffect(() => {

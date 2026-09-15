@@ -14,8 +14,9 @@ export default function useIntegrationActions() {
   const searchParams = useSearchParams();
   const { integrations, refetch } = useIntegrations();
   const [activeSetup, setActiveSetup] = useState(null);
-  const [accountSelector, setAccountSelector] = useState(null); // Integration needing account selection
-  const [pixelSelector, setPixelSelector] = useState(null); // Integration needing pixel selection
+  // Default ad account, then default pixel. Opens after a Meta connect and from the card.
+  // null when closed. Open, it holds the account list a connect saved, if one came back.
+  const [metaDefaults, setMetaDefaults] = useState(null);
   const [preConnectModal, setPreConnectModal] = useState(null); // Integration to show pre-connect info for
   const [instagramError, setInstagramError] = useState(null); // Instagram OAuth succeeded but no business account found
   const [instagramConnectedOpen, setInstagramConnectedOpen] = useState(false); // Instagram connected — show success modal
@@ -25,10 +26,7 @@ export default function useIntegrationActions() {
   const [notification, setNotification] = useState(null);
   const [shopifyHydrationOpen, setShopifyHydrationOpen] = useState(false);
   const [canvaSyncOpen, setCanvaSyncOpen] = useState(false);
-  const [metaConnectedOpen, setMetaConnectedOpen] = useState(false);
-  const [metaConnectedAccount, setMetaConnectedAccount] = useState(null);
   const popupRef = useRef(null);
-  const pendingPixelCheck = useRef(false); // Flag: check for pixel selection after next refetch
   const shopifyHydration = useSettingsShopifyHydration();
   const canvaSync = useSettingsCanvaSync();
   // Pull the two callbacks out so effect/callback deps track the functions
@@ -44,41 +42,12 @@ export default function useIntegrationActions() {
     setTimeout(() => setNotification(null), 4000);
   }, []);
 
-  // After refetch, check if we need to show pixel selector (triggered by pendingPixelCheck)
-  useEffect(() => {
-    if (!pendingPixelCheck.current || !integrations?.length) return;
-    pendingPixelCheck.current = false;
-    const metaInt = integrations.find((i) => i.platform === "meta" && i.ad_account_id);
-    if (!metaInt) return;
-    const meta = metaInt.metadata;
-    // Embedded Signup picks the pixel inside Meta's popup, so the in-Blot
-    // selector should never auto-fire for those connections. Surface a
-    // confirmation modal that points the user at the Campaigns panel.
-    if (meta?.connection_method === "embedded_signup") {
-      // The modal shows during the tutorial too, since confirming the connection
-      // is its purpose. MetaConnectedModal hides its Campaigns shortcut instead.
-      setMetaConnectedAccount({
-        businessName: meta.business_name || null,
-        adAccountName: meta.ad_account_name || null,
-      });
-      setMetaConnectedOpen(true);
-      window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
-      return;
-    }
-    if (!meta?.pixel_id) {
-      setPixelSelector({ ...INTEGRATIONS.meta, userIntegration: metaInt });
-    } else {
-      showNotification("Meta Ads connected successfully", "info");
-      window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
-    }
-  }, [integrations, showNotification]);
-
   // Handle OAuth callback from popup
   const handleOAuthMessage = useCallback((event) => {
     if (event.origin !== window.location.origin) return;
     if (event.data?.type !== "oauth_callback") return;
 
-    const { integration, status, error, message } = event.data;
+    const { integration, status, error, message, accounts } = event.data;
     if (integration) setConnecting((prev) => ({ ...prev, [integration]: false }));
 
     /**
@@ -94,10 +63,11 @@ export default function useIntegrationActions() {
       setActiveSetup(INTEGRATIONS[integration]);
     }
 
-    // Meta: granted accounts are auto-connected by the callback (one row per
-    // granted account) — no in-Blot selector. Chain straight to pixel selection.
+    // Meta: every granted account is saved (one row per account). The owner then
+    // picks a default account and a default pixel, so Blot never has to guess
+    // which business a read is about. See MetaDefaultsFlow.
     if (integration === "meta" && status === "connected" && !error) {
-      pendingPixelCheck.current = true;
+      setMetaDefaults({ accounts: accounts || null });
       // Invalidate every Meta-related SWR cache so the Campaigns panel
       // (and any other Meta-data view) shows the newly-connected account
       // immediately on navigation, instead of stale cached data from the
@@ -190,12 +160,13 @@ export default function useIntegrationActions() {
 
     if (integration.id === "meta") {
       startMetaEmbeddedSignup({
-        onSuccess: () => handleOAuthMessage({
+        onSuccess: (result) => handleOAuthMessage({
           origin: window.location.origin,
           data: {
             type: "oauth_callback",
             integration: "meta",
             status: "connected",
+            accounts: result?.accounts,
           },
         }),
         onError: (message) => handleOAuthMessage({
@@ -312,39 +283,28 @@ export default function useIntegrationActions() {
     }
   }, [refetch]);
 
-  // Handle account selection complete
-  const handleAccountSelected = useCallback(() => {
-    setAccountSelector(null);
+  // From the Meta settings or "Choose default" on the card. `startAt: "pixel"` skips
+  // the account dialog, for changing only the pixel.
+  const openMetaDefaults = useCallback((startAt = null) => setMetaDefaults({ accounts: null, startAt }), []);
+
+  // The default account and pixel are settled (or skipped). The card, the Campaigns
+  // panel and the tutorial all read them.
+  const handleMetaDefaultsDone = useCallback(() => {
+    setMetaDefaults(null);
     refetch();
-    // Picking the ad account is the moment Meta becomes SPENDABLE, which is the
-    // only thing the tutorial's last step counts. See /api/tutorial.
+    mutate("/api/integrations/meta/accounts");
     mutate("tutorial");
+    // The tutorial's Meta summary rereads on this, including when the pixel was skipped.
+    window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
   }, [refetch]);
-
-  // Handle pixel selection complete
-  const handlePixelSelected = useCallback(() => {
-    setPixelSelector(null);
-    refetch();
-    showNotification("Pixel connected successfully", "info");
-  }, [refetch, showNotification]);
-
-  // Open pixel selector for an integration (attaches fresh userIntegration data)
-  const handleSelectPixel = useCallback((integration) => {
-    const metaInt = integrations?.find((i) => i.platform === "meta" && i.ad_account_id);
-    setPixelSelector({ ...integration, userIntegration: metaInt || integration.userIntegration });
-  }, [integrations]);
 
   return {
     ...grouped,
     activeSetup,
     setActiveSetup,
-    accountSelector,
-    setAccountSelector,
-    handleAccountSelected,
-    pixelSelector,
-    setPixelSelector,
-    handlePixelSelected,
-    handleSelectPixel,
+    metaDefaults,
+    openMetaDefaults,
+    handleMetaDefaultsDone,
     preConnectModal,
     setPreConnectModal,
     instagramError,
@@ -366,8 +326,5 @@ export default function useIntegrationActions() {
     canvaSync,
     canvaSyncOpen,
     setCanvaSyncOpen,
-    metaConnectedOpen,
-    setMetaConnectedOpen,
-    metaConnectedAccount,
   };
 }

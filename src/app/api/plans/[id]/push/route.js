@@ -25,6 +25,8 @@ import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
 import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterForLLM } from "@/lib/billing/credits";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 
 // Map an internal push-pipeline log step to a client-facing checklist stage.
 // Returns null for steps the UI doesn't surface as a stage transition.
@@ -103,21 +105,12 @@ export async function POST(request, { params }) {
 
     // ── Meta credentials ──
     // Embedded signup writes one row per granted ad account, so a multi-account
-    // user has several active rows. Honor the account pinned to THIS plan (set
-    // in the Review account picker); fall back to the first connected account
-    // when unpinned. Never .single() over the raw set — it errors on >1 row.
-    const { data: integrationRows } = await supabase
-      .from("user_integrations")
-      .select("access_token, ad_account_id, metadata")
-      .eq("user_id", user.id)
-      .eq("platform", "meta")
-      .eq("is_active", true)
-      .not("ad_account_id", "is", null);
-    const pinnedAccountId = getPlanAdAccountId(plan.plan_data);
-    const integration =
-      (integrationRows || []).find((r) => r.ad_account_id === pinnedAccountId) ||
-      (integrationRows || [])[0] ||
-      null;
+    // user has several active rows. The account pinned to THIS plan (saved when
+    // Blot built it, or changed in the Review account picker), then the owner's
+    // default. ⚠️ The SAME rule launch-checks uses, so the account the review
+    // named is the account this launches on. Never .single() over the raw set.
+    const { data: integrationRows } = await rowsForUser(supabase, user.id, "access_token, ad_account_id, metadata");
+    const integration = accountRowFor(integrationRows, getPlanAdAccountId(plan.plan_data));
 
     if (!integration?.access_token || !integration?.ad_account_id) {
       log("blocked_no_meta_account", {});

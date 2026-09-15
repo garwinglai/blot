@@ -22,6 +22,9 @@
  * conversation owned by the user that has a strategist_cache set.
  *
  * Use after panel / settings writes that affect user-wide context loaders.
+ *
+ * A section name also drops its per-account keys ("meta_account" drops
+ * "meta_account:act_123"), which is how loadContext stores Meta sections.
  */
 export async function bustStrategistCacheForUser(supabase, userId, sections) {
   if (!supabase || !userId) return;
@@ -36,8 +39,11 @@ export async function bustStrategistCacheForUser(supabase, userId, sections) {
     for (const c of convs) {
       const cache = { ...((c.metadata && c.metadata.strategist_cache) || {}) };
       let dirty = false;
-      for (const s of sections) {
-        if (s in cache) { delete cache[s]; dirty = true; }
+      for (const key of Object.keys(cache)) {
+        if (sections.some((s) => key === s || key.startsWith(`${s}:`))) {
+          delete cache[key];
+          dirty = true;
+        }
       }
       if (!dirty) continue;
       await supabase

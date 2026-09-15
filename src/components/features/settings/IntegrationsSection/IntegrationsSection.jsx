@@ -11,11 +11,9 @@ import IntegrationGroup from "./IntegrationGroup";
 import IntegrationSetupModal from "./IntegrationSetupModal";
 import PreConnectModal from "./PreConnectModal";
 import NotificationBanner from "./NotificationBanner";
-import AdAccountSelectorModal from "./AdAccountSelectorModal";
-import PixelSelectorModal from "./PixelSelectorModal";
+import MetaDefaultsFlow from "./MetaDefaultsFlow";
 import { ShopifyHydrationModal } from "./ShopifyHydrationModal";
 import { CanvaSyncModal } from "./CanvaSyncModal";
-import { MetaConnectedModal } from "./MetaConnectedModal";
 import InstagramAccountErrorModal from "./InstagramAccountErrorModal";
 import InstagramConnectedModal from "./InstagramConnectedModal";
 
@@ -24,7 +22,7 @@ export default function IntegrationsSection() {
   // A needs_reconnection flag set elsewhere (e.g. the import modal on /home)
   // won't show on the card until the integrations list revalidates. The SWR
   // hook is configured revalidateOnFocus:false + 60s dedup, so force a refresh
-  // when this panel mounts so an expired/revoked connection surfaces here.
+  // when this tab mounts so an expired/revoked connection surfaces here.
   useEffect(() => { mutate("user-integrations"); }, []);
   const { openPanel } = useWorkspace();
   // Navigate with the panel param in the URL directly. openPanel() only mutates
@@ -42,13 +40,9 @@ export default function IntegrationsSection() {
     comingSoon,
     activeSetup,
     setActiveSetup,
-    accountSelector,
-    setAccountSelector,
-    handleAccountSelected,
-    pixelSelector,
-    setPixelSelector,
-    handlePixelSelected,
-    handleSelectPixel,
+    metaDefaults,
+    openMetaDefaults,
+    handleMetaDefaultsDone,
     preConnectModal,
     setPreConnectModal,
     instagramError,
@@ -70,34 +64,24 @@ export default function IntegrationsSection() {
     canvaSync,
     canvaSyncOpen,
     setCanvaSyncOpen,
-    metaConnectedOpen,
-    setMetaConnectedOpen,
-    metaConnectedAccount,
   } = useIntegrationActions();
 
   const handlers = {
     onConnect: handleConnect,
     onDisconnect: handleDisconnect,
     onSetup: setActiveSetup,
-    onSelectAccount: setAccountSelector,
-    onSelectPixel: handleSelectPixel,
+    // Wrapped, because a card calls every handler with the integration as its argument.
+    onSelectAccount: () => openMetaDefaults(),
+    onSelectPixel: () => openMetaDefaults("pixel"),
   };
   const states = { syncing, connecting, disconnecting };
 
-  // Get ad accounts for the account selector modal. The callback writes them
-  // as `ad_accounts`; `/select-accounts` writes them as `all_available_accounts`.
-  // Accept either so reconnected users don't see an empty list.
-  const getAdAccountsForSelector = () => {
-    if (!accountSelector) return [];
-    const allIntegrations = [...connected, ...available];
-    const integration = allIntegrations.find((i) => i.id === accountSelector.id);
-    const md = integration?.userIntegration?.metadata;
-    return md?.ad_accounts || md?.all_available_accounts || [];
-  };
-
   return (
     <div>
-      {/* No heading. IntegrationsPanel already prints the title and subline. */}
+      <h2 className="text-lg font-medium text-ink">Integrations</h2>
+      <p className="text-sm text-slate mb-4">
+        The accounts Blot works through. Meta is what campaigns launch to, and the rest are where your products, customers, and creative come from.
+      </p>
       <NotificationBanner notification={notification} />
 
       <IntegrationGroup title="Connected" items={connected} handlers={handlers} states={states} cols={3} />
@@ -131,19 +115,12 @@ export default function IntegrationsSection() {
         syncing={syncing[activeSetup?.id]}
       />
 
-      <AdAccountSelectorModal
-        integration={accountSelector}
-        adAccounts={getAdAccountsForSelector()}
-        onSelect={handleAccountSelected}
-        onConnectPixel={() => handleSelectPixel(INTEGRATIONS.meta)}
-        onClose={() => setAccountSelector(null)}
-      />
-
-      <PixelSelectorModal
-        integration={pixelSelector}
-        onSelect={handlePixelSelected}
-        onGoToCampaigns={() => { handlePixelSelected(); goToCampaigns(); }}
-        onClose={() => setPixelSelector(null)}
+      <MetaDefaultsFlow
+        open={Boolean(metaDefaults)}
+        accountsFromConnect={metaDefaults?.accounts}
+        startAt={metaDefaults?.startAt}
+        onDone={handleMetaDefaultsDone}
+        onGoToCampaigns={goToCampaigns}
       />
 
       <ShopifyHydrationModal
@@ -159,13 +136,6 @@ export default function IntegrationsSection() {
         canvaSync={canvaSync}
         onGoToAssets={() => { setCanvaSyncOpen(false); goToAssets(); }}
         onReconnect={() => handleConnect(INTEGRATIONS.canva)}
-      />
-
-      <MetaConnectedModal
-        isOpen={metaConnectedOpen}
-        onClose={() => setMetaConnectedOpen(false)}
-        onGoToCampaigns={() => { setMetaConnectedOpen(false); goToCampaigns(); }}
-        account={metaConnectedAccount}
       />
 
       <InstagramAccountErrorModal

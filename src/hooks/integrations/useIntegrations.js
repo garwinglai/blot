@@ -18,7 +18,11 @@ const fetchIntegrations = async () => {
     .from("user_integrations")
     .select("id, platform, platform_username, is_active, metadata, last_synced_at, connected_at, ad_account_id")
     .eq("user_id", user.id)
-    .eq("is_active", true);
+    .eq("is_active", true)
+    // Stable order: with no default marked, the Meta card shows the oldest account,
+    // the same one the server falls back to (defaultAdAccount.js).
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) {
     // Table doesn't exist or other error - return empty

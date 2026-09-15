@@ -1,13 +1,14 @@
 "use client";
 
 import ModalShell from "./ModalShell";
-import RequirementsList from "./RequirementsList";
+import ConnectIntro from "./ConnectIntro";
 import ShopifyKeysFlow from "../ShopifyKeysFlow";
 
 /**
- * Pre-connect modal shown before a connection starts.
- * Meta path: requirements checklist + confirm button.
+ * Pre-connect modal, shown only for integrations that define `preConnectInfo`.
+ * Meta has none and connects on the click.
  * Shopify path: the walkthrough that produces a client ID and secret.
+ * Any other: a short checklist, then Connect. See ConnectIntro.
  *
  * ⚠️ Shopify does not use OAuth here. OAuth cannot reach a real merchant until
  * the Partner app selects a distribution method, and the only one that serves
@@ -24,44 +25,23 @@ export default function PreConnectModal({
 }) {
   if (!integration?.preConnectInfo) return null;
 
-  const { title, description, requirements, requiresShopUrl } = integration.preConnectInfo;
+  if (!integration.preConnectInfo.requiresShopUrl) {
+    return <ConnectIntro integration={integration} onContinue={onContinue} onClose={onClose} />;
+  }
 
   return (
-    <ModalShell
-      title={title}
-      onClose={onClose}
-      // The Shopify walkthrough is two columns, so it needs the wide card and
-      // owns its own scrolling. Every other path stays the narrow default.
-      size={requiresShopUrl ? "lg" : "md"}
-      bodyScroll={!requiresShopUrl}
-    >
-      {requiresShopUrl ? (
-        <ShopifyKeysFlow
-          // The website we already learned during onboarding. It is almost always
-          // their storefront rather than the myshopify address, which the flow
-          // resolves on submit — so this is one less thing to type, not a
-          // constraint on what they may type.
-          defaultShopUrl={defaultShopUrl}
-          onConnected={onConnected}
-          onClose={onClose}
-        />
-      ) : (
-        <>
-          <p className="text-sm text-slate mb-5">{description}</p>
-          <RequirementsList requirements={requirements} />
-          <div className="flex flex-col gap-2">
-            <button
-              onClick={() => onContinue()}
-              className="w-full px-4 py-2.5 bg-plum text-on-plum rounded-lg hover:bg-plum/90 font-medium"
-            >
-              I have these — Connect {integration.name}
-            </button>
-            <button onClick={onClose} className="w-full px-4 py-2 text-slate hover:text-ink text-sm">
-              I'll set this up first
-            </button>
-          </div>
-        </>
-      )}
+    // The Shopify walkthrough is two columns, so it needs the wide card and owns
+    // its own scrolling.
+    <ModalShell title={integration.preConnectInfo.title} onClose={onClose} size="lg" bodyScroll={false}>
+      <ShopifyKeysFlow
+        // The website we already learned during onboarding. It is almost always
+        // their storefront rather than the myshopify address, which the flow
+        // resolves on submit — so this is one less thing to type, not a
+        // constraint on what they may type.
+        defaultShopUrl={defaultShopUrl}
+        onConnected={onConnected}
+        onClose={onClose}
+      />
     </ModalShell>
   );
 }

@@ -18,6 +18,7 @@
  */
 
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { DEFAULT_ACCOUNT_FLAG, isDefaultAccount } from "./defaultAdAccount";
 
 export const AD_ACCOUNT_COLUMNS = "id, access_token, ad_account_id, metadata, created_at";
 
@@ -82,7 +83,7 @@ export async function resolveAdAccount({ supabase, userId, preferredAdAccountId 
   // Account-wide default, written by the picker itself (see
   // rememberDefaultAdAccount): the owner is asked once, not every campaign.
   // It is still only a default — a per-campaign pin beats it.
-  const preferred = usable.find((r) => r?.metadata?.is_default_ad_account === true);
+  const preferred = usable.find(isDefaultAccount);
   if (preferred) {
     return { integration: preferred, accounts, needsChoice: false, reason: "account_default" };
   }
@@ -104,6 +105,9 @@ export async function resolveAdAccount({ supabase, userId, preferredAdAccountId 
  * (the same instability pixelIntegrationRows guards against for reads).
  *
  * Best effort: a failure costs one more picker, never the turn.
+ *
+ * Written by the chat account picker and by the default-account modal shown right
+ * after connecting Meta.
  */
 export async function rememberDefaultAdAccount({ supabase, userId, adAccountId }) {
   if (!supabase || !userId || !adAccountId) return { saved: false, reason: "missing_args" };
@@ -113,17 +117,17 @@ export async function rememberDefaultAdAccount({ supabase, userId, adAccountId }
 
   const target = rows.find((r) => r.ad_account_id === adAccountId);
   if (!target) return { saved: false, reason: "unknown_account" };
-  if (target.metadata?.is_default_ad_account === true
-    && rows.every((r) => r.id === target.id || r.metadata?.is_default_ad_account !== true)) {
+  if (isDefaultAccount(target)
+    && rows.every((r) => r.id === target.id || !isDefaultAccount(r))) {
     return { saved: true, reason: "already_default" };
   }
 
   for (const row of rows) {
     const shouldBe = row.id === target.id;
-    if (Boolean(row.metadata?.is_default_ad_account) === shouldBe) continue;
+    if (Boolean(row.metadata?.[DEFAULT_ACCOUNT_FLAG]) === shouldBe) continue;
     const next = { ...(row.metadata || {}) };
-    if (shouldBe) next.is_default_ad_account = true;
-    else delete next.is_default_ad_account;
+    if (shouldBe) next[DEFAULT_ACCOUNT_FLAG] = true;
+    else delete next[DEFAULT_ACCOUNT_FLAG];
     const { error: writeErr } = await supabase
       .from("user_integrations")
       .update({ metadata: next })

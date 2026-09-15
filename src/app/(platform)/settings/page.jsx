@@ -6,26 +6,19 @@ import { redirect } from "next/navigation";
 // it forwards them into /home with the right panel open, preserving the tab
 // and the integration status params that useIntegrationActions reads.
 //
-// ⚠️ Integrations is its own panel, not a settings tab. Every connect route
-// still redirects here on failure (`/settings?error=meta_connect_failed`) and
-// old links still say `?tab=integrations`, so this is where those get rewritten
-// to `?panel=integrations`.
+// ⚠️ Every connect route redirects here on failure
+// (`/settings?error=meta_connect_failed`) with no tab, so those land on the
+// Integrations tab where the status handler can react.
 export default async function Settings({ searchParams }) {
   const sp = (await searchParams) ?? {};
   const pick = (k) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]);
 
   const params = new URLSearchParams();
+  params.set("panel", "settings");
 
-  let tab = pick("tab");
-  // OAuth / integration returns arrive without an explicit tab — send them to
-  // integrations so the status handler can react.
   const isIntegrationReturn = !!(pick("integration") || pick("status") || pick("error"));
-  if (tab === "integrations" || (!tab && isIntegrationReturn)) {
-    params.set("panel", "integrations");
-  } else {
-    params.set("panel", "settings");
-    if (tab) params.set("tab", tab);
-  }
+  const tab = pick("tab") || (isIntegrationReturn ? "integrations" : null);
+  if (tab) params.set("tab", tab);
 
   // Carry through the params the integrations flow relies on (and any error the
   // callbacks attach), untouched by the panel URL sync.

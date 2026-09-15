@@ -17,7 +17,7 @@ function fakeSupabase(rows) {
 }
 
 const PIXEL = "px_live";
-const row = (metadata) => ({ id: "int1", access_token: "tok", metadata });
+const row = (metadata) => ({ id: "int1", ad_account_id: "act_1", access_token: "tok", metadata });
 
 const call = (rows, over = {}) => resolvePixelMappingNeed({
   supabase: fakeSupabase(rows), userId: "u1", accessToken: "tok", ...over,
@@ -119,23 +119,35 @@ describe("connected, with events only the owner can explain", () => {
 });
 
 describe("which pixel it asks about", () => {
-  /** Must match the card's own resolution, or they ask about different pixels. */
-  it("prefers the pixel someone recently measured over the oldest row", async () => {
-    const rows = [
-      row({ pixel_id: "px_old" }),
-      row({
-        pixel_id: "px_live",
-        pixel_event_volumes_meta: { pixel_id: "px_live", fetched_at: "2026-08-25T00:00:00Z" },
-      }),
-    ];
-    expect((await call(rows)).pixel_id).toBe("px_live");
+  // Two businesses on one login. The most recently measured pixel used to win across
+  // every row, so the card could ask about the other business's pixel.
+  const other = {
+    id: "int2", ad_account_id: "act_other", access_token: "tok",
+    metadata: {
+      pixel_id: "px_other",
+      pixel_event_volumes_meta: { pixel_id: "px_other", fetched_at: "2026-08-25T00:00:00Z" },
+    },
+  };
+  const mine = row({ pixel_id: PIXEL });
+  const defaultMine = { ...mine, metadata: { ...mine.metadata, is_default_ad_account: true } };
+
+  it("asks about the account this chat is working in", async () => {
+    expect((await call([other, mine], { adAccountId: "act_1" })).pixel_id).toBe(PIXEL);
+  });
+
+  it("uses the default account when the chat has not named one", async () => {
+    expect((await call([other, defaultMine])).pixel_id).toBe(PIXEL);
+  });
+
+  it("reads volumes off that account's own row", async () => {
+    await call([other, mine], { adAccountId: "act_1" });
+    expect(volumes).toHaveBeenCalledWith(expect.objectContaining({ integrationId: "int1", pixelId: PIXEL }));
   });
 });
 
-// Ambiguity (several accounts, none chosen) is not absence. A caller with no
-// access token can still be connected, so this must not report
-// "meta_not_connected" for that case.
-describe("an owner whose account is connected but not yet chosen", () => {
+// Rows that exist but name no ad account are not absence. A caller with no access
+// token can still be connected, so this must not report "meta_not_connected".
+describe("an owner whose rows name no ad account yet", () => {
   const connectedRows = [
     { id: "r1", access_token: "t1", metadata: {} },
     { id: "r2", access_token: "t2", metadata: {} },

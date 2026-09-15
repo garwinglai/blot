@@ -42,6 +42,8 @@ import {
 } from "@/services/meta/checks";
 import { savePixelSelection, pinPixelToPlan } from "@/services/meta/pixelSelection";
 import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 import { buildPreLaunchAdvisories } from "@/lib/ads/business/preLaunchAdvisories";
 import { planNeedsPixel } from "@/lib/ads/business/planNeedsPixel";
 
@@ -89,23 +91,15 @@ export async function GET(_request, { params }) {
     // ⚠️ Embedded signup writes one row per granted ad account. .maybeSingle()
     // errors when more than one row matches, which would make the gate read
     // "not connected" for a fully linked multi-account user.
-    const { data: integrationRows, error: integrationErr } = await supabase
-      .from("user_integrations")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("platform", "meta")
-      .eq("is_active", true);
+    const { data: integrationRows, error: integrationErr } = await rowsForUser(supabase, user.id, "*");
     if (integrationErr) {
       console.error("[launch-checks] integration fetch:", integrationErr.message);
     }
-    // Resolve the SAME account push will launch on: honor the account pinned
-    // to this plan (Review account picker) so the gate detail matches reality,
-    // then any row with an ad account, then any active row (so the "no accounts
-    // selected" state still surfaces).
-    const pinnedAccountId = getPlanAdAccountId(plan.plan_data);
+    // Resolve the SAME account push will launch on: the account pinned to this
+    // plan, then the owner's default (accountRowFor), then any active row so the
+    // "no accounts selected" state still surfaces.
     const integration =
-      (integrationRows || []).find((r) => r.ad_account_id === pinnedAccountId) ||
-      (integrationRows || []).find((r) => r.ad_account_id) ||
+      accountRowFor(integrationRows, getPlanAdAccountId(plan.plan_data)) ||
       (integrationRows || [])[0] ||
       null;
 

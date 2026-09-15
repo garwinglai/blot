@@ -563,7 +563,13 @@ export async function POST(request) {
         // chat read and the Meta write target the identical account. ⚠️ Do not swap in a plain
         // maybeSingle() query here: it returns null when a user has multiple active meta
         // integrations, silently starving tool-time Meta calls (e.g. set_account_spend_cap).
-        getMetaIntegration(),
+        //
+        // ⚠️ THIS CHAT'S ACCOUNT, THEN THE DEFAULT. Every tool's token, account, pixel and
+        // currency come from this one row, while research and the strategist already read
+        // the chat's pick. Reading the default here instead split one turn across two
+        // businesses. A pick that is no longer connected falls back to the default.
+        getMetaIntegration(effectiveAdAccountId).then((res) =>
+          (res?.integration || !effectiveAdAccountId ? res : getMetaIntegration())),
       ]);
       brandKit = kit;
       metaIntegration = metaRes?.integration || null;

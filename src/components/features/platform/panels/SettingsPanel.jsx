@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { AccountSection } from "@/components/features/settings/AccountSection";
 import { BillingSection } from "@/components/features/settings/BillingSection";
 import { NotificationsSection } from "@/components/features/settings/NotificationsSection";
+import { IntegrationsSection } from "@/components/features/settings/IntegrationsSection";
+import { FEATURE } from "@/lib/tutorial/tutorialSteps";
 import { createClient } from "@/services/database/client";
 import { signOutUser } from "@/lib/auth/signOut";
 import { useUser } from "@/hooks";
@@ -16,23 +18,28 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 // right tab. Switching tabs re-opens the panel with new data, which keeps the
 // URL in sync via WorkspaceContext.syncUrl.
 //
-// Integrations is its own panel (`?panel=integrations`, see IntegrationsPanel).
-// The `/settings` shim rewrites `tab=integrations` and OAuth returns to it.
+// Integrations was its own panel until 2026-09-14. `?panel=integrations` and
+// openPanel("integrations") still land on its tab, rewritten by WorkspaceContext's
+// resolvePanel. `feature` is the tutorial lock a tab answers to.
 const TABS = [
   { id: "account", label: "Account" },
   { id: "billing", label: "Billing" },
   { id: "notifications", label: "Notifications" },
+  { id: "integrations", label: "Integrations", feature: FEATURE.INTEGRATIONS },
 ];
 
 export default function SettingsPanel() {
   const router = useRouter();
-  const { panelData, openPanel } = useWorkspace();
+  const { panelData, openPanel, isUnlocked } = useWorkspace();
   const { user, loading, isOAuthUser, userName } = useUser();
   const [resetStatus, setResetStatus] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
 
-  const activeTab = TABS.some((t) => t.id === panelData.tab) ? panelData.tab : "account";
+  // A tab the welcome tutorial still holds shut is hidden, not shown as a click
+  // that does nothing. The workspace refuses to open it either way.
+  const tabs = TABS.filter((t) => !t.feature || isUnlocked(t.feature));
+  const activeTab = tabs.some((t) => t.id === panelData.tab) ? panelData.tab : "account";
   const setTab = (tab) => openPanel("settings", { tab });
 
   const handleLogout = async () => {
@@ -90,7 +97,7 @@ export default function SettingsPanel() {
       <div className="shrink-0 px-4 pt-4">
         <h2 className="text-lg font-semibold text-ink mb-3">Settings</h2>
         <div className="flex items-center gap-1 border-b border-slate/15">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -126,6 +133,9 @@ export default function SettingsPanel() {
         )}
         {activeTab === "billing" && <BillingSection />}
         {activeTab === "notifications" && <NotificationsSection />}
+        {/* Mounts fresh on every visit to the tab, which is what makes its
+            `mutate("user-integrations")` catch a connection revoked elsewhere. */}
+        {activeTab === "integrations" && <IntegrationsSection />}
       </div>
     </div>
   );

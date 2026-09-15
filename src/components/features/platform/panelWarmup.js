@@ -31,7 +31,6 @@ export const PANEL_LOADERS = {
   assets: () => import("./panels/CreativesPanel"),
   brandkit: () => import("./panels/BrandKitPanel"),
   landing: () => import("./panels/LandingPanel"),
-  integrations: () => import("./panels/IntegrationsPanel"),
   settings: () => import("./panels/SettingsPanel"),
   docs: () => import("./panels/DocsPanel"),
 };

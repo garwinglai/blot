@@ -2,11 +2,17 @@
  * Get Connected Meta Ad Accounts
  * GET /api/integrations/meta/accounts
  *
- * Returns all Meta ad accounts connected by the current user
+ * Returns all Meta ad accounts connected by the current user, the default first,
+ * each marked `isDefault`. The Campaigns panel opens on the default and the
+ * default-account modal pre-selects it. `defaultAccountId` is the account every
+ * unscoped read resolves to (defaultAdAccount.js), so a list with no marked
+ * default still names the one Blot is using.
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { metaAccountsPayload, META_ACCOUNT_COLUMNS } from "@/lib/ads/meta/metaAccountsPayload";
 
 export async function GET() {
   try {
@@ -16,15 +22,7 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get all active Meta integrations for this user
-    const { data: integrations, error: fetchError } = await supabase
-      .from("user_integrations")
-      .select("id, ad_account_id, metadata, connected_at")
-      .eq("user_id", user.id)
-      .eq("platform", "meta")
-      .eq("is_active", true)
-      .not("ad_account_id", "is", null)
-      .order("connected_at", { ascending: true });
+    const { data: rows, error: fetchError } = await rowsForUser(supabase, user.id, META_ACCOUNT_COLUMNS);
 
     if (fetchError) {
       console.error("[Meta Accounts] Fetch error:", fetchError);
@@ -34,20 +32,7 @@ export async function GET() {
       );
     }
 
-    // Transform to a cleaner format
-    const accounts = (integrations || []).map((int) => ({
-      id: int.ad_account_id,
-      integrationId: int.id,
-      name: int.metadata?.ad_account_name || int.ad_account_id,
-      currency: int.metadata?.ad_account_currency || "USD",
-      status: int.metadata?.ad_account_status || 1,
-      connectedAt: int.connected_at,
-    }));
-
-    return NextResponse.json({
-      accounts,
-      count: accounts.length,
-    });
+    return NextResponse.json(metaAccountsPayload(rows));
   } catch (err) {
     console.error("[Meta Accounts] Unexpected error:", err);
     return NextResponse.json(

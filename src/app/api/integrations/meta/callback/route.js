@@ -13,10 +13,11 @@ import {
   exchangeCodeForToken,
   getLongLivedToken,
   createMetaClient,
-  filterAccessibleAdAccounts,
-  extractGrantedBusinessIds,
   expiresAtIso,
 } from "@/services/integrations";
+import {
+  filterGrantedAdAccounts, priorChoicesByAccount, defaultAccountIdAfterConnect, accountChoiceFields,
+} from "@/services/integrations/meta/connectRows";
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -81,61 +82,26 @@ export async function GET(request) {
       metaClient.debugToken().catch(() => null), // non-fatal — we fall back to tasks filter
     ]);
 
-    // Three-stage filter chain. Each stage is more lenient than the previous.
-    // Never end up with an empty list when Meta returned accounts — that leaves
-    // the user trapped in the "setup required" state despite having granted
-    // access. It's better to show more accounts than the user expected than
-    // to show none and lock them out.
-    //
-    //   Stage 1: cross-ref each ad account's business.id against the granted
-    //            Business Manager IDs from /debug_token's granular_scopes.
-    //            Only applies when Meta returned business_management.target_ids
-    //            AND at least one ad account matches one of those businesses.
-    //   Stage 2: /me/adaccounts tasks field — ADVERTISE/MANAGE permission.
-    //   Stage 3: raw accounts — last resort, no filter.
-    const rawAdAccounts = adAccountsData.data || [];
-    const grantedBusinessIds = extractGrantedBusinessIds(debugData);
-    let adAccounts = [];
-
-    if (grantedBusinessIds) {
-      adAccounts = rawAdAccounts.filter(
-        (a) => a?.business?.id && grantedBusinessIds.has(String(a.business.id)),
-      );
-    }
-    if (adAccounts.length === 0) {
-      adAccounts = filterAccessibleAdAccounts(rawAdAccounts);
-    }
-    if (adAccounts.length === 0 && rawAdAccounts.length > 0) {
-      adAccounts = rawAdAccounts;
-    }
-
+    // Never an empty list when Meta returned accounts. See filterGrantedAdAccounts.
+    const adAccounts = filterGrantedAdAccounts(adAccountsData.data, debugData);
     const hasAdAccounts = adAccounts.length > 0;
 
     // Null when Meta hands back a non-expiring token, which it signals by
     // omitting expires_in. See services/integrations/tokenExpiry.
     const tokenExpiresAt = expiresAtIso(longLived.expiresIn);
 
-    // Look up prior pixel selections (keyed by ad_account_id) so we can
-    // preserve per-account pixels across reconnects.
+    // The owner's earlier default and pixel picks, kept across the reconnect.
     const { data: priorRows } = await supabase
       .from("user_integrations")
       .select("id, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta");
-    const priorPixelByAccount = new Map();
-    for (const row of priorRows || []) {
-      if (row.ad_account_id && row.metadata?.pixel_id) {
-        priorPixelByAccount.set(row.ad_account_id, {
-          pixel_id: row.metadata.pixel_id,
-          pixel_name: row.metadata.pixel_name,
-          pixel_status: row.metadata.pixel_status,
-        });
-      }
-    }
+    const priorChoices = priorChoicesByAccount(priorRows);
+    const defaultAccountId = defaultAccountIdAfterConnect(adAccounts, priorChoices);
 
     // Hard-delete any existing Meta rows for this user — a fresh OAuth grant
-    // fully replaces prior ones. This matches /select-accounts' old behavior
-    // and keeps the integration list consistent with what Meta just granted.
+    // fully replaces prior ones, matching embedded signup, and keeps the
+    // integration list consistent with what Meta just granted.
     if ((priorRows || []).length > 0) {
       await supabase
         .from("user_integrations")
@@ -175,8 +141,10 @@ export async function GET(request) {
             all_available_accounts: adAccounts.map((x) => ({
               id: x.id, name: x.name, status: x.account_status, currency: x.currency,
             })),
-            // Preserve per-account pixel if the user had one before this reconnect.
-            ...(priorPixelByAccount.get(a.id) || {}),
+            // Pixels are not listed on this path, so an earlier pick is kept as is.
+            ...accountChoiceFields({
+              accountId: a.id, defaultAccountId, prior: priorChoices.get(a.id), pixels: null,
+            }),
           },
         }))
       : [{

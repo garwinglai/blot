@@ -49,7 +49,6 @@ const ProductsPanel = dynamic(importWithRetry(PANEL_LOADERS.products), { loading
 const CreativesPanel = dynamic(importWithRetry(PANEL_LOADERS.assets), { loading: () => <PanelSkeleton title="Creatives" /> });
 const BrandKitPanel = dynamic(importWithRetry(PANEL_LOADERS.brandkit), { loading: () => <PanelSkeleton title="Brand Kit" /> });
 const LandingPanel = dynamic(importWithRetry(PANEL_LOADERS.landing), { loading: () => <PanelSkeleton title="Landing Page" /> });
-const IntegrationsPanel = dynamic(importWithRetry(PANEL_LOADERS.integrations), { loading: () => <PanelSkeleton title="Integrations" /> });
 const SettingsPanel = dynamic(importWithRetry(PANEL_LOADERS.settings), { loading: () => <PanelSkeleton title="Settings" /> });
 const DocsPanel = dynamic(importWithRetry(PANEL_LOADERS.docs), { loading: () => <PanelSkeleton title="Guides" /> });
 
@@ -194,16 +193,8 @@ export default function ContextPanel({ onClose }) {
         );
       })}
 
-      {/* Non-persistent panels — chat-card / deep-link openers, plus the
-          Integrations rail row. Mount only while active, unmount on close. */}
-      {activePanel === "integrations" && (
-        <div className="absolute inset-0">
-          <PanelErrorBoundary panel="integrations">
-            <IntegrationsPanel />
-          </PanelErrorBoundary>
-        </div>
-      )}
-
+      {/* Non-persistent panels — chat-card / deep-link openers and the account
+          menu. Mount only while active, unmount on close. */}
       {activePanel === "settings" && (
         <div className="absolute inset-0">
           <PanelErrorBoundary panel="settings">

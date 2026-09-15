@@ -1,5 +1,7 @@
 /** Integration definitions for all supported platforms. Add new ones here; the UI picks them up automatically. */
 
+import { defaultAdAccountRow, needsDefaultAccount } from "@/lib/ads/meta/defaultAdAccount";
+
 export const INTEGRATIONS = {
   meta: {
     id: "meta",
@@ -10,29 +12,9 @@ export const INTEGRATIONS = {
     disconnectUrl: "/api/integrations/meta/disconnect",
     refreshUrl: "/api/integrations/meta/refresh-accounts",
     requiresAdAccount: true,
-    // Shown BEFORE OAuth to set expectations
-    preConnectInfo: {
-      title: "Before you connect",
-      description: "To run ads with Blot, you'll need the following:",
-      requirements: [
-        {
-          title: "A Facebook account",
-          description: "Any personal Facebook account works to get started.",
-          link: "https://www.facebook.com/r.php",
-          linkText: "Create Facebook account",
-        },
-        {
-          title: "A Meta Business Suite account",
-          description: "Free business account to manage your ads.",
-          link: "https://business.facebook.com/overview",
-          linkText: "Set up Business Suite",
-        },
-        {
-          title: "An Ad Account with payment method",
-          description: "Where your ads will be billed. You can create this after connecting.",
-        },
-      ],
-    },
+    // ⚠️ No preConnectInfo, on purpose. The owner already runs Meta ads, so Connect
+    // opens the Facebook window straight away rather than a setup checklist first.
+    // No ad account at all is handled after connecting, by setupSteps below.
     // Shown AFTER OAuth if no ad accounts found
     setupSteps: [
       {
@@ -191,13 +173,24 @@ export function groupIntegrations(userIntegrations = []) {
      * integration someone is already using is never "coming soon" to them: the flag
      * closes the front door, it does not evict the people inside.
      */
-    const userInt = userIntegrations.find((u) => u.platform === integration.id);
+    const ownRows = userIntegrations.filter((u) => u.platform === integration.id);
+    /**
+     * ⚠️ Meta has one row per ad account, so "the first row" was an arbitrary account
+     * and the card could show another business's pixel. The card shows the default.
+     */
+    const userInt = integration.id === "meta"
+      ? defaultAdAccountRow(ownRows) || ownRows[0]
+      : ownRows[0];
     if (integration.comingSoon && !userInt) {
       comingSoon.push({ ...integration, status: "coming_soon" });
       return;
     }
 
-    const status = getIntegrationStatus(integration, userInt);
+    let status = getIntegrationStatus(integration, userInt);
+    // Several accounts and none marked default: ask, rather than let the oldest win.
+    if (status === "connected" && integration.id === "meta" && needsDefaultAccount(ownRows)) {
+      status = "select_account";
+    }
 
     // Connected includes: fully connected, needs account selection, or needs setup
     // (these all have a userIntegration record)

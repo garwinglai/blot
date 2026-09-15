@@ -10,7 +10,8 @@
  */
 
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
-import { rowsForUser, pickPixelId, owningRow } from "./pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
+import { rowsForUser, pickPixelId } from "./pixelIntegrationRows";
 import { eventsFromVolumes, findStoredMap, mappingState, unmappedEvents } from "./pixelEventMap";
 
 /** Opens the Integrations panel. Rendered as a button in chat. */
@@ -24,7 +25,7 @@ export const CONNECT_META_LINK = "/panel/integrations";
  *   "needs_mapping"      — connected, and `pending` events fired that only the
  *                          owner can explain. The ONLY state that shows a card.
  */
-export async function resolvePixelMappingNeed({ supabase, userId, accessToken }) {
+export async function resolvePixelMappingNeed({ supabase, userId, accessToken, adAccountId = null }) {
   if (!supabase || !userId) return { state: "meta_not_connected" };
 
   /**
@@ -36,12 +37,13 @@ export async function resolvePixelMappingNeed({ supabase, userId, accessToken })
    * account question is answered elsewhere, and the pixel card belongs to a
    * specific account, so "nothing_to_map" (not "meta_not_connected") is honest.
    */
-  const { data: rows } = await rowsForUser(supabase, userId, "id, access_token, metadata");
+  const { data: rows } = await rowsForUser(supabase, userId, "id, ad_account_id, access_token, metadata");
   if (!rows?.length) return { state: "meta_not_connected" };
   if (!accessToken && !rows.some((r) => r?.access_token)) return { state: "meta_not_connected" };
 
-  const pixelId = pickPixelId(rows);
-  const owning = owningRow(rows, pixelId);
+  // The pixel of the account this chat is working in, never another account's.
+  const owning = accountRowFor(rows, adAccountId);
+  const pixelId = pickPixelId(rows, owning?.ad_account_id);
   if (!pixelId || !owning) return { state: "nothing_to_map" };
 
   const volumes = await getPixelVolumes({

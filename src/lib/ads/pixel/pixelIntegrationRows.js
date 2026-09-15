@@ -31,24 +31,27 @@ export function rowsForUser(supabase, userId, columns) {
 }
 
 /**
- * WHICH pixel the card should ask about.
+ * WHICH pixel belongs to this ad account.
  *
- * ⚠️ Not simply "the first row that names one" — the oldest row can belong to
- * a different business than the one running live campaigns, so picking by
- * row age can point the card at the wrong pixel entirely.
+ * ⚠️ ONLY THIS ACCOUNT'S ROWS. This used to search every row the owner had, so an
+ * owner with two businesses got whichever pixel was measured most recently, often
+ * the other business's. Resolve the account first (defaultAdAccount.accountRowFor),
+ * then ask this. No account means no pixel.
  *
- * A pixel someone has recently measured is a pixel in play: the volume cache only
- * fills for a pixel a plan or an analysis actually asked about. That is a far
- * better signal of "the one that matters" than row age, and it needs no context
- * threaded in from the caller.
+ * The pixel the owner saved wins. A measured pixel is the fallback: the volume cache
+ * only fills for a pixel a plan or an analysis actually read, which on an account
+ * with no saved pick is its only pixel.
  */
-export function pickPixelId(rows) {
-  const measured = (rows || [])
+export function pickPixelId(rows, adAccountId) {
+  if (!adAccountId) return null;
+  const own = (rows || []).filter((r) => r?.ad_account_id === adAccountId);
+  const saved = own.find((r) => r.metadata?.pixel_id)?.metadata?.pixel_id;
+  if (saved) return saved;
+  const measured = own
     .map((r) => r.metadata?.pixel_event_volumes_meta)
     .filter((m) => m?.pixel_id && m.fetched_at)
     .sort((a, b) => Date.parse(b.fetched_at) - Date.parse(a.fetched_at))[0];
-  if (measured) return measured.pixel_id;
-  return (rows || []).find((r) => r.metadata?.pixel_id)?.metadata?.pixel_id || null;
+  return measured?.pixel_id || null;
 }
 
 /**

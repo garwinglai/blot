@@ -20,6 +20,8 @@
 
 import { calculateBreakEvenCPA, calculateBreakEvenROAS } from "./mathHelpers";
 import { getBudgetTier } from "./tiers";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 
 /** Sensitive niches that may require confirmation. */
 export const SENSITIVE_NICHES = ["politics", "health", "finance", "legal"];
@@ -48,15 +50,11 @@ export async function buildBusinessProfile(supabase, userId, opts = {}) {
       .map((a) => a.id);
   }
 
-  // Meta integration — read actual pixel status from stored metadata
-  const { data: integration } = await supabase
-    .from("user_integrations")
-    .select("access_token, ad_account_id, metadata")
-    .eq("user_id", userId)
-    .eq("platform", "meta")
-    .eq("is_active", true)
-    .not("ad_account_id", "is", null)
-    .maybeSingle();
+  // Meta integration — read actual pixel status from stored metadata. This chat's
+  // account, then the default. `.maybeSingle()` errored on a second account, so
+  // every owner with two accounts read as having no pixel.
+  const { data: metaRows } = await rowsForUser(supabase, userId, "access_token, ad_account_id, metadata");
+  const integration = accountRowFor(metaRows, conversationMetadata?.selected_ad_account_id);
 
   const pixelStatus = integration?.metadata?.pixel_status || "missing";
   const hasPixel = pixelStatus === "active";

@@ -34,8 +34,10 @@ import { pickTopReviews } from "./curation/pickTopReviews";
 import { extractScrapedExcerpts } from "./curation/extractScrapedExcerpts";
 import { summarizeWinningAngles } from "./curation/summarizeWinningAngles";
 import { computeLearningTimeline } from "./budgetMath";
-import { getPlanProduct, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
+import { getPlanProduct, getPlanProductForCreative, getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 import { resolveMarket } from "@/lib/ads/business/marketProfile";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 
 export async function buildCreativePhaseContext({
   supabase,
@@ -276,17 +278,13 @@ async function loadMarket(supabase, userId, planData) {
         .maybeSingle(),
       // ⚠️ NOT .maybeSingle() — there is one row PER connected ad account, so a
       // user with two would error out of a query that expects at most one.
-      supabase
-        .from("user_integrations")
-        .select("metadata")
-        .eq("user_id", userId)
-        .eq("platform", "meta")
-        .eq("is_active", true)
-        .limit(1),
+      rowsForUser(supabase, userId, "ad_account_id, metadata"),
     ]);
     return resolveMarket({
       campaignDefaults: profileRes?.data?.campaign_defaults || null,
-      integration: integrationRes?.data?.[0] || null,
+      // The plan's own account, then the default. `.limit(1)` read an arbitrary
+      // account, so a EUR business could get a USD business's currency.
+      integration: accountRowFor(integrationRes?.data, getPlanAdAccountId(planData)),
       planData: planData || null,
       profileCountry: profileRes?.data?.country || null,
     });

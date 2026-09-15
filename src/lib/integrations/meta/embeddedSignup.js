@@ -25,12 +25,14 @@ export function startMetaEmbeddedSignup({ onSuccess, onError, onCancel }) {
 }
 
 async function handleLoginResponse(response, { onSuccess, onError, onCancel }) {
+  /**
+   * ⚠️ No code means the window closed before the owner finished, whatever the
+   * status says. Someone who already approved Blot comes back `connected` with their
+   * old session and no code, and that used to be reported as a failed connection.
+   * Real failures come from the code exchange below.
+   */
   if (!response?.authResponse?.code) {
-    if (response?.status === "unknown" || !response?.authResponse) {
-      onCancel?.();
-    } else {
-      onError?.("Connection cancelled");
-    }
+    onCancel?.();
     return;
   }
 

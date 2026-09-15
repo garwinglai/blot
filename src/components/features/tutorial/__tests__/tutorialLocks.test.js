@@ -17,12 +17,12 @@ const read = (f) => readFileSync(join(process.cwd(), "src", f), "utf8");
 
 describe("the campaigns shortcut during the welcome tutorial", () => {
   /**
-   * Both modals confirm a finished Meta connection, and the tutorial's very next
-   * step teaches the owner to reach Campaigns themselves from the rail or the row
-   * in chat. A button that jumps them there skips the step it exists to teach.
+   * The pixel dialog's saved screen confirms a finished Meta connection, and the
+   * tutorial's very next step teaches the owner to reach Campaigns themselves from
+   * the rail or the row in chat. A button that jumps them there skips the step it
+   * exists to teach.
    */
   const DOORS = [
-    "components/features/settings/IntegrationsSection/MetaConnectedModal/MetaConnectedModal.jsx",
     "components/features/settings/IntegrationsSection/PixelSelectorModal.jsx",
   ];
 
@@ -165,7 +165,7 @@ describe("actions the walkthrough is not ready for", () => {
   it("leaves the panels the walkthrough depends on alone", () => {
     for (const file of [
       "components/features/platform/panels/ProductsPanel.jsx",
-      "components/features/platform/panels/IntegrationsPanel.jsx",
+      "components/features/settings/IntegrationsSection/IntegrationsSection.jsx",
       "components/features/platform/panels/BrandKitPanel.jsx",
     ]) {
       expect(read(file), `${file} must not be gated`).not.toContain("useTutorialGate");

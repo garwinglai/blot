@@ -19,6 +19,7 @@ import { isLegalTarget, buildStoredMap, eventsNeedingMapping, mappingState, find
 // Shared with the chat tool that decides whether to show this card at all, so
 // both resolve the same pixel off the same rows. See pixelIntegrationRows.js.
 import { rowsForUser, pickPixelId, owningRow } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { defaultAdAccountRow } from "@/lib/ads/meta/defaultAdAccount";
 import { getPixelEventNames } from "@/services/meta/pixelStats";
 
 export async function POST(request) {
@@ -107,9 +108,10 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { data: rows } = await rowsForUser(supabase, user.id, "access_token, metadata");
-    // Pick the pixel first, then resolve it to the SAME row the POST will write to.
-    const pixelId = pickPixelId(rows);
+    const { data: rows } = await rowsForUser(supabase, user.id, "access_token, ad_account_id, metadata");
+    // The default account's pixel. The card carries no chat context, and a chat that
+    // picked an account also made it the default, so this matches the tool.
+    const pixelId = pickPixelId(rows, defaultAdAccountRow(rows)?.ad_account_id);
     const owning = owningRow(rows, pixelId);
     if (!owning || !pixelId) {
       return NextResponse.json({ pixel_id: null, events: [], stored: null, state: "resolved" });

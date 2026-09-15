@@ -5,7 +5,34 @@
  */
 
 import { computePixelStatus, sharePixelToBlot } from "./pixel";
-import { pinPlanPixel } from "@/lib/ads/plan/planAccessors";
+import { pinPlanPixel, getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
+
+/**
+ * The ad account whose pixels a picker lists and saves to.
+ *
+ * ⚠️ ONE ACCOUNT, NEVER A MERGE. The pixel list used to merge every account's pixels,
+ * so an owner could pin one business's pixel onto another business's campaign and
+ * only find out when launch refused it. A plan's picker lists the plan's account;
+ * the default-pixel modal lists the default account.
+ *
+ * @returns {Promise<Object|null>} the user_integrations row, or null when not connected
+ */
+export async function resolvePixelAccountRow({ supabase, userId, planId = null, adAccountId = null }) {
+  let named = adAccountId;
+  if (!named && planId) {
+    const { data: plan } = await supabase
+      .from("campaign_plans")
+      .select("plan_data")
+      .eq("id", planId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    named = getPlanAdAccountId(plan?.plan_data);
+  }
+  const { data: rows } = await rowsForUser(supabase, userId, "id, access_token, ad_account_id, metadata");
+  return accountRowFor(rows, named);
+}
 
 /**
  * Select a specific pixel and attempt to share it to Blot.

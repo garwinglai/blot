@@ -5,6 +5,7 @@
  */
 
 import { calculateBreakEvenCPA, calculateBreakEvenROAS } from "@/lib/ads/business/mathHelpers";
+import { defaultAdAccountRow } from "@/lib/ads/meta/defaultAdAccount";
 
 /**
  * Business identity. Synthesizes brand kit + business profile (sync, no I/O).
@@ -239,14 +240,16 @@ export async function loadConnections({ supabase, userId, brandKit }) {
       .from("user_integrations")
       .select("platform, is_active, ad_account_id, metadata")
       .eq("user_id", userId)
-      .eq("is_active", true);
-    for (const row of (integrations || [])) {
-      if (row.platform === "shopify") out.has_shopify = true;
-      if (row.platform === "meta") {
-        out.has_meta = !!row.ad_account_id;
-        out.has_pixel = !!row?.metadata?.pixel_id;
-      }
-    }
+      .eq("is_active", true)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
+    const rows = integrations || [];
+    out.has_shopify = rows.some((r) => r.platform === "shopify");
+    // The default account's pixel. This used to be whichever Meta row the loop saw
+    // last, so a second account with no pixel could read as "no pixel" on a live one.
+    const account = defaultAdAccountRow(rows.filter((r) => r.platform === "meta"));
+    out.has_meta = !!account;
+    out.has_pixel = !!account?.metadata?.pixel_id;
     const { data: econ } = await supabase
       .from("business_economics")
       .select("user_id")

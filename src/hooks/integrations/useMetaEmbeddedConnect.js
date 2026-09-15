@@ -18,8 +18,10 @@ import { startMetaEmbeddedSignup } from "@/lib/integrations/meta/embeddedSignup"
  * Both signals refresh the gate so it flips without a manual reload.
  *
  * @param {Object} args
- * @param {() => Promise<any>} args.onConnected - called after a successful
- *   connect; typically wired to SWR mutate on the launch-checks key.
+ * @param {(result?: Object) => Promise<any>} args.onConnected - called after a
+ *   successful connect; typically wired to SWR mutate on the launch-checks key.
+ *   Gets the embedded-signup response when the popup path ran, and nothing on a
+ *   redirect return.
  * @param {boolean} [args.alreadyOk] - current gate.ok value; used by the
  *   catch-up branch so we don't auto-refresh when the gate already passes.
  */
@@ -34,7 +36,7 @@ export function useMetaEmbeddedConnect({ onConnected, alreadyOk = false }) {
   // payload and the row briefly reverts before flipping again.
   const popupInFlightRef = useRef(false);
 
-  const triggerRefresh = useCallback(async () => {
+  const triggerRefresh = useCallback(async (result) => {
     expectingCallbackRef.current = false;
     setError(null);
     // Hold the button's loading state through the SWR refetch so the user
@@ -42,7 +44,7 @@ export function useMetaEmbeddedConnect({ onConnected, alreadyOk = false }) {
     // closing and the gate row flipping green. setConnecting(false) lives in
     // a finally so a thrown refresh still releases the button.
     try {
-      await onConnected?.();
+      await onConnected?.(result);
     } catch (err) {
       setError(err?.message || "Failed to refresh launch checks");
     } finally {
@@ -124,9 +126,9 @@ export function useMetaEmbeddedConnect({ onConnected, alreadyOk = false }) {
     expectingCallbackRef.current = true;
     popupInFlightRef.current = true;
     startMetaEmbeddedSignup({
-      onSuccess: () => {
+      onSuccess: (result) => {
         popupInFlightRef.current = false;
-        triggerRefresh();
+        triggerRefresh(result);
       },
       onError: (message) => {
         popupInFlightRef.current = false;

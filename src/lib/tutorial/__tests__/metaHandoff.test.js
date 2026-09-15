@@ -71,9 +71,9 @@ describe("holding the walkthrough while Meta's own dialogs are up", () => {
  */
 describe("the dialogs that report themselves", () => {
   const doors = [
+    "components/features/settings/IntegrationsSection/MetaDefaultsFlow.jsx",
     "components/features/settings/IntegrationsSection/AdAccountSelectorModal.jsx",
     "components/features/settings/IntegrationsSection/PixelSelectorModal.jsx",
-    "components/features/settings/IntegrationsSection/MetaConnectedModal/MetaConnectedModal.jsx",
   ];
 
   it.each(doors)("%s holds the walkthrough while it is open", (file) => {
@@ -83,10 +83,9 @@ describe("the dialogs that report themselves", () => {
   });
 
   /**
-   * ⚠️ THE HOOK IS CALLED UNCONDITIONALLY AND TAKES THE FLAG. All three of these
-   * return null early — on `isOpen`, on a missing integration, on an empty account
-   * list — so a hook called after that exit would break the rules of hooks on the
-   * render where the dialog closes.
+   * ⚠️ THE HOOK IS CALLED UNCONDITIONALLY AND TAKES THE FLAG. These dialogs render
+   * nothing while closed, so a hook called after that exit would break the rules of
+   * hooks on the render where the dialog closes.
    */
   it("reports through a flag rather than a conditional call", () => {
     const hook = read("components/features/tutorial/useMetaModalHold.js");

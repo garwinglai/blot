@@ -1,14 +1,20 @@
 /**
  * Select Meta Pixel
- * POST /api/integrations/meta/select-pixel
+ * POST /api/integrations/meta/select-pixel  { pixelId, planId?, adAccountId? }
  *
  * User picks a pixel (validated against live Meta API), we share it to Blot's BM.
+ *
+ * The pixel is saved on ONE account's row: the one named, else the plan's account,
+ * else the owner's default. Saved on the default account, it is the default pixel.
+ * The same resolution refresh-pixels listed from, so a pick can never land on an
+ * account the picker did not show.
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { savePixelSelection } from "@/services/meta/pixelSelection";
+import { savePixelSelection, resolvePixelAccountRow } from "@/services/meta/pixelSelection";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
+import { bustStrategistCacheForUser } from "@/lib/utils/strategistCache";
 
 export async function POST(request) {
   try {
@@ -17,46 +23,21 @@ export async function POST(request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { pixelId, planId = null } = await request.json();
+    const { pixelId, planId = null, adAccountId = null } = await request.json();
     if (!pixelId) {
       return NextResponse.json({ error: "pixelId is required" }, { status: 400 });
     }
 
-    // Fetch every Meta integration row (one per granted ad account). The pixel
-    // can belong to any of them, so validating against one row rejects valid picks.
-    const { data: integrations, error: fetchError } = await supabase
-      .from("user_integrations")
-      .select("id, access_token, ad_account_id, metadata")
-      .eq("user_id", user.id)
-      .eq("platform", "meta")
-      .eq("is_active", true)
-      .not("ad_account_id", "is", null);
-
-    if (fetchError || !integrations?.length) {
+    const owningIntegration = await resolvePixelAccountRow({ supabase, userId: user.id, planId, adAccountId });
+    if (!owningIntegration?.access_token) {
       return NextResponse.json({ error: "Meta integration not found" }, { status: 404 });
     }
 
-    // Probe each ad account for the pixel. First match wins — that's the
-    // row we'll write the pixel metadata to, so the saved pixel lives on
-    // the integration row whose ad account actually owns it.
-    let owningIntegration = null;
-    let pixel = null;
-    for (const int of integrations) {
-      try {
-        const available = await getPixelsForAdAccount(int.access_token, int.ad_account_id);
-        const match = available.find((p) => p.id === pixelId);
-        if (match) {
-          owningIntegration = int;
-          pixel = match;
-          break;
-        }
-      } catch (err) {
-        console.warn("[Select Pixel] per-account probe failed:", int.ad_account_id, err?.message);
-      }
-    }
-
-    if (!pixel || !owningIntegration) {
-      return NextResponse.json({ error: "Invalid pixel selection" }, { status: 400 });
+    // Only a pixel Meta says is assigned to this account can be saved on it.
+    const available = await getPixelsForAdAccount(owningIntegration.access_token, owningIntegration.ad_account_id);
+    const pixel = available.find((p) => p.id === pixelId);
+    if (!pixel) {
+      return NextResponse.json({ error: "That pixel is not on this ad account" }, { status: 400 });
     }
 
     // Persist: share to Blot's BM, write metadata to the row whose ad account
@@ -71,6 +52,9 @@ export async function POST(request) {
     } catch {
       return NextResponse.json({ error: "Failed to save pixel selection" }, { status: 500 });
     }
+
+    // The strategist caches this account's pixel on each conversation for hours.
+    bustStrategistCacheForUser(supabase, user.id, ["meta_account", "connections"]).catch(() => {});
 
     // Dev cleanup: the launch-checks pixel gate honors a metadata flag
     // (__test_force_pixel_missing) that forces the "missing" UI for testing.

@@ -679,6 +679,10 @@ export function createProposePlanDocumentTool(context) {
         daily_budget_cents: dailyBudgetCents,
         budget_period: args.budget_period,
         budget_display: budgetDisplay,
+        // ⚠️ The ad account this plan was built on, so review and push use it rather
+        // than whichever account is the default by launch day. The pixel, page and
+        // currency above all came from this same account. See planAccessors.
+        ad_account_id: contextSnapshot?.meta?.ad_account_id || null,
         // Canonical product object (planAccessors). Composed in composePrefilled
         // from the chosen product row — single home for identity + landing URL.
         product_focus: prefilled?.product_focus || null,

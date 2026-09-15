@@ -54,6 +54,8 @@ export function createMapPixelEventsTool(ctx = {}) {
           supabase: ctx.supabase,
           userId: ctx.userId,
           accessToken: ctx.metaAccessToken,
+          // The account this chat resolved, so the question is about its pixel.
+          adAccountId: ctx.adAccountId || null,
         });
       } catch {
         // Never let a pixel lookup take the turn down, and never guess a card
