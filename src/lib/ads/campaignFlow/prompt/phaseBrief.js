@@ -6,7 +6,7 @@
  */
 import { formatMoney } from "@/lib/utils/money";
 import { adLabelList } from "@/lib/ads/creative/adNumbering";
-import { PHASES, adsNeedingCreative } from "../phase";
+import { PHASES, adsNeedingCreative, agreeButtonLabel } from "../phase";
 import { currentStrategy } from "../strategy/strategyRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 
@@ -51,7 +51,7 @@ function gapsBrief({ research, closedGaps }) {
 
 const BLUEPRINT = `Write the strategy now, from [RESEARCH] and what the owner said.
 First call propose_strategy with the whole strategy. It returns the math and the tradeoffs, or the problems to fix before it can be recorded. Fix and call again until it records.
-Then write the blueprint for the owner. Cover, in whatever order and format reads best:
+Then write the blueprint for the owner, starting straight in on what you found. Cover, in whatever order and format reads best:
 - what you found and what it means for their business, with the evidence. Each finding is said here once, not again later in the message.
 - the plan: objective, daily budget, how long the test runs and the dates that matter, what each result should cost and what they can expect to get
 - who the ads talk to
@@ -61,13 +61,16 @@ Then write the blueprint for the owner. Cover, in whatever order and format read
 - how you'll judge it once live: when to read it, what cost scales, what cost pauses
 End by asking for their go, with the go_button propose_strategy returned on its own line as the last thing in the message.`;
 
-function strategyBrief({ strategy, closedGaps }) {
+const onBenchmarks = (research) => (research?.sections?.economics?.options || []).some((o) => o.projected?.source === "category_research");
+
+function strategyBrief({ strategy, closedGaps, research }) {
   if (!currentStrategy(strategy)) return BLUEPRINT;
   return [
     "The strategy in [STRATEGY] is waiting on the owner.",
-    closedGaps?.length ? `They just gave you what was open (${closedGaps.join(", ")}), and [RESEARCH] is read again with it. Call propose_strategy with the revised strategy so the numbers use it.` : null,
+    closedGaps?.length ? `They just gave you what was open (${closedGaps.join(", ")}), and [RESEARCH] is read again with it. Call propose_strategy with the revised strategy so the numbers use it.${onBenchmarks(research) ? " The cost is still a benchmark, so any gap to break-even is what the test has to beat." : ""}` : null,
     "Answer questions about it from [STRATEGY] and [RESEARCH].",
-    "If they want something changed, call propose_strategy with the full revised strategy and a change_summary, then show what changed and what it did to the numbers rather than the whole blueprint again, and ask for their go with the go_button it returned, on its own line at the end.",
+    "If they want something changed, or what they said changes your recommendation, make the call and call propose_strategy with the full revised strategy and a change_summary. Show what changed and what it did to the numbers rather than the whole blueprint again.",
+    `End every reply with [${agreeButtonLabel(strategy)}](/action/go) on its own line, so they can approve whenever they're ready.`,
   ].filter(Boolean).join("\n");
 }
 

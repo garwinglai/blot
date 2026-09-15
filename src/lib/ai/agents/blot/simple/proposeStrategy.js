@@ -13,9 +13,9 @@ import { recordStrategy } from "@/lib/ads/campaignFlow/strategy/recordStrategy";
 export function createProposeStrategyTool(ctx) {
   return tool({
     description:
-      "Record the campaign strategy for the owner's review. Pass the whole strategy, including on a revision. "
+      "Price and check the campaign strategy and keep it on file. Pass the whole strategy, including on a revision. "
       + "Returns the math (every figure you state comes from it) and the tradeoffs to tell the owner, or fix_these when "
-      + "something doesn't hold up against the research. Nothing is recorded until it comes back recorded: true.",
+      + "something doesn't hold up against the research. It is kept only when the result has recorded: true.",
     inputSchema: strategyInputSchema,
     execute: async (strategy) => {
       const productId = ctx.mentionScope?.activeProductId || null;

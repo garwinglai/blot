@@ -70,6 +70,23 @@ describe("stripBannedFromText", () => {
     expect(stripBannedFromText("Done. — Next move.")).toBe("Done. Next move.");
   });
 
+  /** Live 2026-09-14 campaign runs: every one of these came out as a stranded fragment. */
+  it("keeps a question, an aside and a parenthetical whole", () => {
+    expect(stripBannedFromText("What do you want more of — signups, trial starts, or something else?"))
+      .toBe("What do you want more of: signups, trial starts, or something else?");
+    expect(stripBannedFromText("Anything you'd change — angles, audience, the budget call — before I draft the images?"))
+      .toBe("Anything you'd change (angles, audience, the budget call) before I draft the images?");
+    expect(stripBannedFromText("Even a rough number — \"about 1 in 5\" — is enough."))
+      .toBe("Even a rough number (\"about 1 in 5\") is enough.");
+    expect(stripBannedFromText("what do you want to spend per day (or week, or month — your pick), and the goal?"))
+      .toBe("what do you want to spend per day (or week, or month, your pick), and the goal?");
+    expect(stripBannedFromText("It loads slowly — fix that. Which ad wins?")).toBe("It loads slowly. Fix that. Which ad wins?");
+    expect(stripBannedFromText("**Ad 2** — Dark field on the left with the headline, the audience panel on the right: \"Broad — all ages\" flagged as draining budget."))
+      .toBe("**Ad 2**. Dark field on the left with the headline, the audience panel on the right: \"Broad. All ages\" flagged as draining budget.");
+    expect(stripBannedFromText("Say done — or [Continue without these](/action/say?text=Continue%20without%20these)"))
+      .toBe("Say done. Or [Continue without these](/action/say?text=Continue%20without%20these)");
+  });
+
   it("leaves the ellipsis intact", () => {
     expect(stripBannedFromText("wait... almost there")).toBe("wait... almost there");
   });

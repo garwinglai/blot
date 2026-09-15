@@ -63,6 +63,11 @@ describe("renderPhaseBrief", () => {
     expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed })).not.toContain("They just gave you");
   });
 
+  /** Live 2026-09-14: an answer to "why that budget?" had no tab, so "looks good, go ahead" after it wasn't taken as a go. */
+  it("keeps the approve tab on every reply while the strategy waits", () => {
+    expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed })).toContain("End every reply with [Approve and draft the ad images](/action/go)");
+  });
+
   it("ends the planned shots with the tab that approves them", () => {
     expect(renderPhaseBrief(PHASES.CREATIVES, { strategy: proposed })).toContain("[Approve and continue to campaign draft](/action/go)");
   });

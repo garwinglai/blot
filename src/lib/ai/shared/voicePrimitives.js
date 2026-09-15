@@ -87,6 +87,17 @@ export function stripBannedFromText(text) {
     .replace(/`[^`\n]*`/g, stash) // inline code
     .replace(/\bhttps?:\/\/[^\s)\]]+/g, stash); // bare or markdown-link URLs
 
+  // A sentence break is wrong for three shapes of em dash, where it strands a fragment
+  // ("what do you want more of. Signups, or something else?"): a pair around an aside
+  // reads as parentheses, one inside parentheses as a comma, and one leading into the
+  // rest of a question as a colon. A pair only brackets a short aside with its quotes
+  // closed, so a dash after a label never pairs with one inside a quoted phrase far on.
+  const aside = (m, words) => (words.length <= 80 && (words.match(/"/g) || []).length % 2 === 0 ? ` (${words}) ` : m);
+  out = out
+    .replace(/\(([^()\n—]*?)[ \t]*—[ \t]*([^()\n—]*?)\)/g, "($1, $2)")
+    .replace(/[ \t]*—[ \t]*([^—\n.!?]+?)[ \t]*—[ \t]*/g, aside)
+    .replace(/[ \t]*—[ \t]*(?=[^—\n.!?]*\?(?![\w=]))/g, ": ");
+
   // em dash + semicolon → sentence break, space-consuming + capitalization.
   out = out.replace(/[ \t]*[—;][ \t]*([a-z])?/g, (_m, nextChar, offset, full) => {
     const lead = /[.!?]/.test(full[offset - 1] || "") ? " " : ". ";

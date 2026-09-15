@@ -13,6 +13,7 @@ import { normalizeProductType } from "@/constants/productTypes";
 import { enrichSourcesWithUrls } from "./benchmarkSourceUrls";
 
 const CONFIDENCE_RANK = { high: 3, moderate: 2, low: 1 };
+const OPTIMIZATION_EVENT = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD" };
 
 export async function buildFunnelProjection({
   industry, productType, productName = null, priceCents = null, aovCents = null, marginPct = null,
@@ -33,7 +34,9 @@ export async function buildFunnelProjection({
     intent: {
       planned_audience_role: audienceRole,
       planned_geo: { countries: [country], regions: [], radius_miles: null },
-      planned_optimization_event: metaObjective === "OUTCOME_SALES" ? "PURCHASE" : null,
+      // A lead campaign's conversion rate is a signup's, not a purchase's. Left unnamed, a free
+      // trial signup was priced as a paid sale and came out dearer than the sale it leads to.
+      planned_optimization_event: OPTIMIZATION_EVENT[metaObjective] || null,
       current_iso_date: new Date().toISOString().slice(0, 10),
       planned_daily_budget_cents: null,
     },
