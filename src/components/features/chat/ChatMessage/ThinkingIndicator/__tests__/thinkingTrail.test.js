@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { appendToTrail, trailAsSteps, stepsBefore } from "../useThinkingTrail";
+import { appendToTrail, trailAsSteps } from "../useThinkingTrail";
+import { turnRows } from "../useTurnList";
 import { formatStepTime } from "../stepTime";
 
 /**
@@ -113,21 +114,31 @@ describe("the trail drawn as checklist rows", () => {
   });
 });
 
-describe("the steps a checklist came after", () => {
-  // Pins: the research list shows the wait before it, so its times add up to the header's clock.
-  it("keeps what came before the checklist's own label, and nothing after it", () => {
-    const trail = walk([
-      ["Reading your message...", 0],
-      ["Researching your business...", 10500],
-      ["Going over what's missing...", 20000],
-    ]);
-    expect(stepsBefore(trail, "Researching your business...").map((e) => e.label)).toEqual(["Reading your message..."]);
-    expect(formatStepTime(trailAsSteps(stepsBefore(trail, "Researching your business...")).timings[0].durationMs)).toBe("11s");
+describe("one list for the whole turn", () => {
+  const trail = walk([
+    ["Reading your message...", 0],
+    ["Researching your business...", 10500],
+    ["Going over what's missing...", 20000],
+  ]);
+  const research = {
+    label: "Researching your business...",
+    steps: [{ label: "Read 28 days of pixel events", status: "done" }, { label: "Found 2 past ad sets", status: "done" }],
+    timings: { 0: { durationMs: 60 }, 1: { durationMs: 9300 } },
+  };
+
+  // Pins: the finished research rows stay where "Researching your business" was, and the next step follows them.
+  it("puts a checklist's rows in the place of the step that ran it, then carries on", () => {
+    const { steps, timings } = turnRows(trail, [research]);
+    expect(steps.map((s) => s.label)).toEqual(["Reading your message...", "Read 28 days of pixel events", "Found 2 past ad sets", "Going over what's missing..."]);
+    expect(steps.map((s) => s.status)).toEqual(["done", "done", "done", "active"]);
+    expect(formatStepTime(timings[0].durationMs)).toBe("10s");
+    expect(formatStepTime(timings[1].durationMs)).toBe("<1s");
+    expect(formatStepTime(timings[2].durationMs)).toBe("9s");
+    expect(timings[3].startedAt).toBe(20000);
   });
 
-  it("adds nothing when the checklist started the turn or its label is unknown", () => {
-    const trail = walk([["Designing your ad...", 0]]);
-    expect(stepsBefore(trail, "Designing your ad...")).toEqual([]);
-    expect(stepsBefore(trail, null)).toEqual([]);
+  it("keeps a checklist whose step never showed, after everything else", () => {
+    const { steps } = turnRows(walk([["Reading your message...", 0]]), [{ label: null, steps: [{ label: "Drawing your ad", status: "active" }], timings: {} }]);
+    expect(steps.map((s) => s.label)).toEqual(["Reading your message...", "Drawing your ad"]);
   });
 });

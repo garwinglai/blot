@@ -5,8 +5,8 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { BlotMascot } from "@/components/ui/Icons";
 import { ALL_PHRASES, PLAN_PHRASES, pickFromPool } from "@/lib/ai/shared/thinkingPhrases";
 import PipelineProgress from "./PipelineProgress";
-import useStepTimings from "./useStepTimings";
-import useThinkingTrail, { trailAsSteps, stepsBefore } from "./useThinkingTrail";
+import useThinkingTrail from "./useThinkingTrail";
+import useTurnList from "./useTurnList";
 
 const CYCLE_INTERVAL_MS = 3000;
 
@@ -57,15 +57,6 @@ function useElapsed() {
  * @param {string} step - Current thinking label (e.g. "Generating image...")
  * @param {boolean} cycling - When true, rotate through quirky phrases (main chat only)
  */
-function PipelineStepsBlock({ pipelineSteps, before = [] }) {
-  const timings = useStepTimings(pipelineSteps);
-  // The step list IS the progress read — no "Step X of Y" counter on top of it.
-  // What the turn did before this list sits above it, with its own times.
-  const { steps: earlier, timings: earlierTimings } = trailAsSteps(before);
-  const shifted = Object.fromEntries(Object.entries(timings).map(([i, t]) => [Number(i) + earlier.length, t]));
-  return <PipelineProgress pipelineSteps={[...earlier, ...pipelineSteps]} timings={{ ...earlierTimings, ...shifted }} />;
-}
-
 /**
  * The first thing the server says on every turn. Shown from the moment the message is
  * sent, because the wait for the server's first word is part of reading it, and a
@@ -85,19 +76,8 @@ export default function ThinkingIndicator({
   /** Whether the server has said anything yet this turn. Until it has, the header says the step it will say first. */
   const [heardFromServer, setHeardFromServer] = useState(Boolean(step));
   useEffect(() => { if (step) setHeardFromServer(true); }, [step]);
-  /**
-   * The header's label when the current checklist started, so the steps before it stay
-   * put when a new label arrives while the finished list is still up.
-   */
-  const [runLabel, setRunLabel] = useState(null);
-  const lastRunId = useRef(undefined);
-  const runId = pipelineSteps?.[0]?.runId ?? null;
-  const listed = pipelineSteps?.length > 0;
-  useEffect(() => {
-    if (!listed || lastRunId.current === runId) return;
-    lastRunId.current = runId;
-    setRunLabel(step);
-  }, [listed, runId, step]);
+  /** Every step of the turn in one list, a checklist's rows in the place of the step that ran it. */
+  const { steps: rows, timings: rowTimings } = useTurnList({ step, pipelineSteps, trail });
   /**
    * Whether the list is showing. Open by default; the owner's click wins for
    * the rest of the turn.
@@ -118,7 +98,7 @@ export default function ThinkingIndicator({
    * in — until a turn has been through two things, the header already says
    * everything the list would.
    */
-  const canExpand = !hasPipeline && trail.length > 1;
+  const canExpand = rows.length > 1;
 
   // Pick phrase pool: plan-specific when generating a campaign plan, general otherwise
   const isPlanStep = step && /plan|campaign plan|campaign strategy/i.test(step);
@@ -161,8 +141,6 @@ export default function ThinkingIndicator({
   const displayPhrase = hasPipeline
     ? step || "Building your plan"
     : step || (cycling && !heardFromServer ? FIRST_STEP : cycledPhrase) || "Pondering...";
-
-  const { steps: trailSteps, timings: trailTimings } = trailAsSteps(trail);
 
   /**
    * The header, identical whether or not it can be opened.
@@ -241,33 +219,15 @@ export default function ThinkingIndicator({
           <div className={HEADER_ROW}>{header}</div>
         )}
 
-        {/* ⚠️ The rows carry the chevron's gutter too, or the times sit on two
-            edges. The header ends with a 12px chevron box and an 8px gap, so its
-            clock stops 20px short of the box's inner edge while every row below
-            runs all the way to it — and the numbers, which are the one column
-            somebody scans down, staircase. Matching the gutter here puts every
-            time on one right edge. It is unconditional because the gutter is:
-            the chevron's space is reserved whether or not there is anything to
-            open. */}
-        {hasPipeline && (
-          <div className={TRAILING_GUTTER}>
-            <PipelineStepsBlock pipelineSteps={pipelineSteps} before={stepsBefore(trail, runLabel)} />
-          </div>
-        )}
-        {/* The same rows the build checklist draws, over this turn's own history.
-            Only ever one list on screen: a build turn has its own and does not
-            get this one. The rule is what separates the receipt from the header
-            it belongs to. No top padding on the rule: PipelineProgress carries its
-            own leading margin, and stacking both floats the line away from the
-            rows it opens. */}
+        {/* One list under the header, for the whole turn. The rule separates it from the
+            header it belongs to. ⚠️ The rows carry the chevron's gutter, or the times sit
+            on two edges: the header's clock stops 20px short (a 12px chevron box and an
+            8px gap) while the rows would run to the inner edge, and the one column people
+            scan down would staircase. */}
         {canExpand && open && (
           <div className="mt-2 border-t border-plum/15">
-            {/* Same gutter as the build list above, for the same reason: one
-                right edge down the whole block. The rule spans the full width,
-                because it separates the header from the list rather than lining
-                up with the times. */}
             <div className={TRAILING_GUTTER}>
-              <PipelineProgress pipelineSteps={trailSteps} timings={trailTimings} />
+              <PipelineProgress pipelineSteps={rows} timings={rowTimings} />
             </div>
           </div>
         )}

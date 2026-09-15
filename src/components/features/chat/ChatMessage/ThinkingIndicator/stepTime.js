@@ -6,5 +6,6 @@
  */
 export function formatStepTime(ms) {
   if (!(ms >= 0)) return null;
-  return ms < 1000 ? "<1s" : `${Math.round(ms / 1000)}s`;
+  // Whole seconds rounded down, the same as the header's clock, so a step never reads longer than the turn.
+  return ms < 1000 ? "<1s" : `${Math.floor(ms / 1000)}s`;
 }

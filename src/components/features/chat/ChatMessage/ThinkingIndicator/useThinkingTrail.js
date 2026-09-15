@@ -84,16 +84,3 @@ export function trailAsSteps(trail) {
   });
   return { steps, timings };
 }
-
-/**
- * The steps a checklist came after: everything in the trail before the label that was on
- * screen when the checklist started. Shown above the checklist, so the list covers the
- * same time as the clock in its header instead of only the part since the list appeared.
- *
- * @param {{label: string, startedAt: number, endedAt: number|null}[]} trail
- * @param {string|null} runLabel the header label when the checklist's run began.
- */
-export function stepsBefore(trail, runLabel) {
-  const at = runLabel ? trail.findLastIndex((entry) => entry.label === runLabel) : -1;
-  return at > 0 ? trail.slice(0, at) : [];
-}
