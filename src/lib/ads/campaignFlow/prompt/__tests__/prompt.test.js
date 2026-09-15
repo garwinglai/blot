@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { factLines, withMoney } from "../factLines";
 import { renderCampaignTail } from "../renderCampaignTail";
+import { renderPhaseBrief } from "../phaseBrief";
 import { PHASES } from "../../phase";
 
 const research = {
@@ -49,5 +50,19 @@ describe("renderCampaignTail", () => {
     const tail = renderCampaignTail({ phase: PHASES.STRATEGY, research: { ...research, gaps: [] } });
     expect(tail).toMatch(/First call propose_strategy/);
     expect(tail).toContain("go_button");
+  });
+
+});
+
+describe("renderPhaseBrief", () => {
+  const proposed = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads: [{ creative_source: "generate" }] } }], agreed_at: null };
+
+  it("has the strategy revised when a skipped answer comes in", () => {
+    expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed, closedGaps: ["How long a subscriber stays"] })).toContain("They just gave you what was open (How long a subscriber stays)");
+    expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed })).not.toContain("They just gave you");
+  });
+
+  it("ends the planned shots with the tab that approves them", () => {
+    expect(renderPhaseBrief(PHASES.CREATIVES, { strategy: proposed })).toContain("[Approve and continue to campaign draft](/action/go)");
   });
 });

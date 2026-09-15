@@ -11,6 +11,7 @@ import { currentStrategy } from "../strategy/strategyRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
+const SCENES_GO_BUTTON = "[Approve and continue to campaign draft](/action/go)";
 
 function intakeBrief({ productTitle, intake }) {
   const i = intake || {};
@@ -60,13 +61,14 @@ Then write the blueprint for the owner. Cover, in whatever order and format read
 - how you'll judge it once live: when to read it, what cost scales, what cost pauses
 End by asking for their go, with the go_button propose_strategy returned on its own line as the last thing in the message.`;
 
-function strategyBrief({ strategy }) {
+function strategyBrief({ strategy, closedGaps }) {
   if (!currentStrategy(strategy)) return BLUEPRINT;
   return [
     "The strategy in [STRATEGY] is waiting on the owner.",
+    closedGaps?.length ? `They just gave you what was open (${closedGaps.join(", ")}), and [RESEARCH] is read again with it. Call propose_strategy with the revised strategy so the numbers use it.` : null,
     "Answer questions about it from [STRATEGY] and [RESEARCH].",
     "If they want something changed, call propose_strategy with the full revised strategy and a change_summary, then show what changed and what it did to the numbers rather than the whole blueprint again, and ask for their go with the go_button it returned, on its own line at the end.",
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 function creativesBrief({ strategy }) {
@@ -76,7 +78,8 @@ function creativesBrief({ strategy }) {
   return [
     `The strategy is agreed. ${adLabelList(needed)} need${needed.length === 1 ? "s" : ""} a picture.${theirs.length ? ` ${adLabelList(theirs)} run${theirs.length === 1 ? "s" : ""} their own finished ad as it is.` : ""}`,
     "If none are drafted yet, draft them now with propose_ad_scenes by ad_index. The angle, hook and copy come from the strategy, so pass only what shapes the picture: the shot, the words on the image, their own direction, a reference.",
-    "Show each as one line of what the picture is and the words on it. Nothing has been generated yet, so say that. If a reference or one of their own creatives would help an ad, ask them to share it with `#`.",
+    "Show each as one line of what the picture is and the words on it. If a reference or one of their own creatives would help an ad, ask them to share it with `#`.",
+    `Ask if they'd change anything, and end with ${SCENES_GO_BUTTON} on its own line as the last thing in the message.`,
     "When they say go, call confirm_ad_scenes, then build_campaign.",
   ].join("\n");
 }

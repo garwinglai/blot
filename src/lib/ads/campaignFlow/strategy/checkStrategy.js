@@ -29,6 +29,12 @@ const TRADEOFFS = {
   offer_cost_unconfirmed: "Break-even after the offer rests on a margin cost nobody has confirmed.",
 };
 
+/** The same tradeoffs when the cost is a category benchmark: a gap for the test to measure and close, not a result. */
+const BENCHMARK_TRADEOFFS = {
+  budget_below_learning_floor: "At the benchmark cost the budget is under what Meta needs to finish learning, so early costs will swing. The real cost the test finds decides how far off that is.",
+  projected_cost_above_break_even: "The benchmark cost per result is above break-even. That is the gap the test has to close, and only real costs show how big it is. Creative, audience and the landing page are how it comes down.",
+};
+
 export function checkStrategy({ strategy, sections, math, priced }) {
   const s = sections || {};
   const errors = [];
@@ -68,7 +74,8 @@ export function checkStrategy({ strategy, sections, math, priced }) {
     strategyByAngle.set(angle, ad.angle_strategy);
   }
 
-  const flag = (code, when) => { if (when) warnings.push({ code, say: TRADEOFFS[code] }); };
+  const benchmark = priced?.projected?.source === "category_research";
+  const flag = (code, when) => { if (when) warnings.push({ code, say: (benchmark && BENCHMARK_TRADEOFFS[code]) || TRADEOFFS[code] }); };
   flag("budget_below_learning_floor", priced?.budget_verdict && priced.budget_verdict !== "adequate");
   flag("ads_too_thin_to_read_individually", math.each_ad_readable === false);
   flag("test_ends_before_learning_finishes", math.learning_days > strategy.duration_days);

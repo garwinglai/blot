@@ -34,8 +34,9 @@ export function economicsPatch({ gaps, verified, priceCents }) {
   const open = openGaps(gaps);
   const v = verified || {};
   if (!open.has("customer_lifetime") && !(open.has("product_type") && v.product_type === "subscription")) return {};
-  const ltv = v.lifetime_value_cents || (v.subscriber_months && priceCents > 0 ? Math.round(priceCents * v.subscriber_months) : null);
-  return ltv > 0 && !(priceCents > ltv) ? { ltv_cents: ltv } : {};
+  const fromMonths = v.subscriber_months && priceCents > 0 ? Math.round(priceCents * v.subscriber_months) : null;
+  const ltv = [v.lifetime_value_cents, fromMonths].find((c) => c > 0 && !(priceCents > c));
+  return ltv ? { ltv_cents: ltv } : {};
 }
 
 async function writeProduct({ supabase, userId, productId, patch }) {

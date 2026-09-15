@@ -54,8 +54,20 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
   const intake = mergeIntake(saved?.intake, verified, { currency });
   if (!intakeComplete(intake)) return { gathered: false, intake };
 
-  const { supabase, userId, conversation } = io;
+  const { supabase, userId } = io;
   if (saved) await saveFacts({ supabase, userId, productId, gaps: saved.gaps, verified });
+  const { out, closedGaps } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
+  // Saved and re-read first, so an answer sent with "skip the rest" still counts. Going
+  // ahead covers what they were asked, not a gap this read has only just found.
+  const asked = new Set((saved?.gaps || []).map((g) => g.id));
+  if (saved && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
+    await markContinuedWithout({ ...io, nowIso });
+  }
+  return { gathered: true, intake, closedGaps };
+}
+
+async function readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso }) {
+  const { supabase, userId, conversation } = io;
   try {
     emitSSE?.({ type: "thinking", step: saved ? "Checking what you fixed..." : "Researching your business..." });
   } catch { /* the stream may already be closed */ }
@@ -66,15 +78,24 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
   }
   await persistResearch({ ...io, productId, intake, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, nowIso });
   const stillOpen = new Set(out.gaps.map((g) => g.id));
-  const closedGaps = (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label);
-  // Saved and re-read first, so an answer sent with "skip the rest" still counts. Going
-  // ahead covers what they were asked, not a gap this read has only just found.
-  const asked = new Set((saved?.gaps || []).map((g) => g.id));
-  if (saved && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
-    await markContinuedWithout({ ...io, nowIso });
-  }
+  return { out, closedGaps: (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label) };
+}
+
+/**
+ * A question they went ahead without, answered once the strategy is in front of them
+ * ("my LTV is about 3 months"). Saved and read again, so the revision prices it.
+ */
+async function readLateAnswer({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
+  const verified = await extract({ transcript, productTitle, meter });
+  const { saved: wrote = [] } = (await saveFacts({ supabase: io.supabase, userId: io.userId, productId, gaps: saved.gaps, verified })) || {};
+  const intake = mergeIntake(saved.intake, verified, { currency });
+  const rateChanged = ["close_rate_pct", "lead_value_cents"].some((k) => (intake[k] ?? null) !== (saved.intake?.[k] ?? null));
+  if (!wrote.length && !rateChanged) return { gathered: false };
+  const { closedGaps } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
   return { gathered: true, intake, closedGaps };
 }
+
+const skippedAQuestion = (research) => Boolean(research?.continued_without_at) && (research.gaps || []).some((g) => g.fix?.kind === "ask");
 
 export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
@@ -89,14 +110,19 @@ export async function advanceCampaignFlow({
     return { gathered: false, intake: mergeIntake(null, verified, { currency }), research: null, strategy: null };
   }
   const saved = readResearch(conversation, { productId });
+  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso };
   let step = { gathered: false };
 
   if (!saved || hasOpenGaps(saved)) {
-    step = await advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso });
+    step = await advanceResearch(args);
   } else {
     const strategy = readStrategyRecord(conversation, { productId });
-    if (strategy?.current && !isAgreed(strategy) && ownerSaidGo(transcript, { buttonLabel: agreeButtonLabel(strategy) })) {
-      await markStrategyAgreed({ ...io, ownerSaid: lastUserText(transcript), nowIso });
+    if (strategy?.current && !isAgreed(strategy)) {
+      if (ownerSaidGo(transcript, { buttonLabel: agreeButtonLabel(strategy) })) {
+        await markStrategyAgreed({ ...io, ownerSaid: lastUserText(transcript), nowIso });
+      } else if (skippedAQuestion(saved)) {
+        step = await readLateAnswer(args);
+      }
     }
   }
 

@@ -112,6 +112,19 @@ describe("checkStrategy", () => {
     expect(errors).toEqual([]);
     expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "ads_too_thin_to_read_individually"]);
   });
+
+  /** Live 2026-09-14 (a474751b): benchmark costs were argued as "you won't profit from this run". */
+  it("frames a benchmark cost as a gap for the test to close, and the owner's own history as the result", () => {
+    const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 5000 });
+    const above = (source) => {
+      const p = { ...priced, projected: { ...priced.projected, cents: 13000, source }, budget_verdict: "inadequate" };
+      return checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: p, product: BLOT, nowIso: NOW }), priced: p }).warnings;
+    };
+    const say = (warnings, code) => warnings.find((w) => w.code === code)?.say;
+    expect(say(above("category_research"), "projected_cost_above_break_even")).toMatch(/^The benchmark cost per result is above break-even. That is the gap the test has to close/);
+    expect(say(above("category_research"), "budget_below_learning_floor")).toMatch(/^At the benchmark cost/);
+    expect(say(above("own_history"), "projected_cost_above_break_even")).toMatch(/loses money/);
+  });
 });
 
 describe("strategy record", () => {

@@ -138,6 +138,35 @@ describe("closing a gap in the answer", () => {
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBeTruthy();
   });
 
+  /** Live 2026-09-14 (a474751b): "my LTV is about 3 months" after going ahead was never saved, and Blot did the math in prose. */
+  it("saves an answer to a skipped question once the strategy is up, and reads again so the revision prices it", async () => {
+    const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads: [{ creative_source: "generate" }] } }], agreed_at: null, agreed_version: null };
+    const skipped = () => fakeSupabase({
+      campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "trial signups" }, continued_without_at: "t", gaps: [{ id: "customer_lifetime", label: "How long a subscriber stays", fix: { kind: "ask" } }] },
+      campaign_strategy: { ...strategy },
+    });
+    const proposed = [{ role: "assistant", content: "That's the plan.\n\n[Approve and draft the ad images](/action/go)" }];
+
+    const supabase = skipped();
+    const saveFacts = vi.fn(async () => ({ saved: ["ltv_cents"] }));
+    const gather = gathered([]);
+    const out = await advanceCampaignFlow(args(supabase, { transcript: [...proposed, { role: "user", content: "my LTV is about 3 months" }], extract: async () => ({ subscriber_months: 3 }), gather, saveFacts }));
+    expect(saveFacts).toHaveBeenCalledWith(expect.objectContaining({ verified: { subscriber_months: 3 } }));
+    expect(gather).toHaveBeenCalled();
+    expect(out.closedGaps).toEqual(["How long a subscriber stays"]);
+
+    const nothingNew = skipped();
+    const quiet = gathered([]);
+    await advanceCampaignFlow(args(nothingNew, { transcript: [...proposed, { role: "user", content: "why 14 days?" }], extract: async () => ({}), gather: quiet, saveFacts: async () => ({ saved: [] }) }));
+    expect(quiet).not.toHaveBeenCalled();
+
+    const tapped = skipped();
+    const extract = vi.fn();
+    await advanceCampaignFlow(args(tapped, { transcript: [...proposed, { role: "user", content: "Approve and draft the ad images" }], extract }));
+    expect(extract).not.toHaveBeenCalled();
+    expect(tapped.row.metadata.campaign_strategy.agreed_version).toBe(1);
+  });
+
   it("still asks about a gap the re-read just found", async () => {
     const supabase = asked();
     await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: gathered([{ id: "margin" }]), saveFacts: async () => ({ saved: [] }) }));
@@ -157,6 +186,7 @@ describe("closing a gap in the answer", () => {
     expect(economicsPatch({ gaps: [{ id: "product_type" }], verified: { product_type: "subscription", subscriber_months: 6 }, priceCents: 5900 })).toEqual({ ltv_cents: 35400 });
     expect(economicsPatch({ gaps: [{ id: "margin" }], verified: { subscriber_months: 8 }, priceCents: 5900 })).toEqual({});
     expect(economicsPatch({ gaps, verified: { lifetime_value_cents: 4000 }, priceCents: 5900 })).toEqual({});
+    expect(economicsPatch({ gaps, verified: { lifetime_value_cents: 300, subscriber_months: 3 }, priceCents: 5900 })).toEqual({ ltv_cents: 17700 });
   });
 });
 

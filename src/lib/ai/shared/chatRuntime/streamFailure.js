@@ -94,7 +94,19 @@ export const STREAM_FAILURE_CORRECTION =
  * are all legitimate and must pass untouched — they promise future work rather than
  * reporting finished work.
  */
-const BUILD_CLAIM = /\b(?:i'?m|i am|i'?ve|i have|we'?re|we are)\s+(?:now\s+)?(?:building|generating|creating|putting\s+together)\b|\bbuilding\s+(?:it|them|everything|your\s+campaign|the\s+campaign)\b|\byour\s+campaign\s+is\s+(?:live|built|running)\b|\bi'?ve\s+(?:confirmed|locked|approved)\b|\bcampaign\s+is\s+(?:now\s+)?(?:live|built)\b/i;
+const BUILD_CLAIM = /\b(?:i'?m|i am|i'?ve|i have|we'?re|we are)\s+(?:now\s+)?(?:building|generating|creating|putting\s+together)\b|^building\s+(?:it|them|everything|your\s+campaign|the\s+campaign)\b|\byour\s+campaign\s+is\s+(?:live|built|running)\b|\bi'?ve\s+(?:confirmed|locked|approved)\b|\bcampaign\s+is\s+(?:now\s+)?(?:live|built)\b/i;
+
+/**
+ * A bare "building it" is a report only when it opens the sentence ("Building it all out
+ * now."). Mid-sentence it is usually a picture being described, and live 2026-09-14 the
+ * planned shot "three response cards building it out below" drew the correction. Quoted
+ * words are an ad's copy, never Blot's claim.
+ */
+const claimSentencesOf = (text) => text
+  .replace(/"[^"\n]*"|“[^”\n]*”/g, "\"\"")
+  .split(/(?<=[.!?])\s+/)
+  .map((s) => s.replace(/^[^a-z0-9]+/i, ""))
+  .filter((s) => BUILD_CLAIM.test(s));
 
 /**
  * Language that makes the sentence a PROMISE rather than a REPORT. Any of these near the
@@ -114,13 +126,10 @@ export function claimsUnbackedBuild(content, producedRealArtifact) {
   if (producedRealArtifact) return false;
   const text = (content || "").trim();
   if (!text) return false;
-  if (!BUILD_CLAIM.test(text)) return false;
   // ⚠️ Judged on the sentences that carry the claim, not the whole message. A long reply
   // that offers a build at the end ("...want me to build it?") must not be corrected
   // because an earlier sentence happened to contain the word "building".
-  const claimSentences = text
-    .split(/(?<=[.!?])\s+/)
-    .filter((s) => BUILD_CLAIM.test(s));
+  const claimSentences = claimSentencesOf(text);
   return claimSentences.length > 0 && claimSentences.every(
     (s) => !CONDITIONAL.test(s) && !s.includes("?"),
   );

@@ -61,6 +61,15 @@ describe("claimsUnbackedBuild", () => {
     expect(claimsUnbackedBuild(claimsAtTheEnd, false)).toBe(true);
   });
 
+  /** Live 2026-09-14 (a474751b): a planned shot drew "nothing was actually built". */
+  it("leaves a described picture and an ad's quoted copy alone", () => {
+    const shots = "**Ad 3. One chat, whole campaign:** Chat thread floating on a dark charcoal field, one message in "
+      + "prompting a campaign, three response cards building it out below. Headline \"We're building your ads.\" "
+      + "floating to the upper right.\n\nAnything you'd change before I generate them?";
+    expect(claimsUnbackedBuild(shots, false)).toBe(false);
+    expect(claimsUnbackedBuild("**Building it all out now.**", false)).toBe(true);
+  });
+
   it("ignores a message that says nothing about building", () => {
     expect(claimsUnbackedBuild("At $50/day a lead is projected to cost $69.", false)).toBe(false);
     expect(claimsUnbackedBuild("", false)).toBe(false);
