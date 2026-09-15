@@ -6,8 +6,8 @@ import { buildAccountSection } from "../accountSection";
 import { buildPageSection } from "../pageSection";
 import { buildEconomicsSection } from "../economicsSection";
 
-const sectionsFor = ({ product, brandKit = {}, account = null, page = {} }) => ({
-  product: buildProductSection(product),
+const sectionsFor = ({ product, brandKit = {}, account = null, page = {}, statedLtvCents = null }) => ({
+  product: buildProductSection(product, { statedLtvCents }),
   brand: buildBrandSection(brandKit),
   account: buildAccountSection({ account }),
   page: buildPageSection(page),
@@ -28,8 +28,17 @@ describe("deriveGaps", () => {
       product: { id: "p", title: "Blot", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev", product_type: "subscription" },
       brandKit: { business_description: "AI ads", target_audience: "owners", brand_voice_examples: ["plain"] },
       account: { integration: { id: "i" } },
+      statedLtvCents: 47200,
     }));
     expect(gaps).toEqual([]);
+  });
+
+  it("asks a subscription how long a subscriber stays, and nobody else", () => {
+    const product = { id: "p", title: "Blot", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev", product_type: "subscription" };
+    const ids = (p) => deriveGaps(sectionsFor({ product: p })).gaps.map((g) => g.id);
+    expect(ids(product)).toContain("customer_lifetime");
+    expect(deriveGaps(sectionsFor({ product })).gaps.find((g) => g.id === "customer_lifetime").fix.kind).toBe("ask");
+    expect(ids({ ...product, product_type: "physical_product" })).not.toContain("customer_lifetime");
   });
 
   /**

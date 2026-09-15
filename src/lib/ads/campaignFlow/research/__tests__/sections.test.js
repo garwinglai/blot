@@ -15,7 +15,15 @@ describe("buildProductSection", () => {
     const s = buildProductSection(BLOT);
     expect(s.break_even_per_sale_cents).toBe(4425);
     expect(s.break_even_per_sale_display).toBe("$44.25");
+    expect(s.missing).toEqual(["customer_lifetime"]);
+  });
+
+  it("asks a subscription how long a subscriber stays until a lifetime value is on record", () => {
+    const s = buildProductSection(BLOT, { statedLtvCents: 47200 });
     expect(s.missing).toEqual([]);
+    expect(s.revenue_basis).toBe("stated_ltv");
+    expect(s.break_even_per_sale_cents).toBe(35400);
+    expect(buildProductSection({ ...BLOT, product_type: "service" }).missing).toEqual([]);
   });
 
   it("never lets a store basket average raise break-even", () => {

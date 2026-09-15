@@ -27,13 +27,14 @@ function ownerSaidRate(text, pct) {
   if (ownerSaidAmount(text, pct)) return true;
   const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   const n = (w) => words[w] || Number(w);
-  const pairs = String(text || "").toLowerCase().matchAll(/(\w+)\s+(?:in|out of)\s+(\w+)/g);
+  const pairs = String(text || "").toLowerCase().matchAll(/(\w+)\s+(?:in|out of|of)\s+(\w+)/g);
   return [...pairs].some(([, a, b]) => n(b) > 0 && Math.round((n(a) / n(b)) * 100) === Math.round(pct));
 }
 
 /**
- * The rate from a bare number answering Blot's "out of every 10 ...?", the latest answer
- * first. "1" to that question is 1 in 10, and read on its own it looks like 1%.
+ * The rate from a number answering Blot's "out of every 10 ...?", the latest answer first:
+ * the whole reply, or the number it opens with ("1, and they stay a year"). "1" to that
+ * question is 1 in 10, and read on its own it looks like 1%.
  */
 function answeredOutOf(transcript) {
   const msgs = (transcript || []).filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string");
@@ -41,10 +42,20 @@ function answeredOutOf(transcript) {
   msgs.forEach((m, i) => {
     if (m.role !== "user" || msgs[i - 1]?.role !== "assistant") return;
     const of = Number(msgs[i - 1].content.match(/\bout of (?:every )?(\d+)\b/i)?.[1]);
-    const said = Number(m.content.trim().toLowerCase().match(/^(?:about |around |roughly |maybe |probably )?(\d+(?:\.\d+)?)[.!]?$/)?.[1]);
+    const said = Number(m.content.trim().toLowerCase().match(/^(?:about |around |roughly |maybe |probably )?(\d+(?:\.\d+)?)(?:$|[.!,;](?!\d))/)?.[1]);
     if (of > 0 && said >= 0 && said <= of) rates.push(Math.round((said / of) * 1000) / 10);
   });
   return rates.reverse();
+}
+
+const YEARS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+/** "8 months" or a bare "8" as written, or "a year" / "2 years" / "a year and a half" in months. */
+function ownerSaidMonths(text, months) {
+  if (!(months > 0 && months <= 120)) return false;
+  if (ownerSaidAmount(text, months)) return true;
+  const spans = String(text || "").toLowerCase().matchAll(/\b(\d+(?:\.\d+)?|an?|one|two|three|four|five)\s+years?( and a half)?\b/g);
+  return [...spans].some(([, n, half]) => ((YEARS[n] ?? Number(n)) + (half ? 0.5 : 0)) * 12 === months);
 }
 
 function ownerSaidPhrase(said, quote) {
@@ -75,6 +86,8 @@ export function verifyIntake(extracted, transcript) {
     close_rate_pct: answeredOutOf(transcript).find((r) => r > 0)
       ?? (e.close_rate_pct > 0 && e.close_rate_pct <= 100 && ownerSaidRate(text, e.close_rate_pct) ? e.close_rate_pct : null),
     lead_value_cents: saidCents(e.lead_value_amount),
+    subscriber_months: ownerSaidMonths(text, e.subscriber_months) ? e.subscriber_months : null,
+    lifetime_value_cents: saidCents(e.lifetime_value_amount),
     stated_cost_per_result_cents: saidCents(e.cost_per_result_amount),
     margin_pct: e.margin_pct > 0 && e.margin_pct < 100 && ownerSaidAmount(text, e.margin_pct) ? e.margin_pct : null,
     unit_cost_cents: saidCents(e.unit_cost_amount),

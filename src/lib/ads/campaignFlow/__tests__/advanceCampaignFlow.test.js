@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { advanceCampaignFlow, ownerWentAhead } from "../advanceCampaignFlow";
 import { mergeIntake, CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
-import { productPatch } from "../research/saveProductFacts";
+import { productPatch, economicsPatch } from "../research/saveProductFacts";
 
 /** An in-memory conversations row that mergeConversationKey can read and write. */
 function fakeSupabase(metadata = {}) {
@@ -97,7 +97,7 @@ describe("advanceCampaignFlow", () => {
 
   it("keeps a wave-through across a re-read that found nothing new", async () => {
     const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "margin" }, { id: "voice" }] } });
-    await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: gathered([{ id: "margin" }]) }));
+    await advanceCampaignFlow(args(supabase, { transcript: t("I added the voice"), extract: async () => ({}), gather: gathered([{ id: "margin" }]) }));
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBeNull();
     supabase.row.metadata.campaign_research.continued_without_at = "t";
     const { persistResearch } = await import("../research/researchRecord");
@@ -117,10 +117,46 @@ describe("closing a gap in the answer", () => {
     expect(out.closedGaps).toEqual(["Profit margin"]);
   });
 
+  const asked = () => fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "lead_value" }, { id: "customer_lifetime" }] } });
+
+  it("saves an answer sent with 'skip the rest', re-reads, then goes ahead", async () => {
+    const supabase = asked();
+    const saveFacts = vi.fn(async () => ({ saved: [] }));
+    const gather = gathered([{ id: "customer_lifetime" }]);
+    await advanceCampaignFlow(args(supabase, { transcript: t("1 in 10, skip the rest"), extract: async () => ({ close_rate_pct: 10, continue_without: true }), gather, saveFacts }));
+    expect(saveFacts).toHaveBeenCalled();
+    expect(gather).toHaveBeenCalled();
+    expect(supabase.row.metadata.campaign_research.intake.close_rate_pct).toBe(10);
+    expect(supabase.row.metadata.campaign_research.continued_without_at).toBeTruthy();
+  });
+
+  it("takes 'done' as done fixing: re-reads, then goes ahead with what's left", async () => {
+    const supabase = asked();
+    const gather = gathered([{ id: "customer_lifetime" }]);
+    await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather, saveFacts: async () => ({ saved: [] }) }));
+    expect(gather).toHaveBeenCalled();
+    expect(supabase.row.metadata.campaign_research.continued_without_at).toBeTruthy();
+  });
+
+  it("still asks about a gap the re-read just found", async () => {
+    const supabase = asked();
+    await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: gathered([{ id: "margin" }]), saveFacts: async () => ({ saved: [] }) }));
+    expect(supabase.row.metadata.campaign_research.continued_without_at).toBeNull();
+  });
+
   it("patches only what was asked", () => {
     const gaps = [{ id: "margin" }];
     expect(productPatch({ gaps, verified: { unit_cost_cents: 1500, product_type: "service" }, priceCents: 5900 })).toEqual({ margin_percent: 75, cost_cents: 1500 });
     expect(productPatch({ gaps: [], verified: { margin_pct: 60 }, priceCents: 5900 })).toEqual({});
+  });
+
+  it("saves a subscriber's lifetime from months at the price or the total they named", () => {
+    const gaps = [{ id: "customer_lifetime" }];
+    expect(economicsPatch({ gaps, verified: { subscriber_months: 8 }, priceCents: 5900 })).toEqual({ ltv_cents: 47200 });
+    expect(economicsPatch({ gaps, verified: { lifetime_value_cents: 60000, subscriber_months: 8 }, priceCents: 5900 })).toEqual({ ltv_cents: 60000 });
+    expect(economicsPatch({ gaps: [{ id: "product_type" }], verified: { product_type: "subscription", subscriber_months: 6 }, priceCents: 5900 })).toEqual({ ltv_cents: 35400 });
+    expect(economicsPatch({ gaps: [{ id: "margin" }], verified: { subscriber_months: 8 }, priceCents: 5900 })).toEqual({});
+    expect(economicsPatch({ gaps, verified: { lifetime_value_cents: 4000 }, priceCents: 5900 })).toEqual({});
   });
 });
 

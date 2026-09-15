@@ -28,6 +28,7 @@ export function buildProductSection(row, { currency = "USD", statedLtvCents = nu
   if (!margin) missing.push("margin");
   if (!row.product_url) missing.push("product_url");
   if (!row.product_type) missing.push("product_type");
+  if (row.product_type === "subscription" && !positive(statedLtvCents)) missing.push("customer_lifetime");
 
   return {
     found: true,

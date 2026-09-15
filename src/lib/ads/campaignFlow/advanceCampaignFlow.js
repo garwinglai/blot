@@ -39,16 +39,18 @@ export function ownerWentAhead(transcript) {
   return (offered.includes(CONTINUE_WITHOUT_TEXT) || offered.includes(encodeURIComponent(CONTINUE_WITHOUT_TEXT))) && ownerSaidGo(transcript);
 }
 
+/** "done" is what the gaps message asks for once they've fixed what they want to. */
+const ownerSaidDone = (transcript) => {
+  const said = normalizeSaid(lastUserText(transcript));
+  return /^(ok |okay |all )?done\b/.test(said) && said.split(" ").length <= 6 && !HOLD.test(said);
+};
+
 async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
   if (saved && ownerWentAhead(transcript)) {
     await markContinuedWithout({ ...io, nowIso });
     return { gathered: false };
   }
   const verified = await extract({ transcript, productTitle, meter });
-  if (saved && verified.continue_without) {
-    await markContinuedWithout({ ...io, nowIso });
-    return { gathered: false };
-  }
   const intake = mergeIntake(saved?.intake, verified, { currency });
   if (!intakeComplete(intake)) return { gathered: false, intake };
 
@@ -65,6 +67,12 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
   await persistResearch({ ...io, productId, intake, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, nowIso });
   const stillOpen = new Set(out.gaps.map((g) => g.id));
   const closedGaps = (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label);
+  // Saved and re-read first, so an answer sent with "skip the rest" still counts. Going
+  // ahead covers what they were asked, not a gap this read has only just found.
+  const asked = new Set((saved?.gaps || []).map((g) => g.id));
+  if (saved && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
+    await markContinuedWithout({ ...io, nowIso });
+  }
   return { gathered: true, intake, closedGaps };
 }
 

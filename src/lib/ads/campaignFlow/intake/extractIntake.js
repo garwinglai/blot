@@ -14,7 +14,10 @@ import { verifyIntake } from "./verifyIntake";
 
 const RECENT_MESSAGES = 12;
 
-const schema = z.object({
+/** Anthropic refuses a schema with more than this many nullable fields, and the whole read fails. New numbers use 0 for unsaid. */
+export const MAX_NULLABLE_FIELDS = 16;
+
+export const intakeSchema = z.object({
   budget_amount: z.number().nullable().describe("The number they said they will spend, as written. Null if they never named one."),
   budget_period: z.enum(["day", "week", "month"]).nullable().describe("What that amount covers. Null if no amount."),
   budget_deferred_quote: z.string().nullable().describe("Their exact words handing the budget to you, e.g. 'you pick the budget'. Null otherwise."),
@@ -26,6 +29,8 @@ const schema = z.object({
   continue_without_quote: z.string().nullable().describe("Their exact words going ahead without the missing information, e.g. 'skip it', 'continue', 'I still want to test it'. Null otherwise."),
   close_rate_pct: z.number().nullable().describe("The percent of leads they say become paying customers, e.g. 25 for '1 in 4' or '25%', or 10 for a bare '1' answering 'out of every 10'. Null if never said."),
   lead_value_amount: z.number().nullable().describe("What they say one lead is worth to them, in whole currency. Null if never said."),
+  subscriber_months: z.number().describe("How many months they say a subscriber keeps paying, e.g. 12 for 'about a year'. 0 if never said."),
+  lifetime_value_amount: z.number().describe("What they say one paying subscriber or customer is worth over the whole time they stay, in whole currency. 0 if never said."),
   cost_per_result_amount: z.number().nullable().describe("What they say a sale or lead ACTUALLY costs them on their own ads today, in whole currency. Null for a hope or a target."),
   margin_pct: z.number().nullable().describe("The profit margin percent they state for the product. Null if never said."),
   unit_cost_amount: z.number().nullable().describe("What one unit costs them to make or deliver, in whole currency. Null if never said."),
@@ -49,7 +54,7 @@ export async function extractIntake({ transcript, productTitle = null, meter, ge
   ].join("\n");
 
   try {
-    const { object } = await generate("fast", { schema, prompt, temperature: 0, meter }, "claude-haiku");
+    const { object } = await generate("fast", { schema: intakeSchema, prompt, temperature: 0, meter }, "claude-haiku");
     return verifyIntake(object, transcript);
   } catch (err) {
     console.warn("[extractIntake] failed (non-fatal):", err?.message || err);

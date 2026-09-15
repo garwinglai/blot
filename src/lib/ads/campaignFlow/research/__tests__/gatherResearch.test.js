@@ -50,7 +50,7 @@ describe("gatherResearch", () => {
     expect(out.sections.account.pixel).toMatchObject({ state: "read", leads_28d: 30 });
     expect(out.sections.account.past.count).toBe(1);
     expect(out.sections.economics).toMatchObject({ priced: true, needs_lead_value: true, options: [{ objective: "LEADS", projected_cost_display: "$40" }] });
-    expect(out.gaps.map((g) => g.id)).toEqual(["lead_value"]);
+    expect(out.gaps.map((g) => g.id)).toEqual(["customer_lifetime", "lead_value"]);
 
     const labels = out.progressRows.map((r) => r.label);
     expect(labels).toContain("Read blot.dev, 1 thing worth fixing");

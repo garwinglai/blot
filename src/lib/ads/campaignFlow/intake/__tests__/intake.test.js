@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { verifyIntake, ownerSaidAmount, intakeComplete } from "../verifyIntake";
-import { extractIntake } from "../extractIntake";
+import { extractIntake, intakeSchema, MAX_NULLABLE_FIELDS } from "../extractIntake";
 
 const t = (...owner) => owner.flatMap((c) => [{ role: "assistant", content: "What can you spend a day, and what do you want more of?" }, { role: "user", content: c }]);
 
@@ -55,7 +55,25 @@ describe("the owner's own numbers", () => {
     ];
     expect(verifyIntake({ close_rate_pct: 1 }, asked("1")).close_rate_pct).toBe(10);
     expect(verifyIntake(null, asked("about 2")).close_rate_pct).toBe(20);
+    expect(verifyIntake(null, asked("1, and most stay a year")).close_rate_pct).toBe(10);
+    expect(verifyIntake(null, asked("1. most stay a year")).close_rate_pct).toBe(10);
+    expect(verifyIntake(null, asked("1.5 years")).close_rate_pct).toBeNull();
+    expect(verifyIntake(null, asked("8 months")).close_rate_pct).toBeNull();
+    expect(verifyIntake({ close_rate_pct: 30 }, asked("not sure how long they stay, 3 of 10 convert")).close_rate_pct).toBe(30);
     expect(verifyIntake(null, [{ role: "assistant", content: "What's your budget?" }, { role: "user", content: "1" }]).close_rate_pct).toBeNull();
+  });
+});
+
+describe("how long a subscriber stays", () => {
+  it("keeps months and a lifetime value only as the owner said them", () => {
+    const months = (n, said) => verifyIntake({ subscriber_months: n }, t(said)).subscriber_months;
+    expect(months(8, "about 8 months")).toBe(8);
+    expect(months(12, "most stay about a year")).toBe(12);
+    expect(months(18, "a year and a half")).toBe(18);
+    expect(months(24, "2 years or so")).toBe(24);
+    expect(months(12, "they stay a while")).toBeNull();
+    expect(months(400, "400")).toBeNull();
+    expect(verifyIntake({ lifetime_value_amount: 600 }, t("a subscriber is worth about $600 to us")).lifetime_value_cents).toBe(60000);
   });
 });
 
@@ -65,5 +83,10 @@ describe("extractIntake", () => {
     expect((await extractIntake({ transcript: t("$200/day, more leads"), generate })).daily_budget_cents).toBe(20000);
     const failing = vi.fn(async () => { throw new Error("down"); });
     expect(intakeComplete(await extractIntake({ transcript: t("$200/day"), generate: failing }))).toBe(false);
+  });
+
+  it("stays under the provider's nullable-field limit, past which every read fails", () => {
+    const nullable = Object.values(intakeSchema.shape).filter((f) => f.isNullable());
+    expect(nullable.length).toBeLessThanOrEqual(MAX_NULLABLE_FIELDS);
   });
 });
