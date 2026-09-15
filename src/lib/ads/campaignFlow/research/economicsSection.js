@@ -57,17 +57,20 @@ export function buildEconomicsOption(priced, { currency = "USD" } = {}) {
 const LEAD_GOAL = /\b(leads?|sign ?ups?|signing up|trials?|book(ing)?s?|calls?|demos?|quotes?|inquir|enquir|regist|waitlist|appointments?|consult)/i;
 
 /**
- * A lead's worth is asked for when a lead campaign is what they want, or the only one
- * that could run. Otherwise a sale campaign that priced fine can be chosen without asking.
+ * A lead's worth, and where leads land, are asked for when a lead campaign is what they
+ * want, or the only one that could run. Otherwise a sale campaign that priced fine can be
+ * chosen without asking.
  */
 export function buildEconomicsSection(options, { reason = "no_product", goal = null } = {}) {
   const priced = (options || []).filter(Boolean);
   if (!priced.length) return { priced: false, reason, options: [] };
   const wantsLeads = LEAD_GOAL.test(goal || "");
+  const leadsLikely = priced.some((o) => o.objective === "LEADS")
+    && (wantsLeads || !priced.some((o) => o.objective !== "LEADS" && o.priced));
   return {
     priced: priced.some((o) => o.priced),
-    needs_lead_value: priced.some((o) => o.needs_lead_value)
-      && (wantsLeads || !priced.some((o) => o.objective !== "LEADS" && o.priced)),
+    needs_lead_value: leadsLikely && priced.some((o) => o.needs_lead_value),
+    leads_likely: leadsLikely,
     options: priced,
   };
 }

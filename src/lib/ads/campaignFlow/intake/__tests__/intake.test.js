@@ -64,6 +64,17 @@ describe("the owner's own numbers", () => {
   });
 });
 
+describe("where leads go", () => {
+  it("takes a tapped choice word for word, and a typed one only when it names one place", () => {
+    expect(verifyIntake({ lead_destination: "unsaid" }, t("Use an Instant Form")).lead_destination).toBe("INSTANT_FORM");
+    expect(verifyIntake({ lead_destination: "website" }, t("send them to my site please")).lead_destination).toBe("WEBSITE");
+    expect(verifyIntake({ lead_destination: "website" }, t("send them to blot.dev")).lead_destination).toBe("WEBSITE");
+    expect(verifyIntake({ lead_destination: "instant_form" }, t("a form on my website")).lead_destination).toBeNull();
+    expect(verifyIntake({ lead_destination: "website" }, t("$50/day for signups")).lead_destination).toBeNull();
+    expect(verifyIntake({ lead_destination: "unsaid" }, t("Send leads to my website", "1 in 10 convert")).lead_destination).toBe("WEBSITE");
+  });
+});
+
 describe("how long a subscriber stays", () => {
   it("keeps months and a lifetime value only as the owner said them", () => {
     const months = (n, said) => verifyIntake({ subscriber_months: n }, t(said)).subscriber_months;

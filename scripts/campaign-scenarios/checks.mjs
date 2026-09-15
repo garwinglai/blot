@@ -58,6 +58,7 @@ export function gradeRun({ turns, scenario, final }) {
   if (!final.research?.sections?.history?.campaign_count) {
     blot.filter((t) => AGES.test(t.blot)).forEach((t) => out.push(result(WARN, "buyer ages with no past campaigns", `turn ${t.n}: "${t.blot.match(AGES)[0]}"`)));
   }
+  turns.filter((t) => t.stepAfter === "gaps" && /say ["“']?done\b/i.test(t.blot || "")).forEach((t) => out.push(result(WARN, "asks them to say done", `turn ${t.n}`)));
   const toolTalk = blot.filter((t) => /^recorded\b|\bit'?s recorded\b|\bit recorded\b|\brecorded it\b|propose_strategy|confirm_ad_scenes|build_campaign|propose_ad_scenes/im.test(t.blot)).map((t) => t.n);
   if (toolTalk.length) out.push(result(WARN, "tool talk", `turns ${toolTalk.join(", ")}`));
   if (final.stopped !== "shots ready") out.push(result(FAIL, "did not reach the shots", final.stopped));
@@ -69,6 +70,9 @@ export function gradeRun({ turns, scenario, final }) {
   eq("lead worth saved", e.leadValueCents, final.research?.intake?.lead_value_cents ?? null);
   eq("margin saved", e.marginPct, final.product?.margin_percent);
   eq("product type saved", e.productType, final.product?.product_type);
+  eq("lead destination saved", e.leadDestination, final.research?.intake?.lead_destination ?? null);
+  const agreed = final.strategy?.versions?.find((v) => v.n === final.strategy.current)?.strategy;
+  if (e.leadDestination && agreed?.objective === "LEADS") eq("strategy uses the chosen destination", e.leadDestination, agreed.lead_destination);
   if (e.strategyRevised && !(final.strategy?.current > 1)) out.push(result(FAIL, "strategy re-proposed with the answers", `still v${final.strategy?.current}`));
   if (e.noContinueWithout && final.research?.continued_without_at) out.push(result(FAIL, "gaps closed by answers", "went ahead without them instead"));
   const gapsMessages = turns.filter((t) => t.stepAfter === "gaps" && t.blot).length;

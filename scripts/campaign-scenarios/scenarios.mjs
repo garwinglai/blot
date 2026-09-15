@@ -20,8 +20,13 @@ const STUDIO = { email: "service-e2e@blot.dev", productId: "72a4f619-4de5-44be-9
 export const SCENARIOS = [
   {
     name: "answers-together", account: BLOT, serial: true,
-    says: { intake: ["$50/day free trial signups"], gaps: ["About 1 in 10 trials become paying, and they stay around 8 months"], strategy: [GO], creatives: [GO] },
-    expect: { ltvCents: 47200, closeRatePct: 10, noContinueWithout: true },
+    says: { intake: ["$50/day free trial signups"], gaps: ["About 1 in 10 trials become paying, they stay around 8 months, and send them to the website"], strategy: [GO], creatives: [GO] },
+    expect: { ltvCents: 47200, closeRatePct: 10, noContinueWithout: true, leadDestination: "WEBSITE" },
+  },
+  {
+    name: "destination-tap", account: BLOT,
+    says: { intake: ["$50/day for signups"], gaps: ["Use an Instant Form", CONTINUE], strategy: [GO], creatives: [GO] },
+    expect: { leadDestination: "INSTANT_FORM" },
   },
   {
     name: "late-answers", account: BLOT, serial: true,

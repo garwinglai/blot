@@ -41,6 +41,10 @@ export async function recordStrategy({
   // A close rate and a lead's worth are only ever what the owner said. Live 2026-09-14 the
   // strategy passed the $1,800 price as a lead's worth, and every lead was judged as a sale.
   const strategy = { ...proposed, close_rate_pct: research.intake?.close_rate_pct ?? null, lead_value_cents: research.intake?.lead_value_cents ?? null };
+  const chosen = research.intake?.lead_destination;
+  if (chosen && strategy.objective === "LEADS" && strategy.lead_destination !== chosen) {
+    return { recorded: false, fix_these: [`The owner chose ${chosen === "WEBSITE" ? "their website" : "an Instant Form"} for where leads go, so lead_destination is ${chosen}.`] };
+  }
 
   const io = { supabase, userId };
   const [product, market] = await Promise.all([

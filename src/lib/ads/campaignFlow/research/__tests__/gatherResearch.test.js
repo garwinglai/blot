@@ -50,13 +50,24 @@ describe("gatherResearch", () => {
     expect(out.sections.account.pixel).toMatchObject({ state: "read", leads_28d: 30 });
     expect(out.sections.account.past.count).toBe(1);
     expect(out.sections.economics).toMatchObject({ priced: true, needs_lead_value: true, options: [{ objective: "LEADS", projected_cost_display: "$40" }] });
-    expect(out.gaps.map((g) => g.id)).toEqual(["customer_lifetime", "lead_value"]);
+    expect(out.gaps.map((g) => g.id)).toEqual(["customer_lifetime", "lead_value", "lead_destination"]);
+    expect(out.gaps.at(-1)).toMatchObject({
+      why: expect.stringContaining("Meta can optimize on the 30 leads their pixel recorded"),
+      fix: { kind: "choice", options: [{ label: "Send leads to my website", text: "Send leads to my website" }, { label: "Use an Instant Form", text: "Use an Instant Form" }] },
+    });
 
     const labels = out.progressRows.map((r) => r.label);
     expect(labels).toContain("Read blot.dev, 1 thing worth fixing");
     expect(labels).toContain("Using Blot Ads Manager");
     expect(out.progressRows.every((r) => r.status === "done")).toBe(true);
     expect(events.at(-1).type).toBe("pipeline_plan");
+
+    const chosen = await gatherResearch({
+      supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1", productTitle: "Blot",
+      intake: normalizeIntake({ dailyBudgetCents: 5000, goal: "more trial signups", objective: "LEADS", leadDestination: "INSTANT_FORM" }),
+      brandKit: BRAND_KIT, readers: fakeReaders(),
+    });
+    expect(chosen.gaps.map((g) => g.id)).not.toContain("lead_destination");
   });
 
   it("keeps going when a reader throws, and says what it could not read", async () => {

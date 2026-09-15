@@ -1,3 +1,5 @@
+import { DESTINATION_REPLIES } from "./researchRecord";
+
 /**
  * What is missing, split into the two kinds that need different replies.
  *
@@ -9,6 +11,28 @@
 const panel = (href, label) => ({ kind: "panel", href, label });
 const ask = () => ({ kind: "ask" });
 const picker = (type) => ({ kind: "picker", picker: type });
+const choice = (options) => ({ kind: "choice", options });
+
+function host(url) {
+  try { return new URL(url).host.replace(/^www\./, ""); } catch { return "their site"; }
+}
+
+/** Both places a lead can land, each with what it gives and costs for this business. */
+function leadDestination(s) {
+  const site = host(s.page?.url);
+  const leads = s.account?.pixel?.leads_28d;
+  const onSite = leads > 0
+    ? `${site} keeps the signup where it happens, and Meta can optimize on the ${leads} leads their pixel recorded in the last 28 days`
+    : `${site} keeps the signup where it happens, but Meta needs a lead event it can see there${s.account?.pixel ? ", and none fired in the last 28 days" : ""}`;
+  return {
+    label: "Where leads go",
+    why: `${onSite}. A form inside Facebook or Instagram usually brings more leads for less, but those people never see ${site} and arrive as contact details to follow up. Their call, and the strategy is built on it`,
+    fix: choice([
+      { label: DESTINATION_REPLIES.WEBSITE, text: DESTINATION_REPLIES.WEBSITE },
+      { label: "Use an Instant Form", text: DESTINATION_REPLIES.INSTANT_FORM },
+    ]),
+  };
+}
 
 function productHref(product) {
   const q = product?.title ? `?searchQuery=${encodeURIComponent(product.title)}` : "";
@@ -30,9 +54,10 @@ const GAP_RULES = {
   pixel_mapping: () => ({ label: "What your pixel's events mean", why: "events nobody has named count toward nothing, so the plan would run on benchmarks instead of their own results", fix: picker("pixel_event_map") }),
   lead_value: () => ({ label: "How many leads become paying customers", why: "a lead or signup isn't a sale, so without that rate (or what a lead is worth) cost per lead can't be judged against what a customer earns", fix: ask() }),
   past_campaign_choice: () => ({ label: "Which past campaign to compare against", why: "the comparison sets the cost the plan is measured from", fix: picker("campaign_selection") }),
+  lead_destination: leadDestination,
 };
 
-export function deriveGaps(sections) {
+export function deriveGaps(sections, { intake = null } = {}) {
   const s = sections || {};
   const missing = [
     ...(s.product?.missing || []),
@@ -40,6 +65,8 @@ export function deriveGaps(sections) {
     ...(s.account?.missing || []),
   ];
   if (s.economics?.needs_lead_value) missing.push("lead_value");
+  // A site or a form is the owner's call once a lead campaign is likely and there is a site to send people to.
+  if (s.economics?.leads_likely && s.page?.url && !intake?.lead_destination) missing.push("lead_destination");
   const gaps = [...new Set(missing)]
     .filter((id) => GAP_RULES[id])
     .map((id) => ({ id, ...GAP_RULES[id](s) }));

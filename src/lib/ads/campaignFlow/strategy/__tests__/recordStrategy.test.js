@@ -35,6 +35,18 @@ const priced = {
 };
 
 describe("recordStrategy", () => {
+  it("sends back a lead destination the owner didn't choose", async () => {
+    const research = { product_id: "p1", intake: { close_rate_pct: 10, lead_destination: "WEBSITE" }, sections: { product: { found: true } } };
+    const supabase = fakeSupabase({ campaign_research: research });
+    const price = vi.fn(async () => priced);
+    const out = await recordStrategy({
+      supabase, userId: "u1", conversationId: "c1", conversation: { metadata: supabase.row.metadata }, productId: "p1",
+      strategy: leads(), readers: { loadProduct: async () => ({ id: "p1" }), loadMarket: async () => null, loadPriorKnowledge: async () => null }, price,
+    });
+    expect(out).toEqual({ recorded: false, fix_these: ["The owner chose their website for where leads go, so lead_destination is WEBSITE."] });
+    expect(price).not.toHaveBeenCalled();
+  });
+
   /** Live 2026-09-14 (d3505d73): the $1,800 price went in as a lead's worth, so a lead broke even at $990 instead of $247.50. */
   it("judges a lead on the numbers the owner said, whatever the proposal carries", async () => {
     const research = { product_id: "p1", intake: { close_rate_pct: 25, lead_value_cents: null }, sections: { product: { found: true } } };

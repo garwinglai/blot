@@ -45,6 +45,7 @@ describe("renderCampaignTail", () => {
     expect(tail).toContain("Just fixed: Which ad account.");
     expect(tail).toContain("(/action/say?text=Continue%20without%20these)");
     expect(tail).toContain("What you found goes in the strategy, not here.");
+    expect(tail).not.toMatch(/say done/i);
   });
 
   it("asks for the strategy to be recorded before it is written", () => {
@@ -56,6 +57,14 @@ describe("renderCampaignTail", () => {
     expect(tail).toContain("who the ads talk to, and how that shapes the angles, hooks and copy");
   });
 
+});
+
+describe("a choice the owner makes in the gaps step", () => {
+  it("lays out both sides and gives each as a tab", () => {
+    const gap = { id: "lead_destination", label: "Where leads go", why: "both have a cost", fix: { kind: "choice", options: [{ label: "Send them to blot.dev", text: "Send leads to my website" }, { label: "Use an Instant Form", text: "Use an Instant Form" }] } };
+    const brief = renderPhaseBrief(PHASES.GAPS, { research: { gaps: [gap] } });
+    expect(brief).toContain("- Where leads go: both have a cost. Fix: lay out both sides, then give each as a tab on its own line: [Send them to blot.dev](/action/say?text=Send%20leads%20to%20my%20website) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form).");
+  });
 });
 
 describe("renderPhaseBrief", () => {

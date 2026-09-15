@@ -8,6 +8,7 @@
  * a wrong plan. Pure.
  */
 import { normalizeSaid } from "@/lib/ai/agents/blot/simple/ownerQuote";
+import { DESTINATION_REPLIES } from "../research/researchRecord";
 
 const DAYS_PER = { day: 1, week: 7, month: 30.4 };
 
@@ -58,6 +59,28 @@ function ownerSaidMonths(text, months) {
   return [...spans].some(([, n, half]) => ((YEARS[n] ?? Number(n)) + (half ? 0.5 : 0)) * 12 === months);
 }
 
+const PLACE_WORDS = {
+  WEBSITE: /\b(website|site|landing page|web ?page|url)\b|\w\.(com|dev|io|co|app|net|org)\b/i,
+  INSTANT_FORM: /\b(instant|lead|facebook|meta|in-app)\s+forms?\b|\bforms?\b/i,
+};
+
+/**
+ * The owner's latest choice of where leads land: a tapped choice word for word, or the
+ * last message naming a place, when it names the one read and not the other.
+ */
+function ownerChoseDestination(transcript, read) {
+  const latestFirst = ownerMessages(transcript).reverse();
+  for (const msg of latestFirst) {
+    const tapped = Object.keys(DESTINATION_REPLIES).find((k) => normalizeSaid(msg) === normalizeSaid(DESTINATION_REPLIES[k]));
+    if (tapped) return tapped;
+  }
+  const choice = { website: "WEBSITE", instant_form: "INSTANT_FORM" }[read];
+  if (!choice) return null;
+  const named = latestFirst.find((msg) => PLACE_WORDS.WEBSITE.test(msg) || PLACE_WORDS.INSTANT_FORM.test(msg));
+  const other = choice === "WEBSITE" ? "INSTANT_FORM" : "WEBSITE";
+  return named && PLACE_WORDS[choice].test(named) && !PLACE_WORDS[other].test(named) ? choice : null;
+}
+
 function ownerSaidPhrase(said, quote) {
   const q = normalizeSaid(quote);
   return q.length >= 3 && said.includes(q);
@@ -92,6 +115,7 @@ export function verifyIntake(extracted, transcript) {
     margin_pct: e.margin_pct > 0 && e.margin_pct < 100 && ownerSaidAmount(text, e.margin_pct) ? e.margin_pct : null,
     unit_cost_cents: saidCents(e.unit_cost_amount),
     product_type: e.product_type && e.product_type_quote && ownerSaidPhrase(said, e.product_type_quote) ? e.product_type : null,
+    lead_destination: ownerChoseDestination(transcript, e.lead_destination),
   };
 }
 

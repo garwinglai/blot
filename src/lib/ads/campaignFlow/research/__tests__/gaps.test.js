@@ -13,6 +13,26 @@ const sectionsFor = ({ product, brandKit = {}, account = null, page = {}, stated
   page: buildPageSection(page),
 });
 
+describe("where leads go", () => {
+  const leads = [{ objective: "LEADS", priced: true, needs_lead_value: false }];
+  const withPage = (url) => ({ economics: buildEconomicsSection(leads, { goal: "more signups" }), page: buildPageSection({ url, audit: { status: "ok" } }) });
+
+  it("is the owner's call when a lead campaign is likely and there is a site to send people to", () => {
+    const gap = deriveGaps(withPage("https://www.northgate.studio/book")).gaps.find((g) => g.id === "lead_destination");
+    expect(gap.fix.options.map((o) => o.label)).toEqual(["Send leads to my website", "Use an Instant Form"]);
+    expect(gap.why).toMatch(/^northgate\.studio keeps the signup/);
+    expect(gap.why).toContain("needs a lead event it can see there");
+  });
+
+  it("isn't asked with no site, once chosen, or for a sales campaign", () => {
+    const ids = (sections, intake) => deriveGaps(sections, { intake }).gaps.map((g) => g.id);
+    expect(ids({ economics: buildEconomicsSection(leads, { goal: "more signups" }), page: buildPageSection({}) })).not.toContain("lead_destination");
+    expect(ids(withPage("https://blot.dev"), { lead_destination: "WEBSITE" })).not.toContain("lead_destination");
+    const sales = [{ objective: "SALES", priced: true }, { objective: "LEADS", priced: true }];
+    expect(ids({ economics: buildEconomicsSection(sales, { goal: "more sales" }), page: buildPageSection({ url: "https://blot.dev", audit: { status: "ok" } }) })).not.toContain("lead_destination");
+  });
+});
+
 describe("deriveGaps", () => {
   it("turns each missing input into one gap with a way to fix it", () => {
     const { gaps } = deriveGaps(sectionsFor({ product: { id: "p", title: "Ellie Pad" } }));

@@ -26,6 +26,7 @@ function intakeLine(intake = {}) {
     intake.close_rate_pct ? `${intake.close_rate_pct}% of leads close` : null,
     intake.lead_value_cents ? `a lead is worth ${money(intake.lead_value_cents)}` : null,
     intake.stated_cost_per_result_cents ? `a result costs them ${money(intake.stated_cost_per_result_cents)} today` : null,
+    intake.lead_destination ? `chose ${intake.lead_destination === "WEBSITE" ? "their website" : "an Instant Form"} for where leads go` : null,
   ].filter(Boolean).join(", ");
 }
 

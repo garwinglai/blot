@@ -13,12 +13,17 @@ export const RESEARCH_VERSION = 1;
 
 export const OBJECTIVES = Object.freeze(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
 
+/** Where a lead is captured: on their own site, or in a form inside Facebook or Instagram. */
+export const LEAD_DESTINATIONS = Object.freeze(["WEBSITE", "INSTANT_FORM"]);
+
+export { DESTINATION_REPLIES } from "../choiceReplies";
+
 /** The three things a campaign needs before any research is worth running. */
 const positiveInt = (n) => (Number.isFinite(n) && n > 0 ? Math.round(n) : null);
 
 export function normalizeIntake({
   dailyBudgetCents = null, budgetDeferred = false, goal = null, goalDeferred = false, objective = null, currency = "USD",
-  closeRatePct = null, leadValueCents = null, statedCostPerResultCents = null,
+  closeRatePct = null, leadValueCents = null, statedCostPerResultCents = null, leadDestination = null,
 } = {}) {
   const budget = positiveInt(dailyBudgetCents);
   const upper = typeof objective === "string" ? objective.replace(/^OUTCOME_/, "").toUpperCase() : null;
@@ -33,6 +38,7 @@ export function normalizeIntake({
     close_rate_pct: closeRatePct > 0 && closeRatePct <= 100 ? closeRatePct : null,
     lead_value_cents: positiveInt(leadValueCents),
     stated_cost_per_result_cents: positiveInt(statedCostPerResultCents),
+    lead_destination: LEAD_DESTINATIONS.includes(leadDestination) ? leadDestination : null,
   };
 }
 
@@ -55,6 +61,7 @@ export function mergeIntake(saved, verified, { currency } = {}) {
     closeRatePct: v.close_rate_pct ?? s.close_rate_pct,
     leadValueCents: v.lead_value_cents ?? s.lead_value_cents,
     statedCostPerResultCents: v.stated_cost_per_result_cents ?? s.stated_cost_per_result_cents,
+    leadDestination: v.lead_destination ?? s.lead_destination,
   });
 }
 

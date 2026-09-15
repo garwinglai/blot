@@ -14,7 +14,7 @@ import { verifyIntake } from "./verifyIntake";
 
 const RECENT_MESSAGES = 12;
 
-/** Anthropic refuses a schema with more than this many nullable fields, and the whole read fails. New numbers use 0 for unsaid. */
+/** Anthropic refuses a schema with more than this many nullable fields, and the whole read fails. New numbers use 0 for unsaid, new choices "unsaid". */
 export const MAX_NULLABLE_FIELDS = 16;
 
 export const intakeSchema = z.object({
@@ -36,6 +36,7 @@ export const intakeSchema = z.object({
   unit_cost_amount: z.number().nullable().describe("What one unit costs them to make or deliver, in whole currency. Null if never said."),
   product_type: z.enum(["physical_product", "digital_product", "service", "subscription"]).nullable().describe("Only when they said what kind of product it is."),
   product_type_quote: z.string().nullable(),
+  lead_destination: z.enum(["unsaid", "website", "instant_form"]).describe("Where they want leads to land: website (their own site) or instant_form (a form inside Facebook or Instagram). unsaid if they haven't chosen."),
 });
 
 function renderTranscript(transcript) {

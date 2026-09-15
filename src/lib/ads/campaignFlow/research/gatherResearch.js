@@ -93,6 +93,6 @@ export async function gatherResearch({
     history: priorKnowledge ? { campaign_count: priorKnowledge.campaign_count, last_run_date: priorKnowledge.last_run_date, economics: priorKnowledge.economics, creative: priorKnowledge.creative } : null,
     creatives,
   };
-  const { gaps, blindTo } = deriveGaps(sections);
+  const { gaps, blindTo } = deriveGaps(sections, { intake });
   return { sections, gaps, blindTo, cacheUpdates: cacheIo.cacheUpdates, progressRows: progress.rows() };
 }

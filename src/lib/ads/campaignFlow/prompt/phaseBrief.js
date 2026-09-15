@@ -35,7 +35,8 @@ function intakeBrief({ productTitle, intake }) {
 function gapLine(g) {
   const fix = g.fix?.kind === "panel" ? `button: [${g.fix.label}](${g.fix.href})`
     : g.fix?.kind === "picker" ? "a picker card appears under your message"
-      : "a question they answer in chat";
+      : g.fix?.kind === "choice" ? `lay out both sides, then give each as a tab on its own line: ${g.fix.options.map((o) => say(o.label, o.text)).join(" ")}`
+        : "a question they answer in chat";
   return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
 }
 
@@ -45,7 +46,7 @@ function gapsBrief({ research, closedGaps }) {
     "Research is done. These are missing and would change the plan:",
     ...research.gaps.map(gapLine),
     "Write one message: each missing item with why it matters and its fix. What you found goes in the strategy, not here. Answers typed in chat are saved on their own.",
-    `Close by asking them to say done once they've fixed what they want to, then put ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message.`,
+    `End with ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message.`,
     "Don't write the strategy yet.",
   ].filter(Boolean).join("\n");
 }

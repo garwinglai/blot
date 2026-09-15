@@ -4,6 +4,8 @@
  * with other words, the words keep its label in bold and the tab moves onto its own line
  * after the paragraph. A tab already on a line of its own is left where it is.
  */
+import { CHOICE_REPLIES } from "@/lib/ads/campaignFlow/choiceReplies";
+
 const REPLY_TAB = /\[([^\]\n]+)\]\((\/action\/(?:go|say\?[^)\s]*))\)/gi;
 
 export function liftReplyTabs(md) {
@@ -15,4 +17,13 @@ export function liftReplyTabs(md) {
     const prose = block.replace(REPLY_TAB, (_, label) => `**${label}**`);
     return [prose, ...tabs.map((t) => t[0])].join("\n\n");
   }).join("");
+}
+
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const CHOICE_LINK = new RegExp(`\\[(${CHOICE_REPLIES.map(escape).join("|")})\\]\\((?!/action/)[^)\\s]*\\)`, "gi");
+
+/** A choice Blot was given as a tab but wrote with another address (its site, say) is put back as the tab. */
+export function restoreChoiceTabs(md) {
+  if (!md) return md;
+  return md.replace(CHOICE_LINK, (_, label) => `[${label}](/action/say?text=${encodeURIComponent(label)})`);
 }
