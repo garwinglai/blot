@@ -9,6 +9,7 @@ const completeAd = (ad_index = 0, ad_set_index = 0) => ({
   asset_id: "11111111-1111-1111-1111-111111111111",
   cta: "SHOP_NOW",
   copy: { primary_texts: [{ text: "hi" }], headlines: [{ text: "yo" }] },
+  landing_url: "https://shop.example.com/speed",
 });
 
 const filledPlan = () => {

@@ -17,6 +17,7 @@ import { z } from "zod";
 import { runCampaignPlanEmit } from "./proposeCampaignPlan";
 import { refuseBuild, seedStrategyBoxes } from "./strategyBuild";
 import { buildDestinationCheckNote } from "@/lib/ads/plan/checkPlanDestination";
+import { needsPageLink, planObjective } from "@/lib/ads/plan/pageLinkRule";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { adLabelList } from "@/lib/ads/creative/adNumbering";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
@@ -41,6 +42,14 @@ function leadFormNoteFor(planData) {
     && !getPlanLeadFormSpec(planData)?.privacyPolicyUrl;
   return needsForm
     ? "This runs as a Meta Instant Form, so leads fill it in inside the ad with no landing page. One step is left before launch: in the Creatives tab, click Edit on the form under Destination and add a privacy policy link, which Meta requires. Tell the owner."
+    : null;
+}
+
+/** Meta sends this campaign to a page and the product has none, so it can't launch until a link is added. */
+function pageLinkNoteFor(planData) {
+  const needsLink = needsPageLink(planObjective(planData), getPlanLeadDestination(planData)) && !getPlanLandingUrl(planData);
+  return needsLink
+    ? "This campaign sends people to a page, and the product has no link, so Meta won't launch it until one is added. Each ad is marked unfinished at its Destination until it has one: they add the page to the product, or a link on each ad. Tell the owner."
     : null;
 }
 
@@ -106,8 +115,10 @@ export function createBuildCampaignTool(context) {
       // A landing page research read is already in the strategy's findings, and saying it
       // again at the build repeats it. Only a check research never had is news.
       const landingPageNote = research?.sections?.page?.read ? null : buildDestinationCheckNote(planData);
+      const pageLinkNote = pageLinkNoteFor(planData);
       const notes = {
         ...(leadFormNote && { lead_form_note: leadFormNote }),
+        ...(pageLinkNote && { page_link_note: pageLinkNote }),
         ...(landingPageNote && { landing_page_note: landingPageNote }),
       };
 

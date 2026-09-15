@@ -6,6 +6,7 @@ import { useFieldSaver } from "../useFieldSaver";
 import FieldShell from "./FieldShell";
 import InstantFormEditorModal from "../../InstantFormEditor";
 import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
+import { adNeedsPageLink } from "@/lib/ads/plan/pageLinkRule";
 
 /**
  * Destination — where the ad click goes (labeled "Destination" in the UI;
@@ -26,12 +27,16 @@ import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
  * Meta form inside the ad. The destination is campaign-wide (one form for
  * every ad, set in the brief + created in the launch review), so for those
  * plans this field SHOWS the attached form instead of a URL input.
+ *
+ * Whether a link is required is Meta's rule for the objective (pageLinkRule): sales,
+ * traffic and website leads can't launch without one, so an empty field says so and the
+ * ad is marked unfinished. Awareness and engagement can run without one.
  */
-export default function LandingUrlField({ planId, adIndex, creative, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved }) {
+export default function LandingUrlField({ planId, adIndex, creative, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved }) {
   if (leadDestination === "INSTANT_FORM") {
     return <InstantFormDestination planId={planId} adIndex={adIndex} creative={creative} leadFormName={leadFormName} leadFormSpec={leadFormSpec} onLeadFormSaved={onLeadFormSaved} />;
   }
-  return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} planLandingUrl={planLandingUrl} onSaved={onSaved} />;
+  return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} planLandingUrl={planLandingUrl} required={adNeedsPageLink(planData, creative)} onSaved={onSaved} />;
 }
 
 // Instant Form: the in-ad form for THIS ad. Prefers the ad's own form and
@@ -82,7 +87,7 @@ function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadF
   );
 }
 
-function WebsiteLandingUrl({ planId, adIndex, creative, planLandingUrl, onSaved }) {
+function WebsiteLandingUrl({ planId, adIndex, creative, planLandingUrl, required, onSaved }) {
   // Each ad carries its own landing URL on the cohort row. Newly seeded
   // rows get the plan's product URL baked in at seed time (see ensureSeed
   // in runBatch.js). For legacy rows where landing_url is still null, fall
@@ -100,21 +105,30 @@ function WebsiteLandingUrl({ planId, adIndex, creative, planLandingUrl, onSaved 
   // Hint reflects "no per-ad override yet" — the displayed URL is coming
   // from the plan, not from a user edit on this row.
   const isUsingProductUrl = creative.landing_url == null && Boolean(planLandingUrl);
+  const empty = !String(value || "").trim();
 
   return (
     <FieldShell
       label="Destination"
       info="Where people go when they tap this ad. Defaults to your product URL. Change it to send this ad somewhere specific, like a collection or landing page."
-      hint={isUsingProductUrl ? "from product URL" : null}
+      hint={isUsingProductUrl ? "from product URL" : required ? null : "optional"}
       saving={saving}
       error={error}
+      required={required}
     >
       <input
         type="url"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30"
+        placeholder="https://"
+        aria-invalid={required && empty ? true : undefined}
+        className={`w-full text-[12px] px-3 py-2 rounded-md border bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 ${required && empty ? "border-apricot-deep/60" : "border-slate/25"}`}
       />
+      {required && empty && (
+        <p className="text-[11px] mt-1.5 leading-snug text-apricot-deep">
+          Meta sends people who tap this ad to a page, so it can&apos;t launch without a link.
+        </p>
+      )}
     </FieldShell>
   );
 }

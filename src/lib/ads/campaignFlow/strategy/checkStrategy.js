@@ -10,6 +10,8 @@
  */
 import { checkTestPlan } from "./checkTestPlan";
 import { wrongPrices, repeatedLines } from "./checkCopy";
+import { needsPageLink } from "@/lib/ads/plan/pageLinkRule";
+
 const HAS_SOURCE = {
   product: (s) => Boolean(s.product?.found),
   brand: (s) => Boolean(s.brand?.found),
@@ -29,6 +31,7 @@ const TRADEOFFS = {
   projected_cost_above_break_even: "The expected cost per result is above break-even, so the test has to bring it down before more budget pays off.",
   lead_value_unknown: "A lead isn't a paying customer. Without knowing how many leads become customers, cost per lead can't be judged against the profit on a sale, so there is no cost at which to scale or pause yet.",
   offer_cost_unconfirmed: "Break-even after the offer rests on a margin cost nobody has confirmed.",
+  page_link_required: "The ads send people to a page and the product has no link yet, so Meta won't launch the campaign until one is added to the product.",
 };
 
 /** The same tradeoffs when the cost is a category benchmark: a gap for the test to measure and close, not a result. */
@@ -37,7 +40,11 @@ const BENCHMARK_TRADEOFFS = {
   projected_cost_above_break_even: "The benchmark cost per result is above break-even. That is the gap the test has to close, and only real costs show how big it is. Creative, audience and the landing page are how it comes down.",
 };
 
-export function checkStrategy({ strategy, sections, math, priced }) {
+/**
+ * @param {string|null} pageUrl           the product's page link as it stands now
+ * @param {string|null} ownerDestination  where the owner said leads go, if they did
+ */
+export function checkStrategy({ strategy, sections, math, priced, pageUrl = null, ownerDestination = null }) {
   const s = sections || {};
   const errors = [];
   const warnings = [];
@@ -67,6 +74,12 @@ export function checkStrategy({ strategy, sections, math, priced }) {
   if (g.scope === "international" && !g.countries.length) errors.push("An international campaign needs its countries.");
   errors.push(...wrongPrices(strategy, s.product), ...repeatedLines(strategy));
 
+  // Leads with no page can only go to a form. A campaign that needs a page is the owner's to
+  // fix by adding the link, so that one is a tradeoff to say, not an error.
+  if (!pageUrl && strategy.objective === "LEADS" && strategy.lead_destination === "WEBSITE" && ownerDestination !== "WEBSITE") {
+    errors.push("The product has no page link, so leads can't go to a website. lead_destination is INSTANT_FORM unless the owner asks for their site.");
+  }
+
   const pin = strategy.offer?.applies_to_ad_index;
   if (pin != null && pin >= strategy.ads.length) errors.push(`The offer is pinned to ad index ${pin}, but there are only ${strategy.ads.length} ads.`);
 
@@ -85,6 +98,7 @@ export function checkStrategy({ strategy, sections, math, priced }) {
   flag("projected_cost_above_break_even", math.projected_cost_cents > 0 && math.break_even_per_result_cents > 0 && math.projected_cost_cents > math.break_even_per_result_cents);
   flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0) && !(strategy.lead_value_cents > 0));
   flag("offer_cost_unconfirmed", strategy.offer && strategy.offer.margin_impact_pct_points == null && strategy.offer.type !== "lead_magnet");
+  flag("page_link_required", !pageUrl && needsPageLink(strategy.objective, strategy.lead_destination));
 
   const plan = checkTestPlan({ strategy, math });
   return { errors: [...errors, ...plan.errors], warnings: [...warnings, ...plan.warnings] };

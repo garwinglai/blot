@@ -124,7 +124,7 @@ export default function DraftBuilder({
   const pane =
     node.kind === "adset" ? renderAdSet(node.index)
       : node.kind === "ad" ? renderAd(node.adIndex)
-        : node.kind === "review" ? renderReview()
+        : node.kind === "review" ? renderReview({ goToAd: (adIndex) => select({ kind: "ad", adIndex }) })
           : node.kind === "strategy" ? renderStrategy?.()
             : renderCampaign();
 

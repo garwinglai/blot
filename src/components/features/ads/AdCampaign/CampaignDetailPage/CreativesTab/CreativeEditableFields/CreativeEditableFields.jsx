@@ -58,6 +58,7 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
         planId={planId}
         adIndex={adIndex}
         creative={creative}
+        planData={planData}
         planLandingUrl={planLandingUrl}
         leadDestination={leadDestination}
         leadFormName={leadFormName}

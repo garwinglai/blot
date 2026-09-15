@@ -33,6 +33,28 @@ describe("where leads go", () => {
   });
 });
 
+describe("the product page link", () => {
+  const why = (sections, intake) => deriveGaps(sections, { intake }).gaps.find((g) => g.id === "product_url").why;
+  const noUrl = { product: { found: true, missing: ["product_url"] } };
+
+  it("is required for a sales campaign, and nothing is read in its place", () => {
+    expect(why(noUrl)).toMatch(/^a sales campaign sends people to this page, so Meta won't launch one without it/);
+    expect(why(noUrl, { objective: "TRAFFIC" })).toMatch(/^a traffic campaign/);
+    expect(why(noUrl)).not.toMatch(/homepage/i);
+  });
+
+  it("means an Instant Form for a lead campaign without one", () => {
+    const leads = { ...noUrl, economics: buildEconomicsSection([{ objective: "LEADS", priced: true }], { goal: "more signups" }) };
+    expect(why(leads)).toMatch(/^without one, leads can only go to an Instant Form/);
+    expect(why(noUrl, { objective: "LEADS" })).toMatch(/Instant Form/);
+  });
+
+  it("is optional for awareness and engagement", () => {
+    expect(why(noUrl, { objective: "AWARENESS" })).toMatch(/^optional for this campaign/);
+    expect(why(noUrl, { objective: "ENGAGEMENT" })).toMatch(/^optional/);
+  });
+});
+
 describe("deriveGaps", () => {
   it("turns each missing input into one gap with a way to fix it", () => {
     const { gaps } = deriveGaps(sectionsFor({ product: { id: "p", title: "Ellie Pad" } }));

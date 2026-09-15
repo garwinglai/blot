@@ -254,28 +254,3 @@ export function setPlanLeadFormSpec(planData, spec) {
 export function clearPlanLeadForm(planData) {
   return { ...(planData || {}), lead_form_id: null, lead_form_name: null };
 }
-
-/**
- * The business homepage — where every ad lands when the plan has no product page of its own.
- *
- * ⚠️ There are two `businessProfile` shapes in this codebase — the raw
- * `business_profiles` ROW (push queries it directly) and the derived profile
- * `buildBusinessProfile` returns — and callers do not always know which one
- * they are holding. Read every key that has ever meant "their website" rather
- * than making each caller guess right: get this wrong and `checkPlanDestination`
- * silently skips (no page read, no analysis stored) and the homepage-fallback
- * warning in `deriveClampNotes` never fires.
- *
- * @param {Object|null} businessProfile  the raw business_profiles row, or the derived profile
- * @param {Object|null} brandKit         buildBrandKit's output (`website_url`)
- * @returns {string|null}
- */
-export function resolveBusinessHomepage(businessProfile = null, brandKit = null) {
-  return (
-    businessProfile?.source_url
-    || businessProfile?.website_url
-    || brandKit?.website_url
-    || brandKit?.source_url
-    || null
-  );
-}

@@ -1,18 +1,16 @@
 /**
- * deriveClampNotes — surface silent clamps / fallbacks on the plan brief.
+ * deriveClampNotes — surface what the push can't do, on the plan brief.
  *
- * Some deterministic adjustments only happen at PUSH (after the user has
- * already approved the plan) and are invisible on the brief they approved — the
- * clearest example is the landing-page → homepage fallback, which silently
- * points every ad at the business homepage when no product page URL is set.
- * That tanks conversion and the owner never sees it.
+ * Some gaps only bite at PUSH (after the user has already approved the plan) and are
+ * invisible on the brief they approved. The clearest one is a campaign that sends people
+ * to a page with no page to send them to: nothing stands in for the link, so the launch
+ * is blocked until the owner adds one.
  *
- * This derives user-facing decision_notes from the FINAL assembled plan_data
- * (the ground truth) plus the original intent, so it covers EVERY plan path
- * uniformly — no per-builder threading. Pure + additive: returns notes to
- * append to plan_data.decision_notes (same {key,severity,title,detail} shape as
- * buildDecisionNotes). New clamps (geo radius, retention drop) plug in here as
- * their raw inputs become available on the plan.
+ * This derives user-facing decision_notes from the FINAL assembled plan_data (the ground
+ * truth) plus the original intent, so it covers EVERY plan path uniformly — no per-builder
+ * threading. Pure + additive: returns notes to append to plan_data.decision_notes (same
+ * {key,severity,title,detail} shape as buildDecisionNotes). New clamps (geo radius,
+ * retention drop) plug in here as their raw inputs become available on the plan.
  */
 
 import { getPlanLandingUrl } from "./planAccessors";
@@ -20,40 +18,22 @@ import { getPlanLandingUrl } from "./planAccessors";
 /**
  * @param {Object} params
  * @param {Object} params.planData               final assembled plan_data
- * @param {string|null} params.businessUrl        business homepage (the push fallback target)
- * @param {boolean} params.usesWebsiteDestination true when ads send clicks to a
- *   website (SALES / TRAFFIC); false for native lead forms, which never use a
- *   landing page — so the fallback can't bite them.
+ * @param {boolean} params.usesWebsiteDestination true when Meta sends the ads to a page
+ *   (SALES / TRAFFIC / website LEADS, see pageLinkRule); false for Instant Forms and for
+ *   awareness and engagement, which run without one.
  * @returns {Array<{key:string,severity:string,title:string,detail:string}>}
  */
-export function deriveClampNotes({ planData, businessUrl, usesWebsiteDestination }) {
+export function deriveClampNotes({ planData, usesWebsiteDestination }) {
   const notes = [];
 
-  // Landing page → homepage fallback. No product/landing URL is set, so push
-  // points every ad at the business homepage. Surface it BEFORE approval: a
-  // homepage makes people hunt for the offer, which usually cuts conversions
-  // hard, and the owner can fix it by adding the product's page URL.
-  if (usesWebsiteDestination && businessUrl && !getPlanLandingUrl(planData)) {
-    notes.push({
-      key: "landing_page_homepage_fallback",
-      severity: "warn",
-      title: "Your ads will send clicks to your homepage, not a product page",
-      detail: `No product page URL is set for this campaign, so every ad will point to ${businessUrl}. A homepage makes people hunt for the offer, which usually cuts conversions hard. Add the product's page URL in its details so clicks land straight on what the ad is selling.`,
-    });
-  }
-
-  // No product page AND no homepage — these ads have nowhere to go at all. Rarer than the fallback
-  // above and strictly worse: push sends every click to an empty string.
-  //
-  // ⚠️ This case needs its own note: the warning above is gated on `businessUrl` being present,
-  // so a plan with no URL anywhere would fall through both branches silently. checkPlanDestination
-  // also skips for the same reason, so without this, nobody reads the page and nobody says why.
-  if (usesWebsiteDestination && !businessUrl && !getPlanLandingUrl(planData)) {
+  // No product page on a campaign that needs one. Blot couldn't check the destination
+  // either, because there was nothing to open, so this is the only place that says why.
+  if (usesWebsiteDestination && !getPlanLandingUrl(planData)) {
     notes.push({
       key: "landing_page_missing",
       severity: "critical",
-      title: "These ads have no page to send clicks to",
-      detail: "No product page URL is set for this campaign and there's no website on your business profile either, so there's nothing for the ads to link to. Blot also couldn't check the destination before launch, because there was no destination to open. Add the product's page URL in its details, or your website in your brand kit, before you push.",
+      title: "These ads have no page to send people to",
+      detail: "No product page link is set, and Meta won't launch this campaign without one. Blot also couldn't check the destination, because there was no page to open. Add the link to the product, or to each ad's Destination, before you launch.",
     });
   }
 

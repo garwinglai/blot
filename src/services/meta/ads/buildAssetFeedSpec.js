@@ -71,7 +71,7 @@ export function buildAssetFeedSpec({ generatedAds, experiments, landingPageUrl, 
     images: images.slice(0, 10),
     bodies: bodies.slice(0, 5),
     titles: titles.slice(0, 5),
-    link_urls: [{ website_url: landingPageUrl }],
+    ...(landingPageUrl && { link_urls: [{ website_url: landingPageUrl }] }),
     call_to_action_types: [ctaType],
   };
 

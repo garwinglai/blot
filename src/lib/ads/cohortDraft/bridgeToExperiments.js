@@ -107,6 +107,9 @@ export function bridgeCohortToRows(creatives, planData = null) {
         // on old plans); still carried so those keep working.
         lead_form_spec: c.lead_form_spec || null,
         lead_form_id: c.lead_form_id || null,
+        // The ad's own Destination. Kept as written (an emptied one stays empty) so push
+        // resolves it with linkFor, the same way the builder's field shows it.
+        landing_url: c.landing_url ?? null,
         placements: c.placements || null,
         // Carry the per-aspect image set forward so the upcoming placements work
         // can map each ratio onto Meta surfaces. Push still ships the primary
@@ -285,6 +288,7 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           ad_set_id_local: ad.ad_set_id_local,
           lead_form_spec: ad.lead_form_spec || null,
           lead_form_id: ad.lead_form_id || null,
+          landing_url: ad.landing_url ?? null,
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,
           placements: ad.placements,

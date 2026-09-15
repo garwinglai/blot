@@ -26,7 +26,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
-import { getPlanLandingUrl, resolveBusinessHomepage } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 
 export function createOpenPageAnalysisTool(ctx = {}) {
   return tool({
@@ -39,20 +39,15 @@ export function createOpenPageAnalysisTool(ctx = {}) {
       url: z
         .string()
         .optional()
-        .describe("The page to analyze, if the owner named one. Omit to use the page this campaign points at, or their website."),
+        .describe("The page to analyze, if the owner named one. Omit to use the page this campaign points at."),
     }),
     execute: async ({ url }) => {
       /**
-       * ⚠️ THE FALLBACK CHAIN IS THE SAME ONE THE CAMPAIGN BUILD USES. The owner saying "analyze my
-       * landing page" with no address means the page their ads point at, and failing that their
-       * site — resolved from the record rather than asked for, because they have already told us
-       * both. `resolveBusinessHomepage` reads the brand kit's key correctly; the expression it
-       * replaced was null on every plan ever built.
+       * The owner saying "analyze my landing page" with no address means the page their ads point
+       * at, resolved from the plan rather than asked for. Never their homepage in its place: it is
+       * a different page from the one the ads sell, so without a landing page the owner is asked.
        */
-      const raw = url
-        || getPlanLandingUrl(ctx.plan?.plan_data)
-        || resolveBusinessHomepage(ctx.businessProfile, ctx.brandKit)
-        || null;
+      const raw = url || getPlanLandingUrl(ctx.plan?.plan_data) || null;
 
       const target = raw ? normalizeWebUrl(raw) : null;
       // No address anywhere. Say so plainly rather than opening an empty form and leaving the

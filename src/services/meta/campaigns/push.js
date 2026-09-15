@@ -34,6 +34,8 @@ import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
 import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
+import { linkFor } from "@/lib/ads/plan/pageLinkRule";
+import { normalizeWebUrl } from "@/lib/utils/webUrl";
 import { isUnresolvedAudience } from "@/lib/ads/business/retentionAudience";
 import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
 // The optimization resolver lives in lib so the REVIEW step can run the very
@@ -43,6 +45,9 @@ import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/re
 import { angleLabelFromId } from "@/lib/ads/plan/naming";
 import { buildUrlTags } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
+
+/** Meta's Lead Ads guide: on a form ad's link_data, "the value associated with the link field can only be https://fb.me/". */
+const LEAD_AD_LINK = "https://fb.me/";
 
 /** Fetch a Facebook Page the ad account can promote through. */
 export async function fetchPageId(accessToken, adAccountId) {
@@ -702,18 +707,22 @@ async function pushDcoCreatives({
     throw new Error("Instant Form ads can't use dynamic (DCO) creative yet. Use fixed creatives for this lead campaign.");
   }
 
-  // TODO(per-ad-destination): when we ship per-ad landing URLs (the field
-  // already exists on creative_cohort_drafts.landing_url), wire that through
-  // bridgeToExperiments → generated_ads.landing_url and use ad.landing_url
-  // here in preference to the plan-level fallback. DCO's link_urls accepts
-  // multiple website_url entries — but Meta's component-rotation semantics
-  // need verification before we ship mixed-destination DCO ads.
+  // TODO(per-ad-destination): fixed creatives send each ad to its own Destination
+  // (metadata.landing_url). DCO still uses the product page for every component.
+  // DCO's link_urls accepts multiple website_url entries, but Meta's
+  // component-rotation semantics need verification before we ship
+  // mixed-destination DCO ads.
   // Tracking (UTMs) for the shared DCO creative. Components rotate, so there's
   // no single ad angle — the {ad}/utm_content row resolves empty and drops,
   // leaving the campaign-level tags (source/medium/campaign).
   const dcoUrlTags = utmTags(label, null, urlParams);
   const { assetFeedSpec, objectStorySpec } = buildAssetFeedSpec({
-    generatedAds: readyAds, experiments, landingPageUrl, ctaType, pageId,
+    generatedAds: readyAds,
+    experiments,
+    // No product page: the first link an ad carries, the one the launch check saw.
+    landingPageUrl: landingPageUrl || normalizeWebUrl(readyAds.map((a) => a.metadata?.landing_url).find(Boolean)) || null,
+    ctaType,
+    pageId,
   });
   // Give IG placements an identity (DCO serves across IG too). Harmless when null.
   if (igUserId) objectStorySpec.instagram_user_id = igUserId;
@@ -823,8 +832,12 @@ async function pushFixedCreatives({
       : null;
     // The bare destination. Its UTMs ride on the creative's url_tags below, so
     // the link stays clean and the Ads Manager URL-parameters panel is the one
-    // place the tags live.
-    const adLinkUrl = dest?.landingUrl || landingPageUrl;
+    // place the tags live. The ad's own Destination wins, then its ad set's, then
+    // the product's page: what the builder's Destination field shows. An Instant
+    // Form ad with no page carries Meta's lead-ad link, the value Meta documents
+    // for link_data on a form ad. Anything else with no link runs without one.
+    const pageLink = normalizeWebUrl(linkFor(ad.metadata?.landing_url, dest?.landingUrl || landingPageUrl));
+    const adLinkUrl = pageLink || (adLeadFormId ? LEAD_AD_LINK : null);
     const adUrlTags = utmTags(label, angleId, urlParams);
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
@@ -882,7 +895,7 @@ async function pushFixedCreatives({
           imageHash,
           headline: card.headline || headline,
           description: card.description || undefined,
-          link: card.landing_url || dest?.landingUrl || landingPageUrl,
+          link: normalizeWebUrl(card.landing_url) || adLinkUrl,
           ctaType: card.cta || ctaType,
         });
       }
@@ -929,7 +942,9 @@ async function pushFixedCreatives({
         messages,
         headlines,
       });
-      const rotationSpec = adLeadFormId ? null : buildTextRotationSpec({
+      // Both feed specs are link ads, so an ad with no link skips them for the
+      // single-image spec, which runs it as a photo post.
+      const rotationSpec = adLeadFormId || !adLinkUrl ? null : buildTextRotationSpec({
         imageHash: ad.metadata?.meta_image_hash,
         pageId,
         instagramUserId: igUserId,
@@ -940,7 +955,7 @@ async function pushFixedCreatives({
         ctaType,
         optimizeTextPerPerson: placement.enrol,
       });
-      const feedSpec = rotationSpec || (adLeadFormId ? null : buildPlacementCustomizedSpec({
+      const feedSpec = rotationSpec || (adLeadFormId || !adLinkUrl ? null : buildPlacementCustomizedSpec({
         variants: ad.metadata?.asset_variants,
         pageId,
         instagramUserId: igUserId,

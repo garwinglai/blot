@@ -34,6 +34,25 @@ function leadDestination(s) {
   };
 }
 
+/**
+ * Why the page link matters, by Meta's rule for the campaign this is likely to be: sales and
+ * traffic can't launch without it, leads can go to an Instant Form, and awareness or
+ * engagement run on the ad itself. Nothing else is read in its place.
+ */
+function productUrl(s, intake) {
+  const fix = panel(productHref(s.product), "Add the page link");
+  const read = "and no page is read for the strategy until it's on the product";
+  const objective = intake?.objective;
+  if (objective === "AWARENESS" || objective === "ENGAGEMENT") {
+    return { label: "Product page link", why: `optional for this campaign, since Meta runs it on the ad itself. With one the ads can send people to the page, ${read}`, fix };
+  }
+  if (objective === "LEADS" || (!objective && s.economics?.leads_likely)) {
+    return { label: "Product page link", why: `without one, leads can only go to an Instant Form inside Facebook and Instagram. With one they can go to the site instead, ${read}`, fix };
+  }
+  const kind = objective === "TRAFFIC" ? "traffic" : "sales";
+  return { label: "Product page link", why: `a ${kind} campaign sends people to this page, so Meta won't launch one without it, ${read}`, fix };
+}
+
 function productHref(product) {
   const q = product?.title ? `?searchQuery=${encodeURIComponent(product.title)}` : "";
   return `/panel/products${q}`;
@@ -42,7 +61,7 @@ function productHref(product) {
 const GAP_RULES = {
   price: (s) => ({ label: "Product price", why: "break-even and every cost target are computed from it", fix: panel(productHref(s.product), "Add the price") }),
   margin: () => ({ label: "Profit margin", why: "without it there is no break-even, so no way to say what a sale can cost", fix: ask() }),
-  product_url: (s) => ({ label: "Product page link", why: "it is the landing page the ads send people to, and no page is read until it's on the product", fix: panel(productHref(s.product), "Add the page link") }),
+  product_url: productUrl,
   product_type: () => ({ label: "What kind of product this is", why: "it decides which campaign type fits how they sell", fix: ask() }),
   customer_lifetime: () => ({ label: "How long a subscriber stays", why: "a subscriber keeps paying, so pricing one on a single payment makes a campaign that pays off look like a loss. Roughly how many months they stay, or what one is worth in total, both work", fix: ask() }),
   business_description: () => ({ label: "What the business does", why: "the strategy has nothing to position against", fix: panel("/panel/brandkit?tab=business", "Describe your business") }),
@@ -69,7 +88,7 @@ export function deriveGaps(sections, { intake = null } = {}) {
   if (s.economics?.leads_likely && s.page?.url && !intake?.lead_destination) missing.push("lead_destination");
   const gaps = [...new Set(missing)]
     .filter((id) => GAP_RULES[id])
-    .map((id) => ({ id, ...GAP_RULES[id](s) }));
+    .map((id) => ({ id, ...GAP_RULES[id](s, intake) }));
 
   const blindTo = [];
   if (s.page && !s.page.read && s.page.reason !== "no_url") blindTo.push("landing_page_unreadable");

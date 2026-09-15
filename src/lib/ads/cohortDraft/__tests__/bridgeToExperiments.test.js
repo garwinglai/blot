@@ -27,6 +27,18 @@ function completeCreative({ ad_index, angleLabel, headline, primary, cta, asset 
 }
 
 describe("bridgeCohortToRows (pure transform)", () => {
+  // Push sends each ad to its own Destination, so the bridge carries it as written: an emptied
+  // one stays empty rather than becoming the product page.
+  it("carries each ad's Destination to push, including one the owner emptied", () => {
+    const creatives = [
+      { ...completeCreative({ ad_index: 0, angleLabel: "A", headline: "H", primary: "P", cta: "SHOP_NOW" }), landing_url: "https://shop.com/a" },
+      { ...completeCreative({ ad_index: 1, angleLabel: "A", headline: "H2", primary: "P2", cta: "SHOP_NOW" }), landing_url: "" },
+      completeCreative({ ad_index: 2, angleLabel: "A", headline: "H3", primary: "P3", cta: "SHOP_NOW" }),
+    ];
+    const links = bridgeCohortToRows(creatives).adsPerExperimentIndex.flat().map((a) => a.landing_url);
+    expect(links).toEqual(["https://shop.com/a", "", null]);
+  });
+
   it("returns empty when no creatives are complete", () => {
     const incomplete = [{ ad_index: 0, angle: null }];
     const out = bridgeCohortToRows(incomplete);

@@ -70,6 +70,27 @@ describe("computeStrategyMath", () => {
 describe("checkStrategy", () => {
   const sections = { page: { read: false, site_copy: [] }, creatives: { shared: [{ asset_id: "a1" }] }, economics: { priced: true } };
 
+  describe("the page link, by Meta's rule", () => {
+    const base = { test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }] };
+    const run = (s, extra = {}) => checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced, ...extra });
+
+    it("sends leads to a form when there is no page, unless the owner asked for their site", () => {
+      const site = strategy({ ...base, objective: "LEADS", lead_destination: "WEBSITE", close_rate_pct: 25 });
+      expect(run(site).errors).toContain("The product has no page link, so leads can't go to a website. lead_destination is INSTANT_FORM unless the owner asks for their site.");
+      const asked = run(site, { ownerDestination: "WEBSITE" });
+      expect(asked.errors).toEqual([]);
+      expect(asked.warnings.map((w) => w.code)).toContain("page_link_required");
+      expect(run(strategy({ ...base, objective: "LEADS", lead_destination: "INSTANT_FORM", close_rate_pct: 25 })).warnings.map((w) => w.code)).not.toContain("page_link_required");
+    });
+
+    it("says a sales campaign can't launch without one, and doesn't block the strategy", () => {
+      const { errors, warnings } = run(strategy(base));
+      expect(errors).toEqual([]);
+      expect(warnings.find((w) => w.code === "page_link_required").say).toMatch(/Meta won't launch the campaign until one is added/);
+      expect(run(strategy(base), { pageUrl: "https://blot.dev" }).warnings.map((w) => w.code)).not.toContain("page_link_required");
+    });
+  });
+
   it("refuses a finding cited to research that does not exist", () => {
     const s = strategy();
     const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
@@ -110,7 +131,7 @@ describe("checkStrategy", () => {
   it("warns about tradeoffs without blocking", () => {
     const s = strategy({ test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 5000, ads: [ad(), ad({ angle: "Cheaper than a hire" })] });
     const thin = { ...priced, budget_verdict: "inadequate" };
-    const { errors, warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: thin, product: BLOT, nowIso: NOW }), priced: thin });
+    const { errors, warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: thin, product: BLOT, nowIso: NOW }), priced: thin, pageUrl: "https://blot.dev" });
     expect(errors).toEqual([]);
     expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "few_results_overall"]);
   });

@@ -22,10 +22,13 @@ import { optimizationEventOptions } from "./resolveOptimization";
 import { buildAdSetName, buildAdName } from "./naming";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { isRowFilled } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { getPlanLandingUrl } from "./planAccessors";
+import { adNeedsPageLink, adPageLink } from "./pageLinkRule";
 
 // Per-ad required rows, with the words the owner sees on the page. Mirrors
-// REQUIRED_FOR_COMPLETE in cohortDraftShape — `landing_url` is absent from both
-// because it falls back to the plan-level URL.
+// REQUIRED_FOR_COMPLETE in cohortDraftShape. The link is not one of them because
+// whether it is required depends on the objective (pageLinkRule), so it is
+// checked below.
 const AD_ROWS = [
   { key: "angle", label: "Angle" },
   { key: "asset", label: "Media" },
@@ -106,6 +109,8 @@ function leadFormReady(creative, planFormSpec) {
  * @param {Object} args
  * @param {Object} args.planData
  * @param {Array}  [args.creatives] — cohort_drafts.creatives
+ * @param {string|null} [args.planLandingUrl] — the product's page, when the caller has the
+ *   product rows to resolve it from (getPlanLandingUrl with products). Defaults to the plan's own.
  * @returns {{
  *   campaign: { missing: Array<{key,label}> },
  *   adSets: Array<{ index, name, missing: Array<{key,label}> }>,
@@ -113,9 +118,10 @@ function leadFormReady(creative, planFormSpec) {
  *   ok: boolean,
  * }}
  */
-export function buildCompleteness({ planData, creatives = [] } = {}) {
+export function buildCompleteness({ planData, creatives = [], planLandingUrl } = {}) {
   const empty = { campaign: { missing: [] }, adSets: [], ads: [], ok: false };
   if (!planData) return empty;
+  const productPage = planLandingUrl === undefined ? getPlanLandingUrl(planData) : planLandingUrl;
 
   const campaign = planData.campaigns?.[0] || null;
   const objective = campaign?.objective || planData.objective || null;
@@ -146,6 +152,9 @@ export function buildCompleteness({ planData, creatives = [] } = {}) {
     .map((c) => {
       const adSetIndex = getCreativeAdSetIndex(c, planData);
       const missing = AD_ROWS.filter((r) => !isRowFilled(c, r.key)).map((r) => ({ ...r }));
+      if (adNeedsPageLink(planData, c) && !adPageLink(planData, c, productPage)) {
+        missing.push({ key: "landing_url", label: "Destination" });
+      }
       if (formRequiredBySet[adSetIndex] && !leadFormReady(c, planFormSpec)) {
         missing.push({ key: "lead_form", label: "Instant Form privacy policy" });
       }

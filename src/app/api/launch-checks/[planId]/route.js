@@ -39,6 +39,7 @@ import {
   checkPixel,
   checkLeadForm,
   checkConversionEvent,
+  checkDestination,
 } from "@/services/meta/checks";
 import { savePixelSelection, pinPixelToPlan } from "@/services/meta/pixelSelection";
 import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
@@ -46,6 +47,7 @@ import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 import { buildPreLaunchAdvisories } from "@/lib/ads/business/preLaunchAdvisories";
 import { planNeedsPixel } from "@/lib/ads/business/planNeedsPixel";
+import { loadPlanLandingUrl } from "@/lib/ads/plan/loadPlanLandingUrl";
 
 // Live integration status — never serve a cached response. Without these,
 // the browser or Next.js's route-handler layer can serve a stale "page not
@@ -174,6 +176,12 @@ export async function GET(_request, { params }) {
       .eq("user_id", user.id)
       .maybeSingle();
     const leadForm = checkLeadForm({ planData: plan.plan_data, creatives: cohort?.creatives || null });
+    // Every ad that Meta sends to a page has a link. No homepage stands in for a missing one.
+    const destination = checkDestination({
+      planData: plan.plan_data,
+      creatives: cohort?.creatives || [],
+      planLandingUrl: await loadPlanLandingUrl({ supabase, userId: user.id, planData: plan.plan_data }),
+    });
 
     // Which pixel event counts as a result. Blocks only when the standard event
     // has never fired AND the pixel offers something else it could be — see
@@ -194,7 +202,7 @@ export async function GET(_request, { params }) {
 
     // Only hard, blocking gates. Soft results are dropped so the launch review
     // shows just the gaps the user must fill.
-    const gates = [metaAccount, fbPage, fundingSource, pixelGate, conversionEvent, leadForm].filter(
+    const gates = [metaAccount, fbPage, fundingSource, pixelGate, conversionEvent, leadForm, destination].filter(
       (g) => g.severity === "hard",
     );
 

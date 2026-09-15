@@ -30,16 +30,14 @@ describe("which page the button opens on", () => {
     expect(r.page_analysis_offer.url).toBe(PRODUCT_PAGE);
   });
 
-  /**
-   * ⚠️ THE BRAND KIT'S KEY IS website_url. The expression this replaced read `brandKit?.url`, which
-   * exists nowhere, and was null on every plan ever built — see resolveBusinessHomepage.
-   */
-  it("falls back to their website, read from the brand kit's real key", async () => {
-    const r = await run({}, { brandKit: { website_url: HOMEPAGE } });
-    expect(r.page_analysis_offer.url).toBe(HOMEPAGE);
+  // Their homepage is a different page from the one the ads sell, so it never stands in.
+  it("asks for the landing page rather than opening their homepage", async () => {
+    const r = await run({}, { brandKit: { website_url: HOMEPAGE }, businessProfile: { source_url: HOMEPAGE } });
+    expect(r.ok).toBe(false);
+    expect(r.page_analysis_offer).toBeUndefined();
   });
 
-  it("prefers a named address over both fallbacks", async () => {
+  it("prefers a named address over the campaign's page", async () => {
     const r = await run(
       { url: PRODUCT_PAGE },
       { plan: { plan_data: { product_focus: { landing_url: "https://other.example" } } }, brandKit: { website_url: HOMEPAGE } },

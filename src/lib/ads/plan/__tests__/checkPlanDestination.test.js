@@ -63,7 +63,6 @@ const finding = (over = {}) => ({
 const run = (over = {}) =>
   checkPlanDestination({
     planData: planWith("https://shop.com/serum"),
-    businessUrl: "https://shop.com",
     usesWebsiteDestination: true,
     objective: "SALES",
     supabase: {},
@@ -86,8 +85,8 @@ describe("when the check should not run at all", () => {
     expect(resolveMock).not.toHaveBeenCalled();
   });
 
-  it("skips when there is no URL anywhere (deriveClampNotes already warns about that)", async () => {
-    const { notes, check } = await run({ planData: planWith(null), businessUrl: null });
+  it("skips when the product has no page, and reads nothing in its place (deriveClampNotes says so)", async () => {
+    const { notes, check } = await run({ planData: planWith(null) });
     expect(notes).toEqual([]);
     expect(check).toBeNull();
     expect(resolveMock).not.toHaveBeenCalled();
@@ -101,12 +100,6 @@ describe("a healthy page raises nothing but still leaves a record", () => {
     expect(check.status).toBe("clean");
     expect(check.url).toBe("https://shop.com/serum");
     expect(check.findings).toEqual([]);
-  });
-
-  it("falls back to the business homepage when the plan has no landing URL of its own", async () => {
-    const { check } = await run({ planData: planWith(null) });
-    expect(check.url).toBe("https://shop.com");
-    expect(resolveMock.mock.calls[0][0].url).toBe("https://shop.com");
   });
 
   it("normalizes a bare domain rather than rejecting it", async () => {

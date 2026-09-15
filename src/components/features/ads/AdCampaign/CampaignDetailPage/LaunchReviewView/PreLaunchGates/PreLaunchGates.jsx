@@ -8,6 +8,7 @@ import FacebookPageGate from "./FacebookPageGate";
 import FundingSourceGate from "./FundingSourceGate";
 import PixelGate from "./PixelGate";
 import LeadFormGate from "./LeadFormGate";
+import DestinationGate from "./DestinationGate";
 import ConversionEventGate from "./ConversionEventGate";
 import GateRowSkeleton from "./GateRowSkeleton";
 
@@ -32,6 +33,7 @@ const COMPONENT_BY_ID = {
   pixel: PixelGate,
   conversion_event: ConversionEventGate,
   lead_form: LeadFormGate,
+  destination: DestinationGate,
 };
 
 export default function PreLaunchGates({
@@ -46,6 +48,7 @@ export default function PreLaunchGates({
   creativesTotal = 0,
   adSetCoverage = null,
   onGoToForm = null,
+  onGoToAd = null,
 }) {
   const { gates, isLoading, error, refresh, allHardGatesPassed } =
     useLaunchChecks(planId, planVersion);
@@ -149,9 +152,11 @@ export default function PreLaunchGates({
               ? { onConnected: refresh, planId }
               : g.id === "lead_form"
                 ? { onGoToForm }
-                : g.id === "facebook_page"
-                  ? { onConnected: refresh }
-                  : null;
+                : g.id === "destination"
+                  ? { onGoToAd }
+                  : g.id === "facebook_page"
+                    ? { onConnected: refresh }
+                    : null;
           return <Component key={g.id} gate={g} locked={locked} {...extraProps} />;
         })}
         {complianceRequired && (

@@ -25,6 +25,7 @@ const plan = (overrides = {}) => ({
   objective: "OUTCOME_SALES",
   daily_budget_cents: 2500,
   schedule: { start_date: "2026-09-01", duration_days: 14 },
+  product_focus: { name: "Speed Kit", landing_url: "https://shop.example.com/speed" },
   campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet()] }],
   ...overrides,
 });
@@ -227,6 +228,30 @@ describe("buildCompleteness", () => {
         }],
       });
       const r = buildCompleteness({ planData: leads, creatives: [completeAd(0)] });
+      expect(r.ads[0].missing).toEqual([]);
+    });
+  });
+
+  // Meta won't launch a sales ad without a page, and nothing stands in for a missing one.
+  describe("destination", () => {
+    const noPage = { product_focus: { name: "Speed Kit", landing_url: null } };
+
+    it("marks a sales ad with no link unfinished at its Destination", () => {
+      const r = buildCompleteness({ planData: plan(noPage), creatives: [completeAd(0)] });
+      expect(r.ads[0].missing).toEqual([{ key: "landing_url", label: "Destination" }]);
+      expect(r.ok).toBe(false);
+    });
+
+    it("clears once the ad has its own link, or the product page the caller resolved", () => {
+      const own = buildCompleteness({ planData: plan(noPage), creatives: [{ ...completeAd(0), landing_url: "https://shop.example.com/a" }] });
+      expect(own.ads[0].missing).toEqual([]);
+      const product = buildCompleteness({ planData: plan(noPage), creatives: [completeAd(0)], planLandingUrl: "https://shop.example.com/p" });
+      expect(product.ads[0].missing).toEqual([]);
+    });
+
+    it("doesn't ask an awareness ad for one", () => {
+      const awareness = plan({ ...noPage, objective: "OUTCOME_AWARENESS", campaigns: [{ objective: "OUTCOME_AWARENESS", ad_sets: [adSet({ optimization_event: "REACH" })] }] });
+      const r = buildCompleteness({ planData: awareness, creatives: [completeAd(0)] });
       expect(r.ads[0].missing).toEqual([]);
     });
   });

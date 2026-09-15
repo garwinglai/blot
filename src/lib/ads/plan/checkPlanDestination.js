@@ -38,6 +38,7 @@ import { ROUTINE_WAIT_MS } from "@/services/analysis/pageSpeedCache";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { ageInWords } from "@/lib/utils/ageInWords";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanProduct, getPlanProductName } from "./planAccessors";
+import { needsPageLink } from "./pageLinkRule";
 
 /**
  * How many findings reach the launch moment. NOT how many were found — the whole read is stored
@@ -70,10 +71,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  *   absent ad sets) falls through to INSTANT_FORM, which is the safe answer: no page opened.
  */
 export function planUsesWebsiteDestination(objective, planData = null) {
-  const o = String(objective || "").toUpperCase().replace(/^OUTCOME_/, "");
-  if (o === "SALES" || o === "TRAFFIC") return true;
-  if (o === "LEADS") return getPlanLeadDestination(planData) === "WEBSITE";
-  return false;
+  return needsPageLink(objective, getPlanLeadDestination(planData));
 }
 
 // Models return "Critical" and "High" as readily as "critical", and an exact === quietly
@@ -226,7 +224,6 @@ const SKIPPED = { notes: [], check: null };
 /**
  * @param {Object} params
  * @param {Object} params.planData                final assembled plan_data
- * @param {string|null} params.businessUrl        business homepage (push's fallback target)
  * @param {boolean} params.usesWebsiteDestination false for native lead forms — no page to check
  * @param {string|null} [params.objective]        the campaign objective, for the match read
  * @param {function} [params.onStart]             fired once the check commits to a URL, so the
@@ -248,7 +245,6 @@ const SKIPPED = { notes: [], check: null };
  */
 export async function checkPlanDestination({
   planData,
-  businessUrl,
   usesWebsiteDestination,
   objective,
   onStart,
@@ -264,20 +260,13 @@ export async function checkPlanDestination({
     return SKIPPED;
   }
 
-  // The plan's own URL, else the homepage push will fall back to. When there's neither,
-  // deriveClampNotes already warns about the missing URL — don't double up.
-  const raw = getPlanLandingUrl(planData) || businessUrl || null;
+  // The product's own page, and nothing in its place: the homepage is a different page from the
+  // one these ads sell. With no link, deriveClampNotes already says so — don't double up.
+  const raw = getPlanLandingUrl(planData);
   if (!raw) {
-    /**
-     * ⚠️ Name which source was empty, not just that both were. A merged "no landing URL and no
-     * business URL" log reads as a fact about the account rather than about the code. Naming the
-     * two sources separately keeps "the business has no website" distinguishable from "the lookup
-     * is broken" (see resolveBusinessHomepage).
-     */
     dogfoodLog(
-      "[BLOT DOGFOOD] plan destination check: SKIPPED — nothing to open."
-      + `\n  plan product page: ${getPlanLandingUrl(planData) || "NONE (product_focus is " + (getPlanProduct(planData) ? "set but has no landing_url" : "null") + ")"}`
-      + `\n  business homepage: ${businessUrl || "NONE (resolveBusinessHomepage found no url on businessProfile or brandKit)"}`,
+      "[BLOT DOGFOOD] plan destination check: SKIPPED — no product page."
+      + `\n  product_focus is ${getPlanProduct(planData) ? "set but has no landing_url" : "null"}`,
     );
     return SKIPPED;
   }

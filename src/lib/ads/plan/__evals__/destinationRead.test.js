@@ -76,7 +76,6 @@ describe.skipIf(!LIVE)("reading a real destination end to end", () => {
 
     const { check, notes } = await checkPlanDestination({
       planData: { product_focus: { name: "the product", landing_url: TARGET } },
-      businessUrl: null,
       usesWebsiteDestination: true,
       objective: "SALES",
     });

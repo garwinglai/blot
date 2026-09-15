@@ -21,7 +21,6 @@ const run = (over = {}) => {
   const onStart = vi.fn();
   return checkPlanDestination({
     planData: planWith("https://shop.com/serum"),
-    businessUrl: "https://shop.com",
     usesWebsiteDestination: true,
     objective: "SALES",
     onStart,
@@ -94,7 +93,7 @@ describe("onStart — the checklist row only lights on real work", () => {
   });
 
   it("does NOT fire when there is no URL to check, so the row can't stall", async () => {
-    const { onStart } = await run({ planData: planWith(null), businessUrl: null });
+    const { onStart } = await run({ planData: planWith(null) });
     expect(onStart).not.toHaveBeenCalled();
   });
 
@@ -102,7 +101,6 @@ describe("onStart — the checklist row only lights on real work", () => {
     const boom = vi.fn(() => { throw new Error("stream closed"); });
     const result = await checkPlanDestination({
       planData: planWith("https://shop.com/serum"),
-      businessUrl: null,
       usesWebsiteDestination: true,
       objective: "SALES",
       onStart: boom,
@@ -116,7 +114,6 @@ describe("onStart — the checklist row only lights on real work", () => {
   it("is optional — callers with no stream pass nothing and the check still runs", async () => {
     const result = await checkPlanDestination({
       planData: planWith("https://shop.com/serum"),
-      businessUrl: null,
       usesWebsiteDestination: true,
       objective: "SALES",
     });

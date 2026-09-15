@@ -81,6 +81,15 @@ export async function bulkUpdateAdsByCampaign(accessToken, campaignId, updates) 
  * preferred) or a picture URL (what the launch path passes). CTA only rides when there's a link.
  */
 export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, message, headline, description, ctaType, leadFormId }) {
+  // No link and no form: an awareness or engagement ad Meta runs on the ad itself. A link ad
+  // needs a link, so it goes out as a photo post with the primary text as its caption.
+  if (!link && !leadFormId) {
+    return {
+      page_id: pageId,
+      ...(igUserId && { instagram_user_id: igUserId }),
+      photo_data: { ...(imageHash ? { image_hash: imageHash } : { url: imageUrl }), ...(message && { caption: message }) },
+    };
+  }
   // Instant Form lead ads carry the form on the CTA (value.lead_gen_form_id)
   // instead of an external link. Meta still needs a `link` on link_data (it
   // uses the Page as the destination), so keep it — the CTA is what routes the

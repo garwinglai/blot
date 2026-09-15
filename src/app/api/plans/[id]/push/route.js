@@ -10,7 +10,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { freeCampaignPushBlocked, spendGate } from "@/lib/billing/creditGate";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
-import { checkFundingSource } from "@/services/meta/checks";
+import { checkFundingSource, checkDestination } from "@/services/meta/checks";
 import { humanizeMetaError } from "@/services/meta/humanizeMetaError";
 import { resolveInstagramIdentity } from "@/lib/ads/business/instagramIdentity";
 import { fetchOrCreatePageBackedInstagramAccount } from "@/services/meta/instagram/pageBackedInstagram";
@@ -20,7 +20,8 @@ import { ensureLeadFormsForPush } from "@/lib/ads/leadForm/ensureLeadFormsForPus
 import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
-import { getPlanLandingUrl, getPlanAdAccountId, resolveBusinessHomepage } from "@/lib/ads/plan/planAccessors";
+import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { loadPlanLandingUrl } from "@/lib/ads/plan/loadPlanLandingUrl";
 import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
 import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
@@ -170,6 +171,28 @@ export async function POST(request, { params }) {
       }, { status: 422 });
     }
 
+    // ── Every ad Meta sends to a page has a link ──
+    // The same gate the Review step shows. A stale client or a direct call would otherwise reach
+    // Meta with a link-less sales ad and fail mid-create; nothing stands in for a missing link.
+    const productPageUrl = await loadPlanLandingUrl({ supabase, userId: user.id, planData: plan.plan_data });
+    const { data: linkCohort } = await supabase
+      .from("creative_cohort_drafts")
+      .select("creatives")
+      .eq("plan_id", id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const destination = checkDestination({
+      planData: plan.plan_data, creatives: linkCohort?.creatives || [], planLandingUrl: productPageUrl,
+    });
+    if (!destination.ok) {
+      log("blocked_destination", { missing: destination.meta?.missing_ad_indexes || [] });
+      return NextResponse.json({
+        success: false, blocked: true,
+        blockers: [{ type: "destination", title: destination.title, reason: destination.detail, steps: [] }],
+        warnings: checks.warnings || [],
+      }, { status: 422 });
+    }
+
     // ── Funding-source gate (server-side enforcement) ──
     // The launch-checks panel checks this too, but that's advisory — a stale client
     // or a direct API call would otherwise reach the Meta push with a disabled
@@ -304,22 +327,18 @@ export async function POST(request, { params }) {
       plan.plan_data = backfilled;
     }
 
-    // ── Business profile for landing page + special_ad_categories ──
-    // Single fetch — used for landing page fallback AND Meta special category
-    // routing.
+    // ── Business profile for special_ad_categories ──
     const { data: businessProfile } = await supabase
       .from("business_profiles")
-      .select("industry, source_url")
+      .select("industry")
       .eq("user_id", user.id)
       .order("last_scraped_at", { ascending: false, nullsFirst: false })
       .limit(1)
       .maybeSingle();
 
-    // Landing page URL: canonical product landing URL, then business homepage.
-    let landingPageUrl = getPlanLandingUrl(plan.plan_data) || "";
-    // Same resolver plan-time uses, so the page Blot read before launch and the page
-    // these ads actually get are the same one. See resolveBusinessHomepage.
-    if (!landingPageUrl) landingPageUrl = resolveBusinessHomepage(businessProfile) || "";
+    // The product's page, for ads with no link of their own. Never the business homepage: an ad
+    // that needs a link and has none was blocked above, and one that doesn't runs without one.
+    let landingPageUrl = productPageUrl || "";
     // Meta rejects a scheme-less link, and appendUtms's new URL() throws on one.
     // Force https:// when the stored URL omits the scheme.
     if (landingPageUrl && !/^https?:\/\//i.test(landingPageUrl)) {

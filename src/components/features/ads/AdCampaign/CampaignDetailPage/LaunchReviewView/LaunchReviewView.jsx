@@ -34,6 +34,7 @@ export default function LaunchReviewView({
   creativesTotal = 0,
   adSetCoverage = null,
   onGoToForm,
+  onGoToAd = null,
 }) {
   const planData = plan?.plan_data || null;
   const { campaignsCount, adSetsCount } = countLaunchStructure(planData);
@@ -69,6 +70,7 @@ export default function LaunchReviewView({
         creativesTotal={creativesTotal}
         adSetCoverage={adSetCoverage}
         onGoToForm={onGoToForm}
+        onGoToAd={onGoToAd}
       />
 
       {/* The non-blocking half: what would cost money but doesn't stop the push, then what

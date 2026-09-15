@@ -23,8 +23,9 @@ describe("buildLinkAdSpec — CTA routing", () => {
     expect(spec.link_data.call_to_action).toEqual({ type: "SIGN_UP", value: { lead_gen_form_id: "form_1" } });
   });
 
-  it("omits the CTA entirely when there's neither a link nor a form", () => {
+  // Awareness and engagement can run with no link. A link ad needs one, so it goes out as a photo post.
+  it("runs an ad with neither a link nor a form as a photo post, with no CTA", () => {
     const spec = buildLinkAdSpec({ pageId: "p1", imageHash: "h1", message: "m", headline: "h" });
-    expect(spec.link_data.call_to_action).toBeUndefined();
+    expect(spec).toEqual({ page_id: "p1", photo_data: { image_hash: "h1", caption: "m" } });
   });
 });

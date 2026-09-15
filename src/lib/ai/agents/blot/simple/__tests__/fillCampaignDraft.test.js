@@ -159,6 +159,7 @@ describe("fill_campaign_draft", () => {
       asset_id: "11111111-1111-1111-1111-111111111111",
       cta: "SHOP_NOW",
       copy: { primary_texts: [{ text: "hi" }], headlines: [{ text: "yo" }] },
+      landing_url: "https://shop.example.com/speed",
     };
     const supabase = makeSupabase({ creatives: [completeAd] });
     const { tool } = makeTool({ supabase });

@@ -62,7 +62,11 @@ export async function recordStrategy({
   });
 
   const math = computeStrategyMath({ strategy, priced, product, nowIso });
-  const { errors, warnings } = checkStrategy({ strategy, sections: research.sections, math, priced });
+  const { errors, warnings } = checkStrategy({
+    strategy, sections: research.sections, math, priced,
+    pageUrl: product ? product.product_url || null : research.sections?.product?.url || null,
+    ownerDestination: research.intake?.lead_destination || null,
+  });
   if (errors.length) return { recorded: false, fix_these: errors };
 
   const writeIo = { supabase, userId, conversationId, conversation };
