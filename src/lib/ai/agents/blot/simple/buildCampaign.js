@@ -103,7 +103,9 @@ export function createBuildCampaignTool(context) {
         campaign_name: emitted.campaign_name,
       };
       const leadFormNote = leadFormNoteFor(planData);
-      const landingPageNote = buildDestinationCheckNote(planData);
+      // A landing page research read is already in the strategy's findings, and saying it
+      // again at the build repeats it. Only a check research never had is news.
+      const landingPageNote = research?.sections?.page?.read ? null : buildDestinationCheckNote(planData);
       const notes = {
         ...(leadFormNote && { lead_form_note: leadFormNote }),
         ...(landingPageNote && { landing_page_note: landingPageNote }),

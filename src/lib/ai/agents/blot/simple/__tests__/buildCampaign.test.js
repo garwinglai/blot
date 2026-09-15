@@ -123,6 +123,19 @@ describe("build_campaign", () => {
     });
   });
 
+  /** Live 2026-09-14 (a474751b): the landing page fixes from the strategy came back in the build reply. */
+  it("leaves out a landing page research already read, and passes on one it never had", async () => {
+    const checked = { destination_check: { url: "https://blot.dev", status: "issues", findings: [{ issue: "Slow on phones", fix: "Trim scripts", severity: "important" }] } };
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit(checked));
+    const read = conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)] });
+    read.metadata.campaign_research.sections = { page: { read: true } };
+    expect((await run(read)).landing_page_note).toBeUndefined();
+
+    vi.clearAllMocks();
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit(checked));
+    expect((await run(conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)] }))).landing_page_note).toContain("Slow on phones");
+  });
+
   it("returns a pipeline bounce verbatim and seeds nothing", async () => {
     const bounce = JSON.stringify({ error: "missing_economics", say_to_user: "need a margin" });
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(bounce);

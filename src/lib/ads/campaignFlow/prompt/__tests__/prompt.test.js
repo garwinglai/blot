@@ -44,6 +44,7 @@ describe("renderCampaignTail", () => {
     expect(tail).toContain("thumbnail url: https://x/a1.png");
     expect(tail).toContain("Just fixed: Which ad account.");
     expect(tail).toContain("(/action/say?text=Continue%20without%20these)");
+    expect(tail).toContain("What you found goes in the strategy, not here.");
   });
 
   it("asks for the strategy to be recorded before it is written", () => {

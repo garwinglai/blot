@@ -43,7 +43,7 @@ function gapsBrief({ research, closedGaps }) {
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Research is done. These are missing and would change the plan:",
     ...research.gaps.map(gapLine),
-    "Write one message: a line or two on what you found that you can already use, then each missing item with why it matters and its fix. Answers typed in chat are saved on their own.",
+    "Write one message: each missing item with why it matters and its fix. What you found goes in the strategy, not here. Answers typed in chat are saved on their own.",
     `Close by asking them to say done once they've fixed what they want to, and offer ${say("Continue without these", CONTINUE_WITHOUT_TEXT)}.`,
     "Don't write the strategy yet.",
   ].filter(Boolean).join("\n");
@@ -52,7 +52,7 @@ function gapsBrief({ research, closedGaps }) {
 const BLUEPRINT = `Write the strategy now, from [RESEARCH] and what the owner said.
 First call propose_strategy with the whole strategy. It returns the math and the tradeoffs, or the problems to fix before it can be recorded. Fix and call again until it records.
 Then write the blueprint for the owner. Cover, in whatever order and format reads best:
-- what you found and what it means for their business, with the evidence
+- what you found and what it means for their business, with the evidence. Each finding is said here once, not again later in the message.
 - the plan: objective, daily budget, how long the test runs and the dates that matter, what each result should cost and what they can expect to get
 - who the ads talk to
 - how many ads and angles, and for each ad its angle, hook, primary text and headline, plus the offer if there is one. Show an ad built on their own image with its thumbnail beside its copy.
