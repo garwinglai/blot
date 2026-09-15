@@ -12,8 +12,8 @@ describe("deriveProductGaps", () => {
     expect(ids(BLOT, { goal: "more free trial signups" })).toEqual([]);
   });
 
-  it("asks a lead campaign with no link whether it has a page, and a sales one for the link", () => {
-    expect(ids({ ...BLOT, product_url: null }, { goal: "more free trial signups" })).toEqual(["lead_page"]);
+  it("asks any campaign for a missing website link, unless leads already go to an Instant Form", () => {
+    expect(ids({ ...BLOT, product_url: null }, { goal: "more free trial signups" })).toEqual(["product_url"]);
     expect(ids({ ...BLOT, product_url: null, product_type: "physical_product" }, { goal: "more sales" })).toEqual(["product_url"]);
     expect(ids({ ...BLOT, product_url: null }, { goal: "more free trial signups", lead_destination: "INSTANT_FORM" })).toEqual([]);
   });

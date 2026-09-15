@@ -12,46 +12,44 @@ import { DESTINATION_REPLIES } from "./researchRecord";
 const panel = (href, label, field = null) => ({ kind: "panel", href, label, ...(field && { field }) });
 const ask = () => ({ kind: "ask" });
 const picker = (type) => ({ kind: "picker", picker: type });
-const choice = (options) => ({ kind: "choice", options });
 
 function host(url) {
   try { return new URL(url).host.replace(/^www\./, ""); } catch { return "their site"; }
 }
 
-/** Both places a lead can land, each with what it gives and costs for this business. */
-function leadDestination(s) {
-  const site = host(s.page?.url);
+/**
+ * Where a lead campaign's leads go, asked in its own step once research has read the page and
+ * the pixel, and before the other questions. With a website link: both sides for this
+ * business. Without one: the Instant Form it would use, or adding the link. Pure.
+ */
+export function destinationQuestion(sections) {
+  const s = sections || {};
+  const form = "A form inside Facebook or Instagram opens with their name and email already filled in, so it usually brings more leads for less, but those people never see the site and arrive as contact details to follow up";
+  const instantForm = { label: "Use an Instant Form", text: DESTINATION_REPLIES.INSTANT_FORM };
+  if (!s.page?.url) {
+    return {
+      label: "Where leads go",
+      why: `the product has no website link, so leads would go to an Instant Form. ${form}. If they have a website where people sign up, adding its link sends leads there instead, and Blot reads the page for the strategy. Their call, and the strategy is built on it`,
+      options: [panel(productHref(s.product), "Add product website link", "website link"), instantForm],
+    };
+  }
+  const site = host(s.page.url);
   const leads = s.account?.pixel?.leads_28d;
   const onSite = leads > 0
     ? `${site} keeps the signup where it happens, and Meta can optimize on the ${leads} leads their pixel recorded in the last 28 days`
     : `${site} keeps the signup where it happens, but Meta needs a lead event it can see there${s.account?.pixel ? ", and none fired in the last 28 days" : ""}`;
   return {
     label: "Where leads go",
-    why: `${onSite}. A form inside Facebook or Instagram usually brings more leads for less, but those people never see ${site} and arrive as contact details to follow up. Their call, and the strategy is built on it`,
-    fix: choice([
-      { label: DESTINATION_REPLIES.WEBSITE, text: DESTINATION_REPLIES.WEBSITE },
-      { label: "Use an Instant Form", text: DESTINATION_REPLIES.INSTANT_FORM },
-    ]),
-  };
-}
-
-/** A lead campaign with no website link: whether they have a website for signups, or leads go to an Instant Form. */
-function leadPage(s) {
-  return {
-    label: "A website for leads",
-    why: "the product has no website link. If they have a website where people sign up, adding its link sends leads there and Blot reads the page for the strategy. If not, leads go to an Instant Form: a short form that opens inside Facebook or Instagram with their name and email already filled in, so it usually brings more leads for less, and they arrive as contact details to follow up rather than visits to the site. Their call, and the strategy is built on it",
-    fix: choice([
-      { ...panel(productHref(s.product), "Add product website link", "website link") },
-      { label: "Use an Instant Form", text: DESTINATION_REPLIES.INSTANT_FORM },
-    ]),
+    why: `${onSite}. ${form}. Their call, and the strategy is built on it`,
+    options: [{ label: DESTINATION_REPLIES.WEBSITE, text: DESTINATION_REPLIES.WEBSITE }, instantForm],
   };
 }
 
 /**
- * Why the page link matters, by Meta's rule for the campaign this is likely to be: sales,
+ * Why the website link matters, by Meta's rule for the campaign this is likely to be: sales,
  * traffic and website leads can't launch without it, and awareness or engagement run on the
- * ad itself. Nothing else is read in its place. (A lead campaign that hasn't chosen where
- * leads go is asked leadPage instead.)
+ * ad itself. Nothing else is read in its place. Where a lead campaign's leads go is its own
+ * question, after research (destinationQuestion).
  */
 function productUrl(s, intake) {
   const fix = panel(productHref(s.product), "Add product website link", "website link");
@@ -62,6 +60,9 @@ function productUrl(s, intake) {
   }
   if (intake?.lead_destination === "WEBSITE") {
     return { label: "Product website link", why: `they chose to send leads to their website, so Meta won't launch the campaign without its link, ${read}`, fix };
+  }
+  if (s.economics?.leads_likely || objective === "LEADS") {
+    return { label: "Product website link", why: `it's where people who tap the ads can sign up, ${read}`, fix };
   }
   const kind = objective === "TRAFFIC" ? "traffic" : "sales";
   return { label: "Product website link", why: `a ${kind} campaign sends people to this website, so Meta won't launch one without its link, ${read}`, fix };
@@ -87,12 +88,10 @@ const GAP_RULES = {
   pixel_mapping: () => ({ label: "What your pixel's events mean", why: "events nobody has named count toward nothing, so the plan would run on benchmarks instead of their own results", fix: picker("pixel_event_map") }),
   lead_value: () => ({ label: "How many leads become paying customers", why: "a lead or signup isn't a sale, so without that rate (or what a lead is worth) cost per lead can't be judged against what a customer earns", fix: ask() }),
   past_campaign_choice: () => ({ label: "Which past campaign to compare against", why: "the comparison sets the cost the plan is measured from", fix: picker("campaign_selection") }),
-  lead_destination: leadDestination,
-  lead_page: leadPage,
 };
 
 /** The product's own details, asked in their own step before research runs (productCheck). */
-export const PRODUCT_GAP_IDS = Object.freeze(["price", "margin", "product_type", "product_url", "lead_page"]);
+export const PRODUCT_GAP_IDS = Object.freeze(["price", "margin", "product_type", "product_url"]);
 
 export function deriveGaps(sections, { intake = null } = {}) {
   const s = sections || {};
@@ -102,15 +101,9 @@ export function deriveGaps(sections, { intake = null } = {}) {
     ...(s.account?.missing || []),
   ];
   if (s.economics?.needs_lead_value) missing.push("lead_value");
-  // Where leads go is the owner's call once a lead campaign is likely: a site or a form when
-  // there is a page, and whether they have one when there isn't. Either question covers the
-  // page link, and a form needs none.
-  const leads = s.economics?.leads_likely || intake?.objective === "LEADS";
-  const chosen = intake?.lead_destination;
-  if (leads && !chosen) missing.push(s.page?.url ? "lead_destination" : "lead_page");
-  const linkCovered = leads && (chosen === "INSTANT_FORM" || (!chosen && !s.page?.url));
+  // Leads going to an Instant Form need no website link.
   const gaps = [...new Set(missing)]
-    .filter((id) => !(linkCovered && id === "product_url"))
+    .filter((id) => !(intake?.lead_destination === "INSTANT_FORM" && id === "product_url"))
     .filter((id) => GAP_RULES[id])
     .map((id) => ({ id, ...GAP_RULES[id](s, intake) }));
 

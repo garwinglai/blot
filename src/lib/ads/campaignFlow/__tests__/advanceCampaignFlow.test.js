@@ -112,10 +112,9 @@ describe("advanceCampaignFlow", () => {
 
 // The product's own details come first, in their own message, before anything is researched.
 describe("the product step", () => {
-  const intakeTurn = async () => ({ daily_budget_cents: 5000, goal: "more free trial signups" });
   const noLink = { ...COMPLETE, product_url: null, product_type: "subscription" };
-  const leadPage = { id: "lead_page", label: "A website for leads" };
-  const askedLeadPage = () => fakeSupabase({ campaign_product_check: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "more free trial signups" }, gaps: [leadPage], continued_without_at: null } });
+  const linkGap = { id: "product_url", label: "Product website link" };
+  const askedLink = () => fakeSupabase({ campaign_product_check: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "more free trial signups" }, gaps: [linkGap], continued_without_at: null } });
 
   it("asks for missing product details before researching anything", async () => {
     const supabase = fakeSupabase();
@@ -134,32 +133,21 @@ describe("the product step", () => {
     expect(out.productCheck.gaps).toEqual([]);
   });
 
-  it("closes the page question on an Instant Form tap, then researches", async () => {
-    const supabase = askedLeadPage();
+  it("drops the link when they say leads go to an Instant Form, then researches", async () => {
     const gather = gathered();
-    const out = await advanceCampaignFlow(args(supabase, { transcript: t("Use an Instant Form"), extract: async () => ({ lead_destination: "INSTANT_FORM" }), gather, loadProduct: async () => noLink }));
+    const out = await advanceCampaignFlow(args(askedLink(), { transcript: t("just use an instant form"), extract: async () => ({ lead_destination: "INSTANT_FORM" }), gather, loadProduct: async () => noLink }));
     expect(gather).toHaveBeenCalled();
-    expect(out.closedGaps).toEqual(["A website for leads"]);
-    expect(out.intake.lead_destination).toBe("INSTANT_FORM");
-  });
-
-  // Adding the page when asked whether leads have one is the answer: leads go to it, and they
-  // aren't then asked website or form.
-  it("takes a page added after the page question as sending leads to it", async () => {
-    const supabase = askedLeadPage();
-    const out = await advanceCampaignFlow(args(supabase, { transcript: t("added it"), extract: async () => ({}), gather: gathered(), loadProduct: async () => ({ ...noLink, product_url: "https://blot.dev" }) }));
-    expect(out.intake.lead_destination).toBe("WEBSITE");
-    expect(supabase.row.metadata.campaign_research.intake.lead_destination).toBe("WEBSITE");
+    expect(out.closedGaps).toEqual(["Product website link"]);
   });
 
   it("goes ahead without them on the button, and research notes what was skipped", async () => {
-    const supabase = askedLeadPage();
+    const supabase = askedLink();
     const extract = vi.fn();
     const gather = gathered();
     await advanceCampaignFlow(args(supabase, { transcript: t(CONTINUE_WITHOUT_TEXT), extract, gather, loadProduct: async () => noLink }));
     expect(extract).not.toHaveBeenCalled();
     expect(gather).toHaveBeenCalled();
-    expect(supabase.row.metadata.campaign_research.product_skipped).toEqual([leadPage]);
+    expect(supabase.row.metadata.campaign_research.product_skipped).toEqual([linkGap]);
     // Their "go ahead" was for the product details, not for questions research has yet to ask.
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBeNull();
   });
@@ -171,6 +159,43 @@ describe("the product step", () => {
     expect(gather).not.toHaveBeenCalled();
     expect(out.closedGaps).toEqual(["Profit margin"]);
     expect(out.productCheck.gaps.map((g) => g.id)).toEqual(["price"]);
+  });
+});
+
+// Where a lead campaign's leads go is its own step after research, before the other questions.
+describe("the where-leads-go step", () => {
+  const sections = (url) => ({ product: { found: true }, page: { url }, economics: { leads_likely: true } });
+  const asked = (url) => fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "more free trial signups" }, sections: sections(url), gaps: [{ id: "customer_lifetime", label: "How long a subscriber stays" }], continued_without_at: null } });
+  const reads = (url) => vi.fn(async () => ({ sections: sections(url), gaps: [{ id: "customer_lifetime", label: "How long a subscriber stays" }], blindTo: [], cacheUpdates: {}, progressRows: [] }));
+
+  it("settles on a tap and names it, leaving the other questions open", async () => {
+    const supabase = asked("https://blot.dev");
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("Use an Instant Form"), extract: async () => ({ lead_destination: "INSTANT_FORM" }), gather: reads("https://blot.dev") }));
+    expect(out.intake.lead_destination).toBe("INSTANT_FORM");
+    expect(out.closedGaps).toEqual(["Where leads go"]);
+    expect(out.research.continued_without_at).toBeNull();
+    expect(out.research.gaps.map((g) => g.id)).toEqual(["customer_lifetime"]);
+  });
+
+  it("going ahead waives only this question, not the ones after it", async () => {
+    const supabase = asked("https://blot.dev");
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t(CONTINUE_WITHOUT_TEXT), extract: vi.fn(), gather: reads("https://blot.dev") }));
+    expect(out.research.destination_waived_at).toBeTruthy();
+    expect(out.research.continued_without_at).toBeFalsy();
+  });
+
+  // Asked with no website link, adding the link is the answer: leads go to it.
+  it("takes a link added after the question as sending leads to the website", async () => {
+    const supabase = asked(null);
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("added it"), extract: async () => ({}), gather: reads("https://blot.dev") }));
+    expect(out.intake.lead_destination).toBe("WEBSITE");
+    expect(out.closedGaps).toEqual(["Where leads go"]);
+  });
+
+  it("doesn't take \"done\" here as going ahead without the questions after it", async () => {
+    const supabase = asked(null);
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: reads(null) }));
+    expect(out.research.continued_without_at).toBeNull();
   });
 });
 

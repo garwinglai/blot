@@ -11,13 +11,10 @@ export async function checkProduct({ io, check, productId, intake, verified, wen
     emitSSE?.({ type: "thinking", step: "Checking your product details..." });
   } catch { /* the stream may already be closed */ }
   const row = await loadProduct({ supabase, userId, productId }).catch(() => null);
-  // Asked whether leads have a page, they added one: that is their answer, so leads go to it.
-  const addedLeadPage = check?.gaps?.some((g) => g.id === "lead_page") && row?.product_url && !intake.lead_destination;
-  const settled = addedLeadPage ? { ...intake, lead_destination: "WEBSITE" } : intake;
-  const gaps = deriveProductGaps(row, settled);
+  const gaps = deriveProductGaps(row, intake);
   // Going ahead covers what they were asked, not a detail this read has only just found.
   const asked = new Set((check?.gaps || []).map((g) => g.id));
-  const record = await persistProductCheck({ ...io, productId, intake: settled, gaps, wentAhead: wentAhead && gaps.every((g) => asked.has(g.id)), nowIso });
+  const record = await persistProductCheck({ ...io, productId, intake, gaps, wentAhead: wentAhead && gaps.every((g) => asked.has(g.id)), nowIso });
   const still = new Set(gaps.map((g) => g.id));
-  return { check: record, intake: settled, closedGaps: (check?.gaps || []).filter((g) => !still.has(g.id)).map((g) => g.label) };
+  return { check: record, intake, closedGaps: (check?.gaps || []).filter((g) => !still.has(g.id)).map((g) => g.label) };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deriveGaps } from "../gaps";
+import { deriveGaps, destinationQuestion } from "../gaps";
 import { buildProductSection } from "../productSection";
 import { buildBrandSection } from "../brandSection";
 import { buildAccountSection } from "../accountSection";
@@ -13,23 +13,29 @@ const sectionsFor = ({ product, brandKit = {}, account = null, page = {}, stated
   page: buildPageSection(page),
 });
 
+// Where leads go is its own step after research (destinationQuestion), never a gap.
 describe("where leads go", () => {
   const leads = [{ objective: "LEADS", priced: true, needs_lead_value: false }];
   const withPage = (url) => ({ economics: buildEconomicsSection(leads, { goal: "more signups" }), page: buildPageSection({ url, audit: { status: "ok" } }) });
 
-  it("is the owner's call when a lead campaign is likely and there is a site to send people to", () => {
-    const gap = deriveGaps(withPage("https://www.northgate.studio/book")).gaps.find((g) => g.id === "lead_destination");
-    expect(gap.fix.options.map((o) => o.label)).toEqual(["Send leads to my website", "Use an Instant Form"]);
-    expect(gap.why).toMatch(/^northgate\.studio keeps the signup/);
-    expect(gap.why).toContain("needs a lead event it can see there");
+  it("lays out the website against the form when there is a website link", () => {
+    const q = destinationQuestion(withPage("https://www.northgate.studio/book"));
+    expect(q.options.map((o) => o.label)).toEqual(["Send leads to my website", "Use an Instant Form"]);
+    expect(q.why).toMatch(/^northgate\.studio keeps the signup/);
+    expect(q.why).toContain("needs a lead event it can see there");
   });
 
-  it("isn't asked with no site, once chosen, or for a sales campaign", () => {
-    const ids = (sections, intake) => deriveGaps(sections, { intake }).gaps.map((g) => g.id);
-    expect(ids({ economics: buildEconomicsSection(leads, { goal: "more signups" }), page: buildPageSection({}) })).not.toContain("lead_destination");
-    expect(ids(withPage("https://blot.dev"), { lead_destination: "WEBSITE" })).not.toContain("lead_destination");
-    const sales = [{ objective: "SALES", priced: true }, { objective: "LEADS", priced: true }];
-    expect(ids({ economics: buildEconomicsSection(sales, { goal: "more sales" }), page: buildPageSection({ url: "https://blot.dev", audit: { status: "ok" } }) })).not.toContain("lead_destination");
+  it("with no website link, explains the Instant Form and offers adding the link", () => {
+    const q = destinationQuestion({ ...withPage(null), product: { found: true, title: "Blot" } });
+    expect(q.why).toMatch(/^the product has no website link, so leads would go to an Instant Form/);
+    expect(q.options).toEqual([
+      { kind: "panel", label: "Add product website link", href: "/panel/products?searchQuery=Blot", field: "website link" },
+      { label: "Use an Instant Form", text: "Use an Instant Form" },
+    ]);
+  });
+
+  it("is never one of the gaps", () => {
+    expect(deriveGaps(withPage("https://blot.dev")).gaps.map((g) => g.id)).not.toContain("lead_destination");
   });
 });
 
@@ -43,17 +49,14 @@ describe("the product page link", () => {
     expect(why(noUrl)).not.toMatch(/homepage/i);
   });
 
-  // A lead campaign with no link asks whether they have a page, and explains the form, before
-  // anything is chosen for them.
-  it("asks a lead campaign whether it has a page, with the Instant Form as the other answer", () => {
+  // A product detail like any other: the Instant Form comes up in its own step, after research.
+  it("asks a lead campaign for the link as a product detail, with no Instant Form in it", () => {
     const leads = { ...noUrl, economics: buildEconomicsSection([{ objective: "LEADS", priced: true }], { goal: "more signups" }) };
     const { gaps } = deriveGaps(leads);
-    expect(gaps.map((g) => g.id)).toEqual(["lead_page"]);
-    expect(gaps[0].why).toContain("Instant Form: a short form that opens inside Facebook or Instagram");
-    expect(gaps[0].fix.options).toEqual([
-      { kind: "panel", label: "Add product website link", href: "/panel/products", field: "website link" },
-      { label: "Use an Instant Form", text: "Use an Instant Form" },
-    ]);
+    expect(gaps.map((g) => g.id)).toEqual(["product_url"]);
+    expect(gaps[0].why).toMatch(/^it's where people who tap the ads can sign up/);
+    expect(gaps[0].why).not.toMatch(/Instant Form/);
+    expect(gaps[0].fix).toEqual({ kind: "panel", label: "Add product website link", href: "/panel/products", field: "website link" });
   });
 
   it("stops asking for a link once they choose a form, and requires it once they choose their site", () => {
@@ -109,7 +112,7 @@ describe("deriveGaps", () => {
     expect(buildEconomicsSection(options, { goal: "more signups" }).needs_lead_value).toBe(true);
     expect(buildEconomicsSection(options, { goal: "book more calls" }).needs_lead_value).toBe(true);
     expect(buildEconomicsSection(options, { goal: "more sales" }).needs_lead_value).toBe(false);
-    expect(deriveGaps({ economics: buildEconomicsSection(options, { goal: "free trials" }) }).gaps.map((g) => g.id)).toEqual(["lead_value", "lead_page"]);
+    expect(deriveGaps({ economics: buildEconomicsSection(options, { goal: "free trials" }) }).gaps.map((g) => g.id)).toEqual(["lead_value"]);
   });
 
   it("states what cannot be fixed now instead of asking for it", () => {

@@ -8,12 +8,13 @@
 import { AD_NUMBERING_RULE } from "@/lib/ads/creative/adNumbering";
 
 export const CAMPAIGN_BLOCK = `[BUILDING A CAMPAIGN]
-A campaign moves through four steps. [THIS STEP] at the end of the conversation says which one you are on and what it needs. Do that step well and let the owner move you to the next.
+A campaign moves through these steps. [THIS STEP] at the end of the conversation says which one you are on and what it needs. Do that step well and let the owner move you to the next.
 
 1. Intake: the product, a daily budget, and what they want from the campaign.
-2. What's missing: once they answer, their product, brand kit, landing page, Meta account, pixel and past campaigns are read before your turn starts, and the findings arrive in [RESEARCH]. Anything missing that would change the plan goes to them in one message, each with its fix. They fix it or go ahead without.
-3. The strategy: you write the plan from the research and record it with propose_strategy, which returns the numbers. They agree or ask for changes.
-4. Creatives: every ad without a finished creative of theirs gets a picture drafted with propose_ad_scenes for their go. Then build_campaign builds exactly what was agreed as a draft and starts generating the images.
+2. Product details: anything the product record is missing (price, margin, type, website link), on its own. They add it or go ahead without.
+3. What's missing: their product, brand kit, landing page, Meta account, pixel and past campaigns are read before your turn starts, and the findings arrive in [RESEARCH]. For a lead campaign, where leads go (their website or an Instant Form) is asked first, on its own. Then anything else missing that would change the plan goes to them in one message, each with its fix. They fix it or go ahead without.
+4. The strategy: you write the plan from the research and record it with propose_strategy, which returns the numbers. They agree or ask for changes.
+5. Creatives: every ad without a finished creative of theirs gets a picture drafted with propose_ad_scenes for their go. Then build_campaign builds exactly what was agreed as a draft and starts generating the images.
 
 Nothing reaches Meta from this chat. The owner reviews the draft and launches it from the campaign panel, paused, so until then nothing is live, running or spending.
 

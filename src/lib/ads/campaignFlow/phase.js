@@ -2,13 +2,13 @@
  * Where a campaign conversation stands, read from what is saved on it.
  *
  * The steps an owner walks: say what they want (intake), fill in the product's details
- * (product), answer what research found missing (gaps), agree a strategy, then agree the
- * creatives it still needs. Each
+ * (product), choose where a lead campaign's leads go (destination), answer what research
+ * found missing (gaps), agree a strategy, then agree the creatives it still needs. Each
  * step closes on a saved artifact, never on a guess about the latest message, so a
  * misread word can't skip a step or reopen one. Pure.
  */
 import { EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
-import { hasOpenGaps } from "./research/researchRecord";
+import { hasOpenGaps, destinationOpen } from "./research/researchRecord";
 import { productCheckOpen } from "./research/productCheck";
 import { currentStrategy, isAgreed } from "./strategy/strategyRecord";
 
@@ -16,6 +16,7 @@ export const PHASES = Object.freeze({
   CREATIVE: "creative",
   INTAKE: "intake",
   PRODUCT: "product",
+  DESTINATION: "destination",
   GAPS: "gaps",
   STRATEGY: "strategy",
   CREATIVES: "creatives",
@@ -25,7 +26,7 @@ export const PHASES = Object.freeze({
 });
 
 /** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.STRATEGY, PHASES.CREATIVES, PHASES.BUILD]);
+const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.DESTINATION, PHASES.GAPS, PHASES.STRATEGY, PHASES.CREATIVES, PHASES.BUILD]);
 export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
@@ -61,6 +62,7 @@ export function resolveCampaignPhase({
   if (!campaignIntent) return activeProductId ? PHASES.CREATIVE : null;
   if (!activeProductId) return PHASES.INTAKE;
   if (!research) return productCheckOpen(productCheck) ? PHASES.PRODUCT : PHASES.INTAKE;
+  if (destinationOpen(research)) return PHASES.DESTINATION;
   if (hasOpenGaps(research)) return PHASES.GAPS;
   if (!isAgreed(strategy)) return PHASES.STRATEGY;
   const approved = new Set((scenes || []).filter((s) => s?.approved_at).map((s) => s.ad_index));
@@ -72,6 +74,7 @@ const STATUS = {
   [PHASES.CREATIVE]: "Working out your picture...",
   [PHASES.INTAKE]: "Working out what to ask...",
   [PHASES.PRODUCT]: "Going over your product details...",
+  [PHASES.DESTINATION]: "Working out where leads should go...",
   [PHASES.GAPS]: "Going over what's missing...",
   [PHASES.STRATEGY]: "Working through your strategy...",
   [PHASES.CREATIVES]: "Working out your creatives...",

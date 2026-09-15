@@ -20,7 +20,7 @@ import { gatherResearch } from "./research/gatherResearch";
 import { defaultReaders } from "./research/researchReaders";
 import { readProductCheck, productCheckOpen } from "./research/productCheck";
 import { checkProduct } from "./productStep";
-import { readResearch, hasOpenGaps, mergeIntake, persistResearch, markContinuedWithout, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
+import { readResearch, hasOpenGaps, destinationOpen, mergeIntake, persistResearch, markContinuedWithout, markDestinationWaived, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord, isAgreed, markStrategyAgreed } from "./strategy/strategyRecord";
 import { saveProductFacts } from "./research/saveProductFacts";
 import { agreeButtonLabel } from "./phase";
@@ -50,7 +50,9 @@ const ownerSaidDone = (transcript) => {
 
 async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso }) {
   if (saved && ownerWentAhead(transcript)) {
-    await markContinuedWithout({ ...io, nowIso });
+    // Going ahead in the where-leads-go step waives only that question, not the ones after it.
+    if (destinationOpen(saved)) await markDestinationWaived({ ...io, nowIso });
+    else await markContinuedWithout({ ...io, nowIso });
     return { gathered: false };
   }
   // Before research, the product step: its details are asked on their own, first.
@@ -68,12 +70,12 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
     product = await checkProduct({ io, check, productId, intake, verified, wentAhead, emitSSE, loadProduct, saveFacts, nowIso });
     if (productCheckOpen(product.check)) return { gathered: false, intake: product.intake, closedGaps: product.closedGaps };
   }
-  const settled = product?.intake || intake;
-  const { out, closedGaps } = await readAgain({ io, saved, productId, productTitle, intake: settled, gatherArgs, emitSSE, gather, nowIso });
+  const { out, closedGaps, intake: settled } = await readAgain({ io, saved, productId, productTitle, intake: product?.intake || intake, gatherArgs, emitSSE, gather, nowIso });
   // Saved and re-read first, so an answer sent with "skip the rest" still counts. Going
-  // ahead covers what they were asked, not a gap this read has only just found.
+  // ahead covers what they were asked, not a gap this read has only just found, and "done"
+  // in the where-leads-go step is about that question alone.
   const asked = new Set((saved?.gaps || []).map((g) => g.id));
-  if (saved && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
+  if (saved && !destinationOpen(saved) && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
     await markContinuedWithout({ ...io, nowIso });
   }
   return { gathered: true, intake: settled, closedGaps: saved ? closedGaps : product.closedGaps };
@@ -89,11 +91,16 @@ async function readAgain({ io, saved, productId, productTitle, intake, gatherArg
   if (Object.keys(out.cacheUpdates || {}).length) {
     await mergeConversationKey({ ...io, key: "strategist_cache", mutate: (existing) => ({ ...(existing || {}), ...out.cacheUpdates }) });
   }
+  // Asked where leads go with no website link, they added one: that is their answer.
+  const addedLink = destinationOpen(saved) && !saved.sections.page?.url && Boolean(out.sections?.page?.url);
+  const settled = addedLink ? { ...intake, lead_destination: "WEBSITE" } : intake;
   const productCheck = readProductCheck(conversation, { productId });
   const productSkipped = productCheck?.continued_without_at ? productCheck.gaps.map(({ id, label }) => ({ id, label })) : [];
-  await persistResearch({ ...io, productId, intake, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, productSkipped, nowIso });
+  await persistResearch({ ...io, productId, intake: settled, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, productSkipped, nowIso });
   const stillOpen = new Set(out.gaps.map((g) => g.id));
-  return { out, closedGaps: (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label) };
+  // Where leads go isn't a gap, so it is named here the turn it is settled.
+  const decided = destinationOpen(saved) && settled.lead_destination ? ["Where leads go"] : [];
+  return { out, intake: settled, closedGaps: [...decided, ...(saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label)] };
 }
 
 /**
@@ -128,7 +135,7 @@ export async function advanceCampaignFlow({
   const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso };
   let step = { gathered: false };
 
-  if (!saved || hasOpenGaps(saved)) {
+  if (!saved || destinationOpen(saved) || hasOpenGaps(saved)) {
     step = await advanceResearch(args);
   } else {
     const strategy = readStrategyRecord(conversation, { productId });

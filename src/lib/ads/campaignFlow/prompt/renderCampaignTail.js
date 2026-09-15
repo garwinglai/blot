@@ -10,7 +10,7 @@ import { renderResearchBlock } from "./renderResearchBlock";
 import { renderStrategyBlock } from "./renderStrategyBlock";
 import { renderPhaseBrief } from "./phaseBrief";
 
-const RESEARCH_IN = new Set([PHASES.GAPS, PHASES.STRATEGY]);
+const RESEARCH_IN = new Set([PHASES.DESTINATION, PHASES.GAPS, PHASES.STRATEGY]);
 const STRATEGY_IN = new Set([PHASES.STRATEGY, PHASES.CREATIVES, PHASES.BUILD]);
 
 export function renderCampaignTail({

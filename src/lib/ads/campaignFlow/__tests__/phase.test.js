@@ -14,6 +14,11 @@ describe("resolveCampaignPhase", () => {
     expect(resolveCampaignPhase({ ...base, productCheck: { product_id: "p1", gaps: [{ id: "price" }], continued_without_at: "t" } })).toBe(PHASES.INTAKE);
     expect(resolveCampaignPhase({ ...base, activeProductId: null, research: research() })).toBe(PHASES.INTAKE);
     expect(resolveCampaignPhase({ ...base, research: research({ gaps: [{ id: "margin" }] }) })).toBe(PHASES.GAPS);
+    // A lead campaign settles where leads go first, then the questions.
+    const leads = { sections: { economics: { leads_likely: true } }, gaps: [{ id: "margin" }] };
+    expect(resolveCampaignPhase({ ...base, research: research(leads) })).toBe(PHASES.DESTINATION);
+    expect(resolveCampaignPhase({ ...base, research: research({ ...leads, intake: { lead_destination: "INSTANT_FORM" } }) })).toBe(PHASES.GAPS);
+    expect(resolveCampaignPhase({ ...base, research: research({ ...leads, destination_waived_at: "t" }) })).toBe(PHASES.GAPS);
     expect(resolveCampaignPhase({ ...base, research: research({ gaps: [{ id: "margin" }], continued_without_at: "t" }) })).toBe(PHASES.STRATEGY);
     expect(resolveCampaignPhase({ ...base, research: research(), strategy: strategy() })).toBe(PHASES.STRATEGY);
 

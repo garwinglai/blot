@@ -78,6 +78,17 @@ export function hasOpenGaps(record) {
 }
 
 /**
+ * A lead campaign that hasn't settled where its leads go: a website or an Instant Form. Its
+ * own step, after research and before the other questions. Going ahead without it leaves the
+ * call to the strategy and waives only this question.
+ */
+export function destinationOpen(record) {
+  if (!record?.sections) return false;
+  const leads = Boolean(record.sections.economics?.leads_likely) || record.intake?.objective === "LEADS";
+  return leads && !record.intake?.lead_destination && !record.destination_waived_at;
+}
+
+/**
  * A re-read keeps the owner's "go ahead without it" unless it found something missing
  * they haven't seen yet: waving through a missing margin isn't waving through a
  * disconnected ad account.
@@ -106,6 +117,7 @@ export async function persistResearch({
       product_skipped: productSkipped || [],
       gathered_at: at,
       continued_without_at: keepsContinuedWithout(existing, productId, gaps),
+      destination_waived_at: existing?.product_id === productId ? existing.destination_waived_at || null : null,
     }),
   });
 }
@@ -119,5 +131,14 @@ export async function markContinuedWithout({ supabase, userId, conversationId, c
     supabase, userId, conversationId, conversation,
     key: CAMPAIGN_RESEARCH_KEY,
     mutate: (existing) => (existing ? { ...existing, continued_without_at: nowIso || new Date().toISOString() } : null),
+  });
+}
+
+/** The owner went ahead without choosing where leads go, so the strategy makes the call. */
+export async function markDestinationWaived({ supabase, userId, conversationId, conversation, nowIso }) {
+  return mergeConversationKey({
+    supabase, userId, conversationId, conversation,
+    key: CAMPAIGN_RESEARCH_KEY,
+    mutate: (existing) => (existing ? { ...existing, destination_waived_at: nowIso || new Date().toISOString() } : null),
   });
 }

@@ -15,6 +15,7 @@ vi.mock("@/lib/ads/business/priceCampaign", async (orig) => {
 });
 
 import { gatherResearch } from "../gatherResearch";
+import { destinationQuestion } from "../gaps";
 import { normalizeIntake } from "../researchRecord";
 
 const BLOT = { id: "p1", title: "Blot", product_type: "subscription", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev" };
@@ -66,11 +67,8 @@ describe("gatherResearch", () => {
     expect(out.sections.account.pixel).toMatchObject({ state: "read", leads_28d: 30 });
     expect(out.sections.account.past.count).toBe(1);
     expect(out.sections.economics).toMatchObject({ priced: true, needs_lead_value: true, options: [{ objective: "LEADS", projected_cost_display: "$40" }] });
-    expect(out.gaps.map((g) => g.id)).toEqual(["customer_lifetime", "lead_value", "lead_destination"]);
-    expect(out.gaps.at(-1)).toMatchObject({
-      why: expect.stringContaining("Meta can optimize on the 30 leads their pixel recorded"),
-      fix: { kind: "choice", options: [{ label: "Send leads to my website", text: "Send leads to my website" }, { label: "Use an Instant Form", text: "Use an Instant Form" }] },
-    });
+    expect(out.gaps.map((g) => g.id)).toEqual(["customer_lifetime", "lead_value"]);
+    expect(destinationQuestion(out.sections).why).toContain("Meta can optimize on the 30 leads their pixel recorded");
 
     const labels = out.progressRows.map((r) => r.label);
     expect(labels).toContain("Read blot.dev, 1 thing worth fixing");

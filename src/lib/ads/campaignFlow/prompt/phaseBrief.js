@@ -9,6 +9,7 @@ import { adLabelList } from "@/lib/ads/creative/adNumbering";
 import { PHASES, adsNeedingCreative, agreeButtonLabel } from "../phase";
 import { currentStrategy } from "../strategy/strategyRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
+import { destinationQuestion } from "../research/gaps";
 import { ADS_MARKER } from "./renderAdsBlock";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
@@ -35,45 +36,45 @@ function intakeBrief({ productTitle, intake }) {
 function gapLine(g) {
   const fix = g.fix?.kind === "panel" ? `button: [${g.fix.label}](${g.fix.href})`
     : g.fix?.kind === "picker" ? "a picker card appears under your message"
-      : g.fix?.kind === "choice" ? `lay out both sides, then give each as a button on its own line: ${g.fix.options.map((o) => (o.href ? `[${o.label}](${o.href})` : say(o.label, o.text))).join(" ")}`
-        : "a question they answer in chat";
-  return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
-}
-
-const joinAnd = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] || "");
-
-/**
- * The product step's buttons: one that opens the product for everything added there, named
- * by what gets added ("Add product price and website link"), then any reply the details
- * offer instead, then going ahead without them. One product button however many details it
- * covers, since they all open the same panel.
- */
-function productButtons(gaps) {
-  const fixes = gaps.flatMap((g) => (g.fix?.kind === "choice" ? g.fix.options : [g.fix])).filter(Boolean);
-  const onProduct = fixes.filter((f) => f.href?.startsWith("/panel/products"));
-  const fields = [...new Set(onProduct.map((f) => f.field).filter(Boolean))];
-  return [
-    onProduct.length ? `[Add product ${joinAnd(fields)}](${onProduct[0].href})` : null,
-    ...fixes.filter((f) => f.text).map((f) => say(f.label, f.text)),
-    say("Continue without these", CONTINUE_WITHOUT_TEXT),
-  ].filter(Boolean);
-}
-
-function productGapLine(g) {
-  const fix = g.fix?.kind === "panel" ? "added on the product, with the product button"
-    : g.fix?.kind === "choice" ? "add the website link on the product with the product button, or use an Instant Form with its button"
       : "a question they answer in chat";
   return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
 }
 
+const joinAnd = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] || "");
+const button = (o) => (o.href ? `[${o.label}](${o.href})` : say(o.label, o.text));
+
+/**
+ * One button opens the product for everything added there, named by what gets added
+ * ("Add product price and website link"), since it is one panel however many details.
+ */
+function productButton(gaps) {
+  const onProduct = gaps.map((g) => g.fix).filter((f) => f?.href?.startsWith("/panel/products"));
+  const fields = [...new Set(onProduct.map((f) => f.field).filter(Boolean))];
+  return onProduct.length ? `[Add product ${joinAnd(fields)}](${onProduct[0].href})` : null;
+}
+
 function productBrief({ productCheck, closedGaps }) {
   const gaps = productCheck?.gaps || [];
+  const onProduct = productButton(gaps);
   return [
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Before researching, these product details are missing:",
-    ...gaps.map(productGapLine),
-    "Write one short message: each missing detail with why it matters and how to fix it. Nothing has been researched yet, and the other questions come after these, so ask only for these. Answers typed in chat are saved on their own.",
-    `End with these buttons, each on its own line, in this order, as the last thing in the message: ${productButtons(gaps).join(" ")}`,
+    ...gaps.map((g) => `- ${g.label}: ${g.why}. Fix: ${g.fix?.kind === "panel" ? "added on the product" : "a question they answer in chat"}.`),
+    "Write one short message: each missing detail with why it matters and how to fix it. Ask only for these: nothing has been researched yet, and every other question comes after.",
+    onProduct ? "You aren't told when they save the product, so ask them to tell you once they've added what's missing." : null,
+    `End with these buttons, each on its own line, as the last thing in the message: ${[onProduct, say("Continue without these", CONTINUE_WITHOUT_TEXT)].filter(Boolean).join(" ")}`,
+  ].filter(Boolean).join("\n");
+}
+
+function destinationBrief({ research, closedGaps }) {
+  const q = destinationQuestion(research?.sections);
+  const addsLink = q.options.some((o) => o.href);
+  return [
+    closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
+    `Research is done. One decision comes before the other questions: ${q.label.toLowerCase()}. ${q.why}.`,
+    "Write one short message about just this: lay out both sides for this business from [RESEARCH] and let them choose. Don't ask anything else yet.",
+    addsLink ? "You aren't told when they save the product, so tell them to let you know once the link is on." : null,
+    `End with these buttons, each on its own line, as the last thing in the message: ${q.options.map(button).join(" ")}`,
   ].filter(Boolean).join("\n");
 }
 
@@ -82,7 +83,7 @@ function gapsBrief({ research, closedGaps }) {
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Research is done. These are missing and would change the plan:",
     ...research.gaps.map(gapLine),
-    "Write one message: each missing item with why it matters and its fix. What you found goes in the strategy, not here. Answers typed in chat are saved on their own.",
+    "Write one message: each missing item with its fix and why it matters, said as what it changes for them (what a lead can cost, what a customer is worth). What you found goes in the strategy, not here. Answers typed in chat are saved on their own.",
     `End with ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message.`,
     "Don't write the strategy yet.",
   ].filter(Boolean).join("\n");
@@ -133,10 +134,11 @@ const BUILD = "Every ad has its creative agreed. Call build_campaign now; it bui
 export function renderPhaseBrief(phase, ctx = {}) {
   const body = phase === PHASES.INTAKE ? intakeBrief(ctx)
     : phase === PHASES.PRODUCT ? productBrief(ctx)
-      : phase === PHASES.GAPS ? gapsBrief(ctx)
-        : phase === PHASES.STRATEGY ? strategyBrief(ctx)
-          : phase === PHASES.CREATIVES ? creativesBrief(ctx)
-            : phase === PHASES.BUILD ? BUILD
-              : null;
+      : phase === PHASES.DESTINATION ? destinationBrief(ctx)
+        : phase === PHASES.GAPS ? gapsBrief(ctx)
+          : phase === PHASES.STRATEGY ? strategyBrief(ctx)
+            : phase === PHASES.CREATIVES ? creativesBrief(ctx)
+              : phase === PHASES.BUILD ? BUILD
+                : null;
   return body ? `[THIS STEP: ${phase}]\n${body}` : "";
 }
