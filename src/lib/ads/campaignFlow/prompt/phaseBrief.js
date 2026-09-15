@@ -57,7 +57,7 @@ Then write the blueprint for the owner, starting straight in on what you found. 
 - what you found and what it means for their business, with the evidence. Each finding is said here once, not again later in the message.
 - the plan: objective, daily budget, how long the test runs and the dates that matter, and the goals: what each result should cost and roughly how many to aim for
 - what the test answers, what judges it, and when that call can be made if costs land near the goal
-- who the ads talk to
+- who the ads talk to, and how that shapes the angles, hooks and copy
 - the ads: say how many and across which angles, then put ${ADS_MARKER} on its own line. It is replaced with every ad grouped by angle, with its hook, primary text, headline, offer and picture exactly as recorded, so never retype the copy.
 - the reason for each call you made (objective, test length, number of ads and angles, audience), argued from the math: what a shorter or longer test and fewer or more ads would buy instead.
 - the tradeoffs from propose_strategy in plain words, and anything they went ahead without: what it leaves open and what to send you to close it

@@ -24,8 +24,8 @@ const HAS_SOURCE = {
 const FINISHED = new Set(["finished_ad", "video_ad"]);
 
 const TRADEOFFS = {
-  budget_below_learning_floor: "The budget is below what it takes for Meta to finish learning, so results stay volatile for the whole test.",
-  test_ends_before_learning_finishes: "The test ends before Meta can finish learning.",
+  budget_below_learning_floor: "At the goal cost the budget is under the 50 results a week Meta uses to finish learning, so it keeps delivering but costs swing more and settle slower.",
+  test_ends_before_learning_finishes: "At the goal cost the test ends before Meta has finished learning, so its read comes from a campaign still settling.",
   projected_cost_above_break_even: "The expected cost per result is above break-even, so the test has to bring it down before more budget pays off.",
   lead_value_unknown: "A lead isn't a paying customer. Without knowing how many leads become customers, cost per lead can't be judged against the profit on a sale, so there is no cost at which to scale or pause yet.",
   offer_cost_unconfirmed: "Break-even after the offer rests on a margin cost nobody has confirmed.",

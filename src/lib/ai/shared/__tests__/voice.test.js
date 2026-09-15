@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BLOT_BEHAVIOR, BLOT_FORMAT, BLOT_VOICE } from "../voice";
+import { BLOT_BEHAVIOR, BLOT_FORMAT, BLOT_TOOL_POLICY, BLOT_VOICE } from "../voice";
 
 // BLOT_FORMAT is part of the Anthropic prompt-cache prefix for the unified
 // Blot agent, the analyst, and the intake conversation. Drift here
@@ -97,6 +97,16 @@ describe("the canonical example models the consultant close", () => {
     expect(examples.length).toBeGreaterThan(0);
     for (const block of examples) {
       expect(block).not.toMatch(/sound(s)? right|sound good|work for you|feel right|let me know if that works/i);
+    }
+  });
+});
+
+/** Projections are benchmarks until real results exist, so the voice treats them as goals to test against. */
+describe("BLOT_VOICE treats a projection as a goal", () => {
+  it("says so, and never teaches a projection as an outcome", () => {
+    expect(BLOT_VOICE).toContain("A projected number is a goal to test against");
+    for (const rules of [BLOT_VOICE, BLOT_TOOL_POLICY]) {
+      expect(rules).not.toMatch(/loses (about|~)\$|won't stabilize|math wins|degraded for the full run/);
     }
   });
 });

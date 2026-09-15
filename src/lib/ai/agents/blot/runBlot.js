@@ -916,7 +916,7 @@ async function runBlotImpl(args) {
   // refuse to appear without one. This line asked only for the classifier's label, so
   // a misread word bought Opus for a turn that had no campaign to analyse and no tool
   // to analyse it with. Live 2026-09-11: one "yes" about ad pictures, $2.08, 488s.
-  // The first strategy is written by Opus whatever the composer is set to; see phaseSettings.
+  // The strategy step runs on Opus whatever the composer is set to; see phaseSettings.
   // The rest of a campaign build runs on Auto's pick when the composer holds a fast, cheap
   // model: Gemini Flash Lite ran a whole gaps step live on 2026-09-15, lost the question it
   // was asking, and narrated drafting ads it had no tool to draft.

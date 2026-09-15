@@ -51,7 +51,7 @@ export const strategyInputSchema = z.object({
   daily_budget_cents: z.number().int().positive(),
   budget_origin: z.enum(["owner_stated", "blot_recommended"]).describe("owner_stated when they named the number, blot_recommended when you chose it."),
   buyer: z.object({
-    who: z.string(),
+    who: z.string().describe("Who they are by situation and what they want, for the angles, hooks and copy. Meta's Advantage+ audience finds the people, so no ages or demographics unless their own past campaigns showed them."),
     does_today: z.string().describe("What they do about the problem now."),
     believes: z.string().describe("A belief that stands between them and buying."),
     friction: z.string().describe("What stops them once they want it."),

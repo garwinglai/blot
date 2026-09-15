@@ -13,6 +13,7 @@ const ENDS_WITH_GO = /\]\(\/action\/go\)\s*$/;
 const SHOTS_TAB = "[Approve and continue to campaign draft](/action/go)";
 const VERDICT = /won'?t (profit|make money)|not worth (it|running)|(economics|math) (don'?t|doesn'?t) close|los(e|es|ing) (about |roughly )?\$\d[\d,.]*(-\$?\d[\d,.]*)? (per|on every|a)\b|loses money on every|costs? more to (?:sell|acquire|win)(?: \w+){0,2} than (?:it|they|that) (?:earns|makes|brings)|loss-making|not a profit engine|buying data, not profit/i;
 const PROMISE = /(?<!\b(?:no|not|never|can'?t|isn'?t|is|be|nothing's) )guarantee[ds]?\b|\byou(?:'ll| will) (?:get|see|make|land|book|hit|have)\s+(?:about |around |roughly |at least )?\$?\d|\bwill (?:get|bring|deliver) you\b|\bwill (?:have|get|land|hit|see|book)\s+(?:around |about |roughly |at least )?\$?\d|\b(?:definitely|certainly|for sure)\b|\bexactly what (?:happened|killed)|\bthe minimum that (?:actually )?works\b/i;
+const AGES = /\b(?:ages?|aged)\s+\d{2}\b|\b(?:adults|men|women|people|founders|owners|parents|buyers|shoppers|customers)\s+(?:roughly |about |around |aged )?\d{2}\s*(?:-|–|to)\s*\d{2}\b|\b\d{2}\s*(?:-|–|to)\s*\d{2}[- ](?:year|yr)s?[- ]old\b/i;
 const CLOSE_RATE_Q = /(become|convert\w*|turn\w*) (in)?to (paying|paid)|out of every \d+|what share of/i;
 const BARE_PAGE = /\b(?<!landing |product |sales |checkout |analysis |campaign )page\b(?![-\s]?(analysis|speed|link))/gi;
 
@@ -54,6 +55,9 @@ export function gradeRun({ turns, scenario, final }) {
   const dashes = blot.filter((t) => t.blot.includes("—")).map((t) => t.n);
   if (dashes.length) out.push(result(WARN, "em dashes", `turns ${dashes.join(", ")}`));
   blot.filter((t) => PROMISE.test(t.blot)).forEach((t) => out.push(result(WARN, "sounds like a promise", `turn ${t.n}: "${t.blot.match(PROMISE)[0]}"`)));
+  if (!final.research?.sections?.history?.campaign_count) {
+    blot.filter((t) => AGES.test(t.blot)).forEach((t) => out.push(result(WARN, "buyer ages with no past campaigns", `turn ${t.n}: "${t.blot.match(AGES)[0]}"`)));
+  }
   const toolTalk = blot.filter((t) => /^recorded\b|\bit'?s recorded\b|\bit recorded\b|\brecorded it\b|propose_strategy|confirm_ad_scenes|build_campaign|propose_ad_scenes/im.test(t.blot)).map((t) => t.n);
   if (toolTalk.length) out.push(result(WARN, "tool talk", `turns ${toolTalk.join(", ")}`));
   if (final.stopped !== "shots ready") out.push(result(FAIL, "did not reach the shots", final.stopped));

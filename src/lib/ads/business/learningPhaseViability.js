@@ -302,7 +302,7 @@ export function learningPhaseViabilityCheck({
   // pixel signal is the one consolation, NOT a reason to spend less on purpose.
   const stayCourseDetail =
     deliveryOutcome === "learning_limited_indefinite"
-      ? `Below the learning floor you'll stay in Learning Limited for the full run — not slow learning, signal-starved. Expect elevated CPAs, volatile delivery, and rising frequency. Best practice is to fund to the floor so the campaign actually exits learning. If your budget is genuinely capped here, the one consolation is the purchase pixel signal you can reuse in future lookalike/retargeting campaigns — a fallback, not a reason to choose this on purpose.`
+      ? `At the projected cost this stays Learning Limited for the run: it keeps delivering, but costs swing more and settle slower. Funding to the floor is what lets Meta finish learning. If the budget is capped here, it still buys real pixel signal and a real cost to plan from.`
       : `Close to the learning floor — a modest budget or audience adjustment can push the ad set out of Learning Limited. Optimizing for the right buyer signal is more valuable than fast-learning on clicks here.`;
   const remedies = [
     // Best practice leads: fund to the floor so the campaign exits learning.
