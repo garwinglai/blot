@@ -56,6 +56,8 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
     section("CREATIVES THEY SHARED", creatives),
   ];
   if (research.blind_to?.length) parts.push(`Could not see: ${research.blind_to.map((b) => BLIND[b] || b).join("; ")}.`);
+  const stillSkipped = (research.product_skipped || []).filter((g) => (g.id === "lead_page" ? !s.product?.url : s.product?.missing?.includes(g.id)));
+  if (stillSkipped.length) parts.push(`The owner went ahead without these product details: ${stillSkipped.map((g) => g.label.toLowerCase()).join(", ")}.`);
   if (research.gaps?.length) {
     parts.push(research.continued_without_at
       ? `The owner chose to go ahead without: ${research.gaps.map((g) => g.label.toLowerCase()).join(", ")}.`

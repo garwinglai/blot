@@ -56,6 +56,12 @@ export function buildEconomicsOption(priced, { currency = "USD" } = {}) {
 /** Signups, trials, bookings and calls are all leads: none of them is a paying customer yet. */
 const LEAD_GOAL = /\b(leads?|sign ?ups?|signing up|trials?|book(ing)?s?|calls?|demos?|quotes?|inquir|enquir|regist|waitlist|appointments?|consult)/i;
 
+/** Before anything is priced: a lead campaign is the kind they named, the only kind the product runs, or what their goal describes. */
+export function leadsLikelyFor({ objective = null, productType = null, goal = null } = {}) {
+  const candidates = candidateObjectives(objective, productType);
+  return candidates.includes("LEADS") && (candidates.length === 1 || LEAD_GOAL.test(goal || ""));
+}
+
 /**
  * A lead's worth, and where leads land, are asked for when a lead campaign is what they
  * want, or the only one that could run. Otherwise a sale campaign that priced fine can be

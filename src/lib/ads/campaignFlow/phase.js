@@ -1,18 +1,21 @@
 /**
  * Where a campaign conversation stands, read from what is saved on it.
  *
- * Four steps an owner walks: say what they want (intake), fill what research found
- * missing (gaps), agree a strategy, then agree the creatives it still needs. Each
+ * The steps an owner walks: say what they want (intake), fill in the product's details
+ * (product), answer what research found missing (gaps), agree a strategy, then agree the
+ * creatives it still needs. Each
  * step closes on a saved artifact, never on a guess about the latest message, so a
  * misread word can't skip a step or reopen one. Pure.
  */
 import { EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import { hasOpenGaps } from "./research/researchRecord";
+import { productCheckOpen } from "./research/productCheck";
 import { currentStrategy, isAgreed } from "./strategy/strategyRecord";
 
 export const PHASES = Object.freeze({
   CREATIVE: "creative",
   INTAKE: "intake",
+  PRODUCT: "product",
   GAPS: "gaps",
   STRATEGY: "strategy",
   CREATIVES: "creatives",
@@ -22,7 +25,7 @@ export const PHASES = Object.freeze({
 });
 
 /** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.GAPS, PHASES.STRATEGY, PHASES.CREATIVES, PHASES.BUILD]);
+const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.STRATEGY, PHASES.CREATIVES, PHASES.BUILD]);
 export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
@@ -51,12 +54,13 @@ export function agreeButtonLabel(strategyRecord) {
 
 export function resolveCampaignPhase({
   hasCampaignContext = false, activePlanId = null, activeProductId = null, campaignIntent = false,
-  research = null, strategy = null, scenes = [],
+  productCheck = null, research = null, strategy = null, scenes = [],
 } = {}) {
   if (hasCampaignContext) return PHASES.MANAGING;
   if (activePlanId) return PHASES.REVIEW;
   if (!campaignIntent) return activeProductId ? PHASES.CREATIVE : null;
-  if (!activeProductId || !research) return PHASES.INTAKE;
+  if (!activeProductId) return PHASES.INTAKE;
+  if (!research) return productCheckOpen(productCheck) ? PHASES.PRODUCT : PHASES.INTAKE;
   if (hasOpenGaps(research)) return PHASES.GAPS;
   if (!isAgreed(strategy)) return PHASES.STRATEGY;
   const approved = new Set((scenes || []).filter((s) => s?.approved_at).map((s) => s.ad_index));
@@ -67,6 +71,7 @@ export function resolveCampaignPhase({
 const STATUS = {
   [PHASES.CREATIVE]: "Working out your picture...",
   [PHASES.INTAKE]: "Working out what to ask...",
+  [PHASES.PRODUCT]: "Going over your product details...",
   [PHASES.GAPS]: "Going over what's missing...",
   [PHASES.STRATEGY]: "Working through your strategy...",
   [PHASES.CREATIVES]: "Working out your creatives...",
@@ -88,6 +93,6 @@ export function phaseSettings(phase, { strategy = null } = {}) {
   if (phase === PHASES.STRATEGY) {
     return { effortTier: EFFORT_TIERS.MID, forcedModel: "claude-opus", restingStatus: writesStrategy ? "Working out your strategy..." : STATUS[phase], writesStrategy };
   }
-  const effortTier = phase === PHASES.INTAKE || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
+  const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
   return { effortTier, forcedModel: null, restingStatus: STATUS[phase] || null, writesStrategy };
 }

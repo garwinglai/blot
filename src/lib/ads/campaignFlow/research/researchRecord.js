@@ -82,14 +82,14 @@ export function hasOpenGaps(record) {
  * they haven't seen yet: waving through a missing margin isn't waving through a
  * disconnected ad account.
  */
-function keepsContinuedWithout(existing, productId, gaps) {
+export function keepsContinuedWithout(existing, productId, gaps) {
   if (!existing?.continued_without_at || existing.product_id !== productId) return null;
   const seen = new Set((existing.gaps || []).map((g) => g.id));
   return (gaps || []).every((g) => seen.has(g.id)) ? existing.continued_without_at : null;
 }
 
 export async function persistResearch({
-  supabase, userId, conversationId, conversation, productId, intake, sections, gaps, blindTo, nowIso,
+  supabase, userId, conversationId, conversation, productId, intake, sections, gaps, blindTo, productSkipped = [], nowIso,
 }) {
   const at = nowIso || new Date().toISOString();
   return mergeConversationKey({
@@ -102,6 +102,8 @@ export async function persistResearch({
       sections,
       gaps: gaps || [],
       blind_to: blindTo || [],
+      // Product details the owner went ahead without in the product step.
+      product_skipped: productSkipped || [],
       gathered_at: at,
       continued_without_at: keepsContinuedWithout(existing, productId, gaps),
     }),

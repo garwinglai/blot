@@ -51,6 +51,7 @@ import {
 } from "@/lib/ads/campaignFlow/phase";
 import { advanceCampaignFlow } from "@/lib/ads/campaignFlow/advanceCampaignFlow";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
+import { readProductCheck } from "@/lib/ads/campaignFlow/research/productCheck";
 import { readStrategyRecord, currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
 import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
@@ -571,13 +572,14 @@ async function runBlotImpl(args) {
   // the one the owner's message just closed.
   const transcript = withCurrentUserMessage(history, userMessageContent);
   const referenceImageUrls = (productImages || []).filter((p) => p?.isReference && p?.url).map((p) => p.url);
+  let productCheck = readProductCheck(conversation, { productId: activeProductId });
   let research = readResearch(conversation, { productId: activeProductId });
   let strategyRecord = readStrategyRecord(conversation, { productId: activeProductId });
   const campaignIntent = hasCampaignIntent({
     conversation, activePlanId, hasCampaignContext, research, strategy: strategyRecord, scenes: adScenes,
   });
   const phaseOf = () => (simpleCreative ? null : resolveCampaignPhase({
-    hasCampaignContext, activePlanId, activeProductId, campaignIntent, research, strategy: strategyRecord, scenes: adScenes,
+    hasCampaignContext, activePlanId, activeProductId, campaignIntent, productCheck, research, strategy: strategyRecord, scenes: adScenes,
   }));
 
   let flowStep = {};
@@ -594,13 +596,14 @@ async function runBlotImpl(args) {
       console.error("[runBlot] campaign flow step failed:", err?.message || err);
       return {};
     });
+    productCheck = flowStep.productCheck ?? productCheck;
     research = flowStep.research ?? research;
     strategyRecord = flowStep.strategy ?? strategyRecord;
   }
   const phase = phaseOf();
   const phaseRun = phaseSettings(phase, { strategy: strategyRecord });
   const campaignTail = renderCampaignTail({
-    phase, research, strategy: strategyRecord, intake: flowStep.intake, closedGaps: flowStep.closedGaps,
+    phase, productCheck, research, strategy: strategyRecord, intake: flowStep.intake, closedGaps: flowStep.closedGaps,
     productTitle: activeProduct?.title || null, sharedImages, currency: adCurrency,
   });
   const agreedAwareness = currentStrategy(strategyRecord)?.strategy?.awareness || null;

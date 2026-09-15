@@ -90,6 +90,9 @@ const GAP_RULES = {
   lead_page: leadPage,
 };
 
+/** The product's own details, asked in their own step before research runs (productCheck). */
+export const PRODUCT_GAP_IDS = Object.freeze(["price", "margin", "product_type", "product_url", "lead_page"]);
+
 export function deriveGaps(sections, { intake = null } = {}) {
   const s = sections || {};
   const missing = [

@@ -16,7 +16,9 @@ function fakeSupabase(metadata = {}) {
 
 const t = (text) => [{ role: "assistant", content: "What can you spend and what do you want?" }, { role: "user", content: text }];
 const gathered = (gaps = []) => vi.fn(async () => ({ sections: { product: { found: true } }, gaps, blindTo: [], cacheUpdates: { past_meta_ad_sets: { at: "t" } }, progressRows: [] }));
-const args = (supabase, over = {}) => ({ supabase, userId: "u1", conversationId: "c1", conversation: { metadata: supabase.row.metadata }, productId: "p1", ...over });
+// A product with every detail the product step asks for, so research runs the turn intake completes.
+const COMPLETE = { id: "p1", title: "Blot", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev", product_type: "physical_product" };
+const args = (supabase, over = {}) => ({ supabase, userId: "u1", conversationId: "c1", conversation: { metadata: supabase.row.metadata }, productId: "p1", loadProduct: async () => COMPLETE, ...over });
 
 describe("advanceCampaignFlow", () => {
   it("waits for budget and goal before reading anything", async () => {
@@ -108,6 +110,70 @@ describe("advanceCampaignFlow", () => {
   });
 });
 
+// The product's own details come first, in their own message, before anything is researched.
+describe("the product step", () => {
+  const intakeTurn = async () => ({ daily_budget_cents: 5000, goal: "more free trial signups" });
+  const noLink = { ...COMPLETE, product_url: null, product_type: "subscription" };
+  const leadPage = { id: "lead_page", label: "A page for leads" };
+  const askedLeadPage = () => fakeSupabase({ campaign_product_check: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "more free trial signups" }, gaps: [leadPage], continued_without_at: null } });
+
+  it("asks for missing product details before researching anything", async () => {
+    const supabase = fakeSupabase();
+    const gather = gathered();
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("$50/day, more sales"), extract: async () => ({ daily_budget_cents: 5000, goal: "more sales" }), gather, loadProduct: async () => ({ ...COMPLETE, price_cents: null, product_url: null }) }));
+    expect(gather).not.toHaveBeenCalled();
+    expect(out.productCheck.gaps.map((g) => g.id)).toEqual(["price", "product_url"]);
+    expect(out.research).toBeNull();
+  });
+
+  it("researches the same turn when nothing about the product is missing", async () => {
+    const supabase = fakeSupabase();
+    const gather = gathered();
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("$50/day, more sales"), extract: async () => ({ daily_budget_cents: 5000, goal: "more sales" }), gather }));
+    expect(gather).toHaveBeenCalled();
+    expect(out.productCheck.gaps).toEqual([]);
+  });
+
+  it("closes the page question on an Instant Form tap, then researches", async () => {
+    const supabase = askedLeadPage();
+    const gather = gathered();
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("Use an Instant Form"), extract: async () => ({ lead_destination: "INSTANT_FORM" }), gather, loadProduct: async () => noLink }));
+    expect(gather).toHaveBeenCalled();
+    expect(out.closedGaps).toEqual(["A page for leads"]);
+    expect(out.intake.lead_destination).toBe("INSTANT_FORM");
+  });
+
+  // Adding the page when asked whether leads have one is the answer: leads go to it, and they
+  // aren't then asked website or form.
+  it("takes a page added after the page question as sending leads to it", async () => {
+    const supabase = askedLeadPage();
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("added it"), extract: async () => ({}), gather: gathered(), loadProduct: async () => ({ ...noLink, product_url: "https://blot.dev" }) }));
+    expect(out.intake.lead_destination).toBe("WEBSITE");
+    expect(supabase.row.metadata.campaign_research.intake.lead_destination).toBe("WEBSITE");
+  });
+
+  it("goes ahead without them on the button, and research notes what was skipped", async () => {
+    const supabase = askedLeadPage();
+    const extract = vi.fn();
+    const gather = gathered();
+    await advanceCampaignFlow(args(supabase, { transcript: t(CONTINUE_WITHOUT_TEXT), extract, gather, loadProduct: async () => noLink }));
+    expect(extract).not.toHaveBeenCalled();
+    expect(gather).toHaveBeenCalled();
+    expect(supabase.row.metadata.campaign_research.product_skipped).toEqual([leadPage]);
+    // Their "go ahead" was for the product details, not for questions research has yet to ask.
+    expect(supabase.row.metadata.campaign_research.continued_without_at).toBeNull();
+  });
+
+  it("keeps asking when an answer leaves something missing", async () => {
+    const supabase = fakeSupabase({ campaign_product_check: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "more sales" }, gaps: [{ id: "price", label: "Product price" }, { id: "margin", label: "Profit margin" }], continued_without_at: null } });
+    const gather = gathered();
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("margin is 60%"), extract: async () => ({ margin_pct: 60 }), gather, loadProduct: async () => ({ ...COMPLETE, price_cents: null }), saveFacts: async () => ({ saved: ["margin_percent"] }) }));
+    expect(gather).not.toHaveBeenCalled();
+    expect(out.closedGaps).toEqual(["Profit margin"]);
+    expect(out.productCheck.gaps.map((g) => g.id)).toEqual(["price"]);
+  });
+});
+
 describe("closing a gap in the answer", () => {
   it("saves a margin the owner typed before reading again, and names what closed", async () => {
     const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "margin", label: "Profit margin" }] } });
@@ -115,20 +181,6 @@ describe("closing a gap in the answer", () => {
     const out = await advanceCampaignFlow(args(supabase, { transcript: t("margin is about 60%"), extract: async () => ({ margin_pct: 60 }), gather: gathered([]), saveFacts }));
     expect(saveFacts).toHaveBeenCalledWith(expect.objectContaining({ productId: "p1", verified: { margin_pct: 60 } }));
     expect(out.closedGaps).toEqual(["Profit margin"]);
-  });
-
-  // Asked whether leads have a page, adding one is the answer: leads go to it, and they aren't
-  // then asked website or form.
-  it("takes a page added after the lead-page question as sending leads to it", async () => {
-    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "more signups" }, gaps: [{ id: "lead_page", label: "A page for leads" }] } });
-    const withPage = vi.fn(async () => ({
-      sections: { product: { found: true }, page: { url: "https://blot.dev/signup" }, economics: { leads_likely: true } },
-      gaps: [{ id: "lead_destination", label: "Where leads go" }], blindTo: [], cacheUpdates: {}, progressRows: [],
-    }));
-    const out = await advanceCampaignFlow(args(supabase, { transcript: t("added it"), extract: async () => ({}), gather: withPage }));
-    expect(out.intake.lead_destination).toBe("WEBSITE");
-    expect(out.closedGaps).toEqual(["A page for leads"]);
-    expect(supabase.row.metadata.campaign_research).toMatchObject({ intake: { lead_destination: "WEBSITE" }, gaps: [] });
   });
 
   const asked = () => fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "lead_value" }, { id: "customer_lifetime" }] } });

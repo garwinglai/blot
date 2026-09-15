@@ -22,7 +22,7 @@ import { buildPageSection } from "./pageSection";
 import { buildAccountSection } from "./accountSection";
 import { buildCreativesSection } from "./creativesSection";
 import { buildEconomicsSection, buildEconomicsOption, candidateObjectives, resultNoun } from "./economicsSection";
-import { deriveGaps } from "./gaps";
+import { deriveGaps, PRODUCT_GAP_IDS } from "./gaps";
 
 export async function gatherResearch({
   supabase, userId, conversation, productId, productTitle = null, intake,
@@ -95,5 +95,7 @@ export async function gatherResearch({
     creatives,
   };
   const { gaps, blindTo } = deriveGaps(sections, { intake });
-  return { sections, gaps, blindTo, cacheUpdates: cacheIo.cacheUpdates, progressRows: progress.rows() };
+  // The product's own details were asked in the product step before this ran.
+  const questions = gaps.filter((g) => !PRODUCT_GAP_IDS.includes(g.id));
+  return { sections, gaps: questions, blindTo, cacheUpdates: cacheIo.cacheUpdates, progressRows: progress.rows() };
 }

@@ -60,6 +60,22 @@ describe("renderCampaignTail", () => {
 });
 
 describe("a choice the owner makes in the gaps step", () => {
+  it("asks the product's details in their own step, before research", () => {
+    const productCheck = { gaps: [{ id: "price", label: "Product price", why: "break-even comes from it", fix: { kind: "panel", href: "/panel/products?searchQuery=Blot", label: "Add the price" } }] };
+    const tail = renderCampaignTail({ phase: PHASES.PRODUCT, productCheck, research: null, closedGaps: ["Profit margin"] });
+    expect(tail).toContain("[THIS STEP: product]");
+    expect(tail).toContain("Just fixed: Profit margin.");
+    expect(tail).toContain("- Product price: break-even comes from it. Fix: button: [Add the price](/panel/products?searchQuery=Blot).");
+    expect(tail).toContain("ask only for these");
+    expect(tail).not.toContain("[RESEARCH]");
+  });
+
+  it("names the product details the owner went ahead without, while they are still missing", () => {
+    const skipped = { ...research, product_skipped: [{ id: "margin", label: "Profit margin" }, { id: "lead_page", label: "A page for leads" }], sections: { ...research.sections, product: { ...research.sections.product, missing: ["margin"], url: "https://blot.dev" } } };
+    const tail = renderCampaignTail({ phase: PHASES.STRATEGY, research: skipped });
+    expect(tail).toContain("The owner went ahead without these product details: profit margin.");
+  });
+
   it("lays out both sides and gives each as a button", () => {
     const gap = { id: "lead_destination", label: "Where leads go", why: "both have a cost", fix: { kind: "choice", options: [{ label: "Send them to blot.dev", text: "Send leads to my website" }, { label: "Use an Instant Form", text: "Use an Instant Form" }] } };
     const brief = renderPhaseBrief(PHASES.GAPS, { research: { gaps: [gap] } });

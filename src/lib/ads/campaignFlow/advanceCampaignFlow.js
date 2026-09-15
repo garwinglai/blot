@@ -17,7 +17,9 @@ import { mergeConversationKey } from "./mergeConversationKey";
 import { extractIntake } from "./intake/extractIntake";
 import { intakeComplete } from "./intake/verifyIntake";
 import { gatherResearch } from "./research/gatherResearch";
-import { deriveGaps } from "./research/gaps";
+import { defaultReaders } from "./research/researchReaders";
+import { readProductCheck, productCheckOpen } from "./research/productCheck";
+import { checkProduct } from "./productStep";
 import { readResearch, hasOpenGaps, mergeIntake, persistResearch, markContinuedWithout, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord, isAgreed, markStrategyAgreed } from "./strategy/strategyRecord";
 import { saveProductFacts } from "./research/saveProductFacts";
@@ -46,25 +48,35 @@ const ownerSaidDone = (transcript) => {
   return /^(ok |okay |all )?done\b/.test(said) && said.split(" ").length <= 6 && !HOLD.test(said);
 };
 
-async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
+async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso }) {
   if (saved && ownerWentAhead(transcript)) {
     await markContinuedWithout({ ...io, nowIso });
     return { gathered: false };
   }
-  const verified = await extract({ transcript, productTitle, meter });
-  const intake = mergeIntake(saved?.intake, verified, { currency });
+  // Before research, the product step: its details are asked on their own, first.
+  const check = saved ? null : readProductCheck(io.conversation, { productId });
+  const skippedProduct = productCheckOpen(check) && ownerWentAhead(transcript);
+  const verified = skippedProduct ? {} : await extract({ transcript, productTitle, meter });
+  const intake = mergeIntake(saved?.intake ?? check?.intake, verified, { currency });
   if (!intakeComplete(intake)) return { gathered: false, intake };
 
-  const { supabase, userId } = io;
-  if (saved) await saveFacts({ supabase, userId, productId, gaps: saved.gaps, verified });
-  const { out, closedGaps, intake: settled } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
+  let product = null;
+  if (saved) {
+    await saveFacts({ supabase: io.supabase, userId: io.userId, productId, gaps: saved.gaps, verified });
+  } else {
+    const wentAhead = skippedProduct || Boolean(check && (verified.continue_without || ownerSaidDone(transcript)));
+    product = await checkProduct({ io, check, productId, intake, verified, wentAhead, emitSSE, loadProduct, saveFacts, nowIso });
+    if (productCheckOpen(product.check)) return { gathered: false, intake: product.intake, closedGaps: product.closedGaps };
+  }
+  const settled = product?.intake || intake;
+  const { out, closedGaps } = await readAgain({ io, saved, productId, productTitle, intake: settled, gatherArgs, emitSSE, gather, nowIso });
   // Saved and re-read first, so an answer sent with "skip the rest" still counts. Going
   // ahead covers what they were asked, not a gap this read has only just found.
   const asked = new Set((saved?.gaps || []).map((g) => g.id));
   if (saved && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
     await markContinuedWithout({ ...io, nowIso });
   }
-  return { gathered: true, intake: settled, closedGaps };
+  return { gathered: true, intake: settled, closedGaps: saved ? closedGaps : product.closedGaps };
 }
 
 async function readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso }) {
@@ -72,18 +84,16 @@ async function readAgain({ io, saved, productId, productTitle, intake, gatherArg
   try {
     emitSSE?.({ type: "thinking", step: saved ? "Checking what you fixed..." : "Researching your business..." });
   } catch { /* the stream may already be closed */ }
-  let out = await gather({ supabase, userId, conversation, productId, productTitle, intake, emitSSE, ...gatherArgs });
-  // Asked whether leads have a page, they added one: that is their answer, so leads go to it.
-  const addedLeadPage = saved?.gaps?.some((g) => g.id === "lead_page") && out.sections?.page?.url && !intake.lead_destination;
-  const settled = addedLeadPage ? { ...intake, lead_destination: "WEBSITE" } : intake;
-  if (addedLeadPage) out = { ...out, ...deriveGaps(out.sections, { intake: settled }) };
+  const out = await gather({ supabase, userId, conversation, productId, productTitle, intake, emitSSE, ...gatherArgs });
   // Sequential on purpose: two writes to the same metadata row at once lose one key.
   if (Object.keys(out.cacheUpdates || {}).length) {
     await mergeConversationKey({ ...io, key: "strategist_cache", mutate: (existing) => ({ ...(existing || {}), ...out.cacheUpdates }) });
   }
-  await persistResearch({ ...io, productId, intake: settled, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, nowIso });
+  const productCheck = readProductCheck(conversation, { productId });
+  const productSkipped = productCheck?.continued_without_at ? productCheck.gaps.map(({ id, label }) => ({ id, label })) : [];
+  await persistResearch({ ...io, productId, intake, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, productSkipped, nowIso });
   const stillOpen = new Set(out.gaps.map((g) => g.id));
-  return { out, intake: settled, closedGaps: (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label) };
+  return { out, closedGaps: (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label) };
 }
 
 /**
@@ -96,8 +106,8 @@ async function readLateAnswer({ io, saved, productId, productTitle, transcript, 
   const intake = mergeIntake(saved.intake, verified, { currency });
   const rateChanged = ["close_rate_pct", "lead_value_cents"].some((k) => (intake[k] ?? null) !== (saved.intake?.[k] ?? null));
   if (!wrote.length && !rateChanged) return { gathered: false };
-  const { closedGaps, intake: settled } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
-  return { gathered: true, intake: settled, closedGaps };
+  const { closedGaps } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
+  return { gathered: true, intake, closedGaps };
 }
 
 const skippedAQuestion = (research) => Boolean(research?.continued_without_at) && (research.gaps || []).some((g) => g.fix?.kind === "ask");
@@ -105,7 +115,7 @@ const skippedAQuestion = (research) => Boolean(research?.continued_without_at) &
 export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
   currency = "USD", gatherArgs = {}, emitSSE = null, meter,
-  extract = extractIntake, gather = gatherResearch, saveFacts = saveProductFacts, nowIso,
+  extract = extractIntake, gather = gatherResearch, loadProduct = defaultReaders.loadProduct, saveFacts = saveProductFacts, nowIso,
 }) {
   const io = { supabase, userId, conversationId, conversation };
   // No product yet: nothing to research, but what they said about budget and goal still
@@ -115,7 +125,7 @@ export async function advanceCampaignFlow({
     return { gathered: false, intake: mergeIntake(null, verified, { currency }), research: null, strategy: null };
   }
   const saved = readResearch(conversation, { productId });
-  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso };
+  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso };
   let step = { gathered: false };
 
   if (!saved || hasOpenGaps(saved)) {
@@ -133,6 +143,7 @@ export async function advanceCampaignFlow({
 
   return {
     ...step,
+    productCheck: readProductCheck(conversation, { productId }),
     research: readResearch(conversation, { productId }),
     strategy: readStrategyRecord(conversation, { productId }),
   };

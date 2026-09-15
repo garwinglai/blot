@@ -10,6 +10,8 @@ const base = { campaignIntent: true, activeProductId: "p1" };
 describe("resolveCampaignPhase", () => {
   it("walks intake, gaps, strategy, creatives, build on saved artifacts", () => {
     expect(resolveCampaignPhase({ ...base })).toBe(PHASES.INTAKE);
+    expect(resolveCampaignPhase({ ...base, productCheck: { product_id: "p1", gaps: [{ id: "price" }], continued_without_at: null } })).toBe(PHASES.PRODUCT);
+    expect(resolveCampaignPhase({ ...base, productCheck: { product_id: "p1", gaps: [{ id: "price" }], continued_without_at: "t" } })).toBe(PHASES.INTAKE);
     expect(resolveCampaignPhase({ ...base, activeProductId: null, research: research() })).toBe(PHASES.INTAKE);
     expect(resolveCampaignPhase({ ...base, research: research({ gaps: [{ id: "margin" }] }) })).toBe(PHASES.GAPS);
     expect(resolveCampaignPhase({ ...base, research: research({ gaps: [{ id: "margin" }], continued_without_at: "t" }) })).toBe(PHASES.STRATEGY);

@@ -40,6 +40,16 @@ function gapLine(g) {
   return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
 }
 
+function productBrief({ productCheck, closedGaps }) {
+  return [
+    closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
+    "Before researching, these product details are missing:",
+    ...(productCheck?.gaps || []).map(gapLine),
+    "Write one short message: each missing detail with why it matters and its fix. Nothing has been researched yet, and the other questions come after these, so ask only for these. Answers typed in chat are saved on their own.",
+    `End with ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message.`,
+  ].filter(Boolean).join("\n");
+}
+
 function gapsBrief({ research, closedGaps }) {
   return [
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
@@ -53,14 +63,14 @@ function gapsBrief({ research, closedGaps }) {
 
 const BLUEPRINT = `Write the strategy now, from [RESEARCH] and what the owner said.
 Design it the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, then size the ads and the length to answer it.
-First call propose_strategy with the whole strategy. It returns the math and the tradeoffs, or what to fix first. Fix it and call again until it goes through.
+First call propose_strategy with the whole strategy. It returns the numbers and the tradeoffs, or what to fix first. Fix it and call again until it goes through.
 Then write the blueprint for the owner, starting straight in on what you found. Cover, in whatever order and format reads best:
 - what you found and what it means for their business, with the evidence. Each finding is said here once, not again later in the message.
 - the plan: objective, daily budget, how long the test runs and the dates that matter, and the goals: what each result should cost and roughly how many to aim for
 - what the test answers, what judges it, and when that call can be made if costs land near the goal
 - who the ads talk to, and how that shapes the angles, hooks and copy
 - the ads: say how many and across which angles, then put ${ADS_MARKER} on its own line. It is replaced with every ad grouped by angle, with its hook, primary text, headline, offer and picture exactly as recorded, so never retype the copy.
-- the reason for each call you made (objective, test length, number of ads and angles, audience), argued from the math: what a shorter or longer test and fewer or more ads would buy instead.
+- the reason for each call you made (objective, test length, number of ads and angles, audience), argued from the numbers: what a shorter or longer test and fewer or more ads would buy instead.
 - the tradeoffs from propose_strategy in plain words, and anything they went ahead without: what it leaves open and what to send you to close it
 - how you'll judge it once live and adjust: when to read it, what cost scales, what cost pauses
 End by asking for their go, with the go_button propose_strategy returned on its own line as the last thing in the message.`;
@@ -95,10 +105,11 @@ const BUILD = "Every ad has its creative agreed. Call build_campaign now; it bui
 
 export function renderPhaseBrief(phase, ctx = {}) {
   const body = phase === PHASES.INTAKE ? intakeBrief(ctx)
-    : phase === PHASES.GAPS ? gapsBrief(ctx)
-      : phase === PHASES.STRATEGY ? strategyBrief(ctx)
-        : phase === PHASES.CREATIVES ? creativesBrief(ctx)
-          : phase === PHASES.BUILD ? BUILD
-            : null;
+    : phase === PHASES.PRODUCT ? productBrief(ctx)
+      : phase === PHASES.GAPS ? gapsBrief(ctx)
+        : phase === PHASES.STRATEGY ? strategyBrief(ctx)
+          : phase === PHASES.CREATIVES ? creativesBrief(ctx)
+            : phase === PHASES.BUILD ? BUILD
+              : null;
   return body ? `[THIS STEP: ${phase}]\n${body}` : "";
 }
