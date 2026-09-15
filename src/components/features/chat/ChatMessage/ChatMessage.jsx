@@ -234,15 +234,6 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   },
 }; }
 
-// Collapse blank-line gaps before panel buttons so they fold into the prior paragraph
-// and render inline instead of being parsed as their own <p> block. Reply buttons are
-// left on their own line: each is a full-width row, and so is a line of buttons that
-// starts with a panel button, rather than being folded into the sentence above it.
-function inlinePanelLinks(md) {
-  if (!md) return md;
-  return md.replace(/\n[ \t]*\n+(\[[^\]\n]+\]\(\/panel\/[^)\n]+\))(?![^\n]*\]\(\/action\/)/g, " $1");
-}
-
 // Hide card markers ([[SETUP_CARD]], [[PROFIT_CARD]], [[FUNNEL_CARD]]) and
 // partial mid-stream prefixes (e.g. "[[PROFIT_") so they never flash as
 // literal text. Cards themselves are inserted via splitProseWithCards.
@@ -270,7 +261,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   if (!isUser) {
     return (
       <div className={`${PROSE_BODY} leading-relaxed text-[14px]`}>
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{liftReplyTabs(restoreChoiceTabs(inlinePanelLinks(clean))) || ""}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{liftReplyTabs(restoreChoiceTabs(clean)) || ""}</ReactMarkdown>
       </div>
     );
   }
@@ -279,7 +270,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   if (isCampaign) {
     return (
       <div className="text-[14px] leading-relaxed text-ink [&_strong]:font-semibold">
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean)}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{clean}</ReactMarkdown>
       </div>
     );
   }

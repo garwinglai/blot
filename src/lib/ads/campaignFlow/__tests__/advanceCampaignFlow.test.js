@@ -114,7 +114,7 @@ describe("advanceCampaignFlow", () => {
 describe("the product step", () => {
   const intakeTurn = async () => ({ daily_budget_cents: 5000, goal: "more free trial signups" });
   const noLink = { ...COMPLETE, product_url: null, product_type: "subscription" };
-  const leadPage = { id: "lead_page", label: "A page for leads" };
+  const leadPage = { id: "lead_page", label: "A website for leads" };
   const askedLeadPage = () => fakeSupabase({ campaign_product_check: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "more free trial signups" }, gaps: [leadPage], continued_without_at: null } });
 
   it("asks for missing product details before researching anything", async () => {
@@ -139,7 +139,7 @@ describe("the product step", () => {
     const gather = gathered();
     const out = await advanceCampaignFlow(args(supabase, { transcript: t("Use an Instant Form"), extract: async () => ({ lead_destination: "INSTANT_FORM" }), gather, loadProduct: async () => noLink }));
     expect(gather).toHaveBeenCalled();
-    expect(out.closedGaps).toEqual(["A page for leads"]);
+    expect(out.closedGaps).toEqual(["A website for leads"]);
     expect(out.intake.lead_destination).toBe("INSTANT_FORM");
   });
 

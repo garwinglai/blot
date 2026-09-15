@@ -8,7 +8,8 @@ import { DESTINATION_REPLIES } from "./researchRecord";
  * (no campaign history, a page that would not load). Gaps are asked once, together.
  * Blind spots are stated in the strategy and never asked. Pure.
  */
-const panel = (href, label) => ({ kind: "panel", href, label });
+/** `field` names what is added there, so several fixes on one panel can share one button ("Add product price and website link"). */
+const panel = (href, label, field = null) => ({ kind: "panel", href, label, ...(field && { field }) });
 const ask = () => ({ kind: "ask" });
 const picker = (type) => ({ kind: "picker", picker: type });
 const choice = (options) => ({ kind: "choice", options });
@@ -34,13 +35,13 @@ function leadDestination(s) {
   };
 }
 
-/** A lead campaign with no page link: whether they have a page, or leads go to an Instant Form. */
+/** A lead campaign with no website link: whether they have a website for signups, or leads go to an Instant Form. */
 function leadPage(s) {
   return {
-    label: "A page for leads",
-    why: "the product has no page link. If they have a page where people sign up, adding it sends leads there and Blot reads it for the strategy. If not, leads go to an Instant Form: a short form that opens inside Facebook or Instagram with their name and email already filled in, so it usually brings more leads for less, and they arrive as contact details to follow up rather than visits to the site. Their call, and the strategy is built on it",
+    label: "A website for leads",
+    why: "the product has no website link. If they have a website where people sign up, adding its link sends leads there and Blot reads the page for the strategy. If not, leads go to an Instant Form: a short form that opens inside Facebook or Instagram with their name and email already filled in, so it usually brings more leads for less, and they arrive as contact details to follow up rather than visits to the site. Their call, and the strategy is built on it",
     fix: choice([
-      { label: "Add the page link", href: productHref(s.product) },
+      { ...panel(productHref(s.product), "Add product website link", "website link") },
       { label: "Use an Instant Form", text: DESTINATION_REPLIES.INSTANT_FORM },
     ]),
   };
@@ -53,17 +54,17 @@ function leadPage(s) {
  * leads go is asked leadPage instead.)
  */
 function productUrl(s, intake) {
-  const fix = panel(productHref(s.product), "Add the page link");
+  const fix = panel(productHref(s.product), "Add product website link", "website link");
   const read = "and no page is read for the strategy until it's on the product";
   const objective = intake?.objective;
   if (objective === "AWARENESS" || objective === "ENGAGEMENT") {
-    return { label: "Product page link", why: `optional for this campaign, since Meta runs it on the ad itself. With one the ads can send people to the page, ${read}`, fix };
+    return { label: "Product website link", why: `optional for this campaign, since Meta runs it on the ad itself. With one the ads can send people to the website, ${read}`, fix };
   }
   if (intake?.lead_destination === "WEBSITE") {
-    return { label: "Product page link", why: `they chose to send leads to their website, so Meta won't launch the campaign without this page, ${read}`, fix };
+    return { label: "Product website link", why: `they chose to send leads to their website, so Meta won't launch the campaign without its link, ${read}`, fix };
   }
   const kind = objective === "TRAFFIC" ? "traffic" : "sales";
-  return { label: "Product page link", why: `a ${kind} campaign sends people to this page, so Meta won't launch one without it, ${read}`, fix };
+  return { label: "Product website link", why: `a ${kind} campaign sends people to this website, so Meta won't launch one without its link, ${read}`, fix };
 }
 
 function productHref(product) {
@@ -72,7 +73,7 @@ function productHref(product) {
 }
 
 const GAP_RULES = {
-  price: (s) => ({ label: "Product price", why: "break-even and every cost target are computed from it", fix: panel(productHref(s.product), "Add the price") }),
+  price: (s) => ({ label: "Product price", why: "break-even and every cost target are computed from it", fix: panel(productHref(s.product), "Add product price", "price") }),
   margin: () => ({ label: "Profit margin", why: "without it there is no break-even, so no way to say what a sale can cost", fix: ask() }),
   product_url: productUrl,
   product_type: () => ({ label: "What kind of product this is", why: "it decides which campaign type fits how they sell", fix: ask() }),

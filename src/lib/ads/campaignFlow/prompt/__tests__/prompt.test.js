@@ -61,17 +61,31 @@ describe("renderCampaignTail", () => {
 
 describe("a choice the owner makes in the gaps step", () => {
   it("asks the product's details in their own step, before research", () => {
-    const productCheck = { gaps: [{ id: "price", label: "Product price", why: "break-even comes from it", fix: { kind: "panel", href: "/panel/products?searchQuery=Blot", label: "Add the price" } }] };
+    const productCheck = { gaps: [{ id: "price", label: "Product price", why: "break-even comes from it", fix: { kind: "panel", href: "/panel/products?searchQuery=Blot", label: "Add product price", field: "price" } }] };
     const tail = renderCampaignTail({ phase: PHASES.PRODUCT, productCheck, research: null, closedGaps: ["Profit margin"] });
     expect(tail).toContain("[THIS STEP: product]");
     expect(tail).toContain("Just fixed: Profit margin.");
-    expect(tail).toContain("- Product price: break-even comes from it. Fix: button: [Add the price](/panel/products?searchQuery=Blot).");
+    expect(tail).toContain("- Product price: break-even comes from it. Fix: added on the product, with the product button.");
     expect(tail).toContain("ask only for these");
+    expect(tail).toContain("[Add product price](/panel/products?searchQuery=Blot) [Continue without these](/action/say?text=Continue%20without%20these)");
     expect(tail).not.toContain("[RESEARCH]");
   });
 
+  // Everything added on the product opens the same panel, so it is one button, named by what gets added.
+  it("gives every detail added on the product one button, before the Instant Form and going ahead", () => {
+    const href = "/panel/products?searchQuery=Blot";
+    const productCheck = { gaps: [
+      { id: "price", label: "Product price", why: "w", fix: { kind: "panel", href, label: "Add product price", field: "price" } },
+      { id: "margin", label: "Profit margin", why: "w", fix: { kind: "ask" } },
+      { id: "lead_page", label: "A website for leads", why: "w", fix: { kind: "choice", options: [{ kind: "panel", href, label: "Add product website link", field: "website link" }, { label: "Use an Instant Form", text: "Use an Instant Form" }] } },
+    ] };
+    const brief = renderPhaseBrief(PHASES.PRODUCT, { productCheck });
+    expect(brief).toContain(`in this order, as the last thing in the message: [Add product price and website link](${href}) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form) [Continue without these](/action/say?text=Continue%20without%20these)`);
+    expect(brief.match(/\/panel\/products/g)).toHaveLength(1);
+  });
+
   it("names the product details the owner went ahead without, while they are still missing", () => {
-    const skipped = { ...research, product_skipped: [{ id: "margin", label: "Profit margin" }, { id: "lead_page", label: "A page for leads" }], sections: { ...research.sections, product: { ...research.sections.product, missing: ["margin"], url: "https://blot.dev" } } };
+    const skipped = { ...research, product_skipped: [{ id: "margin", label: "Profit margin" }, { id: "lead_page", label: "A website for leads" }], sections: { ...research.sections, product: { ...research.sections.product, missing: ["margin"], url: "https://blot.dev" } } };
     const tail = renderCampaignTail({ phase: PHASES.STRATEGY, research: skipped });
     expect(tail).toContain("The owner went ahead without these product details: profit margin.");
   });

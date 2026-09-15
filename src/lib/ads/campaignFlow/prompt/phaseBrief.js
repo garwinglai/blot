@@ -40,13 +40,40 @@ function gapLine(g) {
   return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
 }
 
+const joinAnd = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] || "");
+
+/**
+ * The product step's buttons: one that opens the product for everything added there, named
+ * by what gets added ("Add product price and website link"), then any reply the details
+ * offer instead, then going ahead without them. One product button however many details it
+ * covers, since they all open the same panel.
+ */
+function productButtons(gaps) {
+  const fixes = gaps.flatMap((g) => (g.fix?.kind === "choice" ? g.fix.options : [g.fix])).filter(Boolean);
+  const onProduct = fixes.filter((f) => f.href?.startsWith("/panel/products"));
+  const fields = [...new Set(onProduct.map((f) => f.field).filter(Boolean))];
+  return [
+    onProduct.length ? `[Add product ${joinAnd(fields)}](${onProduct[0].href})` : null,
+    ...fixes.filter((f) => f.text).map((f) => say(f.label, f.text)),
+    say("Continue without these", CONTINUE_WITHOUT_TEXT),
+  ].filter(Boolean);
+}
+
+function productGapLine(g) {
+  const fix = g.fix?.kind === "panel" ? "added on the product, with the product button"
+    : g.fix?.kind === "choice" ? "add the website link on the product with the product button, or use an Instant Form with its button"
+      : "a question they answer in chat";
+  return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
+}
+
 function productBrief({ productCheck, closedGaps }) {
+  const gaps = productCheck?.gaps || [];
   return [
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Before researching, these product details are missing:",
-    ...(productCheck?.gaps || []).map(gapLine),
-    "Write one short message: each missing detail with why it matters and its fix. Nothing has been researched yet, and the other questions come after these, so ask only for these. Answers typed in chat are saved on their own.",
-    `End with ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message.`,
+    ...gaps.map(productGapLine),
+    "Write one short message: each missing detail with why it matters and how to fix it. Nothing has been researched yet, and the other questions come after these, so ask only for these. Answers typed in chat are saved on their own.",
+    `End with these buttons, each on its own line, in this order, as the last thing in the message: ${productButtons(gaps).join(" ")}`,
   ].filter(Boolean).join("\n");
 }
 

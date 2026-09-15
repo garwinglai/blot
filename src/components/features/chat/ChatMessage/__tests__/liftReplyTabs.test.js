@@ -18,12 +18,18 @@ describe("liftReplyTabs", () => {
 
   // Live 2026-09-15: "[Add the page link](/panel/...) [Use an Instant Form](/action/say...)" on one line showed the label twice.
   it("puts a panel button and a tab written side by side on their own lines, without repeating a label", () => {
-    const md = "- If not, an Instant Form.\n\n[Add the page link](/panel/products?searchQuery=Blot) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)";
-    expect(liftReplyTabs(md)).toBe("- If not, an Instant Form.\n\n[Add the page link](/panel/products?searchQuery=Blot)\n\n[Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)");
+    const md = "- If not, an Instant Form.\n\n[Add product website link](/panel/products?searchQuery=Blot) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)";
+    expect(liftReplyTabs(md)).toBe("- If not, an Instant Form.\n\n[Add product website link](/panel/products?searchQuery=Blot)\n\n[Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)");
   });
 
-  it("leaves panel links and plain text alone", () => {
-    const md = "Add it here: [Add the page link](/panel/products?searchQuery=Shoe) when you can.";
+  // A panel button is the same row as a tab, so it leaves a sentence the same way.
+  it("lifts a panel button out of a sentence like a tab", () => {
+    const md = "Add it here: [Add product price](/panel/products?searchQuery=Shoe) when you can.";
+    expect(liftReplyTabs(md)).toBe("Add it here: **Add product price** when you can.\n\n[Add product price](/panel/products?searchQuery=Shoe)");
+  });
+
+  it("leaves plain text and outside links alone", () => {
+    const md = "See [our site](https://blot.dev) when you can.";
     expect(liftReplyTabs(md)).toBe(md);
   });
 });

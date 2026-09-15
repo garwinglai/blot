@@ -38,7 +38,7 @@ describe("the product page link", () => {
   const noUrl = { product: { found: true, missing: ["product_url"] } };
 
   it("is required for a sales campaign, and nothing is read in its place", () => {
-    expect(why(noUrl)).toMatch(/^a sales campaign sends people to this page, so Meta won't launch one without it/);
+    expect(why(noUrl)).toMatch(/^a sales campaign sends people to this website, so Meta won't launch one without its link/);
     expect(why(noUrl, { objective: "TRAFFIC" })).toMatch(/^a traffic campaign/);
     expect(why(noUrl)).not.toMatch(/homepage/i);
   });
@@ -51,7 +51,7 @@ describe("the product page link", () => {
     expect(gaps.map((g) => g.id)).toEqual(["lead_page"]);
     expect(gaps[0].why).toContain("Instant Form: a short form that opens inside Facebook or Instagram");
     expect(gaps[0].fix.options).toEqual([
-      { label: "Add the page link", href: "/panel/products" },
+      { kind: "panel", label: "Add product website link", href: "/panel/products", field: "website link" },
       { label: "Use an Instant Form", text: "Use an Instant Form" },
     ]);
   });
@@ -72,7 +72,7 @@ describe("deriveGaps", () => {
   it("turns each missing input into one gap with a way to fix it", () => {
     const { gaps } = deriveGaps(sectionsFor({ product: { id: "p", title: "Ellie Pad" } }));
     const byId = Object.fromEntries(gaps.map((g) => [g.id, g]));
-    expect(byId.price.fix).toEqual({ kind: "panel", href: "/panel/products?searchQuery=Ellie%20Pad", label: "Add the price" });
+    expect(byId.price.fix).toEqual({ kind: "panel", href: "/panel/products?searchQuery=Ellie%20Pad", label: "Add product price", field: "price" });
     expect(byId.margin.fix.kind).toBe("ask");
     expect(byId.buyer.fix.href).toBe("/panel/brandkit?tab=avatar");
     expect(byId.meta_connection.fix.href).toBe("/panel/integrations");

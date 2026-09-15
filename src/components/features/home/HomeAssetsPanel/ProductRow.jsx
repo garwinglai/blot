@@ -279,13 +279,15 @@ export default function ProductRow({ product, images = [], onChangeImage, select
               className={`${CELL} text-[10px] text-slate min-w-0`}
             />
           ) : (
+            // An empty link stays visible: Blot's "Add product website link" button opens this
+            // panel, and a field that appears only on hover leaves nothing to click.
             <span
               onClick={(e) => { e.stopPropagation(); setIsEditingUrl(true); }}
               className={`${CELL} block truncate text-[10px] leading-tight cursor-text min-w-0 ${
-                url ? "text-slate/45 hover:text-plum/60" : "text-slate/30 hover:text-plum/60 opacity-0 group-hover:opacity-100"
+                url ? "text-slate/45 hover:text-plum/60" : "text-plum/70 hover:text-plum"
               }`}
             >
-              {url ? url.replace(/^https?:\/\//, "") : "Add URL"}
+              {url ? url.replace(/^https?:\/\//, "") : "+ Add website link"}
             </span>
           )}
         </div>
