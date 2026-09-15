@@ -23,8 +23,11 @@ export default function useStepTimings(pipelineSteps) {
         const was = next[idx];
         if (ps.status === "active") {
           if (!was?.startedAt) next[idx] = { startedAt: Date.now() };
-        } else if (ps.status === "done" && was?.startedAt && !was?.duration) {
-          next[idx] = { ...was, duration: Math.round((Date.now() - was.startedAt) / 1000) };
+        } else if (ps.status === "done" && was?.durationMs == null) {
+          // The emitter's own measurement wins: several rows can start and finish inside
+          // one network chunk, where this clock would see no time pass at all.
+          if (ps.ms != null) next[idx] = { ...was, durationMs: ps.ms };
+          else if (was?.startedAt) next[idx] = { ...was, durationMs: Date.now() - was.startedAt };
         }
       });
       return next;

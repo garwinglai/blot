@@ -373,7 +373,7 @@ export function useChat(conversationId) {
             // runId (image/video tools) identifies one generation, so the step
             // timers restart when a turn runs a second one.
             const next = steps.map((s) => ({
-              label: s.label, status: s.status || "pending", runId: s.runId || null,
+              label: s.label, status: s.status || "pending", runId: s.runId || null, ms: s.ms ?? null,
             }));
             setPipelineSteps(next);
 

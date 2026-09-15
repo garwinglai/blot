@@ -6,7 +6,7 @@ import { BlotMascot } from "@/components/ui/Icons";
 import { ALL_PHRASES, PLAN_PHRASES, pickFromPool } from "@/lib/ai/shared/thinkingPhrases";
 import PipelineProgress from "./PipelineProgress";
 import useStepTimings from "./useStepTimings";
-import useThinkingTrail, { trailAsSteps } from "./useThinkingTrail";
+import useThinkingTrail, { trailAsSteps, stepsBefore } from "./useThinkingTrail";
 
 const CYCLE_INTERVAL_MS = 3000;
 
@@ -57,11 +57,21 @@ function useElapsed() {
  * @param {string} step - Current thinking label (e.g. "Generating image...")
  * @param {boolean} cycling - When true, rotate through quirky phrases (main chat only)
  */
-function PipelineStepsBlock({ pipelineSteps }) {
+function PipelineStepsBlock({ pipelineSteps, before = [] }) {
   const timings = useStepTimings(pipelineSteps);
   // The step list IS the progress read — no "Step X of Y" counter on top of it.
-  return <PipelineProgress pipelineSteps={pipelineSteps} timings={timings} />;
+  // What the turn did before this list sits above it, with its own times.
+  const { steps: earlier, timings: earlierTimings } = trailAsSteps(before);
+  const shifted = Object.fromEntries(Object.entries(timings).map(([i, t]) => [Number(i) + earlier.length, t]));
+  return <PipelineProgress pipelineSteps={[...earlier, ...pipelineSteps]} timings={{ ...earlierTimings, ...shifted }} />;
 }
+
+/**
+ * The first thing the server says on every turn. Shown from the moment the message is
+ * sent, because the wait for the server's first word is part of reading it, and a
+ * header that shows nothing real for those seconds leaves them out of every time below.
+ */
+const FIRST_STEP = "Reading your message...";
 
 export default function ThinkingIndicator({
   step,
@@ -71,7 +81,23 @@ export default function ThinkingIndicator({
   const [cycledPhrase, setCycledPhrase] = useState(null);
   const cycleTimerRef = useRef(null);
   const elapsed = useElapsed();
-  const trail = useThinkingTrail(step);
+  const trail = useThinkingTrail(step, { initial: cycling && !step ? FIRST_STEP : null });
+  /** Whether the server has said anything yet this turn. Until it has, the header says the step it will say first. */
+  const [heardFromServer, setHeardFromServer] = useState(Boolean(step));
+  useEffect(() => { if (step) setHeardFromServer(true); }, [step]);
+  /**
+   * The header's label when the current checklist started, so the steps before it stay
+   * put when a new label arrives while the finished list is still up.
+   */
+  const [runLabel, setRunLabel] = useState(null);
+  const lastRunId = useRef(undefined);
+  const runId = pipelineSteps?.[0]?.runId ?? null;
+  const listed = pipelineSteps?.length > 0;
+  useEffect(() => {
+    if (!listed || lastRunId.current === runId) return;
+    lastRunId.current = runId;
+    setRunLabel(step);
+  }, [listed, runId, step]);
   /**
    * Whether the list is showing. Open by default; the owner's click wins for
    * the rest of the turn.
@@ -134,7 +160,7 @@ export default function ThinkingIndicator({
    */
   const displayPhrase = hasPipeline
     ? step || "Building your plan"
-    : step || cycledPhrase || "Pondering...";
+    : step || (cycling && !heardFromServer ? FIRST_STEP : cycledPhrase) || "Pondering...";
 
   const { steps: trailSteps, timings: trailTimings } = trailAsSteps(trail);
 
@@ -225,7 +251,7 @@ export default function ThinkingIndicator({
             open. */}
         {hasPipeline && (
           <div className={TRAILING_GUTTER}>
-            <PipelineStepsBlock pipelineSteps={pipelineSteps} />
+            <PipelineStepsBlock pipelineSteps={pipelineSteps} before={stepsBefore(trail, runLabel)} />
           </div>
         )}
         {/* The same rows the build checklist draws, over this turn's own history.

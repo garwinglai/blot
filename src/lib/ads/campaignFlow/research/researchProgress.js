@@ -6,10 +6,14 @@
  * replaced with what it found ("Found 3 past campaigns worth comparing"). Rows run in
  * parallel, so several can be active at once. Timers on the client are keyed by row
  * index and runId, so rows are only ever appended.
+ *
+ * A finished row carries how long its work took, measured here. Reads finish in tens of
+ * milliseconds and arrive in the same network chunk, so a clock in the browser can only
+ * guess, and it guessed "1s" for work that took 0.1s.
  */
 import { randomUUID } from "crypto";
 
-export function createResearchProgress(emitSSE) {
+export function createResearchProgress(emitSSE, { now = Date.now } = {}) {
   const emit = typeof emitSSE === "function" ? emitSSE : null;
   const runId = randomUUID();
   const rows = [];
@@ -18,14 +22,14 @@ export function createResearchProgress(emitSSE) {
   const publish = () => {
     if (!emit) return;
     try {
-      emit({ type: "pipeline_plan", steps: rows.map(({ label, status }) => ({ label, status, runId })) });
+      emit({ type: "pipeline_plan", steps: rows.map(({ label, status, ms }) => ({ label, status, runId, ...(ms == null ? {} : { ms }) })) });
     } catch { /* the stream may already be closed */ }
   };
 
   const settle = (key, status, label) => {
     const i = indexByKey.get(key);
     if (i == null) return;
-    rows[i] = { label: label || rows[i].label, status };
+    rows[i] = { ...rows[i], label: label || rows[i].label, status, ms: now() - rows[i].startedAt };
     publish();
   };
 
@@ -33,13 +37,13 @@ export function createResearchProgress(emitSSE) {
     start(key, label) {
       if (indexByKey.has(key)) return;
       indexByKey.set(key, rows.length);
-      rows.push({ label, status: "active" });
+      rows.push({ label, status: "active", startedAt: now() });
       publish();
     },
     done: (key, label) => settle(key, "done", label),
     /** Finished without a result. Still "done": a failed read is not work left to do. */
     missed: (key, label) => settle(key, "done", label),
-    rows: () => rows.map((r) => ({ ...r })),
+    rows: () => rows.map(({ label, status, ms }) => ({ label, status, ms })),
   };
 }
 

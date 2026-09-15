@@ -2,14 +2,15 @@
 
 import { motion, AnimatePresence } from "motion/react";
 import { CheckCircleIcon } from "@heroicons/react/24/outline";
+import { formatStepTime } from "./stepTime";
 
 function StepRow({ ps, idx, timings }) {
   const t = timings[idx];
-  const seconds =
-    ps.status === "done" && t?.duration != null
-      ? t.duration
+  const time =
+    ps.status === "done" && t?.durationMs != null
+      ? formatStepTime(t.durationMs)
       : ps.status === "active" && t?.startedAt
-        ? Math.max(0, Math.floor((Date.now() - t.startedAt) / 1000))
+        ? `${Math.max(0, Math.floor((Date.now() - t.startedAt) / 1000))}s`
         : null;
   const isDone = ps.status === "done";
   const isActive = ps.status === "active";
@@ -43,8 +44,8 @@ function StepRow({ ps, idx, timings }) {
       >
         {ps.label}
       </span>
-      {seconds != null && (
-        <span className="text-[11px] tabular-nums text-slate/40 shrink-0">{seconds}s</span>
+      {time != null && (
+        <span className="text-[11px] tabular-nums text-slate/40 shrink-0">{time}</span>
       )}
     </motion.div>
   );
@@ -59,7 +60,7 @@ export default function PipelineProgress({ pipelineSteps, timings }) {
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="mt-2.5 flex flex-col gap-1 max-h-48 overflow-y-auto"
+          className="mt-2.5 flex flex-col gap-1 max-h-80 overflow-y-auto"
         >
           {pipelineSteps.map((ps, idx) => (
             <StepRow key={idx} ps={ps} idx={idx} timings={timings} />

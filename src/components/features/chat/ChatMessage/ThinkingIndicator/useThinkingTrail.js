@@ -17,11 +17,16 @@ import { useEffect, useState } from "react";
  * flight, so it unmounts when the answer lands and remounts on the next one.
  * Nothing to clear, and no way for one turn's trail to bleed into the next.
  *
+ * `initial` starts the trail at the moment the turn was sent, before the server's first
+ * label arrives, so the time spent waiting for it is part of the record rather than
+ * missing from it.
+ *
  * @param {string|null} step the label on screen right now.
+ * @param {{initial?: string|null}} [options]
  * @returns {{label: string, startedAt: number, endedAt: number|null}[]}
  */
-export default function useThinkingTrail(step) {
-  const [trail, setTrail] = useState([]);
+export default function useThinkingTrail(step, { initial = null } = {}) {
+  const [trail, setTrail] = useState(() => (initial ? [{ label: initial, startedAt: Date.now(), endedAt: null }] : []));
   useEffect(() => {
     setTrail((prev) => appendToTrail(prev, step, Date.now()));
   }, [step]);
@@ -75,12 +80,20 @@ export function trailAsSteps(trail) {
     timings[idx] =
       entry.endedAt == null
         ? { startedAt: entry.startedAt }
-        : {
-            startedAt: entry.startedAt,
-            // Never show "0s" for a step that genuinely ran. Sub-second work
-            // still happened, and a zero reads as a row that did nothing.
-            duration: Math.max(1, Math.round((entry.endedAt - entry.startedAt) / 1000)),
-          };
+        : { startedAt: entry.startedAt, durationMs: entry.endedAt - entry.startedAt };
   });
   return { steps, timings };
+}
+
+/**
+ * The steps a checklist came after: everything in the trail before the label that was on
+ * screen when the checklist started. Shown above the checklist, so the list covers the
+ * same time as the clock in its header instead of only the part since the list appeared.
+ *
+ * @param {{label: string, startedAt: number, endedAt: number|null}[]} trail
+ * @param {string|null} runLabel the header label when the checklist's run began.
+ */
+export function stepsBefore(trail, runLabel) {
+  const at = runLabel ? trail.findLastIndex((entry) => entry.label === runLabel) : -1;
+  return at > 0 ? trail.slice(0, at) : [];
 }

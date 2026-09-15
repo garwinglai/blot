@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { appendToTrail, trailAsSteps } from "../useThinkingTrail";
+import { appendToTrail, trailAsSteps, stepsBefore } from "../useThinkingTrail";
+import { formatStepTime } from "../stepTime";
 
 /**
  * The list behind the caret on the thinking indicator — the record of what a
@@ -89,23 +90,44 @@ describe("the trail drawn as checklist rows", () => {
         ["Designing your ad...", 4000],
       ]),
     );
-    expect(timings[0].duration).toBe(3);
-    expect(timings[1].duration).toBeUndefined();
+    expect(timings[0].durationMs).toBe(3000);
+    expect(timings[1].durationMs).toBeUndefined();
     expect(timings[1].startedAt).toBe(4000);
   });
 
-  // Pins: a sub-second step still reports at least 1s, never 0.
-  it("never reports a completed step as taking no time", () => {
+  // Pins: a sub-second step says it took under a second, never a rounded-up "1s" or "0s".
+  it("says a quick step took under a second", () => {
     const { timings } = trailAsSteps(
       walk([
         ["Loading your brand kit...", 1000],
         ["Pricing your budget...", 1200],
       ]),
     );
-    expect(timings[0].duration).toBe(1);
+    expect(formatStepTime(timings[0].durationMs)).toBe("<1s");
+    expect(formatStepTime(9300)).toBe("9s");
+    expect(formatStepTime(undefined)).toBeNull();
   });
 
   it("is empty before anything has happened", () => {
     expect(trailAsSteps([])).toEqual({ steps: [], timings: {} });
+  });
+});
+
+describe("the steps a checklist came after", () => {
+  // Pins: the research list shows the wait before it, so its times add up to the header's clock.
+  it("keeps what came before the checklist's own label, and nothing after it", () => {
+    const trail = walk([
+      ["Reading your message...", 0],
+      ["Researching your business...", 10500],
+      ["Going over what's missing...", 20000],
+    ]);
+    expect(stepsBefore(trail, "Researching your business...").map((e) => e.label)).toEqual(["Reading your message..."]);
+    expect(formatStepTime(trailAsSteps(stepsBefore(trail, "Researching your business...")).timings[0].durationMs)).toBe("11s");
+  });
+
+  it("adds nothing when the checklist started the turn or its label is unknown", () => {
+    const trail = walk([["Designing your ad...", 0]]);
+    expect(stepsBefore(trail, "Designing your ad...")).toEqual([]);
+    expect(stepsBefore(trail, null)).toEqual([]);
   });
 });
