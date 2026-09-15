@@ -24,6 +24,14 @@ describe("ActionTab", () => {
     expect(sent).toEqual(["Continue without these gaps"]);
   });
 
+  it("can open something instead of sending a reply, looking the same", () => {
+    let opened = 0;
+    const tab = ActionTab({ label: "You build the campaign, ask Blot for help", onClick: () => { opened += 1; } });
+    tab.props.onClick();
+    expect(opened).toBe(1);
+    expect(renderToStaticMarkup(tab)).toContain("w-full");
+  });
+
   it("can't be tapped once the conversation moved past it", () => {
     const html = renderToStaticMarkup(createElement(ActionTab, { label: "Continue without these", onSendMessage: () => {}, stale: true }));
     expect(html).toMatch(/disabled=""/);

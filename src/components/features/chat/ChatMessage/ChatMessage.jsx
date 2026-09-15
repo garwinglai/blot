@@ -626,7 +626,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // on the product question rather than rebuilding the flow in chat.
               openPanel("campaigns", { create: "manual" });
             }}
-            disabled={!onSendMessage}
+            disabled={!onSendMessage || goChipStale}
           />
         )}
         {message.metadata?.new_campaign_choice && !hiddenChoiceMessageIds?.has(message.id) && (
