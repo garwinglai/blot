@@ -9,6 +9,7 @@ import { adLabelList } from "@/lib/ads/creative/adNumbering";
 import { PHASES, adsNeedingCreative, agreeButtonLabel } from "../phase";
 import { currentStrategy } from "../strategy/strategyRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
+import { ADS_MARKER } from "./renderAdsBlock";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
 const SCENES_GO_BUTTON = "[Approve and continue to campaign draft](/action/go)";
@@ -55,7 +56,7 @@ Then write the blueprint for the owner, starting straight in on what you found. 
 - what you found and what it means for their business, with the evidence. Each finding is said here once, not again later in the message.
 - the plan: objective, daily budget, how long the test runs and the dates that matter, what each result should cost and what they can expect to get
 - who the ads talk to
-- how many ads and angles, and for each ad its angle, hook, primary text and headline, plus the offer if there is one. Show an ad built on their own image with its thumbnail beside its copy.
+- the ads: say how many and across which angles, then put ${ADS_MARKER} on its own line. It is replaced with every ad grouped by angle, with its hook, primary text, headline, offer and picture exactly as recorded, so never retype the copy.
 - the reason for each call you made (objective, test length, number of ads and angles, audience), argued from the math: what a shorter or longer test and fewer or more ads would buy instead. If the math says the set can't be read, change it or say why it still fits.
 - the tradeoffs from propose_strategy in plain words, and anything they went ahead without: what it leaves open and what to send you to close it
 - how you'll judge it once live: when to read it, what cost scales, what cost pauses
@@ -69,7 +70,7 @@ function strategyBrief({ strategy, closedGaps, research }) {
     "The strategy in [STRATEGY] is waiting on the owner.",
     closedGaps?.length ? `They just gave you what was open (${closedGaps.join(", ")}), and [RESEARCH] is read again with it. Call propose_strategy with the revised strategy so the numbers use it.${onBenchmarks(research) ? " The cost is still a benchmark, so any gap to break-even is what the test has to beat." : ""}` : null,
     "Answer questions about it from [STRATEGY] and [RESEARCH].",
-    "If they want something changed, or what they said changes your recommendation, make the call and call propose_strategy with the full revised strategy and a change_summary. Show what changed and what it did to the numbers rather than the whole blueprint again.",
+    `If they want something changed, or what they said changes your recommendation, make the call and call propose_strategy with the full revised strategy and a change_summary. Show what changed and what it did to the numbers rather than the whole blueprint again. If any ad's copy changed, put ${ADS_MARKER} on its own line to show the ads as now recorded.`,
     `End every reply with [${agreeButtonLabel(strategy)}](/action/go) on its own line, so they can approve whenever they're ready.`,
   ].filter(Boolean).join("\n");
 }

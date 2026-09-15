@@ -100,6 +100,7 @@ async function runScenario(scenario) {
         strategyChanged: (now.meta.campaign_strategy?.current || 0) !== (prev.meta.campaign_strategy?.current || 0),
         shotsDrafted: drafted(now.meta) > drafted(prev.meta),
         closeRatePct: now.meta.campaign_research?.intake?.close_rate_pct ?? null,
+        strategyAds: (now.meta.campaign_strategy?.versions || []).find((v) => v.n === now.meta.campaign_strategy?.current)?.strategy?.ads || [],
       };
       turns.push(turn);
       console.log(`  [${scenario.name}] turn ${n} -> ${stepAfter} in ${wire.seconds}s on ${now.model}`);

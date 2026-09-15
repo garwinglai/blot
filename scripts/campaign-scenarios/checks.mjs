@@ -31,6 +31,11 @@ export function gradeRun({ turns, scenario, final }) {
   turns.filter((t) => t.strategyChanged && !ENDS_WITH_GO.test(t.blot || "")).forEach((t) => out.push(result(FAIL, "strategy without go tab", `turn ${t.n}`)));
   turns.filter((t) => t.shotsDrafted && !(t.blot || "").trimEnd().endsWith(SHOTS_TAB)).forEach((t) => out.push(result(FAIL, "shots without approve tab", `turn ${t.n}`)));
 
+  const blueprint = turns.find((t) => t.strategyChanged);
+  const missingCopy = (blueprint?.strategyAds || []).filter((ad) => !(blueprint.blot || "").includes(ad.primary_text.split(/[—;]/)[0].slice(0, 30).trim()));
+  if (blueprint && missingCopy.length) out.push(result(FAIL, "blueprint missing ad copy", `turn ${blueprint.n}: ${missingCopy.length} of ${blueprint.strategyAds.length} ads' primary text not shown`));
+  blot.filter((t) => t.blot.includes("{{ads}}")).forEach((t) => out.push(result(FAIL, "ads placeholder leaked", `turn ${t.n}`)));
+
   const speed = String(final.research?.sections?.page?.speed || "").match(/(\d+(?:\.\d+)?)\s*s\b/)?.[1];
   if (speed) {
     const said = blot.filter((t) => new RegExp(`\\b${speed.replace(".", "\\.")}\\s*(s|sec|seconds)\\b`, "i").test(t.blot)).map((t) => t.n);

@@ -51,6 +51,7 @@ describe("renderCampaignTail", () => {
     const tail = renderCampaignTail({ phase: PHASES.STRATEGY, research: { ...research, gaps: [] } });
     expect(tail).toMatch(/First call propose_strategy/);
     expect(tail).toContain("go_button");
+    expect(tail).toContain("then put {{ads}} on its own line");
   });
 
 });

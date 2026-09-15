@@ -113,6 +113,26 @@ describe("checkStrategy", () => {
     expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "ads_too_thin_to_read_individually"]);
   });
 
+  /** Live 2026-09-14 (9ab58ecb): 4 ads over 14 days at about 5 sales each, defended as "longer just delays the decision". */
+  it("says what would make thin ads readable: fewer ads, or the days these ads need", () => {
+    const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 20000, ads: [ad(), ad({ angle: "B" }), ad({ angle: "C" }), ad({ angle: "D" })] });
+    const p = { ...priced, projected: { ...priced.projected, cents: 13600 } };
+    const { warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: p, product: BLOT, nowIso: NOW }), priced: p });
+    // $200 a day at $136 is 20 sales over 14 days: 5 per ad with 4, and 25 per ad needs 68 days.
+    expect(warnings.find((w) => w.code === "ads_too_thin_to_read_individually").say)
+      .toBe("Each ad gets about 5 results over 14 days, short of the 25 it takes to pick a winner, so the read is directional. No ad count or length within six weeks reaches 25 at this budget, so read the angles together.");
+    const cheaper = { ...p, projected: { ...p.projected, cents: 4000 } };
+    const { warnings: w2 } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: cheaper, product: BLOT, nowIso: NOW }), priced: cheaper });
+    expect(w2.find((w) => w.code === "ads_too_thin_to_read_individually").say).toContain("2 ads over the same 14 days would give each 35, or these 4 ads would need 20 days.");
+  });
+
+  it("refuses a monthly price in the copy that isn't the subscription's", () => {
+    const withPrice = strategy({ findings: [{ claim: "x", source: "owner" }], ads: [ad({ primary_text: "$50/month after a 7-day free trial." }), ad({ angle: "B", headline: "Just $59 a month" })] });
+    const product = { found: true, type: "subscription", title: "Blot", price_display: "$59" };
+    const { errors } = checkStrategy({ strategy: withPrice, sections: { ...sections, product }, math: computeStrategyMath({ strategy: withPrice, priced, product: BLOT, nowIso: NOW }), priced });
+    expect(errors).toEqual(["Ad 1's copy says $50 a month, but Blot is $59 a month. Use that price or leave the price out."]);
+  });
+
   /** Live 2026-09-14 (a474751b): benchmark costs were argued as "you won't profit from this run". */
   it("frames a benchmark cost as a gap for the test to close, and the owner's own history as the result", () => {
     const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 5000 });
