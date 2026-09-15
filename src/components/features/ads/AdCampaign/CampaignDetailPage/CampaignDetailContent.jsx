@@ -32,7 +32,6 @@ import GeneratingBanner from "./GeneratingBanner";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
 import { buildCompleteness } from "@/lib/ads/plan/completeness";
-import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
 import LaunchProgressModal from "./LaunchProgressModal";
@@ -395,11 +394,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     () => buildCompleteness({
       planData: plan?.plan_data,
       creatives: readinessCohort?.creatives || [],
-      // The same product page the Destination field shows, so a link added to the product
-      // after the build clears the ad's marker.
-      planLandingUrl: getPlanLandingUrl(plan?.plan_data, products),
     }),
-    [plan?.plan_data, readinessCohort?.creatives, products],
+    [plan?.plan_data, readinessCohort?.creatives],
   );
   const planComplete = completeness.campaign.missing.length === 0 && !!plan?.plan_data;
   const adSetsReady =

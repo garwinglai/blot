@@ -39,7 +39,7 @@ const SALES_CONVERSION_EVENTS = new Set(["PURCHASE", "INITIATE_CHECKOUT", "ADD_T
  * Set ONE ad set's conversion location. Mirrors buildDestinationUpdate's field
  * mapping (optimization_goal / destination_type / promoted_object) so an edit
  * produces the same shapes the builder + push resolver expect — but only for the
- * ad set at `index`. WEBSITE also stamps the ad set's landing_url.
+ * ad set at `index`. The link itself lives on each ad's Destination, never here.
  *
  * Instant Form vs website-lead-form is a LEADS concept: only a LEADS campaign
  * fires the LEAD event. For a SALES / upper-funnel campaign the destination is
@@ -47,7 +47,7 @@ const SALES_CONVERSION_EVENTS = new Set(["PURCHASE", "INITIATE_CHECKOUT", "ADD_T
  * (never LEAD), or Meta rejects the push. So for non-LEADS objectives this only
  * (re)confirms a WEBSITE destination with the plan's sales event.
  */
-export function buildAdSetDestinationUpdate(planData, index, location, landingUrl = null) {
+export function buildAdSetDestinationUpdate(planData, index, location) {
   // objective arrives as Blot short ("LEADS") OR Meta long ("OUTCOME_LEADS")
   // depending on how the plan was built — normalize so both read as leads.
   const isLeads = normalizeToBlotObjective(planData?.objective) === "LEADS";
@@ -68,7 +68,6 @@ export function buildAdSetDestinationUpdate(planData, index, location, landingUr
         optimization_event: salesEvent,
         destination_type: "WEBSITE",
         promoted_object: { pixel_id: pixelId, custom_event_type: salesEvent, page_id: null, application_id: null, object_store_url: null },
-        landing_url: landingUrl || a.landing_url || null,
       };
     });
     return adSetContainerPartial(planData, next);
@@ -94,7 +93,6 @@ export function buildAdSetDestinationUpdate(planData, index, location, landingUr
       ...a,
       conversion_location: loc,
       optimization_goal, optimization_event: event, destination_type, promoted_object,
-      ...(loc === "WEBSITE" ? { landing_url: landingUrl || a.landing_url || null } : {}),
     };
   });
   return adSetContainerPartial(planData, next);
@@ -132,12 +130,6 @@ export function buildAdSetNameUpdate(planData, index, name) {
   const next = getAdSets(planData).map((a, i) =>
     i === index ? { ...a, name_override: clean || null, name: clean || a.name } : a
   );
-  return adSetContainerPartial(planData, next);
-}
-
-/** Set ONE website ad set's landing URL (no destination change). */
-export function buildAdSetLandingUrlUpdate(planData, index, landingUrl) {
-  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, landing_url: landingUrl || null } : a));
   return adSetContainerPartial(planData, next);
 }
 

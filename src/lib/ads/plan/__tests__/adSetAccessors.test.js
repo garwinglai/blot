@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   getAdSets, replaceAdSets, updateAdSetAt, getAdSetDestination,
-  getAdSetLeadFormId, getAdSetLandingUrl, hasMultipleAdSets, getCreativeAdSetIndex,
+  getAdSetLeadFormId, hasMultipleAdSets, getCreativeAdSetIndex,
 } from "../adSetAccessors";
 
 describe("getCreativeAdSetIndex", () => {
@@ -95,10 +95,6 @@ describe("form id + landing url + multiplicity", () => {
     expect(getAdSetLeadFormId({ lead_form_id: "plan1" }, { lead_form_id: "as1" })).toBe("as1");
     expect(getAdSetLeadFormId({ lead_form_id: "plan1" }, {})).toBe("plan1");
     expect(getAdSetLeadFormId({}, {})).toBeNull();
-  });
-  it("returns the ad set's landing url override or null", () => {
-    expect(getAdSetLandingUrl({ landing_url: "https://x.com/lp" })).toBe("https://x.com/lp");
-    expect(getAdSetLandingUrl({})).toBeNull();
   });
   it("detects multiple ad sets", () => {
     expect(hasMultipleAdSets(flat([{}, {}]))).toBe(true);

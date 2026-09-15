@@ -12,16 +12,10 @@ import { adNeedsPageLink } from "@/lib/ads/plan/pageLinkRule";
  * Destination — where the ad click goes (labeled "Destination" in the UI;
  * persisted under the landing_url row key).
  *
- * Pre-fills with the plan's product URL so the user sees the actual
- * destination in the input by default. They only need to edit when they
- * want a different per-ad destination (e.g. a collection page or future
- * lead form). An empty value means "fall back to the plan product URL"
- * — Meta push reads creative.landing_url first then falls back to the
- * plan URL, so an unedited row stays clean in the DB.
- *
- * Saved via useFieldSaver with row_key="landing_url" — only writes when
- * the user actually changes the displayed value, so we don't persist
- * the product URL onto every cohort row just by rendering the editor.
+ * This field IS the ad's link: push sends exactly what is here and nothing
+ * else. Blot fills it with the product's page when it builds the ads, so an
+ * empty field means there was no link to fill. Saved via useFieldSaver with
+ * row_key="landing_url".
  *
  * Instant Form campaigns don't send clicks to a URL — leads fill out a
  * Meta form inside the ad. The destination is campaign-wide (one form for
@@ -32,11 +26,11 @@ import { adNeedsPageLink } from "@/lib/ads/plan/pageLinkRule";
  * traffic and website leads can't launch without one, so an empty field says so and the
  * ad is marked unfinished. Awareness and engagement can run without one.
  */
-export default function LandingUrlField({ planId, adIndex, creative, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved }) {
+export default function LandingUrlField({ planId, adIndex, creative, planData = null, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved }) {
   if (leadDestination === "INSTANT_FORM") {
     return <InstantFormDestination planId={planId} adIndex={adIndex} creative={creative} leadFormName={leadFormName} leadFormSpec={leadFormSpec} onLeadFormSaved={onLeadFormSaved} />;
   }
-  return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} planLandingUrl={planLandingUrl} required={adNeedsPageLink(planData, creative)} onSaved={onSaved} />;
+  return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} required={adNeedsPageLink(planData, creative)} onSaved={onSaved} />;
 }
 
 // Instant Form: the in-ad form for THIS ad. Prefers the ad's own form and
@@ -87,31 +81,19 @@ function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadF
   );
 }
 
-function WebsiteLandingUrl({ planId, adIndex, creative, planLandingUrl, required, onSaved }) {
-  // Each ad carries its own landing URL on the cohort row. Newly seeded
-  // rows get the plan's product URL baked in at seed time (see ensureSeed
-  // in runBatch.js). For legacy rows where landing_url is still null, fall
-  // back to planLandingUrl as the initial display value so the field is
-  // prefilled out of the gate. Nullish coalescing — NOT `||` — so an
-  // explicit empty string (user-cleared override) stays empty instead of
-  // snapping back to the plan URL.
-  const initialValue = creative.landing_url ?? planLandingUrl ?? "";
+function WebsiteLandingUrl({ planId, adIndex, creative, required, onSaved }) {
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "landing_url",
-    currentValue: initialValue,
+    currentValue: creative.landing_url ?? "",
     onSaved,
   });
-
-  // Hint reflects "no per-ad override yet" — the displayed URL is coming
-  // from the plan, not from a user edit on this row.
-  const isUsingProductUrl = creative.landing_url == null && Boolean(planLandingUrl);
   const empty = !String(value || "").trim();
 
   return (
     <FieldShell
       label="Destination"
-      info="Where people go when they tap this ad. Defaults to your product URL. Change it to send this ad somewhere specific, like a collection or landing page."
-      hint={isUsingProductUrl ? "from product URL" : required ? null : "optional"}
+      info="Where people go when they tap this ad, like your product page or a landing page."
+      hint={required ? null : "optional"}
       saving={saving}
       error={error}
       required={required}

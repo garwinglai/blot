@@ -34,7 +34,7 @@ import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
 import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
-import { linkFor } from "@/lib/ads/plan/pageLinkRule";
+import { adPageLink } from "@/lib/ads/plan/pageLinkRule";
 import { normalizeWebUrl } from "@/lib/utils/webUrl";
 import { isUnresolvedAudience } from "@/lib/ads/business/retentionAudience";
 import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
@@ -128,7 +128,7 @@ function utmTags(campaignName, angleId, urlParams = null) {
  */
 export async function pushPlanToMeta({
   accessToken, adAccountId, planData, campaignName,
-  experiments, generatedAds, pixelId, landingPageUrl,
+  experiments, generatedAds, pixelId,
   pageId: pageIdOverride, instagramUserId: igUserIdOverride, brandKit,
   // Defensive net for past-customer exclusion. The strategist SHOULD wire this
   // into plan_data ad_set targeting; this catches the case where the plan was
@@ -192,7 +192,7 @@ export async function pushPlanToMeta({
       const result = await pushSingleCampaign({
         accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
         metaObjective, pixelId, ctaType, specialAdCategories, isLifetime,
-        experiments, generatedAds, landingPageUrl,
+        experiments, generatedAds,
         defensiveExclusionAudienceId, log,
       });
       createdCampaignIds.push(result.metaCampaignId);
@@ -221,7 +221,7 @@ export async function pushPlanToMeta({
 async function pushSingleCampaign({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
   metaObjective, pixelId, ctaType, specialAdCategories, isLifetime,
-  experiments, generatedAds, landingPageUrl,
+  experiments, generatedAds,
   defensiveExclusionAudienceId, log = noopPushLog,
 }) {
   const isCBO = campaignEntry.budget_level === "campaign";
@@ -301,7 +301,7 @@ async function pushSingleCampaign({
     return await pushAdSetsAndAds({
       accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
       pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
-      experiments, generatedAds, landingPageUrl,
+      experiments, generatedAds,
       defensiveExclusionAudienceId, log,
     });
   } catch (innerErr) {
@@ -343,7 +343,7 @@ async function resolveUnresolvedAudiences(entries, { accessToken, adAccountId })
 async function pushAdSetsAndAds({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
   pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
-  experiments, generatedAds, landingPageUrl,
+  experiments, generatedAds,
   defensiveExclusionAudienceId, log = noopPushLog,
 }) {
   // ── Create ad sets ──
@@ -525,7 +525,7 @@ async function pushAdSetsAndAds({
     // existing plans push byte-for-byte the same. Pre-flight already validated
     // every set, so this can't throw here after the campaign is live.
     const {
-      optimizationGoal, billingEvent, promotedObject, destinationType, leadFormId, landingUrl,
+      optimizationGoal, billingEvent, promotedObject, destinationType, leadFormId,
     } = resolveAdSetOptimization(planData, adSet, { pixelId, pageId });
 
     const params = {
@@ -600,7 +600,7 @@ async function pushAdSetsAndAds({
     });
     const metaAdSet = await createAdSet(accessToken, adAccountId, params);
     metaAdSetIds.push(metaAdSet.id);
-    adSetDestByMetaId[metaAdSet.id] = { leadFormId, destinationType, landingUrl };
+    adSetDestByMetaId[metaAdSet.id] = { leadFormId, destinationType };
     log("adset_created", { metaAdSetId: metaAdSet.id, name: adSet.name });
   }
 
@@ -634,18 +634,18 @@ async function pushAdSetsAndAds({
   log("creatives_start", { mode: isDCO ? "dco" : "fixed", readyAds: readyAdCount, adSets: metaAdSetIds.length });
   try {
     const defaultDest = adSetDestByMetaId[metaAdSetIds[0]]
-      || { leadFormId: null, destinationType: undefined, landingUrl: null };
+      || { leadFormId: null, destinationType: undefined };
     if (isDCO) {
       await pushDcoCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
-        generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, label,
+        generatedAds, experiments, ctaType, adSetDestByMetaId, label,
         urlParams: planData?.tracking?.url_params || null,
         createdAds, log,
       });
     } else {
       await pushFixedCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
-        generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
+        generatedAds, experiments, ctaType, adSetDestByMetaId, defaultDest, label,
         urlParams: planData?.tracking?.url_params || null,
         // Meta's "Optimize text per person". The plan carries WHO decided and
         // WHY, not just a bit, because the owner's word and Blot's call are
@@ -689,7 +689,7 @@ async function pushAdSetsAndAds({
 /** Create DCO creative with asset_feed_spec and attach to ad sets. */
 async function pushDcoCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
-  generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, label,
+  generatedAds, experiments, ctaType, adSetDestByMetaId, label,
   urlParams = null,
   createdAds, log = noopPushLog,
 }) {
@@ -719,8 +719,8 @@ async function pushDcoCreatives({
   const { assetFeedSpec, objectStorySpec } = buildAssetFeedSpec({
     generatedAds: readyAds,
     experiments,
-    // No product page: the first link an ad carries, the one the launch check saw.
-    landingPageUrl: landingPageUrl || normalizeWebUrl(readyAds.map((a) => a.metadata?.landing_url).find(Boolean)) || null,
+    // One link for the shared creative: the first ad's Destination.
+    landingPageUrl: normalizeWebUrl(readyAds.map((a) => adPageLink({ landing_url: a.metadata?.landing_url })).find(Boolean)) || null,
     ctaType,
     pageId,
   });
@@ -751,7 +751,7 @@ async function pushDcoCreatives({
 /** Create fixed creatives (one per generated ad) and attach to ad sets. */
 async function pushFixedCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
-  generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
+  generatedAds, experiments, ctaType, adSetDestByMetaId, defaultDest, label,
   urlParams = null,
   textPlacement = null,
   createdAds, log = noopPushLog,
@@ -832,11 +832,11 @@ async function pushFixedCreatives({
       : null;
     // The bare destination. Its UTMs ride on the creative's url_tags below, so
     // the link stays clean and the Ads Manager URL-parameters panel is the one
-    // place the tags live. The ad's own Destination wins, then its ad set's, then
-    // the product's page: what the builder's Destination field shows. An Instant
-    // Form ad with no page carries Meta's lead-ad link, the value Meta documents
-    // for link_data on a form ad. Anything else with no link runs without one.
-    const pageLink = normalizeWebUrl(linkFor(ad.metadata?.landing_url, dest?.landingUrl || landingPageUrl));
+    // place the tags live. It is the ad's Destination field and nothing else. An
+    // Instant Form ad with no page carries Meta's lead-ad link, the value Meta
+    // documents for link_data on a form ad. Anything else with no link runs
+    // without one (the launch check already stopped any ad that needs one).
+    const pageLink = normalizeWebUrl(adPageLink({ landing_url: ad.metadata?.landing_url }));
     const adLinkUrl = pageLink || (adLeadFormId ? LEAD_AD_LINK : null);
     const adUrlTags = utmTags(label, angleId, urlParams);
 
@@ -884,8 +884,8 @@ async function pushFixedCreatives({
       log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "video" });
     } else if (isCarousel) {
       // Upload each card's image to a durable hash, preserving card order. A
-      // card's own landing_url wins over the ad-set/plan destination; every
-      // card link carries the ad's UTMs.
+      // card's own landing_url wins over the ad's Destination; every card link
+      // carries the ad's UTMs.
       const resolvedCards = [];
       for (const card of ad.metadata.cards) {
         if (!card?.image_url) continue;

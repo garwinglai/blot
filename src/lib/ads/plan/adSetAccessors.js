@@ -76,11 +76,6 @@ export function getAdSetLeadFormId(planData, adSet) {
   return adSet?.lead_form_id ?? planData?.lead_form_id ?? null;
 }
 
-/** The website landing URL for an ad set (its own override, else null → caller falls back to the plan/product URL). */
-export function getAdSetLandingUrl(adSet) {
-  return adSet?.landing_url || null;
-}
-
 /** True when the plan runs more than one ad set (mixed destinations possible). */
 export function hasMultipleAdSets(planData) {
   return getAdSets(planData).length > 1;

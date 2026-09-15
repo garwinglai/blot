@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
+  buildAdSetDestinationUpdate, buildAddAdSet, buildRemoveAdSet,
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
   buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
   buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate,
@@ -21,10 +21,11 @@ describe("buildAdSetDestinationUpdate (LEADS) — changes ONE ad set, leaves the
   const leads = (adSets, extra = {}) => flat(adSets, { objective: "LEADS", ...extra });
   it("switches ad set 1 to WEBSITE while ad set 0 stays a form", () => {
     const plan = leads([{ name: "A", conversion_location: "INSTANT_FORM" }, { name: "B", conversion_location: "INSTANT_FORM" }]);
-    const next = apply(plan, buildAdSetDestinationUpdate(plan, 1, "WEBSITE", "https://x.com/lp"));
+    const next = apply(plan, buildAdSetDestinationUpdate(plan, 1, "WEBSITE"));
     expect(getAdSetDestination(next, getAdSets(next)[0])).toBe("INSTANT_FORM");
     expect(getAdSetDestination(next, getAdSets(next)[1])).toBe("WEBSITE");
-    expect(getAdSets(next)[1].landing_url).toBe("https://x.com/lp");
+    // The link lives on each ad's Destination, never on the ad set.
+    expect(getAdSets(next)[1].landing_url).toBeUndefined();
     expect(getAdSets(next)[1].promoted_object).toEqual({
       pixel_id: "px1", custom_event_type: "LEAD", page_id: null, application_id: null, object_store_url: null,
     });
@@ -57,14 +58,14 @@ describe("buildAdSetDestinationUpdate (LEADS) — changes ONE ad set, leaves the
 describe("buildAdSetDestinationUpdate (SALES) — never writes LEAD", () => {
   it("keeps the plan's sales event and pixel, no LEAD", () => {
     const plan = v5([{ name: "A" }], { objective: "SALES", optimization_event: "PURCHASE" });
-    const next = apply(plan, buildAdSetDestinationUpdate(plan, 0, "WEBSITE", "https://x.com/lp"));
+    const next = apply(plan, buildAdSetDestinationUpdate(plan, 0, "WEBSITE"));
     const set = getAdSets(next)[0];
     expect(set.conversion_location).toBe("WEBSITE");
     expect(set.optimization_event).toBe("PURCHASE");
     expect(set.promoted_object).toEqual({
       pixel_id: "px1", custom_event_type: "PURCHASE", page_id: null, application_id: null, object_store_url: null,
     });
-    expect(set.landing_url).toBe("https://x.com/lp");
+    expect(set.landing_url).toBeUndefined();
   });
 
   it("defaults to PURCHASE when the plan event isn't a valid sales event", () => {
@@ -138,15 +139,6 @@ describe("buildAdSetDaypartingUpdate — per-ad-set ad schedule", () => {
     const plan = v5([{ name: "A" }]);
     const next = apply(plan, buildAdSetDaypartingUpdate(plan, 0, { days: [0, 7, -1, 6], startHour: -3, endHour: 30 }));
     expect(getAdSets(next)[0].dayparting).toEqual({ days: [0, 6], start_hour: 0, end_hour: 24 });
-  });
-});
-
-describe("buildAdSetLandingUrlUpdate", () => {
-  it("sets one ad set's landing url", () => {
-    const plan = flat([{ name: "A" }, { name: "B" }]);
-    const next = apply(plan, buildAdSetLandingUrlUpdate(plan, 1, "https://x.com/lp"));
-    expect(getAdSets(next)[1].landing_url).toBe("https://x.com/lp");
-    expect(getAdSets(next)[0].landing_url).toBeUndefined();
   });
 });
 

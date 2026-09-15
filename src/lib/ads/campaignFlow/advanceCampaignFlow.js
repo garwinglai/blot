@@ -17,6 +17,7 @@ import { mergeConversationKey } from "./mergeConversationKey";
 import { extractIntake } from "./intake/extractIntake";
 import { intakeComplete } from "./intake/verifyIntake";
 import { gatherResearch } from "./research/gatherResearch";
+import { deriveGaps } from "./research/gaps";
 import { readResearch, hasOpenGaps, mergeIntake, persistResearch, markContinuedWithout, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord, isAgreed, markStrategyAgreed } from "./strategy/strategyRecord";
 import { saveProductFacts } from "./research/saveProductFacts";
@@ -56,14 +57,14 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
 
   const { supabase, userId } = io;
   if (saved) await saveFacts({ supabase, userId, productId, gaps: saved.gaps, verified });
-  const { out, closedGaps } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
+  const { out, closedGaps, intake: settled } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
   // Saved and re-read first, so an answer sent with "skip the rest" still counts. Going
   // ahead covers what they were asked, not a gap this read has only just found.
   const asked = new Set((saved?.gaps || []).map((g) => g.id));
   if (saved && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
     await markContinuedWithout({ ...io, nowIso });
   }
-  return { gathered: true, intake, closedGaps };
+  return { gathered: true, intake: settled, closedGaps };
 }
 
 async function readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso }) {
@@ -71,14 +72,18 @@ async function readAgain({ io, saved, productId, productTitle, intake, gatherArg
   try {
     emitSSE?.({ type: "thinking", step: saved ? "Checking what you fixed..." : "Researching your business..." });
   } catch { /* the stream may already be closed */ }
-  const out = await gather({ supabase, userId, conversation, productId, productTitle, intake, emitSSE, ...gatherArgs });
+  let out = await gather({ supabase, userId, conversation, productId, productTitle, intake, emitSSE, ...gatherArgs });
+  // Asked whether leads have a page, they added one: that is their answer, so leads go to it.
+  const addedLeadPage = saved?.gaps?.some((g) => g.id === "lead_page") && out.sections?.page?.url && !intake.lead_destination;
+  const settled = addedLeadPage ? { ...intake, lead_destination: "WEBSITE" } : intake;
+  if (addedLeadPage) out = { ...out, ...deriveGaps(out.sections, { intake: settled }) };
   // Sequential on purpose: two writes to the same metadata row at once lose one key.
   if (Object.keys(out.cacheUpdates || {}).length) {
     await mergeConversationKey({ ...io, key: "strategist_cache", mutate: (existing) => ({ ...(existing || {}), ...out.cacheUpdates }) });
   }
-  await persistResearch({ ...io, productId, intake, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, nowIso });
+  await persistResearch({ ...io, productId, intake: settled, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, nowIso });
   const stillOpen = new Set(out.gaps.map((g) => g.id));
-  return { out, closedGaps: (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label) };
+  return { out, intake: settled, closedGaps: (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label) };
 }
 
 /**
@@ -91,8 +96,8 @@ async function readLateAnswer({ io, saved, productId, productTitle, transcript, 
   const intake = mergeIntake(saved.intake, verified, { currency });
   const rateChanged = ["close_rate_pct", "lead_value_cents"].some((k) => (intake[k] ?? null) !== (saved.intake?.[k] ?? null));
   if (!wrote.length && !rateChanged) return { gathered: false };
-  const { closedGaps } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
-  return { gathered: true, intake, closedGaps };
+  const { closedGaps, intake: settled } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
+  return { gathered: true, intake: settled, closedGaps };
 }
 
 const skippedAQuestion = (research) => Boolean(research?.continued_without_at) && (research.gaps || []).some((g) => g.fix?.kind === "ask");

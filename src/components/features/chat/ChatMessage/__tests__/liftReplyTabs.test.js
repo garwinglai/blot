@@ -16,6 +16,12 @@ describe("liftReplyTabs", () => {
     expect(liftReplyTabs(`- ${TAB}.`)).toBe(`- ${TAB}.`);
   });
 
+  // Live 2026-09-15: "[Add the page link](/panel/...) [Use an Instant Form](/action/say...)" on one line showed the label twice.
+  it("puts a panel button and a tab written side by side on their own lines, without repeating a label", () => {
+    const md = "- If not, an Instant Form.\n\n[Add the page link](/panel/products?searchQuery=Blot) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)";
+    expect(liftReplyTabs(md)).toBe("- If not, an Instant Form.\n\n[Add the page link](/panel/products?searchQuery=Blot)\n\n[Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)");
+  });
+
   it("leaves panel links and plain text alone", () => {
     const md = "Add it here: [Add the page link](/panel/products?searchQuery=Shoe) when you can.";
     expect(liftReplyTabs(md)).toBe(md);

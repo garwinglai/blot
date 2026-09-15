@@ -34,10 +34,23 @@ function leadDestination(s) {
   };
 }
 
+/** A lead campaign with no page link: whether they have a page, or leads go to an Instant Form. */
+function leadPage(s) {
+  return {
+    label: "A page for leads",
+    why: "the product has no page link. If they have a page where people sign up, adding it sends leads there and Blot reads it for the strategy. If not, leads go to an Instant Form: a short form that opens inside Facebook or Instagram with their name and email already filled in, so it usually brings more leads for less, and they arrive as contact details to follow up rather than visits to the site. Their call, and the strategy is built on it",
+    fix: choice([
+      { label: "Add the page link", href: productHref(s.product) },
+      { label: "Use an Instant Form", text: DESTINATION_REPLIES.INSTANT_FORM },
+    ]),
+  };
+}
+
 /**
- * Why the page link matters, by Meta's rule for the campaign this is likely to be: sales and
- * traffic can't launch without it, leads can go to an Instant Form, and awareness or
- * engagement run on the ad itself. Nothing else is read in its place.
+ * Why the page link matters, by Meta's rule for the campaign this is likely to be: sales,
+ * traffic and website leads can't launch without it, and awareness or engagement run on the
+ * ad itself. Nothing else is read in its place. (A lead campaign that hasn't chosen where
+ * leads go is asked leadPage instead.)
  */
 function productUrl(s, intake) {
   const fix = panel(productHref(s.product), "Add the page link");
@@ -46,8 +59,8 @@ function productUrl(s, intake) {
   if (objective === "AWARENESS" || objective === "ENGAGEMENT") {
     return { label: "Product page link", why: `optional for this campaign, since Meta runs it on the ad itself. With one the ads can send people to the page, ${read}`, fix };
   }
-  if (objective === "LEADS" || (!objective && s.economics?.leads_likely)) {
-    return { label: "Product page link", why: `without one, leads can only go to an Instant Form inside Facebook and Instagram. With one they can go to the site instead, ${read}`, fix };
+  if (intake?.lead_destination === "WEBSITE") {
+    return { label: "Product page link", why: `they chose to send leads to their website, so Meta won't launch the campaign without this page, ${read}`, fix };
   }
   const kind = objective === "TRAFFIC" ? "traffic" : "sales";
   return { label: "Product page link", why: `a ${kind} campaign sends people to this page, so Meta won't launch one without it, ${read}`, fix };
@@ -74,6 +87,7 @@ const GAP_RULES = {
   lead_value: () => ({ label: "How many leads become paying customers", why: "a lead or signup isn't a sale, so without that rate (or what a lead is worth) cost per lead can't be judged against what a customer earns", fix: ask() }),
   past_campaign_choice: () => ({ label: "Which past campaign to compare against", why: "the comparison sets the cost the plan is measured from", fix: picker("campaign_selection") }),
   lead_destination: leadDestination,
+  lead_page: leadPage,
 };
 
 export function deriveGaps(sections, { intake = null } = {}) {
@@ -84,9 +98,15 @@ export function deriveGaps(sections, { intake = null } = {}) {
     ...(s.account?.missing || []),
   ];
   if (s.economics?.needs_lead_value) missing.push("lead_value");
-  // A site or a form is the owner's call once a lead campaign is likely and there is a site to send people to.
-  if (s.economics?.leads_likely && s.page?.url && !intake?.lead_destination) missing.push("lead_destination");
+  // Where leads go is the owner's call once a lead campaign is likely: a site or a form when
+  // there is a page, and whether they have one when there isn't. Either question covers the
+  // page link, and a form needs none.
+  const leads = s.economics?.leads_likely || intake?.objective === "LEADS";
+  const chosen = intake?.lead_destination;
+  if (leads && !chosen) missing.push(s.page?.url ? "lead_destination" : "lead_page");
+  const linkCovered = leads && (chosen === "INSTANT_FORM" || (!chosen && !s.page?.url));
   const gaps = [...new Set(missing)]
+    .filter((id) => !(linkCovered && id === "product_url"))
     .filter((id) => GAP_RULES[id])
     .map((id) => ({ id, ...GAP_RULES[id](s, intake) }));
 

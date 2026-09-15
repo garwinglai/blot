@@ -60,10 +60,15 @@ describe("renderCampaignTail", () => {
 });
 
 describe("a choice the owner makes in the gaps step", () => {
-  it("lays out both sides and gives each as a tab", () => {
+  it("lays out both sides and gives each as a button", () => {
     const gap = { id: "lead_destination", label: "Where leads go", why: "both have a cost", fix: { kind: "choice", options: [{ label: "Send them to blot.dev", text: "Send leads to my website" }, { label: "Use an Instant Form", text: "Use an Instant Form" }] } };
     const brief = renderPhaseBrief(PHASES.GAPS, { research: { gaps: [gap] } });
-    expect(brief).toContain("- Where leads go: both have a cost. Fix: lay out both sides, then give each as a tab on its own line: [Send them to blot.dev](/action/say?text=Send%20leads%20to%20my%20website) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form).");
+    expect(brief).toContain("- Where leads go: both have a cost. Fix: lay out both sides, then give each as a button on its own line: [Send them to blot.dev](/action/say?text=Send%20leads%20to%20my%20website) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form).");
+  });
+
+  it("gives a side that opens a panel as that panel's button", () => {
+    const gap = { id: "lead_page", label: "A page for leads", why: "no link", fix: { kind: "choice", options: [{ label: "Add the page link", href: "/panel/products?searchQuery=Blot" }, { label: "Use an Instant Form", text: "Use an Instant Form" }] } };
+    expect(renderPhaseBrief(PHASES.GAPS, { research: { gaps: [gap] } })).toContain("[Add the page link](/panel/products?searchQuery=Blot) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)");
   });
 });
 

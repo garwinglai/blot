@@ -14,19 +14,19 @@ const render = (props) => renderToStaticMarkup(h(LandingUrlField, { planId: "p",
 
 describe("LandingUrlField", () => {
   it("marks an empty link required on a sales campaign, and says why", () => {
-    const html = render({ planData: plan("OUTCOME_SALES"), planLandingUrl: null });
+    const html = render({ planData: plan("OUTCOME_SALES") });
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain("can&#x27;t launch without a link");
   });
 
-  it("is quiet once the product page fills it", () => {
-    const html = render({ planData: plan("OUTCOME_SALES"), planLandingUrl: "https://shop.com/kit" });
+  it("shows only the ad's own link, and is quiet once it has one", () => {
+    const html = render({ planData: plan("OUTCOME_SALES"), creative: { ad_index: 0, landing_url: "https://shop.com/kit" } });
     expect(html).not.toContain("aria-invalid");
-    expect(html).toContain("from product URL");
+    expect(html).toContain('value="https://shop.com/kit"');
   });
 
   it("is optional on an awareness campaign", () => {
-    const html = render({ planData: plan("OUTCOME_AWARENESS"), planLandingUrl: null });
+    const html = render({ planData: plan("OUTCOME_AWARENESS") });
     expect(html).not.toContain("aria-invalid");
     expect(html).toContain("optional");
   });

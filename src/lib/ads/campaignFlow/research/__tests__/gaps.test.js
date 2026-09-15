@@ -43,10 +43,23 @@ describe("the product page link", () => {
     expect(why(noUrl)).not.toMatch(/homepage/i);
   });
 
-  it("means an Instant Form for a lead campaign without one", () => {
+  // A lead campaign with no link asks whether they have a page, and explains the form, before
+  // anything is chosen for them.
+  it("asks a lead campaign whether it has a page, with the Instant Form as the other answer", () => {
     const leads = { ...noUrl, economics: buildEconomicsSection([{ objective: "LEADS", priced: true }], { goal: "more signups" }) };
-    expect(why(leads)).toMatch(/^without one, leads can only go to an Instant Form/);
-    expect(why(noUrl, { objective: "LEADS" })).toMatch(/Instant Form/);
+    const { gaps } = deriveGaps(leads);
+    expect(gaps.map((g) => g.id)).toEqual(["lead_page"]);
+    expect(gaps[0].why).toContain("Instant Form: a short form that opens inside Facebook or Instagram");
+    expect(gaps[0].fix.options).toEqual([
+      { label: "Add the page link", href: "/panel/products" },
+      { label: "Use an Instant Form", text: "Use an Instant Form" },
+    ]);
+  });
+
+  it("stops asking for a link once they choose a form, and requires it once they choose their site", () => {
+    const leads = { ...noUrl, economics: buildEconomicsSection([{ objective: "LEADS", priced: true }], { goal: "more signups" }) };
+    expect(deriveGaps(leads, { intake: { lead_destination: "INSTANT_FORM" } }).gaps).toEqual([]);
+    expect(why(leads, { lead_destination: "WEBSITE" })).toMatch(/^they chose to send leads to their website, so Meta won't launch/);
   });
 
   it("is optional for awareness and engagement", () => {
@@ -96,7 +109,7 @@ describe("deriveGaps", () => {
     expect(buildEconomicsSection(options, { goal: "more signups" }).needs_lead_value).toBe(true);
     expect(buildEconomicsSection(options, { goal: "book more calls" }).needs_lead_value).toBe(true);
     expect(buildEconomicsSection(options, { goal: "more sales" }).needs_lead_value).toBe(false);
-    expect(deriveGaps({ economics: buildEconomicsSection(options, { goal: "free trials" }) }).gaps.map((g) => g.id)).toEqual(["lead_value"]);
+    expect(deriveGaps({ economics: buildEconomicsSection(options, { goal: "free trials" }) }).gaps.map((g) => g.id)).toEqual(["lead_value", "lead_page"]);
   });
 
   it("states what cannot be fixed now instead of asking for it", () => {

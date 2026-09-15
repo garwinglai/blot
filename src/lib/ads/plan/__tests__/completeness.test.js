@@ -11,6 +11,7 @@ const completeAd = (ad_index, ad_set_index = 0) => ({
   asset_id: "11111111-1111-1111-1111-111111111111",
   cta: "SHOP_NOW",
   copy: { primary_texts: [{ text: "hi" }], headlines: [{ text: "yo" }] },
+  landing_url: "https://shop.example.com/speed",
 });
 
 const adSet = (overrides = {}) => ({
@@ -192,7 +193,7 @@ describe("buildCompleteness", () => {
   describe("ad level", () => {
     it("names every row an empty ad is short of", () => {
       const r = buildCompleteness({ planData: plan(), creatives: [{ ad_index: 0, ad_set_index: 0 }] });
-      expect(r.ads[0].missing.map((m) => m.key).sort()).toEqual(["angle", "asset", "copy", "cta"]);
+      expect(r.ads[0].missing.map((m) => m.key).sort()).toEqual(["angle", "asset", "copy", "cta", "landing_url"]);
     });
 
     it("copy needs both a primary text and a headline", () => {
@@ -232,26 +233,20 @@ describe("buildCompleteness", () => {
     });
   });
 
-  // Meta won't launch a sales ad without a page, and nothing stands in for a missing one.
+  // Meta won't launch a sales ad without a page. The link is the ad's Destination, and nothing
+  // stands in for an empty one: not the product page, not the business homepage.
   describe("destination", () => {
-    const noPage = { product_focus: { name: "Speed Kit", landing_url: null } };
+    const noLink = (i) => ({ ...completeAd(i), landing_url: null });
 
-    it("marks a sales ad with no link unfinished at its Destination", () => {
-      const r = buildCompleteness({ planData: plan(noPage), creatives: [completeAd(0)] });
+    it("marks a sales ad with an empty Destination unfinished, even when the product has a page", () => {
+      const r = buildCompleteness({ planData: plan(), creatives: [noLink(0)] });
       expect(r.ads[0].missing).toEqual([{ key: "landing_url", label: "Destination" }]);
       expect(r.ok).toBe(false);
     });
 
-    it("clears once the ad has its own link, or the product page the caller resolved", () => {
-      const own = buildCompleteness({ planData: plan(noPage), creatives: [{ ...completeAd(0), landing_url: "https://shop.example.com/a" }] });
-      expect(own.ads[0].missing).toEqual([]);
-      const product = buildCompleteness({ planData: plan(noPage), creatives: [completeAd(0)], planLandingUrl: "https://shop.example.com/p" });
-      expect(product.ads[0].missing).toEqual([]);
-    });
-
     it("doesn't ask an awareness ad for one", () => {
-      const awareness = plan({ ...noPage, objective: "OUTCOME_AWARENESS", campaigns: [{ objective: "OUTCOME_AWARENESS", ad_sets: [adSet({ optimization_event: "REACH" })] }] });
-      const r = buildCompleteness({ planData: awareness, creatives: [completeAd(0)] });
+      const awareness = plan({ objective: "OUTCOME_AWARENESS", campaigns: [{ objective: "OUTCOME_AWARENESS", ad_sets: [adSet({ optimization_event: "REACH" })] }] });
+      const r = buildCompleteness({ planData: awareness, creatives: [noLink(0)] });
       expect(r.ads[0].missing).toEqual([]);
     });
   });

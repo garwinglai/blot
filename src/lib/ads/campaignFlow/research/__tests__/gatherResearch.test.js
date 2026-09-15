@@ -39,7 +39,7 @@ const BRAND_KIT = { industry: "Technology & SaaS", business_description: "AI med
 
 describe("gatherResearch", () => {
   // Dogfood 2026-09-15: with the product's link removed, research read the business homepage and argued from it.
-  it("reads only the product's own page, and asks for it when there is none", async () => {
+  it("reads only the product's own page, and asks a lead campaign with none whether it has one", async () => {
     const readPage = vi.fn(async () => ({ audit: { status: "ok", findings: [] } }));
     const out = await gatherResearch({
       supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1", productTitle: "Blot",
@@ -49,8 +49,8 @@ describe("gatherResearch", () => {
     });
     expect(readPage).not.toHaveBeenCalled();
     expect(out.sections.page).toMatchObject({ read: false, reason: "no_url" });
-    expect(out.gaps.map((g) => g.id)).toContain("product_url");
-    expect(out.gaps.map((g) => g.id)).not.toContain("lead_destination");
+    expect(out.gaps.map((g) => g.id)).toContain("lead_page");
+    expect(out.gaps.map((g) => g.id)).not.toContain("product_url");
   });
 
   it("reads every source, streams a row per source, and asks what a lead is worth", async () => {

@@ -96,7 +96,6 @@ const AD_SET_REVERT = {
       P,
       i,
       a.conversion_location || (a.destination_type === "ON_AD" ? "INSTANT_FORM" : "WEBSITE"),
-      a.landing_url || null,
     ),
   geo: (a, P, i) => buildAdSetGeoUpdate(P, i, adSetToRegionIntent(a)),
   audience: (a, P, i) =>

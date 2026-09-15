@@ -117,6 +117,20 @@ describe("closing a gap in the answer", () => {
     expect(out.closedGaps).toEqual(["Profit margin"]);
   });
 
+  // Asked whether leads have a page, adding one is the answer: leads go to it, and they aren't
+  // then asked website or form.
+  it("takes a page added after the lead-page question as sending leads to it", async () => {
+    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "more signups" }, gaps: [{ id: "lead_page", label: "A page for leads" }] } });
+    const withPage = vi.fn(async () => ({
+      sections: { product: { found: true }, page: { url: "https://blot.dev/signup" }, economics: { leads_likely: true } },
+      gaps: [{ id: "lead_destination", label: "Where leads go" }], blindTo: [], cacheUpdates: {}, progressRows: [],
+    }));
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("added it"), extract: async () => ({}), gather: withPage }));
+    expect(out.intake.lead_destination).toBe("WEBSITE");
+    expect(out.closedGaps).toEqual(["A page for leads"]);
+    expect(supabase.row.metadata.campaign_research).toMatchObject({ intake: { lead_destination: "WEBSITE" }, gaps: [] });
+  });
+
   const asked = () => fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "lead_value" }, { id: "customer_lifetime" }] } });
 
   it("saves an answer sent with 'skip the rest', re-reads, then goes ahead", async () => {

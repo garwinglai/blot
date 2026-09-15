@@ -49,7 +49,7 @@ function leadFormNoteFor(planData) {
 function pageLinkNoteFor(planData) {
   const needsLink = needsPageLink(planObjective(planData), getPlanLeadDestination(planData)) && !getPlanLandingUrl(planData);
   return needsLink
-    ? "This campaign sends people to a page, and the product has no link, so Meta won't launch it until one is added. Each ad is marked unfinished at its Destination until it has one: they add the page to the product, or a link on each ad. Tell the owner."
+    ? "This campaign sends people to a page, and the product has no link, so Meta won't launch it until one is added. Each ad is marked unfinished until a link is entered in its Destination. Tell the owner."
     : null;
 }
 

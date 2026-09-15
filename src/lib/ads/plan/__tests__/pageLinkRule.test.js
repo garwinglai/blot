@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { needsPageLink, adNeedsPageLink, adPageLink, adsMissingPageLink, linkFor } from "../pageLinkRule";
+import { needsPageLink, adNeedsPageLink, adPageLink, adsMissingPageLink } from "../pageLinkRule";
 
 const plan = (objective, adSet = {}, landing_url = null) => ({
   objective,
@@ -31,35 +31,28 @@ describe("adNeedsPageLink", () => {
     expect(adNeedsPageLink(plan("OUTCOME_LEADS", { conversion_location: "INSTANT_FORM" }), ad())).toBe(false);
   });
 
-  it("needs one for a carousel even on awareness, since each card is a link", () => {
+  // Meta's link_data reference: the link "is required for a carousel ad".
+  it("needs one for a carousel even on awareness", () => {
     expect(adNeedsPageLink(plan("OUTCOME_AWARENESS"), ad())).toBe(false);
     expect(adNeedsPageLink(plan("OUTCOME_AWARENESS"), ad({ media_type: "carousel" }))).toBe(true);
   });
 });
 
-describe("adPageLink — the link an ad sends people to", () => {
-  it("prefers the ad's own Destination, then its ad set's, then the product page", () => {
-    const p = plan("OUTCOME_SALES", { landing_url: "https://shop.com/set" }, "https://shop.com/product");
-    expect(adPageLink(p, ad({ landing_url: "https://shop.com/ad" }), "https://shop.com/product")).toBe("https://shop.com/ad");
-    expect(adPageLink(p, ad(), "https://shop.com/product")).toBe("https://shop.com/set");
-    expect(adPageLink(plan("OUTCOME_SALES"), ad(), "https://shop.com/product")).toBe("https://shop.com/product");
+describe("adPageLink — the ad's Destination and nothing else", () => {
+  it("is the ad's own link, trimmed", () => {
+    expect(adPageLink(ad({ landing_url: " https://shop.com/ad " }))).toBe("https://shop.com/ad");
   });
 
-  it("treats a Destination the owner emptied as no link, the way the field shows it", () => {
-    expect(adPageLink(plan("OUTCOME_SALES"), ad({ landing_url: "  " }), "https://shop.com/product")).toBeNull();
-    expect(linkFor("", "https://shop.com/product")).toBeNull();
-  });
-
-  it("never falls back to anything else", () => {
-    expect(adPageLink(plan("OUTCOME_SALES"), ad(), null)).toBeNull();
+  it("is no link when the Destination is empty, whatever the product or ad set has", () => {
+    expect(adPageLink(ad({ landing_url: "  " }))).toBeNull();
+    expect(adPageLink(ad())).toBeNull();
   });
 });
 
 describe("adsMissingPageLink", () => {
-  it("lists the ads that need a link and have none", () => {
+  it("lists the ads that need a link and have none, even when the product has a page", () => {
     const creatives = [ad(), ad({ ad_index: 1, landing_url: "https://shop.com/b" }), ad({ ad_index: 2 })];
-    expect(adsMissingPageLink(plan("OUTCOME_SALES"), creatives, null)).toEqual([0, 2]);
-    expect(adsMissingPageLink(plan("OUTCOME_SALES"), creatives, "https://shop.com/p")).toEqual([]);
-    expect(adsMissingPageLink(plan("OUTCOME_AWARENESS"), creatives, null)).toEqual([]);
+    expect(adsMissingPageLink(plan("OUTCOME_SALES", {}, "https://shop.com/p"), creatives)).toEqual([0, 2]);
+    expect(adsMissingPageLink(plan("OUTCOME_AWARENESS"), creatives)).toEqual([]);
   });
 });

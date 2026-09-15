@@ -21,8 +21,9 @@ describe("checkDestination", () => {
     expect(gate.detail).not.toMatch(/homepage/i);
   });
 
-  it("passes once the product has a page, which every ad without its own link uses", () => {
-    const gate = checkDestination({ planData: plan("OUTCOME_SALES"), creatives: [ad(0)], planLandingUrl: "https://shop.com/kit" });
+  it("passes once every ad has a link in its Destination, and the product page doesn't count", () => {
+    expect(checkDestination({ planData: plan("OUTCOME_SALES", "https://shop.com/kit"), creatives: [ad(0)] }).ok).toBe(false);
+    const gate = checkDestination({ planData: plan("OUTCOME_SALES"), creatives: [ad(0, { landing_url: "https://shop.com/kit" })] });
     expect(gate).toMatchObject({ ok: true, severity: "hard" });
   });
 });

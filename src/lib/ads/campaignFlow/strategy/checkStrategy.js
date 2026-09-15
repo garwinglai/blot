@@ -32,6 +32,7 @@ const TRADEOFFS = {
   lead_value_unknown: "A lead isn't a paying customer. Without knowing how many leads become customers, cost per lead can't be judged against the profit on a sale, so there is no cost at which to scale or pause yet.",
   offer_cost_unconfirmed: "Break-even after the offer rests on a margin cost nobody has confirmed.",
   page_link_required: "The ads send people to a page and the product has no link yet, so Meta won't launch the campaign until one is added to the product.",
+  instant_form_without_page: "The product has no page link, so leads go to an Instant Form: a short form that opens inside Facebook or Instagram with their name and email already filled in. It usually brings more leads for less, and they arrive as contact details to follow up rather than visits to the site. A page link would send them to the site instead.",
 };
 
 /** The same tradeoffs when the cost is a category benchmark: a gap for the test to measure and close, not a result. */
@@ -99,6 +100,7 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
   flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0) && !(strategy.lead_value_cents > 0));
   flag("offer_cost_unconfirmed", strategy.offer && strategy.offer.margin_impact_pct_points == null && strategy.offer.type !== "lead_magnet");
   flag("page_link_required", !pageUrl && needsPageLink(strategy.objective, strategy.lead_destination));
+  flag("instant_form_without_page", !pageUrl && strategy.objective === "LEADS" && strategy.lead_destination === "INSTANT_FORM" && ownerDestination !== "INSTANT_FORM");
 
   const plan = checkTestPlan({ strategy, math });
   return { errors: [...errors, ...plan.errors], warnings: [...warnings, ...plan.warnings] };

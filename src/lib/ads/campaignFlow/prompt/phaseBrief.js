@@ -35,7 +35,7 @@ function intakeBrief({ productTitle, intake }) {
 function gapLine(g) {
   const fix = g.fix?.kind === "panel" ? `button: [${g.fix.label}](${g.fix.href})`
     : g.fix?.kind === "picker" ? "a picker card appears under your message"
-      : g.fix?.kind === "choice" ? `lay out both sides, then give each as a tab on its own line: ${g.fix.options.map((o) => say(o.label, o.text)).join(" ")}`
+      : g.fix?.kind === "choice" ? `lay out both sides, then give each as a button on its own line: ${g.fix.options.map((o) => (o.href ? `[${o.label}](${o.href})` : say(o.label, o.text))).join(" ")}`
         : "a question they answer in chat";
   return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
 }

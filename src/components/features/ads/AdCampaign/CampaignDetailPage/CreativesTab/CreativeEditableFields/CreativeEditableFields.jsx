@@ -27,7 +27,7 @@ import MoreOptionsSection from "@/components/features/ads/AdCampaign/CampaignDet
  * where each line may appear), then CTA + description (the actionable /
  * supporting bits).
  */
-export default function CreativeEditableFields({ creative, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved, onPreviewChange }) {
+export default function CreativeEditableFields({ creative, planId, planData = null, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved, onPreviewChange }) {
   const adIndex = creative?.ad_index;
 
   const [switching, setSwitching] = useState(false);
@@ -59,7 +59,6 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
         adIndex={adIndex}
         creative={creative}
         planData={planData}
-        planLandingUrl={planLandingUrl}
         leadDestination={leadDestination}
         leadFormName={leadFormName}
         leadFormSpec={leadFormSpec}

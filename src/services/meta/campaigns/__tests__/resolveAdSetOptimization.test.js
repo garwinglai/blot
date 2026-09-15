@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { resolveOptimization, resolveAdSetOptimization } from "../push";
 
-// Strip the fields resolveAdSetOptimization ADDS (leadFormId, landingUrl) so we
+// Strip the field resolveAdSetOptimization ADDS (leadFormId) so we
 // can assert exact parity with the plan-level resolveOptimization on the shared
 // keys. destinationType is compared as-is (undefined on SALES/upper-funnel).
 function core({ optimizationGoal, billingEvent, promotedObject, destinationType }) {
@@ -51,13 +51,12 @@ describe("resolveAdSetOptimization — mixed destinations in one plan", () => {
     expect(r.leadFormId).toBe("as_form");
   });
 
-  it("the website ad set optimizes for the pixel LEAD event with its landing url", () => {
+  it("the website ad set optimizes for the pixel LEAD event", () => {
     const r = resolveAdSetOptimization(plan, siteSet, { pixelId: "px1", pageId: "pg1" });
     expect(r.optimizationGoal).toBe("OFFSITE_CONVERSIONS");
     expect(r.destinationType).toBe("WEBSITE");
     expect(r.promotedObject).toEqual({ pixel_id: "px1", custom_event_type: "LEAD" });
     expect(r.leadFormId).toBeNull();
-    expect(r.landingUrl).toBe("https://x.com/lp");
   });
 
   it("a website ad set without a pixel fails with an ad-set-scoped message", () => {

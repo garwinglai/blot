@@ -33,7 +33,7 @@ export function deriveClampNotes({ planData, usesWebsiteDestination }) {
       key: "landing_page_missing",
       severity: "critical",
       title: "These ads have no page to send people to",
-      detail: "No product page link is set, and Meta won't launch this campaign without one. Blot also couldn't check the destination, because there was no page to open. Add the link to the product, or to each ad's Destination, before you launch.",
+      detail: "No product page link is set, and Meta won't launch this campaign without one. Blot also couldn't check the destination, because there was no page to open. Add the link in each ad's Destination before you launch.",
     });
   }
 

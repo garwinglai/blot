@@ -83,6 +83,12 @@ describe("checkStrategy", () => {
       expect(run(strategy({ ...base, objective: "LEADS", lead_destination: "INSTANT_FORM", close_rate_pct: 25 })).warnings.map((w) => w.code)).not.toContain("page_link_required");
     });
 
+    it("explains the Instant Form it chose when the owner didn't pick one", () => {
+      const form = strategy({ ...base, objective: "LEADS", lead_destination: "INSTANT_FORM", close_rate_pct: 25 });
+      expect(run(form).warnings.find((w) => w.code === "instant_form_without_page").say).toMatch(/^The product has no page link, so leads go to an Instant Form: a short form/);
+      expect(run(form, { ownerDestination: "INSTANT_FORM" }).warnings.map((w) => w.code)).not.toContain("instant_form_without_page");
+    });
+
     it("says a sales campaign can't launch without one, and doesn't block the strategy", () => {
       const { errors, warnings } = run(strategy(base));
       expect(errors).toEqual([]);

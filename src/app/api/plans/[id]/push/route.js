@@ -21,7 +21,6 @@ import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
 import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
-import { loadPlanLandingUrl } from "@/lib/ads/plan/loadPlanLandingUrl";
 import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
 import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
@@ -174,16 +173,13 @@ export async function POST(request, { params }) {
     // ── Every ad Meta sends to a page has a link ──
     // The same gate the Review step shows. A stale client or a direct call would otherwise reach
     // Meta with a link-less sales ad and fail mid-create; nothing stands in for a missing link.
-    const productPageUrl = await loadPlanLandingUrl({ supabase, userId: user.id, planData: plan.plan_data });
     const { data: linkCohort } = await supabase
       .from("creative_cohort_drafts")
       .select("creatives")
       .eq("plan_id", id)
       .eq("user_id", user.id)
       .maybeSingle();
-    const destination = checkDestination({
-      planData: plan.plan_data, creatives: linkCohort?.creatives || [], planLandingUrl: productPageUrl,
-    });
+    const destination = checkDestination({ planData: plan.plan_data, creatives: linkCohort?.creatives || [] });
     if (!destination.ok) {
       log("blocked_destination", { missing: destination.meta?.missing_ad_indexes || [] });
       return NextResponse.json({
@@ -336,15 +332,6 @@ export async function POST(request, { params }) {
       .limit(1)
       .maybeSingle();
 
-    // The product's page, for ads with no link of their own. Never the business homepage: an ad
-    // that needs a link and has none was blocked above, and one that doesn't runs without one.
-    let landingPageUrl = productPageUrl || "";
-    // Meta rejects a scheme-less link, and appendUtms's new URL() throws on one.
-    // Force https:// when the stored URL omits the scheme.
-    if (landingPageUrl && !/^https?:\/\//i.test(landingPageUrl)) {
-      landingPageUrl = `https://${landingPageUrl.replace(/^\/+/, "")}`;
-    }
-
     // ── Push to Meta (Phase 4B: multi-campaign) ──
     const pixelId = checks.pixelResolution?.pixel?.id || null;
     const campaignName = plan.plan_data.campaign_name || "Campaign";
@@ -433,7 +420,7 @@ export async function POST(request, { params }) {
         };
 
         try {
-          log("push_to_meta_start", { campaignName, pixelId, landingPageUrl: landingPageUrl || null });
+          log("push_to_meta_start", { campaignName, pixelId });
           // Durable image hashes (Option B): upload each creative image to Meta once and cache
           // the hash on generated_ads, so the push references hashes, not transient URLs Meta
           // may fail to download. Best-effort — falls back to the URL per ad on any failure.
@@ -465,7 +452,7 @@ export async function POST(request, { params }) {
             accessToken, adAccountId,
             planData: planDataForPush, campaignName,
             experiments: experiments || [], generatedAds: generatedAds || [],
-            pixelId, landingPageUrl,
+            pixelId,
             brandKit: brandKitForPush,
             // Identity resolved above: real IG account, the research IG (if
             // linked to this Page), or a Page-Backed IG created on confirm.

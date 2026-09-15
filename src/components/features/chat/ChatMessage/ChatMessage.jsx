@@ -236,10 +236,11 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
 
 // Collapse blank-line gaps before panel buttons so they fold into the prior paragraph
 // and render inline instead of being parsed as their own <p> block. Reply buttons are
-// left on their own line: each is a full-width row.
+// left on their own line: each is a full-width row, and so is a line of buttons that
+// starts with a panel button, rather than being folded into the sentence above it.
 function inlinePanelLinks(md) {
   if (!md) return md;
-  return md.replace(/\n[ \t]*\n+(\[[^\]\n]+\]\(\/panel\/[^)\n]+\))/g, " $1");
+  return md.replace(/\n[ \t]*\n+(\[[^\]\n]+\]\(\/panel\/[^)\n]+\))(?![^\n]*\]\(\/action\/)/g, " $1");
 }
 
 // Hide card markers ([[SETUP_CARD]], [[PROFIT_CARD]], [[FUNNEL_CARD]]) and

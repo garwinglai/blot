@@ -303,7 +303,7 @@ export function resolveOptimization(planData, pixelId, pageId = null) {
  * produces byte-identical Meta output to today. Validation (needs pixel / page /
  * form) runs per ad set, since a mixed plan can need different things per set.
  *
- * @returns {{ optimizationGoal, billingEvent, promotedObject, destinationType, leadFormId, landingUrl }}
+ * @returns {{ optimizationGoal, billingEvent, promotedObject, destinationType, leadFormId }}
  */
 export function resolveAdSetOptimization(planData, adSet, { pixelId = null, pageId = null } = {}) {
   const obj = normalizeToBlotObjective(planData.objective);
@@ -323,7 +323,7 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
       // An ad set may name its OWN custom event; else the plan's. Same precedence
       // as the standard enum above, so the pick survives to the last layer.
       promotedObject: { pixel_id: pixelId, ...conversionTarget(adSet?.optimization_custom_event ? adSet : planData, event, OBJECTIVE_EVENTS.SALES) },
-      destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
+      destinationType: undefined, leadFormId: null,
     };
   }
 
@@ -340,7 +340,7 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
       return {
         optimizationGoal: "LEAD_GENERATION", billingEvent: "IMPRESSIONS",
         promotedObject: { page_id: pageId }, destinationType: "ON_AD",
-        leadFormId, landingUrl: null,
+        leadFormId,
       };
     }
     if (!pixelId) {
@@ -359,7 +359,7 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
         ),
       },
       destinationType: "WEBSITE",
-      leadFormId: null, landingUrl: adSet?.landing_url || null,
+      leadFormId: null,
     };
   }
 
@@ -369,11 +369,11 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
   if (upperFunnel) {
     return {
       optimizationGoal: upperFunnel[event] || upperFunnel.default, billingEvent: "IMPRESSIONS",
-      promotedObject: null, destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
+      promotedObject: null, destinationType: undefined, leadFormId: null,
     };
   }
   return {
     optimizationGoal: "LINK_CLICKS", billingEvent: "IMPRESSIONS",
-    promotedObject: null, destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
+    promotedObject: null, destinationType: undefined, leadFormId: null,
   };
 }
