@@ -46,6 +46,17 @@ describe("the owner's own numbers", () => {
     expect(v).toMatchObject({ close_rate_pct: 25, lead_value_cents: 40000, stated_cost_per_result_cents: 3800 });
     expect(verifyIntake({ close_rate_pct: 30 }, t("most of them close")).close_rate_pct).toBeNull();
   });
+
+  /** Live 2026-09-15 (7d5df207): the owner answered "1" twice and was asked a third time. */
+  it("reads a bare number answering 'out of every 10' as that many in 10, whatever the extraction said", () => {
+    const asked = (answer) => [
+      { role: "assistant", content: "Out of every 10 people who sign up for the free trial, how many become paying subscribers?" },
+      { role: "user", content: answer },
+    ];
+    expect(verifyIntake({ close_rate_pct: 1 }, asked("1")).close_rate_pct).toBe(10);
+    expect(verifyIntake(null, asked("about 2")).close_rate_pct).toBe(20);
+    expect(verifyIntake(null, [{ role: "assistant", content: "What's your budget?" }, { role: "user", content: "1" }]).close_rate_pct).toBeNull();
+  });
 });
 
 describe("extractIntake", () => {

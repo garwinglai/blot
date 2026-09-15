@@ -43,6 +43,7 @@ import {
   applyStreamFailureCorrection,
 } from "@/lib/ai/shared/chatRuntime/streamFailure";
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
+import { MODELS, QUALITY } from "@/lib/ai/core/modelRegistry";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import { withCurrentUserMessage } from "./simple/ownerQuote";
 import {
@@ -914,9 +915,13 @@ async function runBlotImpl(args) {
   // a misread word bought Opus for a turn that had no campaign to analyse and no tool
   // to analyse it with. Live 2026-09-11: one "yes" about ad pictures, $2.08, 488s.
   // The first strategy is written by Opus whatever the composer is set to; see phaseSettings.
+  // The rest of a campaign build runs on Auto's pick when the composer holds a fast, cheap
+  // model: Gemini Flash Lite ran a whole gaps step live on 2026-09-15, lost the question it
+  // was asking, and narrated drafting ads it had no tool to draft.
+  const liftedModel = inCampaignFlow(phase) && (MODELS[model]?.capabilities?.quality ?? QUALITY.TOP) < QUALITY.HIGH ? "auto" : model;
   const resolvedModel = effectiveMode === "analyze" && hasCampaignContext
     ? "claude-opus"
-    : phaseRun.forcedModel || (model === "auto"
+    : phaseRun.forcedModel || (liftedModel === "auto"
       ? resolveChatModel({
           // Any tier above base means this turn matters, which is all the model
           // picker wants to know — it uses the flag only to RAISE its quality floor.

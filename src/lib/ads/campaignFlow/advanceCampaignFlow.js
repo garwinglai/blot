@@ -22,8 +22,25 @@ import { readStrategyRecord, isAgreed, markStrategyAgreed } from "./strategy/str
 import { saveProductFacts } from "./research/saveProductFacts";
 import { agreeButtonLabel } from "./phase";
 
+const GO_AHEAD = /\b(continue|carry on|keep going|go ahead|proceed|move on|skip (it|that|this|them)|just build|build it|you can generate|generate (it|them)|lets (go|do it|test))\b/;
+const HOLD = /\b(don ?t|not|no|wait|stop|hold|before|until|yet)\b|\d/;
+
+/**
+ * The owner going ahead without what's missing: the button, their own words for it, or a
+ * plain yes to a message that offered the button. A number in the reply is an answer, not
+ * a wave-through, so it goes to the extraction instead.
+ */
+export function ownerWentAhead(transcript) {
+  const said = normalizeSaid(lastUserText(transcript));
+  if (!said || HOLD.test(said)) return said === normalizeSaid(CONTINUE_WITHOUT_TEXT);
+  if (said === normalizeSaid(CONTINUE_WITHOUT_TEXT)) return true;
+  if (said.split(" ").length <= 8 && GO_AHEAD.test(said)) return true;
+  const offered = [...(transcript || [])].reverse().find((m) => m?.role === "assistant")?.content || "";
+  return (offered.includes(CONTINUE_WITHOUT_TEXT) || offered.includes(encodeURIComponent(CONTINUE_WITHOUT_TEXT))) && ownerSaidGo(transcript);
+}
+
 async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
-  if (saved && normalizeSaid(lastUserText(transcript)) === normalizeSaid(CONTINUE_WITHOUT_TEXT)) {
+  if (saved && ownerWentAhead(transcript)) {
     await markContinuedWithout({ ...io, nowIso });
     return { gathered: false };
   }

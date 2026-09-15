@@ -31,6 +31,22 @@ function ownerSaidRate(text, pct) {
   return [...pairs].some(([, a, b]) => n(b) > 0 && Math.round((n(a) / n(b)) * 100) === Math.round(pct));
 }
 
+/**
+ * The rate from a bare number answering Blot's "out of every 10 ...?", the latest answer
+ * first. "1" to that question is 1 in 10, and read on its own it looks like 1%.
+ */
+function answeredOutOf(transcript) {
+  const msgs = (transcript || []).filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string");
+  const rates = [];
+  msgs.forEach((m, i) => {
+    if (m.role !== "user" || msgs[i - 1]?.role !== "assistant") return;
+    const of = Number(msgs[i - 1].content.match(/\bout of (?:every )?(\d+)\b/i)?.[1]);
+    const said = Number(m.content.trim().toLowerCase().match(/^(?:about |around |roughly |maybe |probably )?(\d+(?:\.\d+)?)[.!]?$/)?.[1]);
+    if (of > 0 && said >= 0 && said <= of) rates.push(Math.round((said / of) * 1000) / 10);
+  });
+  return rates.reverse();
+}
+
 function ownerSaidPhrase(said, quote) {
   const q = normalizeSaid(quote);
   return q.length >= 3 && said.includes(q);
@@ -56,7 +72,8 @@ export function verifyIntake(extracted, transcript) {
     objective_named: e.objective_named && e.objective_quote && ownerSaidPhrase(said, e.objective_quote) ? e.objective_named : null,
     // Only from the latest message: a "skip it" said about something else earlier doesn't wave through today's gaps.
     continue_without: Boolean(e.continue_without_quote) && ownerSaidPhrase(normalizeSaid(ownerMessages(transcript).at(-1)), e.continue_without_quote),
-    close_rate_pct: e.close_rate_pct > 0 && e.close_rate_pct <= 100 && ownerSaidRate(text, e.close_rate_pct) ? e.close_rate_pct : null,
+    close_rate_pct: answeredOutOf(transcript).find((r) => r > 0)
+      ?? (e.close_rate_pct > 0 && e.close_rate_pct <= 100 && ownerSaidRate(text, e.close_rate_pct) ? e.close_rate_pct : null),
     lead_value_cents: saidCents(e.lead_value_amount),
     stated_cost_per_result_cents: saidCents(e.cost_per_result_amount),
     margin_pct: e.margin_pct > 0 && e.margin_pct < 100 && ownerSaidAmount(text, e.margin_pct) ? e.margin_pct : null,

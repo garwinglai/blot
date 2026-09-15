@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { advanceCampaignFlow } from "../advanceCampaignFlow";
+import { advanceCampaignFlow, ownerWentAhead } from "../advanceCampaignFlow";
 import { mergeIntake, CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { productPatch } from "../research/saveProductFacts";
 
@@ -51,6 +51,19 @@ describe("advanceCampaignFlow", () => {
     const out = await advanceCampaignFlow(args(supabase, { transcript: t(CONTINUE_WITHOUT_TEXT), extract, gather: gathered() }));
     expect(extract).not.toHaveBeenCalled();
     expect(out.research.continued_without_at).toBeTruthy();
+  });
+
+  /** Live 2026-09-15 (7d5df207): "continue" and "yes" never moved past the open gap, and Blot looped. */
+  it("takes the owner going ahead in their own words, and a yes to the offer", () => {
+    const offer = `How many become paying customers? [${CONTINUE_WITHOUT_TEXT}](/action/say?text=${encodeURIComponent(CONTINUE_WITHOUT_TEXT)})`;
+    const after = (blot, owner) => [{ role: "assistant", content: blot }, { role: "user", content: owner }];
+    for (const ahead of ["continue", "these are good, you can generate", "go ahead", "skip it"]) {
+      expect(ownerWentAhead(after("Anything else?", ahead)), ahead).toBe(true);
+    }
+    expect(ownerWentAhead(after(offer, "yes"))).toBe(true);
+    expect(ownerWentAhead(after("Did you mean monthly?", "yes"))).toBe(false);
+    expect(ownerWentAhead(after(offer, "1, then go ahead"))).toBe(false);
+    expect(ownerWentAhead(after(offer, "don't continue yet"))).toBe(false);
   });
 
   it("does nothing once research is settled", async () => {
