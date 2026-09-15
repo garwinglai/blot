@@ -34,6 +34,7 @@ import NewCampaignChoice from "./NewCampaignChoice";
 import BuildMethodChoice from "./BuildMethodChoice";
 import PanelLinkButton from "./PanelLinkButton";
 import ActionTab, { linkText } from "./ActionTab";
+import { liftReplyTabs } from "./liftReplyTabs";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import OpenPageAnalysisCard from "../OpenPageAnalysisCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
@@ -268,7 +269,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   if (!isUser) {
     return (
       <div className={`${PROSE_BODY} leading-relaxed text-[14px]`}>
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean) || ""}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{liftReplyTabs(inlinePanelLinks(clean)) || ""}</ReactMarkdown>
       </div>
     );
   }
