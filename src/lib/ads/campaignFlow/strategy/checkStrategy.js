@@ -125,7 +125,7 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
 
   const benchmark = priced?.projected?.source === "category_research";
   const flag = (code, when) => { if (when) warnings.push({ code, say: (benchmark && BENCHMARK_TRADEOFFS[code]) || TRADEOFFS[code] }); };
-  flag("budget_below_learning_floor", priced?.budget_verdict && priced.budget_verdict !== "adequate");
+  flag("budget_below_learning_floor", math.budget_verdict_at_goal && math.budget_verdict_at_goal !== "adequate");
   flag("test_ends_before_learning_finishes", math.learning_days > strategy.duration_days);
   flag("projected_cost_above_break_even", math.projected_cost_cents > 0 && math.break_even_per_result_cents > 0 && math.projected_cost_cents > math.break_even_per_result_cents);
   flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0) && !(strategy.lead_value_cents > 0));

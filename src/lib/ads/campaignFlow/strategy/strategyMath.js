@@ -7,6 +7,7 @@
  * break-even after the offer, and the scale and pause lines. Pure.
  */
 import { MIN_CONVERSIONS_PER_AD } from "@/lib/ads/business/computeTestSize";
+import { budgetAtCost } from "@/lib/ads/business/priceCampaign";
 import { buildScalePauseRules } from "@/lib/ads/business/buildScalePauseRules";
 import { computeOfferImpact } from "@/lib/ads/strategy/offerImpact";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
@@ -48,7 +49,10 @@ export function computeStrategyMath({ strategy, priced, product, nowIso, deliver
   // The alternatives, so a length and an ad count are argued against what else the budget buys.
   const lengths = [...new Set([14, 28, 60, 90, strategy.duration_days])].sort((a, b) => a - b);
   const adCounts = [...new Set([1, 2, 3, 4, 6, adCount])].sort((a, b) => a - b);
-  const learningDays = priced?.days_to_learning_events ?? null;
+  // Learning is read at the goal too, so the floor, the weekly count and the dates all
+  // describe the campaign the blueprint argues for rather than the projection it set aside.
+  const atGoal = budgetAtCost({ dailyBudgetCents: budget, costCents: cost });
+  const learningDays = atGoal.days_to_learning_events;
   // What the test plan plays against each other, and when each side can be judged.
   const compares = strategy.test_plan?.compares;
   const sides = compares === "angles" ? angleCount : compares === "ads" ? adCount : 1;
@@ -74,7 +78,8 @@ export function computeStrategyMath({ strategy, priced, product, nowIso, deliver
     projection_source: priced?.projected?.source || null,
     cpm_cents: cpm,
     cpm_basis: cpm == null ? null : delivery?.cpm_cents ? "account_delivery" : "category_estimate",
-    weekly_results: priced?.weekly_results ?? null,
+    weekly_results: atGoal.weekly_results,
+    clears_learning: atGoal.clears_learning,
     results_over_test: resultsOverTest,
     results_per_ad: perAdResults,
     each_ad_readable: perAdResults == null ? null : perAdResults >= MIN_CONVERSIONS_PER_AD,
@@ -88,8 +93,9 @@ export function computeStrategyMath({ strategy, priced, product, nowIso, deliver
     views_per_side: cpm ? Math.floor((budget * strategy.duration_days * 1000) / cpm / sides) : null,
     min_views_to_compare: VIEWS_TO_COMPARE,
     days_until_views_call: daysToViews({ budgetCents: budget, cpmCents: cpm, sides }),
-    learning_floor_daily_cents: priced?.learning_floor_daily_cents ?? null,
+    learning_floor_daily_cents: atGoal.learning_floor_daily_cents,
     learning_days: learningDays,
+    budget_verdict_at_goal: atGoal.budget_verdict,
     start_date: start,
     learning_read_date: learningDays ? addDays(start, learningDays) : null,
     decision_date: addDays(start, strategy.duration_days),

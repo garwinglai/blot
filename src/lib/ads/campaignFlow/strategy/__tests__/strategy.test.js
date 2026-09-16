@@ -171,7 +171,11 @@ describe("checkStrategy", () => {
     const thin = { ...priced, budget_verdict: "inadequate" };
     const { errors, warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: thin, product: BLOT, nowIso: NOW }), priced: thin, pageUrl: "https://blot.dev" });
     expect(errors).toEqual([]);
-    expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "few_results_overall"]);
+    // Learning is read at the goal: $50 a day at a $40 goal is 8.75 results a week, so the
+    // 50 a week Meta wants lands well past the 14 days this test runs.
+    expect(warnings.map((w) => w.code)).toEqual([
+      "duplicate_motivation", "budget_below_learning_floor", "test_ends_before_learning_finishes", "few_results_overall",
+    ]);
   });
 
   /** Live 2026-09-14 (9ab58ecb): 4 ads over 14 days at about 5 sales each, defended as "longer just delays the decision". */

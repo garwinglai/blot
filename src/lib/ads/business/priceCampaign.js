@@ -19,6 +19,25 @@ import { toMetaObjective } from "./objectiveMapping";
 
 export const LEARNING_EVENTS_PER_WEEK = 50;
 
+/**
+ * What a budget buys at a cost per result, and whether that is enough for Meta to finish
+ * learning. One place, because the research prices it against the projection and the
+ * strategy prices it against the goal Blot set, and the two must agree on the arithmetic.
+ */
+export function budgetAtCost({ dailyBudgetCents, costCents }) {
+  const cost = costCents > 0 ? costCents : null;
+  const floor = cost ? recommendedLearningDailyCents(cost, LEARNING_EVENTS_PER_WEEK) : null;
+  const weekly = cost && dailyBudgetCents > 0 ? (dailyBudgetCents * 7) / cost : null;
+  const ratio = floor && dailyBudgetCents > 0 ? dailyBudgetCents / floor : null;
+  return {
+    learning_floor_daily_cents: floor,
+    weekly_results: weekly == null ? null : Math.round(weekly * 10) / 10,
+    clears_learning: weekly == null ? null : weekly >= LEARNING_EVENTS_PER_WEEK,
+    days_to_learning_events: weekly ? Math.ceil(LEARNING_EVENTS_PER_WEEK / (weekly / 7)) : null,
+    budget_verdict: ratio == null ? null : ratio >= 0.8 ? "adequate" : ratio >= 0.3 ? "borderline" : "inadequate",
+  };
+}
+
 async function projectCost({ objective, product, statedCpaCents, pin, priorKnowledge, breakEvenCents, funnelArgs, engines }) {
   if (statedCpaCents > 0) return { cents: statedCpaCents, range: null, source: "owner_reported", confidence: "moderate" };
   if (pin?.projected_cpa_range_cents?.mid > 0 && pin.objective === objective) {
@@ -65,9 +84,7 @@ export async function priceCampaign({
   });
 
   const cost = projected?.cents || null;
-  const floor = cost ? recommendedLearningDailyCents(cost, LEARNING_EVENTS_PER_WEEK) : null;
-  const weekly = cost && dailyBudgetCents > 0 ? (dailyBudgetCents * 7) / cost : null;
-  const ratio = floor && dailyBudgetCents > 0 ? dailyBudgetCents / floor : null;
+  const atBudget = budgetAtCost({ dailyBudgetCents, costCents: cost });
 
   return {
     objective, basis, priced: Boolean(cost),
@@ -77,12 +94,8 @@ export async function priceCampaign({
     value_per_result_source: basis === RESULT_BASIS.SALE ? revenue?.source || null : value.source,
     needs_lead_value: basis === RESULT_BASIS.LEAD && !value.known,
     projected,
-    learning_floor_daily_cents: floor,
     daily_budget_cents: dailyBudgetCents,
-    weekly_results: weekly == null ? null : Math.round(weekly * 10) / 10,
-    clears_learning: weekly == null ? null : weekly >= LEARNING_EVENTS_PER_WEEK,
-    days_to_learning_events: weekly ? Math.ceil(LEARNING_EVENTS_PER_WEEK / (weekly / 7)) : null,
-    budget_verdict: ratio == null ? null : ratio >= 0.8 ? "adequate" : ratio >= 0.3 ? "borderline" : "inadequate",
+    ...atBudget,
     unit_economics: cost && breakEvenPerResult ? (cost <= breakEvenPerResult ? "profitable_at_projection" : "loss_making_at_projection") : null,
   };
 }
