@@ -14,9 +14,9 @@ const RESEARCH_IN = new Set([PHASES.DESTINATION, PHASES.GAPS, PHASES.STRATEGY]);
 const STRATEGY_IN = new Set([PHASES.STRATEGY, PHASES.CREATIVES, PHASES.BUILD]);
 
 export function renderCampaignTail({
-  phase, productCheck = null, research = null, strategy = null, intake = null, closedGaps = [], productTitle = null, sharedImages = [], currency = "USD",
+  phase, productCheck = null, research = null, strategy = null, intake = null, closedGaps = [], wentAheadOn = null, productTitle = null, sharedImages = [], currency = "USD",
 } = {}) {
-  const brief = renderPhaseBrief(phase, { productTitle, intake, productCheck, research, closedGaps, strategy });
+  const brief = renderPhaseBrief(phase, { productTitle, intake, productCheck, research, closedGaps, wentAheadOn, strategy });
   if (!brief) return "";
   return [
     RESEARCH_IN.has(phase) ? renderResearchBlock(research, { productTitle, sharedImages }) : "",

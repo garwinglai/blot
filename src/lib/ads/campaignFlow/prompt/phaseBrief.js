@@ -78,9 +78,10 @@ function destinationBrief({ research, closedGaps }) {
   ].filter(Boolean).join("\n");
 }
 
-function gapsBrief({ research, closedGaps }) {
+function gapsBrief({ research, closedGaps, wentAheadOn }) {
   return [
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
+    wentAheadOn === "destination" ? "They went ahead on where leads go without choosing, so that one is yours to decide in the strategy. Their go-ahead covered that question only, and the ones below are still open." : null,
     "Research is done. These are missing and would change the plan:",
     ...research.gaps.map(gapLine),
     "Write one message: each missing item with its fix and why it matters, said as what it changes for them (what a lead can cost, what a customer is worth). What you found goes in the strategy, not here. Answers typed in chat are saved on their own.",

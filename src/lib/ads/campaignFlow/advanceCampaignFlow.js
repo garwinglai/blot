@@ -50,10 +50,12 @@ const ownerSaidDone = (transcript) => {
 
 async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso }) {
   if (saved && ownerWentAhead(transcript)) {
-    // Going ahead in the where-leads-go step waives only that question, not the ones after it.
-    if (destinationOpen(saved)) await markDestinationWaived({ ...io, nowIso });
+    // Going ahead in the where-leads-go step waives only that question, not the ones after
+    // it. Said so to the next brief, which otherwise reads "continue" as the go for a plan.
+    const onDestination = destinationOpen(saved);
+    if (onDestination) await markDestinationWaived({ ...io, nowIso });
     else await markContinuedWithout({ ...io, nowIso });
-    return { gathered: false };
+    return { gathered: false, wentAheadOn: onDestination ? "destination" : "questions" };
   }
   // Before research, the product step: its details are asked on their own, first.
   const check = saved ? null : readProductCheck(io.conversation, { productId });

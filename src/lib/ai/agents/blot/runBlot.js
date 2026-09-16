@@ -603,7 +603,7 @@ async function runBlotImpl(args) {
   const phase = phaseOf();
   const phaseRun = phaseSettings(phase, { strategy: strategyRecord });
   const campaignTail = renderCampaignTail({
-    phase, productCheck, research, strategy: strategyRecord, intake: flowStep.intake, closedGaps: flowStep.closedGaps,
+    phase, productCheck, research, strategy: strategyRecord, intake: flowStep.intake, closedGaps: flowStep.closedGaps, wentAheadOn: flowStep.wentAheadOn,
     productTitle: activeProduct?.title || null, sharedImages, currency: adCurrency,
   });
   const agreedAwareness = currentStrategy(strategyRecord)?.strategy?.awareness || null;

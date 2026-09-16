@@ -182,6 +182,8 @@ describe("the where-leads-go step", () => {
     const out = await advanceCampaignFlow(args(supabase, { transcript: t(CONTINUE_WITHOUT_TEXT), extract: vi.fn(), gather: reads("https://blot.dev") }));
     expect(out.research.destination_waived_at).toBeTruthy();
     expect(out.research.continued_without_at).toBeFalsy();
+    // Said to the next brief, which otherwise reads "continue" as the go for a whole plan.
+    expect(out.wentAheadOn).toBe("destination");
   });
 
   // Asked with no website link, adding the link is the answer: leads go to it.

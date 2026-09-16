@@ -93,6 +93,17 @@ describe("the product step", () => {
 });
 
 // Where leads go is one decision in its own step, after research and before the other questions.
+describe("the questions step, after going ahead on where leads go", () => {
+  /** Live 2026-09-16 (be38f23f): "Continue without these" at where-leads-go, and the next message was a whole plan. */
+  it("says the go-ahead covered where leads go only, so the questions are still asked", () => {
+    const research = { gaps: [{ id: "lead_value", label: "How many leads become paying customers", why: "w", fix: { kind: "ask" } }] };
+    const brief = renderPhaseBrief(PHASES.GAPS, { research, wentAheadOn: "destination" });
+    expect(brief).toContain("covered that question only, and the ones below are still open");
+    expect(brief).toContain("that one is yours to decide in the strategy");
+    expect(renderPhaseBrief(PHASES.GAPS, { research })).not.toContain("covered that question only");
+  });
+});
+
 describe("the where-leads-go step", () => {
   const leads = (url) => ({ ...research, sections: { ...research.sections, product: { ...research.sections.product, title: "Blot" }, page: { url, read: Boolean(url) }, economics: { ...research.sections.economics, leads_likely: true } } });
 
