@@ -15,7 +15,7 @@ describe("renderWatchPlanBlock", () => {
           { kind: "delivery", condition: "CPM doubles with spend under half the budget", action: "check the audience and budget with you." },
         ],
       },
-      { stretch: "Once each angle has data", watch: "Which angle brings signups cheaper.", triggers: [{ kind: "data", condition: "Each angle has about 25 signups", action: "bring you the winner to scale" }] },
+      { stretch: "Once each angle has data", watch: "Which angle brings signups cheaper", triggers: [{ kind: "data", condition: "Each angle has about 25 signups", action: "bring you the winner to scale" }] },
     ]));
     expect(out).toBe([
       "**Every day**",

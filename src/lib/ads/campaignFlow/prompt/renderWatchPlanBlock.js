@@ -18,12 +18,17 @@ const clause = (text) => {
   return t.length > 1 && t[1] === t[1].toLowerCase() ? t[0].toLowerCase() + t.slice(1) : t;
 };
 
+const sentence = (text) => {
+  const t = stripBannedFromText(String(text || "").trim());
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+};
+
 export function renderWatchPlanBlock(strategyRecord) {
   const plan = currentStrategy(strategyRecord)?.strategy?.watch_plan;
   if (!plan?.length) return "";
   return plan.map((s) => [
     `**${stripBannedFromText(s.stretch)}**`,
-    stripBannedFromText(s.watch),
+    sentence(s.watch),
     ...(s.triggers || []).map((t) => `- ${KIND[t.kind] || "Watch"}: if ${clause(t.condition)}, ${clause(t.action)}.`),
   ].join("\n")).join("\n\n");
 }

@@ -96,9 +96,9 @@ export const strategyInputSchema = z.object({
   }),
   watch_plan: z.array(z.object({
     stretch: z.string().describe("The stretch of time it covers, in plain words: every day, the first few days, the first week, once a winner holds."),
-    watch: z.string().describe("What you look at in that stretch, and why it matters for this campaign."),
+    watch: z.string().describe("A full sentence on what you look at in that stretch and why it matters for this campaign."),
     triggers: z.array(z.object({
-      kind: z.enum(["setup", "delivery", "data"]).describe("setup: the build went wrong, such as an ad rejected or never published, or the pixel or form not recording. delivery: Meta isn't spending the budget the way it should. data: enough has come in to make a call."),
+      kind: z.enum(["setup", "delivery", "data"]).describe("setup: the build went wrong, such as an ad rejected or never published, or the pixel or form not recording. delivery: Meta isn't spending the budget the way it should, spending too little or too much. data: what came in says something, such as enough to make a call or a cost running off the goal."),
       condition: z.string().describe("What would show it, in terms of what Meta reports: a status, spend, a count, a cost."),
       action: z.string().describe("What you bring to the owner to approve when it happens."),
     })).min(1),
