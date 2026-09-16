@@ -101,7 +101,7 @@ Then write the blueprint for the owner, starting straight in on what you found. 
 - the reason for each call you made (objective, test length, number of ads and angles, audience), argued from the numbers: what a shorter or longer test and fewer or more ads would buy instead.
 - the tradeoffs from propose_strategy in plain words, and anything they went ahead without: what it leaves open and what to send you to close it
 - how you'll judge it once live and adjust: when to read it, what cost scales, what cost pauses
-End by asking for their go, with the go_button propose_strategy returned on its own line as the last thing in the message.`;
+End by handing over, in a line or two: their go starts the pictures, one drafted per ad for them to review, the campaign is only built once those are approved, and it only goes live when they launch it. Anything they'd change in the plan, they say now and you'll revise it. Then the go_button propose_strategy returned, on its own line as the last thing in the message.`;
 
 const onBenchmarks = (research) => (research?.sections?.economics?.options || []).some((o) => o.projected?.source === "category_research");
 
