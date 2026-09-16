@@ -33,34 +33,39 @@ describe("keepGroundedSources", () => {
   });
 });
 
-describe("buildBenchmarkQuery", () => {
-  /** Pricing sends LEAD and cold, and a subscription isn't an online store. */
-  it("searches a SaaS lead campaign as lead generation to a cold audience, without store terms", () => {
-    const q = __test__.buildBenchmarkQuery({
+describe("buildBenchmarkQueries", () => {
+  /** Pricing sends LEAD, and a subscription isn't an online store. */
+  it("searches a SaaS lead campaign for lead costs and lead conversion rates, without store terms", () => {
+    const q = __test__.buildBenchmarkQueries({
       product: { industry: "Technology & SaaS", type: "subscription", price_cents: 5900 },
       intent: { planned_audience_role: "cold", planned_optimization_event: "LEAD", current_iso_date: "2026-09-16" },
     });
-    expect(q).toContain("lead generation");
-    expect(q).toContain("cold prospecting");
-    expect(q).not.toContain("DTC");
-    expect(q).toContain("2026");
+    expect(q.cost).toBe("Facebook Meta ads benchmarks 2026 Technology & SaaS CPM CTR cost per lead");
+    expect(q.conversion).toBe("Facebook ads lead generation lead conversion rate benchmark Technology & SaaS subscription 2026");
+    expect(`${q.cost} ${q.conversion}`).not.toMatch(/DTC|ecommerce/);
   });
 
-  it("keeps price anchors for a physical product", () => {
-    const q = __test__.buildBenchmarkQuery({ product: { industry: "Fashion", type: "physical_product", price_cents: 9800 }, intent: { planned_optimization_event: "PURCHASE" } });
-    expect(q).toContain("$100+ AOV DTC");
-    expect(q).toContain("purchase conversion");
+  it("anchors a physical product's conversion search on its price tier", () => {
+    const q = __test__.buildBenchmarkQueries({ product: { industry: "Fashion", type: "physical_product", price_cents: 9800 }, intent: { planned_optimization_event: "PURCHASE", current_iso_date: "2026-01-02" } });
+    expect(q.conversion).toBe("Facebook ads purchase conversion rate benchmark Fashion ecommerce 2026");
   });
 });
 
 describe("fetchBenchmarkSources", () => {
-  /** days only filters news; publishedDate is what the SDK returns. */
-  it("bounds recency with startDate and reads the published date the SDK returns", async () => {
-    const search = vi.fn(async () => ({ results: [{ title: "Meta benchmarks", url: "https://databox.com/meta-benchmarks", content: "CPM $12", publishedDate: "2026-03-01" }] }));
+  /** Live 2026-09-16: an allow-list dropped all 8 relevant pages. Publishers first, then the open web, nothing dropped. */
+  it("searches publishers first, opens up when they're thin, and keeps every page with its full excerpt", async () => {
+    const search = vi.fn()
+      .mockResolvedValueOnce({ results: [{ title: "WordStream 2025", url: "https://www.wordstream.com/benchmarks", content: "x".repeat(1500), score: 0.8 }] })
+      .mockResolvedValueOnce({ results: [
+        { title: "Blog", url: "https://owlclaw.com/meta-benchmarks", content: "CTR 1.59%", score: 0.9 },
+        { title: "WordStream 2025", url: "https://www.wordstream.com/benchmarks", content: "dup", score: 0.8 },
+      ] });
     getTavilyClient.mockReturnValue({ search });
-    const out = await __test__.fetchBenchmarkSources({ query: "q", recencyMonths: 9 });
-    expect(search.mock.calls[0][1]).toMatchObject({ startDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
-    expect(search.mock.calls[0][1]).not.toHaveProperty("days");
-    expect(out[0]).toMatchObject({ published: "2026-03-01", authority_score: 50 });
+    const out = await __test__.fetchBenchmarkSources({ query: "q" });
+    expect(search.mock.calls[0][1]).toMatchObject({ includeDomains: expect.arrayContaining(["wordstream.com", "localiq.com"]) });
+    expect(search.mock.calls[1][1]).not.toHaveProperty("includeDomains");
+    expect(out.map((r) => r.url)).toEqual(["https://www.wordstream.com/benchmarks", "https://owlclaw.com/meta-benchmarks"]);
+    expect(out[0].snippet).toHaveLength(1500);
+    expect(out[1]).toMatchObject({ authority_score: 30 });
   });
 });

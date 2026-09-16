@@ -1,32 +1,19 @@
 /**
- * AI Call B (grounded) — funnel estimator with web-search grounding.
+ * AI Call B (grounded): CPM, CTR and CVR synthesized from benchmark pages fetched now.
  *
- * Why: pure-recall AI Call B (funnelEstimator.js) cites sources from training
- * data — citations look real but cannot be verified. When that call declines
- * (no 2025+ data confidence) we previously fell through to fabricated playbook
- * benchmarks, which were seeded from web data once and never refreshed.
+ * Campaign pricing's estimator (funnelProjection searches this first and falls back to the
+ * model's memory only when it can't back all three), and the plan-build cascade's last step.
  *
- * This module is the LAST cascade step before no_projection. It:
- *   1. Runs 1-3 Tavily searches for benchmarks matching the user's segment.
- *   2. Filters results to 2025+ publication, ranks by authority score
- *      (Meta-official > industry_pub > commercial_interest).
- *   3. Injects fetched URLs + snippets into the AI prompt as [FETCHED SOURCES].
- *   4. AI synthesizes CPM/CTR/CVR ranges grounded in those specific results.
- *      Sources cited become URLs the user can click to verify.
- *   5. Same Zod schema validation + post-AI rules as funnelEstimator.
+ *   1. Two short searches, cost (CPM, CTR) and conversion (CVR), each on benchmark
+ *      publishers first and the open web when they're thin, with the prior year retried
+ *      when the current one returns under two pages.
+ *   2. Every page goes to the model with its authority labelled and its full excerpt.
+ *   3. The model synthesizes ranges and cites each page's URL.
+ *   4. keepGroundedSources drops any citation to a page that wasn't fetched, and an
+ *      unbacked metric declines, so a remembered number never passes as a searched one.
  *
- * Trade-off vs pure recall: ~5-15s slower (Tavily round-trip + AI synthesis)
- * but verifiable. Cached globally by canonical bucket (7-day TTL) so most
- * turns hit cache — see funnelEstimateCache.js.
- *
- * Position in cascade:
- *   1. calibrated past Meta CPA
- *   2. AI Call A (relevance match)
- *   3. AI Call B pure recall (FAST — funnelEstimator.js)
- *   4. AI Call B grounded (THIS — funnelEstimatorGrounded.js)  ← LAST FALLBACK
- *   5. null → no_projection (Blot asks user)
- *
- * Static playbooks are deprecated (kept in /playbooks/* but not in cascade).
+ * Cached globally by canonical bucket for 7 days (funnelEstimateCache.js), declines included,
+ * so a segment pays for its searches once a week.
  */
 
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
@@ -63,63 +50,32 @@ function scoreAuthority(url = "") {
   return 30;
 }
 
-// ── Search query builder ────────────────────────────────────────────────
-// One combined query is faster + cheaper than three separate (Tavily charges
-// per search). Tavily's advanced search returns mixed authority results we
-// filter post-hoc.
-//
-// Query specificity matters: a query of just "Sports industry CPM 2025"
-// returns broad category averages that inflate CVR estimates for high-AOV
-// products. Adding audience role, optimization event, AOV tier, and the
-// CURRENT YEAR pulls more targeted articles into the Tavily result set.
-function buildBenchmarkQuery({ product, intent }) {
-  const parts = [];
-  if (product?.industry) parts.push(product.industry);
-
-  if (product?.type && product.type !== "physical_product") parts.push(product.type);
+// ── Search queries ──────────────────────────────────────────────────────
+// Two short queries, one for what it costs to reach people (CPM, CTR) and one for how
+// often a click becomes the result (CVR). A single long query stuffed with every
+// attribute returned generic pages, while short focused ones returned the benchmark
+// reports themselves (live 2026-09-16).
+function buildBenchmarkQueries({ product, intent }) {
+  const year = resolveCurrentYear(intent?.current_iso_date);
+  const industry = product?.industry || "";
   const physical = !product?.type || product.type === "physical_product";
+  const leads = ["LEAD", "LEAD_GENERATION"].includes(intent?.planned_optimization_event);
+  const result = leads ? "lead" : intent?.planned_optimization_event === "PURCHASE" ? "purchase" : "conversion";
 
-  // Price/AOV tier — premium products have different benchmarks than impulse buys.
-  // Use the higher of price_cents or aov_cents so high-AOV bundles aren't missed.
-  //
-  // The magnet phrases below are the *exact terms* DTC benchmark publishers use
-  // in article titles and headers ("considered purchase", "high-ticket $500+",
-  // "luxury", etc.). Tavily's semantic search matches more accurately on these
-  // anchors than on exact dollar amounts ($749.95 would over-narrow and miss
-  // articles that say "products over $500" or "high-AOV DTC").
-  //
-  // Business-model-agnostic: a $500/mo SaaS hits the same tier as a $500
-  // snowboard. For SaaS-specific magnets later (MRR, ARR, enterprise sales
-  // cycle), branch on product.type AND tier.
-  // These anchors are online-store terms, so a subscription or a service searched with them
-  // pulled store benchmarks. Only a physical product gets them.
+  // Online-store price anchors only fit a physical product; a subscription searched with
+  // them pulled store benchmarks.
   const aovOrPrice = Math.max(product?.aov_cents || 0, product?.price_cents || 0);
-  if (physical && aovOrPrice >= 100000) parts.push("luxury high-ticket $1000+ AOV high-consideration");
-  else if (physical && aovOrPrice >= 20000) parts.push("high-ticket $500+ AOV considered purchase");
-  else if (physical && aovOrPrice >= 7500) parts.push("$100+ AOV DTC");
-  else if (physical && aovOrPrice >= 2500) parts.push("sub-$100 DTC");
+  const tier = !physical ? ""
+    : aovOrPrice >= 100000 ? "luxury high-ticket"
+      : aovOrPrice >= 20000 ? "high-ticket considered purchase"
+        : aovOrPrice >= 2500 ? "ecommerce" : "";
+  const retargeting = intent?.planned_audience_role === "retention" ? "retargeting" : "";
 
-  // Audience role meaningfully shifts CTR + CVR. Retention/retargeting
-  // benchmarks differ ~2-5x from cold prospecting.
-  // Pricing sends "cold"; this only matched "prospecting", so cold never reached the search.
-  if (intent?.planned_audience_role === "retention") parts.push("retargeting retention");
-  else if (["cold", "prospecting"].includes(intent?.planned_audience_role)) parts.push("cold prospecting");
-
-  // Optimization event — purchase-optimized campaigns have different CVR
-  // benchmarks than lead-gen or traffic.
-  // Pricing sends "LEAD"; this only matched "LEAD_GENERATION", so a lead campaign searched
-  // for generic conversion rates and could come back with a purchase rate.
-  if (intent?.planned_optimization_event === "PURCHASE") parts.push("purchase conversion");
-  else if (["LEAD", "LEAD_GENERATION"].includes(intent?.planned_optimization_event)) parts.push("lead generation signup conversion rate");
-
-  // Use the CURRENT YEAR (from intent.current_iso_date when available, else
-  // wall clock). Was hardcoded to "2025" — that fixed string biased Tavily
-  // toward older articles. Meta auction dynamics shift quarterly so freshness
-  // is critical.
-  const currentYear = resolveCurrentYear(intent?.current_iso_date);
-  parts.push(`Meta Facebook ads CPM CTR conversion rate benchmarks ${currentYear}`);
-
-  return parts.join(" ");
+  const join = (...parts) => parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  return {
+    cost: join("Facebook Meta ads benchmarks", year, industry, "CPM CTR cost per", result, retargeting),
+    conversion: join("Facebook ads", leads ? "lead generation" : "", result, "conversion rate benchmark", industry, !physical ? product?.type : tier, year),
+  };
 }
 
 function resolveCurrentYear(isoDate) {
@@ -132,55 +88,59 @@ function resolveCurrentYear(isoDate) {
 
 // ── Format fetched results for AI prompt injection ──────────────────────
 function formatFetchedSources(results) {
-  if (!results.length) return "[FETCHED SOURCES]: none — Tavily returned no 2025+ benchmark results.";
+  if (!results.length) return "[FETCHED SOURCES]: none — the search returned no benchmark pages.";
   const lines = ["[FETCHED SOURCES — these are real URLs Tavily fetched, ground your ranges in these specific results]"];
   results.forEach((r, i) => {
     lines.push("");
     lines.push(`Source ${i + 1}: ${r.title}`);
     lines.push(`URL: ${r.url}`);
-    lines.push(`Authority: ${r.authority_score >= 70 ? "high" : r.authority_score >= 50 ? "moderate (commercial interest)" : "low"}`);
+    lines.push(`Authority: ${r.authority_score >= 70 ? "high" : r.authority_score >= 50 ? "moderate (benchmark publisher with commercial interest)" : "low (may repeat another publisher's figures; prefer the original)"}`);
     if (r.published) lines.push(`Published: ${r.published}`);
     lines.push(`Snippet: ${r.snippet}`);
   });
   return lines.join("\n");
 }
 
-// ── Tavily search wrapper ───────────────────────────────────────────────
-async function fetchBenchmarkSources({ query, recencyMonths }) {
+// ── Tavily search ───────────────────────────────────────────────────────
+/** Benchmark publishers, searched first. Their own reports rather than pages repeating them. */
+const PUBLISHER_DOMAINS = [
+  "facebook.com", "meta.com", "searchengineland.com", "marketingdive.com", "adweek.com", "hubspot.com",
+  "wordstream.com", "localiq.com", "triplewhale.com", "revealbot.com", "bir.ch", "databox.com",
+  "unbounce.com", "varos.com", "lebesgue.io", "superads.ai", "adamigo.ai", "adespresso.com",
+];
+
+async function searchOnce(client, query, options) {
+  const response = await client.search(query, { searchDepth: "advanced", includeAnswer: false, ...options });
+  // Debited per call: each is a real Tavily charge.
+  await recordWebSearchUsage({ searches: 1, depth: "advanced", via: "cpa_grounding" });
+  return response?.results ?? [];
+}
+
+/**
+ * Publishers first, the open web only when they return fewer than two pages. Nothing is
+ * dropped for its domain: a hard allow-list left a live search with 0 of 8 relevant pages.
+ * Authority is a label the synthesis weighs, and a number still has to trace to a fetched
+ * page to count. Tavily gives general results no publish date, so freshness comes from the
+ * year in the query and the year each source states, not a date filter that can't be checked.
+ */
+async function fetchBenchmarkSources({ query }) {
   try {
     const client = getTavilyClient();
-    // `days` only filters news searches, so a general search was never recency-bound.
-    // startDate applies to every topic.
-    const startDate = new Date(Date.now() - Math.min(recencyMonths, 60) * 30 * 86400000).toISOString().slice(0, 10);
-    const response = await client.search(query, {
-      maxResults: 8,
-      searchDepth: "advanced",
-      includeAnswer: false,
-      startDate,
-    });
-
-    // Debited here rather than at the caller because this runs TWICE on the
-    // two-pass fallback (thin current-year results retry with the prior year),
-    // and both passes are real Tavily charges. Metering the caller would bill one
-    // search for two. Runs inside runBlot's scope via computeBudgetRecommendation.
-    await recordWebSearchUsage({ searches: 1, depth: "advanced", via: "cpa_grounding" });
-
-    const raw = response?.results ?? [];
-    const annotated = raw
+    let raw = await searchOnce(client, query, { maxResults: 5, includeDomains: PUBLISHER_DOMAINS });
+    if (raw.length < 2) raw = [...raw, ...(await searchOnce(client, query, { maxResults: 6 }))];
+    const seen = new Set();
+    return raw
+      .filter((r) => r?.url && !seen.has(r.url) && seen.add(r.url))
       .map((r) => ({
         title: r.title || "",
-        url: r.url || "",
-        snippet: (r.content || "").slice(0, 600),
-        authority_score: scoreAuthority(r.url || ""),
-        // The SDK names it publishedDate; reading published_date left every date blank.
+        url: r.url,
+        // The whole excerpt: figures sit past the first 600 characters as often as not.
+        snippet: (r.content || "").slice(0, 2000),
+        authority_score: scoreAuthority(r.url),
+        relevance: r.score || 0,
         published: r.publishedDate || r.published_date || null,
       }))
-      // Drop low-authority general blog spam
-      .filter((r) => r.authority_score >= 50)
-      // Highest authority first
-      .sort((a, b) => b.authority_score - a.authority_score)
-      .slice(0, 6);
-    return annotated;
+      .sort((a, b) => b.authority_score - a.authority_score || b.relevance - a.relevance);
   } catch (err) {
     console.warn("[cpa-debug:funnelEstimatorGrounded] Tavily search failed:", err.message);
     return [];
@@ -297,13 +257,6 @@ export function keepGroundedSources(estimate, fetchedUrls = []) {
 
 // ── Main entry point ────────────────────────────────────────────────────
 
-// Tavily recency window. 9 months is the sweet spot: captures annual benchmark
-// reports (published Jan–Mar) AND quarterly DTC updates (Triple Whale, Wordstream
-// refresh quarterly), without pulling in 1-year-stale articles that predate
-// recent Meta shifts. 12 months pulled too much stale content; 6 months
-// missed annual reports.
-const RECENCY_MONTHS = 9;
-
 /**
  * @typedef {import("./funnelEstimator").FunnelEstimateOutput & { fetched_url_count?: number }} GroundedFunnelEstimate
  */
@@ -338,51 +291,34 @@ export async function funnelEstimatorGrounded({
     return { ...hit.output, cache_key: cacheKey, source: "cache" };
   }
 
-  // 2. Fetch sources from Tavily (the grounding step).
-  //
-  // Two-pass fallback: if the current-year query returns <2 authority-filtered
-  // results, retry with the prior year. Reasoning: very-current benchmark
-  // articles can be sparse mid-year (annual reports drop Jan–Mar). Falling
-  // back to last year's data is still useful — better than 1 source or a
-  // decline. Caveats in the AI output will note the staleness.
+  // 2. Fetch sources: the cost query and the conversion query, merged. When the current
+  //    year is thin (annual reports land Jan–Mar), retry both with the prior year.
   const currentYear = resolveCurrentYear(intent?.current_iso_date);
-  const query = buildBenchmarkQuery({ product, intent });
-  console.log("\n[cpa-debug:funnelEstimatorGrounded] Tavily search starting");
-  console.dir({ query, recency_months: RECENCY_MONTHS, year: currentYear }, { depth: null, colors: true });
-  let sources = await fetchBenchmarkSources({ query, recencyMonths: RECENCY_MONTHS });
-  console.log(`[cpa-debug:funnelEstimatorGrounded] Tavily returned ${sources.length} authority-filtered results`);
-
+  const fetchAll = async (queries) => {
+    const lists = await Promise.all([fetchBenchmarkSources({ query: queries.cost }), fetchBenchmarkSources({ query: queries.conversion })]);
+    const seen = new Set();
+    return lists.flat().filter((r) => !seen.has(r.url) && seen.add(r.url))
+      .sort((a, b) => b.authority_score - a.authority_score || b.relevance - a.relevance)
+      .slice(0, 8);
+  };
+  const queries = buildBenchmarkQueries({ product, intent });
+  console.log("\n[cpa-debug:funnelEstimatorGrounded] search starting");
+  console.dir({ queries, year: currentYear }, { depth: null, colors: true });
+  let sources = await fetchAll(queries);
   if (sources.length < 2) {
-    const fallbackQuery = query.replace(String(currentYear), String(currentYear - 1));
-    if (fallbackQuery !== query) {
-      console.log("[cpa-debug:funnelEstimatorGrounded] thin results — retrying with prior year");
-      console.dir({ fallback_query: fallbackQuery, recency_months: RECENCY_MONTHS + 12 }, { depth: null, colors: true });
-      // Widen recency to 21 months for the fallback so we actually capture
-      // last year's annual reports.
-      const fallbackSources = await fetchBenchmarkSources({
-        query: fallbackQuery,
-        recencyMonths: RECENCY_MONTHS + 12,
-      });
-      // Merge unique URLs; current-year results stay first (higher priority).
-      const seen = new Set(sources.map((s) => s.url));
-      for (const s of fallbackSources) {
-        if (!seen.has(s.url)) {
-          sources.push(s);
-          seen.add(s.url);
-        }
-      }
-      console.log(`[cpa-debug:funnelEstimatorGrounded] After fallback merge: ${sources.length} sources`);
-    }
+    const prior = { cost: queries.cost.replace(String(currentYear), String(currentYear - 1)), conversion: queries.conversion.replace(String(currentYear), String(currentYear - 1)) };
+    const seen = new Set(sources.map((x) => x.url));
+    for (const x of await fetchAll(prior)) if (!seen.has(x.url)) { sources.push(x); seen.add(x.url); }
   }
+  console.log(`[cpa-debug:funnelEstimatorGrounded] ${sources.length} pages to synthesize from`);
 
-  // If no sources passed the authority filter, decline immediately rather
-  // than asking AI to synthesize from nothing.
+  // Nothing fetched: decline rather than ask the model to synthesize from nothing.
   if (sources.length === 0) {
     const declined = {
       declined: true,
-      decline_reason: "No authoritative 2025+ benchmark sources available for this segment.",
+      decline_reason: "The search returned no benchmark pages for this segment.",
       cpm_cents: null, ctr_pct: null, cvr_pct: null,
-      reasoning: `Tavily search "${query}" returned no high-authority results in the past ${RECENCY_MONTHS} months.`,
+      reasoning: `Searches "${queries.cost}" and "${queries.conversion}" returned no pages.`,
       caveats: ["Web grounding fallback exhausted — falling through to no_projection."],
       fetched_url_count: 0,
     };
@@ -456,7 +392,7 @@ export async function funnelEstimatorGrounded({
 }
 
 export const __test__ = {
-  buildBenchmarkQuery,
+  buildBenchmarkQueries,
   fetchBenchmarkSources,
   formatFetchedSources,
   scoreAuthority,

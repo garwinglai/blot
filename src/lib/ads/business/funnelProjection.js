@@ -18,6 +18,8 @@ import { funnelEstimatorGrounded } from "@/lib/ai/agents/strategist/funnelEstima
 
 const CONFIDENCE_RANK = { high: 3, moderate: 2, low: 1 };
 
+const linked = (sources, basis) => (basis === "recalled" ? (sources || []).map(({ url: _url, ...s }) => s) : enrichSourcesWithUrls(sources));
+
 const complete = (e) => Boolean(e && !e.declined && e.cpm_cents && e.ctr_pct && e.cvr_pct);
 
 async function searchedThenRecalled(args) {
@@ -81,12 +83,13 @@ export async function buildFunnelProjection({
     range,
     confidence,
     basis: estimate.basis || null,
-    // A searched source keeps the page it was fetched from; a remembered one gets a link only
-    // from the allow-list, so a citation link is never invented.
+    // A searched source keeps the page it was checked against. A remembered one carries no
+    // link: the publisher's generic page (WordStream's was a 2017 article under a "2025"
+    // citation) would imply a check that never happened.
     sources: {
-      cpm: enrichSourcesWithUrls(estimate.cpm_cents.sources),
-      ctr: enrichSourcesWithUrls(estimate.ctr_pct.sources),
-      cvr: enrichSourcesWithUrls(estimate.cvr_pct.sources),
+      cpm: linked(estimate.cpm_cents.sources, estimate.basis),
+      ctr: linked(estimate.ctr_pct.sources, estimate.basis),
+      cvr: linked(estimate.cvr_pct.sources, estimate.basis),
     },
     reasoning: estimate.reasoning,
     caveats: estimate.caveats || [],
