@@ -38,6 +38,7 @@ import { extractMentionIds, resolveTurnProductAnchor } from "./activeProductAnch
 import { buildSimpleCreativePrompt } from "./simple/buildSimpleCreativePrompt";
 import { buildSimpleCreativeTools } from "./simple/buildSimpleCreativeTools";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
+import { createStrategyWriteProgress } from "@/lib/ads/campaignFlow/strategy/strategyWriteProgress";
 import {
   shouldSurfaceToolError,
   applyStreamFailureCorrection,
@@ -987,6 +988,7 @@ async function runBlotImpl(args) {
       hasCampaignContext,
       // What the status line says between tool calls: the step being worked.
       restingStatus: phaseRun.restingStatus,
+      progress: phaseRun.writesStrategy ? createStrategyWriteProgress() : null,
       abortSignal,
     });
 
@@ -995,12 +997,15 @@ async function runBlotImpl(args) {
       // thinking marker, tell the client to retire the indicator. Only the STEP
       // label marks thinking now — the raw reasoning stays on the server (see
       // chatStreamUnified's reasoning-delta branch).
-      if (hadThinking && !chunk.thinking) {
+      // Checklist rows sit under the status line, so they leave it up.
+      if (hadThinking && !chunk.thinking && !chunk.progress) {
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
         hadThinking = false;
       }
 
-      if (chunk.thinking) {
+      if (chunk.progress) {
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "pipeline_plan", steps: chunk.progress })}\n\n`));
+      } else if (chunk.thinking) {
         hadThinking = true;
         safeEnqueue(
           encoder.encode(

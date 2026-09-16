@@ -70,6 +70,12 @@ export async function* chatStreamUnified({
    * model's own words. See beatStatusLabel.
    */
   restingStatus = null,
+  /**
+   * Checklist rows read off the stream itself, for a turn whose one long call would
+   * otherwise show a single row (see createStrategyWriteProgress). `feed(part)` returns
+   * the rows when a part changed them.
+   */
+  progress = null,
   // Client-disconnect signal. Forwarded to streamText so the model stops the
   // moment the browser drops the connection, and used to skip the token-spending
   // continuation fallbacks below once the client is gone.
@@ -297,6 +303,8 @@ export async function* chatStreamUnified({
   });
 
   for await (const part of parts) {
+    const rows = progress?.feed(part);
+    if (rows) yield { progress: rows };
     if (!ttftLogged && (part.type === "reasoning-delta" || part.type === "text-delta" || part.type === "tool-call")) {
       dogfoodLog(`[perf] chat turn first-token ${Date.now() - turnStart}ms (${part.type})`);
       ttftLogged = true;

@@ -56,23 +56,27 @@ function StepRow({ ps, idx, timings }) {
 }
 
 /**
- * A window four rows tall that stays on the newest step. ⚠️ `max-h` is four
- * single-line rows (4 × 1.625rem + 3 × the 0.25rem gap), so a wrapped label shows three.
- * No scrollbar: the fade is what says there is more above.
+ * A window four rows tall that stays on the newest step, with earlier steps a scroll up.
+ * ⚠️ The height is four single-line rows (4 × 1.625rem + 3 × the 0.25rem gap), so a
+ * wrapped label shows three. No scrollbar: the fade is what says there is more above.
+ *
+ * `holdHeight` keeps those four rows of room from the first step, so a card the owner is
+ * reading doesn't grow under them as steps arrive. Without it the window only caps, for a
+ * wait that shows one step.
  */
-export default function PipelineProgress({ pipelineSteps, timings }) {
+export default function PipelineProgress({ pipelineSteps, timings, holdHeight = false }) {
   const { listProps, contentRef, scrolled } = useFollowNewest();
   return (
     <AnimatePresence>
       {pipelineSteps.length > 0 && (
         <motion.div
           {...listProps}
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           style={scrolled ? { maskImage: TOP_FADE, WebkitMaskImage: TOP_FADE } : undefined}
-          className="mt-2.5 max-h-[7.25rem] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`mt-2.5 ${holdHeight ? "h-[7.25rem]" : "max-h-[7.25rem]"} overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
         >
           <div ref={contentRef} className="flex flex-col gap-1">
             {pipelineSteps.map((ps, idx) => (

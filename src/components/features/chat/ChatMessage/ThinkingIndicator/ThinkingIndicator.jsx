@@ -227,7 +227,7 @@ export default function ThinkingIndicator({
         {canExpand && open && (
           <div className="mt-2 border-t border-plum/15">
             <div className={TRAILING_GUTTER}>
-              <PipelineProgress pipelineSteps={rows} timings={rowTimings} />
+              <PipelineProgress pipelineSteps={rows} timings={rowTimings} holdHeight />
             </div>
           </div>
         )}
