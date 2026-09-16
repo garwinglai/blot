@@ -177,12 +177,17 @@ describe("the where-leads-go step", () => {
     expect(out.research.gaps.map((g) => g.id)).toEqual(["customer_lifetime"]);
   });
 
-  it("going ahead waives only this question, not the ones after it", async () => {
+  /**
+   * Live 2026-09-16 (be38f23f, 6e93dbec, 9fbb7d44): this step has no Continue, so a go-ahead
+   * here is typed. Answered with the questions, the model wrote an unrecordable plan three
+   * times. It goes ahead on them too, and the strategy asks them instead.
+   */
+  it("going ahead here goes ahead on the questions too, and says the strategy has to ask them", async () => {
     const supabase = asked("https://blot.dev");
     const out = await advanceCampaignFlow(args(supabase, { transcript: t(CONTINUE_WITHOUT_TEXT), extract: vi.fn(), gather: reads("https://blot.dev") }));
     expect(out.research.destination_waived_at).toBeTruthy();
-    expect(out.research.continued_without_at).toBeFalsy();
-    // Said to the next brief, which otherwise reads "continue" as the go for a whole plan.
+    expect(out.research.continued_without_at).toBeTruthy();
+    expect(out.research.questions_unasked).toBe(true);
     expect(out.wentAheadOn).toBe("destination");
   });
 

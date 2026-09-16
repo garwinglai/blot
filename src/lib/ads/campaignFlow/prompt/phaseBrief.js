@@ -81,12 +81,11 @@ function destinationBrief({ research, closedGaps }) {
 function gapsBrief({ research, closedGaps, wentAheadOn }) {
   return [
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
-    wentAheadOn === "destination" ? "They went ahead on where leads go without choosing, so that one is yours to decide in the strategy. Their go-ahead covered that question only, and the ones below are still open." : null,
     "Research is done. These are missing and would change the plan:",
     ...research.gaps.map(gapLine),
     "Write one message: each missing item with its fix and why it matters, said as what it changes for them (what a lead can cost, what a customer is worth). What you found goes in the strategy, not here. Answers typed in chat are saved on their own.",
     `End with ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message.`,
-    "Don't write the strategy yet.",
+    "This message is the questions alone. The strategy is written once they answer or go ahead on these, when it can be recorded.",
   ].filter(Boolean).join("\n");
 }
 
@@ -107,8 +106,9 @@ End by handing over, in a line or two: their go starts the pictures, one drafted
 
 const onBenchmarks = (research) => (research?.sections?.economics?.options || []).some((o) => o.projected?.source === "category_research");
 
-function strategyBrief({ strategy, closedGaps, research }) {
-  if (!currentStrategy(strategy)) return BLUEPRINT;
+function strategyBrief({ strategy, closedGaps, research, wentAheadOn }) {
+  // Going ahead from where leads go leaves that call to Blot; [RESEARCH] names the questions never asked.
+  if (!currentStrategy(strategy)) return wentAheadOn === "destination" ? `They went ahead without choosing where leads go, so that is yours to decide.\n${BLUEPRINT}` : BLUEPRINT;
   return [
     "The strategy in [STRATEGY] is waiting on the owner.",
     closedGaps?.length ? `They just gave you what was open (${closedGaps.join(", ")}), and [RESEARCH] is read again with it. Call propose_strategy with the revised strategy so the numbers use it.${onBenchmarks(research) ? " The cost is still a benchmark, so any gap to break-even is what the test has to beat." : ""}` : null,

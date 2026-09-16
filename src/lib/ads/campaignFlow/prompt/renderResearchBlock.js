@@ -59,9 +59,10 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
   const stillSkipped = (research.product_skipped || []).filter((g) => s.product?.missing?.includes(g.id));
   if (stillSkipped.length) parts.push(`The owner went ahead without these product details: ${stillSkipped.map((g) => g.label.toLowerCase()).join(", ")}.`);
   if (research.gaps?.length) {
-    parts.push(research.continued_without_at
-      ? `The owner chose to go ahead without: ${research.gaps.map((g) => g.label.toLowerCase()).join(", ")}.`
-      : `Still missing: ${research.gaps.map((g) => g.label.toLowerCase()).join(", ")}.`);
+    const labels = research.gaps.map((g) => g.label.toLowerCase()).join(", ");
+    parts.push(!research.continued_without_at ? `Still missing: ${labels}.`
+      : research.questions_unasked ? `Never asked, because the owner went ahead before these questions were put to them: ${labels}. Ask each one in your reply and say what it changes.`
+        : `The owner chose to go ahead without: ${labels}.`);
   }
   return parts.filter(Boolean).join("\n\n");
 }

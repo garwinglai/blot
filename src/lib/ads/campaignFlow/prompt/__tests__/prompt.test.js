@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { factLines, withMoney } from "../factLines";
 import { renderCampaignTail } from "../renderCampaignTail";
+import { renderResearchBlock } from "../renderResearchBlock";
 import { renderPhaseBrief } from "../phaseBrief";
 import { PHASES } from "../../phase";
 
@@ -93,14 +94,24 @@ describe("the product step", () => {
 });
 
 // Where leads go is one decision in its own step, after research and before the other questions.
-describe("the questions step, after going ahead on where leads go", () => {
-  /** Live 2026-09-16 (be38f23f): "Continue without these" at where-leads-go, and the next message was a whole plan. */
-  it("says the go-ahead covered where leads go only, so the questions are still asked", () => {
-    const research = { gaps: [{ id: "lead_value", label: "How many leads become paying customers", why: "w", fix: { kind: "ask" } }] };
-    const brief = renderPhaseBrief(PHASES.GAPS, { research, wentAheadOn: "destination" });
-    expect(brief).toContain("covered that question only, and the ones below are still open");
-    expect(brief).toContain("that one is yours to decide in the strategy");
-    expect(renderPhaseBrief(PHASES.GAPS, { research })).not.toContain("covered that question only");
+describe("the strategy, after going ahead from where leads go", () => {
+  it("leaves where leads go to Blot", () => {
+    const brief = renderPhaseBrief(PHASES.STRATEGY, { wentAheadOn: "destination" });
+    expect(brief).toContain("so that is yours to decide");
+    expect(brief).toContain("Write the strategy now");
+    expect(renderPhaseBrief(PHASES.STRATEGY, {})).not.toContain("so that is yours to decide");
+  });
+
+  /** Live 2026-09-16 (454e1ed7): told "you went ahead without" two questions it never asked, and asked one. */
+  it("says in the research which questions were never asked, on every later turn too", () => {
+    const research = {
+      gathered_at: "2026-09-16T00:00:00Z", intake: {}, sections: { product: { title: "Blot" } },
+      gaps: [{ id: "customer_lifetime", label: "How long a subscriber stays" }, { id: "lead_value", label: "How many leads become paying customers" }],
+      continued_without_at: "2026-09-16T00:00:00Z",
+    };
+    expect(renderResearchBlock({ ...research, questions_unasked: true }))
+      .toContain("Never asked, because the owner went ahead before these questions were put to them: how long a subscriber stays, how many leads become paying customers. Ask each one");
+    expect(renderResearchBlock(research)).toContain("The owner chose to go ahead without: how long a subscriber stays");
   });
 });
 

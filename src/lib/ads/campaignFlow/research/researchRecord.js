@@ -117,6 +117,7 @@ export async function persistResearch({
       product_skipped: productSkipped || [],
       gathered_at: at,
       continued_without_at: keepsContinuedWithout(existing, productId, gaps),
+      questions_unasked: Boolean(keepsContinuedWithout(existing, productId, gaps) && existing?.questions_unasked),
       destination_waived_at: existing?.product_id === productId ? existing.destination_waived_at || null : null,
     }),
   });
@@ -126,11 +127,15 @@ export async function persistResearch({
 export const CONTINUE_WITHOUT_TEXT = "Continue without these";
 
 /** The owner chose to go ahead without fixing what was missing. */
-export async function markContinuedWithout({ supabase, userId, conversationId, conversation, nowIso }) {
+/**
+ * `unasked` when they went ahead before the questions were ever put to them (from where
+ * leads go), so every later turn says they were never asked rather than skipped by choice.
+ */
+export async function markContinuedWithout({ supabase, userId, conversationId, conversation, nowIso, unasked = false }) {
   return mergeConversationKey({
     supabase, userId, conversationId, conversation,
     key: CAMPAIGN_RESEARCH_KEY,
-    mutate: (existing) => (existing ? { ...existing, continued_without_at: nowIso || new Date().toISOString() } : null),
+    mutate: (existing) => (existing ? { ...existing, continued_without_at: nowIso || new Date().toISOString(), questions_unasked: unasked } : null),
   });
 }
 
