@@ -16,7 +16,7 @@ const strategy = (over = {}) => ({
   budget_origin: "owner_stated", duration_days: 14,
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: null, close_rate_pct: null, lead_value_cents: null,
-  bid_posture: "neutral", seed_interests: [], targeting_reason: "Broad lets Meta find buyers from the creative.",
+  bid_posture: "neutral", audience: { mode: "advantage_plus", interests: [], reason: "Broad lets Meta find buyers from the creative." },
   buyer: { who: "owners", does_today: "x", believes: "x", friction: "x", trigger: "x" },
   awareness: "solution_aware", offer: null,
   ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
@@ -53,7 +53,7 @@ describe("toBuildInput planArgs", () => {
     const { planArgs } = build({
       objective: "LEADS", lead_destination: "INSTANT_FORM", close_rate_pct: 20,
       geo: { scope: "city", cities: [{ name: "Atlanta", region: "GA", country: null }], states: [], countries: [], radius_miles: null },
-      seed_interests: ["Yoga"],
+      audience: { mode: "interest_bound", interests: ["Yoga"], reason: "Yoga buyers only." },
       offer: { type: "lead_magnet", description: "Free guide", margin_impact_pct_points: null, aov_impact_pct: null, new_customer_only: false, applies_to_ad_index: 1 },
     });
     const { provided_creative_count: _floor, ...schemaArgs } = planArgs;
@@ -102,8 +102,11 @@ describe("toBuildInput planArgs", () => {
     expect(build().planArgs).not.toHaveProperty("offer");
   });
 
-  it("seeds interests only when there are some", () => {
-    expect(build({ seed_interests: ["Yoga", "Pilates"] }).planArgs.seed_interests).toEqual(["Yoga", "Pilates"]);
+  it("sends interests only when Blot bound delivery to them", () => {
+    const bound = { mode: "interest_bound", interests: ["Yoga", "Pilates"], reason: "Niche enough to bind." };
+    expect(build({ audience: bound }).planArgs.seed_interests).toEqual(["Yoga", "Pilates"]);
+    // Under Advantage+ Meta delivers past them, so they would describe an audience nobody has.
+    expect(build({ audience: { ...bound, mode: "advantage_plus" } }).planArgs).not.toHaveProperty("seed_interests");
     expect(build().planArgs).not.toHaveProperty("seed_interests");
   });
 });

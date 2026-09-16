@@ -64,8 +64,10 @@ export function toBuildInput({ strategy, research = null, productId = null }) {
     provided_creative_count: ads.length,
     campaign_goal: intake.goal,
     bid_posture: strategy.bid_posture,
-    seed_interests: nonEmpty(strategy.seed_interests),
-    targeting_reason: strategy.targeting_reason,
+    // Interests travel only when they bind delivery. Under Advantage+ they are a starting
+    // point Meta delivers past, so sending them would describe an audience nobody has.
+    seed_interests: strategy.audience?.mode === "interest_bound" ? nonEmpty(strategy.audience.interests) : null,
+    targeting_reason: strategy.audience?.reason ?? null,
     offer: offerArgs(strategy.offer),
   });
 

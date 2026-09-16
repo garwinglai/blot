@@ -81,6 +81,17 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
     errors.push("The product has no page link, so leads can't go to a website. lead_destination is INSTANT_FORM unless the owner asks for their site.");
   }
 
+  // The audience has to be the one that gets built. Interests under Advantage+ are a
+  // starting point Meta delivers past, so a strategy that names them there describes a
+  // narrowing the campaign never has.
+  const audience = strategy.audience;
+  if (audience?.mode === "interest_bound" && !audience.interests?.length) {
+    errors.push("The audience is interest_bound but names no interests. Name the interests delivery stays inside, or use advantage_plus.");
+  }
+  if (audience?.mode === "advantage_plus" && audience.interests?.length) {
+    errors.push(`The audience is advantage_plus, so ${audience.interests.join(", ")} would not be sent and Meta would deliver past them anyway. Drop them, or use interest_bound to hold delivery inside them.`);
+  }
+
   const pin = strategy.offer?.applies_to_ad_index;
   if (pin != null && pin >= strategy.ads.length) errors.push(`The offer is pinned to ad index ${pin}, but there are only ${strategy.ads.length} ads.`);
 

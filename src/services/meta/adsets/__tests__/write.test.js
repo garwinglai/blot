@@ -32,13 +32,14 @@ describe("createAdSet — Advantage+ Audience flag", () => {
     expect(lastTargeting().targeting_automation).toBeUndefined();
   });
 
-  it("does NOT set targeting_automation when advantageAudience is false", async () => {
+  it("sets advantage_audience: 0 when advantageAudience is false, so a bound audience stays bound", async () => {
     await createAdSet("token", "act_1", {
       name: "X", campaignId: "c1",
-      targeting: { geo_locations: { countries: ["US"] } },
+      targeting: { geo_locations: { countries: ["US"] }, flexible_spec: [{ interests: [{ id: "6003", name: "Yoga" }] }] },
       advantageAudience: false,
     });
-    expect(lastTargeting().targeting_automation).toBeUndefined();
+    // Unsent, Meta applies the account default and the named interests may not hold delivery.
+    expect(lastTargeting().targeting_automation).toEqual({ advantage_audience: 0 });
   });
 
   it("sets targeting_automation.advantage_audience: 1 when advantageAudience is true", async () => {

@@ -86,7 +86,10 @@ export const strategyInputSchema = z.object({
   close_rate_pct: z.number().min(0).max(100).nullable().describe("LEADS only: the share of leads that become customers, as the owner stated it. Null when they have not."),
   lead_value_cents: z.number().int().positive().nullable().describe("LEADS only: what the owner said one lead is worth. Null when they have not."),
   bid_posture: z.enum(["neutral", "aggressive", "profit_protective"]).describe("neutral lets Meta bid. profit_protective caps cost at break-even and only fits an owner who said margins are tight. aggressive trades cost for volume."),
-  seed_interests: z.array(z.string()).max(6).describe("Interest names to narrow a cold audience for a genuinely niche product. Empty keeps targeting broad."),
-  targeting_reason: z.string().describe("One sentence on the audience call."),
+  audience: z.object({
+    mode: z.enum(["advantage_plus", "interest_bound"]).describe("What decides who sees the ads. advantage_plus: Meta picks them from the creative, the pixel's record and the conversion goal, and no interests are sent. interest_bound: delivery stays inside the interests named here, because Advantage+ expansion is off on that ad set."),
+    interests: z.array(z.string()).max(6).describe("Interest names for interest_bound, empty for advantage_plus. Under Advantage+ Meta treats interests as a starting point it delivers past, so sending them there neither holds delivery to them nor reads as a test of them."),
+    reason: z.string().describe("The audience call in one sentence, from this account: what its pixel has recorded, what its past campaigns showed, and what this budget can fund."),
+  }),
   change_summary: z.string().nullable().describe("On a revision: what changed from the last version and why. Null on the first proposal."),
 });

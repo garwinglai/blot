@@ -87,13 +87,15 @@ describe("llmPlanToPlanData", () => {
     expect(plan.budget_period).toBe("daily");
   });
 
-  it("applies Blot's targeting call (interests + rationale) to the prospecting ad set", () => {
+  it("binds the prospecting ad set to Blot's interests, with Advantage+ off so they hold", () => {
     const ctx = makeCtx();
     ctx.workingDraft.user_inputs.seed_interests = [{ id: "6003", name: "Yoga" }, { id: "6004", name: "Pilates" }];
-    ctx.workingDraft.user_inputs.targeting_reason = "Niche fitness product, seeded to help Meta find the right buyers.";
+    ctx.workingDraft.user_inputs.targeting_reason = "Niche fitness product, so delivery stays with people who do yoga.";
     const prospecting = llmPlanToPlanData(makeLlmPlan(), ctx).campaigns[0].ad_sets[0];
     expect(prospecting.targeting.interests).toEqual([{ id: "6003", name: "Yoga" }, { id: "6004", name: "Pilates" }]);
-    expect(prospecting.targeting_rationale).toBe("Niche fitness product, seeded to help Meta find the right buyers.");
+    // With expansion on, Meta delivers past them and the ad set is not the audience it says.
+    expect(prospecting.targeting.advantage_audience).toBe(false);
+    expect(prospecting.targeting_rationale).toBe("Niche fitness product, so delivery stays with people who do yoga.");
   });
 
   it("stays broad with no interests when Blot gave no seed (rationale still surfaces)", () => {
@@ -101,6 +103,7 @@ describe("llmPlanToPlanData", () => {
     ctx.workingDraft.user_inputs.targeting_reason = "Kept broad so Meta's algorithm can find buyers from the creative.";
     const prospecting = llmPlanToPlanData(makeLlmPlan(), ctx).campaigns[0].ad_sets[0];
     expect(prospecting.targeting.interests).toEqual([]);
+    expect(prospecting.targeting.advantage_audience).not.toBe(false);
     expect(prospecting.targeting_rationale).toBe("Kept broad so Meta's algorithm can find buyers from the creative.");
   });
 

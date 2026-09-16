@@ -18,11 +18,15 @@ export async function createAdSet(accessToken, adAccountId, params) {
     try { targeting = JSON.parse(targeting); } catch { targeting = { geo_locations: { countries: [] } }; }
   }
 
-  // Advantage+ Audience expansion (Meta's modern algorithmic targeting).
-  // Required to actually request Adv+ Audience on the ad set — otherwise we
-  // get whatever Meta's account-level default is, which is silent + unstable.
-  if (params.advantageAudience === true) {
-    targeting.targeting_automation = { ...(targeting.targeting_automation || {}), advantage_audience: 1 };
+  // Advantage+ Audience expansion (Meta's modern algorithmic targeting). Both answers
+  // are sent, because either left unsent gets whatever Meta's account-level default is,
+  // which is silent + unstable: 1 lets Meta deliver past the named interests, 0 holds
+  // delivery inside them. Undefined stays unsent for callers with no opinion.
+  if (typeof params.advantageAudience === "boolean") {
+    targeting.targeting_automation = {
+      ...(targeting.targeting_automation || {}),
+      advantage_audience: params.advantageAudience ? 1 : 0,
+    };
   }
 
   // Custom audiences to EXCLUDE from delivery — most commonly past customers

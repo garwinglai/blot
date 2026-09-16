@@ -191,12 +191,12 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     },
   };
 
-  // Blot's audience-targeting call, decided during gathering. seed_interests
-  // (already resolved to real Meta {id,name} in proposeCampaignPlan) narrow the
-  // cold prospecting audience; targeting_reason renders the reasoning on the ad
-  // set so the brief shows a deliberate call, not a blank. Applied AFTER the
-  // translate so it overrides the LLM's empty targeting. No-op when Blot stayed
-  // broad and gave no reason — existing plans build byte-for-byte the same.
+  // Blot's audience call, decided during gathering. Interests only reach here when
+  // Blot chose to bind delivery to them (already resolved to real Meta {id,name} in
+  // proposeCampaignPlan), so they arrive with Advantage+ expansion switched off on
+  // that ad set; targeting_reason renders the reasoning on the ad set so the brief
+  // shows a deliberate call, not a blank. Applied AFTER the translate so it overrides
+  // the LLM's empty targeting. No-op when Blot left the audience to Meta.
   applyTargetingDecision(planData, workingDraft);
 
   // === PLAN_DATA (PERSISTED) SCHEMA ===
@@ -229,7 +229,9 @@ function applyTargetingDecision(planData, workingDraft) {
   const prospecting = planData?.campaigns?.[0]?.ad_sets?.[0];
   if (!prospecting) return;
   if (reason) prospecting.targeting_rationale = reason;
-  if (seed.length) prospecting.targeting = { ...(prospecting.targeting || {}), interests: seed };
+  // Advantage+ delivers past named interests, so a bound audience needs it off: with it
+  // on, the interests neither hold delivery nor read as a test of those interests.
+  if (seed.length) prospecting.targeting = { ...(prospecting.targeting || {}), interests: seed, advantage_audience: false };
 }
 
 /**

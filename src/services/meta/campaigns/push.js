@@ -515,9 +515,12 @@ async function pushAdSetsAndAds({
       plannedExclusions.push({ id: defensiveExclusionAudienceId });
     }
 
-    // Advantage+ Audience expansion at the ad set level. Default off; strategist
-    // opts in via targeting.advantage_audience === true on the plan ad_set.
-    const wantsAdvantageAudience = adSet.targeting?.advantage_audience === true;
+    // Advantage+ Audience expansion at the ad set level, as a three-way: true opts in,
+    // false opts out on the wire (an interest-bound audience only binds with expansion
+    // off), and undefined leaves the flag unsent so the account default stands.
+    const wantsAdvantageAudience = typeof adSet.targeting?.advantage_audience === "boolean"
+      ? adSet.targeting.advantage_audience
+      : undefined;
 
     // Destination is per-ad-set: resolve THIS ad set's optimization + form/url.
     // A single consolidated ad set with no override resolves identically to the

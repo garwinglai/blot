@@ -19,7 +19,7 @@ const strategy = (over = {}) => strategyInputSchema.parse({
   budget_origin: "owner_stated", duration_days: 14, duration_why: "two weeks buys 50 sales, enough to read each ad",
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: null, close_rate_pct: null, lead_value_cents: null,
-  bid_posture: "neutral", seed_interests: [], targeting_reason: "Broad lets Meta find buyers from the creative.",
+  bid_posture: "neutral", audience: { mode: "advantage_plus", interests: [], reason: "Broad lets Meta find buyers from the creative." },
   buyer: { who: "owners", does_today: "run ads themselves", believes: "agencies are the only upgrade", friction: "trust", trigger: "a bad month" },
   awareness: "solution_aware", offer: null,
   ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
@@ -115,6 +115,20 @@ describe("checkStrategy", () => {
     const s = strategy({ findings: [{ claim: "x", source: "owner" }], ads });
     const { errors } = checkStrategy({ strategy: s, sections: withAd, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors).toEqual(["Ad 2 runs asset a1 as it is, and so does Ad 1. One image runs as one ad."]);
+  });
+
+  it("refuses an audience that describes a narrowing the campaign would not have", () => {
+    const check = (audience) => {
+      const s = strategy({ audience, findings: [{ claim: "x", source: "owner" }] });
+      return checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced }).errors;
+    };
+    // Meta delivers past interests under Advantage+, so naming them there promises a narrowing nobody gets.
+    expect(check({ mode: "advantage_plus", interests: ["Yoga", "Pilates"], reason: "Seeded." })[0])
+      .toContain("Yoga, Pilates would not be sent");
+    expect(check({ mode: "interest_bound", interests: [], reason: "Bound." })[0])
+      .toContain("names no interests");
+    expect(check({ mode: "advantage_plus", interests: [], reason: "Meta finds them." })).toEqual([]);
+    expect(check({ mode: "interest_bound", interests: ["Yoga"], reason: "Niche." })).toEqual([]);
   });
 
   it("refuses a raw photo run as a finished ad, a city campaign with no city, and an offer pinned past the set", () => {
