@@ -7,7 +7,7 @@
  * selectPastEvidence (relevance + reliability floors) and are also grouped by declared
  * objective. Pixel counts arrive already resolved through the owner's mapping. Pure.
  */
-import { pixelSignal, pastObjectives } from "@/lib/ads/business/conversionEvidence";
+import { pixelSignal, pastObjectives, observedDelivery } from "@/lib/ads/business/conversionEvidence";
 import { selectPastEvidence } from "@/lib/ads/business/pastEvidence";
 
 export function buildAccountSection({
@@ -33,6 +33,11 @@ export function buildAccountSection({
           : { state: "unreadable" };
 
   const past = connected && Array.isArray(pastAdSets) ? pastSection() : null;
+  // What the account pays to be seen, from every ad set it has run — including the ones
+  // set aside above, whose conversions are too few to average but whose impressions are
+  // not. It is the one leg of a cost projection this account can answer from its own
+  // history instead of a category estimate.
+  const delivery = connected && Array.isArray(pastAdSets) ? observedDelivery(pastAdSets, currency) : null;
 
   /**
    * Totals by objective cover only the ad sets the evidence floors kept. Averaging the
@@ -57,5 +62,5 @@ export function buildAccountSection({
   if (pixelUnmapped) missing.push("pixel_mapping");
   if (past?.ask_which) missing.push("past_campaign_choice");
 
-  return { meta, pixel, past, missing };
+  return { meta, pixel, past, delivery, missing };
 }

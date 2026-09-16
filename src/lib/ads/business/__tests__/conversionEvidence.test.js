@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pixelSignal, pastObjectives, reachAtBudget } from "../conversionEvidence";
+import { pixelSignal, pastObjectives, reachAtBudget, observedDelivery } from "../conversionEvidence";
 
 /** The real cached shape from loadPastMetaAdSets, with the objective now riding on it. */
 const adSet = (over = {}) => ({
@@ -118,5 +118,34 @@ describe("sizing the objective to the budget they already named", () => {
     );
     expect(out[0].cost_per_result_display).toBe("$35");
     expect(out[0]).not.toHaveProperty("weekly_results_at_this_budget");
+  });
+});
+
+describe("observedDelivery", () => {
+  const ran = (spend, impressions, clicks, conversions) => ({ performance: { spend_cents: spend, impressions, link_clicks: clicks, conversions } });
+
+  /**
+   * ⚠️ Totals, not an average of ratios. A $5 ad set and a $500 one weigh the same in a
+   * mean of their CPMs, which reports a price this account never paid.
+   */
+  it("prices the account's own auction from its totals", () => {
+    const d = observedDelivery([ran(30000, 20000, 200, 2), ran(1000, 5000, 25, 0)]);
+    expect(d).toMatchObject({
+      ad_sets: 2, impressions: 25000, link_clicks: 225,
+      spend_display: "$310", cpm_display: "$12.40", ctr_pct: 0.9, cvr_pct: 0.89,
+    });
+  });
+
+  /** Their own numbers or none: nothing served, nothing to say. */
+  it("says nothing when nothing was served or spent", () => {
+    expect(observedDelivery([])).toBeNull();
+    expect(observedDelivery(null)).toBeNull();
+    expect(observedDelivery([ran(0, 0, 0, 0)])).toBeNull();
+    expect(observedDelivery([ran(5000, 0, 0, 0)])).toBeNull();
+  });
+
+  /** Conversions are the thin leg on a small account, and their absence can't erase the rest. */
+  it("reports cost to be seen even when nothing converted", () => {
+    expect(observedDelivery([ran(2000, 4000, 40, 0)])).toMatchObject({ cpm_display: "$5", ctr_pct: 1, cvr_pct: null });
   });
 });

@@ -106,11 +106,11 @@ describe("buildAccountSection", () => {
    * quoted it as their history.
    */
   it("reads pixel counts and never averages past campaigns it set aside as too thin", () => {
-    const adSet = (id, spend, conversions) => ({ ad_set_id: id, campaign_id: `c${id}`, campaign: `Campaign ${id}`, campaign_objective: "OUTCOME_LEADS", performance: { spend_cents: spend, conversions } });
+    const adSet = (id, spend, conversions, impressions = 0, clicks = 0) => ({ ad_set_id: id, campaign_id: `c${id}`, campaign: `Campaign ${id}`, campaign_objective: "OUTCOME_LEADS", performance: { spend_cents: spend, conversions, impressions, link_clicks: clicks } });
     const s = buildAccountSection({
       account: { integration: { id: "i1", metadata: { ad_account_name: "Blot Ads" } } },
       pixelVolumes: { PURCHASE: 12, LEAD: 0 },
-      pastAdSets: [adSet("s1", 34547, 1), adSet("s2", 2471, 5)],
+      pastAdSets: [adSet("s1", 34547, 1, 24000, 210), adSet("s2", 2471, 5, 1800, 26)],
       objective: "LEADS",
       dailyBudgetCents: 5000,
     });
@@ -118,6 +118,9 @@ describe("buildAccountSection", () => {
     expect(s.past.count).toBe(2);
     expect(s.past.by_objective).toBeUndefined();
     expect(s.past.set_aside.map((a) => a.spend_display)).toEqual(["$345.47", "$24.71"]);
+    // Both were too thin to say what a lead costs, and both still say what this account
+    // pays to be seen: 25,800 impressions is a real read even when 6 conversions is not.
+    expect(s.delivery).toMatchObject({ ad_sets: 2, impressions: 25800, cpm_display: "$14.35", ctr_pct: 0.91 });
   });
 });
 

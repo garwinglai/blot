@@ -92,3 +92,40 @@ export function pastObjectives(adSets, currency = "USD", dailyBudgetCents = null
       };
     });
 }
+
+/**
+ * What this account's own auction has actually cost, across every ad set it has run.
+ *
+ * ⚠️ Measured over impressions, not conversions. Cost per result needs enough
+ * conversions to average, which is why thin ad sets are set aside — but CPM and CTR are
+ * measured over thousands of impressions, so the same campaigns that can't say what a
+ * lead costs can still say what this account pays to be seen and how often people tap.
+ * Volumes ride along so the reader can weigh them. Totals, not an average of ratios: a
+ * $5 ad set and a $500 one would otherwise count the same. Their own numbers or none.
+ */
+export function observedDelivery(adSets, currency = "USD") {
+  const t = { ad_sets: 0, impressions: 0, link_clicks: 0, spend_cents: 0, conversions: 0 };
+  for (const r of adSets || []) {
+    const p = r?.performance || {};
+    const impressions = Number(p.impressions) || 0;
+    if (impressions <= 0) continue;
+    t.ad_sets += 1;
+    t.impressions += impressions;
+    t.link_clicks += Number(p.link_clicks) || 0;
+    t.spend_cents += Number(p.spend_cents) || 0;
+    t.conversions += Number(p.conversions) || 0;
+  }
+  if (!t.impressions || !t.spend_cents) return null;
+  const cpmCents = Math.round((t.spend_cents / t.impressions) * 1000);
+  return {
+    ad_sets: t.ad_sets,
+    impressions: t.impressions,
+    link_clicks: t.link_clicks,
+    conversions: t.conversions,
+    spend_display: formatMoney(t.spend_cents, currency),
+    cpm_display: formatMoney(cpmCents, currency),
+    cpm_cents: cpmCents,
+    ctr_pct: t.link_clicks > 0 ? Math.round((t.link_clicks / t.impressions) * 10000) / 100 : null,
+    cvr_pct: t.link_clicks > 0 && t.conversions > 0 ? Math.round((t.conversions / t.link_clicks) * 10000) / 100 : null,
+  };
+}
