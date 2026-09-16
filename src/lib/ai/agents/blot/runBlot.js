@@ -59,9 +59,8 @@ import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
-import { createStreamedMarkerFilter, replaceMarker } from "@/lib/utils/streamedMarkerFilter";
-import { ADS_MARKER, renderAdsBlock } from "@/lib/ads/campaignFlow/prompt/renderAdsBlock";
-import { WATCH_PLAN_MARKER, renderWatchPlanBlock } from "@/lib/ads/campaignFlow/prompt/renderWatchPlanBlock";
+import { chainMarkerFilters, createStreamedMarkerFilter, replaceMarker } from "@/lib/utils/streamedMarkerFilter";
+import { strategyDocBlocks, strategyDocContext } from "@/lib/ads/campaignFlow/prompt/strategyDoc";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
@@ -957,13 +956,11 @@ async function runBlotImpl(args) {
   // Reads generatedImages live — the tool result always lands before the
   // narration that references it.
   const imageFilter = createStreamedImageFilter(() => generatedImages || []);
-  // The blueprint's ads are rendered from the strategy on record, which propose_strategy
-  // saved earlier in this same turn, so the owner reads the copy the build will use.
-  const renderAds = () => renderAdsBlock(readStrategyRecord(conversation, { productId: activeProductId }), { sharedImages });
-  const adsFilter = createStreamedMarkerFilter(ADS_MARKER, renderAds);
-  // The watch plan the same way: the owner agrees to the plan the daily read follows.
-  const renderWatch = () => renderWatchPlanBlock(readStrategyRecord(conversation, { productId: activeProductId }));
-  const watchFilter = createStreamedMarkerFilter(WATCH_PLAN_MARKER, renderWatch);
+  // The strategy document's sections are drawn from the strategy on record, which
+  // propose_strategy saved earlier in this same turn, so the owner reads the numbers and
+  // copy the build will use.
+  const docBlocks = strategyDocBlocks(() => strategyDocContext(conversation, { productId: activeProductId, sharedImages }));
+  const docFilter = chainMarkerFilters(docBlocks.map(({ marker, render }) => createStreamedMarkerFilter(marker, render)));
 
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
   if (promptForChoice) emitSSE({ type: "prompt_for_choice", data: promptForChoice });
@@ -1071,7 +1068,7 @@ async function runBlotImpl(args) {
         streamedSoFar += chunk.content;
         // What goes ON THE WIRE is filtered, so a URL the model parroted back
         // never types itself across the bubble before the card replaces it.
-        const visible = imageFilter.feed(watchFilter.feed(adsFilter.feed(chunk.content)));
+        const visible = imageFilter.feed(docFilter.feed(chunk.content));
         if (visible) {
           safeEnqueue(
             encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: visible })}\n\n`),
@@ -1080,7 +1077,7 @@ async function runBlotImpl(args) {
       }
     }
     // Release anything the filters were still holding (an "![" that never closed).
-    const tail = imageFilter.feed(watchFilter.feed(adsFilter.flush()) + watchFilter.flush()) + imageFilter.flush();
+    const tail = imageFilter.feed(docFilter.flush()) + imageFilter.flush();
     if (tail) {
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: tail })}\n\n`));
     }
@@ -1181,7 +1178,7 @@ async function runBlotImpl(args) {
     }
   }
 
-  let finalContent = replaceMarker(replaceMarker(stripXmlFromContent(fullContent), ADS_MARKER, renderAds), WATCH_PLAN_MARKER, renderWatch);
+  let finalContent = docBlocks.reduce((text, { marker, render }) => replaceMarker(text, marker, render), stripXmlFromContent(fullContent));
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so
   // the card is the single render of it. No-op when the turn produced no image.

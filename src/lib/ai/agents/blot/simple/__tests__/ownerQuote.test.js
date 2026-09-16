@@ -86,6 +86,11 @@ describe("ownerSaidGo", () => {
     expect(ownerSaidGo(after("Want me to start?", label), { buttonLabel: label })).toBe(false);
   });
 
+  it("takes a tap on a button whose wording has since changed", () => {
+    const old = "Approve and draft the ad images";
+    expect(ownerSaidGo(after(`Here is the plan. [${old}](/action/go)`, old), { buttonLabel: "Approve and write image prompts" })).toBe(true);
+  });
+
   it("does not take a long message that happens to open with yes", () => {
     expect(ownerSaidGo(after(plan, "yes the buyer section is really spot on for us"))).toBe(false);
   });

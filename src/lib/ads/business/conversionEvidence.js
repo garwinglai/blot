@@ -88,6 +88,7 @@ export function pastObjectives(adSets, currency = "USD", dailyBudgetCents = null
         ad_sets: o.ad_sets,
         results: o.results,
         spend_display: formatMoney(o.spend_cents, currency),
+        cost_per_result_cents: cpr,
         cost_per_result_display: cpr ? formatMoney(cpr, currency) : null,
         ...(reach ? {
           weekly_results_at_this_budget: reach.weekly_results,

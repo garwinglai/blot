@@ -1,50 +1,49 @@
 /**
- * Every ad in the strategy on record, grouped by angle, with its copy exactly as recorded.
+ * Every ad in the strategy on record, as cards grouped by angle, with its copy exactly as
+ * recorded.
  *
- * Blot writes ADS_MARKER where the ads belong in the blueprint and this fills it, on the
- * stream and in the saved message. The owner approves the words the build will use,
- * never a retelling of them, and every ad shows its hook, primary text, headline and
- * offer in one place. Pure.
+ * Blot writes ADS_MARKER where the ads belong and this fills it, on the stream and in the
+ * saved message. The owner approves the words the build will use, never a retelling of
+ * them, and every ad shows its hook, primary text, headline, offer and picture in one
+ * place. Pure.
  */
 import { adLabel } from "@/lib/ads/creative/adNumbering";
-import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
-import { currentStrategy } from "../strategy/strategyRecord";
+import { clean, fence, heading, join } from "./strategyDoc/docFormat";
 
 export const ADS_MARKER = "{{ads}}";
 
-function pictureLine(ad, urls) {
-  const url = ad.asset_id ? urls.get(ad.asset_id) : null;
-  const thumb = url ? ` ![thumb:your image](${url})` : "";
-  if (ad.creative_source === "owner_asset") return `- Picture: your finished ad, run as it is${thumb}`;
-  if (ad.creative_source === "owner_reference") return `- Picture: made from ${ad.asset_id ? "your image" : "the Research ad you shared"}${thumb}`;
-  return null;
+function picture(ad, urls) {
+  const url = ad.asset_id ? urls.get(ad.asset_id) || null : null;
+  if (ad.creative_source === "owner_asset") return { text: "Your finished ad, run as it is", image_url: url };
+  if (ad.creative_source === "owner_reference") return { text: `A new image based on ${ad.asset_id ? "your image" : "the Research ad you shared"}`, image_url: url };
+  return { text: "A new image, made once you approve its prompt", image_url: null };
 }
 
-function adLines(ad, index, offer, urls) {
-  const offered = offer?.description && (offer.applies_to_ad_index == null || offer.applies_to_ad_index === index);
-  return [
-    `**${adLabel(index)}**`,
-    `- Hook: ${stripBannedFromText(ad.hook)}`,
-    `- Primary text: ${stripBannedFromText(ad.primary_text)}`,
-    `- Headline: ${stripBannedFromText(ad.headline)}`,
-    offered ? `- Offer: ${stripBannedFromText(offer.description)}` : null,
-    pictureLine(ad, urls),
-    "",
-  ].filter((line) => line !== null);
-}
-
-export function renderAdsBlock(strategyRecord, { sharedImages = [] } = {}) {
-  const strategy = currentStrategy(strategyRecord)?.strategy;
+export function renderAdsBlock(ctx) {
+  const strategy = ctx?.strategy;
   if (!strategy?.ads?.length) return "";
-  const urls = new Map((sharedImages || []).map((i) => [i?.asset_id, i?.url]));
-  const angleOf = (ad) => ad.angle.trim().toLowerCase();
+  const urls = new Map((ctx.sharedImages || []).map((i) => [i?.asset_id, i?.url]));
+  const offer = strategy.offer;
+  const keyOf = (ad) => ad.angle.trim().toLowerCase();
   const angles = new Map();
-  strategy.ads.forEach((ad) => { if (!angles.has(angleOf(ad))) angles.set(angleOf(ad), ad.angle.trim()); });
-
-  const lines = strategy.offer?.description ? [] : ["No offer on these ads.", ""];
-  [...angles].forEach(([key, name], n) => {
-    lines.push(`**Angle ${n + 1}: ${name}**`, "");
-    strategy.ads.forEach((ad, i) => { if (angleOf(ad) === key) lines.push(...adLines(ad, i, strategy.offer, urls)); });
+  strategy.ads.forEach((ad, i) => {
+    const key = keyOf(ad);
+    if (!angles.has(key)) angles.set(key, { name: clean(ad.angle), ads: [] });
+    const offered = offer?.description && (offer.applies_to_ad_index == null || offer.applies_to_ad_index === i);
+    angles.get(key).ads.push({
+      label: adLabel(i),
+      hook: clean(ad.hook),
+      primary_text: clean(ad.primary_text),
+      headline: clean(ad.headline),
+      offer: offered ? clean(offer.description) : null,
+      picture: picture(ad, urls),
+      why: clean(ad.buyer_reason) || null,
+    });
   });
-  return lines.join("\n").trim();
+  const n = strategy.ads.length;
+  return join(
+    heading(`The ${n} ${n === 1 ? "ad" : "ads"} we'll run`),
+    clean(strategy.structure_why),
+    fence("ads", { note: offer?.description ? null : "No offer. These ads run at full price.", angles: [...angles.values()] }),
+  );
 }

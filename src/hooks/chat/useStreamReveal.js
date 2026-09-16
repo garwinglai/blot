@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { revealStop } from "./revealBlocks";
 
 /**
  * Character-level streaming text reveal — same technique as ChatGPT.
@@ -75,7 +76,8 @@ export function useStreamReveal() {
     lastTsRef.current = now;
 
     const remaining = target.length - pos;
-    const newPos = Math.min(pos + revealRate(remaining) * dt, target.length);
+    // A strategy document section appears whole rather than typing out its data.
+    const newPos = Math.max(pos, revealStop(target, Math.min(pos + revealRate(remaining) * dt, target.length)));
     posRef.current = newPos;
     setDisplayed(target.slice(0, Math.floor(newPos)));
 

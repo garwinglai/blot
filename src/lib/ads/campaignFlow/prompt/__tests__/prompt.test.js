@@ -53,9 +53,10 @@ describe("renderCampaignTail", () => {
     const tail = renderCampaignTail({ phase: PHASES.STRATEGY, research: { ...research, gaps: [] } });
     expect(tail).toMatch(/First call propose_strategy/);
     expect(tail).toContain("go_button");
-    expect(tail).toContain("then put {{ads}} on its own line");
+    const order = ["{{summary}}", "## What I found", "{{goal_cost}}", "{{budget}}", "{{test}}", "{{buyer}}", "{{ads}}", "{{settings}}", "{{watch_plan}}", "{{next_steps}}", "go_button propose_strategy returned"];
+    expect(order.map((s) => tail.indexOf(s))).toEqual(order.map((s) => tail.indexOf(s)).sort((a, b) => a - b));
+    expect(order.every((s) => tail.includes(s))).toBe(true);
     expect(tail).toContain("decide what the test has to answer and what judges it, then size the ads to answer it");
-    expect(tail).toContain("who the ads talk to, and how that shapes the angles, hooks and copy");
   });
 
 });
@@ -144,7 +145,7 @@ describe("renderPhaseBrief", () => {
 
   /** Live 2026-09-14: an answer to "why that budget?" had no tab, so "looks good, go ahead" after it wasn't taken as a go. */
   it("keeps the approve tab on every reply while the strategy waits", () => {
-    expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed })).toContain("End every reply with [Approve and draft the ad images](/action/go)");
+    expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed })).toContain("End every reply with [Approve and write image prompts](/action/go)");
     expect(renderPhaseBrief(PHASES.STRATEGY, { strategy: proposed })).toContain("Its numbers are goals the test works toward");
   });
 

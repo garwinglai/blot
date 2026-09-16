@@ -40,5 +40,13 @@ export function createStreamedMarkerFilter(marker, render) {
   };
 }
 
+/** Several filters as one: each one's output is the next one's input. */
+export function chainMarkerFilters(filters) {
+  return {
+    feed: (chunk) => filters.reduce((text, f) => f.feed(text), chunk || ""),
+    flush: () => filters.reduce((text, f) => f.feed(text) + f.flush(), ""),
+  };
+}
+
 /** The same swap on finished text. */
 export const replaceMarker = (text, marker, render) => (text && text.includes(marker) ? text.split(marker).join(render() || "") : text);

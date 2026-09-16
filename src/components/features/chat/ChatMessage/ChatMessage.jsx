@@ -42,6 +42,7 @@ import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { choiceIdOf } from "@/lib/tutorial/choiceMessage";
 import TutorialChoiceMessage from "@/components/features/tutorial/TutorialChoiceMessage";
+import StrategyDocBlock, { docBlockKind } from "../StrategyDoc";
 
 // After an add_ad_set change is applied, if it carried an `ads` list, kick off
 // building those creatives for the freshly-added set (the last one).
@@ -158,14 +159,20 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   // brightness when nested inside a `strong` (bold-italic).
   em: ({ children }) => <em className="italic">{children}</em>,
   del: ({ children }) => <del className="line-through text-ink/50">{children}</del>,
-  pre: ({ children }) => (
+  pre: ({ children, node }) => {
+    // A strategy document section (```blot-<kind>) draws its own cards, so it gets no code box.
+    if (docBlockKind(node?.children?.[0]?.properties?.className)) return <>{children}</>;
     // Fenced code block (```). The box lives here; the inner <code> renders plain
     // monospace so it doesn't pick up the inline-chip styling below.
-    <pre className="my-3 overflow-x-auto rounded-lg border border-silver/40 bg-ink/[0.03] p-3 text-[12px] leading-relaxed text-ink/90 font-mono whitespace-pre">
-      {children}
-    </pre>
-  ),
+    return (
+      <pre className="my-3 overflow-x-auto rounded-lg border border-silver/40 bg-ink/[0.03] p-3 text-[12px] leading-relaxed text-ink/90 font-mono whitespace-pre">
+        {children}
+      </pre>
+    );
+  },
   code: ({ className, children }) => {
+    const docKind = docBlockKind(className);
+    if (docKind) return <StrategyDocBlock kind={docKind} raw={String(children)} />;
     // Block code (fenced) is wrapped in <pre> above — render it plain so the box,
     // not a chip, carries the styling. Inline `code` (single-backtick) is a UI
     // affordance the user scans (the @ in "Type `@` to reference a product");

@@ -152,12 +152,14 @@ export function ownerJustAffirmed(history) {
 const GO = /^(y|ya|yes|yep|yeah|yup|sure|ok|okay|go|go ahead|do it|lets do it|lets go|looks good|sounds good|love it|perfect|great|ship it|build it|approved?|agreed?)\b/;
 const QUALIFIED = /\b(but|except|change|instead|only|dont|not|no|wait|actually|before|if)\b|\d/;
 const GO_BUTTON = /\]\(\/action\/go\)/i;
+const GO_BUTTON_LABELS = /\[([^\]]+)\]\(\/action\/go\)/gi;
 
 /**
  * A plain yes to Blot's last message, which asked a question or offered the go button.
  * Stricter than ownerJustAffirmed because it agrees a whole plan: "yes but make it $400"
- * is a change, not a go. A tap on the button sends its label, so `buttonLabel` counts
- * word for word when the button was offered.
+ * is a change, not a go. A tap on the button sends its label, so the label of a button
+ * that message offered counts word for word, and so does `buttonLabel`. Reading the offered
+ * label keeps a button on screen working after its wording changes.
  */
 export function ownerSaidGo(history, { buttonLabel = null } = {}) {
   const msgs = (history || []).filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string");
@@ -167,6 +169,7 @@ export function ownerSaidGo(history, { buttonLabel = null } = {}) {
   const offeredButton = GO_BUTTON.test(before.content);
   if (!before.content.includes("?") && !offeredButton) return false;
   const said = normalizeSaid(last.content);
-  if (offeredButton && buttonLabel && said === normalizeSaid(buttonLabel)) return true;
+  const offered = offeredButton ? [...before.content.matchAll(GO_BUTTON_LABELS)].map((m) => normalizeSaid(m[1])) : [];
+  if (offered.includes(said) || (offeredButton && buttonLabel && said === normalizeSaid(buttonLabel))) return true;
   return GO.test(said) && !QUALIFIED.test(said) && said.split(" ").length <= 5;
 }

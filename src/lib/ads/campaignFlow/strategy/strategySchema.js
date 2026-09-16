@@ -75,7 +75,7 @@ export const strategyInputSchema = z.object({
     applies_to_ad_index: z.number().int().min(0).nullable().describe("Null runs it on every ad. A 0-based index keeps it to the one ad whose angle it is."),
   }).nullable().describe("Null means full price."),
   ads: z.array(adSchema).min(1).max(12),
-  structure_why: z.string().describe("Why this many ads and angles: how they answer the test plan at this budget, and why not fewer or more."),
+  structure_why: z.string().describe("Two or three sentences on why this many ads and angles: how they answer the test at this budget, and why not fewer or more."),
   duration_days: z.number().int().min(3).max(90).describe("The window you'll watch and steer this campaign over, such as the next 30 days, so the owner knows what they're signing up for. It has no end date and isn't when calls are made: those come when the data supports them, inside the window or after it. The numbers show how much data it brings in."),
   duration_why: z.string().describe("Why this window for this owner: what it gives them time to see at this budget."),
   geo: z.object({
@@ -96,11 +96,11 @@ export const strategyInputSchema = z.object({
   }),
   watch_plan: z.array(z.object({
     stretch: z.string().describe("The stretch of time it covers, in plain words: every day, the first few days, the first week, once a winner holds."),
-    watch: z.string().describe("A full sentence on what you look at in that stretch and why it matters for this campaign."),
+    watch: z.string().describe("One short sentence on what you check in that stretch, naming the numbers you look at."),
     triggers: z.array(z.object({
       kind: z.enum(["setup", "delivery", "data"]).describe("setup: the build went wrong, such as an ad rejected or never published, or the pixel or form not recording. delivery: Meta isn't spending the budget the way it should, spending too little or too much. data: what came in says something, such as enough to make a call or a cost running off the goal."),
-      condition: z.string().describe("What would show it, in terms of what Meta reports: a status, spend, a count, a cost."),
-      action: z.string().describe("What you bring to the owner to approve when it happens."),
+      condition: z.string().describe("What sets it off, as something Meta reports, with the number that trips it: a status, spend, a count, a cost."),
+      action: z.string().describe("What you do when it happens: a sentence starting with I'll that names the exact change, on which ad or angle, and by how much. When the change needs their approval, say you'll ask them to approve it."),
     })).min(1),
   })).min(1).describe("How you'll run it once live, stretch by stretch, the way a good buyer runs a campaign. Each stretch says what you watch and what would make you act."),
   change_summary: z.string().nullable().describe("On a revision: what changed from the last version and why. Null on the first proposal."),

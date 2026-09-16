@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createStreamedMarkerFilter, replaceMarker } from "../streamedMarkerFilter";
+import { chainMarkerFilters, createStreamedMarkerFilter, replaceMarker } from "../streamedMarkerFilter";
 
 const run = (chunks, render) => {
   const filter = createStreamedMarkerFilter("{{ads}}", render);
@@ -24,6 +24,12 @@ describe("createStreamedMarkerFilter", () => {
     expect(render).not.toHaveBeenCalled();
     expect(run(["{{ads}}"], () => "")).toBe("");
     expect(run(["ends with {{"], render)).toBe("ends with {{");
+  });
+
+  it("chains filters, each one's output feeding the next, across chunk breaks", () => {
+    const chain = chainMarkerFilters([createStreamedMarkerFilter("{{ads}}", () => "ADS"), createStreamedMarkerFilter("{{plan}}", () => "PLAN")]);
+    const out = ["a {{ad", "s}} b {{pl", "an}} c {", ""].map((c) => chain.feed(c)).join("") + chain.flush();
+    expect(out).toBe("a ADS b PLAN c {");
   });
 
   it("does the same on finished text", () => {

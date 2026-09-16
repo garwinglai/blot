@@ -50,7 +50,7 @@ export function adsNeedingCreative(strategyRecord) {
  * sends these words, so they are also how the tap is recognised.
  */
 export function agreeButtonLabel(strategyRecord) {
-  return adsNeedingCreative(strategyRecord).length ? "Approve and draft the ad images" : "Approve and build the campaign";
+  return adsNeedingCreative(strategyRecord).length ? "Approve and write image prompts" : "Approve and build the draft";
 }
 
 export function resolveCampaignPhase({
