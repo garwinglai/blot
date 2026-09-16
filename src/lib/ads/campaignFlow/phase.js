@@ -83,6 +83,13 @@ const STATUS = {
 };
 
 /**
+ * The one turn that runs for minutes, after several that answered in seconds. The wait
+ * is named in the status itself, so nobody sits watching a spinner wondering whether it
+ * hung: the ads, the numbers and the whole argument are written in this turn.
+ */
+const WRITING_STRATEGY = "Working out your strategy, normally takes 2-3 minutes...";
+
+/**
  * How hard a turn reasons, and on which model.
  *
  * The strategy is the step the whole campaign is argued on, so it runs on the strongest
@@ -94,7 +101,7 @@ const STATUS = {
 export function phaseSettings(phase, { strategy = null } = {}) {
   const writesStrategy = phase === PHASES.STRATEGY && !currentStrategy(strategy);
   if (phase === PHASES.STRATEGY) {
-    return { effortTier: EFFORT_TIERS.MID, forcedModel: "claude-opus", restingStatus: writesStrategy ? "Working out your strategy..." : STATUS[phase], writesStrategy };
+    return { effortTier: EFFORT_TIERS.MID, forcedModel: "claude-opus", restingStatus: writesStrategy ? WRITING_STRATEGY : STATUS[phase], writesStrategy };
   }
   const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
   return { effortTier, forcedModel: null, restingStatus: STATUS[phase] || null, writesStrategy };

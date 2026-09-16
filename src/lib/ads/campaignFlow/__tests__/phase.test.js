@@ -56,4 +56,10 @@ describe("phaseSettings", () => {
     expect(phaseSettings(PHASES.INTAKE).effortTier).toBe(EFFORT_TIERS.BASE);
     expect(phaseSettings(PHASES.GAPS).restingStatus).toBe("Going over what's missing...");
   });
+
+  it("says how long the strategy takes, since it follows turns that answered in seconds", () => {
+    expect(phaseSettings(PHASES.STRATEGY).restingStatus).toContain("2-3 minutes");
+    // Answers and revisions come back far quicker, so they don't promise minutes.
+    expect(phaseSettings(PHASES.STRATEGY, { strategy: strategy() }).restingStatus).not.toContain("minutes");
+  });
 });
