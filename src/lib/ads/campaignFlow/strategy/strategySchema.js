@@ -12,7 +12,7 @@
  *
  * Fields are in the order a media buyer decides them, because the model commits in the
  * order it writes: what the research shows, the objective and buyer, what the test has to
- * answer, then the ads, and the length last, sized to answer it.
+ * answer, then the ads, and the window you'll watch it over last.
  */
 import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
@@ -65,7 +65,7 @@ export const strategyInputSchema = z.object({
     question: z.string().describe("The one thing this test is meant to answer, in plain words."),
     compares: z.enum(["angles", "ads", "nothing"]).describe("What is played against each other: angles (which reason to buy wins), ads (which single ad wins), or nothing (one read of what a result really costs)."),
     judged_on: z.enum(["results", "views_then_results"]).describe("results: the call is made on sales or leads. views_then_results: an early call on how each pulls attention, then results decide."),
-  }).describe("Decided before the ads and the length, which are sized to answer it from what this budget can learn."),
+  }).describe("Decided before the ads, which are sized to answer it from what this budget can learn."),
   offer: z.object({
     type: z.enum(OFFER_TYPES),
     description: z.string().describe("The offer as the buyer reads it."),
@@ -76,8 +76,8 @@ export const strategyInputSchema = z.object({
   }).nullable().describe("Null means full price."),
   ads: z.array(adSchema).min(1).max(12),
   structure_why: z.string().describe("Why this many ads and angles: how they answer the test plan at this budget, and why not fewer or more."),
-  duration_days: z.number().int().min(3).max(90).describe("How long the test runs before the first real decision."),
-  duration_why: z.string().describe("Why this length: when the test plan's call can be made at this budget, and why not shorter or longer."),
+  duration_days: z.number().int().min(3).max(90).describe("The window you'll watch and steer this campaign over, such as the next 30 days, so the owner knows what they're signing up for. It has no end date and isn't when calls are made: those come when the data supports them, inside the window or after it. The numbers show how much data it brings in."),
+  duration_why: z.string().describe("Why this window for this owner: what it gives them time to see at this budget."),
   geo: z.object({
     scope: z.enum(["local", "city", "regional", "national", "international"]).describe("local is a radius around the business address. city needs no address."),
     cities: z.array(placeSchema).describe("For city. Empty otherwise."),
@@ -94,5 +94,14 @@ export const strategyInputSchema = z.object({
     interests: z.array(z.string()).max(6).describe("Interest names for interest_bound, empty for advantage_plus. Under Advantage+ Meta treats interests as a starting point it delivers past, so sending them there neither holds delivery to them nor reads as a test of them."),
     reason: z.string().describe("The audience call in one sentence, from this account: what its pixel has recorded, what its past campaigns showed, and what this budget can fund."),
   }),
+  watch_plan: z.array(z.object({
+    stretch: z.string().describe("The stretch of time it covers, in plain words: every day, the first few days, the first week, once a winner holds."),
+    watch: z.string().describe("What you look at in that stretch, and why it matters for this campaign."),
+    triggers: z.array(z.object({
+      kind: z.enum(["setup", "delivery", "data"]).describe("setup: the build went wrong, such as an ad rejected or never published, or the pixel or form not recording. delivery: Meta isn't spending the budget the way it should. data: enough has come in to make a call."),
+      condition: z.string().describe("What would show it, in terms of what Meta reports: a status, spend, a count, a cost."),
+      action: z.string().describe("What you bring to the owner to approve when it happens."),
+    })).min(1),
+  })).min(1).describe("How you'll run it once live, stretch by stretch, the way a good buyer runs a campaign. Each stretch says what you watch and what would make you act."),
   change_summary: z.string().nullable().describe("On a revision: what changed from the last version and why. Null on the first proposal."),
 });

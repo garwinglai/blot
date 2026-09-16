@@ -27,6 +27,7 @@ const strategy = (over = {}) => strategyInputSchema.parse({
   test_plan: { question: "which angle brings buyers cheaper", compares: "angles", judged_on: "results" },
   structure_why: "two ads, one per angle, so each gets half the budget",
   findings: [{ claim: "Their page has no proof above the fold", source: "page" }],
+  watch_plan: [{ stretch: "Every day", watch: "Whether it spends and the ads are live", triggers: [{ kind: "delivery", condition: "spend is under half the daily budget for two days", action: "check the ads and budget" }] }],
   change_summary: null, ...over,
 });
 
@@ -36,8 +37,11 @@ const NOW = "2026-09-14T12:00:00.000Z";
 describe("computeStrategyMath", () => {
   it("splits the budget across ads and says whether each can be read", () => {
     const m = computeStrategyMath({ strategy: strategy(), priced, product: BLOT, nowIso: NOW });
-    expect(m).toMatchObject({ ad_count: 2, angle_count: 2, per_ad_daily_cents: 15000, results_over_test: 105, results_per_ad: 52, each_ad_readable: true });
-    expect(m).toMatchObject({ start_date: "2026-09-15", learning_read_date: "2026-09-22", decision_date: "2026-09-29" });
+    expect(m).toMatchObject({ ad_count: 2, angle_count: 2, per_ad_daily_cents: 15000, results_over_window: 105, results_per_ad: 52, each_ad_readable: true });
+    // A calculator of how much data the window brings in, with no dates: calls come when the data gets there.
+    for (const dated of ["start_date", "learning_read_date", "decision_date", "days_until_results_call", "days_until_views_call", "learning_days"]) {
+      expect(m).not.toHaveProperty(dated);
+    }
     expect(m.break_even_per_result_cents).toBe(4425);
     expect(m.pause_above_cents).toBeGreaterThan(m.scale_below_cents);
   });
@@ -59,13 +63,11 @@ describe("computeStrategyMath", () => {
     expect(onAccount).toMatchObject({ cpm_cents: 15341, cpm_basis: "account_delivery" });
   });
 
-  it("prices the lengths and ad counts it did not choose, so each call can be argued", () => {
+  it("says how much data other windows and ad counts would bring in, so each call can be argued", () => {
     const m = computeStrategyMath({ strategy: strategy(), priced, product: BLOT, nowIso: NOW });
     // $300 a day at $40 a result.
-    expect(m.results_by_test_length_days).toEqual({ 14: 105, 28: 210, 60: 450, 90: 675 });
+    expect(m.results_by_window_days).toEqual({ 14: 105, 28: 210, 60: 450, 90: 675 });
     expect(m.results_per_ad_by_ad_count).toMatchObject({ 1: 105, 2: 52, 4: 26, 6: 17 });
-    // Two ads at 25 results each is 50 results, 50 × $40 / $300 a day.
-    expect(m.days_until_each_ad_readable).toBe(7);
   });
 
   it("moves break-even when the offer costs margin", () => {
@@ -188,28 +190,32 @@ describe("checkStrategy", () => {
     const thin = { ...priced, budget_verdict: "inadequate" };
     const { errors, warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: thin, product: BLOT, nowIso: NOW }), priced: thin, pageUrl: "https://blot.dev" });
     expect(errors).toEqual([]);
-    // Learning is read at the goal: $50 a day at a $40 goal is 8.75 results a week, so the
-    // 50 a week Meta wants lands well past the 14 days this test runs.
-    expect(warnings.map((w) => w.code)).toEqual([
-      "duplicate_motivation", "budget_below_learning_floor", "test_ends_before_learning_finishes", "few_results_overall",
-    ]);
+    // Learning is read at the goal: $50 a day at a $40 goal is 8.75 results a week, well under the 50 Meta wants.
+    expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "few_results_overall"]);
   });
 
-  /** Live 2026-09-14 (9ab58ecb): 4 ads over 14 days at about 5 sales each, defended as "longer just delays the decision". */
-  it("sends back a test plan the budget can't deliver, and says what it would take", () => {
+  /**
+   * Live 2026-09-16: the check sent back any window too short for a call, so Blot stretched
+   * the window to fit the math and picked 14, 21 or 30 days on the same data. The window is
+   * the owner's horizon now: a call it won't reach is said, and the call comes when the data does.
+   */
+  it("says what a window won't reach instead of stretching the window to fit the math", () => {
     const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 20000, goal_cost_per_result_cents: 13600, ads: [ad(), ad({ angle: "B" }), ad({ angle: "C" }), ad({ angle: "D" })] });
     const p = { ...priced, projected: { ...priced.projected, cents: 13600, range: { low: 11000, mid: 13600, high: 16000 }, cpm_cents: 1500 } };
     const check = (plan) => checkStrategy({ strategy: { ...s, test_plan: plan }, sections, math: computeStrategyMath({ strategy: { ...s, test_plan: plan }, priced: p, product: BLOT, nowIso: NOW }), priced: p });
-    // $200 a day at $136 is 20 sales over 14 days: 5 per angle across 4, and 25 each needs 68 days.
-    expect(check({ question: "q", compares: "angles", judged_on: "results" }).errors).toEqual([
-      "The test plan calls the winning angle on sales, but each angle gets about 5 in 14 days, and a call takes about 25 each: about 68 days at this budget. Change what it compares or judges on, the length, or the number of angles, whichever serves the owner best.",
-    ]);
-    // 4 ads seen 5,000 times each at $15 per 1,000 views takes 2 days, so an early call on attention holds.
+    // $200 a day at $136 is 20 sales over 14 days: 5 per angle across 4, and a call takes 25 each.
+    const angles = check({ question: "q", compares: "angles", judged_on: "results" });
+    expect(angles.errors).toEqual([]);
+    expect(angles.warnings.find((w) => w.code === "call_after_window").say).toBe(
+      "At the goal cost each angle brings in about 5 sales over the 14-day window, and calling a winner takes about 25 each, so the window gives an early read and the call comes once the data gets there.",
+    );
     const early = check({ question: "q", compares: "ads", judged_on: "views_then_results" });
     expect(early.errors).toEqual([]);
-    expect(early.warnings.find((w) => w.code === "few_results_overall").say).toBe("The whole test buys about 20 sales, so the cost per sale it finds is an early signal to adjust from, not yet a number to plan on.");
-    expect(check({ question: "q", compares: "nothing", judged_on: "results" }).errors).toEqual([]);
-    expect(check({ question: "q", compares: "angles", judged_on: "results" }).errors).toHaveLength(1);
+    expect(early.warnings.find((w) => w.code === "few_results_overall").say).toBe("The whole 14-day window brings in about 20 sales, so the cost per sale it finds is an early signal to adjust from, not yet a number to plan on.");
+    // Comparing sides still needs two of them: that one is a contradiction.
+    const one = strategy({ findings: [{ claim: "x", source: "owner" }], ads: [ad()], test_plan: { question: "q", compares: "angles", judged_on: "results" } });
+    expect(checkStrategy({ strategy: one, sections, math: computeStrategyMath({ strategy: one, priced, product: BLOT, nowIso: NOW }), priced }).errors)
+      .toContain("The test plan compares angles, but the strategy has one angle. Compare nothing, or add a second angle.");
   });
 
   it("sends back a sentence Blot's copy repeats across angles, for any brand", () => {

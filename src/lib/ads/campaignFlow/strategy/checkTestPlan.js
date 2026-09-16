@@ -1,11 +1,11 @@
 /**
- * Whether the test can make the call it says it will.
+ * Whether the test plan fits the strategy, and what its watch window can show.
  *
- * The strategy names what the test compares and what judges it. When the budget can't
- * give each side enough to judge by the end of the test, the plan promises a call it
- * can't make, so it goes back to be changed however serves the owner best: what it
- * compares, what judges it, the length, or the number of sides. A test that compares
- * nothing always records, and a thin one is told what its read is worth. Pure.
+ * Comparing sides needs at least two of them: that is a contradiction and goes back. How
+ * much data the window brings in is a tradeoff the owner hears, never a reason to change
+ * the window. Calls are made when the data gets there, inside the window or after it, and
+ * a window stretched until the math reaches a call stops being a horizon the owner can
+ * plan around and becomes the formula's. Pure.
  */
 import { RESULTS_TO_CALL } from "../research/testReads";
 
@@ -16,7 +16,7 @@ export function checkTestPlan({ strategy, math }) {
   const plan = strategy.test_plan;
   const errors = [];
   const warnings = [];
-  if (!plan || math.results_over_test == null) return { errors, warnings };
+  if (!plan || math.results_over_window == null) return { errors, warnings };
 
   const noun = NOUN[strategy.objective] || "result";
   const side = plan.compares === "angles" ? "angle" : "ad";
@@ -25,13 +25,13 @@ export function checkTestPlan({ strategy, math }) {
   if (plan.compares !== "nothing" && math.sides_compared < 2) {
     errors.push(`The test plan compares ${plan.compares}, but the strategy has one ${side}. Compare nothing, or add a second ${side}.`);
   } else if (plan.compares !== "nothing" && plan.judged_on === "results" && math.results_per_side < RESULTS_TO_CALL) {
-    errors.push(`The test plan calls the winning ${side} on ${noun}s, but each ${side} gets about ${math.results_per_side} in ${days} days, and a call takes about ${RESULTS_TO_CALL} each: about ${math.days_until_results_call} days at this budget. Change what it compares or judges on, the length, or the number of ${side}s, whichever serves the owner best.`);
+    warnings.push({ code: "call_after_window", say: `At the goal cost each ${side} brings in about ${math.results_per_side} ${noun}s over the ${days}-day window, and calling a winner takes about ${RESULTS_TO_CALL} each, so the window gives an early read and the call comes once the data gets there.` });
   } else if (plan.judged_on === "views_then_results" && math.views_per_side != null && math.views_per_side < math.min_views_to_compare) {
-    errors.push(`The test plan makes an early call on attention, but each ${plan.compares === "angles" ? "angle" : "ad"} is seen about ${count(math.views_per_side)} times in ${days} days, and a call takes about ${count(math.min_views_to_compare)}: about ${math.days_until_views_call} days at this budget. Change what it compares, the length, or the number of ${side}s.`);
+    warnings.push({ code: "attention_read_after_window", say: `Each ${side} is seen about ${count(math.views_per_side)} times over the ${days}-day window, and comparing how they pull attention takes about ${count(math.min_views_to_compare)}, so that read comes once the views get there.` });
   }
 
-  if (math.results_over_test < RESULTS_TO_CALL) {
-    warnings.push({ code: "few_results_overall", say: `The whole test buys about ${math.results_over_test} ${noun}s, so the cost per ${noun} it finds is an early signal to adjust from, not yet a number to plan on.` });
+  if (math.results_over_window < RESULTS_TO_CALL) {
+    warnings.push({ code: "few_results_overall", say: `The whole ${days}-day window brings in about ${math.results_over_window} ${noun}s, so the cost per ${noun} it finds is an early signal to adjust from, not yet a number to plan on.` });
   }
   return { errors, warnings };
 }

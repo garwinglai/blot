@@ -21,7 +21,9 @@ const strategy = (over = {}) => ({
   buyer: { who: "owners", does_today: "x", believes: "x", friction: "x", trigger: "x" },
   awareness: "solution_aware", offer: null,
   ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
-  findings: [{ claim: "x", source: "page" }], change_summary: null, ...over,
+  findings: [{ claim: "x", source: "page" }],
+  watch_plan: [{ stretch: "Every day", watch: "Whether it spends", triggers: [{ kind: "delivery", condition: "spend stalls", action: "check it" }] }],
+  change_summary: null, ...over,
 });
 
 const research = (intake = {}) => ({ intake: { goal: "more sales at a profit", objective: "SALES", stated_cost_per_result_cents: 4400, ...intake } });

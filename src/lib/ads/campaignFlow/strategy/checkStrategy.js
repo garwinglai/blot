@@ -27,7 +27,6 @@ const FINISHED = new Set(["finished_ad", "video_ad"]);
 
 const TRADEOFFS = {
   budget_below_learning_floor: "At the goal cost the budget is under the 50 results a week Meta uses to finish learning, so it keeps delivering but costs swing more and settle slower.",
-  test_ends_before_learning_finishes: "At the goal cost the test ends before Meta has finished learning, so its read comes from a campaign still settling.",
   projected_cost_above_break_even: "The expected cost per result is above break-even, so the test has to bring it down before more budget pays off.",
   lead_value_unknown: "A lead isn't a paying customer. Without knowing how many leads become customers, cost per lead can't be judged against the profit on a sale, so there is no cost at which to scale or pause yet.",
   offer_cost_unconfirmed: "Break-even after the offer rests on a margin cost nobody has confirmed.",
@@ -126,7 +125,6 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
   const benchmark = priced?.projected?.source === "category_research";
   const flag = (code, when) => { if (when) warnings.push({ code, say: (benchmark && BENCHMARK_TRADEOFFS[code]) || TRADEOFFS[code] }); };
   flag("budget_below_learning_floor", math.budget_verdict_at_goal && math.budget_verdict_at_goal !== "adequate");
-  flag("test_ends_before_learning_finishes", math.learning_days > strategy.duration_days);
   flag("projected_cost_above_break_even", math.projected_cost_cents > 0 && math.break_even_per_result_cents > 0 && math.projected_cost_cents > math.break_even_per_result_cents);
   flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0) && !(strategy.lead_value_cents > 0));
   flag("offer_cost_unconfirmed", strategy.offer && strategy.offer.margin_impact_pct_points == null && strategy.offer.type !== "lead_magnet");

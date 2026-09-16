@@ -11,6 +11,7 @@ import { currentStrategy } from "../strategy/strategyRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { destinationQuestion } from "../research/gaps";
 import { ADS_MARKER } from "./renderAdsBlock";
+import { WATCH_PLAN_MARKER } from "./renderWatchPlanBlock";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
 const SCENES_GO_BUTTON = "[Approve and continue to campaign draft](/action/go)";
@@ -90,18 +91,18 @@ function gapsBrief({ research, closedGaps, wentAheadOn }) {
 }
 
 const BLUEPRINT = `Write the strategy now, from [RESEARCH] and what the owner said.
-Design it the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, then size the ads and the length to answer it.
+Design it the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, then size the ads to answer it.
 The goal cost per result is yours to set, and everything else is sized from it. The category estimate in PRICING is one piece of evidence; what this account's own ads have cost to be seen and per ad-driven result, and what its pixel records from every source, are others. Weigh them and say which the goal rests on. When it isn't the account's own ad results, tell the owner what those results were and why you set them aside, and keep a pixel count from every source apart from what their ads produced.
 First call propose_strategy with the whole strategy. It returns the numbers and the tradeoffs, or what to fix first. Fix it and call again until it goes through.
 Then write the blueprint for the owner, starting straight in on what you found. Cover, in whatever order and format reads best:
 - what you found and what it means for their business, with the evidence. Each finding is said here once, not again later in the message.
-- the plan: objective, daily budget, how long the test runs and the dates that matter, and the goals: what each result should cost, what that rests on, and roughly how many to aim for
-- what the test answers, what judges it, and when that call can be made if costs land near the goal
+- the plan: objective, daily budget, the window you'll watch it over, and the goals: what each result should cost, what that rests on, and roughly how many that window aims for
+- what the test answers, what judges it, and how much data that call needs
 - who the ads talk to, and how that shapes the angles, hooks and copy
 - the ads: say how many and across which angles, then put ${ADS_MARKER} on its own line. It is replaced with every ad grouped by angle, with its hook, primary text, headline, offer and picture exactly as recorded, so never retype the copy.
-- the reason for each call you made (objective, test length, number of ads and angles, audience), argued from the numbers: what a shorter or longer test and fewer or more ads would buy instead.
+- the reason for each call you made (objective, number of ads and angles, audience, the window), argued from the numbers: what fewer or more ads would buy instead.
 - the tradeoffs from propose_strategy in plain words, and anything they went ahead without: what it leaves open and what to send you to close it
-- how you'll judge it once live and adjust: when to read it, what cost scales, what cost pauses
+- how you'll run it once live: put ${WATCH_PLAN_MARKER} on its own line. It is replaced with the watch plan exactly as recorded, stretch by stretch, so never retell it. Around it, say what cost scales and what cost pauses where the numbers give one.
 End by handing over, in a line or two: their go starts the pictures, one drafted per ad for them to review, the campaign is only built once those are approved, and it only goes live when they launch it. Anything they'd change in the plan, they say now and you'll revise it. Then the go_button propose_strategy returned, on its own line as the last thing in the message.`;
 
 const onBenchmarks = (research) => (research?.sections?.economics?.options || []).some((o) => o.projected?.source === "category_research");
@@ -113,7 +114,7 @@ function strategyBrief({ strategy, closedGaps, research, wentAheadOn }) {
     "The strategy in [STRATEGY] is waiting on the owner.",
     closedGaps?.length ? `They just gave you what was open (${closedGaps.join(", ")}), and [RESEARCH] is read again with it. Call propose_strategy with the revised strategy so the numbers use it.${onBenchmarks(research) ? " The cost is still a benchmark, so any gap to break-even is what the test has to beat." : ""}` : null,
     "Answer questions about it from [STRATEGY] and [RESEARCH]. Its numbers are goals the test works toward, so say what they aim for and what would move them, never what will happen.",
-    `If they want something changed, or what they said changes your recommendation, make the call and call propose_strategy with the full revised strategy and a change_summary. Show what changed and what it did to the goals rather than the whole blueprint again. If any ad's copy changed, put ${ADS_MARKER} on its own line to show the ads as now recorded.`,
+    `If they want something changed, or what they said changes your recommendation, make the call and call propose_strategy with the full revised strategy and a change_summary. Show what changed and what it did to the goals rather than the whole blueprint again. If any ad's copy changed, put ${ADS_MARKER} on its own line to show the ads as now recorded, and ${WATCH_PLAN_MARKER} the same way if the watch plan changed.`,
     `End every reply with [${agreeButtonLabel(strategy)}](/action/go) on its own line, so they can approve whenever they're ready.`,
   ].filter(Boolean).join("\n");
 }

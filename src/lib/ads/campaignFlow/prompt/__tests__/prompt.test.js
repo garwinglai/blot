@@ -54,7 +54,7 @@ describe("renderCampaignTail", () => {
     expect(tail).toMatch(/First call propose_strategy/);
     expect(tail).toContain("go_button");
     expect(tail).toContain("then put {{ads}} on its own line");
-    expect(tail).toContain("decide what the test has to answer and what judges it, then size the ads and the length to answer it");
+    expect(tail).toContain("decide what the test has to answer and what judges it, then size the ads to answer it");
     expect(tail).toContain("who the ads talk to, and how that shapes the angles, hooks and copy");
   });
 

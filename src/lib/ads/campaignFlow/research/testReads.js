@@ -1,11 +1,12 @@
 /**
- * What a budget can learn, and how soon: the facts a test is designed from.
+ * What a budget can learn: how much data it brings in, and how much each read needs.
  *
  * Two things can be read from a test. Which side wins on results, once each side has
  * about 25 of them, and how each ad pulls attention, once each has been seen about
- * 5,000 times (the testing playbook's floors). Both are worked out from this owner's own
- * budget and goal cost, so every business gets its own numbers. Nothing here says which
- * test to run: that is Blot's call, made from these. Pure.
+ * 5,000 times (the testing playbook's floors). This is a calculator in volumes per week,
+ * never a day a call lands on: calls come when the data gets there, and at any real cost
+ * other than the goal, a date worked out from the goal is wrong. Nothing here says which
+ * test to run or how long to watch it. That is Blot's call, made from these. Pure.
  */
 import { formatMoney } from "@/lib/utils/money";
 import { MIN_CONVERSIONS_PER_AD } from "@/lib/ads/business/computeTestSize";
@@ -14,22 +15,12 @@ import { TESTING_RULES } from "@/playbooks/testingMethodologyPlaybook";
 export const RESULTS_TO_CALL = MIN_CONVERSIONS_PER_AD;
 export const VIEWS_TO_COMPARE = TESTING_RULES.MIN_IMPRESSIONS;
 
-/** Days until each of `sides` has `each` results at this budget and cost. */
-export const daysToResults = ({ budgetCents, costCents, sides = 1, each = RESULTS_TO_CALL }) =>
-  (budgetCents > 0 && costCents > 0 ? Math.ceil((sides * each * costCents) / budgetCents) : null);
-
-/** Days until each of `sides` has been seen `each` times at this budget and cost per 1,000 views. */
-export const daysToViews = ({ budgetCents, cpmCents, sides = 1, each = VIEWS_TO_COMPARE }) =>
-  (budgetCents > 0 && cpmCents > 0 ? Math.ceil((sides * each * cpmCents) / 1000 / budgetCents) : null);
-
-const days = (n) => `about ${n} day${n === 1 ? "" : "s"}`;
+const count = (n) => (n < 10 ? String(Math.round(n * 10) / 10) : Math.round(n).toLocaleString("en-US"));
 
 export function describeTestReads({ budgetCents, costCents, cpmCents = null, noun = "result", currency = "USD" }) {
   if (!(budgetCents > 0 && costCents > 0)) return null;
   const money = (c) => formatMoney(c, currency);
-  const byResults = [2, 3, 4].map((sides) => `${sides} ${days(daysToResults({ budgetCents, costCents, sides }))}`).join(", ");
-  const results = `At ${money(budgetCents)} a day and a ${money(costCents)} goal per ${noun}, a first read of what a ${noun} really costs (about ${RESULTS_TO_CALL} ${noun}s) takes ${days(daysToResults({ budgetCents, costCents }))}. Calling a winner on ${noun}s takes about ${RESULTS_TO_CALL} for each side compared: ${byResults}.`;
+  const results = `At ${money(budgetCents)} a day and a ${money(costCents)} goal per ${noun}, the budget brings in about ${count((budgetCents * 7) / costCents)} ${noun}s a week. A first read of what a ${noun} really costs needs about ${RESULTS_TO_CALL} of them, and calling a winner needs about ${RESULTS_TO_CALL} for each side compared.`;
   if (!(cpmCents > 0)) return results;
-  const byViews = [2, 4, 6].map((sides) => `${sides} ads ${days(daysToViews({ budgetCents, cpmCents, sides }))}`).join(", ");
-  return `${results} Comparing how ads pull attention takes about ${VIEWS_TO_COMPARE.toLocaleString("en-US")} views each, at about ${money(cpmCents)} per 1,000 views: ${byViews}.`;
+  return `${results} At about ${money(cpmCents)} per 1,000 views it buys about ${count((budgetCents * 7 * 1000) / cpmCents)} views a week, and comparing how ads pull attention needs about ${VIEWS_TO_COMPARE.toLocaleString("en-US")} views each.`;
 }
