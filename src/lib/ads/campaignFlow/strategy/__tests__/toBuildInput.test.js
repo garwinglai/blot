@@ -14,6 +14,7 @@ const ad = (over = {}) => ({
 const strategy = (over = {}) => ({
   objective: "SALES", objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
   budget_origin: "owner_stated", duration_days: 14,
+  goal_cost_per_result_cents: 4000, goal_cost_basis: "category_estimate", goal_cost_why: "the category projection is all this account has yet",
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: null, close_rate_pct: null, lead_value_cents: null,
   bid_posture: "neutral", audience: { mode: "advantage_plus", interests: [], reason: "Broad lets Meta find buyers from the creative." },

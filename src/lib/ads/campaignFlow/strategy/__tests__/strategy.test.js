@@ -17,6 +17,7 @@ const offer = (over = {}) => ({ type: "discount_percent", description: "20% off"
 const strategy = (over = {}) => strategyInputSchema.parse({
   objective: "SALES", objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
   budget_origin: "owner_stated", duration_days: 14, duration_why: "two weeks buys 50 sales, enough to read each ad",
+  goal_cost_per_result_cents: 4000, goal_cost_basis: "category_estimate", goal_cost_why: "the category projection is all this account has yet",
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: null, close_rate_pct: null, lead_value_cents: null,
   bid_posture: "neutral", audience: { mode: "advantage_plus", interests: [], reason: "Broad lets Meta find buyers from the creative." },
@@ -117,6 +118,23 @@ describe("checkStrategy", () => {
     expect(errors).toEqual(["Ad 2 runs asset a1 as it is, and so does Ad 1. One image runs as one ad."]);
   });
 
+  it("holds the goal cost to evidence the research actually has", () => {
+    const check = (over, sec = sections, p = priced) => {
+      const st = strategy({ ...over, findings: [{ claim: "x", source: "owner" }] });
+      return checkStrategy({ strategy: st, sections: sec, math: computeStrategyMath({ strategy: st, priced: p, product: BLOT, nowIso: NOW }), priced: p }).errors;
+    };
+    // This account has run nothing, so a goal "from their own delivery" is a story.
+    expect(check({ goal_cost_per_result_cents: 1200, goal_cost_basis: "account_delivery" })[0])
+      .toContain("said to come from account delivery, which the research doesn't have");
+    // With the delivery read, the same goal stands and the number stays Blot's call.
+    const withDelivery = { ...sections, account: { ...sections.account, delivery: { cpm_cents: 900, ctr_pct: 1.1, impressions: 40000 } } };
+    expect(check({ goal_cost_per_result_cents: 1200, goal_cost_basis: "account_delivery" }, withDelivery)).toEqual([]);
+    // Cited to the category estimate, it has to be what that estimate says.
+    expect(check({ goal_cost_per_result_cents: 1200, goal_cost_basis: "category_estimate" })[0])
+      .toContain("which says 32.00 to 48.00 per result");
+    expect(check({ goal_cost_per_result_cents: 4400, goal_cost_basis: "category_estimate" })).toEqual([]);
+  });
+
   it("refuses an audience that describes a narrowing the campaign would not have", () => {
     const check = (audience) => {
       const s = strategy({ audience, findings: [{ claim: "x", source: "owner" }] });
@@ -158,8 +176,8 @@ describe("checkStrategy", () => {
 
   /** Live 2026-09-14 (9ab58ecb): 4 ads over 14 days at about 5 sales each, defended as "longer just delays the decision". */
   it("sends back a test plan the budget can't deliver, and says what it would take", () => {
-    const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 20000, ads: [ad(), ad({ angle: "B" }), ad({ angle: "C" }), ad({ angle: "D" })] });
-    const p = { ...priced, projected: { ...priced.projected, cents: 13600, cpm_cents: 1500 } };
+    const s = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 20000, goal_cost_per_result_cents: 13600, ads: [ad(), ad({ angle: "B" }), ad({ angle: "C" }), ad({ angle: "D" })] });
+    const p = { ...priced, projected: { ...priced.projected, cents: 13600, range: { low: 11000, mid: 13600, high: 16000 }, cpm_cents: 1500 } };
     const check = (plan) => checkStrategy({ strategy: { ...s, test_plan: plan }, sections, math: computeStrategyMath({ strategy: { ...s, test_plan: plan }, priced: p, product: BLOT, nowIso: NOW }), priced: p });
     // $200 a day at $136 is 20 sales over 14 days: 5 per angle across 4, and 25 each needs 68 days.
     expect(check({ question: "q", compares: "angles", judged_on: "results" }).errors).toEqual([

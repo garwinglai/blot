@@ -22,11 +22,14 @@ function leadBreakEven(strategy, perSaleCents, revenueCents) {
   return strategy.close_rate_pct > 0 ? Math.round(perSaleCents * (strategy.close_rate_pct / 100)) : null;
 }
 
-export function computeStrategyMath({ strategy, priced, product, nowIso }) {
+export function computeStrategyMath({ strategy, priced, product, nowIso, delivery = null }) {
   const adCount = strategy.ads.length;
   const angleCount = new Set(strategy.ads.map((a) => a.angle.trim().toLowerCase())).size;
   const budget = strategy.daily_budget_cents;
-  const cost = priced?.projected?.cents || null;
+  // The goal is Blot's call from the evidence (checkStrategy holds it to evidence that
+  // exists), and every figure below is sized from it, so the blueprint and its numbers
+  // rest on the same cost. The category projection stays alongside for comparison.
+  const cost = strategy.goal_cost_per_result_cents > 0 ? strategy.goal_cost_per_result_cents : priced?.projected?.cents || null;
   const start = addDays(nowIso || new Date().toISOString(), 1);
 
   // The offer moves break-even by a ratio, applied to the priced figure so a price that
@@ -49,7 +52,9 @@ export function computeStrategyMath({ strategy, priced, product, nowIso }) {
   // What the test plan plays against each other, and when each side can be judged.
   const compares = strategy.test_plan?.compares;
   const sides = compares === "angles" ? angleCount : compares === "ads" ? adCount : 1;
-  const cpm = priced?.projected?.cpm_cents || null;
+  // What it costs to be seen decides the views read, and this account's own auction
+  // answers that where it has run ads; the category estimate covers an account that hasn't.
+  const cpm = delivery?.cpm_cents || priced?.projected?.cpm_cents || null;
 
   const rules = buildScalePauseRules({
     targetCpaCents: perSaleAfter,
@@ -62,9 +67,13 @@ export function computeStrategyMath({ strategy, priced, product, nowIso }) {
     ad_count: adCount,
     angle_count: angleCount,
     per_ad_daily_cents: Math.floor(budget / adCount),
-    projected_cost_cents: cost,
+    goal_cost_cents: cost,
+    goal_cost_basis: strategy.goal_cost_basis || null,
+    projected_cost_cents: priced?.projected?.cents || null,
     projected_range_cents: priced?.projected?.range || null,
     projection_source: priced?.projected?.source || null,
+    cpm_cents: cpm,
+    cpm_basis: cpm == null ? null : delivery?.cpm_cents ? "account_delivery" : "category_estimate",
     weekly_results: priced?.weekly_results ?? null,
     results_over_test: resultsOverTest,
     results_per_ad: perAdResults,

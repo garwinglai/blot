@@ -81,6 +81,26 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
     errors.push("The product has no page link, so leads can't go to a website. lead_destination is INSTANT_FORM unless the owner asks for their site.");
   }
 
+  // The goal cost is Blot's to judge, and the evidence it names has to be in the research:
+  // a goal said to come from this account's own numbers, on an account that has none, is a
+  // number with a story attached. What the evidence implies stays Blot's call.
+  const HAS_GOAL_EVIDENCE = {
+    account_delivery: () => Boolean(s.account?.delivery),
+    past_campaigns: () => Boolean(s.account?.past?.used?.length),
+    category_estimate: () => priced?.projected?.cents > 0,
+    owner_stated: () => priced?.projected?.source === "owner_reported",
+  };
+  const basis = strategy.goal_cost_basis;
+  if (basis && !HAS_GOAL_EVIDENCE[basis]?.()) {
+    errors.push(`The goal of ${(strategy.goal_cost_per_result_cents / 100).toFixed(2)} per result is said to come from ${basis.replace(/_/g, " ")}, which the research doesn't have. Rest it on evidence that's there, and say so.`);
+  }
+  // The category estimate says a band, so a goal outside it is not what that evidence says.
+  const band = priced?.projected?.range;
+  if (basis === "category_estimate" && band?.low > 0 && band?.high > 0
+    && (strategy.goal_cost_per_result_cents < band.low || strategy.goal_cost_per_result_cents > band.high)) {
+    errors.push(`The goal is cited to the category estimate, which says ${(band.low / 100).toFixed(2)} to ${(band.high / 100).toFixed(2)} per result. Bring it inside that, or rest it on other evidence and say which.`);
+  }
+
   // The audience has to be the one that gets built. Interests under Advantage+ are a
   // starting point Meta delivers past, so a strategy that names them there describes a
   // narrowing the campaign never has.

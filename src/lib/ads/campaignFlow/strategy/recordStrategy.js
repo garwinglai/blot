@@ -61,7 +61,7 @@ export async function recordStrategy({
     pin: reused, priorKnowledge,
   });
 
-  const math = computeStrategyMath({ strategy, priced, product, nowIso });
+  const math = computeStrategyMath({ strategy, priced, product, nowIso, delivery: research.sections?.account?.delivery || null });
   const { errors, warnings } = checkStrategy({
     strategy, sections: research.sections, math, priced,
     pageUrl: product ? product.product_url || null : research.sections?.product?.url || null,

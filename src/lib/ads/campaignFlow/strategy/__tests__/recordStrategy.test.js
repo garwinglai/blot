@@ -20,6 +20,7 @@ const ad = (angle) => ({
 const leads = (over) => strategyInputSchema.parse({
   objective: "LEADS", objective_why: "they sell through booked calls", daily_budget_cents: 15000,
   budget_origin: "owner_stated", duration_days: 30, duration_why: "a month buys enough leads to read",
+  goal_cost_per_result_cents: 2500, goal_cost_basis: "category_estimate", goal_cost_why: "nothing of their own to price it from yet",
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: "INSTANT_FORM", close_rate_pct: null, lead_value_cents: null,
   bid_posture: "neutral", audience: { mode: "advantage_plus", interests: [], reason: "Broad." },
