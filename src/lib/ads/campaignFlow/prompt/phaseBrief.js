@@ -61,7 +61,7 @@ function productBrief({ productCheck, closedGaps }) {
     "Before researching, these product details are missing:",
     ...gaps.map((g) => `- ${g.label}: ${g.why}. Fix: ${g.fix?.kind === "panel" ? "added on the product" : "a question they answer in chat"}.`),
     "Write one short message. Ask for them straight: you need these product details, and they're added on the product panel the button opens. Then one line per detail, saying what you do with it and what it decides. Ask only for these: nothing has been researched yet, and every other question comes after.",
-    onProduct ? "Saving on the product never reaches this chat, so say that plainly on its own line above the buttons: you won't see it, send a word here once it's added and you'll read the product again right away." : null,
+    onProduct ? "Above the buttons, on its own line, one sentence telling them what to do: save it, then tell you they're good to go. Nothing about why you need telling." : null,
     `End with these buttons, each on its own line, as the last thing in the message: ${[onProduct, say("Continue without these", CONTINUE_WITHOUT_TEXT)].filter(Boolean).join(" ")}`,
   ].filter(Boolean).join("\n");
 }
@@ -73,7 +73,7 @@ function destinationBrief({ research, closedGaps }) {
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     `Research is done. One decision comes before the other questions: ${q.label.toLowerCase()}. ${q.why}.`,
     "Write one short message about just this: lay out both sides for this business from [RESEARCH] and let them choose. Don't ask anything else yet.",
-    addsLink ? "Saving on the product never reaches this chat, so say that plainly on its own line above the buttons: you won't see it, send a word here once the link is on and you'll read the page right away." : null,
+    addsLink ? "If they add the link, one sentence above the buttons telling them what to do: save it, then tell you they're good to go." : null,
     `End with these buttons, each on its own line, as the last thing in the message: ${q.options.map(button).join(" ")}`,
   ].filter(Boolean).join("\n");
 }
