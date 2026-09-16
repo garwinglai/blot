@@ -42,6 +42,23 @@ describe("computeStrategyMath", () => {
     expect(m.pause_above_cents).toBeGreaterThan(m.scale_below_cents);
   });
 
+  /**
+   * Live 2026-09-16: two killed campaigns left this account a $153 CPM over 2,413
+   * impressions. Whether that is the auction or noise is Blot's call, so the views read
+   * follows the evidence it rested the goal on rather than a preference in here.
+   */
+  it("reads views off the same evidence the goal rests on", () => {
+    const delivery = { cpm_cents: 15341, impressions: 2413, ad_sets: 2 };
+    const p = { ...priced, projected: { ...priced.projected, cpm_cents: 1500 } };
+    const onCategory = computeStrategyMath({ strategy: strategy(), priced: p, product: BLOT, nowIso: NOW, delivery });
+    expect(onCategory).toMatchObject({ cpm_cents: 1500, cpm_basis: "category_estimate" });
+    const onAccount = computeStrategyMath({
+      strategy: strategy({ goal_cost_per_result_cents: 4000, goal_cost_basis: "account_delivery" }),
+      priced: p, product: BLOT, nowIso: NOW, delivery,
+    });
+    expect(onAccount).toMatchObject({ cpm_cents: 15341, cpm_basis: "account_delivery" });
+  });
+
   it("prices the lengths and ad counts it did not choose, so each call can be argued", () => {
     const m = computeStrategyMath({ strategy: strategy(), priced, product: BLOT, nowIso: NOW });
     // $300 a day at $40 a result.

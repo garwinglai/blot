@@ -56,9 +56,13 @@ export function computeStrategyMath({ strategy, priced, product, nowIso, deliver
   // What the test plan plays against each other, and when each side can be judged.
   const compares = strategy.test_plan?.compares;
   const sides = compares === "angles" ? angleCount : compares === "ads" ? adCount : 1;
-  // What it costs to be seen decides the views read, and this account's own auction
-  // answers that where it has run ads; the category estimate covers an account that hasn't.
-  const cpm = delivery?.cpm_cents || priced?.projected?.cpm_cents || null;
+  // What it costs to be seen decides the views read, and it follows the same evidence the
+  // goal rests on: a blueprint that prices results off this account and views off a
+  // category estimate describes two different campaigns. Whether a thin account history is
+  // worth resting on is Blot's call, made once, in goal_cost_basis.
+  const onAccount = strategy.goal_cost_basis === "account_delivery";
+  const cpm = (onAccount ? delivery?.cpm_cents : priced?.projected?.cpm_cents)
+    || priced?.projected?.cpm_cents || delivery?.cpm_cents || null;
 
   const rules = buildScalePauseRules({
     targetCpaCents: perSaleAfter,
@@ -77,7 +81,7 @@ export function computeStrategyMath({ strategy, priced, product, nowIso, deliver
     projected_range_cents: priced?.projected?.range || null,
     projection_source: priced?.projected?.source || null,
     cpm_cents: cpm,
-    cpm_basis: cpm == null ? null : delivery?.cpm_cents ? "account_delivery" : "category_estimate",
+    cpm_basis: cpm == null ? null : cpm === delivery?.cpm_cents && (onAccount || !priced?.projected?.cpm_cents) ? "account_delivery" : "category_estimate",
     weekly_results: atGoal.weekly_results,
     clears_learning: atGoal.clears_learning,
     results_over_test: resultsOverTest,
