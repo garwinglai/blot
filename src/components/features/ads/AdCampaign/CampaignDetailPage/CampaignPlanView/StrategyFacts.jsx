@@ -4,63 +4,53 @@ import { useMoney } from "@/contexts/CurrencyContext";
 import { readStrategyFacts } from "@/lib/ads/plan/readCampaignStrategy";
 
 /**
- * The four facts an owner checks before reading anything else: what it costs, what it
- * is for, how long it runs, and what Meta is being told to chase.
+ * The Summary: the facts an owner checks before reading anything else, as a grid of
+ * short label and value pairs.
  *
- * ⚠️ No cards, no grid of tiles. Four short lines with quiet labels, so the
- * values are what the eye lands on. A dashboard of stat tiles reads as a
- * report of what happened rather than a statement of what will.
+ * ⚠️ A grid of plain cells, not stat tiles. The values are facts about what will
+ * happen, and tiles with fills read as a report of what already did.
+ *
+ * ⚠️ The expected results cell spans the row. Its caveat is a sentence, and a range
+ * of results with no "estimate" beside it reads as a commitment Blot cannot back.
  */
-export default function StrategyFacts({ planData, product }) {
+export default function StrategyFacts({ planData, product, angleCount = 0 }) {
   const { money } = useMoney();
   const f = readStrategyFacts(planData, product);
 
-  const rows = [
-    f.dailyBudgetCents ? {
-      label: "Budget",
-      value: `${money(f.dailyBudgetCents)} a day`,
-      note: f.durationDays && f.totalSpendCents
-        ? `${money(f.totalSpendCents)} over ${f.durationDays} days`
-        : null,
-    } : null,
-    f.goal ? {
-      label: "Goal",
-      value: f.productName ? `${cap(f.goal)} for ${f.productName}` : cap(f.goal),
-      note: null,
-    } : null,
-    // ⚠️ The range is the hedge. `confidence: "low"` is the common case, since
-    // most plans are priced off category benchmarks, not this account's own
-    // history, so a flat number would read as a commitment Blot can't back.
-    f.expectedResultsLow && f.expectedResultsHigh && f.durationDays ? {
-      label: "What to expect",
-      value: `${f.expectedResultsLow} to ${f.expectedResultsHigh} ${f.resultNoun}s over ${f.durationDays} days`,
+  const cells = [
+    f.dailyBudgetCents && { label: "Daily budget", value: money(f.dailyBudgetCents) },
+    f.totalSpendCents && {
+      label: "Planned spend",
+      value: money(f.totalSpendCents),
+      note: f.durationDays ? `over ${f.durationDays} days` : null,
+    },
+    f.durationDays && { label: "Length", value: `${f.durationDays} days` },
+    f.goal && { label: "Goal", value: cap(f.productName ? `${f.goal} for ${f.productName}` : f.goal) },
+    f.optimizationPlain && { label: "Meta optimizes for", value: cap(f.optimizationPlain) },
+    angleCount > 0 && {
+      label: "Ad angles",
+      value: `${angleCount} tested`,
+      note: angleCount > 1 ? "same audience, same budget" : null,
+    },
+    f.expectedResultsLow && f.expectedResultsHigh && {
+      label: "Expected results",
+      value: `${f.expectedResultsLow} to ${f.expectedResultsHigh} ${f.resultNoun}s`,
       note: f.projectionIsEstimate
         ? "An estimate from published benchmarks for this category, not a promise. Your own numbers replace it once the campaign has data."
         : null,
-    } : null,
-    f.optimizationPlain ? {
-      label: "Meta optimizes for",
-      value: f.optimizationPlain,
-      note: "Meta spends the budget on the people most likely to do this, so it decides who sees the ads.",
-    } : null,
+      wide: true,
+    },
   ].filter(Boolean);
 
-  if (!rows.length) return null;
+  if (!cells.length) return null;
 
-  // ⚠️ 10rem label column. "Meta optimizes for" is the longest label and needs
-  // the width to stay on one line, or its value falls out of alignment with
-  // the rows above it. Widen the column rather than shortening the label.
   return (
-    <dl className="space-y-5">
-      {rows.map((r) => (
-        <div key={r.label} className="grid grid-cols-[10rem_1fr] gap-4 @max-[560px]:grid-cols-1 @max-[560px]:gap-1">
-          <dt className="font-mono text-[10.5px] font-medium uppercase tracking-[0.13em] text-slate pt-[5px]">
-            {r.label}
-          </dt>
-          <dd className="min-w-0">
-            <p className="text-[15px] leading-snug text-ink">{r.value}</p>
-            {r.note && <p className="mt-1 text-[12.5px] leading-relaxed text-slate">{r.note}</p>}
-          </dd>
+    <dl className="mt-3 grid grid-cols-3 border-t border-silver/35 tabular-nums @max-[560px]:grid-cols-2">
+      {cells.map((c) => (
+        <div key={c.label} className={`border-b border-silver/35 py-3 pr-4 ${c.wide ? "col-span-full" : ""}`}>
+          <dt className="text-[12px] text-slate">{c.label}</dt>
+          <dd className="mt-0.5 text-[15px] font-medium leading-snug text-ink">{c.value}</dd>
+          {c.note && <dd className="mt-0.5 max-w-[60ch] text-[12px] leading-relaxed text-slate">{c.note}</dd>}
         </div>
       ))}
     </dl>

@@ -1,35 +1,43 @@
-"use client";
-
 import { readRoadmap } from "@/lib/ads/plan/readCampaignStrategy";
 import RoadmapTimeline from "./RoadmapTimeline";
+import PlanTable, { CELL, MUTED } from "./PlanTable";
+import { PhaseSwatch } from "./planTones";
 
 /**
- * The plan as phases: test, read, back the winners.
+ * The Timeline: the phases drawn to scale, then every checkpoint as a row.
  *
- * ⚠️ Day ranges are the real flight, not a house arc. Phases come off
- * `game_plan.checkpoints`, the days Blot actually committed to looking.
+ * ⚠️ Day ranges are the real flight, not a house arc. Phases and checkpoints both come
+ * off `game_plan.checkpoints`, the days Blot actually committed to looking.
  *
- * One representation of the sequence: the timeline figure carries the shape,
- * the list below carries the words. Don't duplicate the shape into the list.
+ * The bar carries where the checkpoints fall and the table carries what each one is,
+ * so neither repeats the other. A plan with no checkpoints pins the phase boundaries.
  */
 export default function Roadmap({ planData }) {
   const map = readRoadmap(planData);
   if (!map) return null;
 
+  const pinDays = map.checkpoints.length
+    ? map.checkpoints.map((c) => c.day)
+    : map.phases.flatMap((p) => [p.from, p.to]);
+
   return (
     <>
-      <RoadmapTimeline phases={map.phases} />
-      <ol className="space-y-6">
-        {map.phases.map((p) => (
-          <li key={p.key} className="grid grid-cols-[1fr] gap-1">
-            <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.13em] text-slate">
-              {p.from === p.to ? `Day ${p.to}` : `Days ${p.from} to ${p.to}`}
-            </p>
-            <p className="text-[15px] font-medium leading-snug text-ink">{p.title}</p>
-            <p className="max-w-[58ch] text-[13px] leading-relaxed text-slate">{p.detail}</p>
-          </li>
-        ))}
-      </ol>
+      <RoadmapTimeline phases={map.phases} durationDays={map.durationDays} pinDays={pinDays} />
+      {map.checkpoints.length > 0 && (
+        <PlanTable
+          head={[{ label: "Day", className: "w-[5.5rem]" }, { label: "Checkpoint", className: "w-[11rem]" }, { label: "What Blot checks" }]}
+        >
+          {map.checkpoints.map((c) => (
+            <tr key={c.key}>
+              <td className={`${CELL} whitespace-nowrap tabular-nums`}>
+                <span className="inline-flex items-center gap-2"><PhaseSwatch phase={c.phase} />Day {c.day}</span>
+              </td>
+              <td className={`${CELL} font-medium`}>{c.name}</td>
+              <td className={`${CELL} ${MUTED}`}>{c.check}</td>
+            </tr>
+          ))}
+        </PlanTable>
+      )}
     </>
   );
 }

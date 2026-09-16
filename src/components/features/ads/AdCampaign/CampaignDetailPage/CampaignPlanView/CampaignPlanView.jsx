@@ -1,96 +1,82 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMoney } from "@/contexts/CurrencyContext";
 import {
-  hasStrategy, readAngles, readAudience, readBenchmarks, readStrategyFacts, readWatchConditions,
+  hasStrategy, readAngles, readAudience, readBenchmarks, readMonitoringPlan, readStrategyFacts,
 } from "@/lib/ads/plan/readCampaignStrategy";
 import ReportSection from "./ReportSection";
 import StrategyFacts from "./StrategyFacts";
 import Roadmap from "./Roadmap";
-import AnglesTested, { Audience } from "./AnglesTested";
+import AnglesTested, { audienceNote } from "./AnglesTested";
 import Benchmarks from "./Benchmarks";
 import Monitoring from "./Monitoring";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
 
 /**
- * The campaign strategy: what Blot is going to do, in what order, and how it
- * is judged. A roadmap, not a diagnosis — budget, goal, phases, audience,
- * angles, benchmarks, and who is watching. Diagnosis belongs in chat, at the
- * moment it changes a decision.
+ * The Campaign Plan: what runs, in what order, what it is measured against, and what
+ * gets checked. Read, not sold, so every section is a plain name and a table.
  *
- * ⚠️ Nothing here is aspirational. Phases come from the campaign's real
- * checkpoints, angles from the cohort actually being built, benchmarks from
- * cited bands, and watch conditions from the same function the daily cron
- * evaluates.
+ * ⚠️ Nothing here is aspirational. Phases come from the campaign's real checkpoints,
+ * angles from the cohort actually being built, benchmarks from cited bands, and checks
+ * from the same function the daily cron evaluates.
  */
 export default function CampaignPlanView({ plan, creatives = [], product = null, loading = false }) {
+  const { money } = useMoney();
   const planData = plan?.plan_data || null;
-
-  const watchConditions = useMemo(() => readWatchConditions(planData), [planData]);
 
   if (loading) return <PlanLoading />;
   if (!hasStrategy(planData)) return <PlanEmpty />;
 
   const angles = readAngles(creatives);
-  const audience = readAudience(planData, angles);
   const facts = readStrategyFacts(planData, product);
-  const benchmarks = readBenchmarks(planData);
+  const b = readBenchmarks(planData);
+  const hasBenchmarks = b.rows.length > 0 || !!b.projectedCostLowCents;
+  const hasChecks = readMonitoringPlan(planData).length > 0;
+
+  // The header line is the Summary in one breath, so a glance at the top answers it.
+  const meta = [
+    facts.durationDays && `${facts.durationDays} days`,
+    facts.dailyBudgetCents && `${money(facts.dailyBudgetCents)} a day`,
+    facts.totalSpendCents && `${money(facts.totalSpendCents)} total`,
+    angles.length > 0 && `${angles.length} ad angle${angles.length === 1 ? "" : "s"}`,
+  ].filter(Boolean);
 
   return (
-    <article className="max-w-[68ch] pt-6 pb-10 space-y-8">
-      {/* ⚠️ 24px: this is the only h1 on the surface and needs to read as the
-          document's first line at a glance, not blend with the 15px body. */}
-      <header className="pb-1">
-        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink">
-          Campaign strategy
-        </h1>
-        <p className="mt-2 max-w-[58ch] text-[14px] leading-relaxed text-slate">
-          {facts.durationDays
-            ? `The ${facts.durationDays} day plan: what runs, in what order, and what it has to hit.`
-            : "What runs, in what order, and what it has to hit."}
-        </p>
+    <article className="max-w-[50rem] px-8 pt-8 pb-12 @max-[560px]:px-4 @max-[560px]:pt-5">
+      <header>
+        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink">Campaign Plan</h1>
+        {meta.length > 0 && (
+          <p className="mt-1.5 text-[13.5px] tabular-nums text-slate">
+            {meta.map((m, i) => (
+              <span key={m}>{i > 0 && <span className="px-1.5 text-silver" aria-hidden="true">·</span>}{m}</span>
+            ))}
+          </p>
+        )}
       </header>
 
-      <StrategyFacts planData={planData} product={product} />
+      <ReportSection heading="Summary">
+        <StrategyFacts planData={planData} product={product} angleCount={angles.length} />
+      </ReportSection>
 
-      {/* The roadmap is the document. Everything after it supports it, so it gets the
-          extra air and the others share one rhythm. */}
-      <ReportSection heading="The plan" emphasis>
+      <ReportSection heading="Timeline">
         <Roadmap planData={planData} />
       </ReportSection>
 
-      {audience?.plain && (
-        <ReportSection heading="Who these ads are for">
-          <Audience audience={audience} />
-        </ReportSection>
-      )}
-
       {angles.length > 0 && (
-        <ReportSection
-          heading={angles.length === 1 ? "The angle being tested" : "Angles being tested"}
-          claim={angles.length === 1
-            ? "One argument, run clean. Every other variable is held still so the result means something."
-            : `${angles.length} different reasons to buy, running against the same audience on the same budget so the comparison is fair.`}
-        >
+        <ReportSection heading="Ad angles" count={angles.length} note={audienceNote(readAudience(planData, angles))}>
           <AnglesTested angles={angles} />
         </ReportSection>
       )}
 
-      {(benchmarks.rows.length > 0 || benchmarks.projectedCostLowCents) && (
-        <ReportSection
-          heading="What good looks like"
-          claim="What this campaign should produce, against the published ranges for this category. A number landing outside the range is the signal, not the number itself."
-        >
+      {hasBenchmarks && (
+        <ReportSection heading="Benchmarks to watch for" note="Published ranges for this category. A number outside its range needs a look.">
           <Benchmarks planData={planData} />
         </ReportSection>
       )}
 
-      {watchConditions.length > 0 && (
-        <ReportSection
-          heading="How it gets watched"
-          claim="Blot checks this campaign every morning against the conditions below. It does not change anything on its own. When one of these trips, it tells you what it saw and what it would do."
-        >
-          <Monitoring conditions={watchConditions} />
+      {hasChecks && (
+        <ReportSection heading="Monitoring plan" note="Checked every morning once live. Nothing changes without your approval.">
+          <Monitoring planData={planData} />
         </ReportSection>
       )}
     </article>

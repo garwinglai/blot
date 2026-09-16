@@ -1,7 +1,6 @@
 "use client";
 
-import { CheckIcon } from "@heroicons/react/24/solid";
-import { ExclamationCircleIcon } from "@heroicons/react/24/solid";
+import { CheckIcon, ExclamationCircleIcon } from "@heroicons/react/16/solid";
 import Tooltip from "@/components/ui/Tooltip";
 
 /**
@@ -10,17 +9,23 @@ import Tooltip from "@/components/ui/Tooltip";
  * Three states and no more:
  *   ⚠  something required is missing (says WHAT on hover)
  *   ✓  ready
- *   ◯  nothing required is missing, but nothing has been done either
+ *   ◦  nothing required is missing, but nothing has been done either
  *
  * Plus a spinner while the answer is not in yet: slate while the draft loads,
  * plum while Blot is building this ad. The plum one is the same glyph as the
  * "Generating creatives" card, so the row and the card read as one event.
- * Every glyph is 16px, so a swap never moves the label.
+ *
+ * ⚠️ ONE 16px SLOT, SMALLER GLYPHS. Every state sits in the same 16px box, so a swap
+ * never moves the label. The marks inside are 14px or less with no filled disc: a
+ * column of solid green circles was louder than the names beside it. The building
+ * spinner still fills the slot, because it has to match the card.
  *
  * ⚠️ THE WARNING NAMES THE FIELDS. "Missing fields required" alone sends the
  * owner clicking through every section hunting for the blank — the tooltip
  * knows exactly which ones, so it says them.
  */
+export const MARKER_SLOT = "shrink-0 inline-flex h-4 w-4 items-center justify-center";
+
 export default function NodeMarker({ missing = [], complete = false, loading = false, generating = false }) {
   // Ahead of the warning: an ad mid-build is missing its image by definition,
   // and a red mark on work that is under way reads as something gone wrong.
@@ -36,10 +41,9 @@ export default function NodeMarker({ missing = [], complete = false, loading = f
 
   if (loading) {
     return (
-      <span
-        className="shrink-0 w-4 h-4 rounded-full border-2 border-slate/25 border-t-slate/60 animate-spin"
-        aria-label="Checking"
-      />
+      <span className={MARKER_SLOT} aria-label="Checking">
+        <span className="h-3 w-3 rounded-full border-[1.5px] border-slate/25 border-t-slate/60 animate-spin" />
+      </span>
     );
   }
 
@@ -47,8 +51,8 @@ export default function NodeMarker({ missing = [], complete = false, loading = f
     const label = `Missing fields required: ${missing.map((m) => m.label).join(", ")}`;
     return (
       <Tooltip label={label}>
-        <span className="shrink-0 inline-flex" role="img" aria-label={label}>
-          <ExclamationCircleIcon className="w-4 h-4 text-apricot-deep" />
+        <span className={MARKER_SLOT} role="img" aria-label={label}>
+          <ExclamationCircleIcon className="h-3.5 w-3.5 text-apricot-deep" />
         </span>
       </Tooltip>
     );
@@ -56,15 +60,15 @@ export default function NodeMarker({ missing = [], complete = false, loading = f
 
   if (complete) {
     return (
-      <span
-        className="shrink-0 w-4 h-4 rounded-full bg-sage flex items-center justify-center"
-        role="img"
-        aria-label="Ready"
-      >
-        <CheckIcon className="w-2.5 h-2.5 text-white" strokeWidth={3} />
+      <span className={MARKER_SLOT} role="img" aria-label="Ready">
+        <CheckIcon className="h-3.5 w-3.5 text-sage-deep" />
       </span>
     );
   }
 
-  return <span className="shrink-0 w-4 h-4 rounded-full border border-slate/25" aria-hidden="true" />;
+  return (
+    <span className={MARKER_SLOT} aria-hidden="true">
+      <span className="h-2.5 w-2.5 rounded-full border border-slate/40" />
+    </span>
+  );
 }

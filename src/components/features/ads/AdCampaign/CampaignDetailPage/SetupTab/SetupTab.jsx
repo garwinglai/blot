@@ -5,6 +5,7 @@ import { useMetaAdSets, useMetaAds } from "@/hooks";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import PlanContextRow from "../PlanBriefView/v5/PlanContext/PlanContextRow";
 import { useRailWidth } from "../DraftBuilder/useRailWidth";
+import RailResizeHandle from "../DraftBuilder/RailResizeHandle";
 import { sendToBlot } from "../ReportTab/reportMoveParts";
 import SetupNavTree from "./SetupNavTree";
 import SetupCard from "./SetupCard";
@@ -32,7 +33,7 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
   // ⚠️ The hook returns `adsets`, lowercase; `adSets` silently yields undefined.
   const { adsets, isLoading: adSetsLoading, mutate: mutateAdSets } = useMetaAdSets({ campaignId, includeInsights: false });
   const { ads, isLoading: adsLoading, mutate: mutateAds } = useMetaAds({ campaignId, includeInsights: false });
-  const { railWidth, startRailDrag } = useRailWidth();
+  const { railWidth, railRef, startRailDrag } = useRailWidth(campaign?.name);
   const [node, setNode] = useState({ kind: "campaign" });
   const [budgetTarget, setBudgetTarget] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -130,7 +131,7 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
   return (
     <div className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
+        <div ref={railRef} className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
           <SetupNavTree
             campaign={campaign}
             adSets={sets}
@@ -141,16 +142,8 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
           />
         </div>
 
-        {/* Same draggable divider as the builder — wide hit area, thin line that lights up. */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize campaign structure"
-          onPointerDown={startRailDrag}
-          className="group/resize shrink-0 w-3 cursor-col-resize flex justify-center touch-none select-none"
-        >
-          <div className="w-px bg-slate/15 group-hover/resize:bg-plum/40 transition-colors" />
-        </div>
+        {/* Same draggable divider as the builder. */}
+        <RailResizeHandle onPointerDown={startRailDrag} />
 
         <div className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
           <div className="px-1 pb-8 space-y-3">

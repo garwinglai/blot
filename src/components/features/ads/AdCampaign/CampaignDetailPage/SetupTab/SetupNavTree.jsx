@@ -24,6 +24,7 @@ export default function SetupNavTree({ campaign, adSets = [], adsByAdSet, node, 
             marker={<SetupStatusMarker status={campaign?.effectiveStatus || campaign?.status} />}
             label={campaign?.name || "Campaign"}
             weight="font-medium"
+            fit
           />
         </li>
 
@@ -78,7 +79,7 @@ export default function SetupNavTree({ campaign, adSets = [], adsByAdSet, node, 
  * No hover tooltip, unlike the builder's twin. The pane beside this rail already shows the
  * selected node's full name. `aria-label` carries the untruncated name for screen readers.
  */
-function NodeButton({ active, onClick, marker, label, indent = 0, weight = "" }) {
+function NodeButton({ active, onClick, marker, label, indent = 0, weight = "", fit = false }) {
   const pad = ["pl-2", "pl-5", "pl-8"][indent] || "pl-2";
   return (
     <button
@@ -91,7 +92,7 @@ function NodeButton({ active, onClick, marker, label, indent = 0, weight = "" })
       }`}
     >
       {marker}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate" data-rail-fit={fit || undefined}>{label}</span>
     </button>
   );
 }

@@ -1,127 +1,86 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { ChevronDownIcon, CheckIcon } from "@heroicons/react/24/outline";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
+import { useClickOutside } from "@/hooks";
+import AdAccountMenu from "./AdAccountMenu";
 
 /**
- * Which Meta ad account the Campaigns panel is looking at.
+ * Which Meta ad account the Campaigns panel is looking at. It sits on the title's line,
+ * right after "Campaigns", as a quiet continuation of the heading.
  *
- * `compact` is the panel-title variant: it sits on the title's line, so it drops the
- * filled chip and reads as a quiet control rather than a second heading competing with
- * the real one.
+ * ⚠️ THE NAME IS SHOWN WHOLE. It truncates only when the title row really runs out of
+ * width. It used to lose its last letters ("Blot Ads Mana…") on a wide panel because the
+ * button was capped at `max-w-full` of a wrapper sized to its content, while `-ml-2`
+ * pulled it 8px left: the cap was always 8px short of the name. The negative margin is on
+ * the wrapper now, so the button's cap is its own full width.
  *
- * ⚠️ IT CARRIES A LABEL AGAIN. The compact variant dropped "Ad Account:" entirely, which
- * kept the row quiet at the cost of the one thing it needed to say: an account name alone
- * ("Blot Studios", "Acme LLC") is just a name on a title row, and an owner with more than
- * one account could not tell what it was scoping. The label is back as a small uppercase
- * caption rather than the full-size prefix, so the row still does not compete with
- * "Campaigns" while saying what the control governs.
+ * ⚠️ IT CARRIES A LABEL. A name alone ("Blot Studios") is just a name next to a heading,
+ * and an owner with two accounts cannot tell what it scopes. "Account" is enough here,
+ * since the only account a campaigns panel has is the ad account.
  */
-// Small uppercase caption. Deliberately quieter than the account name beside it: it is
-// there to name the control, not to be read every time.
-const COMPACT_LABEL = "shrink-0 text-[10px] font-semibold uppercase tracking-[0.06em] text-slate";
+const LABEL = "shrink-0 text-[10px] font-semibold uppercase tracking-[0.06em] text-slate";
+const NAME = "min-w-0 truncate text-[13px] font-medium text-ink";
 
-export default function AdAccountSwitcher({
-  accounts,
-  selectedAccountId,
-  onSelect,
-  isLoading,
-  compact = false,
-}) {
+export default function AdAccountSwitcher({ accounts, selectedAccountId, onSelect, isLoading }) {
   const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef(null);
+  const wrapperRef = useRef(null);
+  const triggerRef = useRef(null);
+  const close = useCallback(() => setIsOpen(false), []);
+  useClickOutside(wrapperRef, close, isOpen);
 
-  const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
-
-  // Close dropdown when clicking outside
+  // Escape closes it and hands focus back, which no pointer listener covers.
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
+    if (!isOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      close();
+      triggerRef.current?.focus();
     };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isOpen, close]);
 
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  if (isLoading) return <div className="h-7 w-40 rounded-md bg-slate/10 animate-pulse" />;
+  if (!accounts.length) return null;
 
-  if (isLoading) {
-    return <div className={compact ? "h-7 w-32 bg-slate/10 rounded-md animate-pulse" : "h-10 w-48 bg-slate/10 rounded-lg animate-pulse"} />;
-  }
-
-  if (!accounts.length) {
-    return null;
-  }
-
-  // One account is a fact, not a choice — show it, don't offer a menu of one.
+  // One account is a fact, not a choice. Show it, don't offer a menu of one.
   if (accounts.length === 1) {
-    return compact ? (
+    return (
       <span className="flex min-w-0 items-baseline gap-1.5">
-        <span className={COMPACT_LABEL}>Ad account</span>
-        <span className="min-w-0 truncate text-[13px] text-slate" title={accounts[0].name}>
-          {accounts[0].name}
-        </span>
+        <span className={LABEL}>Account</span>
+        <span className={NAME} title={accounts[0].name}>{accounts[0].name}</span>
       </span>
-    ) : (
-      <div className="flex items-center gap-2 px-3 py-2 bg-slate/5 rounded-lg">
-        <span className="text-sm text-slate">Ad Account:</span>
-        <span className="text-sm font-medium text-ink">{accounts[0].name}</span>
-      </div>
     );
   }
 
+  const selected = accounts.find((a) => a.id === selectedAccountId);
+
   return (
-    <div className="relative min-w-0" ref={dropdownRef}>
+    <div ref={wrapperRef} className="relative -ml-2 min-w-0">
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className={
-          compact
-            ? "flex items-center gap-1 min-w-0 max-w-[200px] px-2 py-1 -mr-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
-            : "flex items-center gap-2 px-3 py-2 bg-slate/5 hover:bg-slate/10 rounded-lg transition-colors"
-        }
-        aria-label="Switch ad account"
+        ref={triggerRef}
+        type="button"
+        onClick={() => setIsOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        className={`flex min-w-0 max-w-full items-baseline gap-1.5 rounded-md px-2 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum/60 ${
+          isOpen ? "bg-ink/5" : "hover:bg-ink/5"
+        }`}
       >
-        {compact
-          ? <span className={COMPACT_LABEL}>Ad account</span>
-          : <span className="text-sm text-slate">Ad Account:</span>}
-        <span className={compact ? "min-w-0 truncate text-[13px]" : "text-sm font-medium text-ink"}>
-          {selectedAccount?.name || "Select account"}
-        </span>
+        <span className={LABEL}>Account</span>
+        <span className={NAME} title={selected?.name}>{selected?.name || "Choose one"}</span>
         <ChevronDownIcon
-          className={`w-4 h-4 shrink-0 transition-transform ${compact ? "" : "text-slate"} ${isOpen ? "rotate-180" : ""}`}
+          className={`h-3.5 w-3.5 shrink-0 self-center text-slate transition-transform ${isOpen ? "rotate-180" : ""}`}
         />
       </button>
 
       {isOpen && (
-        <div className="absolute top-full right-0 mt-1 w-64 bg-paper border border-slate/20 rounded-lg shadow-lg z-50 overflow-hidden">
-          <div className="py-1">
-            {accounts.map((account) => {
-              const isSelected = account.id === selectedAccountId;
-              return (
-                <button
-                  key={account.id}
-                  onClick={() => {
-                    onSelect(account.id);
-                    setIsOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate/5 transition-colors ${
-                    isSelected ? "bg-plum/5" : ""
-                  }`}
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-ink truncate">
-                      {account.name}
-                    </p>
-                    <p className="text-xs text-slate">{account.currency}</p>
-                  </div>
-                  {isSelected && (
-                    <CheckIcon className="w-4 h-4 text-plum shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <AdAccountMenu
+          accounts={accounts}
+          selectedAccountId={selectedAccountId}
+          onSelect={(id) => { close(); onSelect(id); }}
+        />
       )}
     </div>
   );

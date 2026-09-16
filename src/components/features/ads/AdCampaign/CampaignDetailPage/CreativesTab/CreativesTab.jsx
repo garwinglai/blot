@@ -34,7 +34,7 @@ export default function CreativesTab({ campaign, hideNav = false }) {
   const { plan, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
-  const { draft: cohortDraft, isLoading: cohortLoading, addAd, deleteAd } = useCohortDraft(plan?.id);
+  const { draft: cohortDraft, isLoading: cohortLoading, addAd } = useCohortDraft(plan?.id);
   // "Add ad" renders in the campaign header (page-title row) via this slot, so
   // it doesn't eat a content row.
   const headerActionEl = useHeaderActionSlot();
@@ -146,19 +146,6 @@ export default function CreativesTab({ campaign, hideNav = false }) {
     }
   }
 
-  // Remove an ad — same route as the add, so the plan's ad count comes back down
-  // with it and the ledger row nets out (add then delete leaves no entry).
-  // CreativeStagedView's URL-snap effect re-points ?ad= when the focused ad
-  // disappears, so no navigation handling is needed here.
-  async function handleDeleteAd(adIndex) {
-    setAddError(null);
-    try {
-      await deleteAd(adIndex);
-    } catch (err) {
-      setAddError(err?.message || "Couldn't remove the ad. Try again.");
-    }
-  }
-
   return (
     <div className="h-full min-h-0 flex flex-col @container/creative">
       {/* "Add ad" lives in the campaign header (page-title row) via the header
@@ -184,7 +171,6 @@ export default function CreativesTab({ campaign, hideNav = false }) {
           leadFormName={leadFormName}
           leadFormSpec={leadFormSpec}
           onLeadFormSaved={mutatePlan}
-          onDeleteAd={handleDeleteAd}
           generationProgress={isGenerating ? phaseState.generation_progress : null}
           readOnly={readOnly}
         />

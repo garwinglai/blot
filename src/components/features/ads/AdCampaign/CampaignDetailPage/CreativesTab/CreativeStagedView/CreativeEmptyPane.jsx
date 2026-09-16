@@ -23,8 +23,6 @@ import AdTitleBar from "./AdTitleBar";
  */
 export default function CreativeEmptyPane({
   creative = null,
-  planId = null,
-  onDeleteAd = null,
   readOnly = false,
   onBuildManually = null,
   onAskBlot = null,
@@ -73,7 +71,7 @@ export default function CreativeEmptyPane({
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {creative && !pending && (
-        <AdTitleBar creative={creative} planId={planId} onDeleteAd={onDeleteAd} readOnly={readOnly} />
+        <AdTitleBar creative={creative} readOnly={readOnly} />
       )}
       <div className="flex-1 flex flex-col items-center justify-center px-8 py-12">
         <div className="max-w-xs text-center">

@@ -98,8 +98,10 @@ export default function DraftsList({ onOpenDraft, onNewCampaign }) {
         ) : (
           <DraftsTable
             drafts={drafts}
-            onSelect={onOpenDraft}
-            onPush={onOpenDraft}
+            // Opening a draft to edit starts on its strategy, the reasoning every other
+            // section follows from. A push starts on the review, where the push is.
+            onSelect={(id) => onOpenDraft(id, "strategy")}
+            onPush={(id) => onOpenDraft(id, "launch")}
             selectedIds={selectedIds}
             onToggleSelect={toggleSelect}
             onToggleAll={toggleAll}

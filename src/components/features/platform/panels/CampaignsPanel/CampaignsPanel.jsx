@@ -43,11 +43,14 @@ const STORAGE_KEY = "blot.campaigns.selectedAccountId";
  *   this panel's list tab. Existing deep links carry this key.
  * @param {"meta"|"drafts"} [listTab] — which list tab to land on
  * @param {boolean} [draftView] — the id is a Blot draft, not a Meta campaign
+ * @param {string} [step] — the draft section to open on ("strategy", "plan", "adsets",
+ *   "creative", "launch"). Read once when the draft opens, and it beats any `?step=` still
+ *   in the URL from the last draft viewed.
  * @param {"manual"} [create] — open the create flow on that method's first
  *   unanswered question. Chat's build-method card sends "manual" here so the
  *   owner lands on "what are you advertising?" and then the builder.
  */
-export default function CampaignsPanel({ campaignId, tab, listTab, draftView = false, create = null }) {
+export default function CampaignsPanel({ campaignId, tab, listTab, draftView = false, step, create = null }) {
   const { navigateToCampaign, openPanel, openTick } = useWorkspace();
   const { accounts, isLoading: accountsLoading } = useMetaAccounts();
   const { campaigns } = useCampaigns();
@@ -176,7 +179,6 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
             selectedAccountId={selectedAccountId}
             onSelect={handleSelectAccount}
             isLoading={accountsLoading}
-            compact
           />
         </div>
 
@@ -233,7 +235,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
             />
           )}
           <DraftsList
-            onOpenDraft={(id) => openPanel("campaigns", { campaignId: id, draftView: true })}
+            onOpenDraft={(id, draftStep) => openPanel("campaigns", { campaignId: id, draftView: true, step: draftStep })}
             onNewCampaign={() => openCreate(null)}
           />
         </div>
@@ -265,6 +267,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
               key={campaignId}
               campaignId={campaignId}
               initialTab={tab}
+              initialStep={step}
               navTick={openTick}
               planView={draftView}
             />

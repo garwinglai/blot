@@ -5,7 +5,6 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { SkeletonRows } from "@/components/ui";
 import { useIntegrations, useMetaAccounts, useMetaCampaigns } from "@/hooks";
 import { useCampaigns } from "@/hooks/campaign";
-import AdAccountSwitcher from "../AdAccountSwitcher";
 import CampaignsEmptyState from "./CampaignsEmptyState";
 import MetaCampaignsTable from "./MetaCampaignsTable";
 

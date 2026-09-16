@@ -1,5 +1,5 @@
 /**
- * manualAdEdit — add / remove ONE ad box on a plan, server-side.
+ * manualAdEdit — add / remove / move ONE ad box on a plan, server-side.
  *
  * Adding an ad is not a blank append: Blot sized the ad count off the budget
  * (each ad needs enough daily spend to deliver), so one more ad changes the
@@ -378,4 +378,46 @@ export async function removeAdSetFromPlan({ supabase, userId, planId, adSetIndex
     plan: updatedPlan,
     editLedger,
   };
+}
+
+/**
+ * Move one ad box into a different ad set.
+ *
+ * ⚠️ Only the box changes. The plan's ad count is a campaign total, so a move leaves
+ * it, the budget split and the edit ledger exactly as they were. The target index is
+ * written explicitly, never inferred: a box with no stored `ad_set_index` is placed by
+ * `getCreativeAdSetIndex`, and a move has to beat that inference or the ad drifts back.
+ *
+ * ⚠️ No coercion on either index, for the reason `removeAdSetFromPlan` gives: `Number(null)`
+ * is 0, a real ad and a real ad set, so a missing argument must fail rather than move ad 0.
+ *
+ * @returns {Promise<{ok: true, adIndex: number, adSetIndex: number, moved: boolean, draft: Object}
+ *                 | {ok: false, error: string}>}
+ */
+export async function moveAdToAdSet({ supabase, userId, planId, adIndex, adSetIndex }) {
+  if (!Number.isInteger(adIndex)) return { ok: false, error: "ad_not_found" };
+  if (!Number.isInteger(adSetIndex)) return { ok: false, error: "ad_set_not_found" };
+
+  const plan = await loadPlan(supabase, userId, planId);
+  if (!plan) return { ok: false, error: "plan_not_found" };
+  if (plan.status === "pushed") return { ok: false, error: "plan_already_pushed" };
+  if (adSetIndex < 0 || adSetIndex >= getAdSets(plan.plan_data).length) {
+    return { ok: false, error: "ad_set_not_found" };
+  }
+
+  const draft = await loadDraft(supabase, userId, planId);
+  const creatives = Array.isArray(draft?.creatives) ? draft.creatives : [];
+  const box = creatives.find((c) => c?.ad_index === adIndex);
+  if (!box) return { ok: false, error: "ad_not_found" };
+
+  const from = getCreativeAdSetIndex(box, plan.plan_data);
+  if (from === adSetIndex && box.ad_set_index === adSetIndex) {
+    return { ok: true, adIndex, adSetIndex, moved: false, draft };
+  }
+
+  const next = creatives.map((c) => (c?.ad_index === adIndex ? { ...c, ad_set_index: adSetIndex } : c));
+  const savedDraft = await saveCreatives(supabase, userId, planId, next, draft?.locked_state);
+  console.info("[plan/ads] move", { plan_id: planId, ad_index: adIndex, from_ad_set: from, to_ad_set: adSetIndex });
+
+  return { ok: true, adIndex, adSetIndex, moved: from !== adSetIndex, draft: savedDraft };
 }

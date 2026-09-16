@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { TrashIcon } from "@heroicons/react/24/outline";
 import PlanContextRow from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanContextRow";
 import MoreOptionsSection from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/MoreOptionsSection";
 import AudienceEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/AudienceEditor";
@@ -16,10 +15,9 @@ import AdSetLanguagesEditor from "./AdSetLanguagesEditor";
 import AdSetAttributionEditor from "./AdSetAttributionEditor";
 import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
 import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, buildAdSetAttributionUpdate, buildAdSetNameUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, buildAdSetAttributionUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
 import { buildAdSetName } from "@/lib/ads/plan/naming";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
-import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
 import { attributionLabel } from "@/lib/ads/plan/attributionPresets";
@@ -35,8 +33,8 @@ import { attributionLabel } from "@/lib/ads/plan/attributionPresets";
  * Edit affordance and the card becomes a read-only record.
  */
 export default function PlanAdSetCard({
-  index, adSet, planData, destination, canRemove, isEditable = true,
-  onSetDestination, onSave, onRemove,
+  index, adSet, planData, destination, isEditable = true,
+  onSetDestination, onSave,
 }) {
   const identity = buildAdSetName(adSet, { planData });
   const isForm = destination === "INSTANT_FORM";
@@ -83,24 +81,13 @@ export default function PlanAdSetCard({
     <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden">
       <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-1">
         {/* "Ad set N" is the structural ordinal (fixed); the identity after the
-            divider is the editable name (name_override wins in buildAdSetName). */}
+            divider is its name (name_override wins in buildAdSetName). Renaming
+            lives in the pencil on the ad set's row in the builder's tree. */}
         <div className="flex items-center gap-1.5 min-w-0 text-[13px] font-medium">
           <span className="shrink-0 text-slate">Ad set {index + 1}</span>
           <span aria-hidden className="shrink-0 text-slate/30">|</span>
-          <InlineNameEditor
-            value={identity}
-            onCommit={(next) => onSave(buildAdSetNameUpdate(planData, index, next))}
-            canEdit={isEditable}
-            ariaLabel="Rename ad set"
-            textClassName="text-ink"
-            inputClassName="text-[13px] font-medium text-ink w-48"
-          />
+          <span className="min-w-0 truncate text-ink">{identity}</span>
         </div>
-        {isEditable && canRemove && (
-          <button onClick={onRemove} aria-label="Remove ad set" className="p-1 text-slate hover:text-apricot-deep transition-colors">
-            <TrashIcon className="w-4 h-4" />
-          </button>
-        )}
       </div>
 
       <div className="[&>*]:px-4">

@@ -54,7 +54,7 @@ const CAROUSEL_TABS = [
   { id: "instagram", label: "Instagram feed" },
 ];
 
-export default function CreativePreviewArea({ creative, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, liveOverlay = {}, onPreviewChange, readOnly = false, onExitManual = null }) {
+export default function CreativePreviewArea({ creative, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, liveOverlay = {}, onPreviewChange, readOnly = false, onExitManual = null }) {
   const [activeTab, setActiveTab] = useState("feed");
   const [carouselSurface, setCarouselSurface] = useState("facebook");
   const [regenOpen, setRegenOpen] = useState(false);
@@ -212,10 +212,9 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
           </button>
         </div>
       )}
-      {/* Ad title row — editable name on the left, "Regenerate ad" + delete on
-          the right. Shared with the empty pane via AdTitleBar so both surfaces
-          carry the same affordances. */}
-      <AdTitleBar creative={creative} planId={planId} onDeleteAd={onDeleteAd} readOnly={readOnly}>
+      {/* Ad title row: the name on the left, "Regenerate ad" on the right. Shared
+          with the empty pane via AdTitleBar so both surfaces title the ad alike. */}
+      <AdTitleBar creative={creative} readOnly={readOnly}>
         {showRegenerate && !readOnly && (
           <RegenerateAllButton
             onClick={() => setRegenOpen(true)}

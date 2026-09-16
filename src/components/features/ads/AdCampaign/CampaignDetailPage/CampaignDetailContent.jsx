@@ -72,7 +72,7 @@ function normalizeBlocker(blocker, fallbackBlocked) {
   return { title: text, reason: null, steps: [] };
 }
 
-export default function CampaignDetailContent({ campaignId, initialTab, navTick, planView = false }) {
+export default function CampaignDetailContent({ campaignId, initialTab, initialStep, navTick, planView = false }) {
   const searchParams = useSearchParams();
   const { navigateToCampaign, setChatScopeCampaignName, openPanel } = useWorkspace();
 
@@ -88,6 +88,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     return VALID_VIEWS.includes(v) ? v : "campaign";
   });
   const [viewedStep, setViewedStep] = useState(() => {
+    // ⚠️ initialStep beats the URL. Going back to the list leaves the last draft's
+    // `?step=` in place, so a draft opened next would otherwise start wherever the
+    // previous one was left rather than where the click that opened it meant.
+    if (VALID_STEPS.includes(initialStep)) return initialStep;
     const s = searchParams?.get("step");
     return VALID_STEPS.includes(s) ? s : null;
   });
@@ -763,32 +767,37 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     }
   }
 
-  // Rename the campaign from the header. Writes BOTH the campaigns row (the
-  // header's display name) and plan_data.campaign_name (what the Meta push reads)
-  // so the edited name is consistent everywhere. Optimistic mutate on both caches.
-  async function handleRenameCampaign(name) {
+  // Rename the campaign. Writes BOTH the campaigns row (the header's display name)
+  // and plan_data.campaign_name (what the Meta push reads) so the edited name is
+  // consistent everywhere, then refreshes both caches.
+  //
+  // ⚠️ Throws on failure. The tree's edit dialog keeps itself open with the reason,
+  // and a dialog that closed over an unchanged name would read as a rename that
+  // worked. The header's inline editor has no place to show one, so it catches.
+  async function renameCampaign(name) {
     const clean = (name || "").trim();
-    if (!clean || !dbRecord?.id) return;
-    try {
-      const res = await fetch(`/api/campaigns/${dbRecord.id}`, {
+    if (!clean || !dbRecord?.id) throw new Error("Give the campaign a name.");
+    const res = await fetch(`/api/campaigns/${dbRecord.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: clean }),
+    });
+    if (!res.ok) throw new Error("Couldn't rename the campaign. Try again.");
+    if (plan?.id) {
+      const planRes = await fetch(`/api/plans/${plan.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: clean }),
+        body: JSON.stringify({ plan_data: { campaign_name: clean } }),
       });
-      if (!res.ok) throw new Error("Failed to rename campaign");
-      if (plan?.id) {
-        await fetch(`/api/plans/${plan.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan_data: { campaign_name: clean } }),
-        });
-        mutatePlan();
-      }
-      if (typeof mutateCampaign === "function") mutateCampaign();
-    } catch (err) {
-      console.warn("[renameCampaign]", err?.message);
+      mutatePlan();
+      if (!planRes.ok) throw new Error("The campaign was renamed, but its plan kept the old name. Try again.");
     }
+    if (typeof mutateCampaign === "function") mutateCampaign();
   }
+
+  const handleRenameCampaign = (name) => renameCampaign(name).catch((err) => {
+    console.warn("[renameCampaign]", err?.message);
+  });
 
   // User confirmed re-running the analysis after linking a product. The button
   // holds a spinner through the gate round trips, then switches to the Report
@@ -1071,6 +1080,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         <div className="flex-1 min-h-0 px-3">
           <DraftBuilder
             plan={plan}
+            campaignId={dbRecord?.id || campaignId}
+            onRenameCampaign={renameCampaign}
+            // A deleted draft has no page to stay on. Its list is where it was.
+            onCampaignDeleted={() => openPanel("campaigns", { listTab: "drafts" })}
             planData={plan?.plan_data}
             creatives={readinessCohort?.creatives || []}
             completeness={completeness}

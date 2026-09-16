@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon, DocumentTextIcon } from "@heroicons/react/24/outline";
+import { PlusIcon, DocumentTextIcon, PencilIcon } from "@heroicons/react/24/outline";
 import Tooltip from "@/components/ui/Tooltip";
 import { Button } from "@/components/ui/Button";
 import { adSetNavLabel } from "@/lib/ads/plan/naming";
@@ -21,6 +21,10 @@ import NodeMarker from "./NodeMarker";
  *
  * Review is not a row. It is where the footer's one button goes, so it is
  * reached the same way from every node, and `?step=launch` still opens it.
+ *
+ * Editing lives on the row it changes: hover the campaign, an ad set or an ad and a
+ * pencil appears at its right edge. It opens one dialog to rename it, move an ad to
+ * another ad set, or delete it.
  */
 export default function BuilderNavTree({
   planData,
@@ -31,6 +35,8 @@ export default function BuilderNavTree({
   node,
   onSelect,
   onAddMore,
+  // ({ kind: "campaign" } | { kind: "adset", index } | { kind: "ad", adIndex }) => void
+  onEdit = null,
   canEdit = true,
   loading = false,
 }) {
@@ -60,7 +66,7 @@ export default function BuilderNavTree({
         }`}
       >
         <DocumentTextIcon className="w-3.5 h-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">Campaign strategy</span>
+        <span className="min-w-0 flex-1 truncate">Plan</span>
       </button>
       <div className="my-2 mx-2 border-t border-slate/15" />
 
@@ -73,6 +79,9 @@ export default function BuilderNavTree({
             label={planData?.campaign_name || "Campaign"}
             tooltip={planData?.campaign_name || "Campaign"}
             weight="font-medium"
+            fit
+            editLabel="Edit campaign"
+            onEdit={canEdit && onEdit ? () => onEdit({ kind: "campaign" }) : null}
           />
         </li>
 
@@ -95,6 +104,8 @@ export default function BuilderNavTree({
                 }
                 label={setLabel}
                 tooltip={setLabel}
+                editLabel={`Edit ${setLabel}`}
+                onEdit={canEdit && onEdit ? () => onEdit({ kind: "adset", index: i }) : null}
               />
               <ul className="space-y-0.5">
                 {ads.length === 0 && (
@@ -117,6 +128,8 @@ export default function BuilderNavTree({
                         />
                       }
                       label={ad.name}
+                      editLabel={`Edit ${ad.name}`}
+                      onEdit={canEdit && onEdit ? () => onEdit({ kind: "ad", adIndex: ad.adIndex }) : null}
                       tooltip={
                         <span className="block text-left">
                           <span className="block font-semibold">{ad.name}</span>
@@ -146,21 +159,40 @@ export default function BuilderNavTree({
 // One row. The rail is narrow and draggable, so labels truncate and the full
 // name lives in a portal Tooltip — a nested CSS tooltip would be clipped by the
 // rail's own overflow.
-function NodeButton({ active, onClick, marker, label, tooltip, indent = 0, weight = "" }) {
+//
+// ⚠️ The pencil is a SIBLING of the row button, not inside it: a button in a button is
+// invalid and the click would also select the row. It shows on hover and on keyboard
+// focus, and always on a touch screen where there is no hover. While it shows, the
+// label gives up the space so the name never runs under it.
+function NodeButton({ active, onClick, marker, label, tooltip, indent = 0, weight = "", fit = false, onEdit = null, editLabel = "Edit" }) {
   const pad = ["pl-2", "pl-5", "pl-8"][indent] || "pl-2";
+  const room = onEdit ? "group-hover/node:pr-8 group-focus-within/node:pr-8 [@media(hover:none)]:pr-8" : "";
   return (
-    <Tooltip label={tooltip} className="w-full min-w-0">
-      <button
-        type="button"
-        onClick={onClick}
-        aria-current={active ? "page" : undefined}
-        className={`w-full min-w-0 flex items-center gap-2 ${pad} pr-2 py-1.5 rounded-md text-left text-[12px] transition-colors ${
-          active ? "bg-plum/10 text-plum font-medium" : `text-ink hover:bg-slate/5 ${weight}`
-        }`}
-      >
-        {marker}
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-      </button>
-    </Tooltip>
+    <div className="group/node relative min-w-0">
+      <Tooltip label={tooltip} className="w-full min-w-0">
+        <button
+          type="button"
+          onClick={onClick}
+          aria-current={active ? "page" : undefined}
+          className={`w-full min-w-0 flex items-center gap-2 ${pad} pr-2 ${room} py-1.5 rounded-md text-left text-[12px] transition-colors ${
+            active ? "bg-plum/10 text-plum font-medium" : `text-ink hover:bg-slate/5 ${weight}`
+          }`}
+        >
+          {marker}
+          <span className="min-w-0 flex-1 truncate" data-rail-fit={fit || undefined} data-rail-fit-room={fit && onEdit ? 24 : undefined}>{label}</span>
+        </button>
+      </Tooltip>
+      {onEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={editLabel}
+          aria-haspopup="dialog"
+          className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md text-slate opacity-0 transition-[opacity,color,background-color] hover:bg-ink/10 hover:text-ink focus-visible:opacity-100 group-hover/node:opacity-100 group-focus-within/node:opacity-100 [@media(hover:none)]:opacity-100"
+        >
+          <PencilIcon className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
   );
 }

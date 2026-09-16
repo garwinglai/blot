@@ -9,7 +9,10 @@ import BuilderFooter from "./BuilderFooter";
 import AddMoreModal from "./AddMoreModal";
 import { useBuilderNode } from "./useBuilderNode";
 import { useRailWidth } from "./useRailWidth";
+import RailResizeHandle from "./RailResizeHandle";
 import { generatingAdIndexes } from "./generatingAds";
+import { useNodeEdit } from "./useNodeEdit";
+import EditNodeModal from "./EditNodeModal";
 
 /**
  * A draft campaign as one screen: the structure on the left, whatever is
@@ -24,6 +27,10 @@ import { generatingAdIndexes } from "./generatingAds";
  */
 export default function DraftBuilder({
   plan,
+  // The campaign row this draft belongs to, and what renaming or deleting it does.
+  campaignId = null,
+  onRenameCampaign = null,
+  onCampaignDeleted = null,
   planData,
   creatives,
   completeness,
@@ -57,8 +64,11 @@ export default function DraftBuilder({
 }) {
   const { node, select } = useBuilderNode({ viewedStep, setViewedStep });
   const generatingAds = generatingAdIndexes(creatives, generating);
-  const { railWidth, startRailDrag } = useRailWidth();
+  const { railWidth, railRef, startRailDrag } = useRailWidth(planData?.campaign_name);
   const [addOpen, setAddOpen] = useState(false);
+  const nodeEdit = useNodeEdit({
+    planId: plan?.id, planData, creatives, completeness, node, select, campaignId, onRenameCampaign, onCampaignDeleted,
+  });
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState(null);
 
@@ -131,7 +141,7 @@ export default function DraftBuilder({
   return (
     <div className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
+        <div ref={railRef} className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
           <BuilderNavTree
             planData={planData}
             creatives={creatives}
@@ -140,21 +150,13 @@ export default function DraftBuilder({
             node={node}
             onSelect={select}
             onAddMore={() => setAddOpen(true)}
+            onEdit={nodeEdit.open}
             canEdit={isEditable}
             loading={loading}
           />
         </div>
-        {/* Draggable divider. Wide hit area, thin line that lights up on hover;
-            touch-none so a touch drag resizes instead of scrolling the pane. */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize campaign structure"
-          onPointerDown={startRailDrag}
-          className="group/resize shrink-0 w-3 cursor-col-resize flex justify-center touch-none select-none"
-        >
-          <div className="w-px bg-slate/15 group-hover/resize:bg-plum/40 transition-colors" />
-        </div>
+        {/* Draggable divider. touch-none so a touch drag resizes instead of scrolling the pane. */}
+        <RailResizeHandle onPointerDown={startRailDrag} />
 
         <div className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
           {filling && (
@@ -198,6 +200,7 @@ export default function DraftBuilder({
         busy={adding}
         error={addError}
       />
+      <EditNodeModal edit={nodeEdit} />
     </div>
   );
 }

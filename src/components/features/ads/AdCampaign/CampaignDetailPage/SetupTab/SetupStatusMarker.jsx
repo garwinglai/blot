@@ -1,11 +1,12 @@
 "use client";
 
-import { CheckIcon, ExclamationCircleIcon, PauseIcon } from "@heroicons/react/24/solid";
+import { CheckIcon, ExclamationCircleIcon, PauseIcon } from "@heroicons/react/16/solid";
 import Tooltip from "@/components/ui/Tooltip";
+import { MARKER_SLOT } from "../DraftBuilder/NodeMarker";
 
 /**
  * What a node in the Setup tree is DOING, in one glyph — the live twin of the builder's
- * NodeMarker.
+ * NodeMarker, drawn the same size in the same 16px slot so the two trees match.
  *
  * The draft tree marks completeness. This one marks delivery, since every live node is
  * complete by definition. Meta's effective status also catches an ad set held by a paused
@@ -29,17 +30,19 @@ export default function SetupStatusMarker({ status }) {
 
   if (REVIEW.has(s)) {
     return (
-      <Tooltip label={`${label} — Meta is reviewing this, it starts delivering once that clears`}>
-        <span className="shrink-0 w-4 h-4 rounded-full border-2 border-slate/25 border-t-plum animate-spin" role="img" aria-label={label} />
+      <Tooltip label={`${label}. Meta is reviewing this, and it starts delivering once that clears.`}>
+        <span className={MARKER_SLOT} role="img" aria-label={label}>
+          <span className="h-3 w-3 rounded-full border-[1.5px] border-slate/25 border-t-plum animate-spin" />
+        </span>
       </Tooltip>
     );
   }
 
   if (s === "ACTIVE") {
     return (
-      <Tooltip label="Active — delivering now">
-        <span className="shrink-0 w-4 h-4 rounded-full bg-sage flex items-center justify-center" role="img" aria-label="Active">
-          <CheckIcon className="w-2.5 h-2.5 text-white" strokeWidth={3} />
+      <Tooltip label="Active, delivering now">
+        <span className={MARKER_SLOT} role="img" aria-label="Active">
+          <CheckIcon className="h-3.5 w-3.5 text-sage-deep" />
         </span>
       </Tooltip>
     );
@@ -47,9 +50,9 @@ export default function SetupStatusMarker({ status }) {
 
   if (s === "DISAPPROVED" || s === "WITH_ISSUES") {
     return (
-      <Tooltip label={`${label} — this is not delivering and needs attention`}>
-        <span className="shrink-0 inline-flex" role="img" aria-label={label}>
-          <ExclamationCircleIcon className="w-4 h-4 text-apricot-deep" />
+      <Tooltip label={`${label}. Not delivering, and it needs attention.`}>
+        <span className={MARKER_SLOT} role="img" aria-label={label}>
+          <ExclamationCircleIcon className="h-3.5 w-3.5 text-apricot-deep" />
         </span>
       </Tooltip>
     );
@@ -57,13 +60,17 @@ export default function SetupStatusMarker({ status }) {
 
   if (BAD.has(s)) {
     return (
-      <Tooltip label={`${label} — not delivering`}>
-        <span className="shrink-0 w-4 h-4 rounded-full bg-slate/20 flex items-center justify-center" role="img" aria-label={label}>
-          <PauseIcon className="w-2.5 h-2.5 text-slate" />
+      <Tooltip label={`${label}. Not delivering.`}>
+        <span className={MARKER_SLOT} role="img" aria-label={label}>
+          <PauseIcon className="h-3.5 w-3.5 text-slate" />
         </span>
       </Tooltip>
     );
   }
 
-  return <span className="shrink-0 w-4 h-4 rounded-full border border-slate/25" aria-hidden="true" />;
+  return (
+    <span className={MARKER_SLOT} aria-hidden="true">
+      <span className="h-2.5 w-2.5 rounded-full border border-slate/40" />
+    </span>
+  );
 }

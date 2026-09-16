@@ -119,6 +119,7 @@ function renderPersistentPanel(id, data) {
           tab={data?.tab}
           listTab={data?.listTab}
           draftView={!!data?.draftView}
+          step={data?.step}
           create={data?.create}
         />
       );

@@ -2,13 +2,15 @@
 
 import { useMoney } from "@/contexts/CurrencyContext";
 import { readBenchmarks } from "@/lib/ads/plan/readCampaignStrategy";
+import PlanTable, { CELL, MUTED } from "./PlanTable";
+import { formatRange } from "./formatRange";
 
 /**
- * What the industry pays, and what this business can afford to pay.
+ * The numbers to hold the campaign against, one row each.
  *
- * ⚠️ The cost-per-result row leads and carries the break-even. Every other row
- * is context. The price above which a result stops paying for itself is the
- * number that ends the campaign.
+ * ⚠️ The cost per result row leads and carries the break-even. It is Blot's projection
+ * (`projected_cpa_range_cents`), not a published range like the rows under it, so its
+ * source says "Blot" and its note says what it has to stay under to pay for itself.
  */
 export default function Benchmarks({ planData }) {
   const { money } = useMoney();
@@ -19,14 +21,12 @@ export default function Benchmarks({ planData }) {
     rows.push({
       key: "cost_per_result",
       label: `Cost per ${b.resultNoun}`,
-      value: `${money(b.projectedCostLowCents)} to ${money(b.projectedCostHighCents)}`,
-      // ⚠️ This row is a projection (`projected_cpa_range_cents`), not a published
-      // range like the rows under it (`expected_bands`, cited industry figures).
-      // The note says which it is so the two aren't read as the same kind of number.
       note: b.breakEvenPerResultCents
         ? `Blot projects this at your budget. It has to stay under ${money(b.breakEvenPerResultCents)} to pay for itself.`
         : "Blot projects this at your budget.",
-      lead: true,
+      value: `${money(b.projectedCostLowCents)} to ${money(b.projectedCostHighCents)}`,
+      better: "lower",
+      source: "Blot",
     });
   }
   for (const r of b.rows) {
@@ -34,57 +34,30 @@ export default function Benchmarks({ planData }) {
       key: r.key,
       label: r.label,
       value: formatRange(r.low, r.high, r.unit),
-      sources: r.sourceCount > 0 ? r.sourceCount : null,
+      better: r.better,
+      source: r.sourceCount > 0 ? `${r.sourceCount} source${r.sourceCount === 1 ? "" : "s"}` : "",
     });
   }
   if (!rows.length) return null;
 
-  /**
-   * The source count is a column, not a note under each label, so it stays
-   * scannable rather than reading as prose. Stays visible: a benchmark with no
-   * provenance reads as a number someone made up. Hides under 560px, where the
-   * range needs the width.
-   */
   return (
-    <div className="max-w-[46rem]">
-      {rows.map((r, i) => (
-        <div
-          key={r.key}
-          className={`grid grid-cols-[1fr_auto_5.5rem] items-baseline gap-x-6 py-3 @max-[560px]:grid-cols-[1fr_auto] ${i === rows.length - 1 ? "" : "border-b border-silver/20"}`}
-        >
-          <div className="min-w-0">
-            <p className={`text-[13.5px] leading-snug text-ink ${r.lead ? "font-medium" : ""}`}>{r.label}</p>
-            {r.note && <p className="mt-1 max-w-[36ch] text-[12px] leading-relaxed text-slate">{r.note}</p>}
-          </div>
-          <span className="whitespace-nowrap text-[14px] tabular-nums text-ink">{r.value}</span>
-          <span className="whitespace-nowrap text-right text-[11px] tabular-nums text-slate @max-[560px]:hidden">
-            {r.sources ? `${r.sources} source${r.sources === 1 ? "" : "s"}` : ""}
-          </span>
-        </div>
+    <PlanTable
+      head={[{ label: "Metric" }, { label: "Range", className: "text-right" }, { label: "Better if", className: "text-right" }, { label: "Source", className: "text-right" }]}
+      minWidth="30rem"
+    >
+      {rows.map((r) => (
+        <tr key={r.key}>
+          <td className={CELL}>
+            <p className={r.note ? "font-medium" : ""}>{r.label}</p>
+            {r.note && <p className={`mt-0.5 max-w-[40ch] text-[12px] leading-relaxed ${MUTED}`}>{r.note}</p>}
+          </td>
+          <td className={`${CELL} whitespace-nowrap text-right font-medium tabular-nums`}>{r.value}</td>
+          <td className={`${CELL} text-right ${MUTED}`}>{r.better ? cap(r.better) : ""}</td>
+          <td className={`${CELL} whitespace-nowrap text-right tabular-nums ${MUTED}`}>{r.source}</td>
+        </tr>
       ))}
-    </div>
+    </PlanTable>
   );
 }
 
-function formatRange(low, high, unit) {
-  switch (unit) {
-    case "rate_pct": return fmtPctRange(low, high);
-    case "cost_usd": return `$${low.toFixed(2)} to $${high.toFixed(2)}`;
-    case "ratio": return `${low.toFixed(1)}x to ${high.toFixed(1)}x`;
-    case "currency_cents": return `$${Math.round(low / 100).toLocaleString()} to $${Math.round(high / 100).toLocaleString()}`;
-    case "count": return `${fmtCount(low)} to ${fmtCount(high)}`;
-    default: return `${low} to ${high}`;
-  }
-}
-
-function fmtCount(n) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
-  return n.toLocaleString();
-}
-
-function fmtPctRange(low, high) {
-  const max = Math.max(low, high);
-  const fmt = max < 1 ? (v) => v.toFixed(2) : max < 5 ? (v) => v.toFixed(1) : (v) => String(Math.round(v));
-  return `${fmt(low)}% to ${fmt(high)}%`;
-}
+const cap = (s) => s[0].toUpperCase() + s.slice(1);

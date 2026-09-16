@@ -1,45 +1,32 @@
-"use client";
+import PlanTable, { CELL, MUTED } from "./PlanTable";
 
 /**
- * The angles being tested, and who each one is aimed at.
+ * The angles being tested: the name, the line the ad leads with, and the reason
+ * someone buys.
  *
- * ⚠️ The buyer reason matters more than the hook. It's the actual hypothesis
- * under each ad, and the thing the owner is best placed to tell us we have wrong.
+ * ⚠️ The buyer reason matters more than the hook. It's the actual hypothesis under
+ * each ad, and the thing the owner is best placed to tell us we have wrong, so it
+ * keeps its own column rather than a footnote under the hook.
  */
 export default function AnglesTested({ angles }) {
   if (!angles?.length) return null;
   return (
-    <ol className="space-y-6">
-      {angles.map((a, i) => (
-        <li key={a.label} className="grid grid-cols-[1.5rem_1fr] gap-3">
-          <span className="font-mono text-[12px] tabular-nums text-slate pt-[3px]">{i + 1}.</span>
-          <div className="min-w-0">
-            <p className="text-[15px] font-medium leading-snug text-ink">{a.label}</p>
-            {a.hook && (
-              <p className="mt-1.5 max-w-[54ch] text-[13.5px] italic leading-relaxed text-ink/85">
-                “{a.hook}”
-              </p>
-            )}
-            {a.buyerReason && (
-              <p className="mt-1.5 max-w-[58ch] text-[12.5px] leading-relaxed text-slate">
-                Why they buy: {a.buyerReason}
-              </p>
-            )}
-          </div>
-        </li>
+    <PlanTable
+      head={[{ label: "Angle", className: "w-[24%]" }, { label: "Hook", className: "w-[38%]" }, { label: "Why they buy" }]}
+      minWidth="36rem"
+    >
+      {angles.map((a) => (
+        <tr key={a.label}>
+          <td className={`${CELL} font-medium`}>{a.label}</td>
+          <td className={CELL}>{a.hook ? `“${a.hook}”` : ""}</td>
+          <td className={`${CELL} ${MUTED}`}>{a.buyerReason || ""}</td>
+        </tr>
       ))}
-    </ol>
+    </PlanTable>
   );
 }
 
 /** Who the ads are written for, said as a person in a situation. */
-export function Audience({ audience }) {
-  if (!audience?.plain) return null;
-  return (
-    <p className="max-w-[58ch] text-[15px] leading-snug text-ink">
-      {cap(audience.plain)}.
-    </p>
-  );
+export function audienceNote(audience) {
+  return audience?.plain ? `Written for ${audience.plain}.` : null;
 }
-
-const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);

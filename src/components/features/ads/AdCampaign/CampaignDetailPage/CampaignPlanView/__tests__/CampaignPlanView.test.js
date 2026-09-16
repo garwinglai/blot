@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import CampaignPlanView from "../CampaignPlanView";
 
 /**
- * The campaign strategy page.
+ * The Campaign Plan page.
  *
  * The fixture is taken from a real plan and its cohort, not written to suit the
  * renderer.
@@ -54,53 +54,61 @@ const CREATIVES = [{
 }];
 
 const render = (props) => renderToStaticMarkup(h(CampaignPlanView, props));
+const prose = (html) => html.replace(/&[#\w]+;/g, "'").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
-describe("the campaign strategy page", () => {
-  it("is a strategy, not a diagnosis", () => {
+describe("the Campaign Plan page", () => {
+  it("names every section for what it is", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("Campaign strategy");
-    // None of the diagnostic register belongs on a strategy page.
+    for (const heading of ["Campaign Plan", "Summary", "Timeline", "Ad angles", "Benchmarks to watch for", "Monitoring plan"]) {
+      expect(html).toContain(heading);
+    }
+    expect(html).not.toMatch(/What good looks like|How it gets watched|The plan</);
+    // None of the diagnostic register belongs on a plan page.
     expect(html).not.toMatch(/loses money on every result/i);
-    expect(html).not.toMatch(/What Blot chose not to do/i);
     expect(html).not.toMatch(/break-even cost per lead/i);
     expect(html).not.toMatch(/learning phase/i);
   });
 
   it("leads with the budget, the goal and what Meta chases", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES, product: { title: "Blot" } });
-    expect(html).toContain("$50 a day");
-    expect(html).toContain("$1,500 over 30 days");
-    expect(html).toContain("Bring in leads for Blot");
-    expect(html).toContain("lead signups");
+    const text = prose(render({ plan: PLAN, creatives: CREATIVES, product: { title: "Blot" } }));
+    expect(text).toContain("30 days · $50 a day · $1,500 total · 1 ad angle");
+    expect(text).toContain("Planned spend $1,500 over 30 days");
+    expect(text).toContain("Bring in leads for Blot");
+    expect(text).toContain("Lead signups");
+  });
+
+  it("works out the planned spend from the budget when the projection has no total", () => {
+    const bare = { plan_data: { ...PLAN.plan_data, hypothesis: {} } };
+    expect(prose(render({ plan: bare, creatives: [] }))).toContain("$1,500 total");
   });
 
   // The noun comes from `result_basis`, not from the `sales_*` key.
   it("says what the budget should buy, in the right noun, hedged when it is an estimate", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("10 to 23 leads over 30 days");
+    expect(html).toContain("10 to 23 leads");
     expect(html).not.toMatch(/10 to 23 sales/);
     expect(html).toContain("not a promise");
   });
 
-  it("drops the expectation row rather than guessing when the plan carries no count", () => {
+  it("drops the expected results cell rather than guessing when the plan carries no count", () => {
     const bare = { plan_data: { ...PLAN.plan_data, hypothesis: {
       ...PLAN.plan_data.hypothesis,
       projected_outcomes: { ...PLAN.plan_data.hypothesis.projected_outcomes, plan_level: { total_spend_cents: 150000 } },
     } } };
     const html = render({ plan: bare, creatives: CREATIVES });
-    expect(html).not.toContain("What to expect");
+    expect(html).not.toContain("Expected results");
     expect(html).toContain("$50 a day");
   });
 
   // Phases come from the plan's real checkpoints, not a fixed 90-day arc.
   it("lays out phases against the real flight, not a house roadmap", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("Days 1 to 7");
     expect(html).toContain("Test the angles");
-    expect(html).toContain("Days 7 to 14");
-    expect(html).toContain("Read the results and cut");
-    expect(html).toContain("Days 14 to 30");
+    expect(html).toContain("Read results and cut");
     expect(html).toContain("Back the winners");
+    expect(prose(html)).toContain("Days 1 to 7");
+    expect(prose(html)).toContain("Days 7 to 14");
+    expect(prose(html)).toContain("Days 14 to 30");
     expect(html).not.toContain("90");
   });
 
@@ -108,10 +116,14 @@ describe("the campaign strategy page", () => {
   it("draws the flight to scale, so the phases are not equal thirds", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
     const grows = [...html.matchAll(/flex-grow:(\d+);flex-basis:0/g)].map((m) => Number(m[1]));
-    // Three segments, three day labels, and the label row above: same spans each time.
-    expect(grows).toEqual([6, 7, 16, 6, 7, 16, 6, 7, 16]);
+    expect(grows).toEqual([6, 7, 16]);
     expect(html).toContain("Day 1");
-    expect(html).toContain("Day 30");
+    expect(html).toContain(">30<");
+  });
+
+  it("lists every checkpoint the plan committed to, by name, in day order", () => {
+    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
+    expect(text).toMatch(/Day 1 Launch check .*Day 7 First read .*Day 14 Decision/);
   });
 
   // Row one is Blot's projection (`projected_cpa_range_cents`). The rest are cited
@@ -120,22 +132,31 @@ describe("the campaign strategy page", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
     expect(html).toContain("Blot projects this at your budget");
     expect(html).toContain("2 sources");
-    expect(html).not.toMatch(/Industry ranges for this category/);
+    expect(html).toContain(">Blot<");
+  });
+
+  it("puts the affordable cost above the industry ranges, and says which way is better", () => {
+    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
+    expect(text).toContain("Cost per lead");
+    expect(text).toContain("$64.81 to $141.98");
+    expect(text).toContain("has to stay under $11.06");
+    expect(text).toMatch(/Return on ad spend .*1\.5x to 4\.0x Higher/);
+    expect(text).toMatch(/Cost per 1,000 impressions .*Lower/);
+    expect(text.indexOf("Cost per lead")).toBeLessThan(text.indexOf("Return on ad spend"));
   });
 
   /** CLAUDE.md bars em dashes and semicolons in UI copy, including strings the page inherits. */
   it("carries no em dash or semicolon in its prose", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES, product: { title: "Blot" } });
     // Entities go before tags: renderToStaticMarkup escapes an apostrophe to
     // `&#x27;`, whose trailing semicolon is markup, not prose.
-    const prose = html.replace(/&[#\w]+;/g, "'").replace(/<[^>]*>/g, " ");
-    expect(prose).not.toContain("—");
-    expect(prose).not.toContain(";");
+    const text = prose(render({ plan: PLAN, creatives: CREATIVES, product: { title: "Blot" } }));
+    expect(text).not.toContain("—");
+    expect(text).not.toContain(";");
   });
 
   it("says who the ads are for without naming the awareness ladder", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("already looking for a solution like this and comparing the options");
+    expect(html).toContain("Written for people already looking for a solution like this and comparing the options");
     expect(html).not.toContain("solution_aware");
     expect(html).not.toMatch(/solution-aware/i);
   });
@@ -144,37 +165,30 @@ describe("the campaign strategy page", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
     expect(html).toContain("Agency price, without the agency");
     expect(html).toContain("$3k/month for someone to run your Meta ads. Or $59.");
-    expect(html).toContain("Why they buy:");
+    expect(html).toContain("Why they buy");
     expect(html).toContain("got quoted a retainer they can&#x27;t stomach");
   });
 
-  it("puts the affordable cost above the industry ranges", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("Cost per lead");
-    expect(html).toContain("$64.81 to $141.98");
-    expect(html).toContain("has to stay under $11.06");
-    expect(html).toContain("Return on ad spend");
-    expect(html).toContain("1.5x to 4.0x");
-  });
-
   /** The daily cron really runs these; the page may not promise a watch that does not. */
-  it("lists the conditions the daily monitor actually evaluates", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("every morning");
-    expect(html).toContain("does not change anything on its own");
-    expect(html).toMatch(/stops delivering/i);
+  it("lists the checks the daily monitor actually evaluates, delivery first", () => {
+    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
+    expect(text).toContain("Checked every morning once live. Nothing changes without your approval.");
+    // "Trips when" is the monitor's own sentence, threshold included.
+    expect(text).toContain("above the $11.06 break-even");
+    expect(text.indexOf("Stopped delivering")).toBeLessThan(text.indexOf("Above break-even"));
+    expect(text).toContain("No leads");
   });
 
   it("drops a section rather than inventing content for it", () => {
     const html = render({ plan: PLAN, creatives: [] });
-    expect(html).not.toMatch(/Angles being tested|The angle being tested/);
+    expect(html).not.toContain("Ad angles");
     expect(html).toContain("Test the angles");
   });
 
   it("has an honest empty state and survives a null plan", () => {
     expect(() => render({ plan: null })).not.toThrow();
     expect(render({ plan: { plan_data: { campaign_name: "Untitled" } } }))
-      .toContain("has not worked out the strategy");
-    expect(render({ plan: null, loading: true })).toContain("Loading the campaign strategy");
+      .toContain("has not worked out the plan");
+    expect(render({ plan: null, loading: true })).toContain("Loading the campaign plan");
   });
 });

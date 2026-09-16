@@ -9,6 +9,9 @@
 
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { deriveWatchConditions } from "@/lib/ads/plan/watchConditions";
+import {
+  BENCHMARK_BETTER, CHECKPOINT_COPY, WATCH_CATEGORY_ORDER, WATCH_COPY,
+} from "@/lib/ads/plan/planPageCopy";
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const positive = (v) => { const n = num(v); return n !== null && n > 0 ? n : null; };
@@ -75,10 +78,15 @@ export function readStrategyFacts(planData, product) {
   const event = text(planData?.optimization_event)
     || text(planData?.campaigns?.[0]?.ad_sets?.[0]?.optimization_event);
   const po = planData?.hypothesis?.projected_outcomes || {};
+  const dailyBudgetCents = positive(planData?.daily_budget_cents) ?? positive(planData?.budget_cents);
+  const durationDays = positive(planData?.schedule?.duration_days);
   return {
-    dailyBudgetCents: positive(planData?.daily_budget_cents) ?? positive(planData?.budget_cents),
-    durationDays: positive(planData?.schedule?.duration_days),
-    totalSpendCents: positive(po.plan_level?.total_spend_cents),
+    dailyBudgetCents,
+    durationDays,
+    // The projection's own total when it has one. Otherwise the budget run for the
+    // length of the flight, which is what the plan commits to spending.
+    totalSpendCents: positive(po.plan_level?.total_spend_cents)
+      ?? (dailyBudgetCents && durationDays ? dailyBudgetCents * durationDays : null),
     objective,
     goal: OBJECTIVE_GOAL[objective] || null,
     productName: text(product?.title) || text(planData?.product_focus?.name),
@@ -100,6 +108,9 @@ export function readStrategyFacts(planData, product) {
  * describe a campaign that doesn't exist. Boundaries come from
  * `game_plan.checkpoints`; the learning review ends the test phase, the
  * strategy decision ends the read phase.
+ *
+ * `checkpoints` are every day Blot committed to looking, in day order, each tagged
+ * with the phase it falls in so the table can carry the phase colour.
  */
 export function readRoadmap(planData) {
   const days = positive(planData?.schedule?.duration_days);
@@ -118,14 +129,14 @@ export function readRoadmap(planData) {
       from: 1,
       to: learningRead,
       title: "Test the angles",
-      detail: "Every angle runs against the same audience on the same budget. Nothing is judged yet: Meta is still working out who responds, and a winner called this early is usually noise.",
+      detail: "Every angle runs side by side on the same budget. Nothing is judged yet while Meta works out who responds.",
     },
     {
       key: "read",
       from: learningRead,
       to: decision,
-      title: "Read the results and cut",
-      detail: "The first honest read on cost per result. Angles that are clearly behind get stopped, and the budget they were spending moves to the ones that are working.",
+      title: "Read results and cut",
+      detail: "Angles clearly behind are stopped. Their budget moves to the ones working.",
     },
   ];
 
@@ -135,12 +146,38 @@ export function readRoadmap(planData) {
       from: decision,
       to: days,
       title: "Back the winners",
-      detail: "Budget goes up on what proved out, in steps, watching that cost per result holds as it climbs. New creative gets built against the winning angle rather than starting over.",
+      detail: "Budget steps up on what proved out while cost per result holds. New ads build on the winning angle.",
     });
   }
 
-  return { durationDays: days, phases };
+  const phaseAt = (day) => [...phases].reverse().find((p) => day >= p.from)?.key || phases[0].key;
+  const readCheckpoints = [...checkpoints]
+    .sort((a, b) => positive(a.day) - positive(b.day))
+    .map((c) => {
+      const copy = CHECKPOINT_COPY[c.type];
+      return {
+        key: `${c.day}-${c.type}`,
+        day: positive(c.day),
+        name: copy?.name || humanize(c.type) || "Checkpoint",
+        check: copy?.check || plainSentence(c.description),
+        phase: phaseAt(positive(c.day)),
+      };
+    });
+
+  return { durationDays: days, phases, checkpoints: readCheckpoints };
 }
+
+const humanize = (key) => {
+  const t = text(key);
+  return t ? t[0].toUpperCase() + t.slice(1).replace(/_/g, " ") : null;
+};
+
+// Stored descriptions were written as notes ("Verify launch — pixel firing"), and the
+// page bars em dashes, so an unmapped one is joined with a colon instead.
+const plainSentence = (s) => {
+  const t = text(s);
+  return t ? t.replace(/\s*[—–]\s*/g, ": ") : null;
+};
 
 /** The angles actually being tested, off the cohort draft. */
 export function readAngles(creatives) {
@@ -198,6 +235,7 @@ export function readBenchmarks(planData) {
       low: b.low,
       high: b.high,
       unit: text(b.unit) || "count",
+      better: BENCHMARK_BETTER[b.metric] || null,
       sourceCount: num(b.source?.cited_sources?.length) ?? num(b.data_volume?.sources),
     }));
 
@@ -238,6 +276,37 @@ export function readWatchConditions(planData) {
     return [];
   }
 }
+
+/**
+ * The monitoring plan as table rows: a short name, what trips it, and what Blot
+ * recommends when it does, delivery problems first.
+ *
+ * "Trips when" is the condition's own `watch` string, never a rewrite, because it
+ * carries the plan's real thresholds (the break-even, the projected cost) and is the
+ * sentence the daily monitor fires on.
+ */
+export function readMonitoringPlan(planData) {
+  const noun = readResultNoun(planData);
+  const rank = (c) => {
+    const i = WATCH_CATEGORY_ORDER.indexOf(c);
+    return i === -1 ? WATCH_CATEGORY_ORDER.length : i;
+  };
+  return readWatchConditions(planData)
+    .filter((c) => text(c?.watch) && text(c?.decision))
+    .map((c) => {
+      const copy = WATCH_COPY[c.key] || {};
+      return {
+        key: c.key || c.watch,
+        name: c.key === "no_conversions" ? `No ${noun}s` : copy.name || text(c.watch),
+        category: copy.category || "schedule",
+        trips: `${capFirst(c.watch)}.`,
+        recommends: copy.recommends || `${capFirst(c.decision)}.`,
+      };
+    })
+    .sort((a, b) => rank(a.category) - rank(b.category));
+}
+
+const capFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** True when there is enough of a plan on this row to render a strategy at all. */
 export function hasStrategy(planData) {
