@@ -36,8 +36,22 @@ describe("never over the top of work already underway", () => {
     expect(shouldAskBuildMethod({ classifiedMode: "plan", hasPlanInConversation: true })).toBe(false);
   });
 
-  it("leaves the owner alone while they are filling in a draft on screen", () => {
-    expect(shouldAskBuildMethod({ classifiedMode: "plan", buildingADraftOnScreen: true })).toBe(false);
+  it("leaves the owner alone while they work on the campaign on screen", () => {
+    expect(shouldAskBuildMethod({ classifiedMode: "plan", campaignOnScreen: true })).toBe(false);
+    expect(shouldAskBuildMethod({ classifiedMode: "plan", campaignOnScreen: true, newCampaignIntent: false })).toBe(false);
+  });
+});
+
+describe("a new campaign asked for over one that is open", () => {
+  // "Create a campaign for @Blot" with a draft from last week still open. Being on
+  // screen is not the ask, so the owner still gets to say who builds the new one.
+  it("still asks who builds it", () => {
+    expect(shouldAskBuildMethod({ classifiedMode: "plan", campaignOnScreen: true, newCampaignIntent: true })).toBe(true);
+  });
+
+  it("still never interrupts work already underway in the chat", () => {
+    expect(shouldAskBuildMethod({ classifiedMode: "plan", campaignOnScreen: true, newCampaignIntent: true, hasPlanInConversation: true }))
+      .toBe(false);
   });
 });
 

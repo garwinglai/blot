@@ -171,12 +171,16 @@ export async function PATCH(request, { params }) {
     }
 
     const body = await request.json();
-    const { title, metadata: incomingMeta } = body;
+    const { title, metadata: incomingMeta, buildMethod } = body;
+    // Which side of the build-method card the owner picked without sending a turn: "You build
+    // the campaign" opens the builder and nothing else. Merged into build_method here, not sent
+    // as metadata, so the asked_at the card wrote is never replaced by a client's copy of it.
+    const pickedBuildMethod = buildMethod === "manual" || buildMethod === "blot" ? buildMethod : null;
 
     const updates = { updated_at: new Date().toISOString() };
     if (title !== undefined) updates.title = title;
 
-    if (incomingMeta) {
+    if (incomingMeta || pickedBuildMethod) {
       const { data: existing } = await supabase
         .from("conversations")
         .select("metadata")
@@ -187,7 +191,10 @@ export async function PATCH(request, { params }) {
       const existingMeta = existing?.metadata || {};
       updates.metadata = {
         ...existingMeta,
-        ...incomingMeta,
+        ...(incomingMeta || {}),
+        ...(pickedBuildMethod && {
+          build_method: { ...(existingMeta.build_method || {}), choice: pickedBuildMethod },
+        }),
       };
     }
 

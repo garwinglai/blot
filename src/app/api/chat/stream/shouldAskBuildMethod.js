@@ -11,7 +11,8 @@
  * @param {string|null} args.campaignId — the chat is pinned to a live campaign
  * @param {boolean} args.midPlanLock — an intake is part-answered
  * @param {boolean} args.hasPlanInConversation — a plan or draft already lives here
- * @param {boolean} args.buildingADraftOnScreen — a draft is open in the builder
+ * @param {boolean} args.campaignOnScreen — a campaign or draft is open beside the chat
+ * @param {boolean} args.newCampaignIntent — classifyMode read the ask as a NEW campaign
  * @param {boolean} args.alreadyAsked — the card went up earlier in this chat
  * @param {boolean} args.pickedThisTurn — this turn IS the answer to it
  */
@@ -20,7 +21,8 @@ export function shouldAskBuildMethod({
   campaignId = null,
   midPlanLock = false,
   hasPlanInConversation = false,
-  buildingADraftOnScreen = false,
+  campaignOnScreen = false,
+  newCampaignIntent = false,
   alreadyAsked = false,
   pickedThisTurn = false,
 } = {}) {
@@ -28,10 +30,14 @@ export function shouldAskBuildMethod({
   // Pinned to a campaign — that chat analyzes, it never starts one.
   if (campaignId) return false;
   // Something is already underway. Asking who should build it now would be
-  // asking about work that has a builder: Blot mid-intake, a plan in the thread,
-  // or the owner filling in a draft on screen. Intake classifies as plan intent
-  // turn after turn, which is exactly how a re-ask would land mid-answer.
-  if (midPlanLock || hasPlanInConversation || buildingADraftOnScreen) return false;
+  // asking about work that has a builder: Blot mid-intake, or a plan in the thread.
+  // Intake classifies as plan intent turn after turn, which is exactly how a re-ask
+  // would land mid-answer.
+  if (midPlanLock || hasPlanInConversation) return false;
+  // A campaign is open and the ask is about it ("fill in the rest"): it has a builder
+  // already. Being on screen alone decides nothing. "Create a campaign" with an old
+  // draft open is a new campaign, and gets the card.
+  if (campaignOnScreen && !newCampaignIntent) return false;
   // Asked once per chat. `alreadyAsked` is written the moment the card goes up,
   // so ignoring it (typing on instead of clicking) does not bring it back.
   if (alreadyAsked || pickedThisTurn) return false;

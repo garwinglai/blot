@@ -10,12 +10,14 @@ export default function ChatContextChip() {
   const { chatScope, activePanel } = useWorkspace();
   const { campaigns } = useCampaigns();
 
-  // Label comes from the shared panel-scope registry so the chip and the server context never
-  // disagree. Campaign names prefer the one carried in on click (covers external Meta / synthetic
-  // campaigns not in the list) and fall back to the campaigns list, then the detail-page backfill.
+  // Tells the owner Blot can see the panel that is open, and names what is in it. Only an
+  // open panel: never the chat's own work. Label comes from the shared panel-scope registry so
+  // the chip and the server context never disagree. Campaign names prefer the one carried in on
+  // click (covers external Meta / synthetic campaigns not in the list) and fall back to the
+  // campaigns list, then the detail-page backfill.
   const label = useMemo(() => {
     const entity = chatScopeLabel(chatScope, campaigns);
-    return entity ? `Chatting with: ${entity}` : null;
+    return entity ? `Blot sees: ${entity}` : null;
   }, [chatScope, campaigns]);
 
   if (!label || !activePanel) return null;

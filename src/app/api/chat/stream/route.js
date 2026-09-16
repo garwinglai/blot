@@ -27,6 +27,8 @@ import { runBlot } from "@/lib/ai/agents/blot/runBlot";
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { runBuildMethodChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/buildMethodChoice";
 import { shouldAskBuildMethod } from "./shouldAskBuildMethod";
+import { onScreenCampaignNote } from "./onScreenCampaignNote";
+import { chatIsBuildingNewCampaign } from "@/lib/ads/campaignFlow/buildingNewCampaign";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { persistSharedAssetIds } from "@/lib/ai/agents/blot/stateHelpers/persistSharedAssetIds";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
@@ -416,6 +418,9 @@ export async function POST(request) {
         metadata: {
           active_plan_id: conversation.metadata?.active_plan_id,
           has_plan_in_conversation: hasPlanInConversation,
+          // A campaign open beside the chat. Lets the classifier say whether the ask is about
+          // THAT campaign or a new one (new_campaign_intent), which the build-method card needs.
+          campaign_on_screen: !!viewedCampaignId,
           plan_status: conversation.metadata?.plan_status,
           campaign_id: conversation.metadata?.campaign_id,
         },
@@ -478,16 +483,16 @@ export async function POST(request) {
     // the first. Asked ONCE per conversation (build_method is written the moment
     // the card goes up), so the intake turns that follow, which classify as plan
     // intent one after another, are never interrupted by it again.
-    // Skipped while a draft is open in the builder: that campaign already has an
-    // owner holding the pen, and a turn there is copilot work, not a new campaign.
-    const buildingADraftOnScreen = !!viewedCampaignId && pageContext?.draftView === true;
+    // With a campaign open beside the chat, the words decide: work on THAT campaign is
+    // copilot work and skips the card, a new campaign asked for over it still gets it.
     if (
       shouldAskBuildMethod({
         classifiedMode: earlyClassification?.mode,
         campaignId: campaignIdForRouting,
         midPlanLock,
         hasPlanInConversation,
-        buildingADraftOnScreen,
+        campaignOnScreen: !!viewedCampaignId,
+        newCampaignIntent: earlyClassification?.new_campaign_intent === true,
         alreadyAsked: !!conversation?.metadata?.build_method,
         pickedThisTurn: !!pickedBuildMethod,
       })
@@ -995,6 +1000,10 @@ export async function POST(request) {
           // Informational panel context (product/asset catalogs, campaigns/plans list overviews),
           // folded into the prompt knowledge. One string — assemblePanelContext picks the builder.
           let unifiedPanelKnowledge = "";
+          // While this chat builds a new campaign, a campaign open in the panel is something Blot
+          // can see, not the campaign in play. Every place below that reads the panel's campaignId
+          // checks this first.
+          const buildingNewCampaign = chatIsBuildingNewCampaign(conversation);
           if (safeContext) {
             if (hasPlanContext) {
               activePlanId = safeContext.planId;
@@ -1029,10 +1038,19 @@ export async function POST(request) {
                 includeBreakdowns: classifiedMode === MODES.ANALYZE,
                 timeZone,
               });
-              unifiedCampaignContext = panelResult.campaignContext;
-              unifiedPanelKnowledge = panelResult.knowledge;
-              hasCampaignContext = panelResult.hasCampaignContext;
-              pageContextSnapshot = panelResult.snapshot;
+              if (safeCid && buildingNewCampaign) {
+                // The chip tells the owner Blot can see this campaign, so Blot gets it, as
+                // something to read and answer about. It is not the campaign in play: no
+                // campaign context, no campaign id, so the build keeps its own subject.
+                const name = await resolveCampaignName(supabase, safeCid);
+                unifiedPanelKnowledge = onScreenCampaignNote(name, panelResult.campaignContext);
+                pageContextSnapshot = { panel: safeContext.panel, label: panelResult.snapshot?.label || "Campaign view" };
+              } else {
+                unifiedCampaignContext = panelResult.campaignContext;
+                unifiedPanelKnowledge = panelResult.knowledge;
+                hasCampaignContext = panelResult.hasCampaignContext;
+                pageContextSnapshot = panelResult.snapshot;
+              }
             }
           }
 
@@ -1046,7 +1064,7 @@ export async function POST(request) {
           if (!activePlan) {
             const scopedCampaignId =
               campaignId
-              || (pageContext?.campaignId && /^[\w-]+$/.test(pageContext.campaignId) ? pageContext.campaignId : null);
+              || (!buildingNewCampaign && pageContext?.campaignId && /^[\w-]+$/.test(pageContext.campaignId) ? pageContext.campaignId : null);
             if (scopedCampaignId) {
               const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scopedCampaignId);
               const { data: scopedCampaign } = isUuid
@@ -1165,7 +1183,8 @@ export async function POST(request) {
           // close the panel, where a pin would silently convert a general chat
           // thread into a campaign thread for good.
           const viewedPlanCampaignId =
-            pageContext?.panel === "plan"
+            !buildingNewCampaign
+            && pageContext?.panel === "plan"
             && typeof pageContext?.campaignId === "string"
             && /^[\w-]+$/.test(pageContext.campaignId)
               ? pageContext.campaignId

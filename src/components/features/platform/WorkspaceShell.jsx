@@ -193,7 +193,7 @@ export default function WorkspaceShell() {
         </div>
       ) : null}
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden pt-3 pb-3">
-        {/* Same gutter row for the chat: "Chatting with: X" above the border rather
+        {/* Same gutter row for the chat: "Blot sees: X" above the border rather
             than floating over the first message, centered on the column to match the
             composer below it. Collapses on its own when there's no scope chip. The
             mb-1 (both rows carry it, so the two borders stay level) is what keeps

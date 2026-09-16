@@ -40,6 +40,7 @@ import OpenPageAnalysisCard from "../OpenPageAnalysisCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { recordBuildMethod } from "@/hooks/chat/recordBuildMethod";
 import { choiceIdOf } from "@/lib/tutorial/choiceMessage";
 import TutorialChoiceMessage from "@/components/features/tutorial/TutorialChoiceMessage";
 import StrategyDocBlock, { docBlockKind } from "../StrategyDoc";
@@ -631,6 +632,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // Same two steps the "+ Campaign" manual path runs: which product,
               // then the builder. The Campaigns panel owns both, so this opens it
               // on the product question rather than rebuilding the flow in chat.
+              // No turn is sent, so the pick is saved on its own: the draft made
+              // there is what this chat is about now.
+              recordBuildMethod(conversationId, "manual");
               openPanel("campaigns", { create: "manual" });
             }}
             disabled={!onSendMessage || goChipStale}
