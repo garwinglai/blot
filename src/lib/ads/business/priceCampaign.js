@@ -58,7 +58,7 @@ async function projectCost({ objective, product, statedCpaCents, pin, priorKnowl
 export async function priceCampaign({
   objective, product = null, dailyBudgetCents = null, industry = null, brandRecognition = "unknown",
   tax = null, statedLtvCents = null, closeRatePct = null, leadValueCents = null, statedCpaCents = null,
-  pin = null, priorKnowledge = null, country = "US",
+  pin = null, priorKnowledge = null, country = "US", benchmarkProgress = null,
   engines = { funnel: buildFunnelProjection, history: projectExpectedResultCost },
 }) {
   const basis = resultBasisFor(objective);
@@ -80,6 +80,7 @@ export async function priceCampaign({
     funnelArgs: {
       industry, productType: product?.product_type, productName: product?.title, priceCents: product?.price_cents,
       aovCents: product?.aov_cents, marginPct: margin, country, metaObjective: toMetaObjective(objective), brandRecognition,
+      progress: benchmarkProgress,
     },
   });
 

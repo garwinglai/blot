@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
+
+const searched = vi.fn();
+const recalled = vi.fn();
+vi.mock("@/lib/ai/agents/strategist/funnelEstimatorGrounded", () => ({ funnelEstimatorGrounded: (args) => searched(args) }));
+vi.mock("@/lib/ai/agents/strategist/funnelEstimator", () => ({ funnelEstimator: (args) => recalled(args) }));
+
 import { buildFunnelProjection } from "../funnelProjection";
+import { researchLabels as L } from "@/lib/ads/campaignFlow/research/researchLabels";
 
 const band = (mid) => ({ low: mid * 0.8, mid, high: mid * 1.2, sources: [] });
 
@@ -12,5 +19,25 @@ describe("buildFunnelProjection", () => {
     await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_SALES" });
     await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_TRAFFIC" });
     expect(estimate.mock.calls.map(([args]) => args.intent.planned_optimization_event)).toEqual(["LEAD", "PURCHASE", null]);
+  });
+
+  it("tells the checklist which sites the searched price rests on", async () => {
+    const cited = (...urls) => ({ ...band(1500), sources: urls.map((url) => ({ name: "Benchmarks", year: 2025, url })) });
+    searched.mockResolvedValueOnce({
+      cpm_cents: cited("https://www.superads.ai/cpm", "https://adamigo.ai/b"), ctr_pct: cited("https://superads.ai/ctr"), cvr_pct: cited("https://aimers.io/cvr"),
+    });
+    const done = vi.fn();
+    await buildFunnelProjection({ industry: "Technology & SaaS", productType: "subscription", priceCents: 5900, metaObjective: "OUTCOME_LEADS", progress: { start: vi.fn(), done } });
+    expect(done).toHaveBeenCalledWith({ basis: "searched", publishers: ["superads.ai", "adamigo.ai", "aimers.io"] });
+    expect(L.benchmarks.found({ noun: "lead", ...done.mock.calls[0][0] })).toBe("Found 3 benchmark reports on what a lead costs: superads.ai, adamigo.ai, aimers.io");
+  });
+
+  it("says so when nothing searched backs the price and it falls back to memory", async () => {
+    searched.mockResolvedValueOnce({ declined: true });
+    recalled.mockResolvedValueOnce({ cpm_cents: band(1500), ctr_pct: band(1), cvr_pct: band(2) });
+    const done = vi.fn();
+    const out = await buildFunnelProjection({ industry: "Technology & SaaS", productType: "subscription", priceCents: 5900, metaObjective: "OUTCOME_LEADS", progress: { start: vi.fn(), done } });
+    expect(out.basis).toBe("recalled");
+    expect(L.benchmarks.found({ noun: "lead", ...done.mock.calls[0][0] })).toBe("No benchmark report backed what a lead costs, so it's estimated from memory");
   });
 });

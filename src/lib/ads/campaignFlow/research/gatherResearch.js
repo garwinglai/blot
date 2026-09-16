@@ -74,7 +74,13 @@ export async function gatherResearch({
   if (productRow) {
     const budget = dailyBudgetCents ? formatMoney(dailyBudgetCents, currency) : null;
     const pin = meta.economics_pin?.product_id === productId ? meta.economics_pin : null;
+    // The benchmark lookup is the slowest read, so it gets its own row, keyed per result type.
+    const benchmarkProgress = (candidate) => ({
+      start: () => progress.start(`benchmarks:${candidate}`, L.benchmarks.start(resultNoun(candidate))),
+      done: (found) => progress.done(`benchmarks:${candidate}`, L.benchmarks.found({ noun: resultNoun(candidate), ...found })),
+    });
     const priceOne = async (candidate) => buildEconomicsOption(await priceCampaign({
+      benchmarkProgress: benchmarkProgress(candidate),
       objective: candidate, product: productRow, dailyBudgetCents, industry,
       brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents, pin, priorKnowledge,
       closeRatePct: intake.close_rate_pct, leadValueCents: intake.lead_value_cents,

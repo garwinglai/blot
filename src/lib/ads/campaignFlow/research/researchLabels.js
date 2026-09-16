@@ -50,6 +50,14 @@ export const researchLabels = {
     start: () => "Looking at the creatives you shared",
     found: (n) => `Looked at ${plural(n, "creative")}`,
   },
+  benchmarks: {
+    start: (noun) => `Looking up benchmark reports on what a ${noun} costs`,
+    // Publishers by name, so the owner can see what the estimate rests on before the strategy cites it.
+    found: ({ noun, basis, publishers = [] }) => (basis === "searched" && publishers.length
+      ? `Found ${plural(publishers.length, "benchmark report")} on what a ${noun} costs: ${publishers.join(", ")}`
+      : basis === "recalled" ? `No benchmark report backed what a ${noun} costs, so it's estimated from memory`
+        : `Couldn't find what a ${noun} costs`),
+  },
   economics: {
     start: (nouns, budgetDisplay) => `Working out what a ${nouns.join(" and a ")} can cost${budgetDisplay ? ` at ${budgetDisplay} a day` : ""}`,
     found: (section) => {

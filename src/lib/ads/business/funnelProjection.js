@@ -22,10 +22,24 @@ const linked = (sources, basis) => (basis === "recalled" ? (sources || []).map((
 
 const complete = (e) => Boolean(e && !e.declined && e.cpm_cents && e.ctr_pct && e.cvr_pct);
 
-async function searchedThenRecalled(args) {
+/** The sites a searched estimate cites, by host: every citation it keeps is a page it fetched. */
+function publishers(estimate) {
+  const hosts = ["cpm_cents", "ctr_pct", "cvr_pct"].flatMap((k) => (estimate?.[k]?.sources || []).map((s) => {
+    try { return new URL(s.url).host.replace(/^www\./, ""); } catch { return null; }
+  }));
+  return [...new Set(hosts.filter(Boolean))];
+}
+
+/** `progress` gets the lookup's own checklist row: started, then what it found and from whom. */
+async function searchedThenRecalled(args, progress = null) {
+  progress?.start?.();
   const searched = await funnelEstimatorGrounded(args).catch(() => null);
-  if (complete(searched)) return { ...searched, basis: "searched" };
+  if (complete(searched)) {
+    progress?.done?.({ basis: "searched", publishers: publishers(searched) });
+    return { ...searched, basis: "searched" };
+  }
   const recalled = await funnelEstimator(args);
+  progress?.done?.({ basis: recalled && !recalled.declined ? "recalled" : null });
   return recalled ? { ...recalled, basis: "recalled" } : recalled;
 }
 const OPTIMIZATION_EVENT = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD" };
@@ -33,7 +47,7 @@ const OPTIMIZATION_EVENT = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD" };
 export async function buildFunnelProjection({
   industry, productType, productName = null, priceCents = null, aovCents = null, marginPct = null,
   audienceRole = "cold", country = "US", metaObjective, brandRecognition = "unknown",
-  estimate: estimateFn = searchedThenRecalled,
+  estimate: estimateFn = searchedThenRecalled, progress = null,
 }) {
   const type = productType ? normalizeProductType(productType) : null;
   if (!industry || !type || (!priceCents && !aovCents)) return null;
@@ -58,7 +72,7 @@ export async function buildFunnelProjection({
     brand: { recognition_signal: brandRecognition, domain_age_days: "unknown", has_social_presence: "unknown" },
     customer: {},
     pixel: { event_count_lifetime: null, days_since_last_event: null },
-  });
+  }, progress);
   if (!estimate || estimate.declined || !estimate.cpm_cents || !estimate.ctr_pct || !estimate.cvr_pct) return null;
 
   const range = projectCpaRangeFromFunnel({
