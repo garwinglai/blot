@@ -46,7 +46,14 @@ import {
 // ── Authority scoring (parallel to webSearch.js) ────────────────────────
 const META_OFFICIAL_DOMAINS = ["facebook.com/business", "developers.facebook.com", "meta.com/business", "about.fb.com"];
 const INDUSTRY_PUB_DOMAINS = ["searchengineland.com", "marketingdive.com", "adweek.com", "thinkwithgoogle.com", "shopify.com/blog", "hubspot.com"];
-const COMMERCIAL_INTEREST_DOMAINS = ["wordstream.com", "adespresso.com", "triplewhale.com", "northbeam.io", "klaviyo.com", "common-thread.com", "hawkemedia.com"];
+// Publishers that put out Meta ad benchmarks. They sell tools or services, so they rank below
+// Meta and the trade press, but a search restricted to the first two lists found almost nothing
+// for most segments and fell through to the model's memory.
+const COMMERCIAL_INTEREST_DOMAINS = [
+  "wordstream.com", "localiq.com", "adespresso.com", "triplewhale.com", "northbeam.io", "klaviyo.com",
+  "common-thread.com", "hawkemedia.com", "revealbot.com", "bir.ch", "databox.com", "unbounce.com",
+  "varos.com", "lebesgue.io", "superads.ai", "adamigo.ai",
+];
 
 function scoreAuthority(url = "") {
   const u = url.toLowerCase();
@@ -70,6 +77,7 @@ function buildBenchmarkQuery({ product, intent }) {
   if (product?.industry) parts.push(product.industry);
 
   if (product?.type && product.type !== "physical_product") parts.push(product.type);
+  const physical = !product?.type || product.type === "physical_product";
 
   // Price/AOV tier — premium products have different benchmarks than impulse buys.
   // Use the higher of price_cents or aov_cents so high-AOV bundles aren't missed.
@@ -83,21 +91,26 @@ function buildBenchmarkQuery({ product, intent }) {
   // Business-model-agnostic: a $500/mo SaaS hits the same tier as a $500
   // snowboard. For SaaS-specific magnets later (MRR, ARR, enterprise sales
   // cycle), branch on product.type AND tier.
+  // These anchors are online-store terms, so a subscription or a service searched with them
+  // pulled store benchmarks. Only a physical product gets them.
   const aovOrPrice = Math.max(product?.aov_cents || 0, product?.price_cents || 0);
-  if (aovOrPrice >= 100000) parts.push("luxury high-ticket $1000+ AOV high-consideration");
-  else if (aovOrPrice >= 20000) parts.push("high-ticket $500+ AOV considered purchase");
-  else if (aovOrPrice >= 7500) parts.push("$100+ AOV DTC");
-  else if (aovOrPrice >= 2500) parts.push("sub-$100 DTC");
+  if (physical && aovOrPrice >= 100000) parts.push("luxury high-ticket $1000+ AOV high-consideration");
+  else if (physical && aovOrPrice >= 20000) parts.push("high-ticket $500+ AOV considered purchase");
+  else if (physical && aovOrPrice >= 7500) parts.push("$100+ AOV DTC");
+  else if (physical && aovOrPrice >= 2500) parts.push("sub-$100 DTC");
 
   // Audience role meaningfully shifts CTR + CVR. Retention/retargeting
   // benchmarks differ ~2-5x from cold prospecting.
+  // Pricing sends "cold"; this only matched "prospecting", so cold never reached the search.
   if (intent?.planned_audience_role === "retention") parts.push("retargeting retention");
-  else if (intent?.planned_audience_role === "prospecting") parts.push("cold prospecting");
+  else if (["cold", "prospecting"].includes(intent?.planned_audience_role)) parts.push("cold prospecting");
 
   // Optimization event — purchase-optimized campaigns have different CVR
   // benchmarks than lead-gen or traffic.
+  // Pricing sends "LEAD"; this only matched "LEAD_GENERATION", so a lead campaign searched
+  // for generic conversion rates and could come back with a purchase rate.
   if (intent?.planned_optimization_event === "PURCHASE") parts.push("purchase conversion");
-  else if (intent?.planned_optimization_event === "LEAD_GENERATION") parts.push("lead generation");
+  else if (["LEAD", "LEAD_GENERATION"].includes(intent?.planned_optimization_event)) parts.push("lead generation signup conversion rate");
 
   // Use the CURRENT YEAR (from intent.current_iso_date when available, else
   // wall clock). Was hardcoded to "2025" — that fixed string biased Tavily
@@ -136,12 +149,14 @@ function formatFetchedSources(results) {
 async function fetchBenchmarkSources({ query, recencyMonths }) {
   try {
     const client = getTavilyClient();
-    const days = Math.min(recencyMonths * 30, 1825);
+    // `days` only filters news searches, so a general search was never recency-bound.
+    // startDate applies to every topic.
+    const startDate = new Date(Date.now() - Math.min(recencyMonths, 60) * 30 * 86400000).toISOString().slice(0, 10);
     const response = await client.search(query, {
-      maxResults: 6,
+      maxResults: 8,
       searchDepth: "advanced",
       includeAnswer: false,
-      days,
+      startDate,
     });
 
     // Debited here rather than at the caller because this runs TWICE on the
@@ -157,13 +172,14 @@ async function fetchBenchmarkSources({ query, recencyMonths }) {
         url: r.url || "",
         snippet: (r.content || "").slice(0, 600),
         authority_score: scoreAuthority(r.url || ""),
-        published: r.published_date || null,
+        // The SDK names it publishedDate; reading published_date left every date blank.
+        published: r.publishedDate || r.published_date || null,
       }))
       // Drop low-authority general blog spam
       .filter((r) => r.authority_score >= 50)
       // Highest authority first
       .sort((a, b) => b.authority_score - a.authority_score)
-      .slice(0, 4);
+      .slice(0, 6);
     return annotated;
   } catch (err) {
     console.warn("[cpa-debug:funnelEstimatorGrounded] Tavily search failed:", err.message);
@@ -174,12 +190,17 @@ async function fetchBenchmarkSources({ query, recencyMonths }) {
 // ── AI prompt ───────────────────────────────────────────────────────────
 const SYSTEM_PROMPT = `You are estimating Meta auction funnel inputs (CPM, CTR, CVR) for a NEW ad campaign.
 
-The previous AI estimator (pure-recall) declined or failed. You are the GROUNDED fallback — you receive real fetched search results from Tavily and synthesize ranges from those specific sources.
+You receive real search results fetched for this segment and synthesize ranges from those specific sources.
 
 Your job:
 - Read the [FETCHED SOURCES] block carefully. These are real URLs with real content.
 - Extract CPM, CTR, CVR ranges that are SPECIFICALLY supported by what's in those snippets.
-- Cite the actual URLs you used as sources (not just publisher names).
+- For every source, put the page's URL in its url field exactly as given in [FETCHED SOURCES]. A source without one of those URLs is dropped, and a metric left with no sources is dropped with it.
+
+What each metric means, because the cost per result is computed as CPM / (CTR x CVR):
+- CPM: cost per 1,000 impressions.
+- CTR: link click-through rate, link clicks divided by impressions. Sources that report "CTR (all)" count every click on the ad and run well above link CTR: use link CTR, or say in caveats how you adjusted.
+- CVR: the campaign's optimization event per link click. For a lead campaign that is a lead or signup per click, for a sales campaign a purchase per click. A purchase rate is not a lead rate.
 - If the fetched sources don't contain enough specific data for the user's segment, decline. Better honesty than fabrication.
 
 Unknown-value semantics for brand/pixel inputs:
@@ -246,6 +267,32 @@ function buildUserPrompt({ product, intent, brand, customer, pixel, fetchedSourc
     "",
     "Synthesize { CPM, CTR, CVR } ranges grounded in the fetched sources above. Cite the actual URLs you drew from. Decline cleanly if the fetched content doesn't support confident ranges for this segment.",
   ].join("\n");
+}
+
+// ── Grounding check ─────────────────────────────────────────────────────
+const sameUrl = (a, b) => String(a || "").trim().replace(/\/+$/, "").toLowerCase() === String(b || "").trim().replace(/\/+$/, "").toLowerCase();
+
+/**
+ * Each metric keeps only the sources whose url is a page that was fetched. A metric with none
+ * left is dropped, and a CPA needs all three, so the estimate declines rather than passing a
+ * remembered number off as a searched one. Pure.
+ */
+export function keepGroundedSources(estimate, fetchedUrls = []) {
+  if (!estimate || estimate.declined) return estimate;
+  const out = { ...estimate };
+  const unbacked = [];
+  for (const key of ["cpm_cents", "ctr_pct", "cvr_pct"]) {
+    const metric = out[key];
+    if (!metric) continue;
+    const grounded = (metric.sources || []).filter((s) => s?.url && fetchedUrls.some((u) => sameUrl(u, s.url)));
+    if (grounded.length) out[key] = { ...metric, sources: grounded };
+    else { out[key] = null; unbacked.push(key.split("_")[0].toUpperCase()); }
+  }
+  if (!out.cpm_cents || !out.ctr_pct || !out.cvr_pct) {
+    const missing = unbacked.length ? unbacked.join(", ") : "a metric";
+    return { ...out, declined: true, decline_reason: `The fetched pages didn't back ${missing}.` };
+  }
+  return out;
 }
 
 // ── Main entry point ────────────────────────────────────────────────────
@@ -385,8 +432,9 @@ export async function funnelEstimatorGrounded({
     return { ...declinedResult, cache_key: cacheKey, source: "fresh" };
   }
 
-  // 4. Post-AI validation (range widening, decline-on-empty)
-  const validated = applyValidationRules(aiOutput);
+  // 4. Post-AI validation (range widening, decline-on-empty), then hold every citation to a
+  //    page that was actually fetched, or the number is the model's memory with a link on it.
+  const validated = keepGroundedSources(applyValidationRules(aiOutput), sources.map((s) => s.url));
   const result = { ...validated, fetched_url_count: sources.length, fetched_urls: sources.map((s) => s.url) };
 
   console.log("[cpa-debug:funnelEstimatorGrounded] AI synthesis returned");
@@ -409,6 +457,7 @@ export async function funnelEstimatorGrounded({
 
 export const __test__ = {
   buildBenchmarkQuery,
+  fetchBenchmarkSources,
   formatFetchedSources,
   scoreAuthority,
   buildUserPrompt,

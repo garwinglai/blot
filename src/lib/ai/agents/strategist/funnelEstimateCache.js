@@ -22,7 +22,9 @@ import { createAdminClient } from "@/services/database/admin";
 import { normalizeProductType } from "@/constants/productTypes";
 
 // Bump on bucket-shape changes or material prompt changes.
-export const FUNNEL_CACHE_SCHEMA_VER = 1;
+// 2: sources carry the fetched page, and a grounded estimate keeps only citations to pages it
+// actually fetched. Version 1 grounded entries were never checked, so none of them is reused.
+export const FUNNEL_CACHE_SCHEMA_VER = 2;
 
 // 7d — mirrors prior HASHED_CACHE_TTL.funnel_estimate. Sources rot beyond
 // that; grounded results need re-fetch.

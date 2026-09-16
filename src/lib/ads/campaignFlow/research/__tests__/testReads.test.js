@@ -23,4 +23,21 @@ describe("testReads", () => {
     expect(o.budget_basis).toBe("At a $132 goal per lead, $945 a day aims for about 50 leads a week.");
     expect(o.what_this_budget_can_learn).toMatch(/^At \$945 a day and a \$132 goal per lead/);
   });
+
+  /** The owner can open what the estimate rests on, and a remembered estimate says so. */
+  it("says whether the estimate was searched or remembered, and lists its sources once each", () => {
+    const sources = {
+      cpm: [{ name: "Databox", year: 2026, url: "https://databox.com/meta-benchmarks" }],
+      ctr: [{ name: "Databox", year: 2026, url: "https://databox.com/meta-benchmarks" }],
+      cvr: [{ name: "Unbounce", year: 2025, url: "https://unbounce.com/conversion-benchmark-report" }],
+    };
+    const searched = buildEconomicsOption({ objective: "LEADS", projected: { cents: 2000, estimate_basis: "searched", sources }, daily_budget_cents: 5000 });
+    expect(searched.projected_cost_from).toContain("benchmark pages fetched for this segment");
+    expect(searched.benchmark_sources).toEqual([
+      "Databox (2026): https://databox.com/meta-benchmarks",
+      "Unbounce (2025): https://unbounce.com/conversion-benchmark-report",
+    ]);
+    const recalled = buildEconomicsOption({ objective: "LEADS", projected: { cents: 2000, estimate_basis: "recalled" }, daily_budget_cents: 5000 });
+    expect(recalled.projected_cost_from).toContain("from the model's memory");
+  });
 });

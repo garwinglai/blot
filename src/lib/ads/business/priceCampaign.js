@@ -50,7 +50,7 @@ async function projectCost({ objective, product, statedCpaCents, pin, priorKnowl
     priorKnowledge, research, breakEvenCpaCents: breakEvenCents || 0, productName: product?.title || "this product",
   }).catch(() => null);
   if (weighed?.cents > 0) {
-    return { cents: weighed.cents, range: weighed.weighted_toward === "category_research" ? funnel?.range || null : null, source: weighed.weighted_toward, confidence: weighed.confidence, rationale: weighed.rationale, sources: funnel?.sources || null, cpm_cents: funnel?.cpm_cents || null };
+    return { cents: weighed.cents, range: weighed.weighted_toward === "category_research" ? funnel?.range || null : null, source: weighed.weighted_toward, confidence: weighed.confidence, rationale: weighed.rationale, sources: funnel?.sources || null, estimate_basis: funnel?.basis || null, cpm_cents: funnel?.cpm_cents || null };
   }
   return null;
 }

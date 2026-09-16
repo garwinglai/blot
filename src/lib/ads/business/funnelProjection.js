@@ -1,8 +1,11 @@
 /**
  * A category cost-per-result projection from the funnel estimator (CPM × CTR × CVR).
  *
- * Shares the estimator's 7-day cache, so chat and the plan quote the same number for
- * the same bucket. The funnel keys on the ADVERTISED PRICE: a $35 product in a $105
+ * Searched first: CPM, CTR and CVR synthesized from benchmark pages fetched for this
+ * segment, each citing the page it came from. Only when the search can't back all three
+ * does it fall back to the model's memory, and `basis` says which one priced it, so a
+ * remembered number is never quoted as a searched one. Both share a 7-day cache, so chat
+ * and the plan quote the same number for the same bucket. The funnel keys on the ADVERTISED PRICE: a $35 product in a $105
  * basket still converts like a $35 product. Sizing uses the midpoint of the range,
  * the same policy as the plan's budget cascade. Returns null when the inputs are too
  * thin to estimate from.
@@ -11,14 +14,24 @@ import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { projectCpaRangeFromFunnel, recommendedLearningDailyCents } from "./mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
 import { enrichSourcesWithUrls } from "./benchmarkSourceUrls";
+import { funnelEstimatorGrounded } from "@/lib/ai/agents/strategist/funnelEstimatorGrounded";
 
 const CONFIDENCE_RANK = { high: 3, moderate: 2, low: 1 };
+
+const complete = (e) => Boolean(e && !e.declined && e.cpm_cents && e.ctr_pct && e.cvr_pct);
+
+async function searchedThenRecalled(args) {
+  const searched = await funnelEstimatorGrounded(args).catch(() => null);
+  if (complete(searched)) return { ...searched, basis: "searched" };
+  const recalled = await funnelEstimator(args);
+  return recalled ? { ...recalled, basis: "recalled" } : recalled;
+}
 const OPTIMIZATION_EVENT = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD" };
 
 export async function buildFunnelProjection({
   industry, productType, productName = null, priceCents = null, aovCents = null, marginPct = null,
   audienceRole = "cold", country = "US", metaObjective, brandRecognition = "unknown",
-  estimate: estimateFn = funnelEstimator,
+  estimate: estimateFn = searchedThenRecalled,
 }) {
   const type = productType ? normalizeProductType(productType) : null;
   if (!industry || !type || (!priceCents && !aovCents)) return null;
@@ -48,6 +61,7 @@ export async function buildFunnelProjection({
 
   const range = projectCpaRangeFromFunnel({
     cpmLowCents: estimate.cpm_cents.low,
+    cpmMidCents: estimate.cpm_cents.mid,
     cpmHighCents: estimate.cpm_cents.high,
     ctrPct: estimate.ctr_pct.mid,
     cvrPct: estimate.cvr_pct.mid,
@@ -66,7 +80,9 @@ export async function buildFunnelProjection({
     recommended_daily_cents: recommendedLearningDailyCents(range.mid),
     range,
     confidence,
-    // Only allow-listed publishers get a url, so a citation link is never invented.
+    basis: estimate.basis || null,
+    // A searched source keeps the page it was fetched from; a remembered one gets a link only
+    // from the allow-list, so a citation link is never invented.
     sources: {
       cpm: enrichSourcesWithUrls(estimate.cpm_cents.sources),
       ctr: enrichSourcesWithUrls(estimate.ctr_pct.sources),

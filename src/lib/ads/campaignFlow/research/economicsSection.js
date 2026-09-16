@@ -27,6 +27,23 @@ export function candidateObjectives(objective, productType) {
 
 export const resultNoun = (objective) => NOUN[objective] || "result";
 
+const ESTIMATE_BASIS = {
+  searched: "a category estimate built from benchmark pages fetched for this segment, each linked below",
+  recalled: "a category estimate from the model's memory, because the search couldn't back it; no page was checked",
+};
+
+/** Every source behind the estimate, once each, as "name (year): link", so Blot can cite it and the owner can open it. */
+function benchmarkSources(sources) {
+  const all = ["cpm", "ctr", "cvr"].flatMap((k) => sources?.[k] || []);
+  const seen = new Set();
+  return all.flatMap((s) => {
+    const line = `${s.name}${s.year ? ` (${s.year})` : ""}${s.url ? `: ${s.url}` : ""}`;
+    if (!s?.name || seen.has(line)) return [];
+    seen.add(line);
+    return [line];
+  });
+}
+
 export function buildEconomicsOption(priced, { currency = "USD" } = {}) {
   const money = (c) => (c > 0 ? formatMoney(c, currency) : null);
   const noun = resultNoun(priced.objective);
@@ -41,6 +58,8 @@ export function buildEconomicsOption(priced, { currency = "USD" } = {}) {
     break_even_per_result_display: money(priced.break_even_per_result_cents),
     projected_cost_display: money(cost),
     projected_range_display: range?.low > 0 && range?.high > 0 ? `${money(range.low)} to ${money(range.high)}` : null,
+    projected_cost_from: ESTIMATE_BASIS[priced.projected?.estimate_basis] || null,
+    benchmark_sources: benchmarkSources(priced.projected?.sources),
     learning_floor_display: money(priced.learning_floor_daily_cents),
     daily_budget_display: money(priced.daily_budget_cents),
     learning_floor_basis: cost && priced.learning_floor_daily_cents

@@ -69,6 +69,9 @@ const SourceSchema = z.object({
   // toward the low end" that explain WHY the source applies. Same class
   // of over-tight cap that was killing reasoning previously.
   note: z.string().max(500).optional().describe("specific bracket / why this source applies"),
+  // Only the grounded estimator fills this, from the pages it fetched, and it keeps a source
+  // only when its url is one of those pages. Recall has no pages, so it leaves it empty.
+  url: z.string().max(500).optional().describe("The fetched page this came from, exactly as given in [FETCHED SOURCES]. Leave empty when no pages were fetched."),
 });
 
 // Sources: relaxed to min 1 (was 2). Schema rejection on a single-source

@@ -86,7 +86,8 @@ export function projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct } = {}) {
  * so the honest projection is a range, not a point estimate.
  *
  * Returns `{ low, mid, high }` in cents, or null when inputs are invalid.
- * `mid` is the geometric midpoint of low/high (matches the single-CPM call).
+ * `mid` is priced at the estimate's own middle CPM when given, the same CPM the views read
+ * uses, else the arithmetic midpoint of low and high.
  *
  * Confidence band rationale: showing "Projected CPA $5–$10" is more honest
  * than "Projected CPA $7.50" because the underlying CPM benchmark IS a range
@@ -106,15 +107,16 @@ export function projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct } = {}) {
  * @param {number} params.cvrPct
  * @returns {{ low: number, mid: number, high: number } | null}
  */
-export function projectCpaRangeFromFunnel({ cpmLowCents, cpmHighCents, ctrPct, cvrPct } = {}) {
+export function projectCpaRangeFromFunnel({ cpmLowCents, cpmMidCents = null, cpmHighCents, ctrPct, cvrPct } = {}) {
   if (!cpmLowCents || cpmLowCents <= 0) return null;
   if (!cpmHighCents || cpmHighCents <= 0) return null;
   if (cpmHighCents < cpmLowCents) return null;
   const low = projectCpaFromFunnel({ cpmCents: cpmLowCents, ctrPct, cvrPct });
   const high = projectCpaFromFunnel({ cpmCents: cpmHighCents, ctrPct, cvrPct });
   if (low == null || high == null) return null;
+  const midCpm = cpmMidCents >= cpmLowCents && cpmMidCents <= cpmHighCents ? cpmMidCents : Math.round((cpmLowCents + cpmHighCents) / 2);
   const mid = projectCpaFromFunnel({
-    cpmCents: Math.round((cpmLowCents + cpmHighCents) / 2),
+    cpmCents: midCpm,
     ctrPct,
     cvrPct,
   });

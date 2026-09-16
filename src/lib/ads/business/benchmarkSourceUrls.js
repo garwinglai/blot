@@ -49,9 +49,11 @@ export function resolveSourceUrl(sourceName) {
  */
 export function enrichSourcesWithUrls(sources) {
   if (!Array.isArray(sources)) return sources;
+  // A searched source already carries the page it was fetched from and was checked against
+  // the fetched set, so it keeps that page rather than the publisher's generic link.
   return sources.map((s) =>
     s && typeof s === "object" && s.name
-      ? { ...s, url: resolveSourceUrl(s.name) }
+      ? { ...s, url: s.url || resolveSourceUrl(s.name) }
       : s,
   );
 }

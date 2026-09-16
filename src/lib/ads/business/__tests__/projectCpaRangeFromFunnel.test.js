@@ -82,4 +82,12 @@ describe("projectCpaRangeFromFunnel", () => {
       expect(r.high).toBe(high);
     });
   });
+
+  /** The views read prices views at the estimate's own middle CPM, so the cost does too. */
+  it("prices the middle at the estimate's own middle CPM when it sits inside the range", () => {
+    const base = { cpmLowCents: 850, cpmHighCents: 2050, ctrPct: 0.95, cvrPct: 7.5 };
+    expect(projectCpaRangeFromFunnel({ ...base, cpmMidCents: 1350 }).mid).toBe(1895);
+    expect(projectCpaRangeFromFunnel(base).mid).toBe(2035);
+    expect(projectCpaRangeFromFunnel({ ...base, cpmMidCents: 9999 }).mid).toBe(2035);
+  });
 });
