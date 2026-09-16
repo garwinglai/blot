@@ -14,7 +14,7 @@ export function createProposeStrategyTool(ctx) {
   return tool({
     description:
       "Price and check the campaign strategy and keep it on file. Pass the whole strategy, including on a revision. "
-      + "Returns the math (every figure you state comes from it) and the tradeoffs to tell the owner, or fix_these when "
+      + "Returns the numbers (every figure you state comes from them) and the tradeoffs to tell the owner, or fix_these when "
       + "something doesn't hold up against the research. It is kept only when the result has recorded: true.",
     inputSchema: strategyInputSchema,
     execute: async (strategy) => {

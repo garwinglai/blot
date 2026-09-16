@@ -64,7 +64,7 @@ function renderMarketBlock(market) {
   }
   if (market.needsTaxAsk) {
     lines.push(
-      "- UNKNOWN — do their prices include tax? Break-even CPA is price × margin, and in a VAT/GST market the listed price includes tax that is not theirs to keep, which makes that ceiling too generous by roughly the tax rate. ASK the first time economics actually matter (break-even, target CPA, a profitability call): do their listed prices include VAT, and at what rate. One line, in passing — not a form. Until they answer, the math runs untaxed, so flag that your break-even may be optimistic rather than stating it flat. On their answer, call save_market_preferences.",
+      "- UNKNOWN — do their prices include tax? Break-even CPA is price × margin, and in a VAT/GST market the listed price includes tax that is not theirs to keep, which makes that ceiling too generous by roughly the tax rate. ASK the first time economics actually matter (break-even, target CPA, a profitability call): do their listed prices include VAT, and at what rate. One line, in passing — not a form. Until they answer, break-even is figured on the full listed price, so flag that it may be optimistic rather than stating it flat. On their answer, call save_market_preferences.",
     );
   }
   if (market.needsLanguageAsk && market.suggestedLanguage) {

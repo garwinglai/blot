@@ -66,7 +66,7 @@ describe("the product step", () => {
     expect(tail).toContain("[THIS STEP: product]");
     expect(tail).toContain("Just fixed: Profit margin.");
     expect(tail).toContain("- Product price: break-even comes from it. Fix: added on the product.");
-    expect(tail).toContain("ask them to tell you once they've added what's missing");
+    expect(tail).toContain("send a word here once it's added");
     expect(tail).toContain("[Add product price](/panel/products?searchQuery=Blot) [Continue without these](/action/say?text=Continue%20without%20these)");
     expect(tail).not.toContain("[RESEARCH]");
     expect(tail).not.toContain("Instant Form");
@@ -108,7 +108,7 @@ describe("the where-leads-go step", () => {
   it("with no website link, offers adding it or the form, and to be told once it's on", () => {
     const tail = renderCampaignTail({ phase: PHASES.DESTINATION, research: leads(null) });
     expect(tail).toContain("[Add product website link](/panel/products?searchQuery=Blot) [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)");
-    expect(tail).toContain("tell them to let you know once the link is on");
+    expect(tail).toContain("send a word here once the link is on");
   });
 });
 
