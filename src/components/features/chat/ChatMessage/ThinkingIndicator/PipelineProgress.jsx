@@ -3,6 +3,10 @@
 import { motion, AnimatePresence } from "motion/react";
 import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { formatStepTime } from "./stepTime";
+import useFollowNewest from "./useFollowNewest";
+
+/** Older rows dissolve into the card's top edge instead of being cut by it. */
+const TOP_FADE = "linear-gradient(to bottom, transparent, #000 1.5rem)";
 
 function StepRow({ ps, idx, timings }) {
   const t = timings[idx];
@@ -17,9 +21,9 @@ function StepRow({ ps, idx, timings }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 2 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: idx * 0.05, duration: 0.15 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.15 }}
       // No fill bar on the active row — the spinner + ink label carry it. One
       // accent (plum) throughout: done check, active spinner. Clean, not loud.
       className="flex items-center gap-2.5 min-h-[1.625rem]"
@@ -51,20 +55,30 @@ function StepRow({ ps, idx, timings }) {
   );
 }
 
+/**
+ * A window four rows tall that stays on the newest step. ⚠️ `max-h` is four
+ * single-line rows (4 × 1.625rem + 3 × the 0.25rem gap), so a wrapped label shows three.
+ * No scrollbar: the fade is what says there is more above.
+ */
 export default function PipelineProgress({ pipelineSteps, timings }) {
+  const { listProps, contentRef, scrolled } = useFollowNewest();
   return (
     <AnimatePresence>
       {pipelineSteps.length > 0 && (
         <motion.div
+          {...listProps}
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="mt-2.5 flex flex-col gap-1 max-h-80 overflow-y-auto"
+          style={scrolled ? { maskImage: TOP_FADE, WebkitMaskImage: TOP_FADE } : undefined}
+          className="mt-2.5 max-h-[7.25rem] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {pipelineSteps.map((ps, idx) => (
-            <StepRow key={idx} ps={ps} idx={idx} timings={timings} />
-          ))}
+          <div ref={contentRef} className="flex flex-col gap-1">
+            {pipelineSteps.map((ps, idx) => (
+              <StepRow key={idx} ps={ps} idx={idx} timings={timings} />
+            ))}
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
