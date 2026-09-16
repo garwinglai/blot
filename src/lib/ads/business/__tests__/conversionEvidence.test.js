@@ -18,14 +18,14 @@ describe("pixelSignal", () => {
    */
   it("separates money changing hands from details being collected", () => {
     expect(pixelSignal({ PURCHASE: 120, LEAD: 4 })).toEqual({
-      purchases_28d: 120, leads_28d: 4, records_nothing: false,
+      purchases_28d_any_source: 120, leads_28d_any_source: 4, records_nothing: false,
     });
   });
 
   it("counts every signup-shaped event as a lead", () => {
     const s = pixelSignal({ LEAD: 3, COMPLETE_REGISTRATION: 5, SUBSCRIBE: 2 });
-    expect(s.leads_28d).toBe(10);
-    expect(s.purchases_28d).toBe(0);
+    expect(s.leads_28d_any_source).toBe(10);
+    expect(s.purchases_28d_any_source).toBe(0);
   });
 
   /** A pixel that fires plenty and converts nothing needs opposite advice to a quiet one. */

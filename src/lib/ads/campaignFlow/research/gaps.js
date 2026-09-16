@@ -34,9 +34,9 @@ export function destinationQuestion(sections) {
     };
   }
   const site = host(s.page.url);
-  const leads = s.account?.pixel?.leads_28d;
+  const leads = s.account?.pixel?.leads_28d_any_source;
   const onSite = leads > 0
-    ? `${site} keeps the signup where it happens, and Meta can optimize on the ${leads} leads their pixel recorded in the last 28 days`
+    ? `${site} keeps the signup where it happens, and Meta can optimize on the ${leads} leads their pixel recorded there from every source in the last 28 days`
     : `${site} keeps the signup where it happens, but Meta needs a lead event it can see there${s.account?.pixel ? ", and none fired in the last 28 days" : ""}`;
   return {
     label: "Where leads go",

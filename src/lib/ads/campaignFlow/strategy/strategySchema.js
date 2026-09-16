@@ -51,7 +51,7 @@ export const strategyInputSchema = z.object({
   daily_budget_cents: z.number().int().positive(),
   budget_origin: z.enum(["owner_stated", "blot_recommended"]).describe("owner_stated when they named the number, blot_recommended when you chose it."),
   goal_cost_per_result_cents: z.number().int().positive().describe("What one result should cost for this test to be worth running, in cents. Everything after it is sized from it: how many results the budget buys, when each ad can be read, when learning finishes. Decide it from the strongest evidence this account has, not from the category estimate by default."),
-  goal_cost_basis: z.enum(["account_delivery", "past_campaigns", "category_estimate", "owner_stated"]).describe("Which evidence in [RESEARCH] it rests on. account_delivery: what this account pays to be seen and how its traffic converts. past_campaigns: what its own campaigns paid per result. category_estimate: the projection in PRICING. owner_stated: a figure the owner gave."),
+  goal_cost_basis: z.enum(["account_delivery", "past_campaigns", "category_estimate", "owner_stated"]).describe("Which evidence in [RESEARCH] it rests on. account_delivery: what this account's own ads have cost, to be seen and per ad-driven result. past_campaigns: what its own campaigns paid per result. category_estimate: the projection in PRICING. owner_stated: a figure the owner gave."),
   goal_cost_why: z.string().describe("One sentence: how that evidence gives this number, and what would move it."),
   buyer: z.object({
     who: z.string().describe("Who they are by situation and what they want, for the angles, hooks and copy. Meta's Advantage+ audience finds the people, so no ages or demographics unless their own past campaigns showed them."),

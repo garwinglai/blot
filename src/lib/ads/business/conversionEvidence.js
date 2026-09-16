@@ -25,15 +25,21 @@ const sum = (volumes, keys) => keys.reduce((n, k) => n + (Number(volumes?.[k]) |
  * ⚠️ Takes the already-resolved standard-event volumes, never raw event names. An event
  * named "Lead | Try Free" can fire on a button click, so counting names would report
  * clicks as signups.
+ *
+ * ⚠️ ANY SOURCE, which is why the keys say so. This is the pixel's own /stats edge: every
+ * fire from every source, organic and direct alongside ads, and any campaign in any
+ * account. It says Meta has a conversion pattern to optimize toward, never what an ad-driven
+ * result cost. Live 2026-09-16 an account read 94 leads here and 6 of them came from ads.
+ * The cost of the ad-driven ones is observedDelivery's, from spend the account really spent.
  */
 export function pixelSignal(volumes) {
   if (!volumes || typeof volumes !== "object") return null;
   const purchases = sum(volumes, PURCHASE_EVENTS);
   const leads = sum(volumes, LEAD_EVENTS);
   if (!purchases && !leads) {
-    return { purchases_28d: 0, leads_28d: 0, records_nothing: true };
+    return { purchases_28d_any_source: 0, leads_28d_any_source: 0, records_nothing: true };
   }
-  return { purchases_28d: purchases, leads_28d: leads, records_nothing: false };
+  return { purchases_28d_any_source: purchases, leads_28d_any_source: leads, records_nothing: false };
 }
 
 /**
@@ -102,6 +108,12 @@ export function pastObjectives(adSets, currency = "USD", dailyBudgetCents = null
  * lead costs can still say what this account pays to be seen and how often people tap.
  * Volumes ride along so the reader can weigh them. Totals, not an average of ratios: a
  * $5 ad set and a $500 one would otherwise count the same. Their own numbers or none.
+ *
+ * The results here are AD-ATTRIBUTED, the count Meta credits to this spend, so the cost
+ * per result is what an ad-driven result has really cost. It rides with its own count
+ * because six of them is a different claim than six hundred: whether it is this account's
+ * cost or a killed campaign's noise is a judgment, and the reader makes it. This is one
+ * total across the account, not the per-ad-set average selectPastEvidence sets aside.
  */
 export function observedDelivery(adSets, currency = "USD") {
   const t = { ad_sets: 0, impressions: 0, link_clicks: 0, spend_cents: 0, conversions: 0 };
@@ -117,14 +129,17 @@ export function observedDelivery(adSets, currency = "USD") {
   }
   if (!t.impressions || !t.spend_cents) return null;
   const cpmCents = Math.round((t.spend_cents / t.impressions) * 1000);
+  const perResultCents = t.conversions > 0 ? Math.round(t.spend_cents / t.conversions) : null;
   return {
     ad_sets: t.ad_sets,
     impressions: t.impressions,
     link_clicks: t.link_clicks,
-    conversions: t.conversions,
+    ad_attributed_results: t.conversions,
     spend_display: formatMoney(t.spend_cents, currency),
     cpm_display: formatMoney(cpmCents, currency),
     cpm_cents: cpmCents,
+    cost_per_ad_attributed_result_display: perResultCents ? formatMoney(perResultCents, currency) : null,
+    cost_per_ad_attributed_result_cents: perResultCents,
     ctr_pct: t.link_clicks > 0 ? Math.round((t.link_clicks / t.impressions) * 10000) / 100 : null,
     cvr_pct: t.link_clicks > 0 && t.conversions > 0 ? Math.round((t.conversions / t.link_clicks) * 10000) / 100 : null,
   };

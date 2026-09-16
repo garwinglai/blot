@@ -64,7 +64,7 @@ describe("gatherResearch", () => {
     });
 
     expect(out.sections.page).toMatchObject({ read: true, reused: true });
-    expect(out.sections.account.pixel).toMatchObject({ state: "read", leads_28d: 30 });
+    expect(out.sections.account.pixel).toMatchObject({ state: "read", leads_28d_any_source: 30 });
     expect(out.sections.account.past.count).toBe(1);
     expect(out.sections.economics).toMatchObject({ priced: true, needs_lead_value: true, options: [{ objective: "LEADS", projected_cost_display: "$40" }] });
     expect(out.gaps.map((g) => g.id)).toEqual(["customer_lifetime", "lead_value"]);

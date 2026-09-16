@@ -91,7 +91,7 @@ function gapsBrief({ research, closedGaps }) {
 
 const BLUEPRINT = `Write the strategy now, from [RESEARCH] and what the owner said.
 Design it the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, then size the ads and the length to answer it.
-The goal cost per result is yours to set, and everything else is sized from it. The category estimate in PRICING is one piece of evidence; what this account pays to be seen, what its own campaigns paid per result, and what its pixel records are others. Weigh them and say which the goal rests on.
+The goal cost per result is yours to set, and everything else is sized from it. The category estimate in PRICING is one piece of evidence; what this account's own ads have cost to be seen and per ad-driven result, and what its pixel records from every source, are others. Weigh them and say which the goal rests on.
 First call propose_strategy with the whole strategy. It returns the numbers and the tradeoffs, or what to fix first. Fix it and call again until it goes through.
 Then write the blueprint for the owner, starting straight in on what you found. Cover, in whatever order and format reads best:
 - what you found and what it means for their business, with the evidence. Each finding is said here once, not again later in the message.

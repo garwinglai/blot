@@ -114,13 +114,18 @@ describe("buildAccountSection", () => {
       objective: "LEADS",
       dailyBudgetCents: 5000,
     });
-    expect(s.pixel).toMatchObject({ state: "read", purchases_28d: 12 });
+    expect(s.pixel).toMatchObject({ state: "read", purchases_28d_any_source: 12 });
     expect(s.past.count).toBe(2);
     expect(s.past.by_objective).toBeUndefined();
     expect(s.past.set_aside.map((a) => a.spend_display)).toEqual(["$345.47", "$24.71"]);
     // Both were too thin to say what a lead costs, and both still say what this account
     // pays to be seen: 25,800 impressions is a real read even when 6 conversions is not.
     expect(s.delivery).toMatchObject({ ad_sets: 2, impressions: 25800, cpm_display: "$14.35", ctr_pct: 0.91 });
+    // Neither ad set can price a lead alone, and together the account has still paid $61.70
+    // for each of 6 ad-driven leads. The count rides along, so whether that is its real cost
+    // or a killed campaign's noise stays the strategy's call. The pixel's any-source leads
+    // are a different number and say so.
+    expect(s.delivery).toMatchObject({ ad_attributed_results: 6, cost_per_ad_attributed_result_display: "$61.70" });
   });
 });
 
