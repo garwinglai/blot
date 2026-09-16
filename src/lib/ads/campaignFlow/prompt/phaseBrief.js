@@ -60,7 +60,7 @@ function productBrief({ productCheck, closedGaps }) {
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Before researching, these product details are missing:",
     ...gaps.map((g) => `- ${g.label}: ${g.why}. Fix: ${g.fix?.kind === "panel" ? "added on the product" : "a question they answer in chat"}.`),
-    "Write one short message: each missing detail with why it matters and how to fix it. Ask only for these: nothing has been researched yet, and every other question comes after.",
+    "Write one short message. Ask for them straight: you need these product details, and they're added on the product panel the button opens. Then one line per detail, saying what you do with it and what it decides. Ask only for these: nothing has been researched yet, and every other question comes after.",
     onProduct ? "You aren't told when they save the product, so ask them to tell you once they've added what's missing." : null,
     `End with these buttons, each on its own line, as the last thing in the message: ${[onProduct, say("Continue without these", CONTINUE_WITHOUT_TEXT)].filter(Boolean).join(" ")}`,
   ].filter(Boolean).join("\n");

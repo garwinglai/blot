@@ -29,7 +29,7 @@ export function destinationQuestion(sections) {
   if (!s.page?.url) {
     return {
       label: "Where leads go",
-      why: `the product has no website link, so leads would go to an Instant Form. ${form}. If they have a website where people sign up, adding its link sends leads there instead, and Blot reads the page for the strategy. Their call, and the strategy is built on it`,
+      why: `the product has no website link, so leads would go to an Instant Form. ${form}. If they have a website where people sign up, adding its link sends leads there instead, and you read the page for the strategy. Their call, and the strategy is built on it`,
       options: [panel(productHref(s.product), "Add product website link", "website link"), instantForm],
     };
   }
@@ -53,7 +53,7 @@ export function destinationQuestion(sections) {
  */
 function productUrl(s, intake) {
   const fix = panel(productHref(s.product), "Add product website link", "website link");
-  const read = "and no page is read for the strategy until it's on the product";
+  const read = "and you read the page to see the funnel people land in and write ads that match what it says";
   const objective = intake?.objective;
   if (objective === "AWARENESS" || objective === "ENGAGEMENT") {
     return { label: "Product website link", why: `optional for this campaign, since Meta runs it on the ad itself. With one the ads can send people to the website, ${read}`, fix };
@@ -74,10 +74,10 @@ function productHref(product) {
 }
 
 const GAP_RULES = {
-  price: (s) => ({ label: "Product price", why: "break-even and every cost target are computed from it", fix: panel(productHref(s.product), "Add product price", "price") }),
-  margin: () => ({ label: "Profit margin", why: "without it there is no break-even, so no way to say what a sale can cost", fix: ask() }),
+  price: (s) => ({ label: "Product price", why: "you price the campaign off it: break-even, what a sale or signup can cost, and how far the daily budget goes at that cost", fix: panel(productHref(s.product), "Add product price", "price") }),
+  margin: () => ({ label: "Profit margin", why: "you work out what's left on a sale from it, which sets the most a customer can cost before the campaign loses money", fix: ask() }),
   product_url: productUrl,
-  product_type: () => ({ label: "What kind of product this is", why: "it decides which campaign type fits how they sell", fix: ask() }),
+  product_type: () => ({ label: "What kind of product this is", why: "you pick the campaign type and how the ads sell from it", fix: ask() }),
   customer_lifetime: () => ({ label: "How long a subscriber stays", why: "a subscriber keeps paying, so pricing one on a single payment makes a campaign that pays off look like a loss. Roughly how many months they stay, or what one is worth in total, both work", fix: ask() }),
   business_description: () => ({ label: "What the business does", why: "the strategy has nothing to position against", fix: panel("/panel/brandkit?tab=business", "Describe your business") }),
   buyer: () => ({ label: "Who buys", why: "every angle is written for a specific buyer", fix: panel("/panel/brandkit?tab=avatar", "Describe your buyer") }),
