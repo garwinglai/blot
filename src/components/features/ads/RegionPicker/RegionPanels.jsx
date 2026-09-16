@@ -152,7 +152,7 @@ export function StatesPanel({ selectedStates, filteredStates, search, onSearch, 
         onChange={(e) => onSearch(e.target.value)}
         placeholder="Search states..."
         disabled={disabled}
-        className="w-full px-3 py-1.5 text-[13px] rounded-md border border-slate/20 bg-paper text-ink placeholder:text-slate/40 focus:outline-none focus:ring-1 focus:ring-plum/30"
+        className="w-full px-3 py-1.5 text-[13px] rounded-md border border-slate/20 bg-paper text-ink placeholder:text-slate focus:outline-none focus:ring-1 focus:ring-plum/30"
       />
       <div className="grid grid-cols-6 gap-1 max-h-[140px] overflow-y-auto">
         {filteredStates.map((code) => (

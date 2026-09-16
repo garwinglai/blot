@@ -294,13 +294,13 @@ export default function ProductManagementPanel() {
       <div className="shrink-0 px-3 py-2 space-y-2 border-b border-slate/8">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <MagnifyingGlassIcon className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate/40" />
+            <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/40" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search products..."
-              className="w-full pl-7 pr-2 py-1.5 text-[12px] bg-slate/5 border border-slate/12 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors"
+              className="w-full pl-8 pr-2.5 py-2 text-[13px] bg-slate/5 border border-slate/20 rounded-lg text-ink placeholder:text-slate outline-none focus:border-plum focus:ring-1 focus:ring-plum/15 transition-colors"
             />
           </div>
           <div className="relative shrink-0" ref={addMenuRef}>
@@ -408,14 +408,14 @@ export default function ProductManagementPanel() {
       <div className="@container/prow flex-1 overflow-y-auto overflow-x-auto">
         {/* Sticky header — column labels double as sort controls. Hidden on a
             narrow panel where rows render as stacked cards with inline labels. */}
-        <div className={`hidden @min-[600px]:grid ${PRODUCT_COLS} gap-x-1.5 items-center min-w-[476px] sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate`}>
+        <div className={`hidden @min-[600px]:grid ${PRODUCT_COLS} gap-x-2 items-center min-w-[560px] sticky top-0 z-10 bg-paper px-3 py-2.5 border-b border-slate/15 text-[12px] font-semibold uppercase tracking-wide text-slate`}>
           <div className="flex items-center justify-center">
             <input
               type="checkbox"
               checked={allSelected}
               ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }}
               onChange={toggleSelectAll}
-              className="w-3.5 h-3.5 rounded border-slate/40 accent-plum cursor-pointer"
+              className="w-4 h-4 rounded border-slate/40 accent-plum cursor-pointer"
               aria-label="Select all products"
             />
           </div>
@@ -439,11 +439,11 @@ export default function ProductManagementPanel() {
         ) : sorted.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-12 px-4">
             <ShoppingBagIcon className="w-10 h-10 text-slate/20" />
-            <p className="text-[13px] text-slate text-center">
+            <p className="text-[14px] text-slate text-center">
               {search ? "No products match your search" : "Add what you sell — products, services, or packages."}
             </p>
             {!search && (
-              <p className="text-[11px] text-slate/40 text-center max-w-[240px]">
+              <p className="text-[12px] text-slate text-center max-w-[280px] leading-relaxed">
                 For the price, use what one typical transaction costs — not an hourly rate or lifetime estimate.
               </p>
             )}

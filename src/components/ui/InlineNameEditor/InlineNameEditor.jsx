@@ -78,7 +78,7 @@ export default function InlineNameEditor({
           onClick={() => setEditing(true)}
           aria-label={ariaLabel}
           title={ariaLabel}
-          className="shrink-0 p-0.5 rounded text-slate/40 hover:text-plum hover:bg-plum/5 focus:text-plum transition-colors"
+          className="shrink-0 p-0.5 rounded text-slate hover:text-plum hover:bg-plum/5 focus:text-plum transition-colors"
         >
           <PencilIcon className="w-3.5 h-3.5" />
         </button>

@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { PhotoIcon, XMarkIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
+import { PhotoIcon, XMarkIcon, ArrowTopRightOnSquareIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import { mutate } from "swr";
 import { Button, IconButton } from "@/components/ui";
 import { PRODUCT_TYPE_OPTIONS, normalizeProductType } from "@/constants/productTypes";
 import ProductNumberField from "./ProductNumberField";
-import { CELL, CELL_WRAPPER, FIELD_LABEL } from "./productRowStyles";
+import { CELL, CELL_WRAPPER, FIELD_LABEL, LINK_FIELD } from "./productRowStyles";
 
 const fmt = (cents) => (cents != null && cents > 0 ? (cents / 100).toFixed(2) : "0.00");
 const AUTOSAVE_DELAY = 800;
@@ -22,7 +22,7 @@ const formatMoney = (val) => {
 // Wide-layout column template — the header (ProductManagementPanel) and each row
 // share it so their columns stay aligned. Numeric widths fit the uppercase label
 // + sort arrow and the largest realistic value ($9999.99 / 100%).
-export const PRODUCT_COLS = "grid-cols-[44px_minmax(0,1fr)_76px_76px_72px_92px]";
+export const PRODUCT_COLS = "grid-cols-[56px_minmax(0,1fr)_92px_92px_76px_120px]";
 
 // Row layout is `.product-row-grid` (globals.css): a compact card on narrow
 // panels (image + name, then a 2x2 of the economics fields) and the aligned
@@ -161,13 +161,13 @@ export default function ProductRow({ product, images = [], onChangeImage, select
           checked={selected}
           onChange={onToggleSelect}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute -top-1.5 -left-1.5 z-20 w-3.5 h-3.5 rounded border-slate/40 accent-plum cursor-pointer transition-opacity ${selected ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+          className={`absolute -top-1.5 -left-1.5 z-20 w-4 h-4 rounded border-slate/40 accent-plum cursor-pointer transition-opacity ${selected ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
           aria-label="Select product"
         />
         <button
           type="button"
           onClick={() => setShowImagePopover((v) => !v)}
-          className="w-11 h-11 rounded-lg overflow-hidden bg-slate/8 border border-slate/12 hover:border-plum/40 transition-colors flex items-center justify-center"
+          className="w-14 h-14 rounded-lg overflow-hidden bg-slate/8 border border-slate/12 hover:border-plum/40 transition-colors flex items-center justify-center"
           aria-label={primary ? "Change image" : "Add image"}
         >
           {primary ? (
@@ -183,7 +183,7 @@ export default function ProductRow({ product, images = [], onChangeImage, select
               }}
             />
           ) : (
-            <PhotoIcon className="w-4 h-4 text-slate/40" />
+            <PhotoIcon className="w-5 h-5 text-slate/40" />
           )}
         </button>
         {showImagePopover && (
@@ -223,73 +223,87 @@ export default function ProductRow({ product, images = [], onChangeImage, select
             >
               {primary ? "Change image" : "Add image"}
             </Button>
-            <p className="mt-1.5 text-[10px] text-slate/60 leading-snug">
+            <p className="mt-1.5 text-[11px] text-slate leading-snug">
               One clean photo of the product, no background. Blot builds ads from it.
             </p>
           </div>
         )}
       </div>
 
-      {/* Product (name + URL) */}
+      {/* Product: the name, then one line of the things hanging off it. The
+          description and the link are metadata, not economics — they share a
+          quiet row rather than competing with the title or the number fields.
+          Plum on either means "not set yet"; slate means it holds a value. */}
       <div data-cell="name" className="min-w-0">
+        <div
+          className="text-[15px] font-medium text-ink truncate px-1.5 py-1 leading-tight group-hover:text-plum transition-colors"
+          title={name || "Untitled product"}
+        >
+          {name || "Untitled product"}
+        </div>
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[13px] font-medium text-ink truncate px-1.5 py-1 leading-tight min-w-0 group-hover:text-plum transition-colors">
-            {name || "Untitled product"}
-          </span>
+          {/* A disclosure, so it wears a disclosure's chevron. The label carries
+              the state; there is nothing here a tooltip has to explain. */}
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); setShowDescription((v) => !v); }}
-            className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
-              description.trim()
-                ? "border-plum/30 text-plum/80 hover:bg-plum/5"
-                : "border-slate/15 text-slate/45 hover:text-plum hover:border-plum/30 opacity-0 group-hover:opacity-100"
+            className={`${CELL} shrink-0 flex items-center gap-1 text-[12px] leading-tight ${
+              description.trim() ? "text-slate hover:text-plum" : "text-plum"
             }`}
-            title={description.trim() ? "Blot writes ad copy from this" : "Add a description — Blot writes ad copy from this"}
+            title="Blot writes ad copy from this"
+            aria-expanded={showDescription}
           >
-            {description.trim() ? "View description" : "+ Description"}
-          </button>
-        </div>
-        {/* ⚠️ The resting link and the input both use CELL, so swapping between
-            them does not change the row height. */}
-        <div className="flex items-center gap-0.5 min-w-0">
-          {/* Ahead of the address, not after it: the URL truncates, so a control
-              parked on its right edge sits at a distance that changes per row. */}
-          {url && !isEditingUrl && (
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="shrink-0 p-1 rounded text-slate/35 hover:text-plum hover:bg-plum/5 transition-colors"
-              title="Open the page in a new tab"
-              aria-label="Open the product page in a new tab"
-            >
-              <ArrowTopRightOnSquareIcon className="w-3 h-3" />
-            </a>
-          )}
-          {isEditingUrl ? (
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => { markEdited(); setUrl(e.target.value); }}
-              onBlur={() => setIsEditingUrl(false)}
-              onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
-              autoFocus
-              placeholder="https://yourstore.com/products/..."
-              className={`${CELL} text-[10px] text-slate min-w-0`}
+            <ChevronRightIcon
+              className={`w-3.5 h-3.5 shrink-0 transition-transform ${showDescription ? "rotate-90" : ""}`}
             />
-          ) : (
-            // An empty link stays visible: Blot's "Add product website link" button opens this
-            // panel, and a field that appears only on hover leaves nothing to click.
-            <span
-              onClick={(e) => { e.stopPropagation(); setIsEditingUrl(true); }}
-              className={`${CELL} block truncate text-[10px] leading-tight cursor-text min-w-0 ${
-                url ? "text-slate/45 hover:text-plum/60" : "text-plum/70 hover:text-plum"
-              }`}
-            >
-              {url ? url.replace(/^https?:\/\//, "") : "+ Add website link"}
-            </span>
-          )}
+            {description.trim() ? "Description" : "Add description"}
+          </button>
+          {/* ⚠️ The link field holds ONE footprint in every state — empty,
+              filled, resting, being edited — so clicking into it cannot move the
+              row around it. A span hugs its text and an input stretches, so both
+              are `flex-1` inside this fixed-width region instead. */}
+          <div className="flex items-center gap-0.5 w-64 max-w-full min-w-0">
+            {/* Ahead of the address, not after it: the URL truncates, so a
+                control parked on its right edge sits at a distance that changes
+                per row. It stays mounted while the field is being edited —
+                unmounting it would shift the text out from under the cursor. */}
+            {url && (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="shrink-0 p-1 -mr-1 rounded text-slate hover:text-plum hover:bg-plum/5 transition-colors"
+                title="Open the page in a new tab"
+                aria-label="Open the product page in a new tab"
+              >
+                <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
+              </a>
+            )}
+            {isEditingUrl ? (
+              <input
+                type="url"
+                value={url}
+                onChange={(e) => { markEdited(); setUrl(e.target.value); }}
+                onBlur={() => setIsEditingUrl(false)}
+                onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
+                autoFocus
+                placeholder="https://yourstore.com/products/..."
+                className={`${CELL} ${LINK_FIELD} text-[12px] text-slate`}
+              />
+            ) : (
+              // An empty link stays visible: Blot's "Add product website link" button opens this
+              // panel, and a field that appears only on hover leaves nothing to click.
+              <span
+                onClick={(e) => { e.stopPropagation(); setIsEditingUrl(true); }}
+                className={`${CELL} ${LINK_FIELD} truncate text-[12px] leading-tight cursor-text ${
+                  url ? "text-slate hover:text-plum" : "text-plum"
+                }`}
+              >
+                {url ? url.replace(/^https?:\/\//, "") : "Add website link"}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -323,7 +337,7 @@ export default function ProductRow({ product, images = [], onChangeImage, select
         label="Margin"
         title={profitDollars ? `$${profitDollars} profit per sale` : "Profit margin"}
         suffix="%"
-        width="w-8"
+        width="w-10"
         decimal={false}
         max={100}
         value={margin}
@@ -338,7 +352,7 @@ export default function ProductRow({ product, images = [], onChangeImage, select
         <select
           value={productType}
           onChange={(e) => { markEdited(); setProductType(e.target.value); }}
-          className="product-type-select bg-transparent outline-none text-[11px] text-slate cursor-pointer truncate"
+          className="product-type-select bg-transparent outline-none text-[12px] text-slate cursor-pointer truncate"
         >
           <option value="">—</option>
           {PRODUCT_TYPE_OPTIONS.map((t) => (
@@ -356,7 +370,7 @@ export default function ProductRow({ product, images = [], onChangeImage, select
             onChange={(e) => { markEdited(); setDescription(e.target.value); }}
             rows={3}
             placeholder="What it is, in plain words — Blot writes ad copy from this. e.g. A 3D-printed jar that holds your pet's whiskers as a keepsake."
-            className="w-full px-2.5 py-2 text-[12px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/35 outline-none focus:border-plum/40 transition-colors resize-y"
+            className="w-full px-3 py-2.5 text-[13px] bg-transparent border border-slate/20 rounded-lg text-ink placeholder:text-slate outline-none focus:border-plum focus:bg-paper focus:ring-1 focus:ring-plum/15 transition-colors resize-y"
           />
         </div>
       )}

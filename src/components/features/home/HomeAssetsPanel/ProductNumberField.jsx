@@ -17,15 +17,15 @@ export default function ProductNumberField({
   title,
   prefix,
   suffix,
-  width = "w-14",
+  width = "w-16",
   ...rest
 }) {
   return (
     <label data-cell={cell} className={CELL_WRAPPER} title={title}>
       <span className={FIELD_LABEL}>{label}</span>
-      {prefix && <span className="text-[11px] text-slate/40 select-none">{prefix}</span>}
+      {prefix && <span className="text-[12px] text-slate select-none">{prefix}</span>}
       <NumpadInput aria-label={label} className={`${NUM_INPUT} ${width}`} {...rest} />
-      {suffix && <span className="text-[11px] text-slate/40 select-none">{suffix}</span>}
+      {suffix && <span className="text-[12px] text-slate select-none">{suffix}</span>}
     </label>
   );
 }

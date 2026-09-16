@@ -43,7 +43,7 @@ export default function TutorialRailLock() {
           <BlotLockMark size={30} />
           {/* The rail cannot expand while this is up, so the copy must fit the
               collapsed width. */}
-          <p className="text-center text-[10px] font-medium leading-tight text-slate">
+          <p className="text-center text-[11px] font-medium leading-tight text-slate">
             Locked
           </p>
         </motion.div>

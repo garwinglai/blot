@@ -19,7 +19,7 @@ export default function ChecklistRow({ label, detail, note, state }) {
         {note ? (
           <p className={`text-[12px] mt-0.5 ${state === "held" ? "text-amber-deep" : "text-slate"}`}>{note}</p>
         ) : detail ? (
-          <p className={`text-[12px] mt-0.5 ${dim ? "text-slate/40" : "text-slate"}`}>{detail}</p>
+          <p className="text-[12px] mt-0.5 text-slate">{detail}</p>
         ) : null}
       </div>
       {state === "active" && (

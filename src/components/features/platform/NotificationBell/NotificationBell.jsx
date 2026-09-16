@@ -112,7 +112,7 @@ export default function NotificationBell({ variant = "rail" }) {
                 type="button"
                 onClick={handleOpenSettings}
                 aria-label="Notification settings"
-                className="-ml-1 p-0.5 rounded text-slate/40 hover:text-ink/70 hover:bg-slate/10 transition-colors cursor-pointer"
+                className="-ml-1 p-0.5 rounded text-slate hover:text-ink hover:bg-slate/10 transition-colors cursor-pointer"
               >
                 <Cog6ToothIcon className="w-4 h-4" />
               </button>
@@ -145,7 +145,7 @@ export default function NotificationBell({ variant = "rail" }) {
                   <NotificationItem key={n.id} notification={n} onChat={handleChat} onMarkDone={handleMarkDone} />
                 ))}
                 {read.length > 0 && (
-                  <div className="px-4 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate/40">
+                  <div className="px-4 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate">
                     Read
                   </div>
                 )}

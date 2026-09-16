@@ -3,7 +3,7 @@
 import { NumpadInput } from "@/components/ui";
 
 const BOX =
-  "w-full px-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/40 outline-none focus:border-plum/40 transition-colors";
+  "w-full px-3 py-2 text-[13px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate outline-none focus:border-plum/40 transition-colors";
 
 export function Field({ label, hint, required, children }) {
   return (
@@ -12,7 +12,7 @@ export function Field({ label, hint, required, children }) {
         {label}{required && <span className="text-apricot ml-0.5">*</span>}
       </span>
       {children}
-      {hint && <span className="block text-[10px] text-slate mt-0.5">{hint}</span>}
+      {hint && <span className="block text-[11px] text-slate mt-0.5">{hint}</span>}
     </label>
   );
 }

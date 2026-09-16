@@ -66,7 +66,7 @@ export default function HomeAssetsPanelContent({
           <p className={`text-xs transition-colors ${isDragging ? "text-plum" : "text-slate"}`}>
             {isDragging ? "Drop to upload" : "No assets yet"}
           </p>
-          <p className={`text-[10px] mt-1 transition-colors ${isDragging ? "text-plum/70" : "text-slate/40"}`}>
+          <p className={`text-[11px] mt-1 transition-colors ${isDragging ? "text-plum" : "text-slate"}`}>
             {isDragging ? "Images & PDFs up to 10MB, videos up to 100MB" : "Use Upload or drag files here"}
           </p>
         </div>

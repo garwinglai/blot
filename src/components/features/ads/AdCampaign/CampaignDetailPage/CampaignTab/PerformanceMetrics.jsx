@@ -95,7 +95,7 @@ function SourceFootnote({ meta }) {
   const detail = isPlatform && meta.campaignCount ? ` · ${meta.campaignCount} campaigns` : "";
 
   return (
-    <p className="text-[10px] text-slate mt-3">
+    <p className="text-[11px] text-slate mt-3 leading-relaxed">
       {label}{detail}
     </p>
   );

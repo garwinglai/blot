@@ -89,7 +89,7 @@ export function ImagesSection({ compact = false }) {
               />
             </div>
             {img.assetCategory && CATEGORY_LABEL[img.assetCategory] && (
-              <figcaption className="mt-1 text-[10px] uppercase tracking-wide text-slate/70">
+              <figcaption className="mt-1 text-[10px] uppercase tracking-wide text-slate">
                 {CATEGORY_LABEL[img.assetCategory]}
               </figcaption>
             )}

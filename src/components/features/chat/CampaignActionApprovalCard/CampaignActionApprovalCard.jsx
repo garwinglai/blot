@@ -416,12 +416,12 @@ function WarningChip({ warning }) {
                 <p className="text-[11px] text-ink/75 leading-relaxed">{warning.text}</p>
               )}
               {hasSources && (
-                <p className="text-[10px] text-slate">
+                <p className="text-[11px] text-slate">
                   Source: {sourceLabel(warning.source)} · {warning.sources_cited.join(", ")}
                 </p>
               )}
               {!hasSources && warning.source && (
-                <p className="text-[10px] text-slate">Source: {sourceLabel(warning.source)}</p>
+                <p className="text-[11px] text-slate">Source: {sourceLabel(warning.source)}</p>
               )}
             </div>
           )}

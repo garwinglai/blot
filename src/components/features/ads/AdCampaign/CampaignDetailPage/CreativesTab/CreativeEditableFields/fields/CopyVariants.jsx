@@ -53,7 +53,7 @@ export default function CopyVariants({ field, copy, onChange, disabled }) {
                 onClick={() => onChange(withoutCopyAt(copy, field, index))}
                 disabled={disabled}
                 aria-label={`Remove wording ${index}`}
-                className="p-0.5 rounded text-slate/45 hover:text-ink hover:bg-slate/10 transition-colors disabled:opacity-40"
+                className="p-0.5 rounded text-slate hover:text-ink hover:bg-slate/10 transition-colors disabled:opacity-40"
               >
                 <XMarkIcon className="w-3.5 h-3.5" />
               </button>

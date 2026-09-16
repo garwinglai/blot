@@ -19,7 +19,7 @@ export default function SectionHeader({ label, subtitle, count }) {
         )}
       </div>
       {count && (
-        <span className="text-xs text-slate/40">{count}</span>
+        <span className="text-xs text-slate">{count}</span>
       )}
     </div>
   );

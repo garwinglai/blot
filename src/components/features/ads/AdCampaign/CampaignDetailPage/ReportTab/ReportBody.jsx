@@ -23,7 +23,7 @@ function Creative({ refs, creatives }) {
       {items.map((c) => (
         <figure key={c.ref} className="flex flex-col gap-1">
           <img src={c.urls[0]} alt={c.name || "ad creative"} className="w-32 h-32 rounded-lg object-cover ring-1 ring-slate/15" loading="lazy" />
-          {c.name && <figcaption className="text-[10px] text-slate max-w-32 truncate">{c.name}</figcaption>}
+          {c.name && <figcaption className="text-[11px] text-slate max-w-32 truncate">{c.name}</figcaption>}
         </figure>
       ))}
     </div>

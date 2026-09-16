@@ -88,7 +88,7 @@ export default function KeywordInput({ picked, onChange, disabled }) {
           placeholder={full
             ? `That's ${MAX_KEYWORDS}, the most Blot will search at once`
             : "A phrase your rivals would advertise on"}
-          className="w-full rounded-lg border border-slate/20 bg-transparent py-2 pl-3 pr-14 text-[13px] text-ink placeholder:text-slate/70 focus:border-slate/40 focus:outline-none disabled:opacity-50"
+          className="w-full rounded-lg border border-slate/20 bg-transparent py-2 pl-3 pr-14 text-[13px] text-ink placeholder:text-slate focus:border-slate/40 focus:outline-none disabled:opacity-50"
         />
         {pending && !full && (
           <Button

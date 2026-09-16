@@ -51,7 +51,7 @@ export default function ReportNav({ brands, sectionId, movesCount, hasOffers }) 
               href={`#${sectionId(b, i)}`}
               className="block truncate rounded-md px-2 py-1 text-[12px] text-slate transition-colors hover:bg-slate/10 hover:text-ink"
             >
-              <span className="mr-1.5 tabular-nums text-slate/60">{i + 1}</span>
+              <span className="mr-1.5 tabular-nums text-slate">{i + 1}</span>
               {b.page_name}
             </a>
           </li>

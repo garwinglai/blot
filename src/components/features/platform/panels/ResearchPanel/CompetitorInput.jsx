@@ -147,7 +147,7 @@ export default function CompetitorInput({ picked, onChange, disabled }) {
           placeholder={full
             ? `That's ${MAX}, the most Blot will study at once`
             : "Start typing a competitor's name"}
-          className="w-full rounded-lg border border-slate/20 bg-transparent px-3 py-2 text-[13px] text-ink placeholder:text-slate/70 focus:border-slate/40 focus:outline-none disabled:opacity-50"
+          className="w-full rounded-lg border border-slate/20 bg-transparent px-3 py-2 text-[13px] text-ink placeholder:text-slate focus:border-slate/40 focus:outline-none disabled:opacity-50"
         />
       </div>
 

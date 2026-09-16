@@ -216,7 +216,7 @@
   --color-card: #1f1d26; /* elevated — cards and inputs */
   --color-raised: #2b2934; /* floating — popovers, dropdowns, modals */
   --color-ink: #eceaf0; /* primary text, 15.4:1 on paper */
-  --color-slate: #9c97a6; /* secondary text, 6.5:1 on paper */
+  --color-slate: #b0abba; /* secondary text, 8.2:1 on paper, 6.4:1 on raised */
   --color-silver: #6a6675; /* borders, dividers, control tracks */
   --color-plum: #9d7fd4; /* brightened: 5.6:1 on paper, vs 3.4:1 for the light plum */
   --color-on-plum: #1a1620; /* dark label on the bright plum, 5.4:1 */
@@ -941,16 +941,9 @@ gmp-place-autocomplete input::-webkit-search-cancel-button:hover {
   column-gap: 0.2rem;
   row-gap: 0.25rem;
 }
-/* Light resting border so each field reads as its own editable box in the card.
-   The :not() guards let hover/focus fall through to the Tailwind affordance
-   (hover:border-slate/15, focus-within:border-plum); the wide row resets this to
-   transparent below. slate token adapts to dark mode. */
-.product-row-grid > [data-cell="price"]:not(:hover):not(:focus-within),
-.product-row-grid > [data-cell="aov"]:not(:hover):not(:focus-within),
-.product-row-grid > [data-cell="margin"]:not(:hover):not(:focus-within),
-.product-row-grid > [data-cell="type"]:not(:hover):not(:focus-within) {
-  border-color: color-mix(in oklab, var(--color-slate) 18%, transparent);
-}
+/* Resting border/fill live on the cell itself (CELL_WRAPPER in
+   productRowStyles.js) so both layouts show the same box. Nothing to override
+   here — these rules are unlayered and would beat the Tailwind utilities. */
 .product-row-grid .product-field-label { flex-basis: 100%; }
 .product-row-grid > [data-cell="price"] input,
 .product-row-grid > [data-cell="aov"] input,
@@ -959,9 +952,14 @@ gmp-place-autocomplete input::-webkit-search-cancel-button:hover {
 
 @container prow (min-width: 600px) {
   .product-row-grid {
-    grid-template-columns: 44px minmax(0, 1fr) 76px 76px 72px 92px;
+    /* Sized to the type they hold: $9,999.00 at 14px needs 92, "Subscription"
+       at 12px needs 120. column-gap is 0.5rem because the number fields carry a
+       visible border — at 0.375rem the boxes read as one crowded block.
+       ⚠️ Widths and gap must match PRODUCT_COLS and the header's gap-x-2 in
+       ProductManagementPanel, or the columns drift apart. */
+    grid-template-columns: 56px minmax(0, 1fr) 92px 92px 76px 120px;
     grid-template-areas: "img name price aov margin type";
-    column-gap: 0.375rem;
+    column-gap: 0.5rem;
     row-gap: 0;
   }
   .product-row-grid > [data-cell="img"] { align-self: center; }
@@ -975,16 +973,12 @@ gmp-place-autocomplete input::-webkit-search-cancel-button:hover {
     justify-content: flex-end;
     align-items: center;
   }
-  /* Wide table row: no resting border (kept clean); hover/focus still reveal it. */
-  .product-row-grid > [data-cell="price"]:not(:hover):not(:focus-within),
-  .product-row-grid > [data-cell="aov"]:not(:hover):not(:focus-within),
-  .product-row-grid > [data-cell="margin"]:not(:hover):not(:focus-within),
-  .product-row-grid > [data-cell="type"]:not(:hover):not(:focus-within) {
-    border-color: transparent;
-  }
   .product-row-grid .product-field-label { display: none; }
+  /* The value fills the box and sits on its right edge, so the $ or % hugs the
+     opposite one. Without the flex the fixed-width input leaves a gap that the
+     resting border makes visible. */
   .product-row-grid > [data-cell="price"] input,
   .product-row-grid > [data-cell="aov"] input,
-  .product-row-grid > [data-cell="margin"] input { text-align: right; }
+  .product-row-grid > [data-cell="margin"] input { flex: 1; min-width: 0; text-align: right; }
   .product-row-grid .product-type-select { width: 100%; text-align: center; }
 }

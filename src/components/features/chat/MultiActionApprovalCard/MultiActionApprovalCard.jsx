@@ -312,7 +312,7 @@ function RowDone({ action, result, openPanel, isFirst }) {
         <span className="text-[11px] text-slate line-through">
           {verb}{action.entity_name ? ` — ${action.entity_name}` : ""}
         </span>
-        <span className="text-[10px] text-slate/40 italic ml-auto">skipped</span>
+        <span className="text-[10px] text-slate italic ml-auto">skipped</span>
       </div>
     );
   }

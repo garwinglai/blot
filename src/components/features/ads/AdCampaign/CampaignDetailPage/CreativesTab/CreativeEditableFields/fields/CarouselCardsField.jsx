@@ -122,7 +122,7 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
           )}
 
           {withImage < MIN_CAROUSEL_CARDS && (
-            <p className="text-[10px] text-slate">
+            <p className="text-[11px] text-slate">
               Add at least {MIN_CAROUSEL_CARDS} cards with an image to run this carousel.
             </p>
           )}

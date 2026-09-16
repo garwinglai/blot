@@ -342,7 +342,7 @@ export function AddressAutocomplete({
             onChange={(e) => setPending({ line1: e.target.value, lat: null, lng: null, place_id: "" })}
             placeholder={placeholder}
             disabled={disabled}
-            className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate/20 bg-paper text-[13px] text-ink placeholder:text-slate/40 hover:border-slate/40 focus:border-plum/40 outline-none transition-colors"
+            className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate/20 bg-paper text-[13px] text-ink placeholder:text-slate hover:border-slate/40 focus:border-plum/40 outline-none transition-colors"
           />
         </div>
         <p className="text-[11px] text-ink/50 mt-1 leading-snug">

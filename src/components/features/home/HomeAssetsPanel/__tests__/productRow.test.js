@@ -5,6 +5,7 @@ import ProductRow from "../ProductRow";
 import ProductNumberField from "../ProductNumberField";
 import ProductModal from "../ProductModal/ProductModal";
 import NumpadInput from "@/components/ui/Numpad/NumpadInput";
+import { LINK_FIELD } from "../productRowStyles";
 
 /**
  * The product row, rendered to static markup with `react-dom/server` (no jsdom).
@@ -39,7 +40,16 @@ describe("the product row's link", () => {
     const openingTag = html.slice(html.lastIndexOf("<span", at), at);
     expect(openingTag).toContain("py-1");
     expect(openingTag).toContain("px-1.5");
+    // A border at rest too, transparent — the box is held, not drawn.
     expect(openingTag).toContain("border-transparent");
+  });
+
+  /** Clicking a field must not resize it. Both states wear LINK_FIELD, so the
+      footprint is identical whether the address is resting or being typed. */
+  it("holds one footprint whether it is resting or being edited", () => {
+    const at = row().lastIndexOf("shop.example.com/products/whisker-jar");
+    const openingTag = row().slice(row().lastIndexOf("<span", at), at);
+    LINK_FIELD.split(" ").forEach((cls) => expect(openingTag).toContain(cls));
   });
 
   /** Before the address, because the URL truncates and a trailing control would drift. */
@@ -59,18 +69,40 @@ describe("the product row's link", () => {
   it("offers no new-tab control when there is no page to open", () => {
     expect(row({ ...PRODUCT, product_url: null })).not.toContain('target="_blank"');
   });
+
+  /** An empty field that only appears on hover leaves nothing to aim at. Plum
+      is how the row says "not set yet" — the same signal the description uses. */
+  it("shows the invitation to add one without waiting for a hover", () => {
+    const html = row({ ...PRODUCT, product_url: null });
+    const at = html.indexOf("Add website link");
+    const openingTag = html.slice(html.lastIndexOf("<span", at), at);
+    expect(openingTag).toContain("text-plum");
+    expect(openingTag).not.toContain("opacity-0");
+  });
 });
 
 describe("the product row's description", () => {
-  /** A tick reads as "done". Reading what is there is the actual offer. */
+  /** A tick reads as "done". Saying which of the two states it is beats it. */
   it("says what the button does when there is one", () => {
     const html = row();
-    expect(html).toContain("View description");
+    expect(html).toContain("Description");
+    expect(html).not.toContain("Add description");
     expect(html).not.toContain("Description ✓");
   });
 
+  /** It opens a panel below the row, so it wears a disclosure's chevron. */
+  it("reports whether it is open", () => {
+    expect(row()).toContain('aria-expanded="false"');
+  });
+
   it("still invites one when there is none", () => {
-    expect(row({ ...PRODUCT, description: null })).toContain("+ Description");
+    const html = row({ ...PRODUCT, description: null });
+    expect(html).toContain("Add description");
+    // Visible at rest, not revealed by hovering the row.
+    const at = html.indexOf("Add description");
+    const openingTag = html.slice(html.lastIndexOf("<button", at), at);
+    expect(openingTag).not.toContain("opacity-0");
+    expect(openingTag).toContain("text-plum");
   });
 });
 

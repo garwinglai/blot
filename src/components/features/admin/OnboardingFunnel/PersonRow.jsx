@@ -19,7 +19,7 @@ export default function PersonRow({ person }) {
     <tr className="border-b border-slate/10 last:border-0 align-top">
       <td className="px-3 py-2.5">
         {person.isAnonymous ? (
-          <span className="text-slate/70 italic">no email yet</span>
+          <span className="text-slate italic">no email yet</span>
         ) : (
           <span className="flex items-center gap-1.5">
             <span className="text-ink truncate max-w-[15rem]" title={person.email}>

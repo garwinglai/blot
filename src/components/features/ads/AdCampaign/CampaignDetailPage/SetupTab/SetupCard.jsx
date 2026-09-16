@@ -13,11 +13,11 @@ export default function SetupCard({ index, kind, title, right, children }) {
       <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-1">
         <div className="flex items-center gap-1.5 min-w-0 text-[13px] font-medium">
           {index != null && (
-            <span className="shrink-0 text-slate/70 tabular-nums">{index}</span>
+            <span className="shrink-0 text-slate tabular-nums">{index}</span>
           )}
           {kind && (
             <>
-              <span className="shrink-0 text-slate/70">{kind}</span>
+              <span className="shrink-0 text-slate">{kind}</span>
               <span aria-hidden className="shrink-0 text-slate/30">|</span>
             </>
           )}

@@ -121,16 +121,22 @@ const AI_MENTION_COLORS = {
 
 /** Markdown rendering for AI messages — clean, on-brand typography.
  *
- * Dark-mode hierarchy: light text on a dark ground blooms, so `font-semibold`
- * alone stops reading as emphasis once everything sits at full brightness.
- * Body prose therefore steps down to ~82% of the ink token in dark (still
- * ~11:1 on bg-paper) and full-brightness ink is reserved for `strong`,
- * headings and table headers — the same weight contrast light mode gets for
- * free. 82% is the floor that keeps body text comfortable to read straight
- * through; the emphasis step comes from bold sitting at 100%, not from
- * pushing body darker. Light mode is unchanged: dark-on-light bold already
- * reads heavier. */
-const PROSE_BODY = "text-ink dark:text-ink/82";
+ * ⚠️ Dark-mode hierarchy: WEIGHT carries emphasis, BRIGHTNESS does not.
+ * `strong` used to sit at full ink while body sat at 82% — a +46% contrast
+ * step on every bold run. A Blot answer opens most of its bullets with a bold
+ * lead-in, so that painted six near-white blocks per screen and the reply
+ * strobed: bold stopped reading as emphasis and started reading as noise.
+ * Inline bold now inherits the body colour and is distinguished by
+ * `font-semibold` alone, which is legible at 14px and is already how light
+ * mode works (there, body and bold are both plain `text-ink`).
+ *
+ * The one brightness step left is for HEADINGS — structural landmarks, a
+ * couple per screen, separated by whitespace rather than sitting inside a
+ * sentence. They take 92% (13.1:1) against body's 85% (11.3:1), so the page
+ * tops out well below the 15.4:1 that made light text bloom on the near-black
+ * ground. Every value here is dark-only: in light mode `text-ink` is the body
+ * colour, so these classes collapse to what light mode already did. */
+const PROSE_BODY = "text-ink dark:text-ink/85";
 function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   p: ({ children, node }) => {
     // Visual grouping: when a paragraph contains only a bold inline (i.e.
@@ -146,7 +152,8 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
       </p>
     );
   },
-  strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
+  // No colour of its own — weight is the emphasis. See the note above.
+  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
   // No color of its own: inherits body dimming in prose, and keeps full
   // brightness when nested inside a `strong` (bold-italic).
   em: ({ children }) => <em className="italic">{children}</em>,
@@ -172,20 +179,20 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     );
   },
   ul: ({ children }) => (
-    <ul className={`list-disc list-outside pl-5 my-3 space-y-2 ${PROSE_BODY} marker:text-ink/40 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0`}>
+    <ul className={`list-disc list-outside pl-5 my-3 space-y-2 ${PROSE_BODY} marker:text-ink/50 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0`}>
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className={`list-decimal list-outside pl-5 my-3 space-y-2 ${PROSE_BODY} marker:text-ink/40 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0`}>
+    <ol className={`list-decimal list-outside pl-5 my-3 space-y-2 ${PROSE_BODY} marker:text-ink/50 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0`}>
       {children}
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
-  h1: ({ children }) => <h1 className="text-[15px] font-semibold mt-6 mb-3 text-ink leading-tight">{children}</h1>,
-  h2: ({ children }) => <h2 className="text-[14px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
-  h3: ({ children }) => <h3 className="text-[12px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
-  h4: ({ children }) => <h4 className="text-[12px] font-semibold mt-4 mb-1.5 text-ink/90 dark:text-ink leading-tight">{children}</h4>,
+  h1: ({ children }) => <h1 className="text-[16px] font-semibold mt-6 mb-3 text-ink dark:text-ink/92 leading-tight">{children}</h1>,
+  h2: ({ children }) => <h2 className="text-[15px] font-semibold mt-6 mb-2.5 text-ink dark:text-ink/92 leading-tight">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-[14px] font-semibold mt-5 mb-2 text-ink dark:text-ink/92 leading-tight">{children}</h3>,
+  h4: ({ children }) => <h4 className="text-[14px] font-semibold mt-4 mb-1.5 text-ink/90 dark:text-ink/92 leading-tight">{children}</h4>,
   hr: () => <hr className="my-4 border-slate/20" />,
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto rounded-lg border border-silver/40">
@@ -195,8 +202,8 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   thead: ({ children }) => <thead className="bg-silver/30 text-left">{children}</thead>,
   tbody: ({ children }) => <tbody>{children}</tbody>,
   tr: ({ children }) => <tr className="border-b border-silver/30 last:border-b-0 align-top">{children}</tr>,
-  th: ({ children }) => <th className="px-3 py-2 font-semibold text-ink/90 dark:text-ink">{children}</th>,
-  td: ({ children }) => <td className="px-3 py-2 text-ink/85 dark:text-ink/82 leading-relaxed">{children}</td>,
+  th: ({ children }) => <th className="px-3 py-2 font-semibold text-ink/90 dark:text-ink/92">{children}</th>,
+  td: ({ children }) => <td className="px-3 py-2 text-ink/85 dark:text-ink/85 leading-relaxed">{children}</td>,
   img: ({ src, alt }) => {
     if (alt === "logo") {
       return <img src={src} alt="logo" className="inline-block w-10 h-10 rounded-md object-contain border border-silver/30" loading="lazy" />;
@@ -209,7 +216,7 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     );
   },
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-[12px] text-ink/75 dark:text-ink/70 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-ink [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
+    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-[12px] text-ink/75 dark:text-ink/70 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
       {children}
     </blockquote>
   ),

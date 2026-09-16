@@ -74,7 +74,7 @@ export default function ColorPickerModal({ isOpen, onClose, onSelect }) {
             onKeyDown={handleHexKeyDown}
             maxLength={6}
             placeholder="Enter hex"
-            className="flex-1 bg-silver/20 rounded-lg px-3 py-2 text-sm text-ink uppercase placeholder:text-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/50"
+            className="flex-1 bg-silver/20 rounded-lg px-3 py-2 text-sm text-ink uppercase placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum/50"
           />
           <button
             onClick={handleHexSubmit}

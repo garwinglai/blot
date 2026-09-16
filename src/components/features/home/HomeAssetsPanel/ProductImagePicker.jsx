@@ -149,7 +149,7 @@ export default function ProductImagePicker({ onSelect, onClose, single = false }
                 <p className="text-sm text-slate">
                   {isDragging ? "Drop images to upload" : search ? "No matches found" : "No image assets yet"}
                 </p>
-                <p className="text-[11px] text-slate/40 mt-1">
+                <p className="text-[11px] text-slate mt-1">
                   {!isDragging && !search && "Upload or drag images here"}
                 </p>
               </div>

@@ -45,14 +45,14 @@ export function AnalysisThinker() {
                   <span className="w-1.5 h-1.5 rounded-full bg-slate/25" />
                 )}
               </span>
-              <span className={`text-[13px] ${isDone ? "text-slate" : isActive ? "text-ink" : "text-slate/40"}`}>
+              <span className={`text-[13px] ${isActive ? "text-ink" : "text-slate"}`}>
                 {label}
               </span>
             </li>
           );
         })}
       </ul>
-      <p className="text-[11px] text-slate/45 mt-5 pl-8">Blot reads everything before it speaks.</p>
+      <p className="text-[11px] text-slate mt-5 pl-8">Blot reads everything before it speaks.</p>
     </div>
   );
 }

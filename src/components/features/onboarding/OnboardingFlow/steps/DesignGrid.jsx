@@ -57,7 +57,7 @@ export default function DesignGrid({ designs, selectedIds, onToggle, onSelectAll
                 <Image src={design.thumbnailUrl} alt={design.title} fill className="object-cover" sizes="120px" unoptimized />
               ) : (
                 <div className="w-full h-full bg-silver/20 flex items-center justify-center">
-                  <span className="text-xs text-slate/40">No preview</span>
+                  <span className="text-xs text-slate">No preview</span>
                 </div>
               )}
               <div className={`absolute top-1.5 right-1.5 w-5 h-5 rounded border-2 flex items-center justify-center ${

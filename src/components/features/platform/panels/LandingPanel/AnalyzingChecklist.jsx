@@ -51,7 +51,7 @@ export default function AnalyzingChecklist() {
               {complete && <CheckIcon className="h-2.5 w-2.5 text-cream" strokeWidth={3} />}
               {active && <span className="h-1.5 w-1.5 rounded-full bg-plum animate-pulse" />}
             </span>
-            <span className={complete ? "text-slate" : active ? "text-ink font-medium" : "text-slate/45"}>
+            <span className={active ? "text-ink font-medium" : "text-slate"}>
               {s.label}
             </span>
           </li>

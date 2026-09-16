@@ -68,7 +68,7 @@ export default function ReshapeMenu({ disabled, onPick }) {
                 className="flex items-center justify-between gap-3 w-full px-2 py-1.5 text-[12px] text-slate hover:text-ink hover:bg-slate/10 rounded text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate"
               >
                 <span className="font-medium">{r.label}</span>
-                <span className="text-[10px] text-slate">{r.hint}</span>
+                <span className="text-[11px] text-slate">{r.hint}</span>
               </button>
             ))}
           </div>

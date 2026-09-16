@@ -75,7 +75,7 @@ export default function ReportLinkedMove({ actions, campaignId, onStatusChange }
         <ol className="mt-2 space-y-1">
           {steps.map((a, i) => (
             <li key={a.id} className="flex gap-1.5 text-[12px] leading-relaxed">
-              <span className="tabular-nums text-slate/70">{i + 1}.</span>
+              <span className="tabular-nums text-slate">{i + 1}.</span>
               <span className={a.status === "executed" ? "text-slate line-through" : "text-ink/70"}>
                 {a.signal_data?.title || a.action_type}
               </span>

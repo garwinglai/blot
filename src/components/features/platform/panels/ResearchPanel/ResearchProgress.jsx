@@ -60,7 +60,7 @@ export default function ResearchProgress({ progress = [], subject, named = false
                   {active && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-plum" />}
                 </span>
                 <span className="min-w-0">
-                  <span className={complete ? "text-slate" : active ? "font-medium text-ink" : "text-slate/45"}>
+                  <span className={active ? "font-medium text-ink" : "text-slate"}>
                     {LABELS[s]}
                   </span>
                   {/* The detail under a step is the evidence that it is real. */}

@@ -12,7 +12,7 @@ export default function FontSearch({ search, onSearchChange, category, onCategor
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search fonts..."
-          className="w-full bg-silver/20 rounded-lg px-4 py-2 text-sm text-ink placeholder:text-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/50"
+          className="w-full bg-silver/20 rounded-lg px-4 py-2 text-sm text-ink placeholder:text-slate focus:outline-none focus:ring-2 focus:ring-plum/50"
         />
       </div>
 

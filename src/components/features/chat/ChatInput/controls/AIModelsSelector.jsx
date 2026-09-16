@@ -143,7 +143,7 @@ function ModelList({ category, selection, onPick, onBack }) {
       >
         <ChevronLeftIcon className="w-3.5 h-3.5 text-slate" />
         <Icon className="w-3.5 h-3.5 text-slate/40" />
-        <span className="text-[10px] font-medium uppercase tracking-wider text-slate/40">
+        <span className="text-[10px] font-medium uppercase tracking-wider text-slate">
           {label} model
         </span>
       </button>
@@ -165,7 +165,7 @@ function ModelList({ category, selection, onPick, onBack }) {
                 <div className={`text-xs leading-tight ${isSelected ? "text-cream font-medium" : "text-cream/80"}`}>
                   {m.name}
                 </div>
-                <div className="text-[10px] text-slate leading-tight mt-0.5 truncate">{m.desc}</div>
+                <div className="text-[11px] text-slate leading-tight mt-0.5 truncate">{m.desc}</div>
               </div>
             </div>
             <PriceTier tier={m.tier} className="shrink-0" />
@@ -232,7 +232,7 @@ export default function AIModelsSelector({ selections, onSelect, onToggleAuto })
               <>
                 <div className="px-3 pt-2 pb-1 flex items-center gap-1.5">
                   <SparklesIcon className="w-3.5 h-3.5 text-slate/40" />
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-slate/40">
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-slate">
                     AI Models
                   </span>
                 </div>

@@ -20,7 +20,7 @@ export default function ProductCard({ product, selected, onToggle, disabled }) {
         {product.image_url ? (
           <img src={product.image_url} alt={product.title} className="w-full h-full object-cover" loading="lazy" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-slate/30 text-xs">No image</div>
+          <div className="w-full h-full flex items-center justify-center text-slate text-xs">No image</div>
         )}
       </div>
       <div className="p-2">

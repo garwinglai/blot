@@ -90,7 +90,7 @@ export default function CitiesPanel({ selectedCities, onAdd, onRemove, disabled 
           placeholder="Search cities..."
           disabled={disabled}
           aria-busy={searching}
-          className="w-full h-8 pl-3 pr-8 text-[13px] rounded-md border border-slate/20 bg-paper text-ink placeholder:text-slate/40 focus:outline-none focus:ring-1 focus:ring-plum/30"
+          className="w-full h-8 pl-3 pr-8 text-[13px] rounded-md border border-slate/20 bg-paper text-ink placeholder:text-slate focus:outline-none focus:ring-1 focus:ring-plum/30"
         />
         {searching && (
           <span

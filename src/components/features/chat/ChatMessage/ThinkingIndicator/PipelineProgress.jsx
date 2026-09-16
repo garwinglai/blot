@@ -39,7 +39,7 @@ function StepRow({ ps, idx, timings }) {
       </span>
       <span
         className={`text-xs leading-snug min-w-0 flex-1 ${
-          isDone ? "text-slate" : isActive ? "text-ink font-medium" : "text-slate/40"
+          isActive ? "text-ink font-medium" : "text-slate"
         }`}
       >
         {ps.label}

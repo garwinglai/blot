@@ -44,7 +44,7 @@ export default function FindingCard({ finding, index }) {
             className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-silver px-2 py-0.5 text-[12px] text-slate hover:text-ink hover:border-slate/40 transition-colors"
           >
             {source.title}
-            <span className="text-slate/60">{source.label}</span>
+            <span className="text-slate">{source.label}</span>
           </a>
         )}
       </div>

@@ -83,7 +83,7 @@ export default function NotificationItem({ notification, onChat, onMarkDone, isR
           {notification.body && (
             <p className="text-xs text-slate mt-1 line-clamp-2 leading-snug">{notification.body}</p>
           )}
-          <p className="text-[11px] text-slate/40 mt-1.5">{timeAgo(notification.created_at)}</p>
+          <p className="text-[11px] text-slate mt-1.5">{timeAgo(notification.created_at)}</p>
         </div>
       </div>
 

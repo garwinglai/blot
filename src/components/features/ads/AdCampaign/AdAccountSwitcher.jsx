@@ -19,7 +19,7 @@ import { ChevronDownIcon, CheckIcon } from "@heroicons/react/24/outline";
  */
 // Small uppercase caption. Deliberately quieter than the account name beside it: it is
 // there to name the control, not to be read every time.
-const COMPACT_LABEL = "shrink-0 text-[10px] font-semibold uppercase tracking-[0.06em] text-slate/70";
+const COMPACT_LABEL = "shrink-0 text-[10px] font-semibold uppercase tracking-[0.06em] text-slate";
 
 export default function AdAccountSwitcher({
   accounts,

@@ -160,7 +160,7 @@ export default function ThinkingIndicator({
           every time the label's length changes. Pinned right it is a gauge: one
           place to look. Tabular figures so a ticking number never reflows the
           row. */}
-      <span className="ml-auto shrink-0 text-[11px] tabular-nums text-slate/60">
+      <span className="ml-auto shrink-0 text-[11px] tabular-nums text-slate">
         {elapsed >= SHOW_CLOCK_AFTER_MS ? elapsedLabel(elapsed) : ""}
       </span>
       {/* Last on the row, past the clock: the control that opens the list sits at
@@ -170,7 +170,7 @@ export default function ThinkingIndicator({
         {canExpand && (
           <ChevronDownIcon
             aria-hidden="true"
-            className={`h-3 w-3 text-slate/60 transition-transform duration-200 ${
+            className={`h-3 w-3 text-slate transition-transform duration-200 ${
               open ? "rotate-180" : ""
             }`}
           />

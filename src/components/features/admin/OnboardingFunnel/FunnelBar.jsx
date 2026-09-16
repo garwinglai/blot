@@ -40,7 +40,7 @@ export default function FunnelBar({ funnel }) {
               ) : (
                 <>
                   {lost} left here
-                  <span className="text-slate/60"> · {pct(count, top)}% of all</span>
+                  <span className="text-slate"> · {pct(count, top)}% of all</span>
                 </>
               )}
             </div>

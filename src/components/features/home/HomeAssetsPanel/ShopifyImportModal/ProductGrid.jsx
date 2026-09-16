@@ -51,7 +51,7 @@ export default function ProductGrid({ products, selectedIds, onToggle, onSelectA
                 <Image src={product.image_url} alt={product.title} fill className="object-cover" sizes="120px" unoptimized />
               ) : (
                 <div className="w-full h-full bg-silver/20 flex items-center justify-center">
-                  <span className="text-xs text-slate/40">No image</span>
+                  <span className="text-xs text-slate">No image</span>
                 </div>
               )}
               {isImported ? (

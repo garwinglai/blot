@@ -476,7 +476,7 @@ function AdDraftCard({ adNumber, angleLabel, mediaType, state, currentAngle }) {
       <div className="flex-1 min-w-0">
         <p className={`text-[12px] font-medium truncate ${state === "queued" ? "text-slate" : "text-ink"}`}>
           Ad {adNumber}
-          {angleLabel && <span className="font-normal text-slate/45"> · {angleLabel}</span>}
+          {angleLabel && <span className="font-normal text-slate"> · {angleLabel}</span>}
         </p>
         {generating ? (
           <CreativeDraftTicker currentAngle={currentAngle} compact />
@@ -575,7 +575,7 @@ function CreativeDraftTicker({ currentAngle, compact = false }) {
         >
           <span>{rendered}</span>
           {currentAngle && !hasAnglePlaceholder && !compact && (
-            <span className="text-slate/40">· {currentAngle}</span>
+            <span className="text-slate">· {currentAngle}</span>
           )}
         </motion.span>
       </AnimatePresence>

@@ -28,7 +28,7 @@ export default function CropControls({ onPick }) {
           className="flex items-center justify-between gap-3 px-2 py-1 text-[12px] text-slate hover:text-ink hover:bg-slate/10 rounded text-left transition-colors"
         >
           <span className="font-medium">{r.label}</span>
-          {r.hint && <span className="text-[10px] text-slate">{r.hint}</span>}
+          {r.hint && <span className="text-[11px] text-slate">{r.hint}</span>}
         </button>
       ))}
     </div>

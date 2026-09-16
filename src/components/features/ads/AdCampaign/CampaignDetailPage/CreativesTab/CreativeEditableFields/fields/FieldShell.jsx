@@ -54,7 +54,7 @@ export default function FieldShell({
         </span>
         <span className="shrink-0 flex items-baseline gap-2 text-[11px]">
           {updating && <span className="text-[10px] text-plum">updating…</span>}
-          {saving && !updating && <span className="text-[10px] text-slate/45">saving…</span>}
+          {saving && !updating && <span className="text-[10px] text-slate">saving…</span>}
           {error && !saving && !updating && <span className="text-[10px] text-apricot-deep">{error}</span>}
           {/*
             Hint accepts either a string (rendered in quiet slate) or a React
