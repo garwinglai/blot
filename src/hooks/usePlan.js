@@ -4,6 +4,7 @@ import useSWR, { mutate as globalMutate } from "swr";
 import { useCallback } from "react";
 import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
 import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
+import { getUserTimeZone } from "@/lib/utils/timezone";
 
 const fetcher = (url) =>
   fetch(url).then((r) => {
@@ -100,7 +101,11 @@ export function usePlan(planId) {
 
   const pushToMeta = useCallback(async () => {
     if (!planId) return null;
-    const res = await fetch(`/api/plans/${planId}/push`, { method: "POST" });
+    const res = await fetch(`/api/plans/${planId}/push`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timeZone: getUserTimeZone() }),
+    });
     const data = await res.json();
     if (data.success) mutate();
     return data;

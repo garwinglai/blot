@@ -60,12 +60,12 @@ export default function CreativeNavList({
   };
   // Combined string for the native-title fallbacks (collapsed rail + narrow
   // strip): ad set on the first line, ad name on the second.
-  const tooltipFor = (c) => `${adSetLabelFor(c)}\n${buildAdName(c)}`;
+  const tooltipFor = (c) => `${adSetLabelFor(c)}\n${buildAdName(c, { planData })}`;
   // Rich two-line label for the portal Tooltip on the wide left menu, where the
   // nav lives in an overflow-auto column that would clip a nested CSS tooltip.
   const adTooltipLabel = (c) => (
     <span className="block text-left">
-      <span className="block font-semibold">{buildAdName(c)}</span>
+      <span className="block font-semibold">{buildAdName(c, { planData })}</span>
       <span className="block text-paper/70">{adSetLabelFor(c)}</span>
     </span>
   );
@@ -157,7 +157,7 @@ export default function CreativeNavList({
                   }`}
                 >
                   <StatusIndicator status={liveStatusFor(c)} />
-                  <span>{buildAdName(c)}</span>
+                  <span>{buildAdName(c, { planData })}</span>
                 </button>
               </li>
             );
@@ -199,7 +199,7 @@ export default function CreativeNavList({
             <ul className="space-y-0.5">
               {items.map((c) => {
                 const isFocused = c.ad_index === focusedAdIndex;
-                const adName = buildAdName(c);
+                const adName = buildAdName(c, { planData });
                 return (
                   <li key={c.ad_index}>
                     <button
@@ -233,7 +233,7 @@ export default function CreativeNavList({
               <button
                 type="button"
                 onClick={() => onFocus?.(c.ad_index)}
-                title={buildAdName(c)}
+                title={buildAdName(c, { planData })}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] whitespace-nowrap transition-colors ${
                   isFocused
                     ? "bg-plum/10 text-plum"
@@ -241,7 +241,7 @@ export default function CreativeNavList({
                 }`}
               >
                 <StatusIndicator status={liveStatusFor(c)} />
-                <span>{buildAdName(c)}</span>
+                <span>{buildAdName(c, { planData })}</span>
               </button>
             </li>
           );

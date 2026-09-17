@@ -12,8 +12,8 @@ const ATLANTA_LOCAL = {
 };
 
 describe("deriveGeoNameToken", () => {
-  it("names the city and radius for a local business, never the country", () => {
-    expect(deriveGeoNameToken(ATLANTA_LOCAL)).toBe("Atlanta 15mi");
+  it("names the radius for a local business, never the country", () => {
+    expect(deriveGeoNameToken(ATLANTA_LOCAL)).toBe("15mi");
   });
 
   it("agrees with the brief's own label about what is being targeted", () => {
@@ -21,16 +21,14 @@ describe("deriveGeoNameToken", () => {
     expect(deriveGeoNameToken(ATLANTA_LOCAL)).not.toBe("US");
   });
 
-  it("falls back to the radius when no address city is stored", () => {
+  it("is the same radius whether or not an address city is stored", () => {
     expect(deriveGeoNameToken({ custom_locations: [{ radius: 25, distance_unit: "mile" }] }))
-      .toBe("25mi radius");
+      .toBe("25mi");
   });
 
   it("uses km when that is the unit", () => {
-    expect(deriveGeoNameToken({
-      custom_locations: [{ radius: 10, distance_unit: "kilometer" }],
-      local_address: { city: "Toronto" },
-    })).toBe("Toronto 10km");
+    expect(deriveGeoNameToken({ custom_locations: [{ radius: 10, distance_unit: "kilometer" }] }))
+      .toBe("10km");
   });
 
   it("counts multiple storefronts rather than naming one", () => {
@@ -38,12 +36,17 @@ describe("deriveGeoNameToken", () => {
       .toBe("3 locations");
   });
 
-  it("shows the state, not the Meta key", () => {
+  it("abbreviates states to their codes, not the Meta key", () => {
     expect(deriveGeoNameToken({ regions: [{ key: "US:GA" }] })).toBe("GA");
-    expect(deriveGeoNameToken({ regions: [{ name: "California" }, { name: "Texas" }] }))
-      .toBe("California, Texas");
-    expect(deriveGeoNameToken({ regions: [{ name: "A" }, { name: "B" }, { name: "C" }] }))
-      .toBe("3 states");
+    expect(deriveGeoNameToken({ regions: ["CA", "NY"] })).toBe("CA, NY");
+    expect(deriveGeoNameToken({ regions: [{ key: "US:GA", name: "Georgia" }] })).toBe("GA");
+    expect(deriveGeoNameToken({ regions: [{ code: "TX", name: "Texas" }] })).toBe("TX");
+    expect(deriveGeoNameToken({ regions: ["CA", "NY", "TX"] })).toBe("CA, NY, TX");
+    expect(deriveGeoNameToken({ regions: ["CA", "NY", "TX", "WA"] })).toBe("4 states");
+  });
+
+  it("keeps a bare state name when that is all it has", () => {
+    expect(deriveGeoNameToken({ regions: [{ name: "California" }] })).toBe("California");
   });
 
   it("keeps country-code naming unchanged, so existing names stay stable", () => {
@@ -60,16 +63,13 @@ describe("deriveGeoNameToken", () => {
 
 describe("geoLabel (ad set display name)", () => {
   it("reads the local radius off the ad set targeting", () => {
-    expect(geoLabel({ targeting: ATLANTA_LOCAL })).toBe("Atlanta 15mi");
+    expect(geoLabel({ targeting: ATLANTA_LOCAL })).toBe("15mi");
   });
 
-  it("reads local_address when it sits beside geo_locations rather than inside", () => {
+  it("reads the radius when it sits inside geo_locations", () => {
     expect(geoLabel({
-      targeting: {
-        geo_locations: { custom_locations: ATLANTA_LOCAL.custom_locations },
-        local_address: ATLANTA_LOCAL.local_address,
-      },
-    })).toBe("Atlanta 15mi");
+      targeting: { geo_locations: { custom_locations: ATLANTA_LOCAL.custom_locations } },
+    })).toBe("15mi");
   });
 
   it("still names the country for a national campaign", () => {

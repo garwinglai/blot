@@ -124,6 +124,8 @@ export function bridgeCohortToRows(creatives, planData = null) {
         // when they haven't ruled on this ad, which is NOT off — push falls back
         // to the plan, then to the ad's own copy.
         text_placement: c.text_placement || null,
+        // The owner's rename in the builder, so push sends that name instead of the automatic one.
+        name_override: c.name_override || null,
         angle_id: angleId,
         /**
          * ⚠️ What this ad was betting. Carried here so persistBridge can put it on the
@@ -304,6 +306,7 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           // customization can map them onto Meta surfaces without re-signing.
           asset_variants: signVariantUrls(ad.asset_variants, assetById),
           text_placement: ad.text_placement || null,
+          name_override: ad.name_override || null,
           source: "cohort_bridge",
           /**
            * ⚠️ The bet, spread last so it cannot be shadowed. angle_id already exists

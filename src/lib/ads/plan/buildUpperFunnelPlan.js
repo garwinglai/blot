@@ -27,7 +27,7 @@
 import { ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting } from "./helpers/buildTargeting";
-import { deriveGeoNameToken } from "./helpers/geoSummary";
+import { buildAdSetName } from "./naming";
 import { UPPER_FUNNEL_GOALS } from "./resolveOptimization";
 
 // Per-objective config. `goal_by_event` comes from resolveOptimization — it was
@@ -161,7 +161,6 @@ export function buildUpperFunnelPlan(objective, input) {
   const targeting_core = buildProspectingTargeting({ geo, audiences: customer_list_audiences });
   const ad_sets = [buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
-    name: `${cfg.label} — ${deriveGeoNameToken(geo) || "US"}`,
     budget_split_pct: 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal,
@@ -172,6 +171,8 @@ export function buildUpperFunnelPlan(objective, input) {
     // budget-tier-bounded (computeAdsPerAdSet caps by spend tier when cost is low).
     target_cpa_cents: expected_cost_per_result_cents || 0,
   })];
+  // Named the way push names it, from what the ad set now is.
+  ad_sets[0].name = buildAdSetName(ad_sets[0], { planData: { objective } });
 
   // ─ Campaign ────────────────────────────────────────────────────────────────
   const campaign = {

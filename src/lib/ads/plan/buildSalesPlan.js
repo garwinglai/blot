@@ -24,8 +24,7 @@ import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planD
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
 import { resolveBidStrategy } from "@/playbooks/bidStrategy";
-import { deriveGeoNameToken } from "./helpers/geoSummary";
-import { buildAdSetLabel } from "./naming";
+import { buildAdSetName } from "./naming";
 import { formatMoney } from "@/lib/utils/money";
 
 const OPTIMIZATION_EVENT_TO_META = {
@@ -277,7 +276,6 @@ export function buildSalesPlan(input) {
   // Prospecting ad set (always) — carries the strategist's decided ad count.
   ad_sets.push(buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
-    name: buildAdSetLabel(AD_SET_ROLE.PROSPECTING, geo),
     budget_split_pct: effectiveCount === 2 ? 75 : 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal: optimization_event === "LINK_CLICK" ? "LINK_CLICKS" : "OFFSITE_CONVERSIONS",
@@ -293,7 +291,6 @@ export function buildSalesPlan(input) {
   if (effectiveCount === 2) {
     ad_sets.push(buildAdSet({
       role: AD_SET_ROLE.RETENTION,
-      name: "Retention — Past Customers",
       budget_split_pct: 25,
       campaign_daily_budget_cents: daily_budget_cents,
       optimization_goal: "OFFSITE_CONVERSIONS",
@@ -304,6 +301,8 @@ export function buildSalesPlan(input) {
       duration_days: schedule?.duration_days,
     }));
   }
+  // Named the way push names them, from what each ad set now is.
+  for (const adSet of ad_sets) adSet.name = buildAdSetName(adSet, { planData: { objective: "OUTCOME_SALES" } });
 
   // Surface when the strategist's decided ad count was bounded by readability,
   // so the brief can show it (never a silent clamp). reason_code reflects

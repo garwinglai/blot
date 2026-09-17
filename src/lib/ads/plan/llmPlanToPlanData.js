@@ -9,13 +9,13 @@
  *
  * The translation is mostly a 1:1 field map with two enrichments:
  *   1. Derive `structure_type` from `delivery_type` for legacy consumers
- *   2. Compose ad_set names if LLM didn't (defensive)
+ *   2. Name every ad set from its finished targeting, never from the model
  */
 
 import { classifyAudienceStateLoose } from "@/lib/audiences/state";
 import { normalizeGeo } from "./helpers/buildTargeting";
 import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
-import { buildAdSetLabel } from "./naming";
+import { buildAdSetName } from "./naming";
 
 /**
  * @param {Object} llmPlan - PlanOutputSchema-conforming output from llmPlanGenerator
@@ -199,6 +199,11 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
   // the LLM's empty targeting. No-op when Blot left the audience to Meta.
   applyTargetingDecision(planData, workingDraft);
 
+  // Named last, from the finished ad sets, so the name reads the audience call above.
+  for (const campaign of planData.campaigns) {
+    for (const adSet of campaign.ad_sets) adSet.name = buildAdSetName(adSet, { planData });
+  }
+
   // === PLAN_DATA (PERSISTED) SCHEMA ===
   // Final translated plan_data JSONB — this is what gets saved to
   // campaign_plans.plan_data and read by getCampaignsFromPlan + push.js.
@@ -306,15 +311,9 @@ function translateAdSet(adset, idx, savedGeo, geoUnresolved = false) {
   };
 
   return {
-    // The NAME is derived, not quoted from the model.
-    //
-    // Geo is a fact we already hold (savedGeo, three lines up, is the whole
-    // reason targeting is trustworthy on this path). Letting the model assert
-    // the name in free text risks it contradicting the targeting beside it —
-    // right targeting, wrong label, and the label is what the owner reads in
-    // Ads Manager (and what transform.js sends to Meta). Same composition as
-    // the deterministic builders, so both paths produce one vocabulary.
-    name: buildAdSetLabel(adset.audience_role, geo),
+    // No name here. The model's name is never used: it could contradict the
+    // targeting beside it, and the name is what the owner reads in Ads Manager.
+    // llmPlanToPlanData names every ad set once the plan is assembled.
     role: adset.audience_role || "cold",
     audience_type: adset.audience_role || "cold",
     ad_set_id_local: `local_${adset.audience_role || "cold"}_${idx}`,

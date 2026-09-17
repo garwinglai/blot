@@ -163,12 +163,13 @@ describe("buildAddAdSet / buildRemoveAdSet — with even budget re-split", () =>
 
   it("names the new set by convention (not 'Ad set N') and drops the parent's rename", () => {
     // Parent broad set in the US, with a user rename. The clone must NOT inherit
-    // the override — it names itself from its own audience + geo.
+    // the override — it names itself from its own audience + geo. A new set runs on
+    // Advantage+, so that is its audience.
     const plan = flat([{ name: "My renamed set", name_override: "My renamed set", targeting: { countries: ["US"] } }]);
     const next = apply(plan, buildAddAdSet(plan));
     const added = getAdSets(next)[1];
     expect(added.name_override).toBeNull();
-    expect(added.name).toBe("Broad | US");
+    expect(added.name).toBe("Adv+ | US");
   });
 
   it("honors config.role + config.audience_note on the new set", () => {
@@ -195,7 +196,7 @@ describe("buildAddAdSet / buildRemoveAdSet — with even budget re-split", () =>
     expect(added.targeting.advantage_audience).toBe(true);
     expect(added.targeting.countries).toEqual(["US"]);
     expect(added.targeting_rationale).toBeNull();
-    expect(added.name).toBe("Broad | US");
+    expect(added.name).toBe("Adv+ | US");
   });
 
   it("carries geo + placements over to the new broad set", () => {

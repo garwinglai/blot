@@ -42,6 +42,7 @@ import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFe
 import { summarizeAdReview } from "@/lib/ads/adReviewStatus";
 import { gateCreditsOrSignal, freeLimitGateOrSignal } from "@/lib/billing/preflightClient";
 import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
+import { getUserTimeZone } from "@/lib/utils/timezone";
 
 const VALID_TABS = ["campaign", "report", "setup"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
@@ -530,7 +531,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
       const res = await fetch(`/api/plans/${plan.id}/push`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ confirmed }),
+        // The zone dates the ads' names on the owner's calendar, not the server's.
+        body: JSON.stringify({ confirmed, timeZone: getUserTimeZone() }),
       });
       const contentType = res.headers.get("content-type") || "";
 

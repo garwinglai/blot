@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveOptimization, resolveAdSetOptimization } from "../push";
+import { resolveAdSetEvent } from "@/lib/ads/plan/resolveOptimization";
 
 // Strip the field resolveAdSetOptimization ADDS (leadFormId) so we
 // can assert exact parity with the plan-level resolveOptimization on the shared
@@ -115,5 +116,60 @@ describe("the picked event survives to the ad set", () => {
       WEBSITE_LEADS, { optimization_custom_event: "Lead | Start Challenge" },
       { pixelId: "px_1", pageId: "page_1" });
     expect(out.promotedObject.custom_event_str).toBe("Lead | Start Challenge");
+  });
+});
+
+/**
+ * The ad set's name reads resolveAdSetEvent, push reads resolveAdSetOptimization. If
+ * they disagree, Ads Manager shows an ad set named for an event it does not optimize on.
+ */
+describe("resolveAdSetEvent — the event in the name is the event push sends", () => {
+  const pixel = { pixelId: "px1", pageId: "pg1" };
+  const pushedEvent = (plan, adSet) => {
+    const r = resolveAdSetOptimization(plan, adSet, pixel);
+    return r.promotedObject?.custom_event_type || null;
+  };
+
+  const conversions = [
+    { name: "SALES ad set event", plan: { objective: "SALES", optimization_event: "PURCHASE" }, adSet: { optimization_event: "ADD_TO_CART" } },
+    { name: "SALES stale LEAD", plan: { objective: "SALES", optimization_event: "LEAD" }, adSet: {} },
+    { name: "LEADS website signup", plan: { objective: "LEADS" }, adSet: { conversion_location: "WEBSITE", optimization_event: "COMPLETE_REGISTRATION" } },
+    { name: "LEADS website stale PURCHASE", plan: { objective: "LEADS" }, adSet: { conversion_location: "WEBSITE", optimization_event: "PURCHASE" } },
+    { name: "owner picked a standard event by its pixel name", plan: { objective: "LEADS" }, adSet: { conversion_location: "WEBSITE", optimization_custom_event: "CompleteRegistration" } },
+  ];
+  for (const c of conversions) {
+    it(`agrees for ${c.name}`, () => {
+      expect(resolveAdSetEvent(c.plan, c.adSet).event).toBe(pushedEvent(c.plan, c.adSet));
+    });
+  }
+
+  it("carries the owner's own pixel event by name", () => {
+    const plan = { objective: "SALES" };
+    const adSet = { optimization_custom_event: "Lead | Try Free" };
+    expect(resolveAdSetEvent(plan, adSet)).toEqual({ event: "OTHER", customEvent: "Lead | Try Free" });
+    expect(resolveAdSetOptimization(plan, adSet, pixel).promotedObject.custom_event_str).toBe("Lead | Try Free");
+  });
+
+  it("names an Instant Form ad set for the lead it collects", () => {
+    const adSet = { conversion_location: "INSTANT_FORM", lead_form_id: "f1" };
+    expect(resolveAdSetOptimization({ objective: "LEADS" }, adSet, pixel).optimizationGoal).toBe("LEAD_GENERATION");
+    expect(resolveAdSetEvent({ objective: "LEADS" }, adSet).event).toBe("LEAD");
+  });
+
+  it("names an upper-funnel ad set for the goal push resolves, falling back the same way", () => {
+    const goalOf = { LINK_CLICK: "LINK_CLICKS", LANDING_PAGE_VIEWS: "LANDING_PAGE_VIEWS", REACH: "REACH", POST_ENGAGEMENT: "POST_ENGAGEMENT" };
+    for (const [plan, adSet] of [
+      [{ objective: "TRAFFIC" }, { optimization_event: "LANDING_PAGE_VIEWS" }],
+      [{ objective: "TRAFFIC" }, { optimization_event: "PURCHASE" }],
+      [{ objective: "AWARENESS" }, {}],
+      [{ objective: "ENGAGEMENT" }, {}],
+    ]) {
+      const named = resolveAdSetEvent(plan, adSet).event;
+      expect(goalOf[named]).toBe(resolveAdSetOptimization(plan, adSet, pixel).optimizationGoal);
+    }
+  });
+
+  it("names no event while the plan has no objective", () => {
+    expect(resolveAdSetEvent({}, {})).toBeNull();
   });
 });

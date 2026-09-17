@@ -14,6 +14,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { revalidateAfterAction } from "./revalidateAfterAction";
 import AdSpecPreview from "./AdSpecPreview";
 import { useMoney } from "@/contexts/CurrencyContext";
+import { getUserTimeZone } from "@/lib/utils/timezone";
 
 /**
  * CampaignActionApprovalCard — unified HITL approval surface for campaign
@@ -134,6 +135,8 @@ export default function CampaignActionApprovalCard({
           entity_type,
           entity_id,
           params: payload,
+          // Dates a new ad's name on the owner's calendar.
+          timeZone: getUserTimeZone(),
         }),
       });
       const data = await res.json();

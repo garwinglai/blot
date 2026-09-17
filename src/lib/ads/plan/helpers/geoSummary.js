@@ -58,19 +58,26 @@ export function deriveGeoSummary(geo) {
   return null;
 }
 
+/** A state as its code: "CA" from "CA", "US:CA" or { code: "CA" }. A bare name stays a name. */
+function regionCode(r) {
+  const fromKey = (k) => (typeof k === "string" && k.includes(":") ? k.split(":").pop() : null);
+  if (typeof r === "string") return fromKey(r) || r;
+  if (r && typeof r === "object") return r.code || fromKey(r.key) || r.name || r.key || null;
+  return null;
+}
+
 /**
- * The SHORT form of the same label, for names rather than prose.
+ * The SHORT form of the same label, for names rather than prose: "20mi", "CA, NY", "US".
  *
  * Ad set names get scanned in a list, in Meta and in the plan, so the geo has to
- * fit in a couple of words. Same branch order and same readers as
- * deriveGeoSummary on purpose: the brief saying "Within 15 mi of your business"
- * while the ad set it describes is named "US" is the failure this exists to
- * prevent — keep this the one place that derives a short geo name, not a second
- * private copy that can drift out of sync.
+ * fit in a word or two. Same branch order and same readers as deriveGeoSummary on
+ * purpose: the brief saying "Within 15 mi of your business" while the ad set it
+ * describes is named "US" is the failure this exists to prevent — keep this the one
+ * place that derives a short geo name, not a second private copy that can drift.
  *
  * Returns null when there's nothing to say, so the caller picks its own default.
  *
- * @param {Object} geo — { countries, regions, custom_locations, local_address }
+ * @param {Object} geo — { countries, regions, cities, custom_locations }
  * @returns {string|null}
  */
 export function deriveGeoNameToken(geo) {
@@ -84,17 +91,11 @@ export function deriveGeoNameToken(geo) {
     if (geo.custom_locations.length > 1) return `${geo.custom_locations.length} locations`;
     const cl = geo.custom_locations[0];
     const unit = cl.distance_unit === "kilometer" ? "km" : "mi";
-    const city = geo.local_address?.city;
-    const radius = cl.radius != null ? `${cl.radius}${unit}` : "local";
-    return city ? `${city} ${radius}` : `${radius} radius`;
+    return cl.radius != null ? `${cl.radius}${unit}` : "Local";
   }
   if (Array.isArray(geo.regions) && geo.regions.length) {
-    const names = geo.regions.map(regionLabel).filter(Boolean);
-    if (names.length) {
-      // "US:GA" is the Meta key shape. The state is the half worth showing.
-      const short = names.map((n) => (n.includes(":") ? n.split(":").pop() : n));
-      return short.length <= 2 ? short.join(", ") : `${short.length} states`;
-    }
+    const codes = geo.regions.map(regionCode).filter(Boolean);
+    if (codes.length) return codes.length <= 3 ? codes.join(", ") : `${codes.length} states`;
   }
   if (Array.isArray(geo.countries) && geo.countries.length) {
     // Codes, not full names: keeps existing names ("Prospecting — US") stable.

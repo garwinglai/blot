@@ -58,6 +58,8 @@ export async function POST(request, { params }) {
 
     const body = await request.json().catch(() => ({}));
     const confirmed = !!body?.confirmed;
+    // The owner's zone, for the launch date in each ad's name. Absent → the server's.
+    const timeZone = typeof body?.timeZone === "string" ? body.timeZone : null;
 
     const { id } = await params;
     const { data: plan, error: fetchErr } = await supabase
@@ -458,7 +460,7 @@ export async function POST(request, { params }) {
             // linked to this Page), or a Page-Backed IG created on confirm.
             pageId: adsPageId,
             instagramUserId,
-            defensiveExclusionAudienceId, log: streamLog,
+            defensiveExclusionAudienceId, log: streamLog, timeZone,
           });
 
           // All-or-nothing guard. The campaign + ad sets may have landed while
@@ -548,6 +550,8 @@ export async function POST(request, { params }) {
               meta_campaign_id: res.metaCampaignId,
               ad_sets: (c.ad_sets || []).map((as, i) => ({
                 ...as,
+                // The name Meta got, so the plan and Ads Manager read the same.
+                name: res.adSetMappings[i]?.name || as.name,
                 meta_adset_id: res.adSetMappings[i]?.meta_adset_id || as.meta_adset_id || null,
               })),
             };

@@ -29,6 +29,7 @@ import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/pus
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 import { snapshotEntityMetrics } from "@/services/analysis/snapshotEntityMetrics";
 import { syncAdSetBudget, syncCampaignBudget } from "@/lib/ads/plan/planBudgetSync";
+import { buildAdName } from "@/lib/ads/plan/naming";
 
 const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_adset", "add_creative", "set_account_spend_cap", "dismissed"]);
 const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
@@ -55,7 +56,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { action_type, entity_type, entity_id, params } = body || {};
+  const { action_type, entity_type, entity_id, params, timeZone } = body || {};
   const actionParams = params || {};
 
   if (!action_type || !VALID_ACTIONS.has(action_type)) {
@@ -184,7 +185,10 @@ export async function POST(request) {
         break;
 
       case "add_creative":
-        result = await executeAddCreative({ accessToken, adAccountId, entity_id, actionParams: enrichedParams });
+        result = await executeAddCreative({
+          accessToken, adAccountId, entity_id, actionParams: enrichedParams,
+          timeZone: typeof timeZone === "string" ? timeZone : null,
+        });
         break;
 
       case "set_account_spend_cap":
@@ -520,8 +524,14 @@ async function executeEditAdSet({ accessToken, entity_id, actionParams }) {
 // runs under the right Page. Adding an ad is a Meta significant edit → the ad set re-learns
 // (warned on the card). The image is uploaded as a durable hash inside addCreativeToAdSet.
 
-async function executeAddCreative({ accessToken, adAccountId, entity_id, actionParams }) {
-  const { media_type, cards, image_url, video_url, thumbnail_url, message, headline, description, link, cta_type, page_id, instagram_user_id, name, status } = actionParams;
+async function executeAddCreative({ accessToken, adAccountId, entity_id, actionParams, timeZone = null }) {
+  const { media_type, cards, image_url, video_url, thumbnail_url, message, headline, description, link, cta_type, page_id, instagram_user_id, name, status, angle } = actionParams;
+  // {Angle} | {Format} | {Launch date}, the name every Blot ad carries. A refresh has the
+  // angle Blot wrote in words, not a motivation, so its words are the angle.
+  const adName = name || buildAdName(
+    { angle: { label: angle || headline }, media_type: media_type || "image" },
+    { timeZone },
+  );
 
   const pageId = page_id || (await fetchPageId(accessToken, adAccountId));
   if (!pageId) throw new Error("Couldn't resolve a Facebook Page to run the ad under. Connect a page in Settings.");
@@ -536,7 +546,7 @@ async function executeAddCreative({ accessToken, adAccountId, entity_id, actionP
       thumbnailUrl: thumbnail_url || null,
       message, headline, description, link, ctaType: cta_type,
       pageId, igUserId,
-      name: name || headline || "Video refresh",
+      name: adName,
       status: status || "ACTIVE",
     });
     return { adId, creativeId, adSetId: entity_id };
@@ -556,7 +566,7 @@ async function executeAddCreative({ accessToken, adAccountId, entity_id, actionP
       })),
       message, link, ctaType: cta_type,
       pageId, igUserId,
-      name: name || "Carousel refresh",
+      name: adName,
       status: status || "ACTIVE",
     });
     return { adId, creativeId, adSetId: entity_id };
@@ -568,7 +578,7 @@ async function executeAddCreative({ accessToken, adAccountId, entity_id, actionP
     imageUrl: image_url,
     message, headline, description, link, ctaType: cta_type,
     pageId, igUserId,
-    name: name || headline || "Refresh creative",
+    name: adName,
     status: status || "ACTIVE",
   });
   return { adId, creativeId, adSetId: entity_id };

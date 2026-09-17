@@ -425,7 +425,7 @@ export function buildAddAdSet(planData, config = {}) {
     targeting,
     targeting_rationale: config?.audience_note || null, // never inherit the base set's rationale
   };
-  // Name by convention ({Audience} | {Geo}) rather than a bare ordinal, so the
+  // Name by convention ({Event} | {Audience} | {Geo}) rather than a bare ordinal, so the
   // stored name reads like a media buyer's and the Meta push name follows suit.
   copy.name = buildAdSetName(copy, { planData });
   return adSetContainerPartial(planData, withEvenSplit([...adSets, copy]));

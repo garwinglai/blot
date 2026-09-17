@@ -24,8 +24,8 @@ import { fallbackGeo } from "@/lib/ads/business/marketProfile";
 
 // Campaign naming lives in the shared naming module (the SoT for campaign /
 // ad set / ad names) so the convention can't drift across surfaces. Convention:
-//   {Product} | {Objective} | {Funnel} | {YYYY-MM}
-//   e.g. "Blue Widget | Sales | Prospecting | 2026-06"
+//   {Objective} | {Product} [by Blot]
+//   e.g. "Sales | Blue Widget [by Blot]"
 
 /**
  * The plan's objective, in Blot short format ("SALES" | "LEADS" | "TRAFFIC" |
@@ -211,12 +211,7 @@ export async function fusedEmitPlanDocument({
   // signal only when no articulated choice exists). Drives top-level
   // plan_data.objective — what push, the campaign name, and the v5 math read.
   const planObjective = resolvePlanObjective({ workingDraft, proposedPlan, leadGen });
-  const campaignName = buildCampaignName({
-    productName,
-    objective: planObjective,
-    audienceType,
-    startDate: budget.start_date,
-  });
+  const campaignName = buildCampaignName({ productName, objective: planObjective });
 
   const args = {
     restraint_reasons: Array.isArray(proposedPlan.restraint_reasons) ? proposedPlan.restraint_reasons : undefined,

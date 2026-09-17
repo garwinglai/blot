@@ -234,6 +234,44 @@ export function defaultOptimizationEvent(objective) {
   return OBJECTIVE_DEFAULT_EVENT[objectiveKey(objective)] || "LINK_CLICK";
 }
 
+/**
+ * The conversion a Sales or website-Leads ad set targets: its own event, else the
+ * plan's, clamped to what the objective can push, and the owner's own pixel event
+ * when they picked one. Push and the ad set's name both read this, so the name can
+ * never say a different event than the one Meta optimizes for.
+ */
+function adSetConversionTarget(obj, planData, adSet) {
+  const legal = obj === "SALES" ? validSalesEvent : validLeadsEvent;
+  return conversionTarget(
+    adSet?.optimization_custom_event ? adSet : planData,
+    legal(adSet?.optimization_event, planData?.optimization_event),
+    OBJECTIVE_EVENTS[obj],
+  );
+}
+
+/**
+ * What an ad set optimizes for, read without a pixel or a Page so it works on a draft.
+ * Returns { event, customEvent }, or null while the plan has no objective yet.
+ * `customEvent` is the owner's own pixel event name when they picked one.
+ */
+export function resolveAdSetEvent(planData, adSet) {
+  const obj = objectiveKey(planData?.objective);
+  if (!obj) return null;
+  if (obj === "LEADS" && getAdSetDestination(planData, adSet) === "INSTANT_FORM") {
+    return { event: "LEAD", customEvent: null };
+  }
+  if (obj === "SALES" || obj === "LEADS") {
+    const target = adSetConversionTarget(obj, planData, adSet);
+    return { event: target.custom_event_type, customEvent: target.custom_event_str || null };
+  }
+  const goals = UPPER_FUNNEL_GOALS[obj];
+  const event = adSet?.optimization_event || planData?.optimization_event;
+  if (!goals) return { event: "LINK_CLICK", customEvent: null };
+  // Same fallback push takes: an event this objective has no goal for runs on its default.
+  const pushed = event && event !== "default" && goals[event] ? event : defaultOptimizationEvent(obj);
+  return { event: pushed, customEvent: null };
+}
+
 /** Map Blot objective to Meta optimization_goal + promoted_object + destination_type. */
 export function resolveOptimization(planData, pixelId, pageId = null) {
   /**
@@ -317,12 +355,11 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
     // PURCHASE→ATC on a thin ad set). Honor the ad set's own event, else plan —
     // but only if it's a valid sales event, so a stale LEAD (or any non-sales
     // value) falls back instead of getting rejected by Meta at push.
-    const event = validSalesEvent(adSet?.optimization_event, planData.optimization_event);
     return {
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
       // An ad set may name its OWN custom event; else the plan's. Same precedence
       // as the standard enum above, so the pick survives to the last layer.
-      promotedObject: { pixel_id: pixelId, ...conversionTarget(adSet?.optimization_custom_event ? adSet : planData, event, OBJECTIVE_EVENTS.SALES) },
+      promotedObject: { pixel_id: pixelId, ...adSetConversionTarget("SALES", planData, adSet) },
       destinationType: undefined, leadFormId: null,
     };
   }
@@ -350,14 +387,7 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
       // Ad set first, then plan — same precedence as the SALES branch above, so
       // a mixed plan can run one ad set on signups and another on form fills.
-      promotedObject: {
-        pixel_id: pixelId,
-        ...conversionTarget(
-          adSet?.optimization_custom_event ? adSet : planData,
-          validLeadsEvent(adSet?.optimization_event, planData.optimization_event),
-          OBJECTIVE_EVENTS.LEADS,
-        ),
-      },
+      promotedObject: { pixel_id: pixelId, ...adSetConversionTarget("LEADS", planData, adSet) },
       destinationType: "WEBSITE",
       leadFormId: null,
     };

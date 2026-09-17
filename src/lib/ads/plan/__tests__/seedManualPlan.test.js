@@ -108,10 +108,15 @@ describe("seedManualPlan", () => {
     expect(pd.product_focus.product_id).toBeNull();
   });
 
-  it("names the campaign from the brand and product", () => {
+  it("names the campaign by objective and product, tagged as Blot's", () => {
     expect(seedManualPlan({ objective: "OUTCOME_SALES", product, brandName: "Ellie" }).campaign_name)
-      .toBe("Ellie — Ellie Pad");
-    expect(seedManualPlan({ objective: "OUTCOME_SALES" }).campaign_name).toBe("New campaign");
+      .toBe("Sales | Ellie Pad [by Blot]");
+    // No product linked: the business stands in, as on a Blot-built plan.
+    expect(seedManualPlan({ objective: "OUTCOME_SALES", brandName: "Ellie" }).campaign_name)
+      .toBe("Sales | Ellie [by Blot]");
+    // The objective is normally picked later, so it is left out rather than guessed.
+    expect(seedManualPlan({ product }).campaign_name).toBe("Ellie Pad [by Blot]");
+    expect(seedManualPlan({}).campaign_name).toBe("New campaign [by Blot]");
   });
 
   it("says the location is unset rather than defaulting to the US", () => {

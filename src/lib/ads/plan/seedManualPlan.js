@@ -26,6 +26,7 @@
  */
 
 import { normalizeToBlotObjective, toMetaObjective } from "@/lib/ads/business/objectiveMapping";
+import { buildCampaignName } from "./naming";
 
 /**
  * @param {Object} args
@@ -48,9 +49,8 @@ export function seedManualPlan({ objective = null, product = null, brandName = n
    */
   const blotObjective = objective ? normalizeToBlotObjective(objective) : null;
   const metaObjective = objective ? toMetaObjective(objective) : null;
-  const campaignName = [brandName, productName].filter(Boolean).join(" — ")
-    || productName
-    || "New campaign";
+  // The business stands in for the product when none is linked, same as a Blot-built plan.
+  const campaignName = buildCampaignName({ productName: productName || brandName, objective });
 
   return {
     plan_version: "5.0",

@@ -12,6 +12,8 @@ import { deleteCopy, describeNode, isRename, landingAfterDelete, overrideFor } f
 const planData = {
   campaign_name: "Blot | Traffic | Prospecting | 2026-08",
   ad_sets: [{ name: "Broad", name_override: "Broad US" }, { name: "Lookalike" }],
+  // Noon UTC, so the launch date is Aug 20 in any zone the suite runs in.
+  game_plan: { launch_date: "2026-08-20T12:00:00Z" },
 };
 const creatives = [
   { ad_index: 0, ad_set_index: 0, angle: { label: "Automation" } },
@@ -22,9 +24,9 @@ const completeness = {
   campaign: { missing: [] },
   adSets: [{ missing: [] }, { missing: [] }],
   ads: [
-    { adIndex: 0, adSetIndex: 0, name: "Automation | Static", missing: [] },
+    { adIndex: 0, adSetIndex: 0, name: "Automation | Image", missing: [] },
     { adIndex: 1, adSetIndex: 0, name: "Trust ad", missing: [] },
-    { adIndex: 2, adSetIndex: 1, name: "3-month refund challenge | Static", missing: [] },
+    { adIndex: 2, adSetIndex: 1, name: "3-month refund challenge | Image", missing: [] },
   ],
 };
 const ctx = { planData, creatives, completeness };
@@ -69,14 +71,14 @@ describe("what the dialog knows about a node", () => {
     expect(set.override).toBe("Broad US");
     expect(set.ordinal).toBe("Ad set 1");
     expect(set.autoName).not.toBe("Broad US");
-    expect(set.adNames).toEqual(["Automation | Static", "Trust ad"]);
+    expect(set.adNames).toEqual(["Automation | Image", "Trust ad"]);
     expect(set.canDelete).toBe(true);
   });
 
   it("describes an ad with the ad sets it could move to", () => {
     const ad = describeNode({ kind: "ad", adIndex: 1 }, ctx);
     expect(ad.shownName).toBe("Trust ad");
-    expect(ad.autoName).toBe("SOC 2 Trust | Static");
+    expect(ad.autoName).toBe("SOC 2 Trust | Image | 08-20-2026");
     expect(ad.adSetIndex).toBe(0);
     expect(ad.adSetOptions.map((o) => o.key)).toEqual([0, 1]);
   });
@@ -152,7 +154,7 @@ describe("the delete step", () => {
     const copy = deleteCopy(describeNode({ kind: "adset", index: 0 }, ctx));
     expect(copy.title).toBe("Delete ad set?");
     expect(copy.after).toBe(" and its 2 ads. You can't undo this.");
-    expect(copy.listed).toEqual(["Automation | Static", "Trust ad"]);
+    expect(copy.listed).toEqual(["Automation | Image", "Trust ad"]);
     expect(copy.confirm).toBe("Delete ad set");
   });
 

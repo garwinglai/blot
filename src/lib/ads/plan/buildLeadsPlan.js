@@ -29,8 +29,7 @@ import { resolveAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/c
 import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
-import { deriveGeoNameToken } from "./helpers/geoSummary";
-import { buildAdSetLabel } from "./naming";
+import { buildAdSetName } from "./naming";
 import { legalOptimizationEvent } from "./resolveOptimization";
 import { formatMoney } from "@/lib/utils/money";
 
@@ -195,7 +194,6 @@ export function buildLeadsPlan(input) {
   const ad_sets = [];
   ad_sets.push(buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
-    name: buildAdSetLabel(AD_SET_ROLE.PROSPECTING, geo),
     budget_split_pct: effectiveCount === 2 ? 75 : 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal,
@@ -208,7 +206,6 @@ export function buildLeadsPlan(input) {
   if (effectiveCount === 2) {
     ad_sets.push(buildAdSet({
       role: AD_SET_ROLE.RETENTION,
-      name: "Retention — Past Leads",
       budget_split_pct: 25,
       campaign_daily_budget_cents: daily_budget_cents,
       optimization_goal,
@@ -218,6 +215,8 @@ export function buildLeadsPlan(input) {
       target_cpa_cents,
     }));
   }
+  // Named the way push names them, from what each ad set now is.
+  for (const adSet of ad_sets) adSet.name = buildAdSetName(adSet, { planData: { objective: "OUTCOME_LEADS" } });
 
   auditEntries.push({
     key: "ads_per_ad_set",

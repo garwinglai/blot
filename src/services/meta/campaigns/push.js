@@ -42,7 +42,7 @@ import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
 // same function. See resolveOptimization.js for why a second, mirrored copy is
 // the thing that broke a launch.
 import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/resolveOptimization";
-import { angleLabelFromId } from "@/lib/ads/plan/naming";
+import { angleLabelFromId, buildAdName, buildAdSetName } from "@/lib/ads/plan/naming";
 import { buildUrlTags } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
 
@@ -139,8 +139,13 @@ export async function pushPlanToMeta({
   // Structured step logger from createPushLogger. Defaults to a no-op so
   // callers/tests that don't pass one keep working.
   log = noopPushLog,
+  // The owner's IANA zone, so an ad's launch date in its name is their calendar
+  // day and not the server's UTC one.
+  timeZone = null,
 }) {
   const createdCampaignIds = []; // track for cleanup on failure
+  // One launch moment for the whole push, so every ad in it carries the same date.
+  const launchedAt = new Date();
 
   try {
     const pageId = pageIdOverride || await fetchPageId(accessToken, adAccountId);
@@ -193,7 +198,7 @@ export async function pushPlanToMeta({
         accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
         metaObjective, pixelId, ctaType, specialAdCategories, isLifetime,
         experiments, generatedAds,
-        defensiveExclusionAudienceId, log,
+        defensiveExclusionAudienceId, log, launchedAt, timeZone,
       });
       createdCampaignIds.push(result.metaCampaignId);
       campaignResults.push(result);
@@ -222,7 +227,7 @@ async function pushSingleCampaign({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
   metaObjective, pixelId, ctaType, specialAdCategories, isLifetime,
   experiments, generatedAds,
-  defensiveExclusionAudienceId, log = noopPushLog,
+  defensiveExclusionAudienceId, log = noopPushLog, launchedAt, timeZone,
 }) {
   const isCBO = campaignEntry.budget_level === "campaign";
   const isDCO = campaignEntry.creative_format === "components";
@@ -302,7 +307,7 @@ async function pushSingleCampaign({
       accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
       pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
       experiments, generatedAds,
-      defensiveExclusionAudienceId, log,
+      defensiveExclusionAudienceId, log, launchedAt, timeZone,
     });
   } catch (innerErr) {
     log("campaign_orphan_archive", { metaCampaignId, reason: innerErr.message });
@@ -344,7 +349,7 @@ async function pushAdSetsAndAds({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
   pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
   experiments, generatedAds,
-  defensiveExclusionAudienceId, log = noopPushLog,
+  defensiveExclusionAudienceId, log = noopPushLog, launchedAt, timeZone,
 }) {
   // ── Create ad sets ──
   const adSets = campaignEntry.ad_sets || [];
@@ -391,6 +396,8 @@ async function pushAdSetsAndAds({
   }
 
   for (const adSet of adSets) {
+    // Named from the ad set as it launches, so an edit made after the plan was built is in the name.
+    const adSetName = buildAdSetName(adSet, { planData });
     // Geo targeting uses exactly ONE Meta location type per ad set (they're
     // mutually exclusive in our UI — Near my business / Nationwide / Specific
     // states / Multiple countries):
@@ -532,7 +539,7 @@ async function pushAdSetsAndAds({
     } = resolveAdSetOptimization(planData, adSet, { pixelId, pageId });
 
     const params = {
-      name: adSet.name, campaignId: metaCampaignId, targeting, status: "PAUSED",
+      name: adSetName, campaignId: metaCampaignId, targeting, status: "PAUSED",
       optimizationGoal, billingEvent, destinationType,
       advantageAudience: wantsAdvantageAudience,
       excludedCustomAudiences: plannedExclusions,
@@ -562,7 +569,7 @@ async function pushAdSetsAndAds({
         }
         if (!params.dailyBudget || params.dailyBudget <= 0) {
           throw new Error(
-            `Daily budget is $0 for ad set "${adSet.name || adSet.role}". Set a daily budget in the plan before launching.`,
+            `Daily budget is $0 for ad set "${adSetName}". Set a daily budget in the plan before launching.`,
           );
         }
       }
@@ -596,7 +603,7 @@ async function pushAdSetsAndAds({
     // resolveAdSetOptimization). Null for upper-funnel — skip when absent.
     if (promotedObject) params.promotedObject = promotedObject;
     log("adset_create_start", {
-      metaCampaignId, name: adSet.name, destinationType: destinationType || null,
+      metaCampaignId, name: adSetName, destinationType: destinationType || null,
       dailyBudgetCents: params.dailyBudget || null,
       lifetimeBudgetCents: params.lifetimeBudget || null,
       exclusions: plannedExclusions.length, advantageAudience: wantsAdvantageAudience,
@@ -604,7 +611,7 @@ async function pushAdSetsAndAds({
     const metaAdSet = await createAdSet(accessToken, adAccountId, params);
     metaAdSetIds.push(metaAdSet.id);
     adSetDestByMetaId[metaAdSet.id] = { leadFormId, destinationType };
-    log("adset_created", { metaAdSetId: metaAdSet.id, name: adSet.name });
+    log("adset_created", { metaAdSetId: metaAdSet.id, name: adSetName });
   }
 
   // ── Create creatives + ads ──
@@ -649,6 +656,7 @@ async function pushAdSetsAndAds({
       await pushFixedCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
         generatedAds, experiments, ctaType, adSetDestByMetaId, defaultDest, label,
+        launchedAt, timeZone,
         urlParams: planData?.tracking?.url_params || null,
         // Meta's "Optimize text per person". The plan carries WHO decided and
         // WHY, not just a bit, because the owner's word and Blot's call are
@@ -681,7 +689,7 @@ async function pushAdSetsAndAds({
     // ad set was which audience bucket once the campaign is running.
     adSetMappings: adSets.map((adSet, i) => ({
       index: i,
-      name: adSet.name,
+      name: buildAdSetName(adSet, { planData }),
       audience_type: adSet.audience_type || null,
       meta_adset_id: metaAdSetIds[i] || null,
     })),
@@ -751,10 +759,29 @@ async function pushDcoCreatives({
   }
 }
 
+/**
+ * An ad's name as it launches: {Angle} | {Format} | {Launch date}, or the owner's rename.
+ *
+ * The angle is the motivation the bridge stamped (angle_key, when it came from
+ * angle_strategy). An ad built before that stamp has only its label or its slug.
+ */
+function launchAdName(ad, angleId, { isVideo, isCarousel, launchedAt, timeZone }) {
+  const m = ad.metadata || {};
+  return buildAdName({
+    name_override: m.name_override || null,
+    angle: {
+      angle_strategy: m.angle_key_source === "angle_strategy" ? m.angle_key : null,
+      label: m.angle_label || angleLabelFromId(angleId),
+    },
+    media_type: isVideo ? "video" : isCarousel ? "carousel" : "image",
+  }, { fallbackIndex: m.ad_index, date: launchedAt, timeZone });
+}
+
 /** Create fixed creatives (one per generated ad) and attach to ad sets. */
 async function pushFixedCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
   generatedAds, experiments, ctaType, adSetDestByMetaId, defaultDest, label,
+  launchedAt = new Date(), timeZone = null,
   urlParams = null,
   textPlacement = null,
   createdAds, log = noopPushLog,
@@ -778,8 +805,6 @@ async function pushFixedCreatives({
   for (const ad of readyAds) {
     const exp = expMap[ad.experiment_id] || {};
     const angleId = exp.angle_id || "";
-    // Words, not the stored slug — this name is read in Ads Manager.
-    const angleName = angleLabelFromId(angleId);
     // creative_experiments arrays hold { text, rationale } option objects
     // (see creativeBatchSchema.js). Meta only accepts plain strings, so
     // unwrap .text — falling back to the value itself for legacy rows that
@@ -865,6 +890,7 @@ async function pushFixedCreatives({
     const isCarousel =
       ad.metadata?.media_type === "carousel" && Array.isArray(ad.metadata?.cards) && ad.metadata.cards.length >= 2;
     const isVideo = ad.metadata?.media_type === "video";
+    const adName = launchAdName(ad, angleId, { isVideo, isCarousel, launchedAt, timeZone });
 
     let creative;
     if (isVideo) {
@@ -880,7 +906,7 @@ async function pushFixedCreatives({
         message, headline, description, ctaType, leadFormId: adLeadFormId,
       });
       creative = await createCreative(accessToken, adAccountId, {
-        name: `${label} — ${angleName || "Video"} — ${ad.id.slice(0, 8)}`,
+        name: adName,
         objectStorySpec,
         urlTags: adUrlTags,
       });
@@ -912,7 +938,7 @@ async function pushFixedCreatives({
         pageId, igUserId, link: adLinkUrl, message, ctaType, cards: resolvedCards,
       });
       creative = await createCreative(accessToken, adAccountId, {
-        name: `${label} — ${angleName || "Carousel"} — ${ad.id.slice(0, 8)}`,
+        name: adName,
         objectStorySpec,
         // One creative, several card links — Meta tags whichever card is clicked.
         urlTags: adUrlTags,
@@ -971,7 +997,7 @@ async function pushFixedCreatives({
 
       const creativeParams = feedSpec
         ? {
-            name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
+            name: adName,
             objectStorySpec: feedSpec.objectStorySpec,
             assetFeedSpec: feedSpec.assetFeedSpec,
             urlTags: adUrlTags,
@@ -980,7 +1006,7 @@ async function pushFixedCreatives({
             degreesOfFreedomSpec: feedSpec.degreesOfFreedomSpec || null,
           }
         : {
-            name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
+            name: adName,
             objectStorySpec: buildLinkAdSpec({
               pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
               message, headline, description, ctaType, leadFormId: adLeadFormId,
@@ -1012,7 +1038,7 @@ async function pushFixedCreatives({
 
     for (const adSetId of targetMetaAdSetIds) {
       const metaAd = await createAd(accessToken, adAccountId, {
-        name: `${headline} — ${angleName || "Ad"}`,
+        name: adName,
         adsetId: adSetId, creativeId: creative.id, status: "PAUSED",
       });
       createdAds.push({ generatedAdId: ad.id, metaAdId: metaAd.id });

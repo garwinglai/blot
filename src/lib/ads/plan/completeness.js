@@ -157,7 +157,7 @@ export function buildCompleteness({ planData, creatives = [] } = {}) {
       return {
         adIndex: c.ad_index ?? 0,
         adSetIndex,
-        name: buildAdName(c),
+        name: buildAdName(c, { planData }),
         missing,
       };
     });

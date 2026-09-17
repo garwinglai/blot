@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { revalidateAfterAction } from "../CampaignActionApprovalCard/revalidateAfterAction";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useMoney } from "@/contexts/CurrencyContext";
+import { getUserTimeZone } from "@/lib/utils/timezone";
 
 /**
  * MultiActionApprovalCard — user asked Blot for multiple actions ("pause this
@@ -100,6 +101,8 @@ export default function MultiActionApprovalCard({
             entity_type: action.entity_type,
             entity_id: action.entity_id,
             params: action,
+            // Dates a new ad's name on the owner's calendar.
+            timeZone: getUserTimeZone(),
           }),
         });
         const data = await res.json();

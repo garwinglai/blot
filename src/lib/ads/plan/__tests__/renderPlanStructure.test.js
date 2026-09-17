@@ -33,10 +33,10 @@ describe("renderPlanStructure", () => {
     expect(out).toContain("$50/day (campaign budget)");
     expect(out).toContain("14 days");
     expect(out).toContain("Ad sets (2):");
-    // Set 1 broad, set 2 interest — distinct, from the live targeting. Non-leads
+    // Set 1 Advantage+, set 2 interest — distinct, from the live targeting. Non-leads
     // objective, so no destination noise.
-    expect(out).toMatch(/1\. Ad set 1 \| Broad \| US — Broad, US$/m);
-    expect(out).toMatch(/2\. Ad set 2 \| Interest: Pets \| US — Interest: Pets, US$/m);
+    expect(out).toMatch(/1\. Ad set 1 \| Link click \| Adv\+ \| US — Adv\+, US$/m);
+    expect(out).toMatch(/2\. Ad set 2 \| Link click \| Interest: Pets \| US — Interest: Pets, US$/m);
   });
 
   it("shows the destination only for a LEADS campaign (Instant Form vs Website)", () => {
@@ -47,8 +47,8 @@ describe("renderPlanStructure", () => {
         { role: "prospecting", conversion_location: "WEBSITE", targeting: { countries: ["US"] } },
       ],
     });
-    expect(leads).toMatch(/Ad set 1 \| Broad \| US — Broad, US, Instant Form/);
-    expect(leads).toMatch(/Ad set 2 \| Broad \| US — Broad, US, Website/);
+    expect(leads).toMatch(/Ad set 1 \| Lead \| Broad \| US — Broad, US, Instant Form/);
+    expect(leads).toMatch(/Ad set 2 \| Lead \| Broad \| US — Broad, US, Website/);
   });
 
   it("reflects a set added/removed (count follows the array, not chat history)", () => {
@@ -57,7 +57,7 @@ describe("renderPlanStructure", () => {
       ad_sets: [{ role: "prospecting" }, { role: "prospecting" }, { role: "retargeting" }],
     });
     expect(three).toContain("Ad sets (3):");
-    expect(three).toMatch(/3\. Ad set 3 \| Retargeting/);
+    expect(three).toMatch(/3\. Ad set 3 \| Purchase \| Retargeting/);
   });
 
   it("marks a LIVE campaign differently — defers to live Meta, no draft authority", () => {
