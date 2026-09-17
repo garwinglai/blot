@@ -6,74 +6,67 @@ const ctx = (strategy) => strategyDocContext(conversation(strategy), { productId
 const render = (marker, strategy) => strategyDocBlocks(() => ctx(strategy)).find((b) => b.marker === marker).render();
 /** The data inside a section's ```blot-<kind> block. */
 const data = (text, kind) => JSON.parse(text.match(new RegExp("```blot-" + kind + "\\n(.*)\\n```"))[1]);
+const label = (text) => data(text, "label").text;
 
 describe("strategy document sections", () => {
-  it("opens with the plan's four numbers as cards", () => {
-    expect(data(render("{{summary}}"), "stats").items).toEqual([
-      { label: "Campaign type", value: "Leads", note: "Your website, blot.dev" },
-      { label: "Daily budget", value: "$50", note: "The amount you set" },
-      { label: "Goal cost", value: "$61.70 per lead", note: "From your own ads' results" },
-      { label: "First 30 days", value: "About 24 leads", note: "Keeps running after that, with no end date" },
+  it("opens with the plan's four numbers as a run, not tiles", () => {
+    expect(data(render("{{summary}}"), "runs").items).toEqual([
+      { label: "Campaign", value: "Leads, to your website, blot.dev" },
+      { label: "Budget", value: "$50 a day" },
+      { label: "Goal", value: "$61.70 a lead" },
+      { label: "First 30 days", value: "About 24 leads" },
     ]);
   });
 
-  it("charts the cost evidence against the goal, with the reason and one link per benchmark site", () => {
+  it("charts the cost evidence against the goal, with one benchmark site per note", () => {
     const out = render("{{goal_cost}}");
-    expect(out.startsWith("## How I set the goal cost")).toBe(true);
     const bars = data(out, "bars");
+    expect(bars.title).toBe("The goal, and what it rests on");
+    expect(bars.unit).toBe("Cost per lead");
     expect(bars.rows.map((r) => [r.label, r.display])).toEqual([["Your ads so far", "$61.70"], ["Benchmark reports", "$94.12"]]);
     expect(bars.rows[1].note).toBe("Range $60.50 to $151.26");
+    expect(bars.sources).toEqual([{ text: "superads.ai", url: "https://www.superads.ai/a" }, { text: "aimers.io", url: "https://aimers.io/b" }]);
     expect(bars.lines).toEqual([{ label: "Goal", cents: 6170, display: "$61.70" }]);
-    expect(out).toContain("Your own ads got leads at about $62 each.");
-    expect(out).toContain("Benchmark reports read: [superads.ai](https://www.superads.ai/a), [aimers.io](https://aimers.io/b)");
+    expect(out.endsWith("Your own ads got leads at about $62 each.")).toBe(true);
   });
 
-  it("says what the budget brings in and where it sits against learning", () => {
-    const rows = data(render("{{budget}}"), "facts").rows;
-    expect(render("{{budget}}").startsWith("## What $50 a day can do")).toBe(true);
-    expect(rows.map((r) => r.value)).toEqual(["About 5.7", "About 24", "Needs about 50 leads a week, which takes about $445 a day"]);
+  it("says what the budget brings in as a sentence, with no table", () => {
+    expect(render("{{budget}}")).toBe(
+      "At $50 a day that is about 5.7 leads a week, roughly 24 over the first 30 days. Meta needs 50 a week to finish learning, about $445 a day, so this runs learning-limited the whole way: cost per lead will swing and settle slowly.",
+    );
   });
 
   it("names what we are testing and how the winner is picked", () => {
     const out = render("{{test}}");
-    expect(out.startsWith("## What we are testing")).toBe(true);
-    expect(data(out, "facts").rows).toEqual([
-      { label: "The question", value: "Which reason gets founders to start a trial?" },
-      { label: "What we compare", value: "2 angles, 2 ads each" },
-      { label: "How we pick the winner", value: "First by click rate, once each angle has about 5,000 views. Then by cost per lead, once each angle has about 25 leads" },
-      { label: "What each angle gets in 30 days", value: "About 4,888 views and about 12 leads", note: "That's short of what picking a winner needs, so the call comes once the data gets there, after the first 30 days." },
-    ]);
+    expect(label(out)).toBe("What we are testing");
+    expect(out).toContain("Which reason gets founders to start a trial?");
+    expect(out).toContain("It runs as 2 angles, 2 ads each.");
+    expect(out).toContain("Click rate decides first, at about 5,000 views an angle, then cost per lead decides once each angle has about 25 leads.");
+    expect(out).toContain("30 days brings each angle about 4,888 views and about 12 leads, short of that, so the call comes once the data gets there.");
   });
 
-  it("shows the ads as cards under their angle, and the plan after launch as a timeline", () => {
-    const ads = data(render("{{ads}}"), "ads");
-    expect(render("{{ads}}").startsWith("## The 4 ads we'll run\n\nTwo angles, two ads each.")).toBe(true);
-    expect(ads.note).toBe("No offer. These ads run at full price.");
-    expect(ads.angles.map((a) => [a.name, a.ads.map((x) => x.label)])).toEqual([["Runs your whole campaign", ["Ad 1", "Ad 2"]], ["Spent on ads, got nothing", ["Ad 3", "Ad 4"]]]);
-    const timeline = data(render("{{watch_plan}}"), "timeline");
-    expect(timeline.stretches[1].triggers[0]).toEqual({
-      kind: "data", label: "Results",
-      when: "If one angle's click rate is half the other's after 5,000 views each",
-      then: "I'll ask you to approve moving its $25 a day to the other angle.",
-    });
+  it("keeps the buyer to who they are and when they need it", () => {
+    const out = render("{{buyer}}");
+    expect(label(out)).toBe("Who the ads are for");
+    expect(out).toContain("Founders who run their own Meta ads.");
+    expect(out).toContain("They need it when a campaign spends and gets nothing.");
+    expect(out).not.toContain("Runs ads by hand");
   });
 
-  it("lists the settings with why each was chosen", () => {
-    const rows = data(render("{{settings}}"), "facts").rows;
-    expect(rows.map((r) => [r.label, r.value])).toEqual([
-      ["Campaign type", "Leads"], ["Where people sign up", "Your website, blot.dev"], ["Who sees the ads", "Advantage+ audience: Meta picks who sees each ad"],
-      ["Location", "United States"], ["Watch window", "30 days, with no end date"], ["Offer", "None. The ads run at full price"], ["Bidding", "Meta sets the bids"],
-    ]);
+  it("sets the campaign up in sentences, each with its reason", () => {
+    const out = render("{{settings}}");
+    expect(label(out)).toBe("How it's set up");
+    expect(out).toContain("Leads, with the result landing on your website, blot.dev.");
+    expect(out).toContain("Blot converts through a free-trial signup.");
+    expect(out).toContain("An Advantage+ audience, so Meta picks who sees each ad, across the United States. The pixel has 94 leads to learn from.");
+    expect(out).toContain("Meta sets the bids, no offer, so the ads run at full price, and the window is 30 days with no end date.");
   });
 
   it("ends by saying exactly what happens after they approve", () => {
-    expect(render("{{next_steps}}")).toBe([
-      "## What happens next", "",
-      "1. **You approve this plan** with the button below. Or tell me what to change, and I'll revise it first.",
-      "2. **I write an image prompt for each of the 4 ads.** You approve or edit each one before any image is made.",
-      "3. **Once you approve the prompts, I make the images and set up the campaign as a draft** for you to review.",
-      "4. **Nothing runs or spends until you launch it.**",
-    ].join("\n"));
+    const out = render("{{next_steps}}");
+    expect(label(out)).toBe("What happens next");
+    expect(out).toContain("1. **You approve this plan** with the button below.");
+    expect(out).toContain("2. **I write an image prompt for each of the 4 ads.**");
     const theirs = { ...STRATEGY, ads: STRATEGY.ads.map((a, i) => (i === 0 ? { ...a, creative_source: "owner_asset", asset_id: "x" } : a)) };
     expect(render("{{next_steps}}", theirs)).toContain("2. **I write an image prompt for Ad 2, Ad 3 and Ad 4.**");
   });
@@ -84,36 +77,39 @@ describe("strategy document sections", () => {
 });
 
 describe("renderStrategyDocument", () => {
-  it("assembles the whole first proposal in order, Blot's words included, ending with the approve button", () => {
+  it("assembles the whole first proposal in order, with no cards or tables, ending with the approve button", () => {
     const doc = renderStrategyDocument(ctx(), { goButton: "[Approve and write image prompts](/action/go)" });
     const order = [
       "A leads campaign at $50 a day",
-      "```blot-stats",
-      "## What I found\n\n- **Your pixel recorded 94 leads in 28 days.** Meta has signal to learn from.",
-      "## How I set the goal cost",
-      "## What $50 a day can do",
+      "```blot-runs",
+      '{"text":"What I found"}',
+      "- **Your pixel recorded 94 leads in 28 days.** Meta has signal to learn from.",
+      "```blot-bars",
+      "At $50 a day that is about 5.7 leads a week",
       "A signup isn't a paying customer yet.",
-      "## What we are testing",
-      "## Who the ads are for",
-      "## The 4 ads we'll run",
-      "## Campaign settings",
-      "## How I'll run it after launch",
-      "## Fix before launch\n\n- **Your page takes 4.4s to load on a phone.** Compress the hero images.",
-      "## Still open\n\n- **How long a subscriber stays.** It sets the most a signup can cost. Reply with a rough number of months.",
-      "## What happens next",
+      '{"text":"What we are testing"}',
+      '{"text":"Who the ads are for"}',
+      "```blot-ads",
+      '{"text":"How it\'s set up"}',
+      "```blot-when",
+      '{"text":"Before you launch"}',
+      '{"text":"Still open"}',
+      '{"text":"What happens next"}',
       "[Approve and write image prompts](/action/go)",
     ];
     const at = order.map((s) => doc.indexOf(s));
     expect(at.every((i) => i >= 0), JSON.stringify(at)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(doc.endsWith("[Approve and write image prompts](/action/go)")).toBe(true);
+    expect(doc).not.toContain("blot-stats");
+    expect(doc).not.toContain("blot-facts");
+    expect(doc).not.toContain("## ");
     expect(doc).not.toContain("{{");
   });
 
   it("leaves out the optional sections when there's nothing in them", () => {
     const doc = renderStrategyDocument(ctx({ ...STRATEGY, tradeoffs: "", fix_before_launch: [], still_open: [] }));
-    expect(doc).not.toContain("## Fix before launch");
-    expect(doc).not.toContain("## Still open");
+    expect(doc).not.toContain("Before you launch");
+    expect(doc).not.toContain("Still open");
     expect(doc).not.toMatch(/\n\n\n/);
   });
 

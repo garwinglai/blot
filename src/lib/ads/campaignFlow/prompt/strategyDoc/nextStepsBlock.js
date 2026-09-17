@@ -3,7 +3,7 @@
  * out in full every time, so nobody has to guess what the button starts. Pure.
  */
 import { adLabelList } from "@/lib/ads/creative/adNumbering";
-import { heading, join } from "./docFormat";
+import { join, label } from "./docFormat";
 
 export const NEXT_STEPS_MARKER = "{{next_steps}}";
 
@@ -21,5 +21,5 @@ export function renderNextStepsBlock(ctx) {
       : "**I set up the campaign as a draft** for you to review, with your own finished ads.",
     "**Nothing runs or spends until you launch it.**",
   ].filter(Boolean);
-  return join(heading("What happens next"), steps.map((s, i) => `${i + 1}. ${s}`).join("\n"));
+  return join(label("What happens next"), steps.map((s, i) => `${i + 1}. ${s}`).join("\n"));
 }

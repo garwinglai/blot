@@ -1,19 +1,15 @@
-/** Who the ads are written for, as the strategy recorded them. Pure. */
-import { clean, fence, heading, join } from "./docFormat";
+/**
+ * Who the ads are written for: who they are and the moment they need it, which is what
+ * the owner reads the ads against. What they do today, doubt and baulk at stays on the
+ * record for the creative work rather than in the message. Pure.
+ */
+import { clean, join, label, lowerFirst, para } from "./docFormat";
 
 export const BUYER_MARKER = "{{buyer}}";
 
-const LABELS = [
-  ["who", "Who they are"],
-  ["does_today", "What they do now"],
-  ["believes", "What makes them doubt it"],
-  ["friction", "What stops them buying"],
-  ["trigger", "When they need it"],
-];
-
 export function renderBuyerBlock(ctx) {
   const buyer = ctx?.strategy?.buyer;
-  if (!buyer) return "";
-  const rows = LABELS.map(([key, label]) => (clean(buyer[key]) ? { label, value: clean(buyer[key]) } : null)).filter(Boolean);
-  return rows.length ? join(heading("Who the ads are for"), fence("facts", { rows })) : "";
+  if (!clean(buyer?.who)) return "";
+  const trigger = lowerFirst(buyer.trigger);
+  return join(label("Who the ads are for"), para(buyer.who, trigger ? `They need it when ${trigger}` : null));
 }

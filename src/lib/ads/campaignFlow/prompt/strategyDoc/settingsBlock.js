@@ -1,13 +1,13 @@
-/** The campaign's settings, each with why it was chosen. Pure. */
-import { clean, fence, heading, join } from "./docFormat";
+/** How the campaign is set up, in a few sentences with the reason for each call. Pure. */
+import { clean, join, label, lowerFirst, para } from "./docFormat";
 import { OBJECTIVE_LABEL, destination } from "./summaryBlock";
 
 export const SETTINGS_MARKER = "{{settings}}";
 
 const BIDDING = {
   neutral: "Meta sets the bids",
-  aggressive: "Bids high to get more results, at a higher cost each",
-  profit_protective: "Bids capped at your break-even cost",
+  aggressive: "bids run high for volume, at a higher cost each",
+  profit_protective: "bids are capped at your break-even cost",
 };
 
 const countryName = (code) => {
@@ -15,30 +15,31 @@ const countryName = (code) => {
 };
 
 export function geoText(geo) {
-  if (!geo) return "United States";
-  if (geo.scope === "local") return geo.radius_miles ? `Within ${geo.radius_miles} miles of your business` : "Near your business";
-  if (geo.cities?.length) return geo.cities.map((c) => [c.name, c.region].filter(Boolean).join(", ")).join(" · ");
+  if (!geo) return "the United States";
+  if (geo.scope === "local") return geo.radius_miles ? `within ${geo.radius_miles} miles of your business` : "near your business";
+  if (geo.cities?.length) return geo.cities.map((c) => [c.name, c.region].filter(Boolean).join(", ")).join(" and ");
   if (geo.states?.length) return geo.states.join(", ");
-  return geo.countries?.length ? geo.countries.map(countryName).join(", ") : "United States";
+  return geo.countries?.length ? geo.countries.map(countryName).join(", ") : "the United States";
 }
 
 function audienceText(audience) {
-  if (audience?.mode === "interest_bound" && audience.interests?.length) return `Only people interested in ${audience.interests.join(", ")}`;
-  return "Advantage+ audience: Meta picks who sees each ad";
+  return audience?.mode === "interest_bound" && audience.interests?.length
+    ? `Delivery stays inside ${audience.interests.join(", ")}`
+    : "An Advantage+ audience, so Meta picks who sees each ad";
 }
 
 export function renderSettingsBlock(ctx) {
   if (!ctx) return "";
   const { strategy } = ctx;
   const where = destination(ctx);
-  const rows = [
-    { label: "Campaign type", value: OBJECTIVE_LABEL[strategy.objective] || strategy.objective, note: clean(strategy.objective_why) },
-    where ? { label: strategy.objective === "LEADS" ? "Where people sign up" : "Where people go", value: where } : null,
-    { label: "Who sees the ads", value: audienceText(strategy.audience), note: clean(strategy.audience?.reason) },
-    { label: "Location", value: geoText(strategy.geo) },
-    { label: "Watch window", value: `${strategy.duration_days} days, with no end date`, note: clean(strategy.duration_why) },
-    { label: "Offer", value: clean(strategy.offer?.description) || "None. The ads run at full price" },
-    { label: "Bidding", value: BIDDING[strategy.bid_posture] || BIDDING.neutral },
-  ].filter(Boolean).map((r) => (r.note ? r : { label: r.label, value: r.value }));
-  return join(heading("Campaign settings"), fence("facts", { rows }));
+  const offer = clean(strategy.offer?.description);
+  return join(
+    label("How it's set up"),
+    para(`${OBJECTIVE_LABEL[strategy.objective] || strategy.objective}${where ? `, with the result landing on ${where}` : ""}`, clean(strategy.objective_why)),
+    para(`${audienceText(strategy.audience)}, across ${geoText(strategy.geo)}`, clean(strategy.audience?.reason)),
+    para(
+      `${BIDDING[strategy.bid_posture] || BIDDING.neutral}, ${offer ? `the offer is ${lowerFirst(offer)}` : "no offer, so the ads run at full price"}, and the window is ${strategy.duration_days} days with no end date`,
+      clean(strategy.duration_why),
+    ),
+  );
 }

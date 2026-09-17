@@ -2,13 +2,13 @@
 
 import { useMemo } from "react";
 import { parseDocBlock } from "./docBlock";
-import StatCards from "./StatCards";
+import SectionLabel from "./SectionLabel";
+import NumberRun from "./NumberRun";
 import CostBars from "./CostBars";
-import FactRows from "./FactRows";
-import AdCards from "./AdCards";
-import WatchTimeline from "./WatchTimeline";
+import AdBriefs from "./AdBriefs";
+import WhenList from "./WhenList";
 
-const KINDS = { stats: StatCards, bars: CostBars, facts: FactRows, ads: AdCards, timeline: WatchTimeline };
+const KINDS = { label: SectionLabel, runs: NumberRun, bars: CostBars, ads: AdBriefs, when: WhenList };
 
 /**
  * One section of a strategy document, drawn from the data the server put in its fenced

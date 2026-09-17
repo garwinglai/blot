@@ -1,22 +1,20 @@
 /**
- * Every ad in the strategy on record, as cards grouped by angle, with its copy exactly as
- * recorded.
+ * Every ad in the strategy on record, grouped by angle, with its copy exactly as recorded.
  *
  * Blot writes ADS_MARKER where the ads belong and this fills it, on the stream and in the
  * saved message. The owner approves the words the build will use, never a retelling of
- * them, and every ad shows its hook, primary text, headline, offer and picture in one
- * place. Pure.
+ * them: hook, primary text, headline, offer and which picture it runs. Pure.
  */
 import { adLabel } from "@/lib/ads/creative/adNumbering";
-import { clean, fence, heading, join } from "./strategyDoc/docFormat";
+import { clean, fence, join } from "./strategyDoc/docFormat";
 
 export const ADS_MARKER = "{{ads}}";
 
 function picture(ad, urls) {
   const url = ad.asset_id ? urls.get(ad.asset_id) || null : null;
-  if (ad.creative_source === "owner_asset") return { text: "Your finished ad, run as it is", image_url: url };
-  if (ad.creative_source === "owner_reference") return { text: `A new image based on ${ad.asset_id ? "your image" : "the Research ad you shared"}`, image_url: url };
-  return { text: "A new image, made once you approve its prompt", image_url: null };
+  if (ad.creative_source === "owner_asset") return { text: "your finished ad, run as it is", image_url: url };
+  if (ad.creative_source === "owner_reference") return { text: `a new image based on ${ad.asset_id ? "your image" : "the Research ad you shared"}`, image_url: url };
+  return { text: "a new image, made once you approve its prompt", image_url: null };
 }
 
 export function renderAdsBlock(ctx) {
@@ -37,13 +35,11 @@ export function renderAdsBlock(ctx) {
       headline: clean(ad.headline),
       offer: offered ? clean(offer.description) : null,
       picture: picture(ad, urls),
-      why: clean(ad.buyer_reason) || null,
     });
   });
   const n = strategy.ads.length;
   return join(
-    heading(`The ${n} ${n === 1 ? "ad" : "ads"} we'll run`),
+    fence("ads", { title: `The ${n} ${n === 1 ? "ad" : "ads"} we'll run`, angles: [...angles.values()] }),
     clean(strategy.structure_why),
-    fence("ads", { note: offer?.description ? null : "No offer. These ads run at full price.", angles: [...angles.values()] }),
   );
 }
