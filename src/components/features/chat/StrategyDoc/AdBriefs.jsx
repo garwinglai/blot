@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { ArrowsPointingInIcon, ArrowsPointingOutIcon } from "@heroicons/react/16/solid";
 import SectionLabel from "./SectionLabel";
 
@@ -12,14 +13,26 @@ import SectionLabel from "./SectionLabel";
  * paragraphs of a brief rather than four boxes.
  */
 
+/** Shut, and open: the picture's height, with its width always left to the image. */
+const SHUT_PX = 96;
+const OPEN_PX = 384;
+
 /**
- * The ad's own picture, at the shape it will run in: height fixed, width from the image,
- * so a square, a 4:5 and a story each keep their own frame rather than being cropped to a
+ * The ad's own picture, at the shape it will run in: height set, width from the image, so
+ * a square, a 4:5 and a story each keep their own frame rather than being cropped to a
  * square. Big enough to recognise the ad, and it opens to a readable size in place, the
  * same toggle the generated-image cards use.
+ *
+ * ⚠️ The height is what animates, not a transform. A scaled-up thumbnail would leave the
+ * frame around it at its final size from the first frame, and the glyph stretched with it.
+ * Growing the real height reflows every frame, so the border hugs the picture throughout.
  */
 function Picture({ url, label }) {
   const [open, setOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
+  // The same object growing, so the reader keeps hold of what they clicked. Reduced
+  // motion gets the end state, which is the whole point of the click.
+  const grow = { duration: reduceMotion ? 0 : 0.24, ease: [0.22, 0.61, 0.36, 1] };
   // One object either way: the thumbnail becomes the picture, and the picture closes it.
   const toggle = (
     <button
@@ -28,7 +41,15 @@ function Picture({ url, label }) {
       aria-label={open ? `Shrink ${label}` : `Enlarge ${label}`}
       className={`group relative block w-fit shrink-0 overflow-hidden rounded border border-silver/40 ${open ? "cursor-zoom-out" : "cursor-zoom-in"}`}
     >
-      <img src={url} alt={open ? label : ""} className={`w-auto max-w-full ${open ? "max-h-96" : "h-24"}`} loading="lazy" />
+      <motion.img
+        src={url}
+        alt={open ? label : ""}
+        loading="lazy"
+        initial={false}
+        animate={{ maxHeight: open ? OPEN_PX : SHUT_PX }}
+        transition={grow}
+        className="h-auto w-auto max-w-full"
+      />
       {/* The glyph is the affordance: nothing else says a 36px thumbnail can be opened. */}
       <span
         aria-hidden="true"
@@ -38,8 +59,14 @@ function Picture({ url, label }) {
       </span>
     </button>
   );
-  // Open, it takes a line of its own; closed, it sits in the line of detail with the rest.
-  return open ? <div className="w-full">{toggle}</div> : toggle;
+  /**
+   * Open, it takes a line of its own; closed, it sits in the line of detail with the rest.
+   *
+   * ⚠️ One element either way. Wrapping only when open remounted the picture, so it jumped
+   * to its new size instead of growing into it. `contents` keeps the wrapper out of the
+   * layout while the button stays put in the tree.
+   */
+  return <div className={open ? "w-full" : "contents"}>{toggle}</div>;
 }
 
 function AdBrief({ ad }) {

@@ -42,8 +42,10 @@ describe("StrategyDocBlock", () => {
     }));
     expect(out).toContain('aria-label="Enlarge the image for Ad 1"');
     expect(out).toContain("cursor-zoom-in");
-    // The shape is the ad's own: a fixed height with the width left to the image.
-    expect(out).toContain("w-auto max-w-full h-24");
+    // The shape is the ad's own: a set height with the width left to the image, and the
+    // height is what animates open, so the frame hugs the picture the whole way.
+    expect(out).toContain("h-auto w-auto max-w-full");
+    expect(out).toContain("max-height:96px");
     expect(out).not.toContain("object-cover");
     expect(out).toContain("https://x/a1.png");
     // Ad 2 has no picture of its own yet, so there is nothing to open.
