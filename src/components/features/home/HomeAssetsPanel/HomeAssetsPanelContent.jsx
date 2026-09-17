@@ -2,21 +2,13 @@
 
 import { SkeletonCards } from "@/components/ui";
 import AssetCardCompact from "./AssetCardCompact";
+import { dealIntoColumns } from "./masonryColumns";
+import useColumnCount from "./useColumnCount";
 
 /**
- * Masonry columns, not a grid, because assets come in mixed aspect ratios and a
- * grid row is as tall as its tallest cell. Cards keep their real shape.
- *
- * Four columns is the ceiling, so the default panel width reads the same on
- * every monitor.
- *
- * The breakpoints are container queries, not viewport ones, because the panel is
- * resizable. Needs the `@container` on the scroller below.
+ * The skeleton is a grid of squares sized by container queries, with the same
+ * breakpoints as columnCountFor. Needs the `@container` on its scroller.
  */
-const MASONRY_COLUMNS =
-  "columns-1 @min-[300px]:columns-2 @min-[440px]:columns-3 @min-[600px]:columns-4";
-
-/** The skeleton is a grid of squares, so it needs the same counts spelled its way. */
 const SKELETON_COLUMNS =
   "grid-cols-1 @min-[300px]:grid-cols-2 @min-[440px]:grid-cols-3 @min-[600px]:grid-cols-4";
 
@@ -33,6 +25,8 @@ export default function HomeAssetsPanelContent({
   selectedIds,
   onToggleSelect,
 }) {
+  const [scrollerRef, columnCount] = useColumnCount();
+
   // Placeholders use the same column counts as the real cards, so assets land
   // where the rectangles already are.
   if (isLoading) {
@@ -74,27 +68,38 @@ export default function HomeAssetsPanelContent({
     );
   }
 
+  /**
+   * Masonry, not a grid, because assets come in mixed aspect ratios and a grid
+   * row is as tall as its tallest cell. Cards keep their real shape.
+   *
+   * Dealt into flex columns rather than CSS `columns`, because CSS columns fill
+   * the first column top to bottom. Dealing keeps the newest-first list reading
+   * left to right, row by row.
+   */
+  const columns = dealIntoColumns(assets, isCollapsed ? 1 : columnCount);
+
   return (
     <div
-      className={`@container flex-1 overflow-y-auto min-h-0 py-3 px-2 transition-colors ${isDragging ? "ring-2 ring-inset ring-plum/50 bg-plum/5" : ""
+      ref={scrollerRef}
+      className={`flex-1 overflow-y-auto min-h-0 py-3 px-2 transition-colors ${isDragging ? "ring-2 ring-inset ring-plum/50 bg-plum/5" : ""
         }`}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <div className={`gap-3 ${isCollapsed ? "columns-1" : MASONRY_COLUMNS}`}>
-        {assets.map((asset) => (
-          // gap-3 above is the COLUMN gap only — columns have no row gap, so the
-          // space between stacked cards is this mb-3. break-inside-avoid is what
-          // stops a card being sliced in half across a column boundary.
-          <div key={asset.id} className="mb-3 break-inside-avoid">
-            <AssetCardCompact
-              asset={asset}
-              onRename={onRename}
-              onCategoryChange={onCategoryChange}
-              selected={selectedIds?.has(asset.id)}
-              onToggleSelect={onToggleSelect}
-            />
+      <div className="flex items-start gap-3">
+        {columns.map((column, i) => (
+          <div key={i} className="flex min-w-0 flex-1 flex-col gap-3">
+            {column.map((asset) => (
+              <AssetCardCompact
+                key={asset.id}
+                asset={asset}
+                onRename={onRename}
+                onCategoryChange={onCategoryChange}
+                selected={selectedIds?.has(asset.id)}
+                onToggleSelect={onToggleSelect}
+              />
+            ))}
           </div>
         ))}
       </div>
