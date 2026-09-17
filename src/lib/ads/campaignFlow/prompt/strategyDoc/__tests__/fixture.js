@@ -15,6 +15,11 @@ export const STRATEGY = {
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: "WEBSITE", bid_posture: "neutral",
   audience: { mode: "advantage_plus", interests: [], reason: "The pixel has 94 leads to learn from." },
+  findings: [{ claim: "Your pixel recorded 94 leads in 28 days. Meta has signal to learn from.", source: "account" }],
+  opening: "A leads campaign at $50 a day that tests which reason gets founders to start a trial.",
+  tradeoffs: "A signup isn't a paying customer yet.",
+  fix_before_launch: [{ problem: "Your page takes 4.4s to load on a phone", fix: "compress the hero images" }],
+  still_open: [{ missing: "How long a subscriber stays", changes: "It sets the most a signup can cost.", send: "Reply with a rough number of months." }],
   watch_plan: [
     { stretch: "First 2-3 days", watch: "All 4 ads approved and spending $50 a day", triggers: [{ kind: "setup", condition: "An ad is rejected", action: "I'll tell you which ad and ask you to approve the fix." }] },
     { stretch: "First week", watch: "Click rate by angle", triggers: [{ kind: "data", condition: "if one angle's click rate is half the other's after 5,000 views each", action: "I'll ask you to approve moving its $25 a day to the other angle" }] },

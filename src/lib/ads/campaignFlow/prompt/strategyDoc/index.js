@@ -1,8 +1,11 @@
 /**
- * The strategy document's sections Blot places by marker. Each marker is replaced with a
- * section drawn from the strategy on record, heading included, on the stream and in the
- * saved message, so the numbers, ads and plan the owner reads are the ones recorded.
- * Blot writes the reasoning around them. Pure.
+ * The strategy document, drawn from the strategy on record so the numbers, ads and plan
+ * the owner reads are the ones recorded.
+ *
+ * The first proposal is the whole document, assembled here in a fixed order with Blot's
+ * own words taken from what it recorded (renderStrategyDocument). A revision is Blot's
+ * reply with a marker for each section the change moved, each replaced with that section,
+ * heading included, on the stream and in the saved message (strategyDocBlocks). Pure.
  */
 import { ADS_MARKER, renderAdsBlock } from "../renderAdsBlock";
 import { WATCH_PLAN_MARKER, renderWatchPlanBlock } from "../renderWatchPlanBlock";
@@ -13,6 +16,8 @@ import { TEST_MARKER, renderTestBlock } from "./testBlock";
 import { BUYER_MARKER, renderBuyerBlock } from "./buyerBlock";
 import { SETTINGS_MARKER, renderSettingsBlock } from "./settingsBlock";
 import { NEXT_STEPS_MARKER, renderNextStepsBlock } from "./nextStepsBlock";
+import { renderFindingsBlock, renderFixBlock, renderStillOpenBlock } from "./proseBlocks";
+import { clean, join } from "./docFormat";
 
 export { strategyDocContext } from "./docContext";
 export {
@@ -30,6 +35,28 @@ const BLOCKS = [
   [WATCH_PLAN_MARKER, renderWatchPlanBlock],
   [NEXT_STEPS_MARKER, renderNextStepsBlock],
 ];
+
+/** The whole first proposal, ending with the button that agrees it. Empty without a strategy. */
+export function renderStrategyDocument(ctx, { goButton = null } = {}) {
+  if (!ctx?.strategy) return "";
+  return join(
+    clean(ctx.strategy.opening),
+    renderSummaryBlock(ctx),
+    renderFindingsBlock(ctx),
+    renderGoalCostBlock(ctx),
+    renderBudgetBlock(ctx),
+    clean(ctx.strategy.tradeoffs),
+    renderTestBlock(ctx),
+    renderBuyerBlock(ctx),
+    renderAdsBlock(ctx),
+    renderSettingsBlock(ctx),
+    renderWatchPlanBlock(ctx),
+    renderFixBlock(ctx),
+    renderStillOpenBlock(ctx),
+    renderNextStepsBlock(ctx),
+    goButton,
+  );
+}
 
 /** Each marker with its renderer, reading the context when the marker lands. */
 export function strategyDocBlocks(readContext) {

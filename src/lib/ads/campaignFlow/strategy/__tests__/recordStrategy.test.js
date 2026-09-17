@@ -27,7 +27,7 @@ const leads = (over) => strategyInputSchema.parse({
   buyer: { who: "founders", does_today: "hire freelancers", believes: "creative needs a retainer", friction: "trust", trigger: "a tired ad" },
   awareness: "problem_aware", offer: null, ads: [ad("Tired ads"), ad("No retainer")],
   test_plan: { question: "which reason books more calls", compares: "nothing", judged_on: "results" },
-  structure_why: "two angles", findings: [{ claim: "They close 1 in 4 calls", source: "owner" }], watch_plan: [{ stretch: "Every day", watch: "Whether it spends and the ads are live", triggers: [{ kind: "delivery", condition: "spend is under half the daily budget for two days", action: "check the ads and budget" }] }], change_summary: null, ...over,
+  structure_why: "two angles", findings: [{ claim: "They close 1 in 4 calls", source: "owner" }], opening: "A test.", tradeoffs: "", fix_before_launch: [], still_open: [], watch_plan: [{ stretch: "Every day", watch: "Whether it spends and the ads are live", triggers: [{ kind: "delivery", condition: "spend is under half the daily budget for two days", action: "check the ads and budget" }] }], change_summary: null, ...over,
 });
 
 const priced = {

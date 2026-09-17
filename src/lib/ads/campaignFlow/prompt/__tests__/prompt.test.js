@@ -51,11 +51,9 @@ describe("renderCampaignTail", () => {
 
   it("asks for the strategy to be recorded before it is written", () => {
     const tail = renderCampaignTail({ phase: PHASES.STRATEGY, research: { ...research, gaps: [] } });
-    expect(tail).toMatch(/First call propose_strategy/);
-    expect(tail).toContain("go_button");
-    const order = ["{{summary}}", "## What I found", "{{goal_cost}}", "{{budget}}", "{{test}}", "{{buyer}}", "{{ads}}", "{{settings}}", "{{watch_plan}}", "{{next_steps}}", "go_button propose_strategy returned"];
-    expect(order.map((s) => tail.indexOf(s))).toEqual(order.map((s) => tail.indexOf(s)).sort((a, b) => a - b));
-    expect(order.every((s) => tail.includes(s))).toBe(true);
+    expect(tail).toMatch(/Call propose_strategy with the whole strategy/);
+    expect(tail).toContain("The owner reads the strategy as a document drawn from what you record");
+    expect(tail).toContain("your reply is one short line");
     expect(tail).toContain("decide what the test has to answer and what judges it, then size the ads to answer it");
   });
 

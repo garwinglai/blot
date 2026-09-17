@@ -27,6 +27,7 @@ const strategy = (over = {}) => strategyInputSchema.parse({
   test_plan: { question: "which angle brings buyers cheaper", compares: "angles", judged_on: "results" },
   structure_why: "two ads, one per angle, so each gets half the budget",
   findings: [{ claim: "Their page has no proof above the fold", source: "page" }],
+  opening: "A test.", tradeoffs: "", fix_before_launch: [], still_open: [], 
   watch_plan: [{ stretch: "Every day", watch: "Whether it spends and the ads are live", triggers: [{ kind: "delivery", condition: "spend is under half the daily budget for two days", action: "check the ads and budget" }] }],
   change_summary: null, ...over,
 });

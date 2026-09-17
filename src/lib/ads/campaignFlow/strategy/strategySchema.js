@@ -43,7 +43,7 @@ const placeSchema = z.object({
 
 export const strategyInputSchema = z.object({
   findings: z.array(z.object({
-    claim: z.string().describe("A finding the strategy rests on, stated plainly."),
+    claim: z.string().describe("A finding the strategy rests on, shown to the owner as a bullet under What I found: one sentence of fact with its number, then one on what it means for them. The cost evidence, budget math, ads and settings have their own sections."),
     source: z.enum(EVIDENCE_SOURCES).describe("Which part of the research it comes from, or owner for something they said."),
   })).min(1),
   objective: z.enum(OBJECTIVES),
@@ -100,8 +100,19 @@ export const strategyInputSchema = z.object({
     triggers: z.array(z.object({
       kind: z.enum(["setup", "delivery", "data"]).describe("setup: the build went wrong, such as an ad rejected or never published, or the pixel or form not recording. delivery: Meta isn't spending the budget the way it should, spending too little or too much. data: what came in says something, such as enough to make a call or a cost running off the goal."),
       condition: z.string().describe("What sets it off, as something Meta reports, with the number that trips it: a status, spend, a count, a cost."),
-      action: z.string().describe("What you do when it happens: a sentence starting with I'll that names the exact change, on which ad or angle, and by how much. When the change needs their approval, say you'll ask them to approve it."),
+      action: z.string().describe("What you do when it happens: a sentence starting with I'll that names the exact change, on which ad or angle, and by how much. Every change to the campaign, such as pausing, budget, audience or new ads, waits for their approval, so say you'll ask them to approve it."),
     })).min(1),
   })).min(1).describe("How you'll run it once live, stretch by stretch, the way a good buyer runs a campaign. Each stretch says what you watch and what would make you act."),
+  opening: z.string().describe("The one or two sentences the strategy opens with: what this campaign is and the one thing it tests."),
+  tradeoffs: z.string().describe("What this plan gives up, in one to three plain sentences the other sections don't already say. Empty when there is nothing to add."),
+  fix_before_launch: z.array(z.object({
+    problem: z.string().describe("One sentence: what is wrong, with its number, such as on their page or pixel."),
+    fix: z.string().describe("One sentence: what to change."),
+  })).describe("What should be fixed before the campaign spends. Empty when nothing is."),
+  still_open: z.array(z.object({
+    missing: z.string().describe("What is missing, in a few words."),
+    changes: z.string().describe("One sentence: what knowing it would change in the plan."),
+    send: z.string().describe("One sentence telling them how to send it to you."),
+  })).describe("What they went ahead without that would change the plan. Empty when nothing is."),
   change_summary: z.string().nullable().describe("On a revision: what changed from the last version and why. Null on the first proposal."),
 });

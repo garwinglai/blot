@@ -22,6 +22,7 @@ const strategy = (over = {}) => ({
   awareness: "solution_aware", offer: null,
   ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
   findings: [{ claim: "x", source: "page" }],
+  opening: "A test.", tradeoffs: "", fix_before_launch: [], still_open: [], 
   watch_plan: [{ stretch: "Every day", watch: "Whether it spends", triggers: [{ kind: "delivery", condition: "spend stalls", action: "check it" }] }],
   change_summary: null, ...over,
 });

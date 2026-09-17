@@ -11,7 +11,7 @@ import { currentStrategy } from "../strategy/strategyRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { destinationQuestion } from "../research/gaps";
 import {
-  ADS_MARKER, WATCH_PLAN_MARKER, SUMMARY_MARKER, GOAL_COST_MARKER, BUDGET_MARKER, TEST_MARKER, BUYER_MARKER, SETTINGS_MARKER, NEXT_STEPS_MARKER,
+  ADS_MARKER, WATCH_PLAN_MARKER, SUMMARY_MARKER, GOAL_COST_MARKER, BUDGET_MARKER, TEST_MARKER, SETTINGS_MARKER,
 } from "./strategyDoc";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
@@ -94,25 +94,9 @@ function gapsBrief({ research, closedGaps, wentAheadOn }) {
 const BLUEPRINT = `Write the strategy now, from [RESEARCH] and what the owner said.
 Design it the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, then size the ads to answer it.
 The goal cost per result is yours to set, and everything else is sized from it. The category estimate in PRICING is one piece of evidence; what this account's own ads have cost to be seen and per ad-driven result, and what its pixel records from every source, are others. Weigh them, and say in goal_cost_why which the goal rests on. When it isn't the account's own ad results, say there why you set those aside, and keep a pixel count from every source apart from what their ads produced.
-Every text field you record is shown to the owner as written, so write each one the way you'd brief a busy owner: short sentences, everyday words, the number in the claim.
-First call propose_strategy with the whole strategy. It returns the numbers and the tradeoffs, or what to fix first. Fix it and call again until it goes through.
-Then write the strategy for the owner as a document, in exactly this order. Each marker goes on its own line and is replaced with that section, its heading included, drawn from what you recorded. So leave out those headings and never retype what a section shows.
-1. One or two sentences: what this campaign is and the one thing it tests.
-2. ${SUMMARY_MARKER}
-3. "## What I found": one bullet per finding the plan rests on. Each is the fact with its number, then what it means for them. Leave out what the sections below show: the cost evidence, the budget math, the ads and the settings.
-4. ${GOAL_COST_MARKER}
-5. ${BUDGET_MARKER}
-6. The tradeoffs from propose_strategy that the budget section doesn't already say, in one to three plain sentences. Skip this when it says them all.
-7. ${TEST_MARKER}
-8. ${BUYER_MARKER}
-9. ${ADS_MARKER}
-10. ${SETTINGS_MARKER}
-11. ${WATCH_PLAN_MARKER}
-12. Only when something should be fixed before launch, such as on their page or pixel: "## Fix before launch", one bullet each: the problem, then the fix.
-13. Only when they went ahead without something: "## Still open", one bullet each: what is missing, what it changes, and how to send it to you.
-14. ${NEXT_STEPS_MARKER}
-15. The go_button propose_strategy returned, on its own line, as the last thing in the message.
-Write the parts in your own words the same way: short sentences that each carry a fact or a decision. Say exactly what you will do and what they need to do.`;
+The owner reads the strategy as a document drawn from what you record: the opening, what you found, the goal and its evidence, the budget, the test, the buyer, the ads, the settings, how you'll run it, what to fix before launch, what is still open, and what happens next. Every text field is shown as written, so write each one the way you'd brief a busy owner: short sentences in everyday words, each carrying a fact or a decision, with the number in the claim. Say exactly what you will do and what they need to do.
+Call propose_strategy with the whole strategy. It returns the numbers and the tradeoffs, or what to fix first. Fix it and call again until it goes through; put any tradeoff the owner has to hear into tradeoffs.
+Once it goes through, the owner is shown the document with the button to approve it, so your reply is one short line.`;
 
 const onBenchmarks = (research) => (research?.sections?.economics?.options || []).some((o) => o.projected?.source === "category_research");
 
@@ -123,7 +107,7 @@ function strategyBrief({ strategy, closedGaps, research, wentAheadOn }) {
     "The strategy in [STRATEGY] is waiting on the owner.",
     closedGaps?.length ? `They just gave you what was open (${closedGaps.join(", ")}), and [RESEARCH] is read again with it. Call propose_strategy with the revised strategy so the numbers use it.${onBenchmarks(research) ? " The cost is still a benchmark, so any gap to break-even is what the test has to beat." : ""}` : null,
     "Answer questions about it from [STRATEGY] and [RESEARCH]. Its numbers are goals the test works toward, so say what they aim for and what would move them, never what will happen.",
-    `If they want something changed, or what they said changes your recommendation, make the call and call propose_strategy with the full revised strategy and a change_summary. Show what changed and what it did to the goals rather than the whole blueprint again. For each section the change moved, put its marker on its own line to show it as now recorded: ${[SUMMARY_MARKER, GOAL_COST_MARKER, BUDGET_MARKER, TEST_MARKER, ADS_MARKER, SETTINGS_MARKER, WATCH_PLAN_MARKER].join(", ")}.`,
+    `If they want something changed, or what they said changes your recommendation, make the call and call propose_strategy with the full revised strategy and a change_summary. Show what changed and what it did to the goals rather than the whole blueprint again. For each section the change moved, write its marker on a line by itself, exactly as shown, and it is replaced with that section as now recorded, heading and all: ${[SUMMARY_MARKER, GOAL_COST_MARKER, BUDGET_MARKER, TEST_MARKER, ADS_MARKER, SETTINGS_MARKER, WATCH_PLAN_MARKER].join(", ")}.`,
     `End every reply with [${agreeButtonLabel(strategy)}](/action/go) on its own line, so they can approve whenever they're ready.`,
   ].filter(Boolean).join("\n");
 }

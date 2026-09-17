@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { strategyDocBlocks, strategyDocContext } from "..";
+import { renderStrategyDocument, strategyDocBlocks, strategyDocContext } from "..";
 import { conversation, STRATEGY } from "./fixture";
 
 const ctx = (strategy) => strategyDocContext(conversation(strategy), { productId: "p1" });
@@ -80,5 +80,44 @@ describe("strategy document sections", () => {
 
   it("renders nothing without a strategy on record", () => {
     strategyDocBlocks(() => strategyDocContext({ metadata: {} }, { productId: "p1" })).forEach((b) => expect(b.render()).toBe(""));
+  });
+});
+
+describe("renderStrategyDocument", () => {
+  it("assembles the whole first proposal in order, Blot's words included, ending with the approve button", () => {
+    const doc = renderStrategyDocument(ctx(), { goButton: "[Approve and write image prompts](/action/go)" });
+    const order = [
+      "A leads campaign at $50 a day",
+      "```blot-stats",
+      "## What I found\n\n- **Your pixel recorded 94 leads in 28 days.** Meta has signal to learn from.",
+      "## How I set the goal cost",
+      "## What $50 a day can do",
+      "A signup isn't a paying customer yet.",
+      "## What we are testing",
+      "## Who the ads are for",
+      "## The 4 ads we'll run",
+      "## Campaign settings",
+      "## How I'll run it after launch",
+      "## Fix before launch\n\n- **Your page takes 4.4s to load on a phone.** Compress the hero images.",
+      "## Still open\n\n- **How long a subscriber stays.** It sets the most a signup can cost. Reply with a rough number of months.",
+      "## What happens next",
+      "[Approve and write image prompts](/action/go)",
+    ];
+    const at = order.map((s) => doc.indexOf(s));
+    expect(at.every((i) => i >= 0), JSON.stringify(at)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(doc.endsWith("[Approve and write image prompts](/action/go)")).toBe(true);
+    expect(doc).not.toContain("{{");
+  });
+
+  it("leaves out the optional sections when there's nothing in them", () => {
+    const doc = renderStrategyDocument(ctx({ ...STRATEGY, tradeoffs: "", fix_before_launch: [], still_open: [] }));
+    expect(doc).not.toContain("## Fix before launch");
+    expect(doc).not.toContain("## Still open");
+    expect(doc).not.toMatch(/\n\n\n/);
+  });
+
+  it("is empty without a strategy on record", () => {
+    expect(renderStrategyDocument(null)).toBe("");
   });
 });

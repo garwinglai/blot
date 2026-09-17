@@ -48,7 +48,7 @@ import { MODELS, QUALITY } from "@/lib/ai/core/modelRegistry";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import { withCurrentUserMessage } from "./simple/ownerQuote";
 import {
-  PHASES, hasCampaignIntent, resolveCampaignPhase, phaseSettings, inCampaignFlow,
+  PHASES, hasCampaignIntent, resolveCampaignPhase, phaseSettings, inCampaignFlow, agreeButtonLabel,
 } from "@/lib/ads/campaignFlow/phase";
 import { advanceCampaignFlow } from "@/lib/ads/campaignFlow/advanceCampaignFlow";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
@@ -60,7 +60,7 @@ import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
 import { chainMarkerFilters, createStreamedMarkerFilter, replaceMarker } from "@/lib/utils/streamedMarkerFilter";
-import { strategyDocBlocks, strategyDocContext } from "@/lib/ads/campaignFlow/prompt/strategyDoc";
+import { renderStrategyDocument, strategyDocBlocks, strategyDocContext } from "@/lib/ads/campaignFlow/prompt/strategyDoc";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
@@ -959,7 +959,15 @@ async function runBlotImpl(args) {
   // The strategy document's sections are drawn from the strategy on record, which
   // propose_strategy saved earlier in this same turn, so the owner reads the numbers and
   // copy the build will use.
-  const docBlocks = strategyDocBlocks(() => strategyDocContext(conversation, { productId: activeProductId, sharedImages }));
+  const docContext = () => strategyDocContext(conversation, { productId: activeProductId, sharedImages });
+  const docBlocks = strategyDocBlocks(docContext);
+  // The first proposal is the whole strategy document, assembled from what propose_strategy
+  // recorded, Blot's own words included. What Blot streams on that turn is held back, and
+  // only goes out if no strategy got recorded, so the turn still answers.
+  const composesDocument = Boolean(phaseRun.writesStrategy);
+  const readStrategyDocument = () => renderStrategyDocument(docContext(), {
+    goButton: `[${agreeButtonLabel(readStrategyRecord(conversation, { productId: activeProductId }))}](/action/go)`,
+  });
   const docFilter = chainMarkerFilters(docBlocks.map(({ marker, render }) => createStreamedMarkerFilter(marker, render)));
 
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
@@ -1068,7 +1076,7 @@ async function runBlotImpl(args) {
         streamedSoFar += chunk.content;
         // What goes ON THE WIRE is filtered, so a URL the model parroted back
         // never types itself across the bubble before the card replaces it.
-        const visible = imageFilter.feed(docFilter.feed(chunk.content));
+        const visible = composesDocument ? "" : imageFilter.feed(docFilter.feed(chunk.content));
         if (visible) {
           safeEnqueue(
             encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: visible })}\n\n`),
@@ -1095,6 +1103,13 @@ async function runBlotImpl(args) {
         );
       }
     }
+  }
+
+  const strategyDocument = composesDocument ? readStrategyDocument() : "";
+  if (composesDocument) {
+    const shown = strategyDocument
+      || (streamThrew ? "" : imageFilter.feed(docFilter.feed(streamedSoFar) + docFilter.flush()) + imageFilter.flush());
+    if (shown) safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: shown })}\n\n`));
   }
 
   // Truncated = the client disconnected AND the stream didn't finish naturally
@@ -1178,7 +1193,8 @@ async function runBlotImpl(args) {
     }
   }
 
-  let finalContent = docBlocks.reduce((text, { marker, render }) => replaceMarker(text, marker, render), stripXmlFromContent(fullContent));
+  let finalContent = strategyDocument
+    || docBlocks.reduce((text, { marker, render }) => replaceMarker(text, marker, render), stripXmlFromContent(fullContent));
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so
   // the card is the single render of it. No-op when the turn produced no image.
