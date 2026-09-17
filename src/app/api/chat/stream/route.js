@@ -29,8 +29,7 @@ import { runBuildMethodChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTrigg
 import { shouldAskBuildMethod } from "./shouldAskBuildMethod";
 import { onScreenCampaignNote } from "./onScreenCampaignNote";
 import { chatIsBuildingNewCampaign } from "@/lib/ads/campaignFlow/buildingNewCampaign";
-import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
-import { persistSharedAssetIds } from "@/lib/ai/agents/blot/stateHelpers/persistSharedAssetIds";
+import { captureSharedAssets } from "./captureSharedAssets";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildCampaignAnalystContext } from "@/lib/ai/agents/analyst/routeHandler";
@@ -192,6 +191,14 @@ export async function POST(request) {
         headers: { "Content-Type": "application/json" },
       });
     }
+
+    // ── Capture what the owner shared, before any turn can return early ──
+    // The first campaign message often carries the ads they want to run, and several
+    // turns answer with a card and return without reaching the main path below. Saved
+    // here, those assets are still there when research reads the creatives.
+    await captureSharedAssets({
+      supabase, userId: user.id, conversationId, conversation, mentions, productImages: productImagesFromRequest,
+    });
 
     // Hard-pin to a campaign when asked (Report tab "Chat with Blot" / a recommendation card).
     // pin_campaign_id is an explicit "talk about THIS campaign" request, so re-pin even when the
@@ -1126,43 +1133,13 @@ export async function POST(request) {
             }
           }
 
-          // ── Capture shared images into working_draft ──
-          // The user can keep sharing images throughout the chat — #-mentioned
-          // library assets AND drag-drop uploads (the client now carries each
-          // upload's asset_id through productImages). persistAssetMentions
-          // accumulates them onto working_draft.user_inputs.asset_ids so the
-          // creative phase sees the FULL live set, not just the snapshot frozen
-          // into the plan. No-op when there's no working_draft or nothing new.
-          const uploadedAssetIds = (Array.isArray(productImagesFromRequest) ? productImagesFromRequest : [])
-            .map((p) => p?.assetId)
-            .filter((id) => typeof id === "string" && id);
-          if (mentions?.assets?.length || uploadedAssetIds.length) {
-            try {
-              await persistAssetMentions({
-                supabase,
-                userId: user.id,
-                conversationId,
-                conversation,
-                mentions,
-                extraAssetIds: uploadedAssetIds,
-              });
-            } catch {}
-            // Also persist to a durable, working-draft-INDEPENDENT store. The
-            // one-shot build_campaign flow never creates a working_draft, so
-            // persistAssetMentions above no-ops there and an asset shared on an
-            // earlier turn (a video especially) is invisible on the "build it"
-            // turn. shared_asset_ids survives across turns so the gather vision +
-            // build always see the full shared set.
-            try {
-              await persistSharedAssetIds({
-                supabase,
-                userId: user.id,
-                conversationId,
-                conversation,
-                assetIds: [...(mentions?.assets || []), ...uploadedAssetIds],
-              });
-            } catch {}
-          }
+          // ── Capture what the owner shared ──
+          // Already done before the early returns above; repeated here because the
+          // main path is also reached on turns those never see. captureSharedAssets
+          // no-ops when nothing is new.
+          await captureSharedAssets({
+            supabase, userId: user.id, conversationId, conversation, mentions, productImages: productImagesFromRequest,
+          });
 
           // ── Resolve creative-phase context ──
           // Campaign-pinned conversations with a plan in approved or
@@ -1212,7 +1189,7 @@ export async function POST(request) {
                 brandKit,
                 activeAdIndex,
                 // Live set of every image shared in this conversation (kept
-                // current by persistAssetMentions above, including uploads).
+                // current by captureSharedAssets, including uploads).
                 // The loader unions this with the plan's frozen asset_ids so
                 // mid-flow shares get classified + bound too.
                 sharedAssetIds: conversation?.metadata?.working_draft?.user_inputs?.asset_ids || [],
