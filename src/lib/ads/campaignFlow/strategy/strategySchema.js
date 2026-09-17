@@ -96,11 +96,11 @@ export const strategyInputSchema = z.object({
   }),
   watch_plan: z.array(z.object({
     stretch: z.string().describe("The stretch of time it covers, in plain words: every day, the first few days, the first week, once a winner holds."),
-    watch: z.string().describe("One short sentence on what you check in that stretch, naming the numbers you look at."),
+    watch: z.string().describe("What you check in that stretch, as a phrase of twelve words at most: \"Cost per lead against the goal, and click rate by angle\"."),
     triggers: z.array(z.object({
       kind: z.enum(["setup", "delivery", "data"]).describe("setup: the build went wrong, such as an ad rejected or never published, or the pixel or form not recording. delivery: Meta isn't spending the budget the way it should, spending too little or too much. data: what came in says something, such as enough to make a call or a cost running off the goal."),
-      condition: z.string().describe("What sets it off, as something Meta reports, with the number that trips it: a status, spend, a count, a cost."),
-      action: z.string().describe("What you do when it happens: a sentence starting with I'll that names the exact change, on which ad or angle, and by how much. Every change to the campaign, such as pausing, budget, audience or new ads, waits for their approval, so say you'll ask them to approve it."),
+      condition: z.string().describe("What trips it, with its number, in twelve words at most: \"spend under $35 a day for two days\", \"an ad is rejected\"."),
+      action: z.string().describe("What you do, in twelve words at most, starting with I'll and naming the change: \"I'll ask you to approve moving Angle 2's $25 a day to Angle 1\". Every change to the campaign waits for their approval, so say you'll ask for it."),
     })).min(1),
   })).min(1).describe("How you'll run it once live, stretch by stretch, the way a good buyer runs a campaign. Each stretch says what you watch and what would make you act."),
   opening: z.string().describe("The one or two sentences the strategy opens with: what this campaign is and the one thing it tests."),

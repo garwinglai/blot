@@ -31,6 +31,22 @@ describe("StrategyDocBlock", () => {
     expect(out).not.toContain("<h2");
   });
 
+  /** A 36px thumbnail of an ad the owner shared is unreadable, so it has to open. */
+  it("gives an ad's own picture a control that enlarges it", () => {
+    const out = html("ads", JSON.stringify({
+      title: "The 2 ads we'll run",
+      angles: [{ name: "Comfort", ads: [
+        { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", picture: { text: "your finished ad, run as it is", image_url: "https://x/a1.png" } },
+        { label: "Ad 2", hook: "H2", primary_text: "P2", headline: "HL2", picture: { text: "a new image, made once you approve its prompt", image_url: null } },
+      ] }],
+    }));
+    expect(out).toContain('aria-label="Enlarge the image for Ad 1"');
+    expect(out).toContain("cursor-zoom-in");
+    expect(out).toContain("https://x/a1.png");
+    // Ad 2 has no picture of its own yet, so there is nothing to open.
+    expect(out.match(/aria-label="Enlarge/g)).toHaveLength(1);
+  });
+
   it("shows nothing for a block still arriving or of a kind it doesn't know", () => {
     expect(html("runs", '{"items":[{"label":"Da')).toBe("");
     expect(html("run", '{"items":[]}')).toBe("");

@@ -24,10 +24,18 @@ export const sentence = (text) => {
   return /[.!?]$/.test(s) ? s : `${s}.`;
 };
 
-/** "Advantage+ audience" mid-sentence, with "Meta" and other real names left alone. */
+/**
+ * A clause set mid-sentence: "An ad is rejected" reads as "if an ad is rejected".
+ *
+ * ⚠️ Names keep their capital. Live 2026-09-17 it read "if meta spends under $35",
+ * because the test was only whether the second letter was lowercase, which it is in Meta.
+ * An inner capital (CPM) already guarded itself; a plain name did not.
+ */
+const NAMES = /^(Meta|Facebook|Instagram|Blot|Advantage|Reels|Stories|Shopify|Google|iOS|Android)\b/;
 export const lowerFirst = (text) => {
   const t = clean(text).replace(/[.]$/, "");
-  return t.length > 1 && t[1] === t[1].toLowerCase() ? t[0].toLowerCase() + t.slice(1) : t;
+  if (t.length < 2 || NAMES.test(t)) return t;
+  return t[1] === t[1].toLowerCase() ? t[0].toLowerCase() + t.slice(1) : t;
 };
 
 export const moneyIn = (currency) => (cents) => (cents > 0 ? formatMoney(cents, currency) : null);

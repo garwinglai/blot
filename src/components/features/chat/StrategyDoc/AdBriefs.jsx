@@ -1,3 +1,9 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowsPointingInIcon, ArrowsPointingOutIcon } from "@heroicons/react/16/solid";
+import SectionLabel from "./SectionLabel";
+
 /**
  * Every ad, grouped by angle: the hook first because it is what stops the scroll, then
  * the copy as it will run, then the headline, offer and which picture it uses.
@@ -5,6 +11,35 @@
  * A left rule holds each ad together instead of a card, so four ads read as four
  * paragraphs of a brief rather than four boxes.
  */
+
+/**
+ * The ad's own picture. At 36px nobody can see what an ad they shared actually says, so
+ * it opens to a readable size in place, the same toggle the generated-image cards use.
+ */
+function Picture({ url, label }) {
+  const [open, setOpen] = useState(false);
+  // One object either way: the thumbnail becomes the picture, and the picture closes it.
+  const toggle = (
+    <button
+      type="button"
+      onClick={() => setOpen((v) => !v)}
+      aria-label={open ? `Shrink ${label}` : `Enlarge ${label}`}
+      className={`group relative block w-fit shrink-0 overflow-hidden rounded border border-silver/40 ${open ? "cursor-zoom-out" : "cursor-zoom-in"}`}
+    >
+      <img src={url} alt={open ? label : ""} className={open ? "max-h-96 w-auto max-w-full" : "h-9 w-9 object-cover"} loading="lazy" />
+      {/* The glyph is the affordance: nothing else says a 36px thumbnail can be opened. */}
+      <span
+        aria-hidden="true"
+        className={`absolute flex items-center justify-center bg-coal/45 text-cream opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${open ? "right-2 top-2 rounded-md p-1.5" : "inset-0"}`}
+      >
+        {open ? <ArrowsPointingInIcon className="h-3.5 w-3.5" /> : <ArrowsPointingOutIcon className="h-3.5 w-3.5" />}
+      </span>
+    </button>
+  );
+  // Open, it takes a line of its own; closed, it sits in the line of detail with the rest.
+  return open ? <div className="w-full">{toggle}</div> : toggle;
+}
+
 function AdBrief({ ad }) {
   return (
     <div className="border-l-2 border-plum/25 pl-3.5">
@@ -12,19 +47,15 @@ function AdBrief({ ad }) {
         <span className="text-slate">{ad.label} · </span>{ad.hook}
       </p>
       <p className="mt-1 text-[13px] leading-relaxed text-ink/85">{ad.primary_text}</p>
-      <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] leading-relaxed text-slate">
-        {ad.picture?.image_url && (
-          <img src={ad.picture.image_url} alt="" className="h-9 w-9 rounded border border-silver/40 object-cover" loading="lazy" />
-        )}
+      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] leading-relaxed text-slate">
+        {ad.picture?.image_url && <Picture url={ad.picture.image_url} label={`the image for ${ad.label}`} />}
         <span>Headline: {ad.headline}</span>
         {ad.offer && <span>· Offer: {ad.offer}</span>}
         {ad.picture?.text && <span>· Image: {ad.picture.text}</span>}
-      </p>
+      </div>
     </div>
   );
 }
-
-import SectionLabel from "./SectionLabel";
 
 export default function AdBriefs({ title, angles = [] }) {
   if (!angles.length) return null;
