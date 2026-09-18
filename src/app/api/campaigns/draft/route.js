@@ -14,7 +14,7 @@
  * Returns: { campaign_id, plan_id }
  *
  * The objective is normally ABSENT and that is deliberate: it is chosen on the
- * campaign page, where the owner can ask Blot about it (ObjectiveSetupCard).
+ * campaign page, where the owner can ask Blot about it (CampaignDetailsSection).
  * The draft exists from this call onward so it survives them walking away.
  */
 

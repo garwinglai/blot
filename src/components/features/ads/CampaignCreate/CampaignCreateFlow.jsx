@@ -12,13 +12,13 @@ import { useCreateManualDraft } from "./useCreateManualDraft";
  *   2. What it advertises. Both paths need this: Blot plans around the
  *      product's economics, and a hand-built campaign seeds its own from them.
  *
- * The objective is not asked here. It is the first thing on the campaign page,
- * where the owner can ask Blot about it (ObjectiveSetupCard). Ask only what the
- * draft cannot exist without.
+ * The objective is not asked here. It is the second field on the campaign page,
+ * where the owner can ask Blot about it, marked "Needs your input" like every
+ * other setting the draft cannot launch without. Ask only what the draft cannot
+ * EXIST without.
  *
- * `initialMethod` skips question 1 — chat asks the same fork with its own card
- * (BuildMethodChoice) and opens this already answered, so the owner is never
- * made to pick the same option twice.
+ * `initialMethod` skips question 1, for a caller that opens this flow on a method
+ * the owner has already chosen.
  *
  * The two paths diverge at the end:
  *   - Blot builds it → nothing is written. Blot creates the campaign itself

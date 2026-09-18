@@ -2,7 +2,7 @@
 
 import { useMoney } from "@/contexts/CurrencyContext";
 import {
-  hasStrategy, readAngles, readAudience, readBenchmarks, readMonitoringPlan, readStrategyFacts,
+  hasStrategy, readAngles, readAudience, readBenchmarks, readMonitoringPlan, readRoadmap, readStrategyFacts,
 } from "@/lib/ads/plan/readCampaignStrategy";
 import ReportSection from "./ReportSection";
 import StrategyFacts from "./StrategyFacts";
@@ -35,6 +35,12 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
   const b = readBenchmarks(planData);
   const hasBenchmarks = b.rows.length > 0 || !!b.projectedCostLowCents;
   const hasChecks = readMonitoringPlan(planData).length > 0;
+  // ⚠️ Gated like every other section. Roadmap draws nothing without a flight
+  // length, so an ungated heading left an empty "Timeline" on the page — which
+  // only ever happened on a hand-built draft, where the schedule is blank until
+  // the owner sets it. A heading with nothing under it reads as a section that
+  // failed to load, not as one with nothing to say.
+  const hasTimeline = !!readRoadmap(planData);
 
   // The header line is the Summary in one breath, so a glance at the top answers it.
   const meta = [
@@ -62,9 +68,11 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
         <OfferNote offer={planData.offer} />
       </ReportSection>
 
-      <ReportSection heading="Timeline">
-        <Roadmap planData={planData} />
-      </ReportSection>
+      {hasTimeline && (
+        <ReportSection heading="Timeline">
+          <Roadmap planData={planData} />
+        </ReportSection>
+      )}
 
       {angles.length > 0 && (
         <ReportSection heading="Ad angles" count={angles.length} note={audienceNote(readAudience(planData, angles))}>

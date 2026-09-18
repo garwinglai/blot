@@ -20,7 +20,10 @@
  *
  * The objective is one of those blanks: the draft saves before it's chosen, so
  * the owner can leave and return, and pick it on the campaign page with chat
- * beside it rather than in a modal on the way in.
+ * beside it rather than in a modal on the way in. It is asked there the way
+ * every other unfilled setting is — the Campaign objective field, ringed and
+ * marked "Needs your input" by completeness — and NOT as a card of its own, so
+ * a hand-built draft and a Blot-built one are the same page.
  *
  * Pure — no IO.
  */
@@ -32,7 +35,7 @@ import { buildCampaignName } from "./naming";
  * @param {Object} args
  * @param {string} [args.objective] — Meta objective enum (OUTCOME_SALES, …).
  *   NORMALLY ABSENT: the objective is chosen on the campaign page, where Blot is
- *   reachable, rather than on the way to it (see ObjectiveSetupCard).
+ *   reachable, rather than on the way to it (see CampaignDetailsSection).
  * @param {Object} [args.product] — the useProducts row this campaign advertises
  * @param {string} [args.brandName] — for the campaign's default name
  * @returns {Object} plan_data

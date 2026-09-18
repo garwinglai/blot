@@ -1,13 +1,23 @@
 "use client";
 
 /**
+ * ⚠️ NO PAGE PADDING AND NO OUTER MEASURE HERE. The builder's pane box owns both
+ * (see DraftBuilder's paneBox) and every pane is given the same inset so clicking
+ * through the tree does not move the page under the reader. These two carried
+ * their own `px-8 pt-8` on top of it while the filled plan beside them carried
+ * none — so the Plan step sat 32px further in on a hand-built draft, which only
+ * ever shows the empty state, than on one Blot wrote. A text measure is fine;
+ * a page inset is the pane's to give.
+ */
+
+/**
  * ⚠️ The loading state is the page's own shape, not SkeletonRows. Redraw it whenever
  * the page's shape changes: today that's the title and its one line, the Summary's
  * grid of cells, and the timeline bar.
  */
 export function PlanLoading() {
   return (
-    <div className="max-w-[50rem] px-8 pt-8 @max-[560px]:px-4 @max-[560px]:pt-5" role="status" aria-label="Loading the campaign plan">
+    <div role="status" aria-label="Loading the campaign plan">
       <div className="h-[22px] w-44 rounded-sm bg-silver/25" />
       <div className="mt-3 h-[12px] w-64 rounded-sm bg-silver/20" />
       <div className="mt-8 border-t border-silver/20 pt-7">
@@ -36,7 +46,7 @@ export function PlanLoading() {
 /** Nothing to show yet. Says so plainly, and says what fills it. */
 export default function PlanEmpty() {
   return (
-    <div className="max-w-[54ch] px-8 pt-8 @max-[560px]:px-4 @max-[560px]:pt-5">
+    <div className="max-w-[54ch]">
       <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink">
         Campaign Plan
       </h1>

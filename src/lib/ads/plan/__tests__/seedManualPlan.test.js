@@ -146,6 +146,41 @@ describe("seedManualPlan", () => {
     expect(r.campaign.missing.map((m) => m.key).sort()).toEqual(["budget", "schedule"]);
   });
 
+  /**
+   * ⚠️ A hand-built draft is saved before its objective is chosen, so it is named
+   * "Ellie Pad [by Blot]" while every Blot-built campaign is named
+   * "Sales | Ellie Pad [by Blot]" — the same convention with the first half
+   * missing, in the header, the nav tree, the drafts list, and the name Meta is
+   * given. Answering the objective is what completes it.
+   */
+  it("completes the campaign name when the objective is answered", () => {
+    const pd = seedManualPlan({ product });
+    expect(pd.campaign_name).toBe("Ellie Pad [by Blot]");
+    const next = deepMergePlanData(pd, buildObjectiveUpdate(pd, "OUTCOME_SALES"));
+    expect(next.campaign_name).toBe("Sales | Ellie Pad [by Blot]");
+  });
+
+  it("follows a later change of objective while the name is still the derived one", () => {
+    const seeded = seedManualPlan({ product });
+    const sales = deepMergePlanData(seeded, buildObjectiveUpdate(seeded, "OUTCOME_SALES"));
+    const traffic = deepMergePlanData(sales, buildObjectiveUpdate(sales, "OUTCOME_TRAFFIC"));
+    expect(traffic.campaign_name).toBe("Traffic | Ellie Pad [by Blot]");
+  });
+
+  // The guard that makes the above safe: anything the owner typed is theirs.
+  it("never overwrites a name the owner typed", () => {
+    const pd = { ...seedManualPlan({ product }), campaign_name: "Spring push" };
+    expect("campaign_name" in buildObjectiveUpdate(pd, "OUTCOME_SALES")).toBe(false);
+  });
+
+  it("leaves the name alone when there is no product to rebuild it from", () => {
+    // Named off the business, which plan_data does not record — so there is
+    // nothing to compare the stored name against, and guessing would be a rename.
+    const pd = seedManualPlan({ brandName: "Ellie" });
+    expect(pd.campaign_name).toBe("Ellie [by Blot]");
+    expect("campaign_name" in buildObjectiveUpdate(pd, "OUTCOME_SALES")).toBe(false);
+  });
+
   it("reports exactly the gaps the builder will mark", () => {
     const r = buildCompleteness({ planData: seedManualPlan({ objective: "OUTCOME_SALES", product }) });
     expect(r.ok).toBe(false);

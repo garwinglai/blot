@@ -185,6 +185,20 @@ describe("the Campaign Plan page", () => {
     expect(html).toContain("Test the angles");
   });
 
+  /**
+   * ⚠️ A hand-built draft reaches this page the moment it has a budget, and a
+   * hand-built draft is filled in one field at a time — so every section has to
+   * survive a plan that has some of its parts and not others. Timeline was the
+   * one ungated heading: with no flight length Roadmap drew nothing and the page
+   * carried a heading with a gap under it, which reads as a section that failed
+   * to load rather than one with nothing to say.
+   */
+  it("drops the Timeline too, rather than heading an empty gap", () => {
+    const html = render({ plan: { plan_data: { daily_budget_cents: 10000, objective: "SALES" } } });
+    expect(html).toContain("Summary");
+    expect(html).not.toContain("Timeline");
+  });
+
   it("has an honest empty state and survives a null plan", () => {
     expect(() => render({ plan: null })).not.toThrow();
     expect(render({ plan: { plan_data: { campaign_name: "Untitled" } } }))

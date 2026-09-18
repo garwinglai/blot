@@ -427,6 +427,24 @@ export async function PATCH(request, { params }) {
       }
     }
 
+    // Same idea for the name.
+    //
+    // ⚠️ THE NAME LIVES IN TWO PLACES AND BOTH ARE READ. `campaigns.name` is what
+    // the drafts list and the panel trail show; `plan_data.campaign_name` is what
+    // the builder's header and the Meta push read. The header's rename writes both
+    // itself, but nothing else did — so a name completed here (a hand-built draft
+    // gaining its objective, see renameForObjective) moved in the builder while the
+    // list it was opened from kept the old one. Mirrored once, server-side, so
+    // every writer of plan_data gets it right instead of each remembering to.
+    const nextName = updatePayload.plan_data?.campaign_name;
+    if (nextName && existing.campaign_entity_id && nextName !== existing.plan_data?.campaign_name) {
+      await supabase
+        .from("campaigns")
+        .update({ name: nextName })
+        .eq("id", existing.campaign_entity_id)
+        .eq("user_id", user.id);
+    }
+
     // Version bump + audit for post-launch plans only
     const isLaunched = existing.status !== "draft";
     let versionBump = { shouldBump: false, trigger: null };

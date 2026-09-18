@@ -32,6 +32,19 @@ const CampaignCreateFlow = dynamic(() => import("@/components/features/ads/Campa
 const STORAGE_KEY = "blot.campaigns.selectedAccountId";
 
 /**
+ * Where a campaign the owner just made opens: the Campaign step, the first thing
+ * to fill in. (Opening an EXISTING draft from the list starts on its strategy —
+ * see DraftsList — because by then there is reasoning to read first.)
+ *
+ * ⚠️ SAID OUT LOUD, NOT LEFT TO THE DEFAULT. Leaving a draft back to the list
+ * leaves its `?step=` behind in the URL, and CampaignDetailContent seeds from
+ * that URL when nothing is passed — so a new campaign opened right after looking
+ * at another one's ads landed on an empty Ads pane. An explicit step beats the
+ * leftover.
+ */
+const NEW_DRAFT_STEP = "plan";
+
+/**
  * Campaigns — the one panel for every campaign, at every stage.
  *
  * One title, one ad account, two tabs. On Meta is what is running; Drafts
@@ -47,8 +60,8 @@ const STORAGE_KEY = "blot.campaigns.selectedAccountId";
  *   "creative", "launch"). Read once when the draft opens, and it beats any `?step=` still
  *   in the URL from the last draft viewed.
  * @param {"manual"} [create] — open the create flow on that method's first
- *   unanswered question. Chat's build-method card sends "manual" here so the
- *   owner lands on "what are you advertising?" and then the builder.
+ *   unanswered question, so the owner lands on "what are you advertising?" and
+ *   then the builder.
  */
 export default function CampaignsPanel({ campaignId, tab, listTab, draftView = false, step, create = null }) {
   const { navigateToCampaign, openPanel, openTick } = useWorkspace();
@@ -76,7 +89,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
     if (stored) setSelectedAccountId(stored);
   }, []);
 
-  // Chat's "You build the campaign" button opens this panel with create="manual".
+  // Opening this panel with create="manual" lands straight on the manual builder.
   // Keyed on openTick — the panel stays mounted, so without it the flow would
   // reopen every time the panel was shown again with the same panelData.
   const createTickRef = useRef(null);
@@ -152,7 +165,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
     if (!created) return;
     // The wait is over — this campaign is being built by hand now.
     setAwaitingBlot(null);
-    openPanel("campaigns", { campaignId: created.campaignId, draftView: true });
+    openPanel("campaigns", { campaignId: created.campaignId, draftView: true, step: NEW_DRAFT_STEP });
   }
 
   // List stays mounted so navigating back from a detail is instant (no
@@ -281,7 +294,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
         onCancel={() => setCreateOpen(false)}
         onDraftCreated={({ campaignId: id }) => {
           setCreateOpen(false);
-          openPanel("campaigns", { campaignId: id, draftView: true });
+          openPanel("campaigns", { campaignId: id, draftView: true, step: NEW_DRAFT_STEP });
         }}
         onBlotStarted={(product) => {
           setCreateOpen(false);

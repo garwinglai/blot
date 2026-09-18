@@ -20,6 +20,7 @@ import { preservedLeadsEvent } from "./resolveOptimization";
 import { getAdSets, adSetContainerPartial } from "./adSetAccessors";
 import { optimizationEventOptions } from "./resolveOptimization";
 import { normalizeToBlotObjective, toMetaObjective } from "@/lib/ads/business/objectiveMapping";
+import { buildCampaignName } from "./naming";
 
 /**
  * Apply a per-ad-set transform across every ad-set structure on plan_data.
@@ -409,7 +410,39 @@ export function buildObjectiveUpdate(planData, objective) {
   if (Array.isArray(campaigns)) {
     update.campaigns = campaigns.map((c) => ({ ...c, objective: meta }));
   }
+
+  const renamed = renameForObjective(planData, meta);
+  if (renamed) update.campaign_name = renamed;
+
   return update;
+}
+
+/**
+ * The campaign's name, re-derived for a new objective — but ONLY while the name
+ * is still the one buildCampaignName produced.
+ *
+ * ⚠️ A HAND-BUILT DRAFT IS SAVED BEFORE ITS OBJECTIVE IS CHOSEN, so it is named
+ * "Ellie Pad [by Blot]" while every Blot-built campaign is named
+ * "Sales | Ellie Pad [by Blot]" — the same convention with the first half
+ * missing, in the header, the nav tree, the drafts list, and the name Meta
+ * receives. Answering the objective is what completes it.
+ *
+ * ⚠️ IT NEVER OVERWRITES A NAME SOMEONE TYPED. The guard is an equality check
+ * against the exact string buildCampaignName would have produced for the plan as
+ * it stands — no parsing of the stored name, so anything the owner wrote, or any
+ * name from a source that does not use this convention, fails the check and is
+ * left alone. Returns null when there is nothing to change.
+ */
+function renameForObjective(planData, metaObjective) {
+  const productName = planData?.product_focus?.name || null;
+  // No product means the name was built from the business, which plan_data does
+  // not record — there is nothing to compare against, so leave it be.
+  if (!productName) return null;
+  const current = planData?.campaigns?.[0]?.objective || planData?.objective || null;
+  const derived = buildCampaignName({ productName, objective: current });
+  if (planData?.campaign_name !== derived) return null;
+  const next = buildCampaignName({ productName, objective: metaObjective });
+  return next === derived ? null : next;
 }
 
 /**
