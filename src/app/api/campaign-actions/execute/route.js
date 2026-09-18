@@ -26,6 +26,9 @@ import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
 import { getAdSet } from "@/services/meta/adsets/read";
 import { bulkUpdateAds, archiveAd, addCreativeToAdSet, addCarouselToAdSet, addVideoToAdSet } from "@/services/meta/ads/write";
 import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/push";
+import { fetchLiveAdSetIdentity } from "@/services/meta/identity/liveAdSetIdentity";
+import { resolvePageAccessToken } from "@/services/meta/pages";
+import { fetchOrCreatePageBackedInstagramAccount } from "@/services/meta/instagram/pageBackedInstagram";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 import { snapshotEntityMetrics } from "@/services/analysis/snapshotEntityMetrics";
 import { syncAdSetBudget, syncCampaignBudget } from "@/lib/ads/plan/planBudgetSync";
@@ -188,6 +191,7 @@ export async function POST(request) {
         result = await executeAddCreative({
           accessToken, adAccountId, entity_id, actionParams: enrichedParams,
           timeZone: typeof timeZone === "string" ? timeZone : null,
+          integrationMetadata: integration.metadata || null,
         });
         break;
 
@@ -519,12 +523,33 @@ async function executeEditAdSet({ accessToken, entity_id, actionParams }) {
 }
 
 // ── Add a fresh creative to a live ad set (the creative-refresh executor) ────
-// Reuses addCreativeToAdSet (upload image → createCreative → createAd). Resolves the page/IG
-// identity the same way the launch path does (fetchPageId / fetchInstagramUserId) so the new ad
-// runs under the right Page. Adding an ad is a Meta significant edit → the ad set re-learns
-// (warned on the card). The image is uploaded as a durable hash inside addCreativeToAdSet.
+// Reuses addCreativeToAdSet (upload image → createCreative → createAd). Adding an ad is a
+// Meta significant edit → the ad set re-learns (warned on the card). The image is uploaded
+// as a durable hash inside addCreativeToAdSet.
+//
+// ⚠️ THE IDENTITY COMES FROM THE AD SET, NOT THE ACCOUNT. This used to call fetchPageId,
+// which reads the account's first promotable Page — so a refresh could post as a different
+// advertiser than the ads sitting beside it in the same ad set, and an owner who had since
+// changed their Page got it every time. The ads already running are the answer; the account
+// default is only the last resort for an ad set with nothing in it yet.
 
-async function executeAddCreative({ accessToken, adAccountId, entity_id, actionParams, timeZone = null }) {
+/**
+ * A page-backed Instagram id for this Page, or null when we can't get a token
+ * that acts as it. Creation is idempotent — Meta hands back the existing one.
+ */
+async function pageBackedIdentity({ accessToken, pageId, integrationMetadata }) {
+  const pageToken = await resolvePageAccessToken(accessToken, pageId, {
+    storedPageToken: integrationMetadata?.page_access_token || null,
+    storedPageId: integrationMetadata?.page_id || null,
+  });
+  if (!pageToken) return null;
+  const pbia = await fetchOrCreatePageBackedInstagramAccount({ pageAccessToken: pageToken, pageId });
+  return pbia.id || null;
+}
+
+async function executeAddCreative({
+  accessToken, adAccountId, entity_id, actionParams, timeZone = null, integrationMetadata = null,
+}) {
   const { media_type, cards, image_url, video_url, thumbnail_url, message, headline, description, link, cta_type, page_id, instagram_user_id, name, status, angle } = actionParams;
   // {Angle} | {Format} | {Launch date}, the name every Blot ad carries. A refresh has the
   // angle Blot wrote in words, not a motivation, so its words are the angle.
@@ -533,9 +558,23 @@ async function executeAddCreative({ accessToken, adAccountId, entity_id, actionP
     { timeZone },
   );
 
-  const pageId = page_id || (await fetchPageId(accessToken, adAccountId));
+  const live = await fetchLiveAdSetIdentity(accessToken, entity_id);
+  const pageId = page_id || live.pageId || (await fetchPageId(accessToken, adAccountId));
   if (!pageId) throw new Error("Couldn't resolve a Facebook Page to run the ad under. Connect a page in Settings.");
-  const igUserId = instagram_user_id || (await fetchInstagramUserId(accessToken, pageId));
+
+  // An Instagram account belongs to one Page, so the siblings' account is only
+  // reusable when the new ad runs from the same Page they do. Inheriting it is
+  // what keeps a refresh looking like the ads around it — including when the
+  // launch settled on a page-backed identity.
+  const samePageAsSiblings = live.pageId && String(live.pageId) === String(pageId);
+  const igUserId = instagram_user_id
+    || (samePageAsSiblings ? live.instagramUserId : null)
+    || (await fetchInstagramUserId(accessToken, pageId))
+    // Last resort, matching the launch path: a page-backed account so the ad has
+    // an Instagram identity at all. Without one, Meta serves it on Instagram
+    // under the Page but refuses any per-placement rule naming an Instagram
+    // position (subcode 1772103).
+    || (await pageBackedIdentity({ accessToken, pageId, integrationMetadata }));
 
   // Video: upload the clip → poll to ready → attach a thumbnail (all inside
   // addVideoToAdSet). Branch BEFORE the image path so a clip never hits /adimages.
