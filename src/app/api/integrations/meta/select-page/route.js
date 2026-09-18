@@ -11,7 +11,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { listAdvertisablePages } from "@/services/meta/pages";
+import { listAdvertisablePages, fetchPageCredentials } from "@/services/meta/pages";
 
 export async function POST(request) {
   try {
@@ -36,14 +36,17 @@ export async function POST(request) {
       return NextResponse.json({ error: "Meta integration not found" }, { status: 404 });
     }
 
-    // Find the page across the user's ad accounts. First match wins.
+    // Find the page across the user's ad accounts. First match wins. The token
+    // that found it is the one that can read it, so it comes along.
     let selected = null;
+    let selectedToken = null;
     for (const int of integrations) {
       try {
         const pages = await listAdvertisablePages(int.access_token, int.ad_account_id);
         const match = pages.find((p) => p.id === pageId);
         if (match) {
           selected = match;
+          selectedToken = int.access_token;
           break;
         }
       } catch (err) {
@@ -54,6 +57,18 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid page selection" }, { status: 400 });
     }
 
+    // ⚠️ THE PAGE'S OWN CREDENTIALS COME WITH IT. `page_access_token`,
+    // `instagram_id` and `instagram_username` all belong to whatever Page
+    // `page_id` names. Moving the pointer on its own left them pointing at the
+    // PREVIOUS Page, so lead forms were created on one Page while the ads ran
+    // from another, and the Instagram row named an account these ads never use.
+    //
+    // A read we can't make clears them rather than keeping them: no Instagram
+    // means the push makes a page-backed identity and the ads run under this
+    // Page's name, which is correct. The previous Page's Instagram would run
+    // them under someone else's brand.
+    const creds = await fetchPageCredentials(selectedToken, selected.id);
+
     // Write the page onto every Meta row so whichever row push resolves carries
     // it. Fail if any update errors — a partial write would silently launch on
     // the wrong page for one account.
@@ -62,7 +77,14 @@ export async function POST(request) {
         supabase
           .from("user_integrations")
           .update({
-            metadata: { ...int.metadata, page_id: selected.id, page_name: selected.name },
+            metadata: {
+              ...int.metadata,
+              page_id: selected.id,
+              page_name: creds?.page_name || selected.name,
+              page_access_token: creds?.page_access_token || null,
+              instagram_id: creds?.instagram_id || null,
+              instagram_username: creds?.instagram_username || null,
+            },
           })
           .eq("id", int.id)
       )

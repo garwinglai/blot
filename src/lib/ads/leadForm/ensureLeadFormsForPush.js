@@ -56,12 +56,17 @@ function planHasInstantForm(planData) {
  * @param {string}   args.accessToken   user/system Meta token (to resolve a Page token)
  * @param {string}   args.pageId
  * @param {string?}  args.storedPageToken  metadata.page_access_token, if captured at connect
+ * @param {string?}  args.storedPageId  the Page that token belongs to (metadata.page_id). A
+ *   campaign can pin its own Page, so the stored token is only usable when the two agree —
+ *   see resolvePageAccessToken.
  * @param {string}   args.campaignName  for the internal form name
  * @param {Function} [args.log]
  * @returns {Promise<{ planFormId: string|null, planFormName: string|null, error?: string, rawError?: string }>}
  */
 export async function ensureLeadFormsForPush({
-  planData, generatedAds = [], accessToken, pageId, storedPageToken = null, campaignName = "Leads", log,
+  planData, generatedAds = [], accessToken, pageId,
+  storedPageToken = null, storedPageId = null,
+  campaignName = "Leads", log,
 }) {
   const noop = () => {};
   const emit = typeof log === "function" ? log : noop;
@@ -71,7 +76,7 @@ export async function ensureLeadFormsForPush({
     return { planFormId: null, planFormName: null, error: "No Facebook Page is connected. Connect a Page before pushing." };
   }
 
-  const pageToken = await resolvePageAccessToken(accessToken, pageId, storedPageToken);
+  const pageToken = await resolvePageAccessToken(accessToken, pageId, { storedPageToken, storedPageId });
   if (!pageToken) {
     return {
       planFormId: null, planFormName: null,

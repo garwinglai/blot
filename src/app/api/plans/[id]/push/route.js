@@ -14,6 +14,7 @@ import { checkFundingSource, checkDestination } from "@/services/meta/checks";
 import { humanizeMetaError } from "@/services/meta/humanizeMetaError";
 import { resolveInstagramIdentity } from "@/lib/ads/business/instagramIdentity";
 import { fetchOrCreatePageBackedInstagramAccount } from "@/services/meta/instagram/pageBackedInstagram";
+import { resolvePageAccessToken } from "@/services/meta/pages";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
 import { ensureMetaImageHashes } from "@/services/meta/ads/ensureImageHash";
 import { ensureLeadFormsForPush } from "@/lib/ads/leadForm/ensureLeadFormsForPush";
@@ -226,14 +227,26 @@ export async function POST(request, { params }) {
     // Past the confirm gate: lock in the IG identity. Use the real account when
     // we have one; otherwise (user chose to launch anyway) create/reuse a
     // Page-Backed Instagram account so IG ads run under the Facebook Page.
+    //
+    // ⚠️ THE PAGE'S OWN TOKEN, NOT WHICHEVER ONE WE STORED. A page-backed
+    // account is created ON the Page, so the call needs a token that acts as
+    // THIS Page — and a campaign can pin a Page that is not the account's. The
+    // stored token was handed over raw, so a pinned Page produced no token, no
+    // page-backed account, and an ad with no Instagram identity at all: that is
+    // what drops per-placement crops, since their rules name Instagram
+    // positions and Meta refuses those without an identity (subcode 1772103).
     let instagramUserId = igIdentity.identityId;
     if (!instagramUserId) {
+      const pageToken = await resolvePageAccessToken(accessToken, adsPageId, {
+        storedPageToken: integration.metadata?.page_access_token || null,
+        storedPageId: integration.metadata?.page_id || null,
+      });
       const pbia = await fetchOrCreatePageBackedInstagramAccount({
-        pageAccessToken: integration.metadata?.page_access_token || null,
+        pageAccessToken: pageToken,
         pageId: adsPageId,
       });
       instagramUserId = pbia.id;
-      log("pbia_resolved", { id: pbia.id || null, created: pbia.created });
+      log("pbia_resolved", { id: pbia.id || null, created: pbia.created, hadPageToken: !!pageToken });
     }
 
     // ── Bridge the current cohort → Meta rows ──
@@ -438,6 +451,7 @@ export async function POST(request, { params }) {
             planData: plan.plan_data, generatedAds: generatedAds || [],
             accessToken, pageId: adsPageId,
             storedPageToken: integration.metadata?.page_access_token || null,
+            storedPageId: integration.metadata?.page_id || null,
             campaignName, log: streamLog,
           });
           if (leadForms.error) {
