@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 
@@ -15,20 +16,13 @@ export default function AdSetDetailedTargetingEditor({ isOpen, adSet, onClose, o
     () => (Array.isArray(adSet?.targeting?.interests) ? adSet.targeting.interests.filter((i) => i?.id && i?.name) : []),
     [adSet?.targeting?.interests],
   );
-  const [selected, setSelected] = useState(initial);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState([]);
+  const [selected, setSelected] = useSeedOnOpen(isOpen, initial);
+  const [query, setQuery] = useSeedOnOpen(isOpen, "");
+  const [results, setResults] = useSeedOnOpen(isOpen, []);
   const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState(null);
+  const [err, setErr] = useSeedOnOpen(isOpen, null);
   const reqIdRef = useRef(0);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setSelected(initial);
-    setQuery("");
-    setResults([]);
-    setErr(null);
-  }, [isOpen, initial]);
 
   // Debounced interest search. A monotonic request id guards against out-of-order
   // responses overwriting a newer query's results.
@@ -91,7 +85,7 @@ export default function AdSetDetailedTargetingEditor({ isOpen, adSet, onClose, o
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search interests, e.g. yoga, running, small business"
-          autoFocus
+          data-drawer-autofocus
           className="w-full text-[13px] px-3 py-2 rounded-md border border-slate/25 bg-paper text-ink focus:outline-none focus:ring-2 focus:ring-plum/30"
         />
         {loading && <p className="text-[12px] text-slate mt-2">Searching…</p>}

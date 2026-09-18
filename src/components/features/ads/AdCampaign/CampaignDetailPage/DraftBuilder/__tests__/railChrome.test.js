@@ -3,7 +3,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { widthToFit } from "../useRailWidth";
 import RailResizeHandle from "../RailResizeHandle";
-import NodeMarker from "../NodeMarker";
+import NodeMarker, { MARKER_SLOT } from "../NodeMarker";
 import BuilderNavTree from "../BuilderNavTree";
 import SetupStatusMarker from "../../SetupTab/SetupStatusMarker";
 
@@ -57,10 +57,15 @@ describe("tree markers", () => {
     }
   });
 
+  // ⚠️ THE ASSERTION IS THE SLOT, NOT THE WHOLE CLASS ATTRIBUTE. What must never
+  // change is the 16px box, because the label sits next to it and a resize on a
+  // state swap makes the whole tree jump. Decoration inside that box — the
+  // missing marker's apricot halo — is free, and pinning the exact string made a
+  // background colour look like a layout regression.
   it("keeps every state in the same 16px slot, so a swap never moves the label", () => {
     const states = [{ complete: true }, { missing: [{ label: "Image" }] }, { loading: true }, {}];
     for (const props of states) {
-      expect(renderToStaticMarkup(h(NodeMarker, props))).toContain(`class="shrink-0 inline-flex h-4 w-4 items-center justify-center"`);
+      expect(renderToStaticMarkup(h(NodeMarker, props))).toContain(MARKER_SLOT);
     }
   });
 

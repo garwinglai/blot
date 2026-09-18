@@ -6,11 +6,14 @@ import {
 } from "@/lib/ads/plan/readCampaignStrategy";
 import ReportSection from "./ReportSection";
 import StrategyFacts from "./StrategyFacts";
+import OfferNote from "./OfferNote";
 import Roadmap from "./Roadmap";
 import AnglesTested, { audienceNote } from "./AnglesTested";
 import Benchmarks from "./Benchmarks";
 import Monitoring from "./Monitoring";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
+import PriorKnowledge from "../PriorKnowledge";
+import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
 
 /**
  * The Campaign Plan: what runs, in what order, what it is measured against, and what
@@ -42,7 +45,7 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
   ].filter(Boolean);
 
   return (
-    <article className="max-w-[50rem] px-8 pt-8 pb-12 @max-[560px]:px-4 @max-[560px]:pt-5">
+    <article>
       <header>
         <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink">Campaign Plan</h1>
         {meta.length > 0 && (
@@ -56,6 +59,7 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
 
       <ReportSection heading="Summary">
         <StrategyFacts planData={planData} product={product} angleCount={angles.length} />
+        <OfferNote offer={planData.offer} />
       </ReportSection>
 
       <ReportSection heading="Timeline">
@@ -79,6 +83,28 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
           <Monitoring planData={planData} />
         </ReportSection>
       )}
+
+      <PriorKnowledgeSection planData={planData} />
     </article>
+  );
+}
+
+/**
+ * What this product's past campaigns already settled.
+ *
+ * It reads here, next to the plan it shaped, rather than beside the settings
+ * form: a buyer weighing whether to trust these numbers wants to know what the
+ * last run proved. Renders nothing for a product with no completed campaigns,
+ * so a first plan stays clean.
+ */
+function PriorKnowledgeSection({ planData }) {
+  const productId = planData?.product_focus?.product_id || planData?.product_id || null;
+  const objective = planData?.campaigns?.[0]?.objective || planData?.objective || null;
+  const priors = usePriorKnowledge(productId, objective);
+  if (!priors) return null;
+  return (
+    <ReportSection heading="What this product has done before">
+      <PriorKnowledge priors={priors} />
+    </ReportSection>
   );
 }

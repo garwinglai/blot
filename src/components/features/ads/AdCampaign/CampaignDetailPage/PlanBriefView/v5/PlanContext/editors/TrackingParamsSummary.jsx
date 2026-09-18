@@ -3,15 +3,25 @@
 import { getPlanUrlParams } from "@/lib/ads/plan/trackingParams";
 
 /**
- * A template value with its tokens written out in words. {campaign} resolves at
- * push to the Meta campaign name, so a single combined campaign shows the real
- * one; a split plan suffixes each campaign ("— Testing" / "— Scaling"), so it
- * stays generic rather than naming one of the two. {ad} always varies per ad.
+ * A template value with its tokens written out in words.
+ *
+ * {campaign} resolves at push to the Meta campaign name, so a single combined
+ * campaign shows the real one; a split plan suffixes each campaign ("— Testing"
+ * / "— Scaling"), so it stays generic rather than naming one of the two.
+ *
+ * ⚠️ THE REST ARE META'S MACROS AND ARE SUBSTITUTED BY META, NOT BY US. They are
+ * stored and shown as the literal {{...}} string, which is correct — the value
+ * only exists once an ad renders. Saying so in words is the whole job of this
+ * component: a row reading "{{ad.id}}" looks like a bug to anyone who has not
+ * read Meta's docs.
  */
 function displayValue(value, campaignName) {
   return String(value ?? "")
     .replaceAll("{campaign}", campaignName || "the campaign name")
-    .replaceAll("{ad}", "the ad's angle");
+    .replaceAll("{ad}", "this ad's Meta id")
+    .replaceAll("{{ad.id}}", "this ad's Meta id")
+    .replaceAll("{{placement}}", "where the ad was seen")
+    .replaceAll("{{site_source_name}}", "which app it was seen in");
 }
 
 /**

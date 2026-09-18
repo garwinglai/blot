@@ -347,8 +347,17 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
   const obj = normalizeToBlotObjective(planData.objective);
   const label = adSet?.name || adSet?.role || "this ad set";
 
+  /**
+   * ⚠️ THE PIXEL IS AN AD SET FIELD ON META, SO IT IS ONE HERE. Meta carries it
+   * in the ad set's `promoted_object`, not on the campaign and not on the ad —
+   * two ad sets in one campaign can legitimately report to different pixels.
+   * The plan-level id passed in stays the default, so an ad set that overrides
+   * nothing resolves exactly as it did before.
+   */
+  const effectivePixelId = adSet?.pixel_id || pixelId;
+
   if (obj === "SALES") {
-    if (!pixelId) {
+    if (!effectivePixelId) {
       throw new PlanSetupError("pixel_missing_sales", "SALES campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
     }
     // SALES conversion event can vary per ad set (buildSalesPlan cascades
@@ -359,7 +368,7 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
       // An ad set may name its OWN custom event; else the plan's. Same precedence
       // as the standard enum above, so the pick survives to the last layer.
-      promotedObject: { pixel_id: pixelId, ...adSetConversionTarget("SALES", planData, adSet) },
+      promotedObject: { pixel_id: effectivePixelId, ...adSetConversionTarget("SALES", planData, adSet) },
       destinationType: undefined, leadFormId: null,
     };
   }
@@ -380,14 +389,14 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
         leadFormId,
       };
     }
-    if (!pixelId) {
+    if (!effectivePixelId) {
       throw new PlanSetupError("pixel_missing_leads", `Ad set "${label}" runs website leads but no Meta pixel is connected. Connect a pixel, or switch this ad set to an Instant Form.`);
     }
     return {
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
       // Ad set first, then plan — same precedence as the SALES branch above, so
       // a mixed plan can run one ad set on signups and another on form fills.
-      promotedObject: { pixel_id: pixelId, ...adSetConversionTarget("LEADS", planData, adSet) },
+      promotedObject: { pixel_id: effectivePixelId, ...adSetConversionTarget("LEADS", planData, adSet) },
       destinationType: "WEBSITE",
       leadFormId: null,
     };

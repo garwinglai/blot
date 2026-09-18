@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 import { revalidateAfterAction } from "@/components/features/chat/CampaignActionApprovalCard/revalidateAfterAction";
 
@@ -24,8 +25,7 @@ const money = (cents) => `$${(cents / 100).toLocaleString(undefined, { maximumFr
  */
 export default function SetupBudgetModal({ isOpen, onClose, entityType, entityId, currentCents, isDaily, onSaved }) {
   const initial = currentCents > 0 ? Math.round(currentCents / 100).toString() : "";
-  const [draft, setDraft] = useState(initial);
-  useEffect(() => { if (isOpen) setDraft(initial); }, [isOpen, initial]);
+  const [draft, setDraft] = useSeedOnOpen(isOpen, initial);
 
   const n = Number(draft);
   const isValid = Number.isFinite(n) && n >= 1;

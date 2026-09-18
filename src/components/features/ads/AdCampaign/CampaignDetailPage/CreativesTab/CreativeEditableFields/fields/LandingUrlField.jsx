@@ -26,18 +26,18 @@ import { adNeedsPageLink } from "@/lib/ads/plan/pageLinkRule";
  * traffic and website leads can't launch without one, so an empty field says so and the
  * ad is marked unfinished. Awareness and engagement can run without one.
  */
-export default function LandingUrlField({ planId, adIndex, creative, planData = null, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved }) {
+export default function LandingUrlField({ planId, adIndex, creative, planData = null, leadDestination = null, leadFormName = null, leadFormSpec = null, needed = false, onLeadFormSaved = null, onSaved }) {
   if (leadDestination === "INSTANT_FORM") {
-    return <InstantFormDestination planId={planId} adIndex={adIndex} creative={creative} leadFormName={leadFormName} leadFormSpec={leadFormSpec} onLeadFormSaved={onLeadFormSaved} />;
+    return <InstantFormDestination planId={planId} adIndex={adIndex} creative={creative} leadFormName={leadFormName} leadFormSpec={leadFormSpec} needed={needed} onLeadFormSaved={onLeadFormSaved} />;
   }
-  return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} required={adNeedsPageLink(planData, creative)} onSaved={onSaved} />;
+  return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} required={adNeedsPageLink(planData, creative)} needed={needed} onSaved={onSaved} />;
 }
 
 // Instant Form: the in-ad form for THIS ad. Prefers the ad's own form and
 // falls back to the campaign form. Edit opens the full editor (config +
 // Meta-like preview + a per-ad apply picker). Meta needs a privacy policy
 // before the form can go live, so an unfinished form shows a red note.
-function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadFormSpec, onLeadFormSaved }) {
+function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadFormSpec, needed = false, onLeadFormSaved }) {
   const [editing, setEditing] = useState(false);
   const adFormName = creative?.lead_form_name || leadFormName;
   const adSpec = creative?.lead_form_spec || leadFormSpec;
@@ -45,6 +45,7 @@ function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadF
 
   return (
     <FieldShell
+      needed={needed}
       label="Destination"
       info="Where people go when they tap this ad. This campaign collects leads with an in-ad Instant Form, so there's no landing page to send them to."
       hint="in-ad form"
@@ -81,7 +82,7 @@ function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadF
   );
 }
 
-function WebsiteLandingUrl({ planId, adIndex, creative, required, onSaved }) {
+function WebsiteLandingUrl({ planId, adIndex, creative, required, needed = false, onSaved }) {
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "landing_url",
     currentValue: creative.landing_url ?? "",
@@ -91,6 +92,7 @@ function WebsiteLandingUrl({ planId, adIndex, creative, required, onSaved }) {
 
   return (
     <FieldShell
+      needed={needed}
       label="Destination"
       info="Where people go when they tap this ad, like your product page or a landing page."
       hint={required ? null : "optional"}

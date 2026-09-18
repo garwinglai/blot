@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 import { PLACEMENT_PLATFORMS } from "@/lib/ads/plan/adSetEditTransforms";
 import { revalidateAfterAction } from "@/components/features/chat/CampaignActionApprovalCard/revalidateAfterAction";
@@ -32,8 +33,7 @@ export default function SetupPlacementsModal({ isOpen, adSet, onClose, onSaved }
     return list.length ? list : [...PLACEMENT_PLATFORMS];
   }, [stored]);
 
-  const [platforms, setPlatforms] = useState(initial);
-  useEffect(() => { if (isOpen) setPlatforms(initial); }, [isOpen, initial]);
+  const [platforms, setPlatforms] = useSeedOnOpen(isOpen, initial);
 
   const toggle = (p) =>
     setPlatforms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 import { flattenCustomAudienceOptions } from "@/lib/ads/plan/customAudienceOptions";
@@ -24,8 +25,7 @@ export default function AdSetCustomAudiencesEditor({ isOpen, adSet, onClose, onS
     return state;
   }, [t.custom_audiences, t.excluded_custom_audiences]);
 
-  const [choice, setChoice] = useState(initial);
-  useEffect(() => { if (isOpen) setChoice(initial); }, [isOpen, initial]);
+  const [choice, setChoice] = useSeedOnOpen(isOpen, initial);
 
   const include = Object.keys(choice).filter((id) => choice[id] === "target");
   const exclude = Object.keys(choice).filter((id) => choice[id] === "exclude");

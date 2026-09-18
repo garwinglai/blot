@@ -27,8 +27,8 @@ export default function PlanBrief({ plan, showComplianceAck = false, onComplianc
   if (!plan || !vm) return null;
 
   return (
-    <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl">
-      {v5 ? <PlanBriefV5 plan={plan} vm={vm} v5={v5} cacheCampaignId={cacheCampaignId} brandKit={brandKit} /> : (
+    <div className="min-w-0">
+      {v5 ? <PlanBriefV5 plan={plan} vm={vm} v5={v5} cacheCampaignId={cacheCampaignId} /> : (
         <>
           <section id="summary" className="scroll-mt-6">
             <h2 className="text-[15px] font-semibold text-ink mb-2">Summary</h2>

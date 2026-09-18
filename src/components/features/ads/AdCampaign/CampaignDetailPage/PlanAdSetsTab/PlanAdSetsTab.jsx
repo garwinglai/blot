@@ -13,7 +13,9 @@ import { Button } from "@/components/ui";
 import {
   buildAdSetDestinationUpdate, buildAddAdSet,
 } from "@/lib/ads/plan/adSetEditTransforms";
-import PlanAdSetCard from "./PlanAdSetCard";
+import AdSetSettings from "./AdSetSettings/AdSetSettings";
+import { buildCompleteness } from "@/lib/ads/plan/completeness";
+import { usePlanUpdate } from "@/hooks/plan/usePlanUpdate";
 import AdSetNavRail from "./AdSetNavRail";
 
 // Resizable rail bounds (px). Narrow default so the card gets the room; the user
@@ -32,9 +34,11 @@ const RAIL_WIDTH_KEY = "adSetRailWidth";
  * set with a website ad set. Edits PATCH the plan (deep-merge overwrites the
  * ad-set array wholesale) and revalidate.
  */
-export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexProp, hideRail = false }) {
-  const { plan, mutate } = useCampaignPlan(campaign?.id);
+export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexProp, hideRail = false, onGoToCampaign = null }) {
+  const { plan } = useCampaignPlan(campaign?.id);
   const { draft } = useCohortDraft(campaign?.id ? plan?.id : null);
+  // Applies the edit locally first, then reconciles with the server's answer.
+  const updatePlan = usePlanUpdate({ plan, campaignId: campaign?.id });
   // The "Add an ad set" button renders in the campaign header (page-title row)
   // via this slot, so it doesn't eat a content row on the page.
   const headerActionEl = useHeaderActionSlot();
@@ -99,7 +103,7 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
 
   if (!plan?.id) {
     return (
-      <div className="min-w-0 w-full pb-8">
+      <div className="min-w-0 w-full">
         <p className="text-[13px] text-slate">Loading ad sets…</p>
       </div>
     );
@@ -107,6 +111,11 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
 
   const planData = plan.plan_data || {};
   const adSets = getAdSets(planData);
+  // What this draft still needs, from the one module the nav tree and the launch
+  // gate also read — so a field marked here is a field the footer waits on.
+  // Derived, not a hook: it sits below the loading guards with planData, which
+  // only exists once the plan has loaded.
+  const completeness = buildCompleteness({ planData, creatives: draft?.creatives || [] });
   // Clamp so a removed set can't leave the view pointing past the end.
   const activeIndex = adSets.length ? Math.min(Math.max(selectedIndex, 0), adSets.length - 1) : 0;
   // While the creative batch is generating, lock editing — a half-built plan
@@ -115,27 +124,6 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
   const generating = getPhaseState(draft?.locked_state).status === PHASE_STATUSES.GENERATING;
   const isEditable = plan.status !== "pushed" && !generating;
 
-  async function updatePlan(partial) {
-    if (!partial || Object.keys(partial).length === 0) return;
-    const res = await fetch(`/api/plans/${plan.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan_data: partial }),
-    });
-    const data = await res.json().catch(() => ({}));
-    // Throw on failure so the editing modal keeps its loading state, surfaces
-    // the error, and stays open instead of silently closing on a failed save.
-    if (!res.ok || !data?.plan) throw new Error(data?.error || `Save failed (${res.status})`);
-    // Write the server's response straight into the cache (no refetch) so the
-    // page updates the instant the modal closes — same optimistic path the
-    // Campaign brief uses.
-    await mutate({ plan: data.plan }, { revalidate: false });
-    // A strategic ad-set edit is recorded in the edit ledger — nudge the chat's
-    // ledger card to reflect the new entry.
-    if (data.edit_ledger && typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("blot:ledger-updated", { detail: { ledger: data.edit_ledger } }));
-    }
-  }
 
   // "Add an ad set": append a fresh broad ad set and land on it.
   async function handleAddAdSet() {
@@ -153,10 +141,10 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
     // Left rail + content, left-aligned as a group. The rail is ALWAYS shown
     // (it's the page switcher for the ad sets) — it never drops out on a narrow
     // panel. It stays narrow so it doesn't eat real estate; its labels truncate
-    // and a hover tooltip surfaces the full name. The content column caps at the
-    // Campaign brief's width (max-w-2xl) so the card doesn't stretch with the
-    // panel — it stays readable, docked against the rail.
-    <div className="min-w-0 w-full pb-8 flex">
+    // and a hover tooltip surfaces the full name. The content column takes the
+    // width it is given: the builder's pane box carries the one measure every
+    // page shares, so this page can't drift from the plan or the brief.
+    <div className="min-w-0 w-full flex">
       {adSets.length > 0 && !hideRail && (
         <>
           <div className="shrink-0 min-w-0" style={{ width: railWidth }}>
@@ -176,7 +164,7 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
           </div>
         </>
       )}
-      <div className="min-w-0 flex-1 max-w-2xl pl-1">
+      <div className="min-w-0 flex-1">
       {/* "Add an ad set" lives in the campaign header (page-title row) via the
           header action slot — see headerActionSlot.js — so it stays out of the
           content and the same header button switches to "Add ad" on the Ads
@@ -193,11 +181,6 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
         </Button>,
         headerActionEl,
       )}
-      <h2 className="text-[15px] font-semibold text-ink mb-2">Ad sets</h2>
-      <p className="text-[13px] text-slate leading-relaxed mb-4">
-        Each ad set controls who sees the ads and where leads land. One can use an Instant Form while another sends people to your site.
-      </p>
-
       {adSets.length === 0 ? (
         <p className="text-[13px] text-slate">
           No ad sets yet. They&apos;re built with your plan — finish the brief and they&apos;ll appear here.
@@ -212,15 +195,18 @@ export default function PlanAdSetsTab({ campaign, selectedIndex: selectedIndexPr
               <LoadingSpinner size="sm" />
             </div>
           )}
-          <PlanAdSetCard
+          <AdSetSettings
             key={adSets[activeIndex]?.id ?? activeIndex}
             index={activeIndex}
             adSet={adSets[activeIndex]}
+            plan={plan}
             planData={planData}
             destination={getAdSetDestination(planData, adSets[activeIndex])}
+            missing={completeness.adSets[activeIndex]?.missing || []}
             isEditable={isEditable && !busy}
             onSetDestination={(loc) => updatePlan(buildAdSetDestinationUpdate(planData, activeIndex, loc))}
             onSave={updatePlan}
+            onGoToCampaign={onGoToCampaign}
           />
         </div>
       )}

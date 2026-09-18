@@ -29,6 +29,7 @@ import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCusto
 import { buildTextRotationSpec } from "@/services/meta/ads/textRotation";
 import { resolveTextPlacement } from "@/lib/ads/creative/textPlacement";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
+import { fetchPageInstagram } from "@/services/meta/pages";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
 import { noopPushLog } from "./pushLogger";
@@ -42,7 +43,7 @@ import { getOrCreateWebsiteAudience } from "@/services/meta/customAudiences";
 // same function. See resolveOptimization.js for why a second, mirrored copy is
 // the thing that broke a launch.
 import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/resolveOptimization";
-import { angleLabelFromId, buildAdName, buildAdSetName } from "@/lib/ads/plan/naming";
+import { angleLabelFromId, buildAdNames, buildAdSetName } from "@/lib/ads/plan/naming";
 import { buildUrlTags } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
 
@@ -77,19 +78,13 @@ export async function fetchPageId(accessToken, adAccountId) {
  * any creative that explicitly targets Instagram placements (placement asset
  * customization does — without it Meta rejects with subcode 1772103). Reads the
  * Page's connected/business IG account live so we never ship a stale id.
+ *
+ * The Graph call itself lives in services/meta/pages so the settings page, which
+ * needs the @username off the same node, cannot drift from what the push reads.
  */
 export async function fetchInstagramUserId(accessToken, pageId) {
-  if (!pageId) return null;
-  const client = createMetaClient(accessToken);
-  try {
-    const res = await client.request(`/${pageId}`, {
-      params: { fields: "instagram_business_account{id},connected_instagram_account{id}" },
-    });
-    return res.instagram_business_account?.id || res.connected_instagram_account?.id || null;
-  } catch (e) {
-    console.warn("[fetchInstagramUserId] failed:", e.message);
-    return null;
-  }
+  const ig = await fetchPageInstagram(accessToken, pageId);
+  return ig?.id || null;
 }
 
 // Re-exported so existing callers and tests that reach for these through push.js
@@ -111,11 +106,15 @@ function defaultCta(objective) {
  * ⚠️ THESE USED TO BE APPENDED TO THE LINK. That tracked fine, but it left the
  * Ads Manager URL-parameters panel empty, so the tags read as missing to anyone
  * checking the ad — and a tag typed into that panel later would ride on TOP of
- * a link that already carried its own. One field, one place. url_tags rides on
- * the creative, which is per-ad, so utm_content still varies by angle.
+ * a link that already carried its own. One field, one place.
+ *
+ * ⚠️ utm_content NO LONGER CARRIES THE ANGLE. It resolves to Meta's `{{ad.id}}`
+ * macro, which Meta substitutes per Ad object at render. The angle could not
+ * identify an ad — several ads share one — and it could not tell a prospecting
+ * ad from the same creative running in a retention set. See trackingParams.js.
  */
-function utmTags(campaignName, angleId, urlParams = null) {
-  return buildUrlTags(urlParams, { campaignName, angleId });
+function utmTags(campaignName, urlParams = null) {
+  return buildUrlTags(urlParams, { campaignName });
 }
 
 /**
@@ -240,9 +239,18 @@ async function pushSingleCampaign({
   // stored per campaign — READ it. The passed `specialAdCategories` (resolved
   // once in pushPlanToMeta) is only the fallback for legacy plans built before
   // SAC was persisted on plan_data.
-  const campaignSac = campaignEntry.special_ad_categories?.length
-    ? campaignEntry.special_ad_categories
-    : specialAdCategories;
+  //
+  // ⚠️ AN EMPTY ARRAY IS NOT A DECLARATION OF "NONE" UNLESS THE OWNER SAID SO.
+  // Most industries derive to [], so treating a stored [] as a decision would
+  // mean a brand kit that later became Housing pushes with no declaration — an
+  // account-level compliance problem, silently. Only the explicit
+  // `special_ad_categories_declared` flag, written when the owner edits the
+  // field, is allowed to send an empty list.
+  const campaignSac = campaignEntry.special_ad_categories_declared
+    ? (campaignEntry.special_ad_categories || [])
+    : (campaignEntry.special_ad_categories?.length
+      ? campaignEntry.special_ad_categories
+      : specialAdCategories);
   const campaignParams = {
     name: label, objective: metaObjective, status: "PAUSED", specialAdCategories: campaignSac,
   };
@@ -726,7 +734,7 @@ async function pushDcoCreatives({
   // Tracking (UTMs) for the shared DCO creative. Components rotate, so there's
   // no single ad angle — the {ad}/utm_content row resolves empty and drops,
   // leaving the campaign-level tags (source/medium/campaign).
-  const dcoUrlTags = utmTags(label, null, urlParams);
+  const dcoUrlTags = utmTags(label, urlParams);
   const { assetFeedSpec, objectStorySpec } = buildAssetFeedSpec({
     generatedAds: readyAds,
     experiments,
@@ -759,22 +767,34 @@ async function pushDcoCreatives({
   }
 }
 
-/**
- * An ad's name as it launches: {Angle} | {Format} | {Launch date}, or the owner's rename.
- *
- * The angle is the motivation the bridge stamped (angle_key, when it came from
- * angle_strategy). An ad built before that stamp has only its label or its slug.
- */
-function launchAdName(ad, angleId, { isVideo, isCarousel, launchedAt, timeZone }) {
+/** The shape buildAdName reads, from a generated_ads row. */
+function namingShape(ad, angleId) {
   const m = ad.metadata || {};
-  return buildAdName({
+  const cards = Array.isArray(m.cards) ? m.cards : [];
+  return {
+    ad_index: m.ad_index ?? 0,
     name_override: m.name_override || null,
     angle: {
       angle_strategy: m.angle_key_source === "angle_strategy" ? m.angle_key : null,
       label: m.angle_label || angleLabelFromId(angleId),
     },
-    media_type: isVideo ? "video" : isCarousel ? "carousel" : "image",
-  }, { fallbackIndex: m.ad_index, date: launchedAt, timeZone });
+    media_type: m.media_type === "carousel" && cards.length >= 2
+      ? "carousel"
+      : m.media_type === "video" ? "video" : "image",
+  };
+}
+
+/**
+ * Every launching ad's name, decided together.
+ *
+ * ⚠️ NAMED OVER THE SET, NOT ONE AT A TIME. Angle, format and launch date are
+ * all shared inside an angle, so naming each ad alone gives two ads in an angle
+ * the same name — and Meta accepts duplicates, so the owner finds out by seeing
+ * two identical rows in Ads Manager. buildAdNames breaks the ties.
+ */
+function launchAdNames(readyAds, expMap, { launchedAt, timeZone }) {
+  const shaped = readyAds.map((ad) => namingShape(ad, expMap[ad.experiment_id]?.angle_id || ""));
+  return buildAdNames(shaped, { date: launchedAt, timeZone });
 }
 
 /** Create fixed creatives (one per generated ad) and attach to ad sets. */
@@ -788,6 +808,9 @@ async function pushFixedCreatives({
 }) {
   const expMap = Object.fromEntries(experiments.map((e) => [e.id, e]));
   const readyAds = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed");
+  // Names are decided for the whole batch up front, because uniqueness is a
+  // property of the set — see launchAdNames.
+  const adNames = launchAdNames(readyAds, expMap, { launchedAt, timeZone });
 
   // Which Meta ad sets have at least one ad routed to them (by ad_set_id_local).
   // An ad set with none is an "orphan" — e.g. an auto-generated retention set
@@ -866,7 +889,7 @@ async function pushFixedCreatives({
     // without one (the launch check already stopped any ad that needs one).
     const pageLink = normalizeWebUrl(adPageLink({ landing_url: ad.metadata?.landing_url }));
     const adLinkUrl = pageLink || (adLeadFormId ? LEAD_AD_LINK : null);
-    const adUrlTags = utmTags(label, angleId, urlParams);
+    const adUrlTags = utmTags(label, urlParams);
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
 
@@ -890,7 +913,7 @@ async function pushFixedCreatives({
     const isCarousel =
       ad.metadata?.media_type === "carousel" && Array.isArray(ad.metadata?.cards) && ad.metadata.cards.length >= 2;
     const isVideo = ad.metadata?.media_type === "video";
-    const adName = launchAdName(ad, angleId, { isVideo, isCarousel, launchedAt, timeZone });
+    const adName = adNames.get(ad.metadata?.ad_index ?? 0);
 
     let creative;
     if (isVideo) {

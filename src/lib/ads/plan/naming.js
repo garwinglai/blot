@@ -228,6 +228,54 @@ export function formatNameDate(date = new Date(), timeZone = null) {
 }
 
 /**
+ * Every ad's name at once, with collisions broken.
+ *
+ * ⚠️ A NAME BUILT FROM ONE AD CANNOT KNOW IT IS A DUPLICATE. Angle, format and
+ * launch date are all shared inside an angle, and Blot runs several ads per
+ * angle — so on a 6-ad, 3-angle plan `buildAdName` alone produces every name
+ * twice. Meta accepts duplicate ad names, which is exactly why nothing catches
+ * it: the owner just gets two identical rows in Ads Manager.
+ *
+ * So uniqueness is decided over the SET. A name that appears once is left
+ * exactly as it was — most angles hold one ad, and a trailing "| 1" on every ad
+ * in the account would be noise for the common case. Names that repeat get an
+ * ordinal in the order the ads are indexed, which is stable because ad_index is.
+ *
+ * An owner's `name_override` is never touched, numbered, or counted as a clash:
+ * they typed it, and two ads with the same chosen name is their call to make.
+ *
+ * @returns {Map<number, string>} ad_index → name
+ */
+export function buildAdNames(creatives, opts = {}) {
+  const rows = (Array.isArray(creatives) ? creatives : [])
+    .slice()
+    .sort((a, b) => (a?.ad_index ?? 0) - (b?.ad_index ?? 0))
+    .map((c) => ({
+      adIndex: c?.ad_index ?? 0,
+      name: buildAdName(c, opts),
+      overridden: Boolean(clean(c?.name_override)),
+    }));
+
+  const counts = new Map();
+  for (const r of rows) {
+    if (!r.overridden) counts.set(r.name, (counts.get(r.name) || 0) + 1);
+  }
+
+  const seen = new Map();
+  const out = new Map();
+  for (const r of rows) {
+    if (r.overridden || (counts.get(r.name) || 0) < 2) {
+      out.set(r.adIndex, r.name);
+      continue;
+    }
+    const n = (seen.get(r.name) || 0) + 1;
+    seen.set(r.name, n);
+    out.set(r.adIndex, join([r.name, String(n)]));
+  }
+  return out;
+}
+
+/**
  * {Angle} | {Format} | {Launch date} — override wins.
  *
  * The date is the day the ad goes to Meta: the plan's recorded launch once it has

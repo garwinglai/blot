@@ -4,10 +4,31 @@ import { useCallback, useMemo, useState } from "react";
 import { mutate as globalMutate } from "swr";
 import { useAssets } from "@/hooks/brand";
 import FieldShell from "./FieldShell";
+import { SelectDrawer, ReadOnlyValue } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 
 const OPTIONS = [
-  { id: "image", label: "Single image" },
-  { id: "carousel", label: "Carousel" },
+  {
+    value: "image",
+    label: "Single image",
+    description: "One picture. The format Meta delivers most cheaply, and the one a scroll-stopper has to earn its attention in.",
+  },
+  {
+    value: "carousel",
+    label: "Carousel",
+    description: "Two to ten cards people swipe through, each with its own image and headline. Good for several products, or one argument told in steps.",
+  },
+  // ⚠️ LISTED BUT NOT PICKABLE, AND THAT IS NOT THE SAME AS MISSING. Blot already
+  // ships video ads — a creative becomes one when a video asset is bound to it,
+  // which is why `current === "video"` has its own locked branch above. What is
+  // not built is choosing video HERE and having Blot produce the clip. Leaving
+  // the row out entirely sent people hunting for a format Meta obviously has.
+  {
+    value: "video",
+    label: "Video",
+    badge: "Coming soon",
+    disabled: true,
+    description: "Blot will generate the clip. For now, bind a video asset to this ad and it runs as a video.",
+  },
 ];
 
 /**
@@ -88,30 +109,35 @@ export default function MediaTypeField({ planId, adIndex, creative, onSaved, onP
     [current, busy, creative, patch, onPreviewChange, onBusyChange],
   );
 
-  // Video: locked. The format follows the asset, so there's nothing to toggle —
+  // Video: locked. The format follows the asset, so there is nothing to choose —
   // say so plainly (fix the label, not the tooltip) and point at the asset field.
   if (current === "video") {
     return (
-      <FieldShell label="Format" as="div">
-        <div className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-paper text-ink/70">
-          Video — set by the asset. Swap it below to change format.
-        </div>
+      <FieldShell
+        label="Format"
+        as="div"
+        info="A creative is a video when the asset bound to it is a video file — the push keys off the asset, not this field. So the way to change the format is to swap the asset below, not to pick a different format here."
+      >
+        <ReadOnlyValue>Video, set by the asset below</ReadOnlyValue>
       </FieldShell>
     );
   }
 
   return (
-    <FieldShell label="Format" as="div" saving={busy}>
-      <select
+    <FieldShell
+      label="Format"
+      as="div"
+      saving={busy}
+      info="How the ad is laid out. Switching to a carousel keeps the image you already chose as its first card, so nothing is lost."
+    >
+      <SelectDrawer
+        title="Format"
+        description="How this ad is laid out. Switching to a carousel carries your current image over as card 1, so you never lose the asset you already picked."
         value={current}
+        options={OPTIONS}
         disabled={busy}
-        onChange={(e) => select(e.target.value)}
-        className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 disabled:opacity-60"
-      >
-        {OPTIONS.map(({ id, label }) => (
-          <option key={id} value={id}>{label}</option>
-        ))}
-      </select>
+        onChange={select}
+      />
     </FieldShell>
   );
 }

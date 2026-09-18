@@ -1,7 +1,6 @@
 "use client";
 
 import { PlusIcon, DocumentTextIcon, PencilIcon } from "@heroicons/react/24/outline";
-import Tooltip from "@/components/ui/Tooltip";
 import { Button } from "@/components/ui/Button";
 import { adSetNavLabel } from "@/lib/ads/plan/naming";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
@@ -54,21 +53,35 @@ export default function BuilderNavTree({
       {/* Above the tree, not in it. Campaign / Ad set / Ad are Meta objects with
           fields that can be missing, so each has a completeness marker. The
           strategy is Blot's reasoning with nothing to fill in, so it gets no
-          marker. */}
+          marker.
+
+          It is also the first thing to read, and as a flat row one shade quieter
+          than the tree it was the last thing the eye found. So it is the one
+          thing in the rail that sits on its own surface. A surface, not a filled
+          button — the only filled control in this rail is the Add button at the
+          bottom, and two of those would read as a pair of actions. Its own edge
+          is the separation the divider used to draw, so the divider is gone.
+
+          ⚠️ IN LIGHT IT GOES DOWN A TIER, NOT UP. `card` is near-white by design
+          (the ramp tapers its chroma, so warmth lives in the frame and never
+          under content) and a small near-white chip on the warm `paper` panel
+          punched out as a hole — the same failure white creative tiles caused
+          during the light repaint. `sand` is the frame's own warm tone, one step
+          the other way: a distinct material with no brightness. Dark keeps
+          `card`, where a lifted surface is what separates it from the panel. */}
       <button
         type="button"
         onClick={() => onSelect({ kind: "strategy" })}
         aria-current={node.kind === "strategy" ? "page" : undefined}
-        className={`w-full min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-[12px] transition-colors ${
+        className={`w-full min-w-0 mb-2.5 flex items-center gap-2 px-2.5 py-2 rounded-lg border text-left text-[13px] font-medium transition-colors dark:shadow-sm ${
           node.kind === "strategy"
-            ? "bg-plum/10 text-plum font-medium"
-            : "text-slate hover:text-plum hover:bg-plum/5"
+            ? "border-plum/40 bg-plum/10 text-plum"
+            : "border-silver bg-sand dark:bg-card text-ink hover:border-plum/40 hover:text-plum"
         }`}
       >
-        <DocumentTextIcon className="w-3.5 h-3.5 shrink-0" />
+        <DocumentTextIcon className="w-4 h-4 shrink-0 text-plum" />
         <span className="min-w-0 flex-1 truncate">Plan</span>
       </button>
-      <div className="my-2 mx-2 border-t border-slate/15" />
 
       <ul className="space-y-0.5">
         <li>
@@ -157,7 +170,7 @@ export default function BuilderNavTree({
 }
 
 // One row. The rail is narrow and draggable, so labels truncate and the full
-// name lives in a portal Tooltip — a nested CSS tooltip would be clipped by the
+// name is carried by the button's own title attribute — a portal tooltip would be clipped by the
 // rail's own overflow.
 //
 // ⚠️ The pencil is a SIBLING of the row button, not inside it: a button in a button is
@@ -169,19 +182,23 @@ function NodeButton({ active, onClick, marker, label, tooltip, indent = 0, weigh
   const room = onEdit ? "group-hover/node:pr-8 group-focus-within/node:pr-8 [@media(hover:none)]:pr-8" : "";
   return (
     <div className="group/node relative min-w-0">
-      <Tooltip label={tooltip} className="w-full min-w-0">
-        <button
-          type="button"
-          onClick={onClick}
-          aria-current={active ? "page" : undefined}
-          className={`w-full min-w-0 flex items-center gap-2 ${pad} pr-2 ${room} py-1.5 rounded-md text-left text-[12px] transition-colors ${
-            active ? "bg-plum/10 text-plum font-medium" : `text-ink hover:bg-slate/5 ${weight}`
-          }`}
-        >
-          {marker}
-          <span className="min-w-0 flex-1 truncate" data-rail-fit={fit || undefined} data-rail-fit-room={fit && onEdit ? 24 : undefined}>{label}</span>
-        </button>
-      </Tooltip>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-current={active ? "page" : undefined}
+        // ⚠️ THE FULL NAME IS THE TITLE, NOT A TOOLTIP COMPONENT. The rail is
+        // resizable and the names are long, so a truncated row still needs a way
+        // to read the rest — but a portal tooltip firing on every row made moving
+        // through the tree flicker. The browser's own title does the same job
+        // quietly and costs nothing.
+        title={tooltip || undefined}
+        className={`w-full min-w-0 flex items-center gap-2 ${pad} pr-2 ${room} py-1.5 rounded-md text-left text-[12px] transition-colors ${
+          active ? "bg-plum/10 text-plum font-medium" : `text-ink hover:bg-slate/5 ${weight}`
+        }`}
+      >
+        {marker}
+        <span className="min-w-0 flex-1 truncate" data-rail-fit={fit || undefined} data-rail-fit-room={fit && onEdit ? 24 : undefined}>{label}</span>
+      </button>
       {onEdit && (
         <button
           type="button"

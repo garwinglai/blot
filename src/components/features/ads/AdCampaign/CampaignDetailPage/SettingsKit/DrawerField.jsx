@@ -1,0 +1,136 @@
+"use client";
+
+import { useState } from "react";
+import SettingsDrawer from "./SettingsDrawer";
+
+const FIELD = "w-full rounded-lg border border-silver bg-card px-3 py-2 text-[13.5px] text-ink transition-colors";
+
+/**
+ * The control every editable setting now wears: the current value, and a chevron
+ * that opens the drawer. One gesture for a list of six objectives and for a map
+ * of locations alike.
+ */
+export default function DrawerField({ value, onOpen, disabled = false, id }) {
+  if (disabled || !onOpen) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-lg bg-slate/8 px-3 py-2 text-[13.5px] text-ink">
+        <span className="min-w-0 truncate">{value}</span>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      id={id}
+      onClick={onOpen}
+      className={`flex items-center justify-between gap-3 text-left ${FIELD} cursor-pointer hover:border-plum/50 focus:border-plum focus:outline-none focus:ring-2 focus:ring-plum/30`}
+    >
+      <span className="min-w-0 truncate">{value}</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="shrink-0 text-slate">
+        <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * The options themselves, stacked, each with the sentence that says what
+ * choosing it actually does.
+ *
+ * ⚠️ THE DESCRIPTION LIVES HERE, NOT UNDER THE FIELD. A native select could only
+ * ever show six bare words, so the page had to explain the choice in advance to
+ * everyone, whether or not they were making it. Here the explanation arrives at
+ * the moment of the decision, which is the only moment it helps.
+ */
+export function OptionList({ value, values, options, onSelect, multiple = false }) {
+  const selected = multiple ? new Set(values || []) : null;
+  return (
+    <div className="space-y-2">
+      {options.map((o) => {
+        const on = multiple ? selected.has(o.value) : value === o.value;
+        // ⚠️ AN UNBUILT OPTION IS SHOWN, NOT HIDDEN, AND IT IS A REAL <button
+        // disabled>. Hiding it leaves someone hunting for a format they know Meta
+        // has; a div styled to look dim would still take the click and do
+        // nothing. Disabled says it once, to the mouse and the screen reader.
+        const off = Boolean(o.disabled);
+        return (
+          <button
+            key={o.value}
+            type="button"
+            disabled={off}
+            onClick={() => !off && onSelect(o.value)}
+            aria-pressed={on}
+            className={`block w-full rounded-lg border px-4 py-3 text-left transition-colors ${
+              off ? "cursor-not-allowed border-silver/60 bg-card/50"
+                : on ? "border-plum bg-plum/8" : "border-silver bg-card hover:border-plum/50"
+            }`}
+          >
+            <span className="flex items-center justify-between gap-3">
+              <span className={`text-[14px] font-medium ${off ? "text-slate" : "text-ink"}`}>{o.label}</span>
+              {o.badge ? (
+                <span className="shrink-0 rounded-full bg-slate/12 px-2 py-0.5 text-[11px] font-medium text-slate">
+                  {o.badge}
+                </span>
+              ) : on && (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="shrink-0 text-plum">
+                  <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </span>
+            {o.description && (
+              <span className={`mt-1 block max-w-[52ch] text-[12.5px] leading-relaxed ${off ? "text-slate/70" : "text-slate"}`}>
+                {o.description}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * A setting whose whole editor is "pick from this list" — which is most of them.
+ * Owns its own open state so a page composes it as one line.
+ *
+ * Picking closes the drawer, because the save is optimistic and already visible
+ * behind it. A multi-select stays open and closes on Done, since there is no
+ * single moment that ends the choice.
+ */
+export function SelectDrawer({
+  id, title, description, value, values, options, onChange, disabled = false, multiple = false, display,
+}) {
+  const [open, setOpen] = useState(false);
+  const shown = display
+    ?? (multiple
+      ? (values?.length ? options.filter((o) => values.includes(o.value)).map((o) => o.label).join(", ") : "None")
+      : options.find((o) => o.value === value)?.label || "Not set");
+
+  const pick = (next) => {
+    if (options.find((o) => o.value === next)?.disabled) return;
+    if (!multiple) {
+      onChange(next);
+      setOpen(false);
+      return;
+    }
+    const set = new Set(values || []);
+    if (set.has(next)) set.delete(next); else set.add(next);
+    onChange(options.map((o) => o.value).filter((v) => set.has(v)));
+  };
+
+  return (
+    <>
+      <DrawerField id={id} value={shown} disabled={disabled} onOpen={() => setOpen(true)} />
+      <SettingsDrawer
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title={title}
+        description={description}
+        onSave={multiple ? () => setOpen(false) : null}
+        saveLabel="Done"
+      >
+        <OptionList value={value} values={values} options={options} onSelect={pick} multiple={multiple} />
+      </SettingsDrawer>
+    </>
+  );
+}

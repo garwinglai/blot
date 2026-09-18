@@ -29,7 +29,7 @@ const PRIMARY_SIZE = 208;
  * opens the canvas editor; any extra aspect variants show as small thumbnails
  * beside it. Legacy boxes (no variants) show the single asset large.
  */
-export default function AssetField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
+export default function AssetField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [enlarged, setEnlarged] = useState(null); // { url, label, asset } | null
   const { rawAssets, isLoading: assetsLoading } = useAssets();
@@ -101,6 +101,7 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
   return (
     <>
       <FieldShell
+        needed={needed}
         label="Asset"
         as="div"
         required

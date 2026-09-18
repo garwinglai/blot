@@ -20,19 +20,24 @@ describe("getPlanUrlParams", () => {
 });
 
 describe("resolveUrlParams", () => {
-  it("resolves {campaign} and {ad} tokens", () => {
-    const out = resolveUrlParams(DEFAULT_URL_PARAMS, { campaignName: "Spring Sale", angleId: "cozy" });
+  // ⚠️ {ad} is Meta's macro now, not the angle. The angle could not identify an
+  // ad (several share one) and could not tell the same creative apart when it
+  // ran in a prospecting and a retention ad set.
+  it("resolves {campaign} to the name and {ad} to Meta's ad id macro", () => {
+    const out = resolveUrlParams(DEFAULT_URL_PARAMS, { campaignName: "Spring Sale" });
     expect(out).toEqual([
       { key: "utm_source", value: "meta" },
       { key: "utm_medium", value: "paid" },
       { key: "utm_campaign", value: "Spring Sale" },
-      { key: "utm_content", value: "cozy" },
+      { key: "utm_content", value: "{{ad.id}}" },
+      { key: "utm_term", value: "{{placement}}" },
+      { key: "site_source_name", value: "{{site_source_name}}" },
     ]);
   });
-  it("drops rows whose value resolves to empty (e.g. {ad} with no angle)", () => {
+  it("still drops rows whose value resolves to empty", () => {
     const out = resolveUrlParams(
-      [{ key: "utm_content", value: "{ad}" }, { key: "utm_source", value: "meta" }],
-      { campaignName: "X", angleId: "" },
+      [{ key: "utm_campaign", value: "{campaign}" }, { key: "utm_source", value: "meta" }],
+      { campaignName: "" },
     );
     expect(out).toEqual([{ key: "utm_source", value: "meta" }]);
   });
@@ -47,8 +52,11 @@ describe("resolveUrlParams", () => {
 
 describe("buildUrlTags", () => {
   it("builds a bare query string with no leading ?", () => {
-    const tags = buildUrlTags(DEFAULT_URL_PARAMS, { campaignName: "Spring", angleId: "cozy" });
-    expect(tags).toBe("utm_source=meta&utm_medium=paid&utm_campaign=Spring&utm_content=cozy");
+    const tags = buildUrlTags(DEFAULT_URL_PARAMS, { campaignName: "Spring" });
+    expect(tags).toBe(
+      "utm_source=meta&utm_medium=paid&utm_campaign=Spring"
+      + "&utm_content={{ad.id}}&utm_term={{placement}}&site_source_name={{site_source_name}}",
+    );
     expect(tags.startsWith("?")).toBe(false);
   });
   // Meta stores url_tags verbatim (probed on v23.0), so an unencoded campaign
@@ -59,12 +67,13 @@ describe("buildUrlTags", () => {
     });
     expect(tags).toBe("utm_campaign=Blot%20%7C%20Leads%20%7C%202026-08");
   });
-  it("drops the {ad} row when there is no angle (DCO)", () => {
-    expect(buildUrlTags(DEFAULT_URL_PARAMS, { campaignName: "S", angleId: "" }))
-      .toBe("utm_source=meta&utm_medium=paid&utm_campaign=S");
+  // A DCO ad is still ONE Meta Ad object, so its id is a real, useful value —
+  // unlike the angle, which had none to give.
+  it("keeps utm_content on the DCO path", () => {
+    expect(buildUrlTags(DEFAULT_URL_PARAMS, { campaignName: "S" })).toContain("utm_content={{ad.id}}");
   });
   it("returns null when nothing resolves, so the field is omitted", () => {
-    expect(buildUrlTags([{ key: "utm_content", value: "{ad}" }], { angleId: "" })).toBe(null);
+    expect(buildUrlTags([{ key: "utm_campaign", value: "{campaign}" }], { campaignName: "" })).toBe(null);
   });
 });
 

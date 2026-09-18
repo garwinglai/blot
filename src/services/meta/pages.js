@@ -40,6 +40,33 @@ export async function listAdvertisablePages(accessToken, adAccountId = null) {
 }
 
 /**
+ * The Instagram account a Page's ads run from — its id AND its @username.
+ *
+ * ⚠️ ONE PLACE KNOWS THESE FIELDS. The push needs the id (placement asset
+ * customization is rejected without it, subcode 1772103) and the settings page
+ * needs the username, so asking Meta twice with two different field lists is how
+ * they drift. `instagram_business_account` is the modern link and
+ * `connected_instagram_account` the older one; a Page can have either.
+ *
+ * Returns null when the Page has no linked account, which is not an error: the
+ * ads then run under the Page's own name on Instagram.
+ */
+export async function fetchPageInstagram(accessToken, pageId) {
+  if (!accessToken || !pageId) return null;
+  const client = createMetaClient(accessToken);
+  try {
+    const res = await client.request(`/${pageId}`, {
+      params: { fields: "instagram_business_account{id,username},connected_instagram_account{id,username}" },
+    });
+    const ig = res?.instagram_business_account || res?.connected_instagram_account || null;
+    return ig?.id ? { id: String(ig.id), username: ig.username || null } : null;
+  } catch (e) {
+    console.warn("[fetchPageInstagram] failed:", e.message);
+    return null;
+  }
+}
+
+/**
  * Resolve a PAGE access token — required to create/list Instant Forms
  * (leadgen_forms are owned by the Page, not the ad account). Prefer the token
  * captured at connect time (metadata.page_access_token); else derive one from

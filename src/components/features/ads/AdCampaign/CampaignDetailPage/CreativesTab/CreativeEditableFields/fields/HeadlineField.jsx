@@ -20,7 +20,7 @@ import { withCopyAt } from "@/lib/ads/cohortDraft/copyFields";
  * Past 40 chars, Meta truncates with "…" — wasted copy. Over the API max
  * (255 chars) the ad gets rejected entirely.
  */
-export default function HeadlineField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
+export default function HeadlineField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange }) {
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "copy",
     currentValue: creative.copy,
@@ -35,6 +35,7 @@ export default function HeadlineField({ planId, adIndex, creative, onSaved, onPr
   return (
     <div>
       <FieldShell
+        needed={needed}
         label="Headline"
         hint={<CharCounter field="headline" text={text} />}
         required

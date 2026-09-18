@@ -1,7 +1,7 @@
 "use client";
 
-import { InformationCircleIcon } from "@heroicons/react/24/outline";
-import Tooltip from "@/components/ui/Tooltip";
+import InfoTip from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit/InfoTip";
+import { NeedsInput } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit/SettingField";
 
 /**
  * Label + hint live on one row, regular weight, quiet color.
@@ -12,8 +12,15 @@ import Tooltip from "@/components/ui/Tooltip";
  * a button inside a label inherits the label's clickable region, which
  * surprises users who click the header row and end up opening modals.
  *
- * `info` (optional): static "what is this" help. Renders a ⓘ beside the
- * label whose text shows on hover/focus — same pattern as PlanContextRow.
+ * `info` (optional): static "what is this" help, behind the same "i" the
+ * campaign and ad set pages use. Click rather than hover — a hover tooltip
+ * cannot be read on a touch screen.
+ *
+ * `needed` is the launch blocker, and it is not the same as `required`.
+ * `required` marks a field Meta will not accept empty — a permanent property of
+ * the field. `needed` says THIS ad is missing it right now, and it comes from
+ * lib/ads/plan/completeness, the same read the nav tree and the launch footer
+ * use. A field can be required and already filled, and then it carries no mark.
  *
  * `saving` vs `updating`: saving is the user's own keystrokes going out;
  * updating is an approved Blot change coming in. Different directions, so they
@@ -29,6 +36,7 @@ export default function FieldShell({
   error,
   as = "label",
   required = false,
+  needed = false,
   children,
 }) {
   const Wrapper = as;
@@ -41,18 +49,10 @@ export default function FieldShell({
           {required && (
             <span className="text-apricot ml-0.5" aria-hidden="true">*</span>
           )}
-          {info && (
-            <Tooltip label={info} className="align-middle ml-1">
-              <InformationCircleIcon
-                className="w-3.5 h-3.5 text-slate/45 hover:text-slate transition-colors cursor-help"
-                tabIndex={0}
-                role="img"
-                aria-label={`About ${label}`}
-              />
-            </Tooltip>
-          )}
+          {info && <span className="ml-1.5"><InfoTip label={label}>{info}</InfoTip></span>}
         </span>
         <span className="shrink-0 flex items-baseline gap-2 text-[11px]">
+          {needed && !saving && !updating && <NeedsInput />}
           {updating && <span className="text-[10px] text-plum">updating…</span>}
           {saving && !updating && <span className="text-[10px] text-slate">saving…</span>}
           {error && !saving && !updating && <span className="text-[10px] text-apricot-deep">{error}</span>}
@@ -68,7 +68,9 @@ export default function FieldShell({
           )}
         </span>
       </div>
-      {children}
+      {/* Same ring the settings pages use, so a blocked field looks identical
+          whichever of the three pages it is on. */}
+      <div className={needed ? "rounded-lg ring-2 ring-apricot-deep/60" : undefined}>{children}</div>
     </Wrapper>
   );
 }

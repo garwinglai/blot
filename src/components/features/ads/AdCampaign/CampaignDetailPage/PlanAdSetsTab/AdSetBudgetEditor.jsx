@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 
 /**
@@ -11,8 +12,7 @@ import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailP
  */
 export default function AdSetBudgetEditor({ isOpen, onClose, dailyCents, onSave }) {
   const initial = dailyCents > 0 ? Math.round(dailyCents / 100).toString() : "";
-  const [draft, setDraft] = useState(initial);
-  useEffect(() => { if (isOpen) setDraft(initial); }, [isOpen, initial]);
+  const [draft, setDraft] = useSeedOnOpen(isOpen, initial);
 
   const n = Number(draft);
   const isValid = Number.isFinite(n) && n >= 1;

@@ -103,6 +103,21 @@ export function buildAdSetDestinationUpdate(planData, index, location) {
  * so only the target ad set changes — siblings keep their own event (buildSalesPlan
  * can cascade PURCHASE on the main set and a shallower event on a thin one).
  */
+/**
+ * Point ONE ad set at a pixel.
+ *
+ * ⚠️ THIS IS WHERE META KEEPS IT. The pixel rides in the ad set's
+ * `promoted_object`, so two ad sets in one campaign can report to different
+ * pixels. Clearing it (null) drops back to the plan's pixel rather than leaving
+ * the ad set with none, which is what the resolver expects.
+ */
+export function buildAdSetPixelUpdate(planData, index, pixelId) {
+  const next = getAdSets(planData).map((a, i) =>
+    i === index ? { ...a, pixel_id: pixelId || null } : a
+  );
+  return adSetContainerPartial(planData, next);
+}
+
 export function buildAdSetOptimizationEventUpdate(planData, index, event) {
   const next = getAdSets(planData).map((a, i) =>
     i === index ? { ...a, optimization_event: event, optimization_custom_event: null } : a

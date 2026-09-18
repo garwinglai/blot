@@ -26,6 +26,10 @@ export function metaAccountsPayload(rows) {
       status: int.metadata?.ad_account_status || 1,
       connectedAt: int.connected_at,
       isDefault: isDefaultAccount(int),
+      // ⚠️ THE ID TRAVELS WITH THE NAME. A plan can pin a pixel other than this
+      // account's default, and a name with no id to check it against is how the
+      // wrong pixel gets named on the page an owner uses to verify tracking.
+      pixelId: int.metadata?.pixel_id || null,
       pixelName: int.metadata?.pixel_name || null,
     }))
     .sort((a, b) => Number(b.id === defaultAccountId) - Number(a.id === defaultAccountId));

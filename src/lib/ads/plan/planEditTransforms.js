@@ -413,6 +413,69 @@ export function buildObjectiveUpdate(planData, objective) {
 }
 
 /**
+ * Declare this campaign's special ad categories.
+ *
+ * ⚠️ IT WRITES A FLAG AS WELL AS THE LIST. Blot derives categories from the
+ * industry, and most industries derive to an empty list — so an empty list alone
+ * cannot say whether nobody declared anything or the owner declared "none".
+ * `special_ad_categories_declared` is what lets the push send an empty list
+ * instead of falling back to the derivation. See push.js.
+ */
+export function buildSpecialAdCategoriesUpdate(planData, categories) {
+  const list = Array.isArray(categories) ? categories.filter(Boolean) : [];
+  const campaigns = Array.isArray(planData?.campaigns) && planData.campaigns.length
+    ? planData.campaigns
+    : [{}];
+  return {
+    campaigns: campaigns.map((c, i) => (
+      i === 0 ? { ...c, special_ad_categories: list, special_ad_categories_declared: true } : c
+    )),
+  };
+}
+
+/**
+ * Set the campaign budget: its cadence and its amount.
+ *
+ * ⚠️ FOUR FIELDS MOVE TOGETHER AND EVERY READER PICKS A DIFFERENT ONE. The push
+ * reads budget_period, the ad set split reads daily_budget_cents, the brief
+ * reads budget_cents and a lifetime push reads lifetime_budget_cents. Writing
+ * one and leaving the others is how a plan comes to claim two budgets, so the
+ * whole set is written here, once, for every surface that edits it.
+ *
+ * A lifetime budget without a duration still stores: Meta needs an end date and
+ * the caller is the one that can say so, next to the field the owner is looking
+ * at. Per-day then holds the total rather than dividing by a day count nobody set.
+ */
+export function buildBudgetUpdate(planData, { period, cents, durationDays = null }) {
+  const days = durationDays ?? planData?.schedule?.duration_days ?? null;
+  if (period === "lifetime" || period === "total") {
+    return {
+      budget_period: "lifetime",
+      lifetime_budget_cents: cents,
+      budget_cents: cents,
+      daily_budget_cents: days ? Math.round(cents / days) : cents,
+    };
+  }
+  return {
+    budget_period: "daily",
+    daily_budget_cents: cents,
+    lifetime_budget_cents: null,
+    ...(days ? { budget_cents: cents * days } : {}),
+  };
+}
+
+/**
+ * Convert an amount when the cadence flips, so the spend PACE carries over
+ * instead of the number. $100/day over 14 days becomes $1,400 total, not $100
+ * total — which would be a 93% budget cut nobody asked for.
+ */
+export function convertBudgetCadence(cents, { from, to, durationDays }) {
+  if (!Number.isFinite(cents) || cents <= 0 || !durationDays || from === to) return cents;
+  const toLifetime = to === "lifetime" || to === "total";
+  return toLifetime ? cents * durationDays : Math.round(cents / durationDays);
+}
+
+/**
  * Set product AOV (basket value, cents). Mirrors ProductEditor — writes every
  * persistence path the regenerate cascade + view model read so all surfaces
  * re-derive consistently.

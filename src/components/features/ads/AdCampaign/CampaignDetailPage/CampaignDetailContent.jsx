@@ -1119,7 +1119,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                 product={linkedProduct}
               />
             )}
-            renderAdSet={(index) => <PlanAdSetsTab campaign={campaign} selectedIndex={index} hideRail />}
+            renderAdSet={(index, api) => (
+              <PlanAdSetsTab
+                campaign={campaign}
+                selectedIndex={index}
+                hideRail
+                onGoToCampaign={api?.goToCampaign}
+              />
+            )}
             renderAd={() => <CreativesTab campaign={campaign} hideNav />}
             renderReview={({ goToAd }) => (
               <LaunchReviewView

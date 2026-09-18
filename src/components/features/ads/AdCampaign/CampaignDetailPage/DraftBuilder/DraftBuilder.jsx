@@ -5,6 +5,7 @@ import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { buildAddAdSet } from "@/lib/ads/plan/adSetEditTransforms";
 import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 import BuilderNavTree from "./BuilderNavTree";
+import { DrawerBoundary } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import BuilderFooter from "./BuilderFooter";
 import AddMoreModal from "./AddMoreModal";
 import { useBuilderNode } from "./useBuilderNode";
@@ -25,6 +26,21 @@ import EditNodeModal from "./EditNodeModal";
  * Both kinds of draft render here. A Blot-built one arrives with every node
  * already ticked.
  */
+/**
+ * The inset every pane shares, and the measure each one needs.
+ *
+ * ⚠️ THE INSET IS THE SAME EVERYWHERE ON PURPOSE — panes used to bring their own
+ * and the page moved under the reader on every click of the tree. Only the
+ * MEASURE differs, and only because the thing inside differs: an ad set's
+ * settings run beside an estimate rail, and an ad is a two-column layout that
+ * fills the pane and carries this same 16px on its own columns.
+ */
+function paneBox(kind) {
+  if (kind === "ad") return "";
+  if (kind === "adset") return "px-4 pt-4 pb-8 max-w-[62rem]";
+  return "px-4 pt-4 pb-8 max-w-2xl";
+}
+
 export default function DraftBuilder({
   plan,
   // The campaign row this draft belongs to, and what renaming or deleting it does.
@@ -132,14 +148,19 @@ export default function DraftBuilder({
   }
 
   const pane =
-    node.kind === "adset" ? renderAdSet(node.index)
+    node.kind === "adset" ? renderAdSet(node.index, { goToCampaign: () => select({ kind: "campaign" }) })
       : node.kind === "ad" ? renderAd(node.adIndex)
         : node.kind === "review" ? renderReview({ goToAd: (adIndex) => select({ kind: "ad", adIndex }) })
           : node.kind === "strategy" ? renderStrategy?.()
             : renderCampaign();
 
   return (
-    <div className="h-full min-h-0 flex flex-col">
+    // ⚠️ THE DRAWER BOUNDARY IS HERE, AROUND THE WHOLE BUILDER. A settings drawer
+    // edits one field of the campaign being viewed, so it slides in over the
+    // panel and leaves the chat beside it alive. Moving this inwards (around the
+    // pane alone) would make the drawer stop at the nav tree, which reads as a
+    // popover rather than a panel.
+    <DrawerBoundary className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <div ref={railRef} className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
           <BuilderNavTree
@@ -169,7 +190,17 @@ export default function DraftBuilder({
               </div>
             </div>
           )}
-          <div className="px-1 pb-8">{pane}</div>
+          {/* ⚠️ ONE INSET AND ONE MEASURE FOR EVERY PANE, AND THEY LIVE HERE. Each
+              pane used to bring its own and no two agreed: the plan sat 32px down in
+              an 800px column, the campaign was centred in a 672px one, the ad sets
+              left-aligned at 0. Clicking through the tree moved the page under the
+              reader every time. A pane sets no page padding, no max width and no
+              mx-auto — it fills what it is given.
+
+              The ad pane is the one exception and takes none of it: it is a
+              full-height two-column layout that fills the pane, and its own columns
+              already carry this same 16px. */}
+          <div className={`@container/pane ${paneBox(node.kind)}`}>{pane}</div>
         </div>
       </div>
 
@@ -201,6 +232,6 @@ export default function DraftBuilder({
         error={addError}
       />
       <EditNodeModal edit={nodeEdit} />
-    </div>
+    </DrawerBoundary>
   );
 }

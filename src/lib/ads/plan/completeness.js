@@ -105,6 +105,38 @@ function leadFormReady(creative, planFormSpec) {
 }
 
 /**
+ * What the CAMPAIGN object itself is still missing.
+ *
+ * ⚠️ EXPORTED SO THE SETTINGS PAGE MARKS THE SAME FIELDS THE NAV TREE FLAGS.
+ * A page that decides for itself which of its fields look unfinished is a fourth
+ * answer to the question this module exists to answer once — and the moment it
+ * disagrees with the footer, the owner stops trusting both.
+ */
+export function missingForCampaign(planData) {
+  const objective = planData?.campaigns?.[0]?.objective || planData?.objective || null;
+  const missing = [];
+  if (!objective) missing.push({ key: "objective", label: "Objective" });
+  if (!hasBudget(planData)) missing.push({ key: "budget", label: "Budget" });
+  if (!hasSchedule(planData)) missing.push({ key: "schedule", label: "Schedule" });
+  return missing;
+}
+
+/**
+ * What ONE ad is still missing. `needsLeadForm` is the ad set's answer, not the
+ * ad's — one campaign can mix an Instant Form set with a website set.
+ */
+export function missingForAd(creative, planData, { needsLeadForm = false, planFormSpec = null } = {}) {
+  const missing = AD_ROWS.filter((r) => !isRowFilled(creative, r.key)).map((r) => ({ ...r }));
+  if (adNeedsPageLink(planData, creative) && !adPageLink(creative)) {
+    missing.push({ key: "landing_url", label: "Destination" });
+  }
+  if (needsLeadForm && !leadFormReady(creative, planFormSpec)) {
+    missing.push({ key: "lead_form", label: "Instant Form privacy policy" });
+  }
+  return missing;
+}
+
+/**
  * @param {Object} args
  * @param {Object} args.planData
  * @param {Array}  [args.creatives] — cohort_drafts.creatives
@@ -125,10 +157,7 @@ export function buildCompleteness({ planData, creatives = [] } = {}) {
   const list = Array.isArray(creatives) ? creatives : [];
 
   // ── Campaign ──────────────────────────────────────────────────────────
-  const campaignMissing = [];
-  if (!objective) campaignMissing.push({ key: "objective", label: "Objective" });
-  if (!hasBudget(planData)) campaignMissing.push({ key: "budget", label: "Budget" });
-  if (!hasSchedule(planData)) campaignMissing.push({ key: "schedule", label: "Schedule" });
+  const campaignMissing = missingForCampaign(planData);
 
   // ── Ads ───────────────────────────────────────────────────────────────
   // Computed before ad sets, because "this set has no finished ad" is one of
@@ -147,13 +176,10 @@ export function buildCompleteness({ planData, creatives = [] } = {}) {
     .sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0))
     .map((c) => {
       const adSetIndex = getCreativeAdSetIndex(c, planData);
-      const missing = AD_ROWS.filter((r) => !isRowFilled(c, r.key)).map((r) => ({ ...r }));
-      if (adNeedsPageLink(planData, c) && !adPageLink(c)) {
-        missing.push({ key: "landing_url", label: "Destination" });
-      }
-      if (formRequiredBySet[adSetIndex] && !leadFormReady(c, planFormSpec)) {
-        missing.push({ key: "lead_form", label: "Instant Form privacy policy" });
-      }
+      const missing = missingForAd(c, planData, {
+        needsLeadForm: formRequiredBySet[adSetIndex],
+        planFormSpec,
+      });
       return {
         adIndex: c.ad_index ?? 0,
         adSetIndex,

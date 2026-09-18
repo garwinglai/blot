@@ -19,7 +19,7 @@ import { withCopyAt } from "@/lib/ads/cohortDraft/copyFields";
  * own height; once dragged, auto-grow yields to the manual height and longer
  * content scrolls inside the field.
  */
-export default function PrimaryTextField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
+export default function PrimaryTextField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange }) {
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "copy",
     currentValue: creative.copy,
@@ -65,6 +65,7 @@ export default function PrimaryTextField({ planId, adIndex, creative, onSaved, o
   return (
     <div>
       <FieldShell
+        needed={needed}
         label="Primary text"
         hint={<CharCounter field="primary_text" text={text} />}
         required

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 
@@ -15,20 +16,13 @@ export default function AdSetLanguagesEditor({ isOpen, adSet, onClose, onSave })
     () => (Array.isArray(adSet?.targeting?.locales) ? adSet.targeting.locales.filter((l) => l?.key != null) : []),
     [adSet?.targeting?.locales],
   );
-  const [selected, setSelected] = useState(initial);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState([]);
+  const [selected, setSelected] = useSeedOnOpen(isOpen, initial);
+  const [query, setQuery] = useSeedOnOpen(isOpen, "");
+  const [results, setResults] = useSeedOnOpen(isOpen, []);
   const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState(null);
+  const [err, setErr] = useSeedOnOpen(isOpen, null);
   const reqIdRef = useRef(0);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setSelected(initial);
-    setQuery("");
-    setResults([]);
-    setErr(null);
-  }, [isOpen, initial]);
 
   // Debounced language search, guarded against out-of-order responses.
   useEffect(() => {
@@ -90,7 +84,7 @@ export default function AdSetLanguagesEditor({ isOpen, adSet, onClose, onSave })
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search languages, e.g. English, Spanish, French"
-          autoFocus
+          data-drawer-autofocus
           className="w-full text-[13px] px-3 py-2 rounded-md border border-slate/25 bg-paper text-ink focus:outline-none focus:ring-2 focus:ring-plum/30"
         />
         {loading && <p className="text-[12px] text-slate mt-2">Searching…</p>}

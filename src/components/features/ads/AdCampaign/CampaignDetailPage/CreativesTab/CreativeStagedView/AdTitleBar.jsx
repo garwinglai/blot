@@ -17,7 +17,7 @@ import { buildAdName } from "@/lib/ads/plan/naming";
  */
 export default function AdTitleBar({ creative, planData = null, readOnly = false, children = null }) {
   return (
-    <div className="shrink-0 px-4 pt-3 pb-1 min-w-0 flex items-center justify-between gap-3">
+    <div className="shrink-0 px-4 pt-4 pb-1 min-w-0 flex items-center justify-between gap-3">
       <h3 className="min-w-0 truncate text-[13px] font-semibold text-ink">{buildAdName(creative, { planData })}</h3>
       {!readOnly && children && (
         <div className="shrink-0 flex items-center gap-2">{children}</div>

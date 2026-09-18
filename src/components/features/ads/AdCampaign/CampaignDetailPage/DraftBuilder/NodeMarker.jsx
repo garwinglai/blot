@@ -51,8 +51,15 @@ export default function NodeMarker({ missing = [], complete = false, loading = f
     const label = `Missing fields required: ${missing.map((m) => m.label).join(", ")}`;
     return (
       <Tooltip label={label}>
-        <span className={MARKER_SLOT} role="img" aria-label={label}>
-          <ExclamationCircleIcon className="h-3.5 w-3.5 text-apricot-deep" />
+        {/* ⚠️ THE ONLY MARKER THAT GETS A HALO, BECAUSE IT IS THE ONLY ONE THAT
+            NEEDS FINDING. Ready and untouched rows are read in passing; a blocked
+            row is what someone is scanning the tree FOR, so it carries a filled
+            apricot disc behind the glyph rather than sitting at the same weight
+            as its neighbours. apricot-deep is the legible half of the pair in
+            both themes — it is #9C4735 on light and #F4A798 on dark — so the
+            glyph stays readable while the halo carries the colour. */}
+        <span className={`${MARKER_SLOT} rounded-full bg-apricot/30`} role="img" aria-label={label}>
+          <ExclamationCircleIcon className="h-4 w-4 text-apricot-deep" />
         </span>
       </Tooltip>
     );
