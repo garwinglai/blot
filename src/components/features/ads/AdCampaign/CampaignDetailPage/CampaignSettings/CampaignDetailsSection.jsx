@@ -3,6 +3,8 @@
 import {
   SettingsSection, SettingField, SelectDrawer, ReadOnlyValue,
 } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
+import { OBJECTIVE_OPTIONS } from "@/lib/ads/plan/objectiveOptions";
+import { objectiveLabel } from "@/lib/ads/plan/naming";
 
 const SAC_OPTIONS = [
   { value: "HOUSING", label: "Housing", description: "Property listings, rentals, mortgages or home insurance." },
@@ -11,14 +13,38 @@ const SAC_OPTIONS = [
   { value: "ISSUES_ELECTIONS_POLITICS", label: "Social issues, elections or politics", description: "Anything advocating on a political or social issue." },
 ];
 
-const OBJECTIVES = [
-  { value: "OUTCOME_SALES", label: "Sales", description: "Find people likely to buy. Needs a pixel, and it is the only objective that can optimize for a purchase." },
-  { value: "OUTCOME_LEADS", label: "Leads", description: "Collect contact details, on your site or in a form inside Facebook." },
-  { value: "OUTCOME_TRAFFIC", label: "Traffic", description: "Buy clicks to a page. Cheaper per click, and it never optimizes for what happens after." },
-  { value: "OUTCOME_ENGAGEMENT", label: "Engagement", description: "Messages, video views or post interaction rather than a sale." },
-  { value: "OUTCOME_AWARENESS", label: "Awareness", description: "Reach as many people as the budget allows. Measured in impressions, not results." },
-  { value: "OUTCOME_APP_PROMOTION", label: "App promotion", description: "Installs and in-app actions for a mobile app." },
-];
+/**
+ * ⚠️ THE OBJECTIVES COME FROM objectiveOptions, NOT FROM A LIST HELD HERE. This
+ * page had its own copy, one entry longer: it offered App promotion, which
+ * guardrails/supportedObjectives refuses at push — so a campaign could be built
+ * here that could never launch. It also read as a different set of choices from
+ * the one every other surface offers, on a page whose whole job is to look the
+ * same whoever built the campaign.
+ */
+const OBJECTIVES = OBJECTIVE_OPTIONS.map((o) => ({
+  value: o.key,
+  label: o.label,
+  description: o.body,
+}));
+
+/**
+ * A plan can already hold an objective this list no longer offers — an imported
+ * Meta app campaign, or a plan built before one was dropped. Shown as a disabled
+ * row rather than left out, so the field reads the objective the campaign
+ * actually has instead of falling back to "Not set" over a campaign that has one.
+ */
+function objectivesFor(objective) {
+  if (!objective || OBJECTIVES.some((o) => o.value === objective)) return OBJECTIVES;
+  return [
+    ...OBJECTIVES,
+    {
+      value: objective,
+      label: objectiveLabel(objective),
+      description: "This campaign already runs on this objective. Blot cannot launch a new one with it.",
+      disabled: true,
+    },
+  ];
+}
 
 /**
  * Meta's "Campaign details": buying type, objective, and the special ad category
@@ -31,11 +57,26 @@ const OBJECTIVES = [
  * depend on them instead of leaving a stale number behind.
  */
 export default function CampaignDetailsSection({
-  objective, specialAdCategories, abTest, needsObjective = false, isEditable,
-  onSaveObjective, onSaveSpecialAdCategories,
+  adAccountName, adAccountId, objective, specialAdCategories, abTest,
+  needsObjective = false, isEditable, onSaveObjective, onSaveSpecialAdCategories,
 }) {
   return (
     <SettingsSection title="Campaign details">
+      {/* ⚠️ FIRST, AND READ-ONLY. The ad account decides which Pages this
+          campaign may post as, which pixels it can use and what currency it is
+          billed in, so it is the thing every field under it depends on — and it
+          was the one setting the page never showed. An owner running more than
+          one account had no way to tell, on this page, which company was about
+          to be charged. Moving a built campaign between accounts would strand
+          its pixel, audiences and budget currency on the old one, so it is not
+          offered here: a campaign is created on an account and stays there. */}
+      <SettingField
+        label="Ad account"
+        info="The Meta ad account this campaign launches from and is billed to. It also decides which Facebook Pages and pixels the campaign can use, so it is set when the campaign is created and does not change."
+      >
+        <ReadOnlyValue>{adAccountName || adAccountId || "Your connected account"}</ReadOnlyValue>
+      </SettingField>
+
       <SettingField
         label="Buying type"
         info="Blot buys at auction, where you compete for each impression and pay what it clears at. Reservation is booked ahead at a fixed price and is priced differently."
@@ -52,7 +93,7 @@ export default function CampaignDetailsSection({
           title="Campaign objective"
           description="Meta optimizes delivery for this outcome. It decides which conversion events the ad sets below are even allowed to use, so changing it re-derives them."
           value={objective || ""}
-          options={OBJECTIVES}
+          options={objectivesFor(objective)}
           disabled={!isEditable}
           onChange={onSaveObjective}
         />

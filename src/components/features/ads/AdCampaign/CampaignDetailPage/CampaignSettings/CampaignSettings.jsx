@@ -8,8 +8,8 @@ import {
   buildBudgetUpdate, convertBudgetCadence, buildSpecialAdCategoriesUpdate,
 } from "@/lib/ads/plan/planEditTransforms";
 import { missingForCampaign } from "@/lib/ads/plan/completeness";
+import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 import { pickBudgetContext } from "../PlanBriefView/v5/PlanContext/planContextHelpers";
-import ObjectiveSetupCard from "../PlanBriefView/v5/ObjectiveSetupCard";
 import CampaignDetailsSection from "./CampaignDetailsSection";
 import CampaignBudgetSection from "./CampaignBudgetSection";
 import EveryAdSection from "./EveryAdSection";
@@ -24,13 +24,27 @@ import CampaignPickers from "./CampaignPickers";
  * can check Blot's work against the thing they already know how to read. Why
  * this budget, why these angles, what it should return — that is the brief, one
  * click up the tree, and repeating it here would make a form into an essay.
+ *
+ * ⚠️ ONE PAGE, WHOEVER BUILT THE CAMPAIGN. A hand-built draft arrives with the
+ * objective, the budget and the schedule empty and a Blot-built one arrives with
+ * them filled, and that is the ONLY difference the owner should be able to see:
+ * the same fields in the same order, the empty ones ringed and labelled "Needs
+ * your input" by completeness. An empty field used to get a card of its own
+ * above the form (ObjectiveSetupCard, now gone) — which asked the objective
+ * twice, since the field below it was on the page the whole time, and made the
+ * manual path read as a different, lesser screen.
  */
 export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan }) {
   const [picker, setPicker] = useState(null);
   const open = (name) => () => setPicker(name);
-  const { connectedPageName } = useMetaPages();
 
   const planData = plan?.plan_data || {};
+  // The account this campaign launches from, which decides which Pages it may
+  // post as. The same call names the account for the row below, so the page
+  // doesn't ask twice for one answer.
+  const { connectedPageName, adAccountName, adAccountId } = useMetaPages({
+    adAccountId: getPlanAdAccountId(planData),
+  });
   const campaign = v5?.campaigns?.[0];
   const objective = campaign?.objective || v5?.objective;
   const budget = pickBudgetContext({ planData, vm });
@@ -62,21 +76,29 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
   // What the draft cannot launch without, from the one module that answers it.
   const missing = new Set(missingForCampaign(planData).map((m) => m.key));
 
-  const abTest = objective === "OUTCOME_SALES"
+  /**
+   * ⚠️ NO ROW WHEN THERE IS NOTHING TO JUDGE ON. assessABTestViability answers
+   * "not worth running" for a campaign with no budget and no cost per sale — a
+   * safe DEFAULT, not a read, and its own reason says as much ("there isn't
+   * enough budget or cost-per-sale detail here to judge"). Rendered, the label
+   * said one thing and the note behind the "i" said the opposite, and it only
+   * ever happened on a hand-built draft, where the budget is blank until the
+   * owner fills it in. So the row waits until it has an answer.
+   */
+  const abTestRead = objective === "OUTCOME_SALES"
     ? assessABTestViability({
         dailyBudgetCents: budget.dailyCents,
         targetCpaCents: planData.economics?.target_cpa_cents,
         durationDays: budget.durationDays,
       })
     : null;
+  const abTest = abTestRead?.reasonCode === "insufficient_data" ? null : abTestRead;
 
   return (
     <div className="min-w-0 max-w-[46rem] space-y-6">
-      {/* The first decision, asked here rather than in a modal on the way in. It
-          stands in for the objective field until there is one to show. */}
-      {!objective && isEditable && <ObjectiveSetupCard onSave={saveObjective} />}
-
       <CampaignDetailsSection
+        adAccountName={adAccountName}
+        adAccountId={adAccountId}
         objective={objective}
         specialAdCategories={campaign?.special_ad_categories?.length ? campaign.special_ad_categories : v5?.specialAdCategories}
         abTest={abTest}

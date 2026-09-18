@@ -3,6 +3,7 @@
 import { SettingsSection, SettingField, ReadOnlyValue } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import { formatIdentity } from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/IdentityEditor";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
+import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 
 /**
  * Who this ad posts as. Meta's own first block on the ad, and it was missing
@@ -21,7 +22,12 @@ import { useMetaPages } from "@/hooks/meta/useMetaPages";
  */
 export default function AdIdentitySection({ planData }) {
   const pinnedPageId = planData?.identity?.page_id || null;
-  const { connectedPageName, instagram } = useMetaPages(pinnedPageId);
+  // Scoped to the campaign's own ad account, so the Page named here is the one
+  // that account will actually post as.
+  const { connectedPageName, instagram } = useMetaPages({
+    pageId: pinnedPageId,
+    adAccountId: getPlanAdAccountId(planData),
+  });
 
   return (
     <SettingsSection title="Identity">

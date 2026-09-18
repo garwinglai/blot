@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import PlanFieldModal from "../PlanFieldModal";
 import RadioCard from "./RadioCard";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
+import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 
 /**
  * Campaign identity — which Facebook Page the ads post as. The linked Instagram
@@ -11,7 +12,12 @@ import { useMetaPages } from "@/hooks/meta/useMetaPages";
  * default is the account's connected Page; pick another if you run more than one.
  */
 export default function IdentityEditor({ isOpen, planData, onClose, onSave }) {
-  const { pages, connectedPageId, isLoading } = useMetaPages();
+  // Only the Pages this campaign's own ad account may advertise. Offering the
+  // default account's Pages here would let an owner pick one the launch cannot
+  // post as, and Meta only says so when the creative is rejected.
+  const { pages, connectedPageId, isLoading } = useMetaPages({
+    adAccountId: getPlanAdAccountId(planData),
+  });
   const pinnedId = planData?.identity?.page_id || null;
   const effectiveId = pinnedId || connectedPageId || null;
 
