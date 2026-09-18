@@ -5,6 +5,7 @@ import { useBrandKit } from "@/hooks/brand";
 import { FeedAdPreview, StoriesAdPreview, ReelsAdPreview } from "../CreativesTab/PlacementPreviews";
 import SetupCard from "./SetupCard";
 import SetupAdFields from "./SetupAdFields";
+import { AD_PREVIEW_WIDTH } from "../adPaneMetrics";
 
 // Same three the draft's CreativePreviewArea offers. Meta adapts one asset across
 // placements at delivery, so these are views of one ad, not per-placement editors.
@@ -14,9 +15,10 @@ const PLACEMENT_TABS = [
   { id: "reels", label: "Reels" },
 ];
 
-// Matches the draft pane: the preview scales with the panel rather than sitting at a fixed
-// width, floored so it never collapses and capped so it cannot crowd out the settings.
-const PREVIEW_WIDTH = "clamp(220px, 32cqw, 340px)";
+// Matches the draft pane, from the same rule: the preview scales with the panel rather than
+// sitting at a fixed width, floored so it never collapses and capped so it cannot crowd out
+// the settings. Here `cqw` measures the card, which is what holds the two columns.
+const PREVIEW_WIDTH = AD_PREVIEW_WIDTH;
 
 /**
  * Map a LIVE Meta ad onto the preview components' props.

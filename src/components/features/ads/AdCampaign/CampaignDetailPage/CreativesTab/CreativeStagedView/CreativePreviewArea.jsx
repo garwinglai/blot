@@ -13,6 +13,7 @@ import {
 import CreativeEditableFields from "../CreativeEditableFields";
 import RegenerateAdModal from "./RegenerateAdModal";
 import AdTitleBar from "./AdTitleBar";
+import { AD_PREVIEW_WIDTH } from "../../adPaneMetrics";
 
 /**
  * Right pane of the staged view: editable form fields (left) sit side-by-side
@@ -30,12 +31,12 @@ import AdTitleBar from "./AdTitleBar";
  */
 
 // The preview scales with the panel instead of sitting at a fixed 280px, so it
-// grows and shrinks as the user resizes the workspace. `cqw` tracks the
-// `@container/creative` width (the panel, not the viewport), and the clamp
-// floors it at 220px so it never collapses and caps it at 340px so it doesn't
-// crowd out the form column. Everything inside the frame is aspect-ratio based,
-// so the whole preview reflows as one group.
-const PREVIEW_WIDTH = "clamp(220px, 32cqw, 340px)";
+// grows and shrinks as the user resizes the workspace. The rule lives in
+// adPaneMetrics, which the workspace also sizes the campaign panel from, so the
+// preview's full size and the width the panel opens at agree. `cqw` in it tracks
+// the `@container/creative` width (the pane, not the viewport). Everything inside
+// the frame is aspect-ratio based, so the whole preview reflows as one group.
+const PREVIEW_WIDTH = AD_PREVIEW_WIDTH;
 
 // Placement previews the user can flip between. Beta: every placement shows the
 // same 1:1 image (Meta adapts it per placement at delivery — see push). Kept as
