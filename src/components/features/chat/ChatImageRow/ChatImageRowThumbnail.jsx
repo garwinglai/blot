@@ -91,19 +91,17 @@ export default function ChatImageRowThumbnail({
         </div>
       )}
 
-      {/* Remove button for draft images */}
-      {!image.isPersisted && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove(image.id);
-          }}
-          className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-coal/80 text-cream flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-        >
-          <XMarkIcon className="w-3 h-3" />
-        </button>
-      )}
+      {/* Remove button — every thumbnail in the row is staged, so every one goes. */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove(image.id);
+        }}
+        className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-coal/80 text-cream flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+      >
+        <XMarkIcon className="w-3 h-3" />
+      </button>
     </motion.div>
   );
 }

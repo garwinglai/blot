@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useCallback } from "react";
+import { useCallback } from "react";
 
 /**
  * Returns the correct mention string for an image:
@@ -23,10 +23,11 @@ export default function useChatImageRow({
   insertAssetMention,
   removeAssetMention,
 }) {
-  const combinedImages = useMemo(
-    () => draftImages.map((i) => ({ ...i, isPersisted: false })),
-    [draftImages]
-  );
+  // The row holds exactly what is staged for the next message and nothing else.
+  // It used to be seeded with images pulled back out of chat history, which is
+  // where `isPersisted` came from; history now renders its own images on the
+  // messages that carry them, so every thumbnail here is removable.
+  const combinedImages = draftImages;
 
   // Clicking a thumbnail toggles its reference. Highlight is derived from the
   // message text (the thumbnail is highlighted exactly when its `#name` token is

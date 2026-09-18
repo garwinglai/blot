@@ -30,7 +30,6 @@ export default function ActiveView({
   onNewChat,
   latestPlanMessageId,
   planRevising,
-  chatImages,
   planViewed,
   onPlanEditApply,
   currentPlan,
@@ -106,7 +105,6 @@ export default function ActiveView({
             onNewChat={onNewChat}
             latestPlanMessageId={latestPlanMessageId}
             planRevising={planRevising}
-            chatImages={chatImages}
             planViewed={planViewed}
             onPlanEditApply={onPlanEditApply}
             currentPlan={currentPlan}

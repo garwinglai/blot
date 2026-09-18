@@ -128,8 +128,8 @@ export default function useChatInputDrop({
         // ⚠️ Tied to its `#token` until the message is sent. Deleting the token
         // from the composer takes this thumbnail with it — an ad the owner has
         // un-named is an ad they are no longer asking about. The reverse-sync
-        // lives in useChatInput's reconcile effect; submit clears this flag so
-        // the ad survives as a working set afterwards.
+        // lives in useChatInput's reconcile effect; sending empties the whole
+        // row in the same batch as the text, so the flag never outlives a turn.
         fromMention: true,
       }];
     });

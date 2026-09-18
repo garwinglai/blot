@@ -65,7 +65,7 @@ function deriveBusinessAddressResolutions(messages) {
   return map;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [] }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, onPlanEditApply, currentPlan, products = [], assets = [] }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
   // Entry ids whose "Use creative" is superseded by a newer card for the same ad
@@ -198,7 +198,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             latestPlanMessageId={latestPlanMessageId}
             planRevising={planRevising}
             planViewed={planViewed}
-            chatImages={chatImages}
             products={products}
             assets={assets}
           />
@@ -253,7 +252,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onViewPlan={onViewPlan}
             onUploadFile={onUploadFile}
             planViewed={planViewed}
-            chatImages={chatImages}
           />
         )}
       {isLoading && (pipelineSteps?.length > 0 || !streamingContent) && (

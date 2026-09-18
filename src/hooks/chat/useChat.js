@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { imageUrlsOf } from "@/lib/utils/chatImageUrls";
 import useSWR, { mutate as globalMutate } from "swr";
 import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
@@ -264,9 +265,7 @@ export function useChat(conversationId) {
 
       // Add optimistic user message IMMEDIATELY (before any network call)
       const optimisticId = `optimistic-${Date.now()}`;
-      const imageUrlsForMeta = Array.isArray(images) && images.length > 0
-        ? images.map((img) => (typeof img === "string" ? img : img?.url)).filter(Boolean)
-        : [];
+      const imageUrlsForMeta = imageUrlsOf(images);
       const optimisticUserMessage = {
         id: optimisticId,
         role: "user",

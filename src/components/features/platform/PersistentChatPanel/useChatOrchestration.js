@@ -10,8 +10,8 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useTutorialConversation } from "@/components/features/tutorial";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { isHistoryLoading, isEmptyThread as isThreadEmpty } from "@/hooks/chat/chatColumnState";
-import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
 import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
+import { imageUrlsOf } from "@/lib/utils/chatImageUrls";
 import { getUserTimeZone } from "@/lib/utils/timezone";
 import { clearLedger } from "@/lib/ads/business/editLedger";
 import { buildLedgerRevert } from "@/lib/ads/business/ledgerRevert";
@@ -183,19 +183,31 @@ export function useChatOrchestration() {
   }, [currentId]);
 
   function displayMessages() {
+    /**
+     * ⚠️ THE PENDING BUBBLE CARRIES ITS PICTURES, AND THAT IS NOT COSMETIC. The
+     * first message of a new chat is shown from here while createConversation is
+     * still in flight, and only afterwards is it replaced by useChat's optimistic
+     * message. Built from the text alone — as it was — the owner watched their
+     * own bubble sit there imageless for the length of a round trip, which reads
+     * as the app having hung on the thing they just attached.
+     *
+     * Same `metadata.image_urls` shape the real message uses, so ChatMessage
+     * renders it identically and the swap is invisible.
+     */
     const base = pendingMessage && messages.length === 0
-      ? [{ id: "pending-msg", role: "user", content: pendingMessage, created_at: new Date().toISOString() }]
+      ? [{
+          id: "pending-msg",
+          role: "user",
+          content: pendingMessage.content,
+          metadata: pendingMessage.imageUrls?.length ? { image_urls: pendingMessage.imageUrls } : undefined,
+          created_at: new Date().toISOString(),
+        }]
       : messages;
     // Hide the seed turn auto-fired when a chat opens from a notification, so Blot
     // reads as proactively explaining the alert rather than answering an injected
     // question. The message is still persisted + sent (the LLM sees it) — just not rendered.
     return base.filter((m) => !m?.metadata?.seed_hidden);
   }
-
-  const chatImages = useMemo(() => {
-    return extractImagesFromMessages(displayMessages(), assets);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, pendingMessage, assets]);
 
   const resolvedPlanId = activePlanId || conversationData?.conversation?.metadata?.active_plan_id || null;
   const { plan, isLoading: isPlanLoading, error: planError, updatePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
@@ -470,7 +482,7 @@ export function useChatOrchestration() {
       const startingId = forceNew ? null : currentId;
 
       const wasNew = !startingId;
-      if (!startingId) setPendingMessage(content);
+      if (!startingId) setPendingMessage({ content, imageUrls: imageUrlsOf(imageUrls) });
       try {
         let convId = startingId;
         if (!convId) {
@@ -1084,7 +1096,7 @@ export function useChatOrchestration() {
     conversations, currentId, isConversationsLoading,
     isConversationsLoadingMore, conversationsHasMore, loadMoreConversations,
     conversationCount: conversations.length,
-    hasActiveConversation, isTutorialThread, isEmptyThread, msgs, showLoading, chatImages, isLoadingOlder, isLoadingHistory,
+    hasActiveConversation, isTutorialThread, isEmptyThread, msgs, showLoading, isLoadingOlder, isLoadingHistory,
     // Chat streaming
     streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep,
     pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending,

@@ -56,18 +56,16 @@ const draftHasContent = (id, text, draftImages) =>
   id ? (!!text || draftImages.length > 0) : !!text;
 
 /**
- * Module-scoped baton for carrying the idle-view image row into the brand-new
- * conversation a send creates. The idle ChatInput unmounts the instant a send
- * flips the panel to the active view, so its working set can't reach the new
- * conversation's instance through React state. The idle instance stashes the
- * set here at submit; the first instance that settles on a real conversation id
- * afterward claims it (once) so the row persists into the chat it was used in.
- */
-let pendingWorkingSetCarryover = null;
-
-/**
- * Module-scoped baton for restoring the just-sent text when a send bounces for
- * lack of credits. Must be module-scoped, NOT a per-instance ref: sending from a
+ * Module-scoped baton for restoring the just-sent draft — `{ text, images }` —
+ * when a send bounces for lack of credits.
+ *
+ * ⚠️ IT CARRIES THE IMAGES BECAUSE THE ROW NO LONGER SURVIVES A SEND. Sending
+ * empties the row (the images move onto the sent message's bubble), but a
+ * billing block un-sends the message: the optimistic bubble is rolled back
+ * (useChat.js) and with it the only remaining copy of those attachments. Text
+ * alone would hand the owner back a prompt whose "#token"s point at nothing.
+ *
+ * Must be module-scoped, NOT a per-instance ref: sending from a
  * NEW chat creates a conversation and remounts ChatInput (idle → active) BEFORE
  * the 402 fires, so the instance that stashed the text is gone by the time the
  * out-of-credits event lands. A module baton survives that remount so whichever
@@ -109,7 +107,7 @@ export default function useChatInput({
   const [draftImages, setDraftImages] = useState([]);
   // Selection over the persistent image row. activeImageIds is the set of
   // selected images; multiSelectOrder records pick order for the numbered
-  // badges. The working set outlives each message, so selection lives here
+  // badges. Both clear on send — the row stages one message, so selection lives here
   // (alongside draftImages) and is what handleSubmit attaches as the reference.
   const [activeImageIds, setActiveImageIds] = useState(() => new Set());
   const [multiSelectOrder, setMultiSelectOrder] = useState([]);
@@ -259,8 +257,8 @@ export default function useChatInput({
   // clicking a thumbnail, or dropping an image inserts the token → the thumbnail
   // highlights; deleting the token (or sending, which clears the text) drops the
   // highlight. Order follows the tokens' order in the text so the numbered
-  // badges stay stable. Thumbnails themselves persist as a working set — only
-  // the row's X removes them. Products are `@` tokens resolved at submit and
+  // badges stay stable. Thumbnails leave on send or via the row's X, whichever
+  // comes first. Products are `@` tokens resolved at submit and
   // never appear here. Matching runs against the row (draftImages) so freshly
   // uploaded/dropped images resolve even before the assets catalog refreshes.
   useEffect(() => {
@@ -298,14 +296,14 @@ export default function useChatInput({
      * looked inert, and was still in the row for the next send to pick up.
      *
      * ⚠️ IT IS SCOPED BY THE FLAG, NOT BY isReference, DELIBERATELY. An image the
-     * owner uploaded or pulled from their library is a working set — the row's X
-     * removes it and nothing else does, which is a documented rule above and not
-     * one to break for this. Only what the copy flow put here carries the flag.
+     * owner uploaded or pulled from their library leaves on their own terms —
+     * the row's X, or the send — not because a token they never typed is absent.
+     * Only what the copy flow put here carries the flag.
      *
-     * ⚠️ AND SUBMIT IS SAFE BECAUSE IT CLEARS THE FLAG IN THE SAME BATCH AS
-     * setValue(""). Sending empties the text, so without that clear this would
-     * read "every token is gone" and bin the reference the message was about.
-     * The two must stay batched; see the send path.
+     * ⚠️ AND SUBMIT IS SAFE BECAUSE IT EMPTIES THE ROW IN THE SAME BATCH AS
+     * setValue(""). Sending clears the text, so without that this would read
+     * "every token is gone" and bin the reference the message was about. The
+     * two must stay batched; see the send path.
      */
     setDraftImages((prev) => {
       const next = prev.filter((i) => !i.fromMention || orderedIds.includes(i.id));
@@ -365,39 +363,15 @@ export default function useChatInput({
       }
     } catch {}
 
-    // Claim a working set handed off from the idle composer: the user selected
-    // images there and sent, which created THIS conversation. The idle instance
-    // unmounted before it could pass the row through React, so it stashed the
-    // set in the module-scoped baton. The first real conversation id reached
-    // after that send is the new conversation — adopt the row (once) so it
-    // carries over and stays until the user removes it. Guarded on a real id so
-    // a transient null-mount or an unrelated conversation switch never claims it.
-    let adoptedSelection = null;
-    if (conversationId && pendingWorkingSetCarryover) {
-      const carry = pendingWorkingSetCarryover;
-      pendingWorkingSetCarryover = null;
-      restoredImages = carry.draftImages;
-      adoptedSelection = {
-        activeImageIds: new Set(carry.activeImageIds),
-        multiSelectOrder: carry.multiSelectOrder,
-      };
-      // Persist under the new id immediately so a reload or focus loss keeps the
-      // row — the debounced writer would otherwise skip the next (echo) cycle.
-      try {
-        sessionStorage.setItem(draftKeyFor(conversationId), serializeDraft(conversationId, restoredText, restoredImages));
-      } catch {}
-    }
-
     skipNextWriteRef.current = true;
     setValue(restoredText);
     setDraftImages(restoredImages);
     // Selection is derived from the restored text by the highlight effect (a
     // thumbnail lights up when its `#name` token is in the message), so a fresh
     // conversation starts with nothing highlighted and a restored draft re-lights
-    // whatever tokens it saved. Seed the adopted carryover's selection anyway so
-    // there's no flash before that effect runs on the next tick.
-    setActiveImageIds(adoptedSelection ? adoptedSelection.activeImageIds : new Set());
-    setMultiSelectOrder(adoptedSelection ? adoptedSelection.multiSelectOrder : []);
+    // whatever tokens it saved.
+    setActiveImageIds(new Set());
+    setMultiSelectOrder([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
@@ -635,12 +609,12 @@ export default function useChatInput({
     // gating first, so the composer clears now and the credit check happens on the
     // server; if it bounces, the blot:out-of-credits listener puts this text back.
     // Module-scoped so it survives the new-chat remount (idle → active).
-    pendingCreditRestore = messageContent;
+    pendingCreditRestore = { text: messageContent, images: draftImages };
 
-    // The reference image(s) for this send — the active selection over the
-    // working set, in pick order. The working set itself stays put so the user
-    // keeps seeing what they're iterating on; it's cleared per-image via the
-    // row's X button.
+    // The reference image(s) for this send — the active selection over the row,
+    // in pick order. That order is the numbering Blot is given ("image 1",
+    // "image 2"; see annotateMessageWithImages) and the order the sent bubble
+    // renders, so the owner and the model count the same way.
     const picked = multiSelectOrder.length > 0
       ? multiSelectOrder.map((id) => draftImages.find((i) => i.id === id)).filter(Boolean)
       : draftImages.filter((i) => activeImageIds.has(i.id));
@@ -695,35 +669,27 @@ export default function useChatInput({
     // the user shares at ANY point, not just the ones frozen into the plan.
     const productImages = buildProductImages(selected);
 
-    // Sending from a not-yet-created conversation (idle view) creates a new
-    // chat. The row belongs to the chat it was used in, so hand the working set
-    // off to the new conversation's instance via the module-scoped baton (the
-    // idle instance unmounts the moment the panel flips to the active view, so
-    // React state can't carry it across). The new instance adopts it on the
-    // first real conversation id it reaches, keeping the row in view across the
-    // handoff and persisting it to that chat until the user removes it. Detach
-    // from text-sync (fromMention cleared) since the text is now empty.
-    if (!activeIdRef.current) {
-      pendingWorkingSetCarryover =
-        draftImages.length > 0
-          ? {
-              draftImages: draftImages.map((i) => (i.fromMention ? { ...i, fromMention: false } : i)),
-              activeImageIds: Array.from(activeImageIds),
-              multiSelectOrder: [...multiSelectOrder],
-            }
-          : null;
-      setDraftImages([]);
-      setActiveImageIds(new Set());
-      setMultiSelectOrder([]);
-    } else {
-      // Existing conversation: the working set persists across messages so the
-      // user keeps the reference in view. Their mention tokens just left the
-      // (now-cleared) text, so detach these images from text-sync — they become
-      // an independent working set, removable only via the row's X. Batched
-      // with setValue("") above so the reverse-sync effect sees them already
-      // detached and leaves them in place.
-      setDraftImages((prev) => prev.map((i) => (i.fromMention ? { ...i, fromMention: false } : i)));
-    }
+    /**
+     * ⚠️ THE ROW IS STAGING, AND SENDING EMPTIES IT. The images are not gone —
+     * they are rendered on the sent message itself (UserMessageImages reads
+     * metadata.image_urls), which is a better home than a strip above the
+     * composer: permanent, numbered to match what Blot was told, scrolls with
+     * the conversation it belongs to, and costs the composer no height.
+     *
+     * ⚠️ IT CLEARS ON EVERY SEND, INCLUDING THE ONE THAT CREATES THE CHAT. A
+     * send from the idle view unmounts this instance, so there is nothing to
+     * hand across and nothing that needs handing — the new conversation's first
+     * message carries the images in its own bubble.
+     *
+     * ⚠️ BATCHED WITH setValue("") ABOVE, AND THAT IS WHAT KEEPS THE REVERSE-SYNC
+     * HONEST. That effect bins a `fromMention` image when its token leaves the
+     * text; emptying the text and the row in one batch means it sees an empty
+     * row and has nothing to reconsider, instead of reading a cleared composer
+     * as "the owner deleted every token".
+     */
+    setDraftImages([]);
+    setActiveImageIds(new Set());
+    setMultiSelectOrder([]);
 
     // Brief visual feedback (scale animation). Released synchronously so the
     // textarea stays usable during the in-flight stream — orchestration owns
@@ -867,13 +833,12 @@ export default function useChatInput({
 
       /**
        * ⚠️ DELETING A COMPETITOR AD'S TOKEN REMOVES THE AD, AND ONLY A COMPETITOR
-       * AD'S. A library asset's thumbnail is a working SET — it outlives each
-       * message so the owner can keep re-tagging the same image by clicking it,
-       * and its token going away only deselects it. A research reference has no
-       * such life: it arrived because a prompt referenced it, it is in no
-       * library, and the row's only handle on it is that token. Left behind, it
-       * is a thumbnail the owner cannot re-tag by clicking (the ad is gone from
-       * `assets`) and cannot explain.
+       * AD'S. A library asset stays staged until it is sent or X'd — its token
+       * going away only deselects it, and the owner can re-tag it by clicking.
+       * A research reference has no such life: it arrived because a prompt
+       * referenced it, it is in no library, and the row's only handle on it is
+       * that token. Left behind, it is a thumbnail the owner cannot re-tag by
+       * clicking (the ad is gone from `assets`) and cannot explain.
        *
        * ⚠️ IT LIVES IN handleChange, NOT AN EFFECT ON `value`. The text is also
        * cleared programmatically — by submit, by a conversation switch, by the
@@ -899,12 +864,17 @@ export default function useChatInput({
   // out-of-credits (nothing pending) or a resend after typing is a no-op.
   useEffect(() => {
     function onOOC() {
-      const text = pendingCreditRestore;
-      if (!text || value) return; // nothing pending, or the user already typed
+      const pending = pendingCreditRestore;
+      if (!pending?.text || value) return; // nothing pending, or the user already typed
       pendingCreditRestore = null;
+      const { text, images } = pending;
       setValue(text);
+      // The row comes back whole. Selection doesn't need restoring: the
+      // reconcile effect re-derives it from the tokens in the text we just put
+      // back, so each thumbnail re-lights itself on the next tick.
+      setDraftImages(images || []);
       try {
-        sessionStorage.setItem(draftKeyFor(activeIdRef.current), serializeDraft(activeIdRef.current, text, draftImages));
+        sessionStorage.setItem(draftKeyFor(activeIdRef.current), serializeDraft(activeIdRef.current, text, images || []));
       } catch {}
     }
     // ⚠️ BOTH BILLING BLOCKS RESTORE THE DRAFT. A trial that lapses mid-sentence

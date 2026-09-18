@@ -369,7 +369,6 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
           onNewChat={o.handleNewChat}
           latestPlanMessageId={o.latestPlanMessageId}
           planRevising={o.planRevising}
-          chatImages={o.chatImages}
           planViewed={o.planViewed}
           onPlanEditApply={o.updatePlan}
           currentPlan={o.plan}

@@ -175,12 +175,18 @@ describe("copying an ad template into chat", () => {
   });
 
   /**
-   * Submit clears the flag in the same batch as setValue(""). Otherwise the
-   * emptied text reads as every token deleted and drops the reference being sent.
+   * Sending empties the row in the same batch as setValue(""), so the
+   * reverse-sync sees an empty row instead of reading the cleared text as
+   * "every token deleted". The reference itself is safe either way: the payload
+   * is built from `selected` BEFORE any of that state is cleared, and the image
+   * then lives on the sent message's own bubble.
    */
   it("does not bin the reference on send", () => {
     expect(input).toContain('setValue("")');
-    expect(input).toContain("prev.map((i) => (i.fromMention ? { ...i, fromMention: false } : i))");
+    expect(input).toContain("setDraftImages([])");
+    expect(input.indexOf("buildProductImages(selected)")).toBeLessThan(
+      input.indexOf("setDraftImages([])"),
+    );
   });
 
   /**

@@ -24,6 +24,7 @@ import PixelEventMapCard from "../PixelEventMapCard";
 import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard, { getPanelLink } from "../ApprovalCard/ToolErrorCard";
 import AgentLabel from "./AgentLabel";
+import UserMessageImages from "./UserMessageImages";
 import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
 import AdAccountSelectionChoice from "../AdAccountSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
@@ -319,7 +320,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, showCaret = true, variant, thinkingStep, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hiddenChoiceMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, showCaret = true, variant, thinkingStep, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hiddenChoiceMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, products = [], assets = [] }) {
   const isUser = message?.role === "user";
 
   // Hooks run BEFORE any early return, always. This component returns early for
@@ -348,8 +349,21 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   // own turns by position alone without reading a word.
   if (isUser) {
     if (message.metadata?._hidden) return null;
+    // ⚠️ A COLUMN, BECAUSE THE PICTURES ARE NOT IN THE BUBBLE. An attachment
+    // stacks above what the owner said rather than sitting inside it — the
+    // bubble is speech, and a picture they attached is not. It also frees the
+    // picture from the bubble's padding, which is what let it grow past a crop.
     return (
-      <div className="py-2 flex justify-end">
+      <div className="py-2 flex flex-col items-end gap-1.5">
+        {/* ⚠️ Reads from metadata.image_urls, which the optimistic message
+            already carries (useChat.js), so the pictures paint in the same frame
+            as the text — no refetch, no flash.
+
+            ⚠️ ORDER IS THE MODEL'S NUMBERING. image_urls is in the owner's pick
+            order and Blot is told "image N" against that same order, so never
+            sort or dedupe this list for display. */}
+        <UserMessageImages imageUrls={message.metadata?.image_urls || []} />
+
         {/* ⚠️ bg-card, not bg-coal. coal is a fixed dark anchor that does not
             flip with the theme, and the chat column itself is dark (see
             WorkspaceShell), so coal reads as barely a step off the ground in
