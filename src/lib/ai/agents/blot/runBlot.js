@@ -66,6 +66,7 @@ import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook"
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
 import { resolveCreativeSeedImages } from "./creativePhase/generation/resolveCreativeSeedImages";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { buildImageManifest, renderImageManifest } from "@/lib/ai/shared/imageManifest";
 import {
   annotateMessageWithImages,
   enrichHistoryWithImages,
@@ -715,7 +716,32 @@ async function runBlotImpl(args) {
         mode: state.hasWorkingDraft ? "plan" : mode,
       });
 
+  /**
+   * Every image the owner has shared this conversation, named once so Blot can
+   * point at one. It spans the WHOLE conversation, which the per-message
+   * annotations never could — they can only describe the message they are
+   * stapled to, which is why "the first one I sent" had nothing to resolve
+   * against.
+   *
+   * ⚠️ BUILT BEFORE ctx AND CARRIED ON IT, NOT ASSIGNED LATER. Every tool that
+   * resolves a name reads ctx.imageManifest at execute time, and assigning it
+   * after the tools are built works only for as long as nothing else starts a
+   * stream in between. It did not: a creative-phase turn ran generate_creative
+   * against an EMPTY manifest, so a named image resolved to nothing. Anything on
+   * ctx that a tool depends on belongs in this literal.
+   */
+  const imageManifest = buildImageManifest({
+    history,
+    imageUrls,
+    imageNames: (productImages || []).filter((p) => p?.url).map((p) => p?.imageName),
+    referenceImageUrls,
+  });
+  const imageManifestBlock = renderImageManifest(imageManifest);
+
   const ctx = {
+    // The named list every image-resolving tool reads (generate_creative's
+    // use_images, replicate_ad's reference_image_name).
+    imageManifest,
     supabase,
     userId,
     conversationId,
@@ -983,7 +1009,7 @@ async function runBlotImpl(args) {
       systemPrompt,
       // Live plan state and the campaign's step at the tail, the most recent context the
       // model reads, so they outrank anything older in the chat.
-      groundingBlock: [planStateBlock, campaignTail].filter(Boolean).join("\n\n"),
+      groundingBlock: [planStateBlock, campaignTail, imageManifestBlock].filter(Boolean).join("\n\n"),
       tools,
       model: resolvedModel,
       mode: effectiveMode,

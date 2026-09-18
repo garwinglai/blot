@@ -18,6 +18,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { emitGeneratedImage } from "../../imageTools/emitGeneratedImage";
+import { narrowSeedsToNames } from "@/lib/ai/shared/imageManifest";
 import { startImageProgress, clearImageProgress } from "../../imageTools/imageProgress";
 import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { verifyPlan, resolvePlanId, loadDraft } from "./sharedHelpers";
@@ -83,8 +84,12 @@ export function createGenerateCreativeTool(ctx) {
         .boolean()
         .optional()
         .describe("Only meaningful with copy_reference_ad. TRUE = keep the reference's exact layout, crop, lighting, palette, and text placement, swapping in only their product and their words ('replicate it exactly', 'same layout, my product'). FALSE/omitted = recreate the look but restage the scene ('something like this', 'in that style'). ASK THE USER which they want before generating — one short line, e.g. \"Exact layout with your product and copy swapped in, or something in that style?\" — unless their wording already settles it. Neither reproduces the reference's logo or brand name."),
+      use_images: z
+        .array(z.string())
+        .optional()
+        .describe("Which shared images to build from, BY NAME, exactly as the names are written in the list of images the owner has shared. Pass this whenever they point at a particular picture — \"use the first one\", \"the one from earlier\", \"not that one, this one\" — so the right image is used instead of simply the most recent. Omit it when they haven't singled one out, and everything they've shared is used as before. Names only; never a URL."),
     }),
-    execute: async ({ angle, ad_index, scene_prompt, headline_in_image, use_image_as_is, copy_reference_ad, replicate_exactly }) => {
+    execute: async ({ angle, ad_index, scene_prompt, headline_in_image, use_image_as_is, copy_reference_ad, replicate_exactly, use_images }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -120,7 +125,39 @@ export function createGenerateCreativeTool(ctx) {
         // campaign's product image (the base of every creative), so Blot never
         // has to ask for a product photo it can pull from the catalog. Shared
         // images, when present, take precedence as the seed.
-        const seeds = Array.isArray(ctx.creativeSeedImages) ? ctx.creativeSeedImages : [];
+        const allSeeds = Array.isArray(ctx.creativeSeedImages) ? ctx.creativeSeedImages : [];
+
+        /**
+         * The owner pointed at a particular picture, and Blot named it.
+         *
+         * ⚠️ NAMES, NOT URLS, AND THAT IS THE WHOLE TRICK. A signed url is ~200
+         * opaque characters; making the model echo one is what used to corrupt
+         * the tool_use JSON and 400 the turn. A name is short enough to reproduce
+         * exactly, and wrong enough to CATCH when it isn't — an unknown name
+         * stops here with the real list instead of quietly generating from
+         * whatever was most recent.
+         *
+         * ⚠️ AND THIS IS THE ONLY WAY A RETRACTED IMAGE STOPS BEING USED. Seeds
+         * are otherwise everything shared this conversation in recency order, so
+         * a reference the owner replaced still reached the image model as a
+         * secondary seed. Naming the picture narrows the set to it.
+         */
+        let seeds = allSeeds;
+        if (Array.isArray(use_images) && use_images.length > 0) {
+          const manifest = Array.isArray(ctx.imageManifest) ? ctx.imageManifest : [];
+          const narrowed = narrowSeedsToNames({ manifest, seeds: allSeeds, names: use_images });
+          if (narrowed.unknown.length > 0) {
+            return JSON.stringify({
+              error: "unknown_image_name",
+              unknown: narrowed.unknown,
+              images_available: manifest.map((e) => e.name),
+              suggestion:
+                "Those names aren't in this conversation. Use one of images_available exactly as written, or omit use_images to build from everything the owner has shared.",
+            });
+          }
+          seeds = narrowed.seeds;
+        }
+
         const seedUrls = seeds.map((s) => s.url).filter(Boolean);
 
         // COPY mode: the shared image is a reference AD to imitate, NOT a product

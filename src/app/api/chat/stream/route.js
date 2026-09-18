@@ -545,6 +545,22 @@ export async function POST(request) {
       .filter((p) => p?.url && p.isReference)
       .map((p) => p.url);
 
+    /**
+     * What the owner CALLS each of those images — the `#token` they typed, index
+     * for index with image_urls.
+     *
+     * ⚠️ WITHOUT THIS A SHARED IMAGE HAS NO NAME ONCE THE TURN IS OVER. The url
+     * is a 200-char signed string nobody can say out loud, and the position
+     * ("image 2") restarts on every message, so "the first one I sent" pointed at
+     * nothing resolvable. The name is the handle both the owner and Blot use to
+     * mean one particular picture for the life of the conversation — see
+     * buildImageManifest.
+     */
+    const imageNamesForMessage =
+      Array.isArray(productImagesFromRequest) && productImagesFromRequest.length > 0
+        ? productImagesFromRequest.filter((p) => p?.url).map((p) => p?.imageName || "image")
+        : [];
+
     // Kick off title generation early (runs concurrently with stream)
     const shouldGenerateTitle = !conversation.title && (!history || history.length === 0);
     const titlePromise = shouldGenerateTitle
@@ -949,6 +965,9 @@ export async function POST(request) {
           // arrive with two images in play and no other way to tell which is the
           // ad to copy and which is the product to feature.
           ...(referenceImageUrls.length > 0 && { reference_image_urls: referenceImageUrls }),
+          // Index-for-index with image_urls. The name is how a later turn refers
+          // to this picture; see buildImageManifest.
+          ...(imageNamesForMessage.length > 0 && { image_names: imageNamesForMessage }),
           // The auto-fired seed turn on a notification-opened chat is hidden from
           // the transcript (the client filters seed_hidden), so Blot reads as
           // speaking first. Persist the flag so it stays hidden after a reload.

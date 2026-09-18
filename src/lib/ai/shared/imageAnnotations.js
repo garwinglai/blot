@@ -14,13 +14,16 @@
  * Annotate the current user message with its attached image URLs.
  *
  * Leads with the selection NUMBER ("image 1", "image 2", ...) so the user can
- * reference an image by the same number shown on its row badge — imageUrls is
- * built in the row's pick order (multiSelectOrder), so position i+1 is exactly
- * that badge number. Keeps "(@name)" alongside it when present so "@MyProduct"
- * references still resolve. Both reference schemes work off one annotation.
+ * reference an image by the same number they can see. imageUrls is built in the
+ * composer's pick order, persisted in that order as metadata.image_urls, and
+ * rendered in that order on the user's own message bubble (UserMessageImages),
+ * so position i+1 is exactly the badge they are looking at. Sorting or deduping
+ * that array anywhere along the way makes the two sides count differently.
+ * Keeps "(@name)" alongside it when present so "@MyProduct" references still
+ * resolve. Both reference schemes work off one annotation.
  *
  * @param {string} content
- * @param {string[]} imageUrls — in the row's pick order (badge order)
+ * @param {string[]} imageUrls — in the composer's pick order (badge order)
  * @param {Array<{url: string, imageName?: string}>} [productImages]
  * @returns {string} content, with an appended annotation if images are present
  */
@@ -46,7 +49,13 @@ export function annotateMessageWithImages(content, imageUrls, productImages = []
   const list = imageUrls
     .map((url, i) => {
       const product = (productImages || []).find((p) => p.url === url);
-      const namePart = product?.imageName ? ` (@${product.imageName})` : "";
+      // ⚠️ THE NUMBER AND THE NAME ARE DIFFERENT HANDLES AND BOTH ARE NEEDED.
+      // The number matches the badge on the bubble the owner is looking at right
+      // now, so "make image 2 warmer" lands. The name is what still means this
+      // picture ten turns later, when the numbering has restarted several times
+      // over — it is the handle the manifest lists. Carrying both is what lets
+      // one annotation serve "image 2" and "the logo one".
+      const namePart = product?.imageName ? ` "${product.imageName}"` : "";
       // A competitor ad dragged in from Research is stored WITHOUT a library row
       // (see /api/chat/reference-upload), so it has no asset_id to name — say so
       // explicitly. Otherwise the missing [asset <id>] reads as an oversight and
@@ -71,7 +80,7 @@ export function annotateMessageWithImages(content, imageUrls, productImages = []
     hints.push('A REFERENCE AD has no asset id by design — bind it with an asset_mapping entry of source: "reference", asset_id: null, and the `use` the user asked for (replicate to keep its exact layout, like_this to restage in its style). Leaving it out means that ad builds from scratch and the user gets something they did not ask for.');
   }
   const bindHint = hints.length ? ` ${hints.join(" ")}` : "";
-  return `${content}\n\n[User attached ${imageUrls.length} image(s), numbered to match the picker row the user sees — when they say "image N", use the one labeled "image N" here: ${list}.${bindHint}]`;
+  return `${content}\n\n[User attached ${imageUrls.length} image(s). The numbers match the thumbnails on the user's own message, so "image N" means the one labeled "image N" here; the quoted name is what this picture is called for the rest of the conversation: ${list}.${bindHint}]`;
 }
 
 /**
@@ -94,8 +103,18 @@ export function enrichHistoryWithImages(history) {
     // just another image and the build silently generates from scratch.
     const refs = new Set(msg.metadata.reference_image_urls || []);
     const sawReference = msg.metadata.image_urls.some((url) => refs.has(url));
+    /**
+     * ⚠️ NAMED, NOT NUMBERED. "image 1" restarts on every message, so numbering
+     * history made "the first one I sent" point at whichever message the model
+     * happened to read last. The name is stable for the whole conversation and
+     * is what the manifest lists, so the two agree.
+     */
+    const names = Array.isArray(msg.metadata.image_names) ? msg.metadata.image_names : [];
     const imageList = msg.metadata.image_urls
-      .map((url, i) => `image ${i + 1}${refs.has(url) ? " [REFERENCE AD from Research]" : ""}: ${url}`)
+      .map((url, i) => {
+        const name = names[i] ? `"${names[i]}"` : `image ${i + 1}`;
+        return `${name}${refs.has(url) ? " [REFERENCE AD from Research]" : ""}: ${url}`;
+      })
       .join(", ");
     const refHint = sawReference
       ? ' A REFERENCE AD has no library asset id by design. To use one when building a campaign, add an asset_mapping entry with source: "reference" and asset_id: null.'

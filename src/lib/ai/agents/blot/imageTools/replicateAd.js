@@ -24,6 +24,7 @@ import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
+import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
 import { resolveReplicationImages } from "./resolveReplicationImages";
 import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
 
@@ -69,6 +70,16 @@ export function createReplicateAdTool(context) {
         "@-mentioned product, anything else they shared). Same rule as above: " +
         "don't retype urls from earlier messages.",
       ),
+      reference_image_name: z.string().optional().describe(
+        "The ad to replicate, BY NAME, exactly as written in the list of images the " +
+        "owner has shared. This is how you settle which image is which — pass it " +
+        "whenever they have told you, in any words, which one to copy. Prefer this " +
+        "over reference_image_url always: a name is short enough to get right.",
+      ),
+      element_image_names: z.array(z.string()).optional().describe(
+        "The owner's OWN images to feature, by name, from that same list. Pass these " +
+        "when they have said which of their images goes in the ad.",
+      ),
       element_roles: z.array(z.enum(["product", "person", "object"])).optional().describe(
         "Role for each element image, aligned by position with element_image_urls. " +
         "Mark a headshot/person as 'person' so their face and likeness stay locked; " +
@@ -95,12 +106,41 @@ export function createReplicateAdTool(context) {
         "does not fail. Their agreement is the only thing that sets this.",
       ),
     }),
-    execute: async ({ fidelity, reference_image_url, element_image_urls, element_roles, prompt, headline, no_product_photo_ok }) => {
+    execute: async ({ fidelity, reference_image_url, reference_image_name, element_image_urls, element_image_names, element_roles, prompt, headline, no_product_photo_ok }) => {
       try {
         // Fill whichever roles the model left open from what the user has
         // actually shared. Explicit args always win — this only covers the gap.
         let referenceUrl = reference_image_url || null;
         let elementUrls = (element_image_urls || []).filter(Boolean);
+
+        /**
+         * ⚠️ A NAME IS HOW THE OWNER'S ANSWER REACHES THE SERVER, AND WITHOUT IT
+         * THE CLARIFY BELOW IS A LOOP. resolveReplicationImages re-derives roles
+         * from history every call, so when it can't tell, Blot asks, the owner
+         * answers in words, Blot calls again — and the identical inputs produce
+         * the identical "I can't tell". Observed live 2026-09-17: three asks in a
+         * row, the last one after the owner named the exact file. The url input
+         * could never settle it either, because the model is told (correctly) not
+         * to retype a 200-char signed url. The name is the one handle it can
+         * carry, so it is resolved first and beats everything below.
+         */
+        const manifest = Array.isArray(context?.imageManifest) ? context.imageManifest : [];
+        if (!referenceUrl && reference_image_name) {
+          const hit = resolveImageByName(manifest, reference_image_name);
+          if (!hit) {
+            return JSON.stringify({
+              error: "unknown_image_name",
+              unknown: [reference_image_name],
+              images_available: manifest.map((e) => e.name),
+              suggestion: "That name isn't in this conversation. Use one of images_available exactly as written.",
+            });
+          }
+          referenceUrl = hit.url;
+        }
+        if (elementUrls.length === 0 && Array.isArray(element_image_names) && element_image_names.length) {
+          const hits = element_image_names.map((n) => resolveImageByName(manifest, n)).filter(Boolean);
+          if (hits.length) elementUrls = hits.map((h) => h.url);
+        }
 
         if (!referenceUrl || elementUrls.length === 0) {
           const resolved = resolveReplicationImages({
@@ -115,11 +155,15 @@ export function createReplicateAdTool(context) {
             return JSON.stringify({
               needs_clarification: "which_image_is_the_reference",
               candidates: resolved.candidates.map((c) => c.label),
+              images_available: manifest.map((e) => e.name),
               suggestion:
                 "Do NOT call this tool again yet, and do not guess. Ask the user, in one " +
                 "short line, which of these is the ad to replicate and which is their " +
                 "product: " + resolved.candidates.map((c) => c.label).join(", ") + ". " +
-                "Once they say, call replicate_ad again — the server will use their answer.",
+                "When they answer, call replicate_ad again WITH reference_image_name set " +
+                "to the name they chose, from images_available — that is the only thing " +
+                "that carries their answer back here. Calling again without it asks them " +
+                "the same question a second time.",
             });
           }
           referenceUrl = referenceUrl || resolved.reference;

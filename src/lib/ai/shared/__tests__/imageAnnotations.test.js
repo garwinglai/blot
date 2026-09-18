@@ -12,7 +12,7 @@ describe("annotateMessageWithImages", () => {
     expect(annotateMessageWithImages("hi", undefined)).toBe("hi");
   });
 
-  it("appends image URLs numbered to match the picker row", () => {
+  it("appends image URLs numbered to match the bubble thumbnails", () => {
     const out = annotateMessageWithImages("remove the bg", ["https://x/a.png"]);
     expect(out).toContain("remove the bg");
     expect(out).toContain("https://x/a.png");
@@ -28,13 +28,22 @@ describe("annotateMessageWithImages", () => {
     expect(out).toContain("image 2: https://x/b.png");
   });
 
-  it("keeps the @product name alongside the number when available", () => {
+  /**
+   * ⚠️ TWO HANDLES, ON PURPOSE. The number matches the badge on the bubble the
+   * owner is looking at right now, so "make image 2 warmer" lands. The quoted
+   * name is what still means this picture ten turns later, once the numbering
+   * has restarted several times over — it is what the manifest lists, so the two
+   * agree. The old "(@name)" spelling dates from when products arrived as
+   * attached thumbnails; they are `@` tokens with no image now, so everything
+   * reaching here is an asset with its own name.
+   */
+  it("carries the durable name alongside the number", () => {
     const out = annotateMessageWithImages(
       "edit this",
       ["https://x/a.png"],
-      [{ url: "https://x/a.png", imageName: "PetBed" }],
+      [{ url: "https://x/a.png", imageName: "pet-bed.jpg" }],
     );
-    expect(out).toContain("image 1 (@PetBed): https://x/a.png");
+    expect(out).toContain('image 1 "pet-bed.jpg": https://x/a.png');
   });
 
   it("surfaces the asset id + the bind hint so build_campaign can map the image", () => {
@@ -106,12 +115,42 @@ describe("enrichHistoryWithImages", () => {
       {
         role: "user",
         content: "copy this ad",
-        metadata: { image_urls: ["https://x/ref.png", "https://x/mine.png"], reference_image_urls: ["https://x/ref.png"] },
+        metadata: {
+          image_urls: ["https://x/ref.png", "https://x/mine.png"],
+          image_names: ["nike-ad.jpg", "my-bottle.jpg"],
+          reference_image_urls: ["https://x/ref.png"],
+        },
       },
     ]);
-    expect(out[0].content).toContain("image 1 [REFERENCE AD from Research]: https://x/ref.png");
-    expect(out[0].content).toContain("image 2: https://x/mine.png");
+    expect(out[0].content).toContain('"nike-ad.jpg" [REFERENCE AD from Research]: https://x/ref.png');
+    expect(out[0].content).toContain('"my-bottle.jpg": https://x/mine.png');
     expect(out[0].content).toContain('source: "reference"');
+  });
+
+  /**
+   * ⚠️ HISTORY IS NAMED, NOT NUMBERED, AND THAT IS THE FIX. "image 1" restarts on
+   * every message, so numbering history made "the first one I sent" point at
+   * whichever message the model read last. A name means one picture for the
+   * whole conversation, and it is the same name the manifest lists.
+   */
+  it("names images in history rather than numbering them", () => {
+    const out = enrichHistoryWithImages([
+      {
+        role: "user",
+        content: "here",
+        metadata: { image_urls: ["https://x/a.png"], image_names: ["nike.jpg"] },
+      },
+    ]);
+    expect(out[0].content).toContain('"nike.jpg": https://x/a.png');
+    expect(out[0].content).not.toContain("image 1");
+  });
+
+  /** Messages persisted before names were stored still read sensibly. */
+  it("falls back to numbering for a message that stored no names", () => {
+    const out = enrichHistoryWithImages([
+      { role: "user", content: "old turn", metadata: { image_urls: ["https://x/a.png"] } },
+    ]);
+    expect(out[0].content).toContain("image 1: https://x/a.png");
   });
 
   it("adds no reference hint when none were flagged", () => {
