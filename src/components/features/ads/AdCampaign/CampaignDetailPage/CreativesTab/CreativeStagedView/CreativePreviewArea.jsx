@@ -14,6 +14,7 @@ import CreativeEditableFields from "../CreativeEditableFields";
 import RegenerateAdModal from "./RegenerateAdModal";
 import AdTitleBar from "./AdTitleBar";
 import { AD_PREVIEW_WIDTH } from "../../adPaneMetrics";
+import { advertiserFor } from "../PlacementPreviews/advertiserFor";
 
 /**
  * Right pane of the staged view: editable form fields (left) sit side-by-side
@@ -47,17 +48,28 @@ const PLACEMENT_TABS = [
   { id: "reels", label: "Reels" },
 ];
 
-// Carousel renders in the feed only, but the Facebook and Instagram feeds show
-// it differently (per-card CTA cards vs a single CTA bar + caption), so the
-// user flips between the two surfaces.
-const CAROUSEL_TABS = [
-  { id: "facebook", label: "Facebook feed" },
-  { id: "instagram", label: "Instagram feed" },
+/**
+ * Which platform the preview is mocking.
+ *
+ * ⚠️ THE PLACEMENT TABS CANNOT ANSWER THIS. Feed, Stories and Reels each exist
+ * on BOTH Facebook and Instagram, so the format alone never says which account
+ * the ad appears as — and the two differ: Facebook shows the Page's name, and
+ * Instagram shows the linked account's handle. Every preview drew the Page on
+ * every surface, which made the owner's Instagram choice invisible on the one
+ * screen built to show them their ad.
+ *
+ * The carousel already needed this, for a different reason: the two feeds
+ * render its cards differently (per-card CTA cards vs one CTA bar + caption).
+ * One control now, shared, so the choice holds when the format tab changes.
+ */
+const SURFACE_TABS = [
+  { id: "facebook", label: "Facebook" },
+  { id: "instagram", label: "Instagram" },
 ];
 
 export default function CreativePreviewArea({ creative, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, liveOverlay = {}, onPreviewChange, readOnly = false, onExitManual = null }) {
   const [activeTab, setActiveTab] = useState("feed");
-  const [carouselSurface, setCarouselSurface] = useState("facebook");
+  const [surface, setSurface] = useState("facebook");
   const [regenOpen, setRegenOpen] = useState(false);
   // The regeneration runs inside a chat turn, so this clears on
   // blot:chat-turn-complete (see below), not on a fetch we own.
@@ -177,10 +189,19 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     ? "carousel"
     : (previewAsset?.mime_type || "").startsWith("video/") ? "video" : "image";
 
-  const previewBrand = {
-    name: brand?.business_name || products?.[0]?.name?.split(" ")[0] || "Your Brand",
-    avatar_url: brand?.avatar_url || null,
-  };
+  // Who the ad appears as on the surface being previewed — the Page on Facebook,
+  // the linked account's handle on Instagram, and the Page on Instagram too when
+  // the owner chose that. One resolver, so every preview just draws what it is
+  // handed. See advertiserFor.
+  const previewBrand = advertiserFor({
+    surface,
+    page: {
+      name: brand?.business_name || products?.[0]?.name?.split(" ")[0] || "Your Brand",
+      avatar_url: brand?.avatar_url || null,
+    },
+    instagram: brand?.instagram || null,
+    instagramMode: brand?.instagram_mode || "account",
+  });
 
   // Where this ad actually sends people, resolved exactly the way LandingUrlField
   // and the Meta push do: the ad's own override first, then the plan's product
@@ -252,26 +273,19 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
         </fieldset>
 
         <div className="shrink-0 pt-4 pb-6 @min-[620px]/creative:min-h-0 @min-[620px]/creative:overflow-y-auto @min-[620px]/creative:pr-2">
+            {/* Which platform, on every format. It decides the account the ad
+                appears as, and for a carousel the card chrome too. */}
+            <div className="mb-3 flex flex-wrap items-center gap-1">
+              {SURFACE_TABS.map((t) => (
+                <PreviewPill key={t.id} active={surface === t.id} onClick={() => setSurface(t.id)}>
+                  {t.label}
+                </PreviewPill>
+              ))}
+            </div>
             {isCarousel ? (
-              /* Carousel runs in the feed only; the Facebook and Instagram feeds
-                 render it differently, so flip between the two surfaces. */
+              /* Carousel runs in the feed only, and the two feeds render it
+                 differently: per-card CTA cards vs one CTA bar + caption. */
               <>
-                <div className="mb-3 flex items-center gap-1">
-                  {CAROUSEL_TABS.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setCarouselSurface(t.id)}
-                      className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
-                        carouselSurface === t.id
-                          ? "bg-plum text-on-plum border-plum"
-                          : "bg-card text-ink border-slate/25 hover:border-slate"
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
                 <CarouselAdPreview
                   brand={previewBrand}
                     destinationUrl={effectiveDestination}
@@ -279,7 +293,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                   cta={previewCta}
                   cards={previewCards}
                   width={PREVIEW_WIDTH}
-                  surface={carouselSurface}
+                  surface={surface}
                   loading={cardsLoading}
                 />
               </>
@@ -289,20 +303,11 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                     surface shows the same 1:1 image, letterboxed into that placement's
                     frame (fit="contain"). Meta adapts the single image per placement
                     at delivery; per-placement crops are deferred. */}
-                <div className="mb-3 flex items-center gap-1">
+                <div className="mb-3 flex flex-wrap items-center gap-1">
                   {PLACEMENT_TABS.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setActiveTab(t.id)}
-                      className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
-                        activeTab === t.id
-                          ? "bg-plum text-on-plum border-plum"
-                          : "bg-card text-ink border-slate/25 hover:border-slate"
-                      }`}
-                    >
+                    <PreviewPill key={t.id} active={activeTab === t.id} onClick={() => setActiveTab(t.id)}>
                       {t.label}
-                    </button>
+                    </PreviewPill>
                   ))}
                 </div>
                 {activeTab === "feed" && (
@@ -354,6 +359,24 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
         onConfirm={handleRegenConfirm}
       />
     </div>
+  );
+}
+
+/** One pill, for the format row and the platform row alike. */
+function PreviewPill({ active, onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
+        active
+          ? "bg-plum text-on-plum border-plum"
+          : "bg-card text-ink border-slate/25 hover:border-slate"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 

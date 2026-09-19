@@ -203,10 +203,15 @@ function ArrowButton({ dir, onClick }) {
   );
 }
 
+/**
+ * ⚠️ THE NAME IS GIVEN, NOT DERIVED. This used to build an Instagram handle by
+ * lowercasing the Page name and deleting its spaces, so a Page called "Blot AI"
+ * rendered as "blotai" while the real account is "blot.dev" — a username that
+ * does not exist, shown to the owner as though it were theirs. The caller
+ * resolves the right identity per surface (advertiserFor) and hands it over.
+ */
 function Header({ brand, isIG }) {
-  const name = isIG
-    ? (brand?.name || "Your Brand").toString().toLowerCase().replace(/\s+/g, "")
-    : (brand?.name || "Your Brand");
+  const name = brand?.name || "Your Brand";
   return (
     <div className="flex items-center gap-1.5 px-2.5 py-1.5">
       <div className="w-6 h-6 rounded-full bg-plum/15 flex items-center justify-center text-plum text-[9px] font-medium shrink-0">

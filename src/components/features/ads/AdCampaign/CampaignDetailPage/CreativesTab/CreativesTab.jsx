@@ -9,7 +9,7 @@ import { useProducts } from "@/hooks/products";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
-import { getPlanLandingUrl, getPlanLeadDestination, getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanLeadDestination, getPlanAdAccountId, getPlanInstagramMode } from "@/lib/ads/plan/planAccessors";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { adSetNavLabel } from "@/lib/ads/plan/naming";
@@ -104,6 +104,16 @@ export default function CreativesTab({ campaign, hideNav = false }) {
     business_name: pageProfile?.name || brandKit?.business_name || brandKit?.brand_name || null,
     avatar_url: pageProfile?.picture_url || brandKit?.logo_url || null,
     domain: brandKit?.domain || null,
+    // Instagram shows the linked account's handle and picture, not the Page's,
+    // so the preview needs both identities and the owner's choice between them.
+    // Resolved per surface by advertiserFor.
+    instagram: pageProfile?.instagram
+      ? {
+          name: pageProfile.instagram.username || null,
+          avatar_url: pageProfile.instagram.picture_url || null,
+        }
+      : null,
+    instagram_mode: getPlanInstagramMode(plan.plan_data),
   };
 
   const productsForPreview = (products || []).map((p) => ({
