@@ -47,12 +47,48 @@ export async function listAdvertisablePages(accessToken, adAccountId = null) {
  * `connected_instagram_account` the older one; a Page can have either.
  */
 const INSTAGRAM_FIELDS =
-  "instagram_business_account{id,username},connected_instagram_account{id,username}";
+  "instagram_business_account{id,username,profile_picture_url},connected_instagram_account{id,username,profile_picture_url}";
 
 /** Either link, normalized. Null means the Page has no Instagram, not an error. */
 function pickInstagram(pageNode) {
   const ig = pageNode?.instagram_business_account || pageNode?.connected_instagram_account || null;
-  return ig?.id ? { id: String(ig.id), username: ig.username || null } : null;
+  return ig?.id
+    ? { id: String(ig.id), username: ig.username || null, picture_url: ig.profile_picture_url || null }
+    : null;
+}
+
+/**
+ * How a Page appears ON an ad: the name and profile picture Meta draws in the
+ * header, plus the Instagram account that stands in its place on Instagram.
+ *
+ * ⚠️ THE PREVIEW IS THE REASON THIS EXISTS. The ad preview drew the BRAND KIT's
+ * business name and logo, which are whatever the owner typed at onboarding —
+ * while Meta draws the Page's. A brand kit reading "Nomo Haus" over a Page
+ * called "NomoHaus Official", or a logo that is not the Page's profile picture,
+ * made the one surface built to show an owner their ad show an advertiser that
+ * would never appear on it.
+ *
+ * Display fields only. ⚠️ Never add the Page access token here — this answers a
+ * client route, and fetchPageCredentials (which does carry the token) is for the
+ * server alone.
+ */
+export async function fetchPageProfile(accessToken, pageId) {
+  if (!accessToken || !pageId) return null;
+  const client = createMetaClient(accessToken);
+  try {
+    const res = await client.request(`/${pageId}`, {
+      params: { fields: `id,name,picture{url},${INSTAGRAM_FIELDS}` },
+    });
+    return {
+      id: String(pageId),
+      name: res?.name || null,
+      picture_url: res?.picture?.data?.url || null,
+      instagram: pickInstagram(res),
+    };
+  } catch (e) {
+    console.warn("[fetchPageProfile] failed:", e.message);
+    return null;
+  }
 }
 
 /**

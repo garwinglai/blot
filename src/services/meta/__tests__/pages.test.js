@@ -5,7 +5,7 @@ vi.mock("@/services/integrations/meta", () => ({
   createMetaClient: () => ({ request: (...a) => request(...a) }),
 }));
 
-const { resolvePageAccessToken, fetchPageCredentials } = await import("../pages");
+const { resolvePageAccessToken, fetchPageCredentials, fetchPageProfile } = await import("../pages");
 
 beforeEach(() => {
   request.mockReset();
@@ -117,7 +117,51 @@ describe("fetchPageCredentials", () => {
     const [path, opts] = request.mock.calls[0];
     expect(path).toBe("/page_1");
     expect(opts.params.fields).toContain("access_token");
-    expect(opts.params.fields).toContain("instagram_business_account{id,username}");
-    expect(opts.params.fields).toContain("connected_instagram_account{id,username}");
+    expect(opts.params.fields).toContain("instagram_business_account{");
+    expect(opts.params.fields).toContain("connected_instagram_account{");
+  });
+});
+
+/**
+ * How a Page appears ON an ad. The preview used to draw the brand kit's name and
+ * logo, which are whatever the owner typed at onboarding, while Meta draws the
+ * Page's — so the one surface built to show an owner their ad could show an
+ * advertiser that never appears on it.
+ */
+describe("fetchPageProfile", () => {
+  it("returns the name and picture Meta draws in the ad header", async () => {
+    request.mockResolvedValue({
+      name: "Blot AI",
+      picture: { data: { url: "https://cdn/page.jpg" } },
+      instagram_business_account: { id: "ig_1", username: "blot.dev", profile_picture_url: "https://cdn/ig.jpg" },
+    });
+    expect(await fetchPageProfile("USER", "page_1")).toEqual({
+      id: "page_1",
+      name: "Blot AI",
+      picture_url: "https://cdn/page.jpg",
+      instagram: { id: "ig_1", username: "blot.dev", picture_url: "https://cdn/ig.jpg" },
+    });
+  });
+
+  it("reports a Page with no Instagram rather than failing", async () => {
+    request.mockResolvedValue({ name: "Blot AI", picture: { data: { url: "https://cdn/p.jpg" } } });
+    const profile = await fetchPageProfile("USER", "page_1");
+    expect(profile.instagram).toBeNull();
+    expect(profile.name).toBe("Blot AI");
+  });
+
+  // ⚠️ This answers a CLIENT route. fetchPageCredentials is the one that carries
+  // the Page access token, and it is for the server alone.
+  it("never returns an access token", async () => {
+    request.mockResolvedValue({ name: "Blot AI", access_token: "SECRET" });
+    const profile = await fetchPageProfile("USER", "page_1");
+    expect(JSON.stringify(profile)).not.toContain("SECRET");
+    expect(profile).not.toHaveProperty("page_access_token");
+    expect(request.mock.calls[0][1].params.fields).not.toContain("access_token");
+  });
+
+  it("returns null when the Page cannot be read, so the preview keeps its fallback", async () => {
+    request.mockRejectedValue(new Error("no access"));
+    expect(await fetchPageProfile("USER", "page_1")).toBeNull();
   });
 });

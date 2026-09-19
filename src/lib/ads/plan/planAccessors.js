@@ -147,6 +147,19 @@ export function getPlanAdAccountId(planData) {
 }
 
 /**
+ * Which account Instagram placements run as: "account" (the one linked to the
+ * plan's Page) or "page" (Meta's "use Facebook Page", served by a page-backed
+ * account). Plans written before the choice existed read as "account", which is
+ * what they launched as.
+ *
+ * @param {Object} planData
+ * @returns {"account"|"page"}
+ */
+export function getPlanInstagramMode(planData) {
+  return planData?.identity?.instagram === "page" ? "page" : "account";
+}
+
+/**
  * Pin an ad account onto a plan (returns a new plan_data, does not mutate).
  *
  * @param {Object} planData

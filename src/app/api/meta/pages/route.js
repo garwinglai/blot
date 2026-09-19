@@ -19,7 +19,7 @@
 
 import { NextResponse } from "next/server";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
-import { listAdvertisablePages, fetchPageInstagram } from "@/services/meta/pages";
+import { listAdvertisablePages, fetchPageProfile } from "@/services/meta/pages";
 
 export async function GET(request) {
   try {
@@ -39,18 +39,21 @@ export async function GET(request) {
       integration.ad_account_id || integration.metadata?.ad_account_id || null,
     );
 
-    // The Instagram account is resolved for the Page the ads will POST AS — the
-    // plan's pinned Page when it has one, else the account's connected Page.
-    // Resolving it for every Page in the list would be one Graph call per Page
-    // to fill a field only one of them is used for.
+    // Resolved for the Page the ads will POST AS — the plan's pinned Page when
+    // it has one, else the account's connected Page. Doing it for every Page in
+    // the list would be one Graph call each to fill a field only one of them
+    // uses. `profile` is how that Page appears on the ad, which is what the
+    // preview draws; `instagram` is the account that stands in for it on
+    // Instagram.
     const pageId = params.get("pageId") || integration.metadata?.page_id || null;
-    const instagram = await fetchPageInstagram(integration.access_token, pageId);
+    const profile = await fetchPageProfile(integration.access_token, pageId);
 
     return NextResponse.json({
       pages,
       connectedPageId: integration.metadata?.page_id || null,
       connectedPageName: integration.metadata?.page_name || null,
-      instagram,
+      profile,
+      instagram: profile?.instagram || null,
       adAccountId: integration.ad_account_id || null,
       adAccountName: integration.metadata?.ad_account_name || null,
       adAccountCurrency: integration.metadata?.ad_account_currency || null,

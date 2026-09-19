@@ -273,9 +273,23 @@ export function buildBidStrategyUpdate(planData, strategy, bidAmountCents = null
  * back to the account's connected Page. Stored plan-level (Blot uses one identity
  * per campaign push), overriding the account default at launch.
  */
-export function buildIdentityUpdate(planData, { pageId, pageName } = {}) {
+export function buildIdentityUpdate(planData, { pageId, pageName, instagram } = {}) {
   if (!pageId) return { identity: null };
-  return { identity: { page_id: String(pageId), page_name: pageName || null } };
+  return {
+    identity: {
+      page_id: String(pageId),
+      page_name: pageName || null,
+      // Which account Instagram placements run as: "account" is the one linked
+      // to this Page, "page" is Meta's own "use Facebook Page" option, served by
+      // a page-backed account so the ad carries the Page's name and picture.
+      //
+      // ⚠️ WRITTEN EVERY TIME, NEVER LEFT OFF. plan_data is deep-merged, so an
+      // omitted key keeps its old value — and a Page change would carry the
+      // previous Page's choice across to an account that isn't even linked to
+      // the new one.
+      instagram: instagram === "page" ? "page" : "account",
+    },
+  };
 }
 
 /**

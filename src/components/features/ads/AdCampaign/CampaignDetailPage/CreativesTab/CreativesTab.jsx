@@ -9,7 +9,8 @@ import { useProducts } from "@/hooks/products";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
-import { getPlanLandingUrl, getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanLeadDestination, getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { adSetNavLabel } from "@/lib/ads/plan/naming";
 import CreativeHeroState from "./CreativeHeroState";
@@ -35,6 +36,12 @@ export default function CreativesTab({ campaign, hideNav = false }) {
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
   const { draft: cohortDraft, isLoading: cohortLoading, addAd } = useCohortDraft(plan?.id);
+  // The Page these ads post as, for the preview's header. Scoped to the
+  // campaign's own ad account so it resolves the Page the launch will use.
+  const { profile: pageProfile } = useMetaPages({
+    pageId: plan?.plan_data?.identity?.page_id || null,
+    adAccountId: getPlanAdAccountId(plan?.plan_data),
+  });
   // "Add ad" renders in the campaign header (page-title row) via this slot, so
   // it doesn't eat a content row.
   const headerActionEl = useHeaderActionSlot();
@@ -81,10 +88,21 @@ export default function CreativesTab({ campaign, hideNav = false }) {
   }
 
   const industryId = getIndustryByLabel(brandKit?.industry)?.id || null;
+  /**
+   * ⚠️ THE ADVERTISER IS THE PAGE, NOT THE BRAND KIT. Meta draws the Facebook
+   * Page's name and profile picture in the ad header. This drew the brand kit's
+   * business name and logo — whatever the owner typed at onboarding — so a brand
+   * kit reading "Nomo Haus" over a Page called "NomoHaus Official", or a logo
+   * that is not the Page's picture, made the one surface built to show an owner
+   * their ad show an advertiser that would never appear on it.
+   *
+   * The brand kit stays as the fallback: a draft with no Page pinned yet still
+   * has to render, and its own name beats "Your Brand".
+   */
   const brandForPreview = {
     industry: industryId,
-    business_name: brandKit?.business_name || brandKit?.brand_name || null,
-    avatar_url: brandKit?.logo_url || null,
+    business_name: pageProfile?.name || brandKit?.business_name || brandKit?.brand_name || null,
+    avatar_url: pageProfile?.picture_url || brandKit?.logo_url || null,
     domain: brandKit?.domain || null,
   };
 

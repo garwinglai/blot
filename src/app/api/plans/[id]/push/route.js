@@ -21,7 +21,7 @@ import { ensureLeadFormsForPush } from "@/lib/ads/leadForm/ensureLeadFormsForPus
 import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
-import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { getPlanAdAccountId, getPlanInstagramMode } from "@/lib/ads/plan/planAccessors";
 import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
 import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
@@ -235,7 +235,13 @@ export async function POST(request, { params }) {
     // page-backed account, and an ad with no Instagram identity at all: that is
     // what drops per-placement crops, since their rules name Instagram
     // positions and Meta refuses those without an identity (subcode 1772103).
-    let instagramUserId = igIdentity.identityId;
+    //
+    // The owner can choose to run Instagram under the Facebook Page instead of
+    // the linked account — Meta's own "use Facebook Page" option. Declining the
+    // real account here is what sends us into the page-backed branch below,
+    // which is exactly how Meta serves that choice.
+    const instagramMode = getPlanInstagramMode(plan.plan_data);
+    let instagramUserId = instagramMode === "page" ? null : igIdentity.identityId;
     if (!instagramUserId) {
       const pageToken = await resolvePageAccessToken(accessToken, adsPageId, {
         storedPageToken: integration.metadata?.page_access_token || null,

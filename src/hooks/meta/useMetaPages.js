@@ -35,6 +35,9 @@ export function useMetaPages({ pageId = null, adAccountId = null } = {}) {
     pages: data?.pages || [],
     connectedPageId: data?.connectedPageId || null,
     connectedPageName: data?.connectedPageName || null,
+    // How the requested Page appears ON an ad — { id, name, picture_url } — so
+    // the preview can draw the advertiser Meta will draw.
+    profile: data?.profile || null,
     instagram: data?.instagram || null,
     // The account these Pages belong to, as the server resolved it — which is
     // the pinned one, or the default when the pin no longer connects.

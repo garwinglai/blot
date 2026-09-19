@@ -6,7 +6,7 @@ import {
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { usePlanUpdate } from "@/hooks/plan/usePlanUpdate";
 import { buildIdentityUpdate } from "@/lib/ads/plan/planEditTransforms";
-import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { getPlanAdAccountId, getPlanInstagramMode } from "@/lib/ads/plan/planAccessors";
 
 /**
  * Who this ad posts as. Meta's own first block on the ad, in Meta's own order:
@@ -48,12 +48,25 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
     description: p.id === connectedPageId ? "Your connected Page" : undefined,
   }));
 
-  const save = (pageId) => {
+  const igMode = getPlanInstagramMode(planData);
+  const igName = instagram ? (instagram.username ? `@${instagram.username}` : `Account ${instagram.id}`) : null;
+  // No linked account means there is no choice to offer: Instagram runs under
+  // the Page either way.
+  const runsAsPage = igMode === "page" || !igName;
+
+  // A Page change resets the Instagram choice by writing it fresh — the account
+  // linked to the new Page is a different account, so the old pick is not a
+  // preference to carry over. See buildIdentityUpdate.
+  const savePage = (pageId) => {
     const picked = pages.find((p) => p.id === pageId) || null;
     return savePlan(buildIdentityUpdate(planData, { pageId, pageName: picked?.name || null }));
   };
 
-  const igName = instagram ? (instagram.username ? `@${instagram.username}` : `Account ${instagram.id}`) : null;
+  const saveInstagram = (mode) => savePlan(buildIdentityUpdate(planData, {
+    pageId: value,
+    pageName: formatIdentity(planData, connectedPageName),
+    instagram: mode,
+  }));
 
   return (
     <SettingsSection title="Identity">
@@ -68,7 +81,7 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
           options={options}
           display={isLoading ? "Loading your Pages…" : formatIdentity(planData, connectedPageName)}
           disabled={!isEditable || isLoading || options.length === 0}
-          onChange={save}
+          onChange={savePage}
         />
       </SettingField>
 
@@ -79,10 +92,24 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
       <SettingField
         label="Instagram profile"
         info={igName
-          ? "Instagram placements run from the account linked to the Page above, so changing the Page changes this too. Blot reads it live rather than storing it."
+          ? "Which account Instagram placements post as. The Page's own account carries its followers and comments; running as the Page instead shows the Page's name and picture, and is not a tappable profile."
           : "No Instagram account is linked to this Page. Instagram placements still run, under the Page's own name and picture, and they are not a tappable profile."}
       >
-        <ReadOnlyValue>{igName || "Uses the Page"}</ReadOnlyValue>
+        {igName ? (
+          <SelectDrawer
+            title="Instagram profile"
+            description="Which account your ads post as on Instagram. Only accounts linked to the Page above can be used, which is the same rule Meta applies."
+            value={runsAsPage ? "page" : "account"}
+            options={[
+              { value: "account", label: igName, description: "Linked to the Page above. Carries its followers, comments and profile." },
+              { value: "page", label: "Use the Facebook Page", description: "Instagram placements show the Page's name and picture instead. Not a tappable profile." },
+            ]}
+            disabled={!isEditable || isLoading}
+            onChange={saveInstagram}
+          />
+        ) : (
+          <ReadOnlyValue>Uses the Page</ReadOnlyValue>
+        )}
       </SettingField>
 
       {/* Meta lists Threads here and lets it fall back to the Instagram account
@@ -91,9 +118,9 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
           against Ads Manager would otherwise find a row missing. */}
       <SettingField
         label="Threads profile"
-        info="Threads is one of the placements Meta can deliver to. With no Threads profile of its own, the ad runs there under the Instagram account above, or the Page when there is none."
+        info="Threads is one of the placements Meta can deliver to. With no Threads profile of its own, the ad runs there under the Instagram profile above."
       >
-        <ReadOnlyValue>{igName ? `Uses ${igName}` : "Uses the Page"}</ReadOnlyValue>
+        <ReadOnlyValue>{runsAsPage ? "Uses the Page" : `Uses ${igName}`}</ReadOnlyValue>
       </SettingField>
     </SettingsSection>
   );
