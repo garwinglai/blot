@@ -50,9 +50,32 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
 
   const igMode = getPlanInstagramMode(planData);
   const igName = instagram ? (instagram.username ? `@${instagram.username}` : `Account ${instagram.id}`) : null;
-  // No linked account means there is no choice to offer: Instagram runs under
-  // the Page either way.
-  const runsAsPage = igMode === "page" || !igName;
+
+  /**
+   * ⚠️ "STILL LOADING" IS NOT "THERE ISN'T ONE", AND CONFLATING THEM TOOK THE
+   * CHOICE AWAY. The Pages request is keyed by the pinned Page, so choosing one
+   * changes the key and `instagram` is undefined until the new request lands.
+   * Treating that gap as "no linked account" swapped the picker for a read-only
+   * "Uses the Page" — right when the owner was trying to switch back to their
+   * account, which is exactly what they could not then do.
+   *
+   * So the picker stays mounted while we don't know, disabled, and only the
+   * settled answer can collapse it.
+   */
+  const knowInstagram = !isLoading;
+  const hasLinkedAccount = Boolean(igName);
+  // What actually runs: the stored choice, or the Page when there is nothing to
+  // run as. Only used for the rows that report, never for the picker's value —
+  // the picker shows the stored choice, which is the thing it edits.
+  const runsAsPage = igMode === "page" || (knowInstagram && !hasLinkedAccount);
+
+  // Never the display placeholder: formatIdentity falls back to "Your connected
+  // Page", which is a label, not a name, and persisting it would put it on the
+  // plan for good.
+  const currentPageName = planData?.identity?.page_name
+    || pages.find((p) => p.id === value)?.name
+    || connectedPageName
+    || null;
 
   // A Page change resets the Instagram choice by writing it fresh — the account
   // linked to the new Page is a different account, so the old pick is not a
@@ -62,11 +85,21 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
     return savePlan(buildIdentityUpdate(planData, { pageId, pageName: picked?.name || null }));
   };
 
-  const saveInstagram = (mode) => savePlan(buildIdentityUpdate(planData, {
-    pageId: value,
-    pageName: formatIdentity(planData, connectedPageName),
-    instagram: mode,
-  }));
+  /**
+   * ⚠️ NEVER WITHOUT A PAGE. buildIdentityUpdate clears the whole identity when
+   * it gets no page id, so an owner whose account has no Page resolved yet would
+   * have had every Instagram pick silently wipe the identity instead of setting
+   * it — the switch would simply do nothing, every time. The Instagram choice
+   * belongs to a Page; with no Page there is nothing to choose for.
+   */
+  const saveInstagram = (mode) => {
+    if (!value) return Promise.resolve(null);
+    return savePlan(buildIdentityUpdate(planData, {
+      pageId: value,
+      pageName: currentPageName,
+      instagram: mode,
+    }));
+  };
 
   return (
     <SettingsSection title="Identity">
@@ -91,20 +124,29 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
           which one that is, which is the work this row exists to save. */}
       <SettingField
         label="Instagram profile"
-        info={igName
-          ? "Which account Instagram placements post as. The Page's own account carries its followers and comments; running as the Page instead shows the Page's name and picture, and is not a tappable profile."
-          : "No Instagram account is linked to this Page. Instagram placements still run, under the Page's own name and picture, and they are not a tappable profile."}
+        info={hasLinkedAccount || !knowInstagram
+          ? "Which account Instagram placements post as. The Page's own account carries its followers and comments; running as the Page instead shows the Page's name and picture, and a tap opens the Facebook Page rather than an Instagram profile."
+          : "No Instagram account is linked to this Page. Instagram placements still run: Meta shows the Page's name and picture, and a tap opens the Facebook Page."}
       >
-        {igName ? (
+        {hasLinkedAccount || !knowInstagram ? (
           <SelectDrawer
             title="Instagram profile"
-            description="Which account your ads post as on Instagram. Only accounts linked to the Page above can be used, which is the same rule Meta applies."
-            value={runsAsPage ? "page" : "account"}
+            description="Which account your ads post as on Instagram. Only the account linked to the Page above can be used, which is the same rule Meta applies."
+            value={igMode}
+            display={knowInstagram ? undefined : "Loading…"}
             options={[
-              { value: "account", label: igName, description: "Linked to the Page above. Carries its followers, comments and profile." },
-              { value: "page", label: "Use the Facebook Page", description: "Instagram placements show the Page's name and picture instead. Not a tappable profile." },
+              {
+                value: "account",
+                label: igName || "The Page's Instagram account",
+                description: "Linked to the Page above. Carries its followers, comments and profile.",
+              },
+              {
+                value: "page",
+                label: "Use the Facebook Page",
+                description: "Instagram shows the Page's name and picture instead, and follows the Page if either changes. A tap opens the Facebook Page, not an Instagram profile.",
+              },
             ]}
-            disabled={!isEditable || isLoading}
+            disabled={!isEditable || !knowInstagram || !value}
             onChange={saveInstagram}
           />
         ) : (
@@ -120,7 +162,7 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
         label="Threads profile"
         info="Threads is one of the placements Meta can deliver to. With no Threads profile of its own, the ad runs there under the Instagram profile above."
       >
-        <ReadOnlyValue>{runsAsPage ? "Uses the Page" : `Uses ${igName}`}</ReadOnlyValue>
+        <ReadOnlyValue>{runsAsPage || !igName ? "Uses the Page" : `Uses ${igName}`}</ReadOnlyValue>
       </SettingField>
     </SettingsSection>
   );
