@@ -1,52 +1,99 @@
 "use client";
 
-import { SettingsSection, SettingField, ReadOnlyValue } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
-import { formatIdentity } from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/IdentityEditor";
+import {
+  SettingsSection, SettingField, SelectDrawer, ReadOnlyValue,
+} from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
+import { usePlanUpdate } from "@/hooks/plan/usePlanUpdate";
+import { buildIdentityUpdate } from "@/lib/ads/plan/planEditTransforms";
 import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 
 /**
- * Who this ad posts as. Meta's own first block on the ad, and it was missing
- * here entirely — an owner could approve an ad and spend money on it without
- * ever seeing which Page it would appear from.
+ * Who this ad posts as. Meta's own first block on the ad, in Meta's own order:
+ * Facebook Page, then Instagram, then Threads.
  *
- * ⚠️ THE INSTAGRAM ACCOUNT IS NAMED, NOT DESCRIBED. Blot stores a Page, never an
- * IG account: Meta runs the ad from whichever account is linked to that Page,
- * and the push resolves it live. So the @username is read off the SAME Page node
- * the push reads (fetchPageInstagram), for the plan's pinned Page. Telling an
- * owner "the account linked to this Page" leaves them to go and check which one
- * that is, which is the work the page exists to save.
+ * ⚠️ IT LIVES ON THE AD BECAUSE THAT IS WHERE META PUTS IT. An owner arriving
+ * from Ads Manager opens an ad and looks here; a copy on the campaign page,
+ * where Meta has no such field, is a screen they have to learn. The campaign's
+ * "Applies to every ad" section held it and is gone.
  *
- * ⚠️ READ-ONLY. Blot holds one identity per campaign and writes it to every ad,
- * so an edit box here would silently change every other ad too.
+ * ⚠️ BUT BLOT HOLDS ONE IDENTITY PER CAMPAIGN, so editing here moves every ad in
+ * the campaign, and the field says so rather than leaving the owner to discover
+ * it. Meta allows an identity per ad; running two Pages inside one campaign is
+ * an agency's move, and it would drag lead forms (Page-owned), the Instagram
+ * account and the pre-launch checks per-ad behind it.
  */
-export default function AdIdentitySection({ planData }) {
+
+/** The pinned Page's name, else the account's own, else a neutral label while it loads. */
+export function formatIdentity(planData, connectedPageName) {
+  return planData?.identity?.page_name || connectedPageName || "Your connected Page";
+}
+
+export default function AdIdentitySection({ plan = null, planId = null, planData, isEditable = true }) {
   const pinnedPageId = planData?.identity?.page_id || null;
-  // Scoped to the campaign's own ad account, so the Page named here is the one
-  // that account will actually post as.
-  const { connectedPageName, instagram } = useMetaPages({
+  // Scoped to the campaign's own ad account: these are the Pages that account
+  // may advertise, which is the list Meta would offer.
+  const { pages, connectedPageId, connectedPageName, instagram, isLoading } = useMetaPages({
     pageId: pinnedPageId,
     adAccountId: getPlanAdAccountId(planData),
   });
+  const savePlan = usePlanUpdate({ plan: plan || { id: planId, plan_data: planData } });
+
+  // The account's own Page is what the launch falls back to, so it reads as the
+  // current value rather than as nothing chosen.
+  const value = pinnedPageId || connectedPageId || "";
+  const options = pages.map((p) => ({
+    value: p.id,
+    label: p.name,
+    description: p.id === connectedPageId ? "Your connected Page" : undefined,
+  }));
+
+  const save = (pageId) => {
+    const picked = pages.find((p) => p.id === pageId) || null;
+    return savePlan(buildIdentityUpdate(planData, { pageId, pageName: picked?.name || null }));
+  };
+
+  const igName = instagram ? (instagram.username ? `@${instagram.username}` : `Account ${instagram.id}`) : null;
 
   return (
     <SettingsSection title="Identity">
       <SettingField
         label="Facebook Page"
-        info="The Page this ad posts as. Blot holds one identity for the whole campaign and writes it to every ad, so it is changed on the campaign rather than here."
+        info="The Page this ad posts as: its name and picture on the ad, and where the comments, likes and follows land. Blot runs one identity per campaign, so this is every ad in it."
       >
-        <ReadOnlyValue>{formatIdentity(planData, connectedPageName)}</ReadOnlyValue>
+        <SelectDrawer
+          title="Facebook Page"
+          description="The Page your ads post as. This is every ad in this campaign, not only this one, and only Pages this campaign's ad account can advertise are listed."
+          value={value}
+          options={options}
+          display={isLoading ? "Loading your Pages…" : formatIdentity(planData, connectedPageName)}
+          disabled={!isEditable || isLoading || options.length === 0}
+          onChange={save}
+        />
       </SettingField>
 
+      {/* ⚠️ NAMED, NOT DESCRIBED. Blot stores a Page, never an Instagram account:
+          Meta runs the ad from whichever account is linked to that Page. Saying
+          "the account linked to this Page" leaves the owner to go and check
+          which one that is, which is the work this row exists to save. */}
       <SettingField
-        label="Instagram account"
-        info={instagram
-          ? "Meta runs Instagram placements from whichever account is linked to the Page above, so changing the Page changes this too. Blot reads it live rather than storing it."
-          : "No Instagram account is linked to this Page, so Instagram placements run under the Page's own name."}
+        label="Instagram profile"
+        info={igName
+          ? "Instagram placements run from the account linked to the Page above, so changing the Page changes this too. Blot reads it live rather than storing it."
+          : "No Instagram account is linked to this Page. Instagram placements still run, under the Page's own name and picture, and they are not a tappable profile."}
       >
-        <ReadOnlyValue>
-          {instagram ? (instagram.username ? `@${instagram.username}` : `Account ${instagram.id}`) : "Uses the Page"}
-        </ReadOnlyValue>
+        <ReadOnlyValue>{igName || "Uses the Page"}</ReadOnlyValue>
+      </SettingField>
+
+      {/* Meta lists Threads here and lets it fall back to the Instagram account
+          or the Page. Blot sets no Threads profile, so the fallback is what
+          runs — shown rather than left off, because a buyer checking this
+          against Ads Manager would otherwise find a row missing. */}
+      <SettingField
+        label="Threads profile"
+        info="Threads is one of the placements Meta can deliver to. With no Threads profile of its own, the ad runs there under the Instagram account above, or the Page when there is none."
+      >
+        <ReadOnlyValue>{igName ? `Uses ${igName}` : "Uses the Page"}</ReadOnlyValue>
       </SettingField>
     </SettingsSection>
   );

@@ -67,7 +67,9 @@ const sectionsOf = (html) =>
 
 describe("the campaign page is the same page on both paths", () => {
   it("renders the same sections, in the same order", () => {
-    expect(sectionsOf(render(handBuilt()))).toEqual(["Campaign details", "Campaign budget", "Applies to every ad"]);
+    // No identity section: Meta has no identity field on the campaign, so it is
+    // edited on the ad, where an owner arriving from Ads Manager looks for it.
+    expect(sectionsOf(render(handBuilt()))).toEqual(["Campaign details", "Campaign budget"]);
     expect(sectionsOf(render(handBuilt()))).toEqual(sectionsOf(render(decided())));
   });
 

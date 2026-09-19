@@ -12,7 +12,6 @@ import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 import { pickBudgetContext } from "../PlanBriefView/v5/PlanContext/planContextHelpers";
 import CampaignDetailsSection from "./CampaignDetailsSection";
 import CampaignBudgetSection from "./CampaignBudgetSection";
-import EveryAdSection from "./EveryAdSection";
 import CampaignPickers from "./CampaignPickers";
 
 /**
@@ -39,10 +38,10 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
   const open = (name) => () => setPicker(name);
 
   const planData = plan?.plan_data || {};
-  // The account this campaign launches from, which decides which Pages it may
-  // post as. The same call names the account for the row below, so the page
-  // doesn't ask twice for one answer.
-  const { connectedPageName, adAccountName, adAccountId } = useMetaPages({
+  // Only to name the ad account this campaign launches from. The identity it
+  // decides — which Page and Instagram the ads post as — is edited on the ad,
+  // where Meta puts it.
+  const { adAccountName, adAccountId } = useMetaPages({
     adAccountId: getPlanAdAccountId(planData),
   });
   const campaign = v5?.campaigns?.[0];
@@ -130,17 +129,9 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
         onEditSchedule={open("schedule")}
       />
 
-      <EveryAdSection
-        planData={planData}
-        connectedPageName={connectedPageName}
-        isEditable={isEditable}
-        onEditIdentity={open("identity")}
-      />
-
       <CampaignPickers
         picker={picker}
         onClose={() => setPicker(null)}
-        planData={planData}
         schedule={planData.schedule || vm?.campaign?.schedule || null}
         updatePlan={updatePlan}
       />

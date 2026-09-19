@@ -58,7 +58,7 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
   );
   return (
     <div className="space-y-5">
-      <AdIdentitySection planData={planData} />
+      <AdIdentitySection planId={planId} planData={planData} />
 
       <SettingsSection title="Ad setup">
         <MediaTypeField {...shared} onBusyChange={setSwitching} />
