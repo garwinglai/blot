@@ -43,9 +43,13 @@ describe("refreshMetaStatuses", () => {
     // ⚠️ The change has to be REPORTED, not just written. This is the only thing in
     // Blot that notices a campaign stopped in Ads Manager, and /api/campaigns reads
     // this list to switch off the agents watching it.
-    expect(out.changes).toEqual([
-      { id: "row1", name: "Glow Serum", metaCampaignId: "m1", from: "live", to: "paused" },
-    ]);
+    expect(out.changes).toEqual([{
+      id: "row1",
+      metaCampaignId: "m1",
+      name: "Glow Serum",
+      status: { from: "live", to: "paused" },
+      rename: null,
+    }]);
   });
 
   it("writes nothing when Meta agrees with the row", async () => {
@@ -111,9 +115,13 @@ describe("refreshMetaStatuses", () => {
     const out = await refreshMetaStatuses(sb, "u1");
     expect(out.updated).toBe(1);
     expect(patches[0].name).toBe("Glow Serum - Winter");
-    // Status did not move, so nothing downstream should treat this as a stop.
+    // ⚠️ Reported, but with no `status`, which is what stops the caller switching an
+    // agent off. A rename is not a reason to stop reporting on a campaign.
     expect(patches[0].status).toBeUndefined();
-    expect(out.changes).toEqual([]);
+    expect(out.changes[0]).toMatchObject({
+      status: null,
+      rename: { from: "Glow Serum", to: "Glow Serum - Winter" },
+    });
   });
 
   it("does not wipe a name Meta did not return", async () => {
@@ -141,7 +149,11 @@ describe("refreshMetaStatuses", () => {
     expect(patches).toHaveLength(1);
     expect(patches[0]).toMatchObject({ status: "paused", name: "Renamed" });
     // The change carries the NEW name, since that is what a notification would say.
-    expect(out.changes[0]).toMatchObject({ name: "Renamed", to: "paused" });
+    expect(out.changes[0]).toMatchObject({
+      name: "Renamed",
+      status: { from: "live", to: "paused" },
+      rename: { from: "Old", to: "Renamed" },
+    });
   });
 
   it("does not call Meta when there is nothing on Meta to check", async () => {

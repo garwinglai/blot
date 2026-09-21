@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { formatMoney } from "@/lib/utils/money";
 import { useMoney } from "@/contexts/CurrencyContext";
+import { describeAuditEntry } from "@/lib/ads/plan/describeAuditEntry";
 
 export default function AdvancedDetails({ vm, v5, auditLog }) {
   const [tab, setTab] = useState("reasoning");
@@ -261,16 +262,8 @@ function ReasoningTab({ vm }) {
 
 // ── Change history tab — live read from campaign_plans.audit_log ───────
 
-// Reads the plan's audit_log JSONB array. Each
-// entry already carries timestamp + type + actor metadata; this tab
-// renders newest-first with type-aware formatting.
-const ACTOR_OF_TYPE = {
-  timeline_reshape: "blot",
-  angle_backfill_pre_push: "blot",
-  user_override: "user",
-  plan_regeneration: "blot",
-};
-
+// Reads the plan's audit_log JSONB array, newest first. Wording and attribution live
+// in describeAuditEntry — see that file for why they had to move out of here.
 function relativeTime(iso) {
   if (!iso) return "—";
   const ms = Date.now() - new Date(iso).getTime();
@@ -281,22 +274,6 @@ function relativeTime(iso) {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-function describeEntry(e) {
-  if (e.type === "timeline_reshape") {
-    return {
-      title: `Timeline reshape — ${e.action_type || "user action"}`,
-      note: e.superseded_count ? `${e.superseded_count} future checkpoint(s) superseded.` : null,
-    };
-  }
-  if (e.type === "angle_backfill_pre_push") {
-    return { title: "Angles + hooks frozen pre-push", note: e.frozen_count ? `${e.frozen_count} entries.` : null };
-  }
-  if (e.type === "plan_regeneration") {
-    return { title: "Plan regenerated", note: e.reason || null };
-  }
-  return { title: e.title || e.type || "Plan event", note: e.note || null };
-}
-
 function HistoryTab({ auditLog }) {
   const entries = Array.isArray(auditLog) && auditLog.length
     ? [...auditLog].reverse()
@@ -304,10 +281,11 @@ function HistoryTab({ auditLog }) {
   return (
     <ol>
       {entries.map((raw, i) => {
-        const desc = describeEntry(raw);
+        const desc = describeAuditEntry(raw);
         const entry = {
           at: relativeTime(raw.timestamp),
-          tag: ACTOR_OF_TYPE[raw.type] || "blot",
+          actor: desc.actor,
+          actorLabel: desc.actorLabel,
           title: desc.title,
           note: desc.note,
         };
@@ -317,30 +295,26 @@ function HistoryTab({ auditLog }) {
   );
 }
 
+// One colour per actor. Ads Manager gets its own rather than borrowing the owner's:
+// "you did this" and "this happened to your campaign while you weren't looking" are
+// the two facts this tab exists to tell apart.
+const ACTOR_DOT = { blot: "bg-plum", user: "bg-apricot", meta: "bg-amber-deep" };
+const ACTOR_TEXT = { blot: "text-plum/85", user: "text-apricot/90", meta: "text-amber-deep" };
+
 function HistoryRow({ entry, isLast }) {
-  const { currency } = useMoney();
-  const isUser = entry.tag === "user";
   return (
     <li className="grid grid-cols-[10px_1fr] gap-3">
       <div className="flex flex-col items-center">
-        <span className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${isUser ? "bg-apricot" : "bg-plum"}`} />
+        <span className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${ACTOR_DOT[entry.actor] || "bg-plum"}`} />
         {!isLast && <span className="flex-1 w-px bg-slate/15 my-1" />}
       </div>
       <div className={isLast ? "" : "pb-4"}>
         <p className="text-[11px] text-slate">
-          {entry.at} · <span className={isUser ? "text-apricot/90" : "text-plum/85"}>{isUser ? "User" : "Blot"}</span>
+          {entry.at} · <span className={ACTOR_TEXT[entry.actor] || "text-plum/85"}>{entry.actorLabel}</span>
         </p>
         <p className="text-[13px] text-ink mt-1 leading-snug">{entry.title}</p>
         {entry.note && (
           <p className="text-[12px] text-ink/60 leading-relaxed mt-0.5">{entry.note}</p>
-        )}
-        {entry.warning && (
-          <p className="text-[12px] text-ink/65 leading-relaxed mt-0.5">
-            <span className="text-apricot/90">⚠</span> {entry.warning}
-            {entry.blotRecommended && (
-              <span className="text-ink/45"> · Blot recommended {entry.blotRecommended}</span>
-            )}
-          </p>
         )}
       </div>
     </li>

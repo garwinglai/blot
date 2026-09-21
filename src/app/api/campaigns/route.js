@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { refreshMetaStatuses } from "@/services/meta/campaigns/refreshStatuses";
 import { syncAgentsToCampaignStatus } from "@/services/scheduler/campaignAgents";
+import { recordMetaDrift } from "@/services/meta/campaigns/recordMetaDrift";
 
 export async function GET() {
   try {
@@ -21,18 +22,23 @@ export async function GET() {
     // stored status rather than an error page.
     const { changes } = await refreshMetaStatuses(supabase, user.id);
 
-    // ⚠️ THE ONLY PLACE AN ADS MANAGER PAUSE REACHES THE AGENTS. Nothing polls Meta
-    // on a timer any more, so a campaign stopped outside Blot is noticed here, when
-    // the owner next opens a surface that lists their campaigns. Its agents follow it
-    // — and come back with it, if Blot was the one that stopped them.
+    // ⚠️ THE ONLY PLACE A CHANGE MADE IN ADS MANAGER IS ACTED ON. Nothing polls Meta
+    // on a timer any more, so a campaign edited outside Blot is noticed here, when the
+    // owner next opens a surface that lists their campaigns.
+    //
+    // ⚠️ ONLY A STATUS MOVE TOUCHES THE AGENTS. A rename is recorded and nothing else:
+    // renaming a campaign is not a reason to stop reporting on it.
     for (const c of changes || []) {
-      await syncAgentsToCampaignStatus(supabase, {
-        userId: user.id,
-        campaignEntityId: c.id,
-        status: c.to,
-        campaignName: c.name,
-        metaCampaignId: c.metaCampaignId,
-      });
+      if (c.status) {
+        await syncAgentsToCampaignStatus(supabase, {
+          userId: user.id,
+          campaignEntityId: c.id,
+          status: c.status.to,
+          campaignName: c.name,
+          metaCampaignId: c.metaCampaignId,
+        });
+      }
+      await recordMetaDrift(supabase, { userId: user.id, change: c });
     }
 
     const { data: campaigns, error } = await supabase

@@ -139,17 +139,17 @@ async function run(supabase, userId) {
     if (error) continue;
 
     updated += 1;
-    // ⚠️ ONLY A STATUS MOVE IS A CHANGE. Callers act on this to switch agents on and
-    // off; a campaign that was merely renamed must not stop anyone's morning report.
-    if (patch.status) {
-      changes.push({
-        id: row.id,
-        name: patch.name || row.name || null,
-        metaCampaignId: row.meta_campaign_id,
-        from: row.status,
-        to: patch.status,
-      });
-    }
+    // ⚠️ STATUS AND RENAME ARE REPORTED SEPARATELY, and the caller must keep them
+    // apart. Both belong in the change history, but only a status move may switch an
+    // agent off — a campaign that was merely renamed must not cost anyone their
+    // morning report.
+    changes.push({
+      id: row.id,
+      metaCampaignId: row.meta_campaign_id,
+      name: patch.name || row.name || null,
+      status: patch.status ? { from: row.status, to: patch.status } : null,
+      rename: patch.name ? { from: row.name || null, to: patch.name } : null,
+    });
   }
   // ⚠️ REPORTED, NOT ACTED ON. This is the only thing in Blot that notices a change
   // made in Ads Manager, so it is tempting to hang consequences off it — but it runs
