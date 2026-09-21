@@ -46,7 +46,7 @@ export default function ScheduleModal({ isOpen, onClose, campaigns, onCreate }) 
     <Modal
       isOpen={isOpen}
       onClose={close}
-      title="New scheduler"
+      title="New agent"
       maxWidth="max-w-lg"
       showCloseButton
       footer={(

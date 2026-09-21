@@ -5,6 +5,7 @@ import {
   ArrowRightStartOnRectangleIcon,
   BellIcon,
   ChevronUpDownIcon,
+  ClockIcon,
   CreditCardIcon,
   PuzzlePieceIcon,
   UserIcon,
@@ -38,9 +39,13 @@ import ThemeChoice from "./ThemeChoice";
  * instead: people hunting for "usage" and people hunting for "billing" find the
  * one screen that answers either.
  */
+// ⚠️ SAME ORDER AS SettingsPanel's TABS. Two lists open the same five tabs, and a
+// menu that lists them in a different order than the tab bar it opens makes the
+// person re-find the thing they just clicked.
 const SETTINGS_ITEMS = [
   { tab: "account", label: "Account", icon: UserIcon },
   { tab: "billing", label: "Billing and usage", icon: CreditCardIcon },
+  { tab: "scheduler", label: "Auto Agent", icon: ClockIcon },
   { tab: "notifications", label: "Notifications", icon: BellIcon },
   { tab: "integrations", label: "Integrations", icon: PuzzlePieceIcon, feature: FEATURE.INTEGRATIONS },
 ];

@@ -16,20 +16,20 @@ import { clearRun } from "./scheduleState";
 // each one names the single thing that would start it again.
 const REASONS = {
   campaign_not_live: {
-    title: "Your scheduled report is paused",
-    body: (name) => `${name} isn't live on Meta any more, so there's nothing to report on. Turn the schedule back on whenever the campaign is running again.`,
+    title: "Your agent is paused",
+    body: (name) => `${name} isn't live on Meta any more, so there's nothing to report on. Turn the agent back on whenever the campaign is running again.`,
   },
   trial_ended: {
-    title: "Your scheduled report has stopped",
-    body: () => "Your free trial has ended, so Blot has stopped watching your campaign. Choose a plan and your morning report picks up where it left off.",
+    title: "Your agent has stopped",
+    body: () => "Your free trial has ended, so Blot has stopped watching your campaign. Choose a plan and your agent picks up where it left off.",
   },
   out_of_credits: {
-    title: "Your scheduled report has stopped",
-    body: () => "You're out of credits, so this morning's report didn't run. Top up and turn the schedule back on to start it again.",
+    title: "Your agent has stopped",
+    body: () => "You're out of credits, so this morning's report didn't run. Top up and turn the agent back on to start it again.",
   },
   meta_disconnected: {
-    title: "Your scheduled report is paused",
-    body: () => "Blot can't reach your Meta account, so it can't read your campaign. Reconnect in Settings and turn the schedule back on.",
+    title: "Your agent is paused",
+    body: () => "Blot can't reach your Meta account, so it can't read your campaign. Reconnect in Settings and turn the agent back on.",
   },
 };
 

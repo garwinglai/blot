@@ -52,7 +52,7 @@ export async function sendScheduledReportEmail({
       "",
       `Open the full report: ${link}`,
       "",
-      `You're getting this because you set up "${scheduleName}" in Blot. Turn it off in Settings > Scheduler.`,
+      `You're getting this because you set up "${scheduleName}" in Blot. Turn it off in Settings > Auto Agent.`,
     ].filter(Boolean).join("\n"),
   });
 
@@ -74,7 +74,7 @@ function buildHtml({ link, scheduleName, campaignName, headline, summary, appUrl
 ${summary ? `<p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 24px 0;">${esc(summary)}</p>` : ""}
 <a href="${link}" style="display:inline-block;padding:12px 32px;background-color:rgb(42,42,46);color:#fff;text-decoration:none;border-radius:6px;font-size:16px;font-weight:500;">Open the full report</a>
 <p style="font-size:13px;color:#999;margin:24px 0 0 0;">Blot read your campaign and wrote this up. Nothing has been changed on Meta — any recommendation waits for you to approve it.</p>
-<p style="font-size:13px;color:#999;margin:12px 0 0 0;">You're getting this because you set up &ldquo;${esc(scheduleName)}&rdquo;. <a href="${appUrl}/home?panel=settings&amp;tab=scheduler" style="color:#999;">Change or turn off this schedule</a>.</p>
+<p style="font-size:13px;color:#999;margin:12px 0 0 0;">You're getting this because you set up &ldquo;${esc(scheduleName)}&rdquo;. <a href="${appUrl}/home?panel=settings&amp;tab=scheduler" style="color:#999;">Change or turn off this agent</a>.</p>
 </td></tr>
 </table>
 </td></tr></table>

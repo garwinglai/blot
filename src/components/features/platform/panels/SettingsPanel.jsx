@@ -25,7 +25,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 const TABS = [
   { id: "account", label: "Account" },
   { id: "billing", label: "Billing" },
-  { id: "scheduler", label: "Scheduler" },
+  { id: "scheduler", label: "Auto Agent" },
   { id: "notifications", label: "Notifications" },
   { id: "integrations", label: "Integrations", feature: FEATURE.INTEGRATIONS },
 ];
