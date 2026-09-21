@@ -30,11 +30,10 @@ import AdminViewBar from "@/components/features/platform/AdminViewBar";
 import ResetTutorialButton from "./ResetTutorialButton";
 
 // Runs from the SSR'd HTML before the platform paints, so the theme never
-// flashes. Dark is the platform default: only an explicit stored "light" (the
-// user toggled it) opts out. The OS preference is deliberately ignored — Blot
-// is dark because that is the product's identity, not because the laptop is.
-// Must stay in sync with readPreferredDark in ThemeContext.
-const themeScript = `(function(){try{if(localStorage.getItem('blot-theme')!=='light')document.documentElement.classList.add('dark');}catch(e){document.documentElement.classList.add('dark');}})();`;
+// flashes. Three settings: "light", "dark", and "system". Anything other than a
+// stored "light" or "dark" means system, which reads the OS preference.
+// Must stay in sync with readMode/resolveDark in ThemeContext.
+const themeScript = `(function(){try{var m=localStorage.getItem('blot-theme');var d=m==='dark'||(m!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;
 
 /**
  * ⚠️ THE FLOATING GETTING-STARTED CHECKLIST USED TO LIVE HERE AND IS GONE. It
