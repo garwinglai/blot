@@ -16,6 +16,7 @@
  */
 
 import { sendScheduledReportEmail } from "@/services/email/scheduledReport";
+import { splitHeadline } from "@/lib/scheduler/reportCopy";
 
 /**
  * @param {object} admin - service-role client
@@ -26,14 +27,13 @@ import { sendScheduledReportEmail } from "@/services/email/scheduledReport";
  * @param {string|null} args.email
  */
 export async function deliverReport(admin, { schedule, campaign, result, email }) {
-  const headline = result.headline || "Your campaign report is ready";
-
-  // ⚠️ `summary` AND `headline` ARE THE SAME STRING TODAY. The analyzer lifts its
-  // verdict from the body and returns it as both (the full read lives in the report,
-  // not in the return), so printing both would show the same sentence twice — as a
-  // title and again as its own body. Show it once; the button is what carries the
-  // rest. If the analyzer ever returns a genuine second line, this starts using it.
-  const summary = result.summary && result.summary !== headline ? result.summary : "";
+  // ⚠️ SPLIT, DON'T FORWARD. The analyzer's `headline` is its opening PARAGRAPH and
+  // carries markdown — a live run put 350 characters of prose and a literal `**$24.58**`
+  // into a notification title and an email subject. The first sentence is the line
+  // worth scanning; the rest is the body. See reportCopy.
+  const { headline: verdict, rest } = splitHeadline(result.headline);
+  const headline = verdict || "Your campaign report is ready";
+  const summary = rest;
 
   if (schedule.notify_in_app) {
     const { error } = await admin.from("notifications").insert({

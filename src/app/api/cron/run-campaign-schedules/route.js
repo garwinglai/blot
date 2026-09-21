@@ -31,12 +31,28 @@ import { alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReli
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-// Each report is a live Meta read, a page-speed wait and one long LLM call: call it
-// one to two minutes. Three per run keeps the worst case inside the budget.
-const MAX_PER_RUN = 3;
-// Stop STARTING a report past this point so the one in flight can finish inside the
-// 300s ceiling instead of being killed halfway and leaving a claimed row behind.
-const TIME_BUDGET_MS = 3 * 60 * 1000;
+/**
+ * ⚠️ ONE REPORT PER SWEEP, MEASURED RATHER THAN GUESSED. A full run timed live on
+ * 2026-09-21 took 277 SECONDS — 118s of it the model, the rest a live Meta read, the
+ * landing-page audit and the PageSpeed wait. That is very nearly the whole 300s
+ * function ceiling, so "three per run" was fiction: the second would have been
+ * started with no budget left and killed mid-analysis, after its credit was spent.
+ *
+ * It also has to be the CLAIM limit, not just the loop limit. Claiming three and
+ * running one would leave two rows claimed and unprocessed, stuck until their lease
+ * expired twenty minutes later — a delay invented by the sweep itself.
+ *
+ * So: one claimed, one run, and a backlog drains one per sweep. At a 5-minute
+ * cadence that is ~12 reports an hour. THAT is the number to compare against a busy
+ * morning when deciding it is time for a durable queue — not the 36 an untimed guess
+ * suggested. Raise this the day a report gets materially faster, not before.
+ */
+const MAX_PER_RUN = 1;
+// What one report is assumed to need. Kept as an explicit guard so that raising
+// MAX_PER_RUN can never silently start a report the budget cannot finish.
+const WORST_CASE_REPORT_MS = 280 * 1000;
+// maxDuration is 300s; leave room to write the finishing state and the heartbeat.
+const FUNCTION_BUDGET_MS = 290 * 1000;
 
 export async function GET(request) {
   if (!isAuthorizedCron(request)) {
@@ -53,7 +69,9 @@ export async function GET(request) {
     const due = await claimDueSchedules(admin, { limit: MAX_PER_RUN });
 
     for (const schedule of due) {
-      if (Date.now() - startedAt > TIME_BUDGET_MS) break;
+      // The first report always runs — a sweep that claimed work and did none of it
+      // is the worst outcome. Any further one has to fit in what is left.
+      if (processed > 0 && Date.now() - startedAt + WORST_CASE_REPORT_MS > FUNCTION_BUDGET_MS) break;
       try {
         const { status } = await runSchedule(admin, schedule);
         outcomes[status] = (outcomes[status] || 0) + 1;
