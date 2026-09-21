@@ -29,17 +29,28 @@ export default function BudgetScheduleSection({
   const isLifetime = planData?.budget_period === "lifetime" || planData?.budget_period === "total";
   const planDailyCents = planData?.daily_budget_cents || (isLifetime ? 0 : planData?.budget_cents) || 0;
   const isAbo = budgetLevel === "adset";
+  // ⚠️ IT HAD NO HOVER AND NO POINTER, so the only thing saying it was clickable
+  // was its colour — and Tailwind 4 drops the browser's default pointer cursor
+  // on buttons, so even the cursor stayed an arrow over it. Brightening plum
+  // and underlining on hover is what the rest of this page family does.
   const backToCampaign = onGoToCampaign ? (
-    <button type="button" onClick={onGoToCampaign} className="shrink-0 text-[12px] text-plum">Edit on campaign</button>
+    <button
+      type="button"
+      onClick={onGoToCampaign}
+      className="shrink-0 cursor-pointer whitespace-nowrap text-[12px] text-plum transition hover:underline hover:brightness-125"
+    >
+      Edit on campaign
+    </button>
   ) : null;
 
   return (
     <SettingsSection title="Budget &amp; schedule">
       <SettingField
         label="Budget"
+        action={isAbo ? null : backToCampaign}
         info={isAbo
-          ? "This ad set's own amount. It holds it whether or not it is the one performing, and the campaign spends what every ad set adds up to — raising this one raises the total rather than taking it from another."
-          : "The campaign holds one budget and Meta moves it to whichever ad set is working, so there is no per-ad-set amount to set. Switch the budget level on the campaign to split it by hand."}
+          ? "What this ad set spends per day. It keeps that amount whether or not it is the one working, and your campaign spends every ad set's amount added together."
+          : "The campaign holds one budget and Meta gives more of it to whichever ad set is working. To set each amount yourself, change the budget level on the campaign."}
       >
         {isAbo ? (
           <DrawerField
@@ -48,7 +59,7 @@ export default function BudgetScheduleSection({
             onOpen={onEditBudgets}
           />
         ) : (
-          <ReadOnlyValue action={backToCampaign}>
+          <ReadOnlyValue>
             {budgetSummary(adSet, { budgetLevel, planDailyCents, isLifetime })}
           </ReadOnlyValue>
         )}
@@ -57,7 +68,7 @@ export default function BudgetScheduleSection({
       {!isAbo && (
         <SettingField
           label="Ad set spending limits"
-          info="A floor and a ceiling on what the campaign may spend here in a day: a minimum keeps a test alive that Meta would otherwise starve, a maximum stops one ad set eating the budget before the others have been read. Both optional."
+          info="The least and the most the campaign may give this ad set in a day. A minimum keeps a test running that Meta would otherwise stop funding, and a maximum stops one ad set taking most of the budget. Both optional."
         >
           <DrawerField
             value={spendLimitsSummary(adSet)}
@@ -79,16 +90,17 @@ export default function BudgetScheduleSection({
 
       <SettingField
         label="Schedule"
-        info="Blot runs one flight across the whole campaign, so the dates are set once on the campaign rather than per ad set."
+        action={backToCampaign}
+        info="Every ad set runs on the same dates, so they are set once on the campaign."
       >
-        <ReadOnlyValue action={backToCampaign}>{formatSchedule(planData?.schedule)}</ReadOnlyValue>
+        <ReadOnlyValue>{formatSchedule(planData?.schedule)}</ReadOnlyValue>
       </SettingField>
 
       <SettingField
         label="Ad scheduling"
         info={isLifetime
-          ? "Run this ad set only on chosen days and hours. Useful when your buyers are only around at certain times, and a waste of budget when they are not."
-          : "Choosing specific hours requires a lifetime budget, because Meta needs a fixed total to pace across the chosen slots. This campaign runs on a daily budget."}
+          ? "Run this ad set only on the days and hours you pick. Worth doing when your buyers are only around at certain times, like a lunch offer."
+          : "Picking specific hours needs a lifetime budget, and this campaign runs on a daily one."}
       >
         <DrawerField
           value={daypartingSummary(adSet)}

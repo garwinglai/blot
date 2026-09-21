@@ -44,12 +44,16 @@ export function InlineToggle({ id, label, checked, onChange, disabled = false })
  * ⚠️ NO BOX. It used to sit in the same rounded, filled shape as the controls
  * beside it, so a row nobody can edit here looked exactly like a row they can.
  * The padding stays so the value still lines up with the rows above and below.
+ *
+ * ⚠️ THE WAY BACK IS NOT ITS BUSINESS. It used to take an `action` and stand it
+ * beside the value, which meant "Edit on campaign" was competing for the same
+ * 20rem the value had — and winning. SettingField gives a link its own column
+ * now (see `action` there), so this holds one thing: the value.
  */
-export function ReadOnlyValue({ children, action = null }) {
+export function ReadOnlyValue({ children }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-3 py-2 text-[13.5px] text-ink">
-      <span className="min-w-0 truncate">{children}</span>
-      {action}
+    <div className="px-3 py-2 text-[13.5px] text-ink">
+      <span className="block truncate">{children}</span>
     </div>
   );
 }

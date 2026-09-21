@@ -55,10 +55,17 @@ export function NeedsInput() {
  * ran: a panel opened to 60% gives this column about 597px, so the whole change
  * was dead on the only width anyone actually uses. 11rem + 20rem + the gap fits
  * in 500.
+ *
+ * ⚠️ `action` IS A THIRD COLUMN, NOT A NEIGHBOUR OF THE VALUE. "Edit on
+ * campaign" used to sit inside the 20rem value cell, so it ate about a third of
+ * it and truncated the thing it was pointing at — "$50.00 daily, from the
+ * camp…" — while the pane had hundreds of free pixels to its right. A link
+ * away from this page is not part of the answer, so it gets its own track and
+ * the value keeps all 20rem.
  */
-export default function SettingField({ label, htmlFor, info, needed = false, children }) {
+export default function SettingField({ label, htmlFor, info, needed = false, action = null, children }) {
   return (
-    <div className="min-w-0 @min-[500px]/form:grid @min-[500px]/form:grid-cols-[11rem_minmax(0,20rem)] @min-[500px]/form:items-start @min-[500px]/form:gap-x-5">
+    <div className="min-w-0 @min-[500px]/form:grid @min-[500px]/form:grid-cols-[11rem_minmax(0,20rem)_auto] @min-[500px]/form:items-start @min-[500px]/form:gap-x-5">
       <div className="mb-1.5 flex items-baseline justify-between gap-3 @min-[500px]/form:mb-0 @min-[500px]/form:flex-col @min-[500px]/form:items-start @min-[500px]/form:gap-1.5 @min-[500px]/form:pt-2">
         {label && (
           <label
@@ -83,6 +90,13 @@ export default function SettingField({ label, htmlFor, info, needed = false, chi
       <div className={needed ? "rounded-lg ring-2 ring-apricot-deep/60" : undefined}>
         {children}
       </div>
+      {/* Stacked, it follows the value; beside it, `pt-2` puts it on the value's
+          own line rather than the top of the cell. */}
+      {action && (
+        <div className="mt-1 px-3 @min-[500px]/form:mt-0 @min-[500px]/form:px-0 @min-[500px]/form:pt-2">
+          {action}
+        </div>
+      )}
     </div>
   );
 }
