@@ -33,6 +33,7 @@ import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/c
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
+import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
 import { measureCampaign } from "./measurement";
 import { persistLivingState } from "./persistLivingState";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
@@ -126,6 +127,25 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // fresh and the whole measurement starts 10 seconds late — on the one run where
     // the owner is actually waiting for a NEW number.
     destinationUrl.then((u) => primeSpeed(u, { force: isRecheck })).catch(() => {});
+    // ⚠️ A BUDGET CHANGED IN ADS MANAGER IS RECONCILED HERE, before anything reads the
+    // plan. Blot mirrors its own budget moves into plan_data; a change made directly in
+    // Meta had nothing doing that, so the plan stayed stale and this very read would hand
+    // the model the live budget in the facts and the old one in the plan block. Costs no
+    // extra Meta call — the fetch above already carries both budgets — and no query at
+    // all unless something actually drifted.
+    try {
+      const drift = await reconcilePlanBudgets(adminClient, {
+        planRow: business.planRow,
+        metaCampaignId,
+        campaignDetail: fresh.campaignDetail,
+        adSetSummaries: fresh.adSetSummaries,
+      });
+      // Rebuilt from the corrected object, so the plan block the analyzer reads says
+      // what is running rather than what was planned.
+      if (drift.reconciled) business.plan = buildPlanSummary(business.planRow.plan_data);
+    } catch (err) {
+      console.warn("[analysis] budget reconcile failed:", err?.message);
+    }
     const industryBenchmark = await resolveProductBenchmark({
       context: business.context,
       campaignDetail: fresh.campaignDetail,

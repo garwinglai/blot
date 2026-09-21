@@ -56,3 +56,22 @@ export function planCampaignBudgetCents(planData, metaCampaignId) {
   if (campaigns.length <= 1 && planData?.budget_cents != null) return planData.budget_cents;
   return null;
 }
+
+/**
+ * The ad-set (ABO) budget currently recorded in plan_data, or null.
+ *
+ * The mirror of syncAdSetBudget, and it has to read BOTH shapes for the same reason
+ * the writer has to write both: older single-campaign plans keep their ad sets on a
+ * flat top-level array.
+ */
+export function planAdSetBudgetCents(planData, metaAdSetId) {
+  for (const c of planData?.campaigns || []) {
+    for (const a of c.ad_sets || []) {
+      if (a?.meta_adset_id === metaAdSetId && a.budget_cents != null) return a.budget_cents;
+    }
+  }
+  for (const a of planData?.ad_sets || []) {
+    if (a?.meta_adset_id === metaAdSetId && a.budget_cents != null) return a.budget_cents;
+  }
+  return null;
+}

@@ -157,11 +157,9 @@ export async function runSchedule(admin, schedule) {
   //    their past moves can be judged: did the budget increase actually work.
   //    Best-effort — Blot's learning must never cost the owner their report.
   //
-  //    ⚠️ `reconcilePlanBudgets` did NOT come along, and that is a known gap. It needs
-  //    the budget map produced by the importing campaign sync, and running that here
-  //    would invent campaign rows as a side effect of a report. So a budget changed
-  //    directly in Ads Manager still leaks into stale plan_data, as it did whenever
-  //    the old cron missed a day. Worth its own fix, not a side door here.
+  //    Budget drift is NOT handled here: `analyzeCampaign` reconciles the plan against
+  //    the live Meta budget itself, so every read fixes it — the owner's own Analyze
+  //    included, not just a scheduled one.
   try {
     await measureActionOutcomes(admin, userId);
   } catch (err) { console.warn("[scheduler] outcome measurement failed:", err?.message); }
