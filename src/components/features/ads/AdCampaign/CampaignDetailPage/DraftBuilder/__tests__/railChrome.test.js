@@ -41,7 +41,12 @@ describe("the resize handle", () => {
     const html = renderToStaticMarkup(h(RailResizeHandle, { onPointerDown: () => {} }));
     expect(html).toContain('role="separator"');
     expect(html).toContain("cursor-col-resize");
-    expect(html.match(/<circle /g)).toHaveLength(6);
+    // ⚠️ A GRIP AT REST, NOT ONLY ON HOVER. The six-dot pill went for being the
+    // loudest thing on a surface of hairlines, but something has to say the
+    // divider moves — a bar that only appeared on hover would be a border to
+    // anyone who never happened to sweep across it.
+    expect(html).toContain("data-rail-grip");
+    expect(html).not.toContain("<circle ");
   });
 });
 

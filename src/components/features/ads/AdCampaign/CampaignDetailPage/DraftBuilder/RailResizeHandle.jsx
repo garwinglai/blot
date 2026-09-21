@@ -3,9 +3,15 @@
  * that drags it. Shared by the draft builder and the live Setup tab, which share the
  * rail's width too.
  *
- * ⚠️ THE GRIP IS WHAT SAYS IT MOVES. A 1px line reads as a border, and nobody tries to
- * drag a border. The grip sits at mid-height on the line and lights plum on hover with
- * the line itself, so the whole hit area answers as one control.
+ * ⚠️ THE GRIP IS WHAT SAYS IT MOVES, so it stays — a 1px line reads as a border and
+ * nobody tries to drag a border. What went is the costume it was wearing: a bordered
+ * pill on its own background, carrying six dots. That is a physical grip drawn onto a
+ * surface made of hairlines and quiet rows, and it was the loudest thing on the divider
+ * it was meant to serve.
+ *
+ * What is left is the line, thickened at mid-height: one bar in `silver`, the token for
+ * a control track, which is exactly what this is. It grows and goes plum on hover with
+ * the line itself, so the whole hit area still answers as one control.
  */
 export default function RailResizeHandle({ onPointerDown }) {
   return (
@@ -17,17 +23,12 @@ export default function RailResizeHandle({ onPointerDown }) {
       onPointerDown={onPointerDown}
       className="group/resize relative shrink-0 w-3 cursor-col-resize flex justify-center touch-none select-none"
     >
-      <div className="w-px bg-slate/15 transition-colors group-hover/resize:bg-plum/40" />
+      <div className="w-px bg-hairline transition-colors group-hover/resize:bg-plum/40" />
       <span
         aria-hidden="true"
-        className="absolute left-1/2 top-1/2 flex h-8 w-3 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-silver bg-paper text-slate transition-colors group-hover/resize:border-plum/40 group-hover/resize:text-plum"
-      >
-        <svg viewBox="0 0 5 12" className="h-3 w-[5px]" fill="currentColor">
-          <circle cx="1" cy="1.5" r="1" /><circle cx="4" cy="1.5" r="1" />
-          <circle cx="1" cy="6" r="1" /><circle cx="4" cy="6" r="1" />
-          <circle cx="1" cy="10.5" r="1" /><circle cx="4" cy="10.5" r="1" />
-        </svg>
-      </span>
+        data-rail-grip
+        className="pointer-events-none absolute left-1/2 top-1/2 h-7 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-silver transition-[height,background-color] duration-150 group-hover/resize:h-12 group-hover/resize:bg-plum/70"
+      />
     </div>
   );
 }
