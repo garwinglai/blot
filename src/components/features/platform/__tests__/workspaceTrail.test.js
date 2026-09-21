@@ -21,6 +21,9 @@ const shell = read("src/components/features/platform/WorkspaceShell.jsx");
 const panel = read("src/components/features/platform/ContextPanel.jsx");
 const tab = read("src/components/features/platform/panels/ResearchPanel/AdLibraryTab.jsx");
 const research = read("src/components/features/platform/panels/ResearchPanel/ResearchPanel.jsx");
+const detail = read("src/components/features/ads/AdCampaign/CampaignDetailPage/CampaignDetailContent.jsx");
+const campaignTrail = read("src/components/features/ads/AdCampaign/CampaignDetailPage/useCampaignTrail.js");
+const campaignsPanel = read("src/components/features/platform/panels/CampaignsPanel/CampaignsPanel.jsx");
 
 describe("the trail covers the whole workspace", () => {
   /**
@@ -70,12 +73,17 @@ describe("the trail covers the whole workspace", () => {
   });
 
   /**
-   * ⚠️ A view belongs to one panel. The Ad Library's search term means nothing
-   * on Campaigns, and carrying it across would make two visits to Campaigns
-   * look like different places for a reason nobody can see.
+   * ⚠️ A view belongs to one SUBJECT, and BOTH writers have to agree on that or
+   * the trail contradicts itself. The Ad Library's search term means nothing on
+   * Campaigns, and campaign A's open pane means nothing on campaign B — but a
+   * tab of the campaign you are already in is the same subject, and dropping
+   * the view there is what made Back leave the campaign instead of walking it.
    */
-  it("drops a panel's view when the panel changes and keeps it when it does not", () => {
-    expect(ctx).toContain("view: base.panel === panel ? base.view : null");
+  it("keeps a view while the subject holds, in BOTH places that write one", () => {
+    const rule = "view: staying ? base.view : null";
+    // applyPanel (a click) and the URL restore effect (a panel's replaceState).
+    expect(ctx.match(new RegExp(rule.replace(/[?]/g, "\\?"), "g")) || []).toHaveLength(2);
+    expect(ctx.match(/const staying = base\.panel === panel && subjectKey\(/g) || []).toHaveLength(2);
   });
 
   it("refuses a view published by a panel the owner has left", () => {
@@ -188,5 +196,81 @@ describe("the Ad Library publishes its own steps", () => {
     // ...and paging writes back, or stepping away and back would serve page one
     // of a wall the owner had scrolled forty ads down.
     expect(tab).toContain("cacheSearch(\n        researchCacheKey({");
+  });
+});
+
+/**
+ * ⚠️ Inside a campaign, the raw setter is the silent failure. Every one of these
+ * is a move the owner made, and any that still calls setActiveTab /
+ * setActiveView / setViewedStep directly records nothing — so Back skips the
+ * whole campaign and walks out of it, which is the bug this replaced.
+ */
+describe("the trail walks inside a campaign, not just up to it", () => {
+  it("routes every deliberate move through a chooser", () => {
+    expect(detail).toContain("onTabChange={chooseTab}");
+    expect(detail).toContain("onViewChange={chooseView}");
+    expect(detail).toContain("setViewedStep={chooseStep}");
+    expect(detail).toContain('chooseStep("launch")');
+    expect(detail).toContain('chooseTab("report")');
+  });
+
+  /**
+   * ⚠️ These two are the exception, and they must NOT stack. Both are reached by
+   * a chat card that calls openPanel first, which already recorded the step —
+   * recording again would make one click two, so Back would need pressing twice.
+   */
+  it("lands, rather than records, a move that came from outside the panel", () => {
+    // The requested tab is handed to the hook, which lands it in the same effect
+    // that handles back/forward rather than in an effect of its own — see below.
+    expect(detail).toContain("requestedTab: !isDraft && VALID_TABS.includes(initialTab) ? initialTab : null");
+    expect(campaignTrail).toContain("land({ tab: requestedTab })");
+    const planStep = detail.slice(detail.indexOf("function onPlanStep"), detail.indexOf('addEventListener("blot:plan-step"'));
+    expect(planStep).toContain("landCampaignPlace({ step })");
+    expect(planStep).not.toContain("chooseStep");
+  });
+
+  /**
+   * ⚠️ A step ACROSS campaigns bumps the replay AND openTick AND changes the id
+   * that CampaignsPanel keys the detail on, all in one commit. The remount means
+   * the replay fires before the effect that would apply it exists, and the
+   * `?step=` left in the URL belongs to the campaign just left — so the trail's
+   * own entry is the only honest seed.
+   */
+  it("seeds a remounted campaign from the trail, not from the URL", () => {
+    expect(campaignsPanel).toContain("key={campaignId}");
+    expect(campaignTrail).toContain("const seed = placeRef.current;");
+    expect(campaignTrail).toContain("if (seed?.panel === PANEL && fits) applyView(seed.view);");
+    // currentPlace changes on every record, so reading it as a dependency would
+    // re-seed the panel from the entry it had just written.
+    expect(campaignTrail).not.toMatch(/\}, \[[^\]]*currentPlace/);
+  });
+
+  /**
+   * ⚠️ ONE effect, not two. Back across campaigns changes the id and bumps the
+   * replay in the same commit; as separate effects whichever ran first would win
+   * and the loser would be silently discarded.
+   */
+  it("orders replay, arrival and outside-open inside ONE effect", () => {
+    expect(campaignTrail.match(/useEffect\(/g) || []).toHaveLength(1);
+    const effect = campaignTrail.slice(campaignTrail.indexOf("useEffect(() => {"));
+    expect(effect.indexOf("if (replayed")).toBeLessThan(effect.indexOf("if (arrived)"));
+    expect(effect.indexOf("if (arrived)")).toBeLessThan(effect.indexOf("if (opened &&"));
+    // ...and nowhere else, or the two would race to describe the same move.
+    expect(detail).not.toContain("}, [navTick]);");
+  });
+
+  /**
+   * ⚠️ Mirrors useBuilderNode.select: the pane that mounts reads its index off
+   * the URL, so a replay has to write it BEFORE the step moves or the owner
+   * lands on the ad set they were last on rather than the one Back promised.
+   */
+  it("restores the rail's pane before the step it belongs to", () => {
+    const replay = campaignTrail.slice(campaignTrail.indexOf("if (v.step)"), campaignTrail.indexOf("setActiveTab(v.tab"));
+    expect(replay.indexOf('writeIndex("adset"')).toBeLessThan(replay.indexOf("setViewedStep(v.step)"));
+    expect(replay.indexOf('writeIndex("ad"')).toBeLessThan(replay.indexOf("setViewedStep(v.step)"));
+  });
+
+  it("ignores a replay meant for another panel", () => {
+    expect(campaignTrail).toContain('viewReplay?.panel === PANEL');
   });
 });

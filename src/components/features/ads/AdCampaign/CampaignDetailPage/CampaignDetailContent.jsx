@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import useCampaignTrail from "./useCampaignTrail";
 import { CurrencyProvider } from "@/contexts/CurrencyContext";
 import { useMetaCampaign, useMetaAds, useCampaignHealth, useProducts } from "@/hooks";
 import { useCampaign, useCampaignPlan, useCampaignAnalysis } from "@/hooks/campaign";
@@ -117,6 +118,32 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   // campaign now has a Meta id, and skip the Meta fetch (the brief reads
   // plan_data + the DB row, not live Meta insights).
   const showBrief = planView || isDraft;
+
+  /**
+   * The back/forward trail, inside the campaign. Moving between Campaign, Ad
+   * sets, Ads, Launch review, Report and Setup is a step like any other, so the
+   * dock walks it instead of jumping straight out of the campaign.
+   *
+   * ⚠️ USE THE CHOOSERS, NOT THE RAW SETTERS, for anything the owner clicks.
+   * setActiveTab / setActiveView / setViewedStep still exist for the two moves
+   * that must NOT stack: a replay (the hook owns it) and an open from outside
+   * this panel, where openPanel already recorded the step — those call `land`.
+   */
+  const { chooseTab, chooseView, chooseStep, land: landCampaignPlace } = useCampaignTrail({
+    campaignId,
+    activeTab,
+    activeView,
+    viewedStep,
+    showBrief,
+    // The tab an open from outside asked for (the chat's "View report" card),
+    // already validated. null when this open named none, or on a draft, whose
+    // brief has no tabs.
+    requestedTab: !isDraft && VALID_TABS.includes(initialTab) ? initialTab : null,
+    navTick,
+    setActiveTab,
+    setActiveView,
+    setViewedStep,
+  });
   const fetchMetaId = showBrief ? null : metaIdForFetch;
 
   const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError, mutate: mutateMetaCampaign } = useMetaCampaign(fetchMetaId, { datePreset });
@@ -453,7 +480,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
     setStartingCreatives(true);
     try {
       // The auto-start path passes navigate=false so it never moves the user's view.
-      if (navigate) setViewedStep("creative");
+      if (navigate) chooseStep("creative");
       if (typeof window === "undefined") return;
       let directive = "Let's build the ads.";
       try {
@@ -496,7 +523,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   // Advance to the Review step, the launch-readiness checklist (pixel, Meta
   // account, funding).
   function handleReview() {
-    setViewedStep("launch");
+    chooseStep("launch");
   }
 
   // ⚠️ `confirmed` is the user's explicit "Launch anyway" from inside the modal,
@@ -811,7 +838,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
       if (!(await freeLimitGateOrSignal("analysis"))) return;
       if (!(await gateCreditsOrSignal())) return;
       setSelectedAnalysisId(null); // a new run always shows the fresh read
-      setActiveTab("report");
+      chooseTab("report");
       if (typeof report.runReport === "function") report.runReport();
       setReanalyzeAfterLink(null);
     } finally {
@@ -917,13 +944,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
     window.history.replaceState(null, "", url.toString());
   }, [activeTab, activeView, viewedStep, showBrief]);
 
-  // When a fresh open requests a tab (e.g. the chat "View report" card while the
-  // campaign panel is already open), switch to it. Keyed on navTick so each
-  // click re-applies; ignored for drafts and invalid tabs (e.g. "Back to list").
-  useEffect(() => {
-    if (!isDraft && VALID_TABS.includes(initialTab)) setActiveTab(initialTab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navTick]);
+  // A fresh open asking for a tab (the chat "View report" card while this
+  // campaign is already open) is handled by useCampaignTrail, in the same effect
+  // that handles back/forward — see `requestedTab` above. It cannot live here:
+  // a step across campaigns bumps navTick and the replay together, and two
+  // effects would race to describe the same move.
 
   // Jump to a step from outside the panel — e.g. the chat card's "Added to ads"
   // badge opening the ad it filled. viewedStep is seeded from the URL at mount
@@ -937,10 +962,13 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
       if (!VALID_STEPS.includes(step)) return;
       if (forCampaign && forCampaign !== campaignId) return;
       setViewedStep(step);
+      // Same as the tab above: the card opens the panel first, so the step is
+      // already on the stacks and this only says where it ended up.
+      landCampaignPlace({ step });
     }
     window.addEventListener("blot:plan-step", onPlanStep);
     return () => window.removeEventListener("blot:plan-step", onPlanStep);
-  }, [campaignId]);
+  }, [campaignId, landCampaignPlace]);
 
   // Rendered in every branch so a successful push keeps the modal mounted even
   // if a background revalidation flips the plan to "pushed" and trips the
@@ -1051,7 +1079,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
         {!showBrief && (
           <CampaignTabs
             activeTab={activeTab}
-            onTabChange={setActiveTab}
+            onTabChange={chooseTab}
             datePreset={datePreset}
             onDatePresetChange={setDatePreset}
             startDate={campaign?.startTime}
@@ -1092,7 +1120,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
             loading={isPlanLoading || readinessCohortLoading}
             isEditable={plan?.status !== "pushed" && !generatingCreatives}
             viewedStep={resolvedStep}
-            setViewedStep={setViewedStep}
+            setViewedStep={chooseStep}
             filling={blotFilling}
             generating={generatingCreatives}
             onLaunch={handlePush}
@@ -1144,14 +1172,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                 creativesCompleteCount={creativesCompleteCount}
                 creativesTotal={creativesTotal}
                 adSetCoverage={adSetCoverage}
-                onGoToForm={() => setViewedStep("creative")}
+                onGoToForm={() => chooseStep("creative")}
                 onGoToAd={goToAd}
               />
             )}
             status={generatingCreatives ? (
               <GeneratingStatus
                 // Already on Ads: the button would go nowhere, so it drops out.
-                onViewAds={resolvedStep === "creative" ? null : () => setViewedStep("creative")}
+                onViewAds={resolvedStep === "creative" ? null : () => chooseStep("creative")}
                 onCancel={handleCancelGeneration}
                 done={creativesCompleteCount}
                 total={creativesTotal}
@@ -1208,7 +1236,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
             campaign={campaign}
             datePreset={datePreset}
             activeView={activeView}
-            onViewChange={setActiveView}
+            onViewChange={chooseView}
             accountStatus={accountStatus}
           />
         )}

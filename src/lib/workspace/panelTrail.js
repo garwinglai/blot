@@ -75,15 +75,37 @@ export function placeKey(place) {
   return [
     place?.convId || "",
     place?.panel || "",
-    d.campaignId || "",
-    d.planId || "",
+    subjectKey(place),
     d.tab || "",
     d.section || "",
+    viewKey(place?.view),
+  ].join("|");
+}
+
+/**
+ * WHAT the panel is pointed at — the campaign, draft, page read or list — with
+ * no part of WHERE INSIDE IT the owner is standing. Two jobs need exactly this
+ * line drawn, and both get it wrong if `tab` is counted:
+ *
+ *   - the dock's wording, which must say "that campaign" for a step that leaves
+ *     the campaign and "Ad sets" for one that stays inside it;
+ *   - whether a panel's own `view` survives. A campaign writes its tab to the
+ *     URL, which lands back in panelData, so counting `tab` here would read
+ *     every tab click as a different subject and throw the view away — the very
+ *     thing that made Back walk out of a campaign instead of through it.
+ *
+ * `tab` and `section` stay in placeKey above: they are still two different
+ * places, just two places with the same subject.
+ */
+export function subjectKey(place) {
+  const d = place?.data || {};
+  return [
+    d.campaignId || "",
+    d.planId || "",
     d.listTab || "",
     d.auditId || "",
     d.draftView ? "draft" : "",
-    viewKey(place?.view),
-  ].join("|");
+  ].join("~");
 }
 
 const samePlace = (a, b) => !!a && !!b && placeKey(a) === placeKey(b);

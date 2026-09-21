@@ -62,3 +62,29 @@ describe("describePlace", () => {
     expect(describePlace(here({ panel: "somethingnew" }), here())).toBe("the panel");
   });
 });
+
+describe("a campaign's own tabs vs the campaign itself", () => {
+  const inCampaign = (id, view) => ({
+    panel: "campaigns", convId: null, data: { campaignId: id }, view,
+  });
+
+  it("names the tab when the move stays inside the campaign", () => {
+    const here = inCampaign("c1", { tab: "campaign", view: "ads", label: "Ads" });
+    const back = inCampaign("c1", { tab: "campaign", view: "adsets", label: "Ad sets" });
+    expect(describePlace(back, here)).toBe("Ad sets");
+  });
+
+  it("names the campaign, NOT the tab, when the move leaves it", () => {
+    // "Back to Ad sets" would hide the part that matters: it is a different
+    // campaign's ad sets.
+    const here = inCampaign("c2", { tab: "campaign", view: "ads", label: "Ads" });
+    const back = inCampaign("c1", { tab: "campaign", view: "adsets", label: "Ad sets" });
+    expect(describePlace(back, here)).toBe("that campaign");
+  });
+
+  it("still names the panel when the move leaves the campaign panel entirely", () => {
+    const here = inCampaign("c1", { tab: "campaign", view: "ads", label: "Ads" });
+    const back = { panel: "research", convId: null, data: {}, view: null };
+    expect(describePlace(back, here)).toBe("Competitor ads");
+  });
+});

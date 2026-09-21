@@ -7,6 +7,7 @@ import { FEATURE } from "@/lib/tutorial/tutorialSteps";
 import { deriveChatScope } from "@/lib/workspace/panelScope";
 import {
   EMPTY_TRAIL, EMPTY_PLACE, visit, land, stepBack, stepForward, clearTrail, peekBack, peekForward,
+  subjectKey,
 } from "@/lib/workspace/panelTrail";
 
 const WorkspaceContext = createContext(null);
@@ -192,7 +193,22 @@ export function WorkspaceProvider({ children }) {
       //
       // ⚠️ Merged into the place, not substituted for it. Replacing the whole entry
       // would drop the conversation the owner is in.
-      setTrail((t) => land(t, { ...(t.current || EMPTY_PLACE), panel, data: next, view: null }));
+      //
+      // ⚠️ AND THE VIEW SURVIVES A MOVE WITHIN THE SAME PLACE. This effect does not
+      // only run on a deep link: a panel writing its own sub-state with
+      // replaceState (the campaign's ?tab=/?view=/?step=, the builder rail's
+      // ?adset=/?ad=) re-enters it carrying a URL we did not write, which is
+      // exactly the "real URL change" the echo guard above lets through. Nulling
+      // the view there erased the step a click had just recorded a tick earlier,
+      // so the back stack filled with "nothing was open in here" and Back walked
+      // out to the rail's root from wherever the owner actually was. Same rule as
+      // applyPanel: a view belongs to one place, so it is kept while the owner
+      // stays in it and dropped when the link lands them somewhere else.
+      setTrail((t) => {
+        const base = t.current || EMPTY_PLACE;
+        const staying = base.panel === panel && subjectKey({ data: next }) === subjectKey(base);
+        return land(t, { ...base, panel, data: next, view: staying ? base.view : null });
+      });
       // Reconcile the chat scope to the panel being restored (name backfills from the detail page).
       setChatScope(deriveChatScope(panel, next));
       if (PERSISTENT_PANELS.has(panel)) {
@@ -279,7 +295,13 @@ export function WorkspaceProvider({ children }) {
     // stack a step without claiming the search was cleared.
     setTrail((t) => {
       const base = t.current || EMPTY_PLACE;
-      const entry = { ...base, panel, data: nextData, view: base.panel === panel ? base.view : null };
+      // ⚠️ Same rule as the URL restore above, and it has to be the SUBJECT, not
+      // just the panel. A view belongs to one thing the panel is pointed at, so
+      // opening campaign B from campaign A's Ad sets must drop A's view — the
+      // detail remounts on the id and seeds itself from this entry, so a view
+      // that travelled would land the owner on the wrong campaign's pane.
+      const staying = base.panel === panel && subjectKey({ data: nextData }) === subjectKey(base);
+      const entry = { ...base, panel, data: nextData, view: staying ? base.view : null };
       return record ? visit(t, entry) : land(t, entry);
     });
     setActivePanel(panel);

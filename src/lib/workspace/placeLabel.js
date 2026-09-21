@@ -11,6 +11,8 @@
  * Kept out of the component so the wording is testable without a React tree.
  */
 
+import { subjectKey } from "./panelTrail";
+
 const PANEL_LABELS = {
   campaigns: "Campaigns",
   assets: "Creatives",
@@ -64,8 +66,15 @@ export function describePlace(place, current) {
     return place.panel ? panelLabel(place.panel) : "the chat";
   }
 
-  // Same panel: the move is inside it. A panel that publishes a view labels its
-  // own steps, because only it knows a search from a sort.
+  // Same panel, different subject — another campaign, another draft, another
+  // page read. Name that, not the tab inside it: "Ad sets" is a lie about a
+  // step that also leaves the campaign the owner is standing in.
+  if (subjectKey(place) !== subjectKey(here)) {
+    return subViewLabel(place) || panelLabel(place.panel);
+  }
+
+  // Same panel, same subject: the move is inside it. A panel that publishes a
+  // view labels its own steps, because only it knows a search from a sort.
   if (place.view?.label) return place.view.label;
 
   return subViewLabel(place) || panelLabel(place.panel);
