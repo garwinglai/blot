@@ -73,10 +73,10 @@ export default function DraftBuilder({
   filling = false,
   // The creative batch is building. Each ad it still owes spins in the tree.
   generating = false,
-  // Rendered flush above the footer, anchored to it, so the "generating
-  // creatives" card reads the same on every node instead of each pane carrying
+  // Rendered in the footer bar, on the left of Review, so the "generating
+  // creatives" status reads the same on every node instead of each pane carrying
   // its own copy.
-  banner = null,
+  status = null,
 }) {
   const { node, select } = useBuilderNode({ viewedStep, setViewedStep });
   const generatingAds = generatingAdIndexes(creatives, generating);
@@ -204,11 +204,9 @@ export default function DraftBuilder({
         </div>
       </div>
 
-      {/* relative so the banner can anchor to the top edge of the footer
-          (bottom-full) whatever height the footer renders at. */}
-      <div className="relative shrink-0">
-        {banner}
+      <div className="shrink-0">
         <BuilderFooter
+          status={status}
           onReview={() => select({ kind: "review" })}
           onLaunch={onLaunch}
           onViewCampaign={onViewCampaign}

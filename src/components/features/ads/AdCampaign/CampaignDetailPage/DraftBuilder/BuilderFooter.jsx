@@ -15,6 +15,12 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
  * ⚠️ A DISABLED BUTTON WITH NO REASON IS THE WORST STATE A FORM CAN BE IN. The
  * hint beside it names the count of what is left, and the tree names each one,
  * so nobody has to hunt for the blank that is holding them up.
+ *
+ * `status` is the other half of that answer: while Blot is still generating the
+ * ads, the thing holding Review up is not a blank the owner can fill — it is
+ * work in progress. It rides in this bar, on the left, because this is the strip
+ * of the screen that survives scrolling and the row the owner is already looking
+ * at when they are waiting to move on.
  */
 export default function BuilderFooter({
   onReview,
@@ -27,12 +33,13 @@ export default function BuilderFooter({
   missingCount = 0,
   busy = false,
   loading = false,
+  status = null,
 }) {
   // Launched: the draft stays as a record, and the action goes to the live
   // campaign — a different screen, not a dead grey "Launched".
   if (isLaunched) {
     return (
-      <Bar>
+      <Bar status={status}>
         <button
           type="button"
           onClick={onViewCampaign}
@@ -63,7 +70,7 @@ export default function BuilderFooter({
         : null;
 
   return (
-    <Bar>
+    <Bar status={status}>
       {hint && <span className="text-[12px] text-slate whitespace-nowrap">{hint}</span>}
       <button
         type="button"
@@ -77,10 +84,16 @@ export default function BuilderFooter({
   );
 }
 
-function Bar({ children }) {
+// ⚠️ `status` sits inside the bar's own padding, not over it. A floating card
+// anchored above this bar was clipped at its corners by the panel edge and
+// covered the field underneath it.
+function Bar({ status, children }) {
   return (
     <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
-      <div className="px-6 py-3 flex items-center justify-end gap-3">{children}</div>
+      <div className="px-6 py-3 flex items-center justify-end gap-3">
+        {status}
+        {children}
+      </div>
     </div>
   );
 }

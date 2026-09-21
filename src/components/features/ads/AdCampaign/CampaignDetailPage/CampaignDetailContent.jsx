@@ -28,7 +28,7 @@ import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import PlanAdSetsTab from "./PlanAdSetsTab";
 import DraftBuilder from "./DraftBuilder";
 import CampaignPlanView from "./CampaignPlanView";
-import GeneratingBanner from "./GeneratingBanner";
+import GeneratingStatus from "./GeneratingStatus";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
 import { buildCompleteness } from "@/lib/ads/plan/completeness";
@@ -1144,11 +1144,13 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                 onGoToAd={goToAd}
               />
             )}
-            banner={generatingCreatives ? (
-              <GeneratingBanner
+            status={generatingCreatives ? (
+              <GeneratingStatus
                 // Already on Ads: the button would go nowhere, so it drops out.
                 onViewAds={resolvedStep === "creative" ? null : () => setViewedStep("creative")}
                 onCancel={handleCancelGeneration}
+                done={creativesCompleteCount}
+                total={creativesTotal}
               />
             ) : null}
           />

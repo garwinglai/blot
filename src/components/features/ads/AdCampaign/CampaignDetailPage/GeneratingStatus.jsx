@@ -4,28 +4,38 @@ import { useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
+import StopGeneratingModal from "./StopGeneratingModal";
 
 /**
- * Floats bottom-right, just above the wizard footer, on every plan surface
- * (Campaign / Ad sets / Ads / Review) while the creative batch is still
- * generating. It sits over the content instead of at the top of a page so it
- * stays visible wherever the user has scrolled — the inline banner it replaced
- * scrolled away and the user lost track of the build.
+ * "Generating creatives…" — the left half of the wizard footer while the batch runs.
  *
- * Editing is locked during this window (a half-built plan shouldn't be edited
- * under the user), so the card says why, and hands off to the Ads page where the
- * creatives are actually landing.
+ * ⚠️ IT LIVES IN THE FOOTER, NOT OVER THE PAGE. It used to float bottom-right above the
+ * footer, which put it on top of whatever field the owner was reading and let the panel's
+ * edge clip its rounded corners and its glow ring. In the footer it has the bar's own
+ * padding on every side, so nothing crops it, and it sits in the one strip of this screen
+ * that is always visible at any scroll position — the same row as Review, which is where
+ * someone looks when they are waiting to move on.
  *
- * The stop square ends the build. It's a square, not an ✕: an ✕ on a floating
- * card reads as "dismiss this card", and dismissing the only progress indicator
- * is the opposite of what the button does. Ads already built are kept.
+ * Editing is locked during this window (a half-built plan shouldn't be edited under the
+ * user), so it says why, counts what has landed, and hands off to the Ads page where the
+ * creatives are actually appearing.
+ *
+ * The count is the progress: no percentage, no bar, just how many of the ads are done,
+ * which is the only number anything here actually knows.
+ *
+ * Stop ends the build and keeps the ads already made. ⚠️ It asks first — see
+ * StopGeneratingModal. It is a square, not an ✕: an ✕ next to a progress indicator reads
+ * as "dismiss this", and dismissing is the opposite of what it does.
  */
-export default function GeneratingBanner({ onViewAds, onCancel }) {
+export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total = 0 }) {
   const [stopping, setStopping] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const reduceMotion = useReducedMotion();
+  const remaining = total > done ? total - done : 0;
 
   async function handleCancel() {
     if (stopping) return;
+    setConfirmOpen(false);
     setStopping(true);
     try {
       await onCancel();
@@ -38,7 +48,7 @@ export default function GeneratingBanner({ onViewAds, onCancel }) {
   }
 
   return (
-    <div className="absolute bottom-full right-4 mb-3 z-20 max-w-[calc(100%-2rem)]">
+    <div className="relative mr-auto min-w-0">
       {/* The composer's working ring (ChatInput, ComposerPill): the same rotating
           brand glow, masked to a ~1.5px band so it traces the edge instead of
           washing the card. Its colours are the --glow-* tokens, which flip with
@@ -60,13 +70,16 @@ export default function GeneratingBanner({ onViewAds, onCancel }) {
           style={{ borderRadius: "calc(0.75rem + 1.5px)" }}
         />
       </div>
-      <div className="relative flex items-center gap-3 rounded-xl border border-transparent bg-raised px-3.5 py-2.5 shadow-[0_4px_16px_-4px_rgba(15,23,42,0.18)]">
+      <div className="relative flex items-center gap-3 rounded-xl border border-transparent bg-raised px-3.5 py-2 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.18)]">
         <span className="w-4 h-4 rounded-full border-2 border-plum/25 border-t-plum animate-spin shrink-0" />
         <div className="min-w-0">
-          <p className="text-[12px] font-medium text-ink">
-            {stopping ? "Stopping…" : "Generating creatives…"}
+          <p className="text-[12px] font-medium text-ink flex items-baseline gap-2">
+            <span>{stopping ? "Stopping…" : "Generating creatives…"}</span>
+            {!stopping && total > 0 && (
+              <span className="text-slate font-normal tabular-nums">{done} of {total} done</span>
+            )}
           </p>
-          <p className="text-[11px] text-slate">
+          <p className="text-[11px] text-slate truncate">
             {stopping
               ? "Finishing the ad in progress, then stopping."
               : "Editing is locked until your ads finish building."}
@@ -78,13 +91,13 @@ export default function GeneratingBanner({ onViewAds, onCancel }) {
             onClick={onViewAds}
             className="shrink-0 px-2.5 py-1.5 rounded-lg bg-plum/10 text-plum text-[12px] font-medium hover:bg-plum/15 transition-colors whitespace-nowrap"
           >
-            View Ads
+            View ads
           </button>
         )}
         {onCancel && (
           <button
             type="button"
-            onClick={handleCancel}
+            onClick={() => setConfirmOpen(true)}
             disabled={stopping}
             aria-label="Stop generating ads"
             className="shrink-0 w-7 h-7 grid place-items-center rounded-lg text-slate hover:text-ink hover:bg-slate/10 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
@@ -95,6 +108,12 @@ export default function GeneratingBanner({ onViewAds, onCancel }) {
           </button>
         )}
       </div>
+      <StopGeneratingModal
+        isOpen={confirmOpen}
+        remaining={remaining}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={handleCancel}
+      />
     </div>
   );
 }

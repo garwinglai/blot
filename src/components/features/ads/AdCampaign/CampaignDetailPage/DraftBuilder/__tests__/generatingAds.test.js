@@ -3,11 +3,12 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { generatingAdIndexes } from "../generatingAds";
 import NodeMarker from "../NodeMarker";
-import GeneratingBanner from "../../GeneratingBanner";
+import GeneratingStatus from "../../GeneratingStatus";
+import BuilderFooter from "../BuilderFooter";
 
 /**
  * Which ad rows spin while the batch builds, and that the row spinner is the
- * banner's spinner. Rendered with `react-dom/server` (no jsdom in this repo).
+ * footer status's spinner. Rendered with `react-dom/server` (no jsdom in this repo).
  */
 
 // What a bind writes: every required row at once.
@@ -61,7 +62,7 @@ describe("NodeMarker while an ad is building", () => {
 
   it("uses the generating card's spinner, in the same 16px slot", () => {
     const row = spinnerClass(renderToStaticMarkup(h(NodeMarker, { generating: true })));
-    const card = spinnerClass(renderToStaticMarkup(h(GeneratingBanner, { onCancel: () => {} })));
+    const card = spinnerClass(renderToStaticMarkup(h(GeneratingStatus, { onCancel: () => {} })));
     expect(row).toBeTruthy();
     expect(row).toBe(card);
     expect(row).toContain("w-4");
@@ -69,15 +70,50 @@ describe("NodeMarker while an ad is building", () => {
   });
 });
 
-describe("GeneratingBanner ring", () => {
+describe("GeneratingStatus", () => {
+  const html = (props = {}) => renderToStaticMarkup(h(GeneratingStatus, { onCancel: () => {}, ...props }));
+
   // Motion sets the gradient on the client, so the server markup can only prove
   // the ring layer is there and masked to an edge, not which colours it turns.
   it("puts a masked glow layer under the card, with the card painting above it", () => {
-    const html = renderToStaticMarkup(h(GeneratingBanner, { onCancel: () => {} }));
-    const ring = html.indexOf("mask-composite:exclude");
-    const card = html.indexOf('class="relative flex');
+    const out = html();
+    const ring = out.indexOf("mask-composite:exclude");
+    const card = out.indexOf('class="relative flex');
     expect(ring, "no masked ring layer").toBeGreaterThan(-1);
     expect(card, "the card must be positioned to paint over the ring").toBeGreaterThan(ring);
-    expect(html).toContain("Generating creatives");
+    expect(out).toContain("Generating creatives");
+  });
+
+  // ⚠️ THE REGRESSION: it floated over the page, anchored to the footer's top edge, where
+  // the panel's own edge clipped its rounded corners and its ring, and it covered whatever
+  // field was underneath. It sits IN the bar now, so only the ring may be inset.
+  it("is in the flow, not floating above the footer", () => {
+    const out = html();
+    expect(out).not.toContain("bottom-full");
+    expect(out.match(/class="absolute[^"]*"/g) || []).toEqual(['class="absolute -inset-[1.5px] p-[2px] pointer-events-none"']);
+  });
+
+  it("counts what has landed, because that is the only progress anything here knows", () => {
+    expect(html({ done: 3, total: 4 })).toContain("3 of 4 done");
+  });
+
+  it("claims no count before the plan says how many ads there are", () => {
+    expect(html({ done: 0, total: 0 })).not.toContain("done");
+  });
+});
+
+describe("the footer while ads generate", () => {
+  const bar = (status) => renderToStaticMarkup(h(BuilderFooter, { status, onReview: () => {}, missingCount: 3 }));
+
+  it("carries the status on the same row as Review", () => {
+    const out = bar(h("span", null, "Generating creatives\u2026"));
+    expect(out.indexOf("Generating creatives")).toBeGreaterThan(-1);
+    expect(out.indexOf("Generating creatives")).toBeLessThan(out.indexOf(">Review<"));
+  });
+
+  it("renders the bar unchanged when nothing is generating", () => {
+    const out = bar(null);
+    expect(out).toContain("3 things left");
+    expect(out).not.toContain("Generating creatives");
   });
 });
