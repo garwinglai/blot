@@ -415,16 +415,48 @@ export function applyBind(creative, bind) {
  * replays them as fine print, which is the shape they should have had. Nothing writes
  * `cta` any more, so this branch drains as old drafts are regenerated.
  */
+/**
+ * Storage ceilings for on-image words. Deliberately far above any real headline: these
+ * exist so a runaway paragraph cannot be stored, NOT to shape the copy. Any cap that
+ * bites a normal headline is a cap that silently edits what the owner approved.
+ */
+export const OVERLAY_TEXT_MAX = 320;
+const OVERLAY_SHORT_MAX = 120;
+
 export function normalizeOverlay(input) {
   if (!input || typeof input !== "object") return null;
+  /**
+   * ⚠️ A BACKSTOP AGAINST A RUNAWAY PARAGRAPH, NOT A PRODUCT LIMIT — AND IT USED TO
+   * SILENTLY REWRITE APPROVED WORDS.
+   *
+   * `text` was capped at 80 with a bare `.slice(0, 80)`. ownerPictureWords.js already
+   * settled the policy question ("There is no length limit, and there was never a
+   * reason for one" — the old 60-char zod max was removed as an unmeasured guess), but
+   * this slice survived and quietly reimposed one, mid-word.
+   *
+   * Live 2026-09-10: an owner approved an 89-character headline. 80 characters were
+   * stored, ending "You just ap". Because recoverWords returns null the moment
+   * `overlay.text` exists, and a Regenerate with overlayMode "keep" replays
+   * `prior.text` verbatim, the first regenerate on that ad would have DRAWN
+   * "You just ap" onto the picture — words the owner never approved, from a gate
+   * whose entire job is that they did.
+   *
+   * So: a ceiling high enough never to bite a real headline, and a cut that lands on a
+   * word boundary if it ever does, because a truncated word reads as a bug while a
+   * truncated phrase reads as a phrase.
+   */
   const str = (v, max) => {
     const s = typeof v === "string" ? v.trim() : "";
-    return s ? s.slice(0, max) : null;
+    if (!s) return null;
+    if (s.length <= max) return s;
+    const cut = s.slice(0, max);
+    const space = cut.lastIndexOf(" ");
+    return (space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd();
   };
-  const text = str(input.text, 80);
-  const reassurance = str(input.reassurance, 40) ?? str(input.cta, 40);
+  const text = str(input.text, OVERLAY_TEXT_MAX);
+  const reassurance = str(input.reassurance, OVERLAY_SHORT_MAX) ?? str(input.cta, OVERLAY_SHORT_MAX);
   const callouts = (Array.isArray(input.callouts) ? input.callouts : [])
-    .map((c) => str(c, 40))
+    .map((c) => str(c, OVERLAY_SHORT_MAX))
     .filter(Boolean)
     .slice(0, 2);
   if (!text && !reassurance && callouts.length === 0) return null;

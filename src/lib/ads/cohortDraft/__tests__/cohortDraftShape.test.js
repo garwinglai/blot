@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  normalizeOverlay,
+  OVERLAY_TEXT_MAX,
   ROW_KEYS,
   WRITABLE_ROW_KEYS,
   isRowFilled,
@@ -466,5 +468,53 @@ describe("applyRowUpdate — text_placement", () => {
     expect(blank.text_placement).toBeNull();
     // ⚠️ Not a REQUIRED row — an ad nobody has ruled on is complete.
     expect(ROW_KEYS).not.toContain("text_placement");
+  });
+});
+
+/**
+ * ⚠️ THE APPROVAL GATE'S WHOLE JOB IS THAT THE DRAWN WORDS ARE THE APPROVED WORDS.
+ *
+ * `normalizeOverlay` capped `text` at 80 characters with a bare slice. Live 2026-09-10
+ * an owner approved an 89-character headline and 80 were stored, ending "You just ap".
+ * Because recoverWords returns null the moment overlay.text exists, and a Regenerate
+ * with overlayMode "keep" replays prior.text verbatim, the first regenerate on that ad
+ * would have DRAWN "You just ap" onto the picture.
+ *
+ * ownerPictureWords.js had already settled the policy: "There is no length limit, and
+ * there was never a reason for one." This slice quietly reimposed one.
+ */
+describe("normalizeOverlay does not silently rewrite approved words", () => {
+  const LIVE = "Other AI tools still make you think. Blot builds the whole campaign. You just approve it.";
+
+  it("stores a real approved headline whole", () => {
+    expect(LIVE.length).toBe(89); // the actual live value, above the old 80 cap
+    expect(normalizeOverlay({ text: LIVE }).text).toBe(LIVE);
+  });
+
+  it("never leaves a word cut in half when the backstop does fire", () => {
+    // A runaway paragraph still gets bounded — but on a word, because a truncated word
+    // reads as a bug while a truncated phrase reads as a phrase.
+    const runaway = "word ".repeat(200).trim();
+    const out = normalizeOverlay({ text: runaway }).text;
+    expect(out.length).toBeLessThanOrEqual(OVERLAY_TEXT_MAX);
+    expect(out.endsWith("word")).toBe(true);
+    expect(out).not.toMatch(/\s$/);
+  });
+
+  it("keeps the callouts and reassurance the owner actually saw", () => {
+    // "Cancel anytime" and "AGENCY-LEVEL RESULTS" are the live values; both fit easily,
+    // and the point is that a normal phrase is never the thing a ceiling bites.
+    const out = normalizeOverlay({
+      text: "x",
+      callouts: ["AGENCY-LEVEL RESULTS", "10x FASTER"],
+      reassurance: "7-day free trial",
+    });
+    expect(out.callouts).toEqual(["AGENCY-LEVEL RESULTS", "10x FASTER"]);
+    expect(out.reassurance).toBe("7-day free trial");
+  });
+
+  it("still stores nothing for a wordless ad", () => {
+    expect(normalizeOverlay({ text: "   ", callouts: [] })).toBeNull();
+    expect(normalizeOverlay(null)).toBeNull();
   });
 });
