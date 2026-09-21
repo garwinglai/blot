@@ -40,8 +40,8 @@ export default function ConversionSection({
         label="Conversion location"
         needed={needsDestination}
         info={isLeads
-          ? "Where the lead actually fills in their details. A form inside Facebook is cheaper per lead because nobody has to load your site, which is also why those leads tend to be less qualified."
-          : "Instant forms exist only under the Leads objective, so this campaign sends people to your site."}
+          ? "Where someone fills in their details. A form inside Facebook costs less per lead because nobody has to load your site, and for that same reason those leads are often less serious."
+          : "Forms inside Facebook are only available under the Leads objective, so this campaign sends people to your site."}
       >
         {isLeads ? (
           <SelectDrawer
@@ -59,7 +59,7 @@ export default function ConversionSection({
 
       <SettingField
         label="Performance goal"
-        info="What Meta spends the budget chasing. Blot derives it from the objective and the conversion event, because Meta only accepts certain pairings."
+        info="What Meta spends your budget trying to get. Blot sets it from your objective and conversion event, because Meta only allows certain combinations."
       >
         <ReadOnlyValue>
           {isConversion ? "Maximize number of conversions" : `Maximize ${labelEvent(adSet?.optimization_event).toLowerCase()}`}
@@ -69,7 +69,7 @@ export default function ConversionSection({
       {isConversion && (
         <SettingField
           label="Pixel"
-          info="The dataset this ad set reports conversions to. Meta keeps it on the ad set, so two ad sets in one campaign can report to different pixels. Defaults to your account's default."
+          info="The tracking code on your site that tells Meta when someone buys or signs up. Meta stores it on the ad set, so two ad sets in one campaign can use different ones."
         >
           {pixels.length > 0 ? (
             <SelectDrawer
@@ -96,7 +96,7 @@ export default function ConversionSection({
         <SettingField
           label="Conversion event"
           needed={needsEvent}
-          info="What counts as a result. Stepping up the funnel — a view or an add to cart instead of a purchase — buys more events and weaker signal, which is worth doing only when the budget cannot produce enough purchases to learn from."
+          info="The action that counts as a result. Picking an earlier one, like an add to cart instead of a purchase, gives Meta more to learn from but tells it less about who actually buys. Worth doing only when your budget cannot produce enough purchases."
         >
           <SelectDrawer
             title="Conversion event"

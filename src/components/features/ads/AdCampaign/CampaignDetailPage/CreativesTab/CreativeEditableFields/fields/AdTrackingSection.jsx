@@ -49,15 +49,15 @@ export default function AdTrackingSection({ creative, plan, planId, planData, ca
       <SettingField
         label="Website events"
         info={pixelId
-          ? `Conversions from this ad are counted on pixel ${pixelId}. Meta keeps the pixel on the ad set, so it is chosen there rather than here.`
-          : "Pick a pixel on this ad's ad set and Meta can start counting conversions from this ad."}
+          ? `Sales and signups from this ad are counted by pixel ${pixelId}. The pixel belongs to the ad set, so you change it there.`
+          : "Pick a pixel on this ad's ad set and Meta can start counting the sales and signups it brings in."}
       >
         <ReadOnlyValue>{eventLabel || "No conversion event yet"}</ReadOnlyValue>
       </SettingField>
 
       <SettingField
         label="URL parameters"
-        info="Added to this ad's link so its clicks are identifiable in your own analytics. utm_content carries Meta's {{ad.id}}, which is unique per ad, so two ads on the same angle no longer merge into one row. One set of parameters serves every ad in the campaign."
+        info="Extra text added to this ad's link so you can tell its clicks apart in Google Analytics. Every ad carries its own id, so two similar ads never blur into one line in your reports."
       >
         <DrawerField
           value={formatTrackingParams(planData)}

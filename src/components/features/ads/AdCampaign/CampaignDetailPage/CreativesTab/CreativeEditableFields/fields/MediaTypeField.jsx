@@ -116,7 +116,7 @@ export default function MediaTypeField({ planId, adIndex, creative, onSaved, onP
       <FieldShell
         label="Format"
         as="div"
-        info="A creative is a video when the asset bound to it is a video file — the push keys off the asset, not this field. So the way to change the format is to swap the asset below, not to pick a different format here."
+        info="This ad is a video because the file attached to it is a video. To change the format, swap that file below."
       >
         <ReadOnlyValue>Video, set by the asset below</ReadOnlyValue>
       </FieldShell>
@@ -128,7 +128,7 @@ export default function MediaTypeField({ planId, adIndex, creative, onSaved, onP
       label="Format"
       as="div"
       saving={busy}
-      info="How the ad is laid out. Switching to a carousel keeps the image you already chose as its first card, so nothing is lost."
+      info="How the ad is laid out. Switch to a carousel and your current image becomes its first card, so you do not lose it."
     >
       <SelectDrawer
         title="Format"

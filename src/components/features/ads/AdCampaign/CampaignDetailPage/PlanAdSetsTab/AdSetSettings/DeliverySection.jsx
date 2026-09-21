@@ -29,7 +29,7 @@ export default function DeliverySection({
       <SettingsSection title="Placements">
         <SettingField
           label="Placements"
-          info="Where your ads can appear. Meta's own delivery reads every surface hour by hour and moves budget to the cheapest result, which beats a hand-picked list often enough that Blot leaves it on unless there is a reason."
+          info="Which parts of Facebook, Instagram and Meta's other apps your ads can appear in. Letting Meta choose usually costs less than picking by hand, because it checks every spot hour by hour and spends where results are cheapest."
         >
           <DrawerField value={placementsSummary(adSet)} disabled={!isEditable} onOpen={onEditPlacements} />
         </SettingField>
@@ -39,7 +39,7 @@ export default function DeliverySection({
         <SettingsSection title="Optimization &amp; delivery">
           <SettingField
             label="Attribution setting"
-            info="How long after seeing or clicking an ad a conversion still counts as caused by it. This changes what gets counted as a result, never who sees the ad — a longer window reports more conversions from the same delivery."
+            info="How long after someone sees or clicks your ad a sale still gets credited to it. A longer window credits more sales from the same ads, and it never changes who sees them."
           >
             <SelectDrawer
               title="Attribution setting"

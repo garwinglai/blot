@@ -47,7 +47,7 @@ function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadF
     <FieldShell
       needed={needed}
       label="Destination"
-      info="Where people go when they tap this ad. This campaign collects leads with an in-ad Instant Form, so there's no landing page to send them to."
+      info="Where people go when they tap this ad. This campaign collects their details in a form inside Facebook, so there is no page to send them to."
       hint="in-ad form"
       as="div"
     >

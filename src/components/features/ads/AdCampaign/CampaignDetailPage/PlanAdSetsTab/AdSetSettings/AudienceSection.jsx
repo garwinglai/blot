@@ -61,7 +61,9 @@ export default function AudienceSection({
     <SettingsSection title="Audience">
       <SettingField
         label="Advantage+ audience"
-        info="Meta finds buyers from your pixel history and your creative, treating your interests and lists as a starting point it can deliver past. It still respects the location, the language, a minimum age and your exclusions. Turn it off and everything you pick becomes a hard ceiling on who can be reached."
+        info={advantage
+          ? "Meta chooses who sees the ad, learning from who has bought from you before and from the ad itself. What you pick below is only a hint it can go beyond, apart from location, language, minimum age and your exclusions, which it always obeys."
+          : "Everything you pick below is a strict limit, and nobody outside it sees the ad even if Meta thinks they would buy. Turn it on to let Meta look past your interests and lists."}
       >
         <InlineToggle
           id="adset-advantage"
@@ -77,7 +79,7 @@ export default function AudienceSection({
       <SettingField
         label="Locations"
         needed={needsRegion}
-        info="Where the people seeing this ad are. A radius around an address is for businesses people travel to; states or a country are for anyone you can ship to or serve remotely. Respected in both modes."
+        info="Where the people who see this ad live. Use a radius around your address if customers come to you, or whole states and countries if you can serve them anywhere."
       >
         <DrawerField value={regionSummary(adSet)} disabled={!isEditable} onOpen={onEditRegion} />
       </SettingField>
@@ -86,7 +88,7 @@ export default function AudienceSection({
         {advantage ? (
           <SettingField
             label="Minimum age"
-            info={`The only age control Advantage+ respects, and Meta caps it at ${ADVANTAGE_MIN_AGE_CEILING}. Set it where the law makes you; leaving it off is usually right, since Blot picks the buyer through the creative rather than by narrowing delivery.`}
+            info={`The youngest person Meta will show this ad to. It is the only age setting Advantage+ obeys, and Meta will not let you set it above ${ADVANTAGE_MIN_AGE_CEILING}. Set it if your product is age restricted, otherwise leave it alone.`}
           >
             <SelectDrawer
               title="Minimum age"
@@ -101,7 +103,7 @@ export default function AudienceSection({
         ) : (
           <SettingField
             label="Age"
-            info="With Advantage+ off, both ends are hard: Meta shows the ad to nobody outside this range, whoever is converting."
+            info="The ages Meta will show this ad to. With Advantage+ off, nobody younger or older sees it, even if they would have bought."
           >
             <div className="flex items-center gap-2">
               <SelectDrawer
@@ -127,7 +129,7 @@ export default function AudienceSection({
 
         <SettingField
           label="Languages"
-          info="Only shows the ad to people whose Facebook or Instagram is set to these languages. Respected in both modes, so leave it empty unless your copy only works in one."
+          info="Only shows the ad to people who have set their Facebook or Instagram to these languages. Leave it empty unless your ad only makes sense in one."
         >
           <DrawerField value={languagesSummary(adSet)} disabled={!isEditable} onOpen={onEditLanguages} />
         </SettingField>
@@ -136,8 +138,8 @@ export default function AudienceSection({
       <SettingField
         label={advantage ? "Audience suggestions" : "Detailed targeting"}
         info={advantage
-          ? "Interests and behaviours as a starting point for Meta. It delivers past these once it learns who converts, so they shape the first few days rather than the whole run."
-          : "Interests and behaviours as a hard limit. With Advantage+ off Meta shows the ad to nobody outside them, so each one you add is a smaller pool to find buyers in."}
+          ? "A hint about who to start with. Once Meta sees who actually buys, it shows the ad to people outside these too, so they mostly shape the first few days."
+          : "A strict limit on who can see the ad. Meta shows it to nobody outside these, so a narrow set leaves it fewer people to find buyers among."}
       >
         <DrawerField value={interestsSummary(adSet)} disabled={!isEditable} onOpen={onEditInterests} />
       </SettingField>
@@ -145,8 +147,8 @@ export default function AudienceSection({
       <SettingField
         label="Custom audiences"
         info={advantage
-          ? "Lists you already own. Ones you target are a suggestion Meta can deliver past; ones you EXCLUDE are always respected, which is how a prospecting campaign stops paying to reach people who already bought."
-          : "Lists you already own — past buyers, site visitors, your email list — to target or to exclude. With Advantage+ off, targeting a list means nobody outside it sees the ad."}
+          ? "Lists of people you already have, like past buyers or your email list. Ones you target are only a hint Meta can go beyond, but ones you EXCLUDE are always kept out."
+          : "Lists of people you already have, like past buyers or your email list. Target one and nobody outside it sees the ad. Exclude one and those people never see it."}
       >
         <DrawerField value={customAudiencesSummary(adSet)} disabled={!isEditable} onOpen={onEditCustomAudiences} />
       </SettingField>

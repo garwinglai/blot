@@ -105,7 +105,7 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
     <SettingsSection title="Identity">
       <SettingField
         label="Facebook Page"
-        info="The Page this ad posts as: its name and picture on the ad, and where the comments, likes and follows land. Blot runs one identity per campaign, so this is every ad in it."
+        info="The Facebook Page your ad appears under, using its name and picture. Comments and follows go to that Page. This covers every ad in the campaign, not just this one."
       >
         <SelectDrawer
           title="Facebook Page"
@@ -125,8 +125,8 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
       <SettingField
         label="Instagram profile"
         info={hasLinkedAccount || !knowInstagram
-          ? "Which account Instagram placements post as. The Page's own account carries its followers and comments; running as the Page instead shows the Page's name and picture, and a tap opens the Facebook Page rather than an Instagram profile."
-          : "No Instagram account is linked to this Page. Instagram placements still run: Meta shows the Page's name and picture, and a tap opens the Facebook Page."}
+          ? "Which account your ad appears under on Instagram. Use the linked Instagram account and a tap opens that profile. Use the Page instead and a tap opens your Facebook Page."
+          : "No Instagram account is linked to this Page. Your ads still run on Instagram, using the Page's name and picture."}
       >
         {hasLinkedAccount || !knowInstagram ? (
           <SelectDrawer
@@ -160,7 +160,7 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
           against Ads Manager would otherwise find a row missing. */}
       <SettingField
         label="Threads profile"
-        info="Threads is one of the placements Meta can deliver to. With no Threads profile of its own, the ad runs there under the Instagram profile above."
+        info="Meta can show your ad on Threads. There is no separate Threads account to pick, so it appears under the Instagram account above."
       >
         <ReadOnlyValue>{runsAsPage || !igName ? "Uses the Page" : `Uses ${igName}`}</ReadOnlyValue>
       </SettingField>

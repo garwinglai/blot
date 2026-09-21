@@ -30,8 +30,8 @@ export default function BidStrategyFields({ bidStrategy, bidCapCents, isEditable
       <SettingField
         label={onAdSet ? "Bid strategy" : "Campaign bid strategy"}
         info={onAdSet
-          ? "How Meta bids in the auction for this ad set. With ad set budgets Meta takes the bid strategy here rather than on the campaign, and expects every ad set in the campaign to use the same one — so this sets it for all of them."
-          : "How Meta bids in the auction. Highest volume spends your budget for as many results as it can get. A goal or a cap holds your cost down and buys fewer."}
+          ? "How much Meta is willing to bid to show your ad. With ad set budgets Meta reads this from the ad set and expects all of them to match, so changing it here changes every one."
+          : "How much Meta is willing to bid to show your ad. Highest volume spends your whole budget on as many results as it can get. A goal or a cap keeps your cost per result down and usually buys fewer."}
       >
         <SelectDrawer
           title={onAdSet ? "Bid strategy" : "Campaign bid strategy"}
@@ -48,8 +48,8 @@ export default function BidStrategyFields({ bidStrategy, bidCapCents, isEditable
           label={strategy === "COST_CAP" ? "Cost per result goal" : "Bid cap"}
           htmlFor={`${scope}-bid-cap`}
           info={strategy === "COST_CAP"
-            ? "Meta averages out to about this per result. Set it below what a result is worth to you, or there is no margin in it."
-            : "The most Meta will bid in any single auction. It is not a cost per result, and setting it too low stops delivery entirely."}
+            ? "What you want a result to cost on average. Meta goes over on some and under on others, so set it below what a result is actually worth to you."
+            : "The most Meta will bid for a single chance to show your ad. This is not what a result costs, and setting it too low can stop your ads showing at all."}
         >
           <MoneyInput
             id={`${scope}-bid-cap`}

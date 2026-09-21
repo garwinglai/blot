@@ -57,7 +57,7 @@ export default function CampaignBudgetSection({
     <SettingsSection title="Campaign budget">
       <SettingField
         label="Budget level"
-        info={`Where the money sits. At the campaign, Meta decides how much of it each of your ${sets} gets and changes its mind as results come in. At the ad sets, you decide and it stays decided.`}
+        info={`Who divides the money. Pick campaign and Meta splits it across your ${sets}, giving more to whichever is doing better. Pick ad sets and you set each amount yourself, and it stays where you put it.`}
       >
         <SelectDrawer
           title="Budget level"
@@ -73,7 +73,7 @@ export default function CampaignBudgetSection({
         <SettingField
           label="Ad set budgets"
           needed={needsBudget}
-          info={`Set on each ad set. The campaign spends what they add up to — Meta never moves money between them, so raising one raises the total rather than taking it from another.`}
+          info="You set an amount on each ad set, and the campaign spends all of them added together. Raising one raises your total daily spend rather than taking money from the others."
         >
           <DrawerField
             value={adSetTotalCents > 0
@@ -87,7 +87,7 @@ export default function CampaignBudgetSection({
         <>
           <SettingField
             label="Budget"
-            info="Daily spends a set amount every day until you pause. Lifetime spends one total across the run and lets Meta spend more on the days that work, but it needs an end date."
+            info="Daily spends the same amount every day until you pause it. Lifetime is one total for the whole run that Meta spreads across your dates, so it needs an end date."
           >
             <SelectDrawer
               title="Budget type"
@@ -120,7 +120,7 @@ export default function CampaignBudgetSection({
       <SettingField
         label="Schedule"
         needed={needsSchedule}
-        info="When the campaign runs. Campaigns push to Meta paused and start when you activate them, so a start date is optional. A lifetime budget needs an end date to pace against."
+        info="When the campaign runs. Nothing spends until you press launch, so you can leave the start date empty."
       >
         <DrawerField value={formatSchedule(schedule)} disabled={!isEditable} onOpen={onEditSchedule} />
       </SettingField>
@@ -139,7 +139,7 @@ export default function CampaignBudgetSection({
       {isAbo && adSetCount > 1 && (
         <SettingField
           label="Ad set budget sharing"
-          info="Lets an ad set lend up to 20% of its daily budget to another one in this campaign that is doing better. It is the middle ground between the two budget levels — and it blurs a clean test, because the ad set that starts well ends up with more money and more data."
+          info="Lets an ad set give up to 20% of its daily budget to another one that is doing better. It also makes a fair comparison harder, because whichever starts well ends up with more money and more results behind it."
         >
           <InlineToggle
             id="campaign-budget-sharing"
@@ -154,7 +154,7 @@ export default function CampaignBudgetSection({
       <SettingField
         label="Campaign spending limit"
         htmlFor="campaign-spend-cap"
-        info="An optional ceiling on what this campaign can ever spend, across its whole life. Leave it empty and the budget above is the only limit."
+        info="The most this campaign can ever spend in total, however long it runs. Optional."
       >
         <MoneyInput
           id="campaign-spend-cap"
@@ -172,7 +172,7 @@ export default function CampaignBudgetSection({
 
 function budgetInfo({ isLifetime, amountCents, durationDays }) {
   const base = isLifetime
-    ? "The whole amount Meta may spend across the run."
+    ? "The most Meta can spend across the whole run."
     : "Spent every day until you pause the campaign.";
   if (!amountCents || !durationDays) return base;
   const dollars = Math.round(amountCents / 100);

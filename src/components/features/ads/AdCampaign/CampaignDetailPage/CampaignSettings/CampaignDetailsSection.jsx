@@ -72,14 +72,14 @@ export default function CampaignDetailsSection({
           offered here: a campaign is created on an account and stays there. */}
       <SettingField
         label="Ad account"
-        info="The Meta ad account this campaign launches from and is billed to. It also decides which Facebook Pages and pixels the campaign can use, so it is set when the campaign is created and does not change."
+        info="The Meta account that pays for this campaign. It also decides which Facebook Pages and pixels you can pick from, and it cannot be changed once the campaign exists."
       >
         <ReadOnlyValue>{adAccountName || adAccountId || "Your connected account"}</ReadOnlyValue>
       </SettingField>
 
       <SettingField
         label="Buying type"
-        info="Blot buys at auction, where you compete for each impression and pay what it clears at. Reservation is booked ahead at a fixed price and is priced differently."
+        info="Blot buys at auction. Advertisers bid for each chance to show an ad, and the winner pays about what the next highest bidder offered. The alternative, Reservation, books a set number of views ahead of time at a fixed price."
       >
         <ReadOnlyValue>Auction</ReadOnlyValue>
       </SettingField>
@@ -87,7 +87,7 @@ export default function CampaignDetailsSection({
       <SettingField
         label="Campaign objective"
         needed={needsObjective}
-        info="What Meta optimizes the whole campaign for. Changing it re-derives each ad set's conversion event to match, because Meta only allows certain events under each objective."
+        info="The result Meta tries to get you more of across the whole campaign. Changing it also changes each ad set's conversion event, because Meta only allows certain events under each objective."
       >
         <SelectDrawer
           title="Campaign objective"
@@ -102,7 +102,7 @@ export default function CampaignDetailsSection({
       {abTest && (
         <SettingField
           label="A/B test"
-          info={`Splitting traffic compares two versions cleanly, but each half needs enough budget to reach a readable result on its own. ${abTest.reason}`}
+          info={`Splitting your traffic between two versions shows which one works, but each half gets half the budget and needs enough results to judge on its own. ${abTest.reason}`}
         >
           <ReadOnlyValue>{abTest.recommend ? "Worth running" : "Not worth running here"}</ReadOnlyValue>
         </SettingField>
@@ -110,7 +110,7 @@ export default function CampaignDetailsSection({
 
       <SettingField
         label="Special ad categories"
-        info="Meta requires advertisers to declare these, and limits age, gender and location targeting on every ad set in the campaign when one applies. Blot proposes from your industry, but the declaration is yours to make."
+        info="Meta makes you declare ads about credit, jobs, housing, social issues or politics. Declaring one limits which ages, genders and locations you can target on every ad set. Blot suggests one from your industry, but the declaration is yours to make."
       >
         <SelectDrawer
           title="Special ad categories"

@@ -29,7 +29,7 @@ export default function CtaField({ planId, adIndex, creative, needed = false, on
       saving={saving}
       updating={isPending}
       error={error}
-      info="The button label Meta puts on the ad. It sets the expectation for what happens after the click, so it should match what the page actually does."
+      info="The words on the ad's button. People expect the page to do what the button says, so pick the one that matches."
     >
       <div className={isPulsing ? "animate-blot-field-pulse rounded-lg" : undefined}>
         <SelectDrawer
