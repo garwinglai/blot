@@ -6,6 +6,17 @@
  * the one it forgot was the one that hands out credits. A schedule the team reads should
  * never be a second, hand-maintained copy of the schedule the platform runs.
  *
+ * ⚠️ TWO JOBS, DELIBERATELY. Eight crons were removed in the 2026-09 cleanup, and the
+ * survivors have one thing in common: nobody is watching when they matter. A build
+ * stranded by a closed laptop and an ad sitting in Meta review both happen while the
+ * owner is away, and neither is recoverable by anything the owner could click.
+ *
+ * Everything else moved to where the work is actually wanted:
+ *   - monitoring is the owner's own scheduler (opt-in, paid, per campaign)
+ *   - credit cycles and referral payouts are granted lazily when credits are read
+ *   - campaign status and Meta tokens refresh on the read path, on demand
+ * A timer is now the last resort, not the default.
+ *
  * `graceMinutes` is how long after its cadence a job may stay silent before we call it
  * LATE. Set per job rather than derived (a blanket "2x the interval" is far too tight
  * for a weekly job and absurdly loose for a monthly one), and generous enough that a
@@ -14,45 +25,15 @@
 
 export const CRON_SCHEDULE = [
   {
-    path: "sync-metrics",
-    cadence: "Daily · 6am UTC",
-    role: "Pulls Meta metrics into the ledger, measures past moves",
-    graceMinutes: 36 * 60,
-  },
-  {
-    path: "monitor-campaign-plans",
-    cadence: "Daily · 7:30am UTC",
-    role: "Watch engine + stale-data backstop",
-    graceMinutes: 36 * 60,
-  },
-  {
-    path: "grant-credit-cycles",
-    cadence: "Daily · 4:15am UTC",
-    role: "Monthly credit drip for longer billing terms",
-    graceMinutes: 36 * 60,
-  },
-  {
     path: "sync-ad-review",
     cadence: "Hourly",
-    role: "Meta ad-approval polling",
+    role: "Meta ad-approval polling — did the launch go through",
     graceMinutes: 3 * 60,
   },
   {
-    path: "sync-audience-matching",
-    cadence: "Every 15 min",
-    role: "Custom-audience match status",
+    path: "resume-creative-builds",
+    cadence: "Every 10 min",
+    role: "Finishes ad builds stranded by a closed tab",
     graceMinutes: 60,
-  },
-  {
-    path: "sync-pixel-health",
-    cadence: "Weekly · Mon 5am UTC",
-    role: "Pixel event freshness",
-    graceMinutes: 9 * 24 * 60,
-  },
-  {
-    path: "aggregate-benchmarks",
-    cadence: "Monthly · 1st 3am UTC",
-    role: "Cross-account benchmark rollup",
-    graceMinutes: 34 * 24 * 60,
   },
 ];

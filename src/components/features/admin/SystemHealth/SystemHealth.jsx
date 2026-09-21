@@ -1,9 +1,14 @@
 import HealthStat from "./HealthStat";
 
-// Ops health at a glance for the team. Read-only. The sync-pipeline card is the
-// internal dead-man's-switch: it tracks whether the daily sync JOB ran (its
-// heartbeat), not whether new ad data arrived — an idle account has old data
-// while the pipeline is fine. If it goes red, alertOps already emailed the team.
+// Ops health at a glance for the team. Read-only.
+//
+// ⚠️ THE SYNC-PIPELINE CARD IS GONE, ON PURPOSE. It was a dead-man's-switch on the
+// daily sync-metrics cron, and that cron was removed in the 2026-09 cleanup — Meta
+// numbers are now read live when someone looks, and the ledger is filled by each
+// analysis. A card watching a job that no longer exists would have sat permanently
+// red, which is worse than no card: the one signal nobody trusts is the one that is
+// always on. What's left is what is still true — who is connected, what is running,
+// and whether each surviving job is ticking.
 function fmtDate(d) {
   if (!d) return "None yet";
   // Format the stored Y-M-D as-is. timeZone UTC keeps a stored calendar date from
@@ -35,20 +40,10 @@ function ago(minutes) {
   return `${Math.round(hours / 24)}d ago`;
 }
 
-export default function SystemHealth({ sync, lastRun, activeIntegrations, expiredTokens, liveCampaigns, cronHealth }) {
-  // Pipeline health = did the sync job run recently. This is the alarm signal.
-  const ranNever = sync?.lastRunDate == null;
-  const pipelineTone = ranNever ? "neutral" : sync.stale ? "warn" : "good";
-  const pipelineDetail = ranNever
-    ? "No sync run recorded yet"
-    : sync.stale
-      ? `Last ran ${sync.runAgeDays} days ago — cron may have stopped`
-      : lastRun
-        ? `${lastRun.users_processed} users · ${lastRun.at_capacity_pct}% of the 5 min limit`
-        : "Ran recently";
-
-  // Freshest ad data = when delivery last produced metrics. Purely informational:
-  // old data with no live campaigns is expected, not a failure.
+export default function SystemHealth({ freshestDate, activeIntegrations, expiredTokens, liveCampaigns, cronHealth }) {
+  // Freshest ad data = the newest day in the metrics ledger, which is now filled by
+  // each analysis rather than a nightly sweep. Purely informational: old data with no
+  // live campaigns is expected, and with nobody analyzing it is expected too.
   const dataDetail =
     liveCampaigns > 0
       ? `${liveCampaigns} campaign${liveCampaigns === 1 ? "" : "s"} delivering`
@@ -71,20 +66,20 @@ export default function SystemHealth({ sync, lastRun, activeIntegrations, expire
       <header className="mb-6">
         <h1 className="text-xl font-semibold text-ink">System health</h1>
         <p className="mt-1 text-sm text-slate">
-          Crons and the sync pipeline. If a signal goes red, the team has already been emailed.
+          Scheduled jobs and Meta connections. If a signal goes red, the team has already been emailed.
         </p>
       </header>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <HealthStat
-          label="Sync pipeline"
-          value={fmtDate(sync?.lastRunDate)}
-          detail={pipelineDetail}
-          tone={pipelineTone}
+          label="Live campaigns"
+          value={liveCampaigns}
+          detail={liveCampaigns > 0 ? "Spending on Meta right now" : "Nothing delivering"}
+          tone="neutral"
         />
         <HealthStat
           label="Freshest ad data"
-          value={fmtDate(sync?.freshestDate)}
+          value={fmtDate(freshestDate)}
           detail={dataDetail}
           tone="neutral"
         />

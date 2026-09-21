@@ -8,6 +8,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration, getAdCurrency } from "@/lib/utils/getMetaIntegration";
 import { getCredits, meterForLLM } from "@/lib/billing/credits";
 import { trialExpiredResponse } from "@/lib/billing/creditGate";
+import { settleCreditCycle } from "@/lib/billing/creditCycle";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
@@ -133,7 +134,7 @@ export async function POST(request) {
     }
 
     // Parallelize credit check + conversation + history fetches (saves ~200-300ms)
-    const [credits, { data: conversation, error: convError }, { data: history }] =
+    let [credits, { data: conversation, error: convError }, { data: history }] =
       await Promise.all([
         getCredits(user.id, supabase),
         supabase
@@ -148,6 +149,15 @@ export async function POST(request) {
           .eq("conversation_id", conversationId)
           .order("created_at", { ascending: true }),
       ]);
+
+    // Bring a returning subscriber's credits up to date before judging them, the
+    // same thing spendGate does first (see creditCycle.js — this is what replaced
+    // the grant-credit-cycles cron). Chat is the most common paid action, so it is
+    // usually the request where someone back after a month first gets their cycle.
+    // Only re-read when something was actually granted; the fetch above is right
+    // for everyone else, which is nearly everyone.
+    const settled = await settleCreditCycle(user.id, supabase);
+    if (settled.granted > 0) credits = await getCredits(user.id, supabase);
 
     // Trial first, for the same reason spendGate checks it first: an expired
     // trial user usually still HAS credits, so the credit check below would wave

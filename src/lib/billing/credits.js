@@ -728,7 +728,14 @@ export async function grantReferralFriendReward(referredUserId) {
 
 /**
  * The referrer's half, released once the friend's qualifying invoice has stood
- * unrefunded for REFERRAL_HOLD_DAYS. Driven by the daily cron.
+ * unrefunded for REFERRAL_HOLD_DAYS.
+ *
+ * ⚠️ NO LONGER A CRON. It is called per-user from settleCreditCycle when that
+ * referrer next spends, because nothing happens on day 30 that the referrer needs
+ * to see before they are next in the app — and a nightly sweep of every referral
+ * on the platform to find the handful that matured is work nobody asked for. Pass
+ * `referrerId` to scope it to one person; omit it for the full sweep (a backfill
+ * or an admin tool).
  *
  * The hold is measured from the PAYMENT, not from the referral row, and read
  * from the `payments` table rather than a column of our own. That is what keeps
@@ -742,16 +749,21 @@ export async function grantReferralFriendReward(referredUserId) {
  * Never subtracts credits. A referral that doesn't survive the hold is simply
  * never granted, and the friend keeps their half either way.
  *
+ * @param {Date} [now]
+ * @param {{ referrerId?: string }} [opts] - scope to one referrer's rewards
  * @returns {{ released: number, voided: number, held: number, errors: object[] }}
  */
-export async function releaseMaturedReferralRewards(now = new Date()) {
+export async function releaseMaturedReferralRewards(now = new Date(), { referrerId = null } = {}) {
   const admin = createAdminClient();
   const result = { released: 0, voided: 0, held: 0, errors: [] };
 
-  const { data: rows, error } = await admin
+  let query = admin
     .from("referrals")
     .select("id, referrer_id, referred_user_id")
     .eq("status", "qualifying");
+  if (referrerId) query = query.eq("referrer_id", referrerId);
+
+  const { data: rows, error } = await query;
   if (error) throw new Error(`referral query failed: ${error.message}`);
   if (!rows || rows.length === 0) return result;
 

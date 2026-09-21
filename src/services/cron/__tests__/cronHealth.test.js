@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { gradeCron, describeRun, fetchCronHealth } from "../cronHealth";
 import { CRON_SCHEDULE } from "../schedule";
 
@@ -83,16 +85,16 @@ describe("fetchCronHealth", () => {
   it("grades each job from its newest heartbeat", async () => {
     const res = await fetchCronHealth(
       mockClient([
-        heartbeat("sync-metrics", 60, { processed: 5 }),
-        heartbeat("sync-metrics", 600, { processed: 4 }), // older, ignored for status, still counted in 24h
-        heartbeat("sync-audience-matching", 400, { idle: true }), // grace is 60m → late
+        heartbeat("sync-ad-review", 60, { processed: 5 }),
+        heartbeat("sync-ad-review", 600, { processed: 4 }), // older, ignored for status, still counted in 24h
+        heartbeat("resume-creative-builds", 400, { idle: true }), // grace is 60m → late
       ]),
       NOW,
     );
     const byPath = Object.fromEntries(res.jobs.map((j) => [j.path, j]));
-    expect(byPath["sync-metrics"].status).toBe("ok");
-    expect(byPath["sync-metrics"].runs24h).toBe(2);
-    expect(byPath["sync-audience-matching"].status).toBe("late");
+    expect(byPath["sync-ad-review"].status).toBe("ok");
+    expect(byPath["sync-ad-review"].runs24h).toBe(2);
+    expect(byPath["resume-creative-builds"].status).toBe("late");
     expect(res.problems).toBe(1);
   });
 
@@ -103,14 +105,20 @@ describe("fetchCronHealth", () => {
     expect(res.healthy).toBe(0);
   });
 
-  it("covers every cron in vercel.json", () => {
-    // The old admin list silently omitted grant-credit-cycles. Keep that from recurring.
-    const paths = CRON_SCHEDULE.map((c) => c.path);
-    for (const expected of [
-      "sync-metrics", "aggregate-benchmarks", "monitor-campaign-plans", "sync-ad-review",
-      "sync-pixel-health", "sync-audience-matching", "grant-credit-cycles",
-    ]) {
-      expect(paths).toContain(expected);
-    }
+  it("matches vercel.json exactly, in both directions", () => {
+    // The original version of this test was a HAND-WRITTEN list, which is the same
+    // mistake the admin page made: it silently omitted grant-credit-cycles, and by
+    // the 2026-09 cleanup it had drifted again (three crons in vercel.json were
+    // never listed here). So read the real file instead of describing it.
+    //
+    // Both directions matter. A cron in vercel.json but not in CRON_SCHEDULE runs
+    // unwatched; a cron in CRON_SCHEDULE but not in vercel.json shows on the health
+    // page as permanently silent, and a signal that is always red gets ignored.
+    const vercelConfig = JSON.parse(
+      readFileSync(join(process.cwd(), "vercel.json"), "utf8"),
+    );
+    const deployed = (vercelConfig.crons || []).map((c) => c.path.replace("/api/cron/", "")).sort();
+    const watched = CRON_SCHEDULE.map((c) => c.path).sort();
+    expect(watched).toEqual(deployed);
   });
 });

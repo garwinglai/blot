@@ -1,5 +1,4 @@
 import { createAdminClient } from "@/services/database/admin";
-import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
 import { fetchCronHealth } from "@/services/cron/cronHealth";
 import SystemHealth from "@/components/features/admin/SystemHealth/SystemHealth";
 
@@ -9,17 +8,22 @@ export const dynamic = "force-dynamic";
 // The job list lives in services/cron/schedule.js, alongside the heartbeat
 // that grades it, rather than being duplicated here, so this page can't drift
 // from what actually runs.
+//
+// ⚠️ THE SYNC-PIPELINE READ IS GONE. It graded the daily sync-metrics cron off the
+// `cron_metrics` table, and that cron was removed in the 2026-09 cleanup, so the
+// check could only ever report a stall. The ledger's freshest date is still worth
+// showing — each analysis fills it — so it is read directly here instead of through
+// a health check that no longer has a job to grade.
 
 export default async function HealthPage() {
   const admin = createAdminClient();
 
-  const [sync, cronHealth, { data: lastRun }, { data: integrations }, { count: liveCampaigns }] = await Promise.all([
-    checkSyncHealth(admin),
+  const [cronHealth, { data: freshest }, { data: integrations }, { count: liveCampaigns }] = await Promise.all([
     fetchCronHealth(admin),
     admin
-      .from("cron_metrics")
-      .select("run_date, users_processed, at_capacity_pct")
-      .order("run_date", { ascending: false })
+      .from("campaign_metrics_daily")
+      .select("date")
+      .order("date", { ascending: false })
       .limit(1)
       .maybeSingle(),
     admin
@@ -43,8 +47,7 @@ export default async function HealthPage() {
 
   return (
     <SystemHealth
-      sync={sync}
-      lastRun={lastRun || null}
+      freshestDate={freshest?.date || null}
       activeIntegrations={activeIntegrations}
       expiredTokens={expiredTokens}
       liveCampaigns={liveCampaigns || 0}

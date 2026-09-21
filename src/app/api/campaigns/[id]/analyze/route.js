@@ -96,9 +96,10 @@ export async function POST(request, { params }) {
     }
 
     // 3. Persist the result.
-    // Flip inferred plans to status='pushed' so the daily plan monitor
-    // (cron/monitor-campaign-plans) watches them. Otherwise the Analyze button
-    // is a one-shot snapshot and revisits show stale data.
+    // Flip inferred plans to status='pushed' so they read as a real, launched plan
+    // everywhere downstream. This used to be about the nightly monitor cron picking
+    // them up; that cron is gone (2026-09 cleanup), but the status still matters —
+    // without it the Analyze button is a one-shot snapshot and revisits show stale data.
     const { data: finalPlan, error: persistErr } = await supabase
       .from("campaign_plans")
       .update({

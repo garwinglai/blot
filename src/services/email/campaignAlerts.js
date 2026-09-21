@@ -5,8 +5,10 @@ const DEFAULT_PREFS = {
   ad_rejections: true,
   performance_alerts: true,
   action_recommendations: true,
-  // Fired by sync-audience-matching cron when a customer list flips from
-  // matching → ready. Defaults to true; user can disable in settings.
+  // Fired when a customer list flips from matching → ready. The cron that polled
+  // for this was removed in the 2026-09 cleanup (customer_lists had never held a
+  // row); the "Check audience" button on the review card is what fires it now.
+  // Defaults to true; user can disable in settings.
   audience_ready: true,
   // Fired when matching finishes but Meta reports the audience is too small
   // to deliver (delivery_status 300). Without this the upload looks silent.

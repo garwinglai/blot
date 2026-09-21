@@ -10,6 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { getCredits } from "./credits";
+import { settleCreditCycle } from "./creditCycle";
 import { TOPUP_PER_CREDIT_USD } from "./creditConfig";
 import { getTrialRecord } from "./trialStore";
 import { trialState, neverSubscribed } from "./trial";
@@ -22,9 +23,13 @@ import { trialState, neverSubscribed } from "./trial";
  * than an oversight — so a future sweep that "finds ungated spend" can check this
  * list before adding a gate that breaks something.
  *
- *   cron/collect-video-jobs      No user session. Finishes work already paid for;
- *   cron/resume-creative-builds  gating would strand a half-built campaign whose
+ *   cron/resume-creative-builds  No user session. Finishes work already paid for;
+ *                                gating would strand a half-built campaign whose
  *                                credits were debited when it started.
+ *                                (cron/collect-video-jobs was the same case and was
+ *                                removed in the 2026-09 cleanup — video generation is
+ *                                off behind VIDEO_ADS_ENABLED, so no job can exist.
+ *                                It comes back with the feature, ungated, same reason.)
  *
  *   onboarding/analyze           PRE-SIGNUP. These run at /start for a visitor with
  *   onboarding/identify          no account, so there is no trial to be over and
@@ -77,6 +82,13 @@ import { trialState, neverSubscribed } from "./trial";
  * Returns a 402 Response, or null when the action may proceed.
  */
 export async function spendGate(user, supabase) {
+  // Credit maintenance runs FIRST, and must: a semi-annual subscriber whose cycle
+  // rolled over while they were away would otherwise be told they are out of credits
+  // in the very request that was about to grant them. Cheap-gated to one indexed
+  // read for everyone who isn't due, and it never throws. See creditCycle.js —
+  // this replaced the grant-credit-cycles and release-referrals crons.
+  await settleCreditCycle(user?.id, supabase);
+
   const trial = await trialExpiredResponse(user, supabase);
   if (trial) return trial;
   return outOfCreditsResponse(user?.id, supabase);

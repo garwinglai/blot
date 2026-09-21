@@ -1,44 +1,12 @@
 {
   "crons": [
     {
-      "path": "/api/cron/sync-metrics",
-      "schedule": "0 6 * * *"
-    },
-    {
-      "path": "/api/cron/aggregate-benchmarks",
-      "schedule": "0 3 1 * *"
-    },
-    {
-      "path": "/api/cron/monitor-campaign-plans",
-      "schedule": "30 7 * * *"
-    },
-    {
       "path": "/api/cron/sync-ad-review",
       "schedule": "0 * * * *"
     },
     {
-      "path": "/api/cron/sync-pixel-health",
-      "schedule": "0 5 * * 1"
-    },
-    {
-      "path": "/api/cron/sync-audience-matching",
-      "schedule": "*/15 * * * *"
-    },
-    {
       "path": "/api/cron/resume-creative-builds",
       "schedule": "*/10 * * * *"
-    },
-    {
-      "path": "/api/cron/collect-video-jobs",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/grant-credit-cycles",
-      "schedule": "15 4 * * *"
-    },
-    {
-      "path": "/api/cron/release-referrals",
-      "schedule": "45 4 * * *"
     }
   ]
 }

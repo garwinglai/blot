@@ -3,14 +3,19 @@ import PlanTable, { CELL, MUTED } from "./PlanTable";
 import { CATEGORY } from "./planTones";
 
 /**
- * The Monitoring plan: each check the daily monitor runs, what trips it, and what
+ * The Monitoring plan: each check this campaign is judged on, what trips it, and what
  * Blot recommends when it does.
  *
- * ⚠️ Not aspirational. `deriveWatchConditions` is the single source of truth for a
- * plan's decision points, and `/api/cron/monitor-campaign-plans` evaluates them every
- * morning. "Trips when" is the condition's own sentence, thresholds included.
+ * `deriveWatchConditions` is the single source of truth for a plan's decision points,
+ * and "Trips when" is the condition's own sentence, thresholds included.
  *
- * The recommendation is plum because it is Blot's part. The monitor decides nothing:
+ * ⚠️ WHAT EVALUATES THESE CHANGED IN THE 2026-09 CLEANUP. The nightly
+ * `monitor-campaign-plans` cron that swept every live plan is gone; monitoring is now
+ * the owner's own scheduler, set per campaign. So this table is the standard the
+ * campaign is held to, not proof that something is watching it right now — a campaign
+ * with no schedule is one nobody is checking. Keep that true in the copy around it.
+ *
+ * The recommendation is plum because it is Blot's part. The check decides nothing:
  * it notices, and tells you.
  */
 export default function Monitoring({ planData }) {
