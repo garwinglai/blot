@@ -15,10 +15,10 @@ const GAP = 0.09;
 const TINT = "sepia(1) hue-rotate(220deg) saturate(2) brightness(0.75)";
 
 // Layout height of a given trail. The trail is absolutely positioned so it
-// contributes nothing to layout, which means a vertically centered parent
-// centers Blottie alone and pushes the trail off the top of the screen.
-// Callers that center this header reserve the space with `reserveTrailSpace`.
-// Measured off the rendered steps: blob heights + gap-1 between them + pb-2.
+// contributes nothing to layout, which means a vertically centred parent
+// centres Blottie ALONE and hangs the trail off the top of the pane, where it
+// gets clipped. Measured off the rendered steps: blob heights + gap-1 between
+// them + pb-2.
 const trailHeight = (steps) =>
   steps.reduce((h, s) => h + s.size, 0) + 4 * (steps.length - 1) + 8;
 
@@ -30,8 +30,13 @@ const trailHeight = (steps) =>
  *   surface where Blottie should feel composed while the smokes signal
  *   activity.
  * @param {boolean} [props.reserveTrailSpace] — reserve layout height for the
- *   footstep trail above Blottie. Off by default so the existing panes that
- *   already leave room above are unaffected.
+ *   footstep trail above Blottie. ⚠️ ON BY DEFAULT, AND IT WAS THE WRONG WAY
+ *   ROUND. Every caller centres this header in a full-height pane, so every one
+ *   of them was clipping the top of the trail — the empty ad pane, the hero
+ *   state, the commit pane and the "Drafting your ads" loader alike. A prop
+ *   that four out of four callers need is a default, not an opt-in. Turn it off
+ *   for a caller that sits Blottie inline beside content, where there is no
+ *   trail hanging above anything.
  * @param {number} [props.trailSteps] — how many blobs to trail. Takes the last
  *   N, i.e. the largest ones nearest Blottie, so a shortened trail still reads
  *   as coming off the character rather than floating detached above it.
@@ -42,7 +47,7 @@ const trailHeight = (steps) =>
  */
 export default function BlobbyHeader({
   blottieStatic = false,
-  reserveTrailSpace = false,
+  reserveTrailSpace = true,
   trailSteps = STEPS.length,
   className = "mb-4",
 }) {
