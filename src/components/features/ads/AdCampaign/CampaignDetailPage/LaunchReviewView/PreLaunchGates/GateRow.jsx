@@ -1,18 +1,32 @@
 "use client";
 
-// Shared chrome for every pre-launch gate row. One neutral row style, two
-// icon states — filled plum check for pass, empty slate-outlined circle for
-// unchecked. Kept on-brand: no apricot, no grape, no severity coloring.
-// CTA accepts either an href (external link) or an onClick (in-app action),
-// with optional loading state for async actions.
-//
-// ⚠️ `locked` (the plan is already pushed) strips every action, and it must be
-// enforced here. Callers spread the raw gate object (`<GateRow {...gate} />`),
-// which carries its own `cta` from the checks API, so a caller that passes no
-// cta still renders the API's.
+import { CheckCircleIcon } from "@heroicons/react/24/solid";
+import { gateLabel } from "./gateLabels";
+import GateCta from "./GateCta";
+
+/**
+ * One launch check, as a row inside the checks card.
+ *
+ * Same shape as PlanContextRow (marker · label column · value · action), so
+ * Review reads as the same surface as Plan and Setup rather than a page of its
+ * own. A passing check is ONE line: the noun and the fact. Seven of those scan
+ * in a glance, which seven title-plus-sentence cards never did.
+ *
+ * ⚠️ A passing row shows `value` (the short fact) and a failing row shows
+ * `title` + `detail` (the sentence that says what to do). Falling back to
+ * `detail` keeps any check that has no `value` yet rendering correctly.
+ *
+ * ⚠️ `locked` (the plan is already pushed) strips every action, and it must be
+ * enforced here. Callers spread the raw gate object (`<GateRow {...gate} />`),
+ * which carries its own `cta` from the checks API, so a caller that passes no
+ * cta still renders the API's.
+ */
 export default function GateRow({
+  id = null,
+  label = null,
   title,
   detail,
+  value = null,
   ok,
   cta = null,
   action = null,
@@ -21,74 +35,45 @@ export default function GateRow({
 }) {
   const rowAction = locked ? null : action;
   const rowCta = locked ? null : cta;
+  const settled = ok ? value || detail : null;
+
   return (
-    <div className="rounded-lg border border-ink/10 bg-coal/[0.02] p-3 flex items-start gap-3">
-      <Icon ok={ok} />
-      <div className="flex-1 min-w-0">
-        <p className="text-[13px] font-semibold text-ink">{title}</p>
-        {detail && <p className="text-[12px] text-slate leading-snug mt-0.5">{detail}</p>}
-        {children}
+    <div className="border-b border-slate/10 px-4 py-2.5 last:border-b-0">
+      <div className="flex items-start gap-3">
+        <Icon ok={ok} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 @min-[440px]:flex-row @min-[440px]:items-baseline @min-[440px]:gap-3">
+          <div className="shrink-0 text-[12px] uppercase leading-tight tracking-wide text-slate @min-[440px]:w-40">
+            {label || gateLabel(id, title)}
+          </div>
+          <div className="min-w-0 flex-1">
+            {ok ? (
+              settled && <p className="text-[13px] leading-relaxed text-ink">{settled}</p>
+            ) : (
+              <>
+                <p className="text-[13px] font-medium leading-snug text-ink">{title}</p>
+                {detail && <p className="mt-0.5 text-[12px] leading-snug text-slate">{detail}</p>}
+              </>
+            )}
+          </div>
+        </div>
+        {rowAction && <div className="shrink-0 self-center">{rowAction}</div>}
+        {rowCta && !ok && <GateCta cta={rowCta} />}
       </div>
-      {/* Right-aligned, vertically centered secondary action for passed rows
-          (e.g. Change pixel). cta stays reserved for unchecked rows. */}
-      {rowAction && <div className="self-center shrink-0">{rowAction}</div>}
-      {rowCta && !ok && <CtaButton cta={rowCta} />}
+      {/* Inline controls (the conversion-event picker) get the full row width
+          rather than the value column, which the label leaves too narrow. */}
+      {children && <div className="mt-2 pl-7">{children}</div>}
     </div>
   );
 }
 
 function Icon({ ok }) {
-  if (ok) {
-    return (
-      <div className="shrink-0 mt-0.5 w-5 h-5 rounded-full bg-plum flex items-center justify-center">
-        <svg className="w-3 h-3 text-cream" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-          <path d="M5 13l4 4L19 7" />
-        </svg>
-      </div>
-    );
-  }
   return (
-    <div className="shrink-0 mt-0.5 w-5 h-5 rounded-full border border-slate/40" />
-  );
-}
-
-function CtaButton({ cta }) {
-  const className =
-    "text-[12px] font-medium bg-plum/10 text-plum hover:bg-plum/20 px-3 py-1.5 rounded-md shrink-0 whitespace-nowrap transition-colors";
-
-  if (cta.onClick) {
-    return (
-      <button
-        type="button"
-        onClick={cta.onClick}
-        disabled={cta.loading || cta.disabled}
-        className={`${className} inline-flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed`}
-      >
-        {cta.loading && (
-          <span className="w-3 h-3 rounded-full border-2 border-plum border-t-transparent animate-spin" />
-        )}
-        {cta.loading && cta.loadingLabel ? cta.loadingLabel : cta.label}
-      </button>
-    );
-  }
-
-  if (cta.href) {
-    const isExternal = /^https?:/.test(cta.href);
-    return (
-      <a
-        href={cta.href}
-        target={isExternal ? "_blank" : undefined}
-        rel={isExternal ? "noreferrer noopener" : undefined}
-        className={className}
-      >
-        {cta.label}
-      </a>
-    );
-  }
-
-  // In-app CTA without a path or handler — render disabled so the user knows
-  // the action exists but isn't wired yet.
-  return (
-    <span className={`${className} opacity-70`}>{cta.label}</span>
+    <span className="mt-0.5 shrink-0" aria-hidden="true">
+      {ok ? (
+        <CheckCircleIcon className="h-4 w-4 text-plum" />
+      ) : (
+        <span className="block h-4 w-4 rounded-full border-2 border-slate/35" />
+      )}
+    </span>
   );
 }

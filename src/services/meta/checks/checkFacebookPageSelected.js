@@ -67,6 +67,7 @@ export function checkFacebookPageSelected(integration, pinnedIdentity = null) {
     severity: "hard",
     title: "Facebook page selected",
     detail: pageName ? `Page: ${pageName}` : `Page id: ${pageId}`,
+    value: pageName || pageId,
     cta: null,
   };
 }

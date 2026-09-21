@@ -217,8 +217,18 @@ describe("the read becomes notes and a record", () => {
 
     expect(check.status).toBe("issues");
     expect(check.findings).toEqual([
-      { severity: "critical", issue: "The page sells a moisturizer, not the serum", fix: "Point the ads at the serum page" },
-      { severity: "warn", issue: "No returns policy anywhere", fix: "Add a returns line under the buy button" },
+      {
+        severity: "critical",
+        action: "Show the price before they scroll",
+        issue: "The page sells a moisturizer, not the serum",
+        fix: "Point the ads at the serum page",
+      },
+      {
+        severity: "warn",
+        action: "Show the price before they scroll",
+        issue: "No returns policy anywhere",
+        fix: "Add a returns line under the buy button",
+      },
     ]);
     expect(notes).toHaveLength(2);
     expect(notes[0].severity).toBe("critical");
@@ -239,11 +249,26 @@ describe("the read becomes notes and a record", () => {
 
   // The record is read by LaunchAdvisories, which has no viewer to scroll and no page to draw on.
   // Shipping coordinates it cannot use would be dead weight on every plan row; they live on the
-  // audit the pill opens, which is the surface that CAN show them.
+  // audit the pill opens, which is the surface that CAN show them. Words survive, coordinates
+  // don't — `action` is the headline Review actually renders.
   it("records no coordinate nothing can render", async () => {
     resolveMock.mockResolvedValue(audited({ findings: [finding()] }));
     const { check } = await run();
-    expect(Object.keys(check.findings[0]).sort()).toEqual(["fix", "issue", "severity"]);
+    expect(Object.keys(check.findings[0]).sort()).toEqual(["action", "fix", "issue", "severity"]);
+  });
+
+  // The whole point of carrying `action`: Review lists the headline, not the paragraph.
+  it("carries the short headline the Review step lists", async () => {
+    resolveMock.mockResolvedValue(audited({ findings: [finding()] }));
+    const { check } = await run();
+    expect(check.findings[0].action).toBe("Show the price before they scroll");
+  });
+
+  // Rows stamped before `action` shipped still render something scannable.
+  it("falls back to the issue when a stored finding has no headline", async () => {
+    resolveMock.mockResolvedValue(audited({ findings: [finding({ action: undefined })] }));
+    const { check } = await run();
+    expect(check.findings[0].action).toBe("The price is below the fold");
   });
 
   it("counts the whole read, so the reply can say it is showing a slice", async () => {

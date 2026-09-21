@@ -1,8 +1,7 @@
 "use client";
 
 import PreLaunchAudienceRow from "../PlanBriefView/PreLaunchAudienceRow";
-import AiLabelNotice from "./AiLabelNotice";
-import BudgetDurationHeadline from "./BudgetDurationHeadline";
+import LaunchSummaryCard from "./LaunchSummaryCard";
 import LaunchAdvisories from "./LaunchAdvisories";
 import PreLaunchGates from "./PreLaunchGates";
 import { countLaunchStructure } from "./utils";
@@ -44,19 +43,21 @@ export default function LaunchReviewView({
   if (!planData) return null;
 
   return (
-    <div className="space-y-8">
-      {/* Top of the page because it is the only thing here the owner has to do
-          themselves, on a screen they reach after leaving this one. */}
-      <AiLabelNotice planId={plan?.id} />
+    <div className="space-y-7">
+      {/* Same page title as Report, so the builder's last step is titled the way
+          the campaign's other full-page views are. Post-push this page stops
+          being a review and becomes the launched campaign's record, so it says
+          what it now is. */}
+      <h2 className="text-[18px] font-semibold tracking-tight text-ink">
+        {pushed ? "What launched" : "Review before launch"}
+      </h2>
 
-      <section>
-        <BudgetDurationHeadline
-          planData={planData}
-          campaignsCount={campaignsCount}
-          adSetsCount={adSetsCount}
-          adsCount={creativesCompleteCount}
-        />
-      </section>
+      <LaunchSummaryCard
+        planData={planData}
+        campaignsCount={campaignsCount}
+        adSetsCount={adSetsCount}
+        adsCount={creativesCompleteCount}
+      />
 
       <PreLaunchGates
         planId={plan?.id}

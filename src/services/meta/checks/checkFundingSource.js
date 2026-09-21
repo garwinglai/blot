@@ -145,6 +145,7 @@ export async function checkFundingSource({
     severity: "hard",
     title: "Funding source configured",
     detail: funding.display_string || "Payment method attached",
+    value: funding.display_string || "Payment method attached",
     cta: null,
   };
 }

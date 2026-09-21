@@ -122,7 +122,8 @@ function utmTags(campaignName, urlParams = null) {
  * Push plan to Meta — supports multi-campaign structures (Phase 4B).
  *
  * @returns {{
- *   campaignResults: Array<{ metaCampaignId, campaignRole, campaignEntityId, adSetIds, createdAds }>,
+ *   campaignResults: Array<{ metaCampaignId, campaignRole, campaignEntityId, adSetIds,
+ *     createdAds: Array<{ generatedAdId, metaAdId, name, mediaAdIds }> }>,
  *   status: "PAUSED"
  * }}
  */
@@ -828,8 +829,15 @@ async function pushDcoCreatives({
     });
     log("ad_created", { metaAdId: metaAd.id, metaAdSetId: adSetId, mode: "dco" });
     // DCO: one Meta ad contains all components. Map first generated ad for tracking.
+    // `mediaAdIds` is every component whose picture rides this ad — the AI-media
+    // declaration is about the FILES, and one AI component makes the ad carry AI.
     if (readyAds.length > 0) {
-      createdAds.push({ generatedAdId: readyAds[0].id, metaAdId: metaAd.id });
+      createdAds.push({
+        generatedAdId: readyAds[0].id,
+        metaAdId: metaAd.id,
+        name: `${label} — DCO Ad`,
+        mediaAdIds: readyAds.map((a) => a.id),
+      });
     }
   }
 }
@@ -1131,7 +1139,9 @@ async function pushFixedCreatives({
         name: adName,
         adsetId: adSetId, creativeId: creative.id, status: "PAUSED",
       });
-      createdAds.push({ generatedAdId: ad.id, metaAdId: metaAd.id });
+      // `name` is what the owner will read in Ads Manager, so anything that asks
+      // them to go find an ad there (the AI-media box) can name it exactly.
+      createdAds.push({ generatedAdId: ad.id, metaAdId: metaAd.id, name: adName, mediaAdIds: [ad.id] });
       log("ad_created", { metaAdId: metaAd.id, metaAdSetId: adSetId, generatedAdId: ad.id, mode: "fixed" });
     }
   }

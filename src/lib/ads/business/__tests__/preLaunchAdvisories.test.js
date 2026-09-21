@@ -72,13 +72,30 @@ describe("the landing page, and whether it is still the page these ads use", () 
     expect(verified.find((v) => v.id === "landing_page").url).toBe("https://shop.com/serum");
   });
 
-  it("lists each finding with its fix when the page had problems", async () => {
+  // The headline, not the paragraph. Review lists these; the full read is one
+  // click away in the landing page panel.
+  it("lists each finding by its short headline when the page had problems", async () => {
+    const { advisories } = await run(checked({
+      status: "issues",
+      findings: [{
+        severity: "warn",
+        action: "Show the $48 price before they scroll",
+        issue: "No price appears until the visitor scrolls past reviews, demos and an FAQ",
+        fix: "Add the price next to the buy button on the first screen",
+      }],
+    }));
+    const found = advisories.find((a) => a.id === "destination_findings");
+    expect(found.title).toMatch(/1 thing to fix/);
+    expect(found.steps[0]).toBe("Show the $48 price before they scroll");
+  });
+
+  // Plans stamped before `action` shipped still say something useful.
+  it("falls back to issue and fix for a finding with no headline", async () => {
     const { advisories } = await run(checked({
       status: "issues",
       findings: [{ severity: "warn", issue: "No price shown", fix: "Show the $48 price" }],
     }));
     const found = advisories.find((a) => a.id === "destination_findings");
-    expect(found.title).toMatch(/1 thing to fix/);
     expect(found.steps[0]).toBe("No price shown. Show the $48 price");
   });
 

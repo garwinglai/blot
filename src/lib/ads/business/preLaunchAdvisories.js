@@ -110,8 +110,10 @@ function destinationEntries(planData) {
       // No URL in the prose: the row renders `url` as its own link right below this line, and
       // printing a long product URL twice in three lines is most of what the card looks like.
       why: "Blot read this page before building the plan.",
-      // The model writes each half as a sentence that may already end in punctuation.
-      steps: findings.map((f) => joinSentences(f.issue, f.fix)),
+      // The headline only. `issue` + `fix` is two long sentences per finding, and
+      // the full read (with page coordinates and effort) is one click away in the
+      // landing page panel. `action` is written to be scanned in a list.
+      steps: findings.map((f) => f.action || joinSentences(f.issue, f.fix)),
       url: check.url,
     }],
     verified: [],

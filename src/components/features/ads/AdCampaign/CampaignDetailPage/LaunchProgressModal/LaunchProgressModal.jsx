@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowTopRightOnSquareIcon, ExclamationTriangleIcon, CheckCircleIcon, ClockIcon } from "@heroicons/react/24/outline";
+import { ArrowTopRightOnSquareIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { Modal } from "@/components/ui/Modal";
 import ChecklistRow from "./ChecklistRow";
+import SuccessView from "./SuccessView";
 import { LAUNCH_STEPS, buildAdsManagerUrl } from "./launchSteps";
 
 // Launch progress modal. Each checklist row reflects a real server-streamed
@@ -10,6 +11,9 @@ import { LAUNCH_STEPS, buildAdsManagerUrl } from "./launchSteps";
 // map of stage key → { state, note }; an absent key renders as pending.
 //
 // phase: "running" | "confirm" | "blocked" | "success" | "error"
+//
+// ⚠️ NO CANCEL PHASE. See CampaignDetailContent — a launch in flight cannot be
+// stopped safely from the client, and trying stranded the plan in `pushing`.
 export default function LaunchProgressModal({
   isOpen, phase, stages = {}, result, adAccountId, warning, blocker, errorMessage,
   onConfirm, onClose, onRetry, onReviewGates, onGoLive,
@@ -48,8 +52,10 @@ export default function LaunchProgressModal({
   // Success: the launch landed (everything paused on Meta). Its own view — the
   // verify link + the go-live choice — rather than re-showing the checklist.
   if (phase === "success") {
+    // Wider than every other phase: the success view runs two columns when an ad
+    // needs the AI box, and collapses to one when none does.
     return (
-      <Modal isOpen={isOpen} onClose={onClose} maxWidth="max-w-md" showCloseButton closeOnBackdrop={false} closeOnEscape={false}>
+      <Modal isOpen={isOpen} onClose={onClose} maxWidth="max-w-2xl" showCloseButton closeOnBackdrop={false} closeOnEscape={false}>
         <SuccessView
           result={result}
           adAccountId={adAccountId}
@@ -74,8 +80,9 @@ export default function LaunchProgressModal({
       <div className="space-y-5">
         <div>
           <h3 className="text-[15px] font-semibold text-ink">Launching to Meta</h3>
-          <p className="text-[13px] text-slate mt-1">
-            Everything is created paused. Nothing spends until you turn it on.
+          <p className="mt-1 text-[13px] text-slate">
+            Everything is created paused. Nothing spends until you turn it on, so you can delete it
+            afterwards if you change your mind.
           </p>
         </div>
         <div className="space-y-4">
@@ -85,148 +92,6 @@ export default function LaunchProgressModal({
         </div>
       </div>
     </Modal>
-  );
-}
-
-// Created on Meta, all paused. The user verifies in Ads Manager, then takes it
-// live now or later. Once live, the view switches to the confirmation state.
-function SuccessView({ result, adAccountId, goLiveStatus, goLiveError, onGoLive, onClose }) {
-  const url = buildAdsManagerUrl(adAccountId, result?.metaCampaignId);
-  const held = (result?.creativeWarnings || []).length > 0;
-  const busy = goLiveStatus === "busy";
-
-  if (goLiveStatus === "done") {
-    return (
-      <div className="space-y-5">
-        <div className="flex items-start gap-3">
-          <CheckCircleIcon className="w-6 h-6 text-sage shrink-0" />
-          <div>
-            <h3 className="text-[15px] font-semibold text-ink">You're live</h3>
-            <p className="text-[13px] text-slate mt-1">
-              Your campaign is running in Meta now. You can manage it any time in Ads Manager.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <a href={url} target="_blank" rel="noopener noreferrer" className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-ink/15 text-ink text-[13px] font-medium hover:bg-coal/[0.03] transition-colors">
-            Open in Meta Ads Manager
-            <ArrowTopRightOnSquareIcon className="w-4 h-4" />
-          </a>
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors">
-            Done
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-5">
-      <div className="flex items-start gap-3">
-        <CheckCircleIcon className="w-6 h-6 text-sage shrink-0" />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="text-[15px] font-semibold text-ink">
-              {held ? "Campaign created, paused" : "Campaign pushed to Meta"}
-            </h3>
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="shrink-0 inline-flex items-center gap-1 text-[12px] font-medium text-plum hover:underline"
-            >
-              View in Meta
-              <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
-            </a>
-          </div>
-          <p className="text-[13px] text-slate mt-1">
-            {held
-              ? "Your campaign and ad sets are in your Meta account, paused. The ads finish once your Meta app is approved, then you can take it live."
-              : "It's paused in your Meta account. Nothing spends yet."}
-          </p>
-        </div>
-      </div>
-
-      <SummaryLine result={result} />
-
-      {!held && <NextSteps />}
-
-      {goLiveStatus === "error" && goLiveError && (
-        <p className="text-[12px] text-apricot-deep">{goLiveError}</p>
-      )}
-
-      {held ? (
-        <div className="flex justify-end">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg text-[13px] font-medium text-slate hover:bg-slate/5 transition-colors">
-            Done
-          </button>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onGoLive}
-            disabled={busy}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-plum text-on-plum text-[13px] font-medium hover:bg-plum/90 transition-colors disabled:bg-slate/30 disabled:cursor-not-allowed"
-          >
-            {busy && <span className="w-3.5 h-3.5 rounded-full border-2 border-cream border-t-transparent animate-spin" />}
-            {busy ? "Going live…" : "Go live now"}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className="px-4 py-2 rounded-lg text-[13px] font-medium text-slate hover:bg-slate/5 transition-colors disabled:opacity-50"
-          >
-            Go live later
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// What happens after a push. Sets expectations up front: it's paused, Meta
-// reviews the ads when you go live, spending only starts after approval (not the
-// moment you click), and Blot notifies the user the instant review clears.
-function NextSteps() {
-  const steps = [
-    "Meta is reviewing your ads now. Up to 24 hours.",
-    "It stays paused until you go live, here or in Meta.",
-    "Spending starts only once approved and live.",
-    "We'll notify you when it's approved.",
-  ];
-  return (
-    <div className="rounded-lg border border-ink/10 bg-coal/[0.02] px-3.5 py-3">
-      <div className="flex items-center gap-1.5 mb-2">
-        <ClockIcon className="w-4 h-4 text-slate shrink-0" />
-        <p className="text-[12px] font-medium text-ink">What happens next</p>
-      </div>
-      <ul className="space-y-1.5">
-        {steps.map((s, i) => (
-          <li key={i} className="flex items-start gap-2 text-[12px] text-slate leading-snug">
-            <span className="w-1 h-1 rounded-full bg-slate/50 shrink-0 mt-[7px]" />
-            <span>{s}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function SummaryLine({ result }) {
-  const c = result?.campaignsCreated || 0;
-  const a = result?.adSetsCreated || 0;
-  const ad = result?.adsCreated || 0;
-  const parts = [];
-  if (c) parts.push(`${c} campaign${c === 1 ? "" : "s"}`);
-  if (a) parts.push(`${a} ad set${a === 1 ? "" : "s"}`);
-  if (ad) parts.push(`${ad} ad${ad === 1 ? "" : "s"}`);
-  if (!parts.length) return null;
-  return (
-    <div className="rounded-lg border border-ink/10 bg-coal/[0.02] px-3 py-2 text-[12px] text-slate">
-      {parts.join(" · ")} created
-    </div>
   );
 }
 

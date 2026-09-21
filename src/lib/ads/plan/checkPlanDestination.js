@@ -381,6 +381,12 @@ export async function checkPlanDestination({
   // lives on the audit row the pill opens, which is why nothing here needs to grow.
   const kept = keepForLaunch(all).map((f) => ({
     severity: isCritical(f) ? "critical" : "warn",
+    // ⚠️ CARRY `action`. The audit writes it as a verb-first headline under 96
+    // characters for exactly this — a list the owner scans. Dropping it left the
+    // Review step rendering issue + fix, which is two long sentences per finding
+    // and was most of that page's height. Falls back to the issue for rows
+    // stamped before this shipped.
+    action: clampSentence(f.action || f.issue, 96),
     issue: clampSentence(f.issue),
     fix: clampSentence(f.fix),
   }));

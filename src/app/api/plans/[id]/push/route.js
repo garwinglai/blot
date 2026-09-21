@@ -28,6 +28,48 @@ import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterForLLM } from "@/lib/billing/credits";
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
+import { adsNeedingAiLabel, assetIdsForGeneratedAd } from "@/lib/ads/creative/aiLabelAds";
+
+/**
+ * How long a `pushing` claim can stand before a retry is allowed to take it.
+ *
+ * Comfortably past the 5-minute max function duration, so it can only ever free a
+ * claim whose request is definitively gone — never one still creating campaigns.
+ */
+const STALE_CLAIM_MS = 6 * 60 * 1000;
+
+/**
+ * Which just-launched ads need Meta's "includes media created or edited with AI"
+ * box ticked, by the name Ads Manager shows.
+ *
+ * ⚠️ Meta exposes no Marketing API field for that box, so the push cannot set it
+ * and this is the whole of what Blot can do: name the ads. See
+ * lib/ads/creative/aiMediaDisclosure.js for the probe that established that.
+ *
+ * Best-effort — a failed asset read must never fail a push that already landed.
+ */
+async function resolveAiLabelAds(supabase, userId, campaignResults, generatedAds) {
+  try {
+    const createdAds = (campaignResults || []).flatMap((r) => r.createdAds || []);
+    if (!createdAds.length) return { ads: [], total: 0 };
+
+    const generatedAdsById = Object.fromEntries((generatedAds || []).map((a) => [a.id, a]));
+    const assetIds = [...new Set((generatedAds || []).flatMap(assetIdsForGeneratedAd))];
+    const { data: assets } = assetIds.length
+      ? await supabase.from("assets").select("id, generation_prompt")
+          .eq("user_id", userId).in("id", assetIds)
+      : { data: [] };
+
+    return adsNeedingAiLabel({
+      createdAds,
+      generatedAdsById,
+      assetsById: Object.fromEntries((assets || []).map((a) => [a.id, a])),
+    });
+  } catch (err) {
+    console.warn("[plans/push] ai label resolve failed:", err.message);
+    return { ads: [], total: 0 };
+  }
+}
 
 // Map an internal push-pipeline log step to a client-facing checklist stage.
 // Returns null for steps the UI doesn't surface as a stage transition.
@@ -391,6 +433,33 @@ export async function POST(request, { params }) {
       }
     }
 
+    // ── Release a dead claim before claiming ──
+    //
+    // ⚠️ THE CLAIM CAN OUTLIVE THE PUSH THAT TOOK IT. It is released in the
+    // stream's catch, which runs only if this handler is still alive — and the
+    // runtime is free to kill it the moment the client disconnects. A closed tab,
+    // a dropped connection, or a dev-server reload mid-push therefore leaves the
+    // plan stuck on `pushing`, and every retry 409s forever with "already
+    // launching". Reported 2026-09-21 after a cancelled launch could not be
+    // relaunched.
+    //
+    // Max function duration is 5 minutes, so a claim older than STALE_CLAIM_MS
+    // belongs to a request that cannot still be running. Releasing it is its own
+    // conditional UPDATE, so two racing retries can both run this harmlessly and
+    // exactly one still wins the claim below.
+    if (plan.status === "pushing") {
+      const staleBefore = new Date(Date.now() - STALE_CLAIM_MS).toISOString();
+      const { data: released } = await supabase
+        .from("campaign_plans")
+        .update({ status: "draft" })
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .eq("status", "pushing")
+        .lt("updated_at", staleBefore)
+        .select("id");
+      if (released?.length) log("stale_claim_released", { staleBefore });
+    }
+
     // ── Atomic launch claim ──
     // The status check at the top is a plain read; two concurrent pushes (double
     // click, retry, two tabs) would both pass it and both create real Meta
@@ -400,7 +469,9 @@ export async function POST(request, { params }) {
     // is released back to `draft` in the stream's catch so a failed push can retry.
     const { data: claimed } = await supabase
       .from("campaign_plans")
-      .update({ status: "pushing" })
+      // ⚠️ `updated_at` is the claim's clock — the staleness check above reads it,
+      // so it has to be stamped here rather than left to whatever last wrote the row.
+      .update({ status: "pushing", updated_at: new Date().toISOString() })
       .eq("id", id)
       .eq("user_id", user.id)
       .neq("status", "pushing")
@@ -409,7 +480,7 @@ export async function POST(request, { params }) {
     if (!claimed || claimed.length === 0) {
       log("blocked_already_launching", { priorStatus: plan.status });
       return NextResponse.json(
-        { error: "This plan is already launching or live. Give it a moment before trying again." },
+        { error: "This plan is already launching. Give it a minute, then try again." },
         { status: 409 }
       );
     }
@@ -618,12 +689,17 @@ export async function POST(request, { params }) {
           const creativeWarnings = result.campaignResults
             .map((r) => r.creativeWarning).filter(Boolean);
 
+          const aiLabel = await resolveAiLabelAds(
+            supabase, user.id, result.campaignResults, generatedAds || [],
+          );
+
           send({ type: "stage", key: "finalize", state: "done" });
           log("push_complete", {
             campaignsCreated: result.campaignResults.length,
             adSetsCreated: totalAdSets, adsCreated: totalAds,
             creativeWarnings: creativeWarnings.length,
             metaCampaignId: primaryCampaignId,
+            aiLabelAds: aiLabel.ads.length,
           });
           send({
             type: "result",
@@ -638,6 +714,14 @@ export async function POST(request, { params }) {
             ads_created: totalAds,
             warnings: checks.warnings,
             creative_warnings: creativeWarnings,
+            // The ads the owner must tick Meta's AI-media box on — name plus the
+            // Meta ad ids behind it, so the modal links straight to them — and how
+            // many ads launched in total, so it can say "2 of 3".
+            ai_label_ads: aiLabel.ads,
+            ai_label_total: aiLabel.total,
+            // Business Manager id, so the ad-editor deep link is scoped the way
+            // Ads Manager's own URLs are. Null on a personal ad account.
+            business_id: integration.metadata?.business_id || null,
           });
         } catch (err) {
           // pushPlanToMeta archives any partially-created campaign before it

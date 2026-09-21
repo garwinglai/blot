@@ -109,6 +109,34 @@ export default function PreLaunchGates({
   const localAllOk =
     allHardGatesPassed && creativesOk && adSetsCoveredOk && (!complianceRequired || complianceOk);
 
+  /**
+   * Two merges, so the list is checks the owner recognises rather than checks we
+   * happen to run.
+   *
+   * ⚠️ NEITHER DROPS A CHECK. Both still run server-side and both still block the
+   * push — only the row is folded, and only while the folded-in check PASSES. A
+   * gate that can stop a launch is never invisible.
+   *
+   * 1. Ad account + Facebook page are one thing to the owner ("is Meta hooked
+   *    up"). When both are settled they share a row. A page that is NOT settled
+   *    keeps its own row, because it has its own fix.
+   * 2. "Every ad has a link" is about the ads, and the link is edited on the ad,
+   *    so it rides the Ads row. An ad can be complete and still have no
+   *    Destination, so this is a fold, not a deletion: when it fails, the Ads row
+   *    becomes that failure and carries its "Add the link" button.
+   */
+  const gateById = Object.fromEntries((gates || []).map((g) => [g.id, g]));
+  const pageGate = gateById.facebook_page;
+  const destinationGate = gateById.destination;
+  const mergePage = !!(gateById.meta_account?.ok && pageGate?.ok);
+  const showDestinationAsAdsRow = !!destinationGate && !destinationGate.ok && creativesOk;
+
+  const rowGates = (gates || []).filter((g) => {
+    if (g.id === "facebook_page") return !mergePage;
+    if (g.id === "destination") return false;
+    return true;
+  });
+
   // Post-push the list is a record, not a to-do — so it stops giving orders.
   const subtext = locked
     ? "This campaign is already on Meta, so these are locked to what it launched with."
@@ -136,8 +164,11 @@ export default function PreLaunchGates({
           {manualRefreshing ? "Checking…" : "Refresh"}
         </button>
       </div>
-      <div className="space-y-2">
-        {(gates || []).map((g) => {
+      {/* One card, one row per check — the same chrome Plan and Setup use, so
+          Review reads as the same surface. @container here (not on the page) so
+          the rows break against the CARD's width. */}
+      <div className="@container overflow-hidden rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper">
+        {rowGates.map((g) => {
           const Component = COMPONENT_BY_ID[g.id];
           if (!Component) return null;
           // Every gate that fixes itself in-app (embedded-signup popup for
@@ -157,11 +188,21 @@ export default function PreLaunchGates({
                   : g.id === "facebook_page"
                     ? { onConnected: refresh }
                     : null;
-          return <Component key={g.id} gate={g} locked={locked} {...extraProps} />;
+          // Merged row: one label for the one thing it answers, and both facts.
+          const gate = g.id === "meta_account" && mergePage
+            ? {
+                ...g,
+                label: "Meta account",
+                value: [g.value, pageGate.value].filter(Boolean).join(" · "),
+              }
+            : g;
+          return <Component key={g.id} gate={gate} locked={locked} {...extraProps} />;
         })}
         {complianceRequired && (
           <GateRow
+            label="Special category"
             title="Special category acknowledged"
+            value="Acknowledged"
             detail={
               complianceOk
                 ? "You've confirmed you'll comply with Meta's policies for this industry."
@@ -176,8 +217,13 @@ export default function PreLaunchGates({
             }
           />
         )}
+        {showDestinationAsAdsRow ? (
+          <DestinationGate gate={destinationGate} onGoToAd={onGoToAd} locked={locked} label="Ads" />
+        ) : (
         <GateRow
+          label="Ads"
           title="Creatives ready"
+          value={creativesOk ? `${creativesCompleteCount} ready to push` : null}
           detail={
             creativesOk
               ? `${creativesCompleteCount} ad${creativesCompleteCount === 1 ? "" : "s"} ready to push.`
@@ -187,9 +233,12 @@ export default function PreLaunchGates({
           }
           ok={creativesOk}
         />
+        )}
         {multiAdSet && (
           <GateRow
+            label="Ad set coverage"
             title="Every ad set has ads"
+            value={adSetsCoveredOk ? `All ${adSetCoverage?.total} ad sets covered` : null}
             detail={
               adSetsCoveredOk
                 ? `All ${adSetCoverage.total} ad sets have at least one ad.`

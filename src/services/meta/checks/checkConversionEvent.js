@@ -161,6 +161,9 @@ export async function checkConversionEvent({ planData, objective, pixelId, acces
     severity: "hard",
     title: settled ? "Conversion event" : `Pick what counts as ${article} ${label}`,
     detail,
+    // Settled: the event name Meta will count, nothing else. Unsettled rows fall
+    // back to `detail`, which is the sentence that explains the choice.
+    value: settled ? (picked && confirmed ? picked : expected) : null,
     cta: null,
     meta: { candidates, picked, label, confirmed, alreadyFiring },
   };

@@ -111,6 +111,7 @@ export async function checkPixel({ planData, integration }) {
       severity: "hard",
       title: TITLE,
       detail: "Couldn't verify pixel status right now. We'll re-check at launch.",
+      value: "Couldn't check right now. Re-checked at launch.",
       cta: { label: "Open Events Manager", href: EVENTS_MANAGER_HREF },
     };
   }
@@ -186,6 +187,7 @@ function okGate(pixel) {
     detail: pixel.name
       ? `"${pixel.name}" is connected and will track conversions for this campaign.`
       : "Your pixel is connected and will track conversions for this campaign.",
+    value: pixel.name || pixel.id,
     cta: null,
     // current lets the green row's "Change pixel" picker pre-select the
     // pixel this plan is actually pinned to.

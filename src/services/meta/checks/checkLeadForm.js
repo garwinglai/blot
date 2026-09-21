@@ -95,6 +95,7 @@ export function checkLeadForm({ planData, creatives = null }) {
         detail: one
           ? "Your Instant Form is set up and will collect leads inside the ad. Meta creates it when you launch."
           : `All ${rows.length} ad forms are set up. Meta creates them when you launch.`,
+        value: one ? "Set up" : `All ${rows.length} set up`,
         cta: null,
         meta: { spec_ready: true, forms_total: rows.length },
       };
@@ -120,6 +121,7 @@ export function checkLeadForm({ planData, creatives = null }) {
       severity: "hard",
       title: "Lead form ready",
       detail: "Your Instant Form is set up and will collect leads inside the ad. Meta creates it when you launch.",
+      value: "Set up",
       cta: null,
       meta: { spec_ready: true },
     };

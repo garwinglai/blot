@@ -354,6 +354,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   // Launch progress modal: walks the user through what Meta is doing while the
   // push runs, then shows the Ads Manager link on success. Phase is one of
   // "running" | "confirm" | "success" | "error".
+  //
+  // ⚠️ THERE IS NO CANCEL, DELIBERATELY. A launch in flight cannot be stopped
+  // safely from the client: the plan is claimed as `pushing` before the push
+  // starts and released in the stream's catch, which runs AFTER the browser has
+  // disconnected — the runtime can kill the handler right there and strand the
+  // plan in `pushing`, so every retry 409s. Cancelling was built and removed on
+  // 2026-09-21 for exactly that. The push always finishes; everything lands
+  // PAUSED, and an unwanted campaign is deleted afterwards.
   const [launchModalOpen, setLaunchModalOpen] = useState(false);
   const [launchPhase, setLaunchPhase] = useState("running");
   const [launchError, setLaunchError] = useState(null);
@@ -625,6 +633,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
       metaCampaignId: result.meta_campaign_id || null,
       adAccountId: result.ad_account_id || null,
       creativeWarnings: result.creative_warnings || [],
+      // Ads whose pictures Blot made. Meta's AI-media box is not in the API, so
+      // the modal hands the owner these names on their way to Ads Manager.
+      aiLabelAds: result.ai_label_ads || [],
+      aiLabelTotal: result.ai_label_total || 0,
+      businessId: result.business_id || null,
     };
     setPushWarning(null);
     setPushSuccess(success);

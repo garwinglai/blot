@@ -9,6 +9,38 @@ export const LAUNCH_STEPS = [
   { key: "finalize", label: "Finalizing", detail: "Saving everything as paused" },
 ];
 
+/**
+ * Deep-link into the AD EDITOR for specific ads, open on the ad itself.
+ *
+ * ⚠️ `/manage/ads/edit/standalone` IS LOAD-BEARING — NOT `/manage/ads`. The plain
+ * ads URL honours `selected_ad_ids` only as a table selection, so the owner lands
+ * on the full list of every ad in the account with a row ticked, which is the
+ * scavenger hunt this link exists to remove. `edit/standalone` opens the editor
+ * where Meta's AI-media checkbox actually lives. The shape is Meta's own, copied
+ * from a real Ads Manager URL:
+ *
+ *   .../manage/ads/edit/standalone?act=…&business_id=…&selected_ad_ids=…
+ *     &nav_source=no_referrer&current_step=0
+ *
+ * `business_id` is included when we have it (it is null on personal ad accounts
+ * that never joined a Business Manager) — the editor opens either way, but the
+ * link is wrong for a Business-scoped account without it.
+ */
+export function buildAdsManagerAdUrl(adAccountId, adIds = [], businessId = null) {
+  const acct = String(adAccountId || "").replace(/^act_/, "");
+  if (!acct) return "https://adsmanager.facebook.com";
+
+  const ids = (adIds || []).filter(Boolean);
+  const params = new URLSearchParams({ act: acct });
+  if (businessId) params.set("business_id", String(businessId));
+  if (ids.length) params.set("selected_ad_ids", ids.join(","));
+  params.set("nav_source", "no_referrer");
+  params.set("current_step", "0");
+
+  const path = ids.length ? "manage/ads/edit/standalone" : "manage/ads";
+  return `https://adsmanager.facebook.com/adsmanager/${path}?${params.toString()}`;
+}
+
 // Deep-link straight to this campaign in Meta Ads Manager. Account id is
 // stored with the `act_` prefix; the URL wants it bare. Mirrors the audience
 // deep-link pattern in BrandKitSection/CustomerDataSection.jsx.

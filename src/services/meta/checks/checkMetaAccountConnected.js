@@ -64,6 +64,9 @@ export function checkMetaAccountConnected(integration, { error = null } = {}) {
     detail: accountName
       ? `Connected to ${accountName} (${integration.ad_account_id})`
       : `Connected to ${integration.ad_account_id}`,
+    // `value` is the settled row's one-line fact. `detail` stays the sentence a
+    // FAILING row needs; a passing row does not need re-reading every visit.
+    value: accountName || integration.ad_account_id,
     cta: null,
   };
 }

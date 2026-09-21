@@ -30,6 +30,7 @@ export function checkDestination({ planData, creatives = [] }) {
       severity: "hard",
       title: "Every ad has a link",
       detail: "Each ad sends people to the page in its Destination.",
+      value: "Every ad has one",
       cta: null,
     };
   }

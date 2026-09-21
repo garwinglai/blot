@@ -156,6 +156,7 @@ export async function GET(_request, { params }) {
           detail: auto.pixel.name
             ? `"${auto.pixel.name}" is connected and will track conversions for this campaign.`
             : "Your pixel is connected and will track conversions for this campaign.",
+          value: auto.pixel.name || auto.pixel.id,
           meta: { current: { id: auto.pixel.id } },
         };
       } catch (autoErr) {
