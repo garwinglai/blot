@@ -22,16 +22,18 @@ import { resolveTextPlacement } from "@/lib/ads/creative/textPlacement";
  * everything. "Back to Blot's call" clears it again — a separate control,
  * because a switch cannot say three things.
  *
- * ⚠️ The description is Meta's own, word for word, same as the CTA list: what
- * Meta offers, Blot shows in Meta's words. Blot's call is a second line below
- * it, attributed, never a replacement for Meta's explanation.
+ * ⚠️ THE EXPLANATION LIVES BEHIND THE "i", AND THE ROW IS JUST THE SWITCH.
+ * Four lines of Meta's own prose and a second paragraph of Blot's reasoning
+ * made one optional toggle the tallest thing on the ad — an owner scrolling to
+ * their copy had to read an essay about a feature that is off.
+ *
+ * ⚠️ AND IT IS NOT META'S WORDING ANY MORE. Ads Manager spends three clauses
+ * on "allow text to swap between fields, such as showing your headline as
+ * primary text"; the one sentence below says the same thing and adds the part
+ * Meta leaves out, which is that nothing new gets written. Blot's own call
+ * stays attributed underneath, because a ruling has to say whose it is.
  */
 
-// Verbatim from Ads Manager's own description of this switch.
-const META_DESCRIPTION =
-  "Turn on this feature to improve ad performance. When there is potential for "
-  + "performance improvement, allow text to swap between fields, such as showing "
-  + "your headline as primary text.";
 export default function TextPlacementField({ planId, adIndex, creative, planPlacement = null, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null);
@@ -69,39 +71,48 @@ export default function TextPlacementField({ planId, adIndex, creative, planPlac
     }
   }, [planId, adIndex, onSaved]);
 
+  const info = (
+    <>
+      <span className="block">
+        Meta may show a line you wrote for one slot in another, like putting your
+        headline where the main text goes. It only moves the words you wrote and never
+        writes new ones.
+      </span>
+      {resolved.reason && (
+        <span className="mt-2 block border-t border-silver pt-2">
+          <span className="font-medium text-ink">
+            {resolved.decidedBy === "user" ? "Your call:" : "Blot’s call:"}
+          </span>{" "}
+          {resolved.reason}
+        </span>
+      )}
+    </>
+  );
+
   return (
-    <FieldShell
-      label="Optimize text per person"
-      info="Meta moves the words you wrote between fields. It never writes new ones."
-      as="div"
-      saving={busy}
-    >
-      <div className="flex items-start gap-3">
+    <FieldShell label="Optimize text per person" info={info} as="div" saving={busy}>
+      <div className="flex items-center gap-3">
         <Toggle
           checked={checked}
           disabled={busy}
           onChange={(next) => save(next)}
           label="Optimize text per person"
         />
-        <div className="min-w-0 flex-1 space-y-1 text-[12px] leading-snug">
-          <p className="text-slate">{META_DESCRIPTION}</p>
-          <p className="text-ink/70">
-            <span className="text-ink font-medium">
-              {resolved.decidedBy === "user" ? "Your call:" : "Blot’s call:"}
-            </span>{" "}
-            {resolved.reason}
-            {own && (
-              <button
-                type="button"
-                onClick={() => save(null)}
-                disabled={busy}
-                className="ml-1.5 text-plum hover:underline disabled:opacity-50"
-              >
-                Back to Blot&rsquo;s call
-              </button>
-            )}
-          </p>
-        </div>
+        <span className="text-[12px] text-slate">{checked ? "On" : "Off"}</span>
+        {/* ⚠️ THE ONLY WORDS THAT STAYED ARE AN ACTION, NOT AN EXPLANATION, AND
+            ONLY ONCE THERE IS SOMETHING TO UNDO. Without it an owner who flips
+            the switch has no way back to Blot deciding per ad — the switch
+            itself cannot say three things. */}
+        {own && (
+          <button
+            type="button"
+            onClick={() => save(null)}
+            disabled={busy}
+            className="text-[12px] text-plum hover:underline disabled:opacity-50"
+          >
+            Back to Blot&rsquo;s call
+          </button>
+        )}
       </div>
     </FieldShell>
   );
