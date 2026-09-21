@@ -50,14 +50,45 @@ export function splitHeadline(text, { maxChars = HEADLINE_MAX } = {}) {
   let headline = match ? match[1].trim() : clean;
   let rest = match ? match[3].trim() : "";
 
-  // A first sentence longer than the cap gets cut at a word, and what was cut stays
-  // in the body rather than being thrown away.
+  // A first sentence longer than the cap has to be cut, and WHERE decides whether the
+  // result reads as a headline or as a sentence that ran out of room. A real read
+  // opened "Profitable but drifting down, and one ad is the anchor: you're buying
+  // purchases at $24.58 against a…" — the cap landing mid-phrase, when the writer had
+  // already marked the end of the thought with a colon. So prefer the writer's own
+  // clause break, and only fall back to a word cut when there isn't one.
   if (headline.length > maxChars) {
-    const cut = headline.lastIndexOf(" ", maxChars);
-    const at = cut > maxChars / 2 ? cut : maxChars;
-    rest = `${headline.slice(at).trim()}${rest ? ` ${rest}` : ""}`.trim();
-    headline = `${headline.slice(0, at).trim()}…`;
+    const clause = clauseBreak(headline, maxChars);
+    if (clause) {
+      const tail = headline.slice(clause.resumeAt).trim();
+      headline = headline.slice(0, clause.at).trim();
+      // The tail was mid-sentence, so it starts lowercase. Lift it, or the body reads
+      // as a fragment someone forgot to finish.
+      rest = `${capitalize(tail)}${rest ? ` ${rest}` : ""}`.trim();
+    } else {
+      const cut = headline.lastIndexOf(" ", maxChars);
+      const at = cut > maxChars / 2 ? cut : maxChars;
+      rest = `${headline.slice(at).trim()}${rest ? ` ${rest}` : ""}`.trim();
+      headline = `${headline.slice(0, at).trim()}…`;
+    }
   }
 
   return { headline, rest };
+}
+
+/**
+ * The last clause boundary the writer put in before the cap — a colon, semicolon or
+ * dash. Ignored when it lands too early to carry a verdict, since "Profitable:" is
+ * not a headline either.
+ */
+function clauseBreak(text, maxChars) {
+  const window = text.slice(0, maxChars);
+  const match = [...window.matchAll(/\s*[:;]\s|\s+[—–-]\s+/g)].pop();
+  if (!match) return null;
+  const at = match.index;
+  if (at < maxChars * 0.35) return null;
+  return { at, resumeAt: at + match[0].length };
+}
+
+function capitalize(s) {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
