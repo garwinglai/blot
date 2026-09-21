@@ -5,8 +5,8 @@
  * serves the advertiser who has used Ads Manager and does not yet want to hand
  * everything over. Both options end in the same draft, with Blot in the same chat.
  *
- * Two surfaces read this list: the "+ Campaign" modal (MethodChoiceModal) and
- * Blot's card in chat (BuildMethodChoice), so the fork always has one set of names.
+ * Asked in one place: the "+ Campaign" modal (MethodChoiceModal). A campaign asked
+ * for in chat never sees this fork — typing the ask to Blot is already the answer.
  */
 export const CAMPAIGN_METHODS = [
   {
@@ -29,7 +29,3 @@ export const CAMPAIGN_METHODS = [
   },
 ];
 
-/** { blot: "Have Blot generate", manual: "You build the campaign, ..." } */
-export const METHOD_LABELS = Object.fromEntries(
-  CAMPAIGN_METHODS.map((m) => [m.key, m.label])
-);

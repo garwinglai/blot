@@ -1,12 +1,15 @@
-import { DESTINATION_REPLIES } from "./researchRecord";
-
 /**
- * What is missing, split into the two kinds that need different replies.
+ * What is missing, split into the kinds that need different replies.
  *
  * A GAP changes the strategy and the owner can fix it in a minute: a panel button, a
  * one-line answer in chat, or a picker. A BLIND SPOT is something they cannot fix now
- * (no campaign history, a page that would not load). Gaps are asked once, together.
- * Blind spots are stated in the strategy and never asked. Pure.
+ * (no campaign history, a page that would not load). Blind spots are stated in the
+ * strategy and never asked. Pure.
+ *
+ * ⚠️ ONLY THE BLOCKING GAPS ARE ASKED (see BLOCKING_GAP_IDS). Owner call 2026-09-18:
+ * asking for a campaign should produce a draft, not a questionnaire. Everything else
+ * research finds is carried into the handoff Blot writes once the draft exists, where
+ * it reads as "here is what I assumed and what to fix" rather than as another form.
  */
 /** `field` names what is added there, so several fixes on one panel can share one button ("Add product price and website link"). */
 const panel = (href, label, field = null) => ({ kind: "panel", href, label, ...(field && { field }) });
@@ -18,38 +21,10 @@ function host(url) {
 }
 
 /**
- * Where a lead campaign's leads go, asked in its own step once research has read the page and
- * the pixel, and before the other questions. With a website link: both sides for this
- * business. Without one: the Instant Form it would use, or adding the link. Pure.
- */
-export function destinationQuestion(sections) {
-  const s = sections || {};
-  const form = "A form inside Facebook or Instagram opens with their name and email already filled in, so it usually brings more leads for less, but those people never see the site and arrive as contact details to follow up";
-  const instantForm = { label: "Use an Instant Form", text: DESTINATION_REPLIES.INSTANT_FORM };
-  if (!s.page?.url) {
-    return {
-      label: "Where leads go",
-      why: `the product has no website link, so leads would go to an Instant Form. ${form}. If they have a website where people sign up, adding its link sends leads there instead, and you read the page for the strategy. Their call, and the strategy is built on it`,
-      options: [panel(productHref(s.product), "Add product website link", "website link"), instantForm],
-    };
-  }
-  const site = host(s.page.url);
-  const leads = s.account?.pixel?.leads_28d_any_source;
-  const onSite = leads > 0
-    ? `${site} keeps the signup where it happens, and Meta can optimize on the ${leads} leads their pixel recorded there from every source in the last 28 days`
-    : `${site} keeps the signup where it happens, but Meta needs a lead event it can see there${s.account?.pixel ? ", and none fired in the last 28 days" : ""}`;
-  return {
-    label: "Where leads go",
-    why: `${onSite}. ${form}. Their call, and the strategy is built on it`,
-    options: [{ label: DESTINATION_REPLIES.WEBSITE, text: DESTINATION_REPLIES.WEBSITE }, instantForm],
-  };
-}
-
-/**
  * Why the website link matters, by Meta's rule for the campaign this is likely to be: sales,
  * traffic and website leads can't launch without it, and awareness or engagement run on the
- * ad itself. Nothing else is read in its place. Where a lead campaign's leads go is its own
- * question, after research (destinationQuestion).
+ * ad itself. Nothing else is read in its place. Where a lead campaign's leads go is derived
+ * from whether this link exists at all (settleLeadDestination).
  */
 function productUrl(s, intake) {
   const fix = panel(productHref(s.product), "Add product website link", "website link");
@@ -74,10 +49,17 @@ function productHref(product) {
 }
 
 const GAP_RULES = {
+  // ⚠️ THE FOUR PRODUCT DETAILS ALL POINT AT THE PRODUCT PANEL, because that is where all
+  // four are edited (ProductRow: price, margin_percent, product_type, product_url). Two of
+  // them were `ask()`, which is how a product step with only the margin missing rendered
+  // NO button at all — and the "tell me when you're done" line is gated on that button, so
+  // the owner was asked for a number with nowhere to put it and no way to say they had.
+  // Live 2026-09-19. Typing it in chat still works and still saves: productPatch keys off
+  // the gap id, never the fix kind.
   price: (s) => ({ label: "Product price", why: "you price the campaign off it: break-even, what a sale or signup can cost, and how far the daily budget goes at that cost", fix: panel(productHref(s.product), "Add product price", "price") }),
-  margin: () => ({ label: "Profit margin", why: "you work out what's left on a sale from it, which sets the most a customer can cost before the campaign loses money", fix: ask() }),
+  margin: (s) => ({ label: "Profit margin", why: "you work out what's left on a sale from it, which sets the most a customer can cost before the campaign loses money", fix: panel(productHref(s.product), "Add product profit margin", "profit margin") }),
   product_url: productUrl,
-  product_type: () => ({ label: "What kind of product this is", why: "you pick the campaign type and how the ads sell from it", fix: ask() }),
+  product_type: (s) => ({ label: "What kind of product this is", why: "you pick the campaign type and how the ads sell from it", fix: panel(productHref(s.product), "Add what kind of product this is", "type") }),
   customer_lifetime: () => ({ label: "How long a subscriber stays", why: "a subscriber keeps paying, so pricing one on a single payment makes a campaign that pays off look like a loss. Roughly how many months they stay, or what one is worth in total, both work", fix: ask() }),
   business_description: () => ({ label: "What the business does", why: "the strategy has nothing to position against", fix: panel("/panel/brandkit?tab=business", "Describe your business") }),
   buyer: () => ({ label: "Who buys", why: "every angle is written for a specific buyer", fix: panel("/panel/brandkit?tab=avatar", "Describe your buyer") }),
@@ -92,6 +74,50 @@ const GAP_RULES = {
 
 /** The product's own details, asked in their own step before research runs (productCheck). */
 export const PRODUCT_GAP_IDS = Object.freeze(["price", "margin", "product_type", "product_url"]);
+
+/**
+ * The gaps Blot stops to ask about, and the whole of them. Two reasons earn a place,
+ * and "would improve the plan" is neither — that test lets every gap back in, which is
+ * the questionnaire this exists to avoid. Asking still never blocks: the message always
+ * carries "Continue without these", and going ahead builds on benchmarks instead.
+ *
+ * NOTHING REAL TO PLAN FROM:
+ *   meta_connection    no account, so there is nothing to build into and nothing real
+ *                      to read. Every number would be a category average.
+ *   ad_account_choice  several accounts and no way to guess. Reading the wrong one
+ *                      prices this campaign off another business's results.
+ *   pixel_mapping      a HARD gate on the build itself: pixelMappingGate refuses the
+ *                      plan emit for SALES and LEADS while the pixel is firing events
+ *                      nobody has identified. Not asking here means the build dies
+ *                      mid-way with nothing to show for the wait.
+ *
+ * ⚠️ ONLY THE OWNER KNOWS IT, AND THE WHOLE PLAN IS PRICED ON IT (owner call 2026-09-18,
+ * after these were briefly demoted to the handoff):
+ *   customer_lifetime  a subscriber keeps paying, so pricing one on a single payment
+ *                      makes a campaign that pays off look like a loss.
+ *   lead_value         a lead is not a sale. Without the close rate or what a lead is
+ *                      worth, cost per lead has nothing to be judged against.
+ *
+ * ⚠️ WHICH OF THE TWO GETS ASKED IS ALREADY DECIDED BY THE BUSINESS, not by this list.
+ * customer_lifetime is raised by buildProductSection only for a subscription;
+ * lead_value by buildEconomicsSection only when leads are the likely result. A
+ * one-off physical product is asked neither, correctly — price and margin are the
+ * whole of its economics. Adding a question here means adding the rule that raises it.
+ *
+ * Everything else — brand voice, which pixel, which past campaign — goes to the handoff.
+ */
+export const ASKED_GAP_IDS = Object.freeze([
+  "meta_connection", "ad_account_choice", "pixel_mapping", "customer_lifetime", "lead_value",
+]);
+
+/** The gaps to put to the owner now, and the ones the handoff reports instead. Pure. */
+export function splitAskedGaps(gaps) {
+  const all = gaps || [];
+  return {
+    asked: all.filter((g) => ASKED_GAP_IDS.includes(g.id)),
+    reported: all.filter((g) => !ASKED_GAP_IDS.includes(g.id)),
+  };
+}
 
 export function deriveGaps(sections, { intake = null } = {}) {
   const s = sections || {};

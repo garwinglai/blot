@@ -219,6 +219,11 @@ export function toBoxAngle(angle) {
     // The brief pass anchors each ad's hook on it; copy leads with it instead
     // of re-inventing a generic one.
     hook: angle.hook || null,
+    // ⚠️ WHAT THE OWNER ASKED THIS PICTURE TO SHOW, IN THEIR WORDS. Set on the ads step
+    // (propose_ad_angles) and quote-gated there, so it is never Blot's invention. Carried
+    // here because generateOneCreative honors it LITERALLY as the scene — which is right
+    // for something they asked for, and would be wrong for anything else.
+    picture_direction: angle.picture_direction || null,
     // Blot's grounded format pick for this angle (image | video | carousel).
     // Captured with the angle so it's surfaced in the plan/editor. The box's
     // actual media_type stays the generator default (single image); a

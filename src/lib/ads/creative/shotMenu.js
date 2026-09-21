@@ -22,7 +22,7 @@
  * carry, so runBlot cannot resolve it without a query this block does not justify. It defaults
  * open, matching registersForBusinessType's own default. For saas and app that is
  * exact — neither menu has a shot that quotes a customer — and for ecommerce it can
- * list "the customer's own words" that propose_ad_scenes then filters. That is a menu
+ * list "the customer's own words" that the art director then filters. That is a menu
  * one item too long, not a wrong ad.
  *
  * The PROOF gate is known here, because proof points live on ad_guidance and the brand
@@ -131,8 +131,8 @@ export function renderShotMenuBlock(menu) {
 
   const lines = [
     "[SHOT MENU — WHAT THIS BUSINESS CAN SHOW]",
-    "The kinds of picture available for this advertiser. Name one in `register` per ad when "
-    + "you call propose_ad_scenes, and give each ad in the set a different one.",
+    "The kinds of picture available for this advertiser, so you know what a picture for "
+    + "them can be. Each ad in a set should look like a different one of these.",
     // ⚠️ Said out loud, because a list reads as a ranking whether or not one is meant.
     // The order exists so the first entries are different MEDIA — a screen, then type,
     // then a designed graphic — which is about a set not looking like one ad three

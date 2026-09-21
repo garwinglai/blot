@@ -25,8 +25,7 @@ import {
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
-import { runBuildMethodChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/buildMethodChoice";
-import { shouldAskBuildMethod } from "./shouldAskBuildMethod";
+import { startsBlotBuild } from "./startsBlotBuild";
 import { onScreenCampaignNote } from "./onScreenCampaignNote";
 import { chatIsBuildingNewCampaign } from "@/lib/ads/campaignFlow/buildingNewCampaign";
 import { captureSharedAssets } from "./captureSharedAssets";
@@ -361,11 +360,10 @@ export async function POST(request) {
     const effectiveAdAccountId =
       pickedAdAccountId || conversation?.metadata?.selected_ad_account_id || null;
 
-    // Which side of the build-method card was clicked ("Have Blot generate" /
-    // "You build the campaign"). Recorded on the conversation so the question is
-    // asked once and later turns know who is holding the pen. The manual button
-    // opens the builder without sending a turn, so it arrives here only from the
-    // "+ Campaign" modal's handoff and the Blot-builds button.
+    // Who is holding the pen on this chat's campaign, when the turn already knows.
+    // The "+ Campaign" modal asks the fork before a chat exists and hands the answer
+    // to the first turn; a campaign asked for in chat is recorded as Blot's further
+    // down, once the classifier has read the message.
     const pickedBuildMethod =
       extraMetadata?.buildMethod === "blot" || extraMetadata?.buildMethod === "manual"
         ? extraMetadata.buildMethod
@@ -483,52 +481,44 @@ export async function POST(request) {
       return new Response(ncStream, { headers: SSE_HEADERS });
     }
 
-    // ── Who builds this campaign? ──
-    // The owner asked for a campaign in chat and nothing has been started here
-    // yet. Offer the same fork the "+ Campaign" button opens with — Blot builds
-    // it, or they do with Blot alongside — instead of the chat quietly assuming
-    // the first. Asked ONCE per conversation (build_method is written the moment
-    // the card goes up), so the intake turns that follow, which classify as plan
-    // intent one after another, are never interrupted by it again.
+    // ── A campaign asked for in chat is Blot's to build. ──
+    // Asking Blot for a campaign IS the answer to "who builds it?", so the chat does
+    // not stop to ask. It used to: a two-button card ("Have Blot generate" / "You
+    // build the campaign") ran INSTEAD of runBlot and cost a round trip before the
+    // work started — and, because it returned early, the turn that carried the ask
+    // went unread. The manual builder is still one tap away from "+ Campaign", where
+    // the modal asks the fork before a chat exists.
+    // Recorded ONCE per conversation, because the intake turns that follow classify as
+    // plan intent one after another and must not reset what this chat is about.
     // With a campaign open beside the chat, the words decide: work on THAT campaign is
-    // copilot work and skips the card, a new campaign asked for over it still gets it.
+    // copilot work and is left alone, a new campaign asked for over it is Blot's.
     if (
-      shouldAskBuildMethod({
+      startsBlotBuild({
         classifiedMode: earlyClassification?.mode,
         campaignId: campaignIdForRouting,
         midPlanLock,
         hasPlanInConversation,
         campaignOnScreen: !!viewedCampaignId,
         newCampaignIntent: earlyClassification?.new_campaign_intent === true,
-        alreadyAsked: !!conversation?.metadata?.build_method,
+        alreadyRecorded: !!conversation?.metadata?.build_method,
         pickedThisTurn: !!pickedBuildMethod,
       })
     ) {
-      const bmEncoder = new TextEncoder();
-      const bmStream = new ReadableStream({
-        async start(controller) {
-          try {
-            await runBuildMethodChoiceTrigger({
-              controller,
-              encoder: bmEncoder,
-              supabase,
-              userId: user.id,
-              conversationId,
-              content,
-              mentions: mentions || {},
-              conversationMetadata: conversation?.metadata || {},
-            });
-          } catch (err) {
-            try {
-              controller.enqueue(
-                bmEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
-              );
-              controller.close();
-            } catch (_) {}
-          }
-        },
-      });
-      return new Response(bmStream, { headers: SSE_HEADERS });
+      // `asked_at` keeps its name though nothing asks any more: hasCampaignIntent reads
+      // it, and chats started before the fork was removed carry it. One shape, old and new.
+      conversation.metadata = {
+        ...(conversation.metadata || {}),
+        build_method: { asked_at: new Date().toISOString(), choice: "blot" },
+      };
+      // ⚠️ AWAITED. This is next-turn state, not telemetry: hasCampaignIntent reads
+      // build_method to know this chat is building a campaign, and runBlot re-reads
+      // the row from the database rather than trusting what is in memory here. A write
+      // still in flight is a write the rest of the flow does not see.
+      await supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata, updated_at: new Date().toISOString() })
+        .eq("id", conversationId)
+        .eq("user_id", user.id);
     }
 
     // Normalize image URLs from request

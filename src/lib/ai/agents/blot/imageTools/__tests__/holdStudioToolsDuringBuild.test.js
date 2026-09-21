@@ -44,7 +44,7 @@ describe("holdStudioToolsDuringBuild", () => {
     for (const name of STUDIO_AD_TOOLS) {
       const result = JSON.parse(await tools[name].execute({}));
       expect(result.error).toContain("build_campaign");
-      expect(result.fix).toContain("user_direction");
+      expect(result.fix).toContain("angle, hook and copy");
       expect(result.fix).toContain("reference");
     }
   });

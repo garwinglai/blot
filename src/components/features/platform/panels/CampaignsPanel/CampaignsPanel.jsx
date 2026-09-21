@@ -64,7 +64,7 @@ const NEW_DRAFT_STEP = "plan";
  *   then the builder.
  */
 export default function CampaignsPanel({ campaignId, tab, listTab, draftView = false, step, create = null }) {
-  const { navigateToCampaign, openPanel, openTick } = useWorkspace();
+  const { navigateToCampaign, openPanel, openTick, campaignBuilding, setCampaignBuilding } = useWorkspace();
   const { accounts, isLoading: accountsLoading } = useMetaAccounts();
   const { campaigns } = useCampaigns();
   const [selectedAccountId, setSelectedAccountId] = useState(null);
@@ -128,6 +128,19 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   // moment the count goes up, which is Blot's plan landing — the row is standing
   // in for a draft, so it stops the instant the real one exists.
   const [awaitingBlot, setAwaitingBlot] = useState(null);
+
+  /**
+   * The same row, raised by the chat rather than by the "+ Campaign" modal.
+   *
+   * ⚠️ READ FROM THE WORKSPACE, NOT FROM AN EVENT. This listened for a
+   * `blot:campaign-building` window event, which the chat dispatched just before opening
+   * this panel — so on the path the feature exists for (panel closed when the build
+   * starts) this component mounted a tick too late and never heard it. State has no
+   * ordering to get wrong: whenever this mounts, it reads what is true now.
+   */
+  const buildingFromChat = campaignBuilding ? { productName: campaignBuilding.productName || null, stage: "building" } : null;
+  const awaiting = buildingFromChat || awaitingBlot;
+
   const draftCountAtStart = useRef(null);
   useEffect(() => {
     if (!awaitingBlot) return;
@@ -137,6 +150,13 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
       draftCountAtStart.current = null;
     }
   }, [awaitingBlot, draftCount]);
+
+  // The chat's row belongs to the chat: it goes up when the build turn starts and comes
+  // down when that turn ends, however it ends. Counting drafts cannot tell the difference
+  // between the build landing and a draft arriving from somewhere else.
+  useEffect(() => {
+    if (campaignBuilding) setActiveTab("drafts");
+  }, [campaignBuilding]);
 
   // Stop the turn Blot is in the middle of. `blot:chat-stop` is the seam the
   // chat's own Stop button uses, reachable from outside the chat column — see
@@ -235,12 +255,14 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
           />
         </div>
         <div className="flex-1 min-h-0 flex flex-col" hidden={activeTab !== "drafts"}>
-          {awaitingBlot && (
+          {awaiting && (
             <BlotBuildingRow
-              productName={awaitingBlot.productName}
+              productName={awaiting.productName}
+              stage={awaiting.stage}
               onStop={() => {
                 stopBlotTurn();
                 setAwaitingBlot(null);
+                setCampaignBuilding(null);
               }}
               onBuildMyself={handleBuildMyself}
               busy={draftBusy}

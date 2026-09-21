@@ -9,9 +9,9 @@
  *
  * ⚠️ THIS LIVES ON ITS OWN BECAUSE THE RULE WAS WRITTEN ONCE AND NEEDED TWICE, AND THE SECOND PLACE
  * SIMPLY DID NOT DO IT. runBlot anchors the product on every turn it handles. The build-method fork
- * (syntheticTriggers/buildMethodChoice) runs INSTEAD of runBlot — no LLM, deterministic prose — and
- * it persisted the user's message with its mentions but never the anchor, while its own comment said
- * "the product they named rides along, so the build path picks up from it rather than re-asking".
+ * used to run INSTEAD of runBlot — no LLM, deterministic prose — and it persisted the user's message
+ * with its mentions but never the anchor, while its own comment said "the product they named rides
+ * along, so the build path picks up from it rather than re-asking".
  *
  * Live on nomohaus.com 2026-08-29: "Create a campaign for @Ellie Pad" hit the fork, the mention was
  * stored on the message and nowhere else, and every later turn resolved no product. The plan came
@@ -19,7 +19,9 @@
  * read had nothing to open and skipped. The visible symptom was a missing page analysis; the cause
  * was three layers up and had nothing to do with pages.
  *
- * A turn that names a product and does not anchor it is the bug. Route every such turn through here.
+ * That fork is gone — a campaign asked for in chat runs through runBlot like any other turn — but
+ * the rule outlives it: a turn that names a product and does not anchor it is the bug. Any path that
+ * answers a turn without runBlot has to route through here.
  */
 
 /**

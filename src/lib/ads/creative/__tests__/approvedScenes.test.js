@@ -11,7 +11,6 @@ import {
   mergeApprovedScenes,
   invalidateStaleScenes,
   persistApprovedScenes,
-  renderAdScenesBlock,
   APPROVED_SCENES_KEY,
 } from "../approvedScenes";
 
@@ -193,57 +192,6 @@ describe("mergeApprovedScenes", () => {
   it("reports no change when the same approval is re-sent", () => {
     const { changed } = mergeApprovedScenes([scene()], [scene()]);
     expect(changed).toBe(false);
-  });
-});
-
-describe("renderAdScenesBlock", () => {
-  // ⚠️ Blot's ONLY memory of the picture beat. A tool result dies at the end of its
-  // turn, so without this block Blot re-drafts on the very turn the user approves.
-  it("is empty when nothing has been drafted", () => {
-    expect(renderAdScenesBlock([])).toBe("");
-    expect(renderAdScenesBlock(null)).toBe("");
-  });
-
-  it("says a drafted shot is awaiting the user and routes to confirm_ad_scenes", () => {
-    const block = renderAdScenesBlock([scene({ approved_at: null, angle_label: "Won't leak" })]);
-    expect(block).toMatch(/Ad 1 \(ad_index 0\) — Won't leak: drafted, awaiting/);
-    expect(block).toMatch(/confirm_ad_scenes NOW/);
-    expect(block).toMatch(/Do NOT draft them again/);
-  });
-
-  it("numbers ads from 1 for the user and keeps the 0-based key beside it", () => {
-    const block = renderAdScenesBlock([
-      scene({ approved_at: null }),
-      scene({ ad_index: 1, approved_at: null }),
-    ]);
-    expect(block).toMatch(/- Ad 1 \(ad_index 0\)/);
-    expect(block).toMatch(/- Ad 2 \(ad_index 1\)/);
-    expect(block).toMatch(/The shots for Ad 1 and Ad 2 have ALREADY/);
-    expect(block).not.toMatch(/Ad 0/);
-  });
-
-  it("names the revise path so a change request doesn't redraw the whole set", () => {
-    const block = renderAdScenesBlock([scene({ approved_at: null })]);
-    expect(block).toMatch(/`revise`/);
-    expect(block).toMatch(/that ad only/);
-  });
-
-  it("points at build_campaign once every shot is approved", () => {
-    const block = renderAdScenesBlock([scene()]);
-    expect(block).toMatch(/APPROVED/);
-    expect(block).toMatch(/build_campaign/);
-    expect(block).not.toMatch(/confirm_ad_scenes NOW/);
-  });
-
-  it("still asks for the outstanding ad when only some are approved", () => {
-    const block = renderAdScenesBlock([scene(), scene({ ad_index: 1, approved_at: null })]);
-    expect(block).toMatch(/confirm_ad_scenes NOW/);
-    expect(block).not.toMatch(/Every shot is approved/);
-  });
-
-  it("does not dump the scene text — that is a re-describe waiting to happen", () => {
-    const block = renderAdScenesBlock([scene({ approved_at: null })]);
-    expect(block).not.toMatch(/close crop of the pad/);
   });
 });
 

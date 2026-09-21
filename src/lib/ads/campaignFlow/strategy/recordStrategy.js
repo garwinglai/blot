@@ -16,7 +16,6 @@ import { withMoney } from "../prompt/factLines";
 import { computeStrategyMath } from "./strategyMath";
 import { checkStrategy } from "./checkStrategy";
 import { persistStrategyVersion, readStrategyRecord } from "./strategyRecord";
-import { agreeButtonLabel } from "../phase";
 
 /** Research's projection for this objective, in the shape priceCampaign reuses. */
 function projectionFrom(research, objective) {
@@ -89,6 +88,5 @@ export async function recordStrategy({
     version: record?.current || null,
     numbers: withMoney(math, currency),
     tradeoffs: warnings.map((w) => w.say),
-    go_button: `[${agreeButtonLabel(record)}](/action/go)`,
   };
 }

@@ -48,19 +48,18 @@ import { MODELS, QUALITY } from "@/lib/ai/core/modelRegistry";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import { withCurrentUserMessage } from "./simple/ownerQuote";
 import {
-  PHASES, hasCampaignIntent, resolveCampaignPhase, phaseSettings, inCampaignFlow, agreeButtonLabel,
+  PHASES, hasCampaignIntent, resolveCampaignPhase, phaseSettings, inCampaignFlow,
 } from "@/lib/ads/campaignFlow/phase";
 import { advanceCampaignFlow } from "@/lib/ads/campaignFlow/advanceCampaignFlow";
-import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
-import { readProductCheck } from "@/lib/ads/campaignFlow/research/productCheck";
-import { readStrategyRecord, currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
+import { currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
+import { setAwareness } from "@/lib/ads/campaignFlow/angles/anglesRecord";
+import { readCampaignRecords, mergeCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
 import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
+import { splitAskedGaps } from "@/lib/ads/campaignFlow/research/gaps";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
-import { chainMarkerFilters, createStreamedMarkerFilter, replaceMarker } from "@/lib/utils/streamedMarkerFilter";
-import { renderStrategyDocument, strategyDocBlocks, strategyDocContext } from "@/lib/ads/campaignFlow/prompt/strategyDoc";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
@@ -559,11 +558,9 @@ async function runBlotImpl(args) {
   // doesn't need to re-search) and ctx (so a re-search is served from the thread).
   const priorResearch = collectPriorResearch(history);
 
-  // Ad pictures already drafted this conversation. Read off the conversation's own
-  // metadata rather than the history for the same reason as above — the tool result
-  // that carried them is gone. Without this the creatives step never closes: on the
-  // turn the user says "looks good", Blot has no record of having drafted anything
-  // and re-drafts instead of confirming.
+  // Pictures approved in a conversation from before the build became one shot. Nothing
+  // writes these now — generateOneCreative art-directs each ad as it renders — but their
+  // presence still says this chat asked for a campaign, which is all this reads them for.
   const adScenes = readApprovedScenes(conversation);
 
   // ── WHERE THE CAMPAIGN IS ───────────────────────────────────────────────────
@@ -574,14 +571,15 @@ async function runBlotImpl(args) {
   // the one the owner's message just closed.
   const transcript = withCurrentUserMessage(history, userMessageContent);
   const referenceImageUrls = (productImages || []).filter((p) => p?.isReference && p?.url).map((p) => p.url);
-  let productCheck = readProductCheck(conversation, { productId: activeProductId });
-  let research = readResearch(conversation, { productId: activeProductId });
-  let strategyRecord = readStrategyRecord(conversation, { productId: activeProductId });
+  // ⚠️ READ AS ONE THING AND SPREAD, NEVER NAMED RECORD BY RECORD. See campaignRecords.js:
+  // hand-threading these is how the angles record went missing from three of its six call
+  // sites with nothing failing. Every consumer below takes them by the same names.
+  let records = readCampaignRecords(conversation, { productId: activeProductId });
   const campaignIntent = hasCampaignIntent({
-    conversation, activePlanId, hasCampaignContext, research, strategy: strategyRecord, scenes: adScenes,
+    conversation, activePlanId, hasCampaignContext, ...records, scenes: adScenes,
   });
   const phaseOf = () => (simpleCreative ? null : resolveCampaignPhase({
-    hasCampaignContext, activePlanId, activeProductId, campaignIntent, productCheck, research, strategy: strategyRecord, scenes: adScenes,
+    hasCampaignContext, activePlanId, activeProductId, campaignIntent, ...records,
   }));
 
   let flowStep = {};
@@ -598,17 +596,21 @@ async function runBlotImpl(args) {
       console.error("[runBlot] campaign flow step failed:", err?.message || err);
       return {};
     });
-    productCheck = flowStep.productCheck ?? productCheck;
-    research = flowStep.research ?? research;
-    strategyRecord = flowStep.strategy ?? strategyRecord;
+    records = mergeCampaignRecords(records, flowStep);
   }
   const phase = phaseOf();
-  const phaseRun = phaseSettings(phase, { strategy: strategyRecord });
+  const phaseRun = phaseSettings(phase, records);
   const campaignTail = renderCampaignTail({
-    phase, productCheck, research, strategy: strategyRecord, intake: flowStep.intake, closedGaps: flowStep.closedGaps, wentAheadOn: flowStep.wentAheadOn,
-    productTitle: activeProduct?.title || null, sharedImages, currency: adCurrency,
+    phase, ...records,
+    intake: flowStep.intake, closedGaps: flowStep.closedGaps,
+    productTitle: activeProduct?.title || null, productType: activeProduct?.product_type || null,
+    sharedImages, currency: adCurrency,
   });
-  const agreedAwareness = currentStrategy(strategyRecord)?.strategy?.awareness || null;
+  // The awareness stage the set is written for, so the shot menu sorts toward what this
+  // buyer already knows. Read off the ADS first: the strategy carries the same field but
+  // is now written after them, which would leave the menu unsorted for the whole creative
+  // step — the one step where the shots are actually being chosen.
+  const agreedAwareness = setAwareness(records.angles) || currentStrategy(records.strategy)?.strategy?.awareness || null;
 
   // Chat image prompts shown to the user and not yet approved. Same reason as above:
   // the draft_id lived in a tool result, which the next turn never sees.
@@ -680,9 +682,6 @@ async function runBlotImpl(args) {
         // What competitor research already ran in this chat, so Blot answers from
         // it instead of paying to pull the same page again.
         priorResearch,
-        // Which ad pictures are drafted vs approved, so a "looks good" routes to
-        // confirm_ad_scenes instead of re-drafting what the user just read.
-        adScenes,
         formatCoverage,
         // The shots available for this business, with what each one proves.
         shotMenu,
@@ -899,7 +898,12 @@ async function runBlotImpl(args) {
   let servedByModel = null;
   let pendingAction = null;
   // A gap fixed by a choice gets its card on the gaps message itself, not via a tool call.
-  let promptForChoice = phase === PHASES.GAPS ? gapPickerCard(research) : null;
+  // ⚠️ ASKED GAPS ONLY, matching what the gaps message actually asks. The record keeps
+  // every gap for the handoff to report, so passing it whole here would put up a picker
+  // for a question this turn is not asking.
+  let promptForChoice = phase === PHASES.GAPS
+    ? gapPickerCard({ ...records.research, gaps: splitAskedGaps(records.research?.gaps).asked })
+    : null;
   let budgetClarification = null;
   let toolError = null;
   let planDocument = null;
@@ -982,22 +986,17 @@ async function runBlotImpl(args) {
   // Reads generatedImages live — the tool result always lands before the
   // narration that references it.
   const imageFilter = createStreamedImageFilter(() => generatedImages || []);
-  // The strategy document's sections are drawn from the strategy on record, which
-  // propose_strategy saved earlier in this same turn, so the owner reads the numbers and
-  // copy the build will use.
-  const docContext = () => strategyDocContext(conversation, { productId: activeProductId, sharedImages });
-  const docBlocks = strategyDocBlocks(docContext);
-  // The first proposal is the whole strategy document, assembled from what propose_strategy
-  // recorded, Blot's own words included. What Blot streams on that turn is held back, and
-  // only goes out if no strategy got recorded, so the turn still answers.
-  const composesDocument = Boolean(phaseRun.writesStrategy);
-  const readStrategyDocument = () => renderStrategyDocument(docContext(), {
-    goButton: `[${agreeButtonLabel(readStrategyRecord(conversation, { productId: activeProductId }))}](/action/go)`,
-  });
-  const docFilter = chainMarkerFilters(docBlocks.map(({ marker, render }) => createStreamedMarkerFilter(marker, render)));
-
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
   if (promptForChoice) emitSSE({ type: "prompt_for_choice", data: promptForChoice });
+  /**
+   * ⚠️ BEFORE THE STREAM, NOT AFTER THE PLAN. This turn writes the whole strategy and
+   * then builds the draft, which is minutes of work that writes nothing anyone can see
+   * until it lands. The campaign panel used to open once the plan existed, so the owner
+   * spent those minutes watching a cursor with no sign that anything was being made.
+   * Saying it up front is the whole point — a promise the client can put a loading state
+   * behind, made at the moment the work starts.
+   */
+  if (phaseRun.buildsCampaign) emitSSE({ type: "plan_pending", product: activeProduct?.title || null });
 
   try {
     const stream = chatStreamUnified({
@@ -1102,7 +1101,7 @@ async function runBlotImpl(args) {
         streamedSoFar += chunk.content;
         // What goes ON THE WIRE is filtered, so a URL the model parroted back
         // never types itself across the bubble before the card replaces it.
-        const visible = composesDocument ? "" : imageFilter.feed(docFilter.feed(chunk.content));
+        const visible = imageFilter.feed(chunk.content);
         if (visible) {
           safeEnqueue(
             encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: visible })}\n\n`),
@@ -1111,7 +1110,7 @@ async function runBlotImpl(args) {
       }
     }
     // Release anything the filters were still holding (an "![" that never closed).
-    const tail = imageFilter.feed(docFilter.flush()) + imageFilter.flush();
+    const tail = imageFilter.flush();
     if (tail) {
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: tail })}\n\n`));
     }
@@ -1129,13 +1128,6 @@ async function runBlotImpl(args) {
         );
       }
     }
-  }
-
-  const strategyDocument = composesDocument ? readStrategyDocument() : "";
-  if (composesDocument) {
-    const shown = strategyDocument
-      || (streamThrew ? "" : imageFilter.feed(docFilter.feed(streamedSoFar) + docFilter.flush()) + imageFilter.flush());
-    if (shown) safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: shown })}\n\n`));
   }
 
   // Truncated = the client disconnected AND the stream didn't finish naturally
@@ -1219,8 +1211,7 @@ async function runBlotImpl(args) {
     }
   }
 
-  let finalContent = strategyDocument
-    || docBlocks.reduce((text, { marker, render }) => replaceMarker(text, marker, render), stripXmlFromContent(fullContent));
+  let finalContent = stripXmlFromContent(fullContent);
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so
   // the card is the single render of it. No-op when the turn produced no image.
@@ -1297,7 +1288,7 @@ async function runBlotImpl(args) {
     toolError,
     producedRealArtifact,
     content: finalContent,
-    atBuild: phase === PHASES.CREATIVES || phase === PHASES.BUILD,
+    atBuild: phase === PHASES.BUILD,
   });
 
   /**

@@ -6,7 +6,7 @@
  * position so the creatives step and the owner mean the same ad by "ad 2". Pure.
  */
 import { factLines, withMoney } from "./factLines";
-import { currentStrategy, isAgreed } from "../strategy/strategyRecord";
+import { currentStrategy } from "../strategy/strategyRecord";
 
 function adLines(ads = []) {
   return ads.map((ad, i) => {
@@ -27,12 +27,9 @@ export function renderStrategyBlock(record, { currency = "USD" } = {}) {
   const version = currentStrategy(record);
   if (!version) return "";
   const { ads, findings, change_summary: change, ...rest } = version.strategy;
-  const agreed = isAgreed(record)
-    ? `The owner agreed to this version ("${record.agreed_owner_said || "go"}").`
-    : "Not agreed yet.";
 
   return [
-    `[STRATEGY] Version ${version.n}, proposed ${version.at}. ${agreed}`,
+    `[STRATEGY] Version ${version.n}, written ${version.at}. This is the version that builds.`,
     change ? `Changed from the last version: ${change}` : null,
     factLines(withMoney(rest, currency)).join("\n"),
     ["ADS", ...adLines(ads)].join("\n"),

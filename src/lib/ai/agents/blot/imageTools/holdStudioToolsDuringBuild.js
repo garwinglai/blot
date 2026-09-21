@@ -58,12 +58,12 @@ function redirect(toolName) {
       + "chat image: it is bound to no ad, the build cannot see it, and the owner "
       + "is left saving it by hand to a library it then has to be mapped back out of.",
     fix:
-      "Carry what the owner asked for into the build instead. Put their words, "
-      + "verbatim, on that ad's `user_direction` in propose_ad_scenes — it is a "
-      + "LOCK, so everything they named lands in the shot. If they pointed at an "
-      + "image they shared, ALSO set `reference` on that ad with its [asset <id>] "
-      + "and fidelity (\"exact\" to copy the layout, \"inspired\" for its style). "
-      + "The shot then gets drafted from their image and their words together.",
+      "Carry what the owner asked for into the build instead. Their words belong in "
+      + "that ad's angle, hook and copy when you record the strategy, which is what "
+      + "each picture is art-directed from. If they pointed at an image they shared, "
+      + "set that ad's creative_source to owner_reference with its asset_id, and the "
+      + "picture gets built from their image. Once the draft exists they can change "
+      + "any ad on the campaign page.",
     do_not:
       "Do not tell the owner you edited or generated anything. Nothing was made. "
       + "Say what you are going to put in the shot and draft it.",

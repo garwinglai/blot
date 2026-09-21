@@ -1,14 +1,17 @@
 /**
- * The active-product anchor, and the fork that used to drop it.
+ * The active-product anchor: which product a turn is about.
  *
- * ⚠️ THE BUG THIS PINS WAS INVISIBLE FROM WHERE IT HURT. "Create a campaign for @Ellie Pad" hit the
- * build-method fork, which runs INSTEAD of runBlot. It stored the mention on the message row and
- * nothing else, so every later turn ("go ahead", "sounds good") resolved no product, the plan came
- * out with `product_focus: null`, and the pre-launch landing-page read had no URL to open. What the
- * owner SAW was a missing page analysis — three layers away from the cause, and in a feature that
- * was working correctly.
+ * ⚠️ THE BUG THIS PINS WAS INVISIBLE FROM WHERE IT HURT. "Create a campaign for @Ellie Pad" used to
+ * hit the build-method fork, which ran INSTEAD of runBlot. It stored the mention on the message row
+ * and nothing else, so every later turn ("go ahead", "sounds good") resolved no product, the plan
+ * came out with `product_focus: null`, and the pre-launch landing-page read had no URL to open. What
+ * the owner SAW was a missing page analysis — three layers away from the cause, and in a feature
+ * that was working correctly.
+ *
+ * That fork is gone: a campaign asked for in chat goes straight to runBlot, which anchors on every
+ * turn it handles. The rule below is the one both ends share, so it stays pinned here.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { resolveTurnProductAnchor, extractMentionIds } from "../activeProductAnchor";
 
 const P1 = "066806ab-54ab-4c86-afa7-05057a2920ff";
@@ -35,70 +38,5 @@ describe("which product a turn anchors on", () => {
   it("reads both mention shapes", () => {
     expect(resolveTurnProductAnchor({ products: [{ id: P1, title: "Ellie Pad" }] })).toBe(P1);
     expect(extractMentionIds([P1, { id: P2 }, null, {}])).toEqual([P1, P2]);
-  });
-});
-
-describe("the build-method fork persists the anchor it promised to carry", () => {
-  let updated;
-  const supabase = () => ({
-    from(table) {
-      if (table === "chat_messages") {
-        return {
-          insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: null }) }) }),
-        };
-      }
-      return {
-        update(payload) {
-          updated = payload;
-          return { eq: () => ({ eq: () => Promise.resolve({ error: null }) }) };
-        },
-      };
-    },
-  });
-
-  const run = async (mentions, conversationMetadata = {}) => {
-    updated = null;
-    const { runBuildMethodChoiceTrigger } = await import("../syntheticTriggers/buildMethodChoice");
-    await runBuildMethodChoiceTrigger({
-      controller: { enqueue: () => {}, close: () => {} },
-      encoder: new TextEncoder(),
-      supabase: supabase(),
-      userId: "u1",
-      conversationId: "c1",
-      content: "Create a campaign for @Ellie Pad",
-      mentions,
-      conversationMetadata,
-    });
-    return updated;
-  };
-
-  beforeEach(() => { vi.useRealTimers(); });
-
-  it("writes active_product_id when the turn names one product", async () => {
-    const payload = await run({ products: [P1] });
-    expect(payload.metadata.active_product_id).toBe(P1);
-  });
-
-  // Without this the fork's own guard breaks and the card is asked again every turn.
-  it("still marks the question as asked", async () => {
-    const payload = await run({ products: [P1] });
-    expect(payload.metadata.build_method).toBeTruthy();
-    expect(payload.metadata.build_method.choice).toBeNull();
-  });
-
-  it("merges into existing metadata rather than replacing it", async () => {
-    const payload = await run({ products: [P1] }, { economics_pin: { keep: true }, mode: "plan" });
-    expect(payload.metadata.economics_pin).toEqual({ keep: true });
-    expect(payload.metadata.mode).toBe("plan");
-  });
-
-  it("leaves the key absent when the turn names no product, so nothing is clobbered", async () => {
-    const payload = await run({});
-    expect(payload.metadata).not.toHaveProperty("active_product_id");
-  });
-
-  it("does not anchor an ambiguous two-product turn", async () => {
-    const payload = await run({ products: [P1, P2] });
-    expect(payload.metadata).not.toHaveProperty("active_product_id");
   });
 });

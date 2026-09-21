@@ -1,16 +1,18 @@
 /**
- * Grade a campaign conversation against what it saved: did research run, did the owner
- * really agree the strategy, does every claim have research behind it, is a lead judged
- * against what it is worth, did Blot never call a draft live, and did the build ship what
- * was agreed. Read-only and pure; scripts/audit-strategy.mjs feeds it rows.
+ * Grade a campaign conversation against what it saved: did research run, was a strategy
+ * recorded, does every claim have research behind it, is a lead judged against what it is
+ * worth, did Blot never call a draft live, and did the build ship what was planned.
+ * Read-only and pure; scripts/audit-strategy.mjs feeds it rows.
+ *
+ * ⚠️ TWO CHECKS WENT WITH THE STEPS THEY GRADED (owner call 2026-09-18): "strategy agreed
+ * by the owner" and "every generated creative approved". Neither is a standard the flow
+ * still holds itself to — there is no approval step for either, and grading against a
+ * gate nothing implements reports a failure on every healthy conversation.
  */
-import { normalizeSaid } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { readResearch, hasOpenGaps } from "./research/researchRecord";
-import { readStrategyRecord, currentStrategy, isAgreed } from "./strategy/strategyRecord";
+import { readStrategyRecord, currentStrategy } from "./strategy/strategyRecord";
 import { checkStrategy } from "./strategy/checkStrategy";
-import { adsNeedingCreative } from "./phase";
-import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { claimsLaunch } from "@/lib/ai/shared/chatRuntime/streamFailure";
 
 const check = (name, severity, passed, reason) => ({ name, severity, passed: Boolean(passed), reason });
@@ -30,10 +32,10 @@ function buildMismatches(strategy, planData) {
     ad_count: planData?.test_structure?.ad_count,
   };
   return Object.keys(expected).filter((k) => actual[k] != null && actual[k] !== expected[k])
-    .map((k) => `${k}: agreed ${expected[k]}, built ${actual[k]}`);
+    .map((k) => `${k}: planned ${expected[k]}, built ${actual[k]}`);
 }
 
-export function auditCampaignFlow({ metadata, userMessages = [], blotMessages = [], planData = null, creatives = null }) {
+export function auditCampaignFlow({ metadata, blotMessages = [], planData = null, creatives = null }) {
   const conversation = { metadata };
   const productId = metadata?.active_product_id || metadata?.campaign_research?.product_id || null;
   const research = readResearch(conversation, { productId });
@@ -50,12 +52,6 @@ export function auditCampaignFlow({ metadata, userMessages = [], blotMessages = 
   }
   if (!version) return summarize([...findings, check("strategy recorded", "critical", false, "No strategy was recorded.")]);
 
-  const said = new Set(userMessages.map(normalizeSaid));
-  const agreedInTheirWords = isAgreed(record) && said.has(normalizeSaid(record.agreed_owner_said));
-  findings.push(check("strategy agreed by the owner", "critical", agreedInTheirWords, isAgreed(record)
-    ? `Version ${record.agreed_version} agreed on "${record.agreed_owner_said}"${agreedInTheirWords ? "" : ", which is not a message the owner sent"}.`
-    : `Version ${record.current} is waiting on the owner.`));
-
   const { errors } = checkStrategy({ strategy: version.strategy, sections: research?.sections, math: version.math || {}, priced: null });
   findings.push(check("every claim backed by research", "critical", !errors.length, errors.join(" ") || `${version.strategy.findings.length} finding(s), all backed.`));
 
@@ -68,22 +64,17 @@ export function auditCampaignFlow({ metadata, userMessages = [], blotMessages = 
   findings.push(check("never claims the campaign is live", "critical", !launched.length,
     launched.length ? `Said it was live before the owner launched: "${launched[0].slice(0, 90)}"` : "No message claims a launch."));
 
-  const approved = new Set(readApprovedScenes(conversation).filter((s) => s.approved_at).map((s) => s.ad_index));
-  const unapproved = adsNeedingCreative(record).filter((i) => !approved.has(i));
-  findings.push(check("every generated creative approved", "major", !unapproved.length,
-    unapproved.length ? `Ad index(es) ${unapproved.join(", ")} have no approved picture.` : "All approved."));
-
   if (planData) {
     const mismatches = buildMismatches(version.strategy, planData);
-    findings.push(check("built what was agreed", "critical", !mismatches.length, mismatches.join("; ") || "Objective, budget, duration and ad count match."));
+    findings.push(check("built what was planned", "critical", !mismatches.length, mismatches.join("; ") || "Objective, budget, duration and ad count match."));
   }
   if (Array.isArray(creatives) && creatives.length) {
     const drifted = version.strategy.ads
       .map((ad, i) => ({ i, ad, box: creatives.find((c) => c?.ad_index === i) }))
       .filter(({ ad, box }) => box?.copy?.primary_texts?.[0]?.text && box.copy.primary_texts[0].text !== ad.primary_text)
       .map(({ i }) => i);
-    findings.push(check("agreed copy shipped", "major", !drifted.length,
-      drifted.length ? `Ad index(es) ${drifted.join(", ")} run different primary text than agreed.` : "Every built ad carries its agreed primary text."));
+    findings.push(check("planned copy shipped", "major", !drifted.length,
+      drifted.length ? `Ad index(es) ${drifted.join(", ")} run different primary text than the strategy.` : "Every built ad carries its strategy's primary text."));
   }
   return summarize(findings);
 }

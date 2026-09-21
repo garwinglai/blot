@@ -1,10 +1,16 @@
 /**
- * The campaign strategy on the conversation: every version Blot proposed, and which
- * one the owner agreed to.
+ * The campaign strategy on the conversation: every version Blot wrote, and which one is
+ * current.
  *
  * One object, versioned. A change is a new version with its math recomputed, never a
  * patch to one field, so nothing can go stale underneath a decision. Version 2 of this
  * key; the per-field document that used to live here is ignored.
+ *
+ * ⚠️ THERE IS NO "AGREED" ANY MORE. The strategy used to be put to the owner as a
+ * document with an approve button, and `agreed_at` was what that button set. Owner call
+ * 2026-09-18 removed that step — the campaign page shows the same thing and is where
+ * changes get made — so the current version IS the one that builds. What the owner
+ * approves is the launch, in the panel, which is untouched.
  */
 import { mergeConversationKey } from "../mergeConversationKey";
 
@@ -24,8 +30,6 @@ export function currentStrategy(record) {
   return record.versions.find((v) => v.n === record.current) || record.versions.at(-1);
 }
 
-export const isAgreed = (record) => Boolean(record?.agreed_at && record.agreed_version === record.current);
-
 export async function persistStrategyVersion({
   supabase, userId, conversationId, conversation, productId, strategy, math, warnings, nowIso,
 }) {
@@ -40,21 +44,8 @@ export async function persistStrategyVersion({
         product_id: productId,
         current: n,
         versions: [...(prior?.versions || []), { n, at, strategy, math, warnings }].slice(-KEEP_VERSIONS),
-        agreed_at: null,
-        agreed_version: null,
-        agreed_owner_said: null,
       };
     },
-  });
-}
-
-/** The owner said go on the current version. */
-export async function markStrategyAgreed({ supabase, userId, conversationId, conversation, ownerSaid, nowIso }) {
-  return mergeConversationKey({
-    supabase, userId, conversationId, conversation, key: CAMPAIGN_STRATEGY_KEY,
-    mutate: (existing) => (existing?.version === STRATEGY_RECORD_VERSION && existing.current
-      ? { ...existing, agreed_at: nowIso || new Date().toISOString(), agreed_version: existing.current, agreed_owner_said: ownerSaid || null }
-      : null),
   });
 }
 

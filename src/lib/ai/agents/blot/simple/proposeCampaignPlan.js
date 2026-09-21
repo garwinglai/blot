@@ -560,7 +560,10 @@ export async function runCampaignPlanEmit({ args, context }) {
       // all. Predicting it would put up a row for work Blot then skipped. Worth showing when it
       // does run: a page that comes back clean leaves no mark on the brief, so this row is the
       // only way the owner ever learns Blot opened their page.
-      const progressSteps = ["Building your strategy", "Assembling your plan"];
+      // ⚠️ NOT "Building your strategy" ANY MORE. The strategy is written before this runs
+      // now (propose_strategy, same turn), and its own checklist just finished naming every
+      // section of it. A row claiming to build it again reads as the turn going backwards.
+      const progressSteps = ["Working out the campaign settings", "Assembling your plan"];
       const assembleIdx = 1;
       const emitProgress = (activeIdx) => {
         if (typeof emitSSE !== "function") return;

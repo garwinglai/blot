@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { markStrategyBuilt, readStrategyRecord, isAgreed, CAMPAIGN_STRATEGY_KEY } from "../strategyRecord";
+import { markStrategyBuilt, readStrategyRecord, CAMPAIGN_STRATEGY_KEY } from "../strategyRecord";
 
 /** An in-memory conversations row that mergeConversationKey can read and write. */
 function fakeSupabase(metadata = {}) {
@@ -16,14 +16,13 @@ const NOW = "2026-09-14T12:00:00.000Z";
 const agreed = { version: 2, product_id: "p1", current: 2, versions: [{ n: 1 }, { n: 2 }], agreed_at: "t", agreed_version: 2, agreed_owner_said: "go" };
 
 describe("markStrategyBuilt", () => {
-  it("stamps the plan and the version it built, keeping the agreement", async () => {
+  it("stamps the plan and the version it built, keeping what was already there", async () => {
     const supabase = fakeSupabase({ [CAMPAIGN_STRATEGY_KEY]: agreed, other: { kept: true } });
     const conversation = { metadata: supabase.row.metadata };
     await markStrategyBuilt({ supabase, userId: "u1", conversationId: "c1", conversation, planId: "plan-1", nowIso: NOW });
 
     const record = readStrategyRecord(conversation, { productId: "p1" });
     expect(record).toMatchObject({ built_plan_id: "plan-1", built_at: NOW, built_version: 2 });
-    expect(isAgreed(record)).toBe(true);
     expect(supabase.row.metadata.other).toEqual({ kept: true });
   });
 

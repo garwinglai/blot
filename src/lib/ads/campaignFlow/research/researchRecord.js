@@ -7,6 +7,7 @@
  * nothing about this one.
  */
 import { mergeConversationKey } from "../mergeConversationKey";
+import { splitAskedGaps } from "./gaps";
 
 export const CAMPAIGN_RESEARCH_KEY = "campaign_research";
 export const RESEARCH_VERSION = 1;
@@ -15,8 +16,6 @@ export const OBJECTIVES = Object.freeze(["SALES", "LEADS", "TRAFFIC", "AWARENESS
 
 /** Where a lead is captured: on their own site, or in a form inside Facebook or Instagram. */
 export const LEAD_DESTINATIONS = Object.freeze(["WEBSITE", "INSTANT_FORM"]);
-
-export { DESTINATION_REPLIES } from "../choiceReplies";
 
 /** The three things a campaign needs before any research is worth running. */
 const positiveInt = (n) => (Number.isFinite(n) && n > 0 ? Math.round(n) : null);
@@ -72,20 +71,37 @@ export function readResearch(conversation, { productId } = {}) {
   return record;
 }
 
-/** Research that is still missing something the owner has not waved through. */
+/**
+ * Research is still missing something worth stopping the build for.
+ *
+ * ⚠️ BLOCKING GAPS ONLY, THOUGH THE RECORD KEEPS THEM ALL. The others are not dropped —
+ * they are what the handoff reports once the draft exists ("I priced this on category
+ * averages because I don't have your margin"). Filtering them out of the RECORD instead
+ * would make the handoff blind to exactly the things it exists to say.
+ */
 export function hasOpenGaps(record) {
-  return Boolean(record?.gaps?.length) && !record?.continued_without_at;
+  return Boolean(splitAskedGaps(record?.gaps).asked.length) && !record?.continued_without_at;
 }
 
 /**
- * A lead campaign that hasn't settled where its leads go: a website or an Instant Form. Its
- * own step, after research and before the other questions. Going ahead without it leaves the
- * call to the strategy and waives only this question.
+ * Where a lead campaign's leads go, DERIVED rather than asked.
+ *
+ * ⚠️ THIS USED TO BE A STEP OF ITS OWN, and owner call 2026-09-18 removed it: a product
+ * with a website link sends people there, and one without uses an Instant Form. That is
+ * the answer nearly every owner gave, and asking cost a round trip to hear it.
+ *
+ * The owner's own words still win. They can say "use a form" or "send them to my site"
+ * at any point and verifyIntake reads it (ownerChoseDestination), so `intake` arrives
+ * here already carrying their choice and nothing below overwrites it.
+ *
+ * Only for campaigns where leads are the result. Setting it on a sales campaign would be
+ * a field nothing reads, saying something nobody decided. Pure.
  */
-export function destinationOpen(record) {
-  if (!record?.sections) return false;
-  const leads = Boolean(record.sections.economics?.leads_likely) || record.intake?.objective === "LEADS";
-  return leads && !record.intake?.lead_destination && !record.destination_waived_at;
+export function settleLeadDestination(intake, sections) {
+  if (intake?.lead_destination) return intake;
+  const leads = Boolean(sections?.economics?.leads_likely) || intake?.objective === "LEADS";
+  if (!leads) return intake;
+  return { ...intake, lead_destination: sections?.page?.url ? "WEBSITE" : "INSTANT_FORM" };
 }
 
 /**
@@ -118,7 +134,6 @@ export async function persistResearch({
       gathered_at: at,
       continued_without_at: keepsContinuedWithout(existing, productId, gaps),
       questions_unasked: Boolean(keepsContinuedWithout(existing, productId, gaps) && existing?.questions_unasked),
-      destination_waived_at: existing?.product_id === productId ? existing.destination_waived_at || null : null,
     }),
   });
 }
@@ -126,24 +141,16 @@ export async function persistResearch({
 /** What the "continue without" button sends. Matched exactly, so it needs no model. */
 export const CONTINUE_WITHOUT_TEXT = "Continue without these";
 
-/** The owner chose to go ahead without fixing what was missing. */
 /**
- * `unasked` when they went ahead before the questions were ever put to them (from where
- * leads go), so every later turn says they were never asked rather than skipped by choice.
+ * The owner chose to go ahead without fixing what was missing.
+ *
+ * `unasked` when they went ahead before the questions were ever put to them, so every
+ * later turn says they were never asked rather than skipped by choice.
  */
 export async function markContinuedWithout({ supabase, userId, conversationId, conversation, nowIso, unasked = false }) {
   return mergeConversationKey({
     supabase, userId, conversationId, conversation,
     key: CAMPAIGN_RESEARCH_KEY,
     mutate: (existing) => (existing ? { ...existing, continued_without_at: nowIso || new Date().toISOString(), questions_unasked: unasked } : null),
-  });
-}
-
-/** The owner went ahead without choosing where leads go, so the strategy makes the call. */
-export async function markDestinationWaived({ supabase, userId, conversationId, conversation, nowIso }) {
-  return mergeConversationKey({
-    supabase, userId, conversationId, conversation,
-    key: CAMPAIGN_RESEARCH_KEY,
-    mutate: (existing) => (existing ? { ...existing, destination_waived_at: nowIso || new Date().toISOString() } : null),
   });
 }

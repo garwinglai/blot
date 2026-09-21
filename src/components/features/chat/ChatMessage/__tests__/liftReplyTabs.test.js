@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { liftReplyTabs, restoreChoiceTabs } from "../liftReplyTabs";
+import { liftReplyTabs } from "../liftReplyTabs";
 
 const TAB = "[Continue without these](/action/say?text=Continue%20without%20these)";
 
@@ -31,16 +31,5 @@ describe("liftReplyTabs", () => {
   it("leaves plain text and outside links alone", () => {
     const md = "See [our site](https://blot.dev) when you can.";
     expect(liftReplyTabs(md)).toBe(md);
-  });
-});
-
-describe("restoreChoiceTabs", () => {
-  // Live 2026-09-15: "[Send leads to my website](https://blot.dev)" opened the site instead of answering.
-  it("puts a choice written with another address back as its tab, then lifts it out of the list", () => {
-    const md = "- [Send leads to my website](https://blot.dev). They land on blot.dev.\n- [Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form). Inside Facebook.";
-    expect(liftReplyTabs(restoreChoiceTabs(md))).toBe(
-      "- **Send leads to my website**. They land on blot.dev.\n- **Use an Instant Form**. Inside Facebook.\n\n[Send leads to my website](/action/say?text=Send%20leads%20to%20my%20website)\n\n[Use an Instant Form](/action/say?text=Use%20an%20Instant%20Form)",
-    );
-    expect(restoreChoiceTabs("See [our site](https://blot.dev).")).toBe("See [our site](https://blot.dev).");
   });
 });

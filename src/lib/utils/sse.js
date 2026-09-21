@@ -55,7 +55,7 @@ export async function parseSSEStream(reader, handlers) {
         } else if (data.type === "chunk") {
           handlers.onChunk?.(data.content);
         } else if (data.type === "plan_pending") {
-          handlers.onPlanPending?.();
+          handlers.onPlanPending?.(data);
         } else if (data.type === "plan_document") {
           handlers.onPlanDocument?.(data.data);
         } else if (data.type === "prompt_for_choice") {

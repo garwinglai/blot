@@ -8,7 +8,6 @@
  * a wrong plan. Pure.
  */
 import { normalizeSaid } from "@/lib/ai/agents/blot/simple/ownerQuote";
-import { DESTINATION_REPLIES } from "../research/researchRecord";
 
 const DAYS_PER = { day: 1, week: 7, month: 30.4 };
 
@@ -65,15 +64,16 @@ const PLACE_WORDS = {
 };
 
 /**
- * The owner's latest choice of where leads land: a tapped choice word for word, or the
- * last message naming a place, when it names the one read and not the other.
+ * The owner's own choice of where leads land: the last message naming a place, when it
+ * names the one read and not the other.
+ *
+ * ⚠️ NOBODY IS ASKED THIS ANY MORE — settleLeadDestination derives it from whether the
+ * product has a website link. This stays because the owner can still SAY it ("just use a
+ * form", "send them to my site"), and a derivation must never overrule what they said.
+ * Nothing else reads their words on it, so removing this would silently ignore them.
  */
 function ownerChoseDestination(transcript, read) {
   const latestFirst = ownerMessages(transcript).reverse();
-  for (const msg of latestFirst) {
-    const tapped = Object.keys(DESTINATION_REPLIES).find((k) => normalizeSaid(msg) === normalizeSaid(DESTINATION_REPLIES[k]));
-    if (tapped) return tapped;
-  }
   const choice = { website: "WEBSITE", instant_form: "INSTANT_FORM" }[read];
   if (!choice) return null;
   const named = latestFirst.find((msg) => PLACE_WORDS.WEBSITE.test(msg) || PLACE_WORDS.INSTANT_FORM.test(msg));

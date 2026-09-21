@@ -20,10 +20,11 @@ import { gatherResearch } from "./research/gatherResearch";
 import { defaultReaders } from "./research/researchReaders";
 import { readProductCheck, productCheckOpen } from "./research/productCheck";
 import { checkProduct } from "./productStep";
-import { readResearch, hasOpenGaps, destinationOpen, mergeIntake, persistResearch, markContinuedWithout, markDestinationWaived, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
-import { readStrategyRecord, isAgreed, markStrategyAgreed } from "./strategy/strategyRecord";
+import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
+import { readStrategyRecord } from "./strategy/strategyRecord";
+import { readAnglesRecord, currentAngles, anglesAgreed, markAnglesAgreed, ANGLES_GO_LABEL } from "./angles/anglesRecord";
+import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
 import { saveProductFacts } from "./research/saveProductFacts";
-import { agreeButtonLabel } from "./phase";
 
 const GO_AHEAD = /\b(continue|carry on|keep going|go ahead|proceed|move on|skip (it|that|this|them)|just build|build it|you can generate|generate (it|them)|lets (go|do it|test))\b/;
 const HOLD = /\b(don ?t|not|no|wait|stop|hold|before|until|yet)\b|\d/;
@@ -50,14 +51,8 @@ const ownerSaidDone = (transcript) => {
 
 async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso }) {
   if (saved && ownerWentAhead(transcript)) {
-    // The where-leads-go step offers two answers and no way past, so a go-ahead there is
-    // typed, and it means go. Answering "go" with more questions fights the owner's own
-    // words, and live the model wrote a plan anyway, one nothing could record. So it goes
-    // ahead on the questions too, and the strategy that follows asks them (wentAheadOn).
-    const onDestination = destinationOpen(saved);
-    if (onDestination) await markDestinationWaived({ ...io, nowIso });
-    await markContinuedWithout({ ...io, nowIso, unasked: onDestination });
-    return { gathered: false, wentAheadOn: onDestination ? "destination" : "questions" };
+    await markContinuedWithout({ ...io, nowIso });
+    return { gathered: false, wentAheadOn: "questions" };
   }
   // Before research, the product step: its details are asked on their own, first.
   const check = saved ? null : readProductCheck(io.conversation, { productId });
@@ -76,10 +71,9 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
   }
   const { out, closedGaps, intake: settled } = await readAgain({ io, saved, productId, productTitle, intake: product?.intake || intake, gatherArgs, emitSSE, gather, nowIso });
   // Saved and re-read first, so an answer sent with "skip the rest" still counts. Going
-  // ahead covers what they were asked, not a gap this read has only just found, and "done"
-  // in the where-leads-go step is about that question alone.
+  // ahead covers what they were asked, not a gap this read has only just found.
   const asked = new Set((saved?.gaps || []).map((g) => g.id));
-  if (saved && !destinationOpen(saved) && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
+  if (saved && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
     await markContinuedWithout({ ...io, nowIso });
   }
   return { gathered: true, intake: settled, closedGaps: saved ? closedGaps : product.closedGaps };
@@ -95,16 +89,15 @@ async function readAgain({ io, saved, productId, productTitle, intake, gatherArg
   if (Object.keys(out.cacheUpdates || {}).length) {
     await mergeConversationKey({ ...io, key: "strategist_cache", mutate: (existing) => ({ ...(existing || {}), ...out.cacheUpdates }) });
   }
-  // Asked where leads go with no website link, they added one: that is their answer.
-  const addedLink = destinationOpen(saved) && !saved.sections.page?.url && Boolean(out.sections?.page?.url);
-  const settled = addedLink ? { ...intake, lead_destination: "WEBSITE" } : intake;
+  // Where a lead campaign's leads go, settled from what research just read rather than
+  // asked: a product with a website link sends people there, one without uses a form.
+  // Re-derived on every read, so adding the link during the product step moves it.
+  const settled = settleLeadDestination(intake, out.sections);
   const productCheck = readProductCheck(conversation, { productId });
   const productSkipped = productCheck?.continued_without_at ? productCheck.gaps.map(({ id, label }) => ({ id, label })) : [];
   await persistResearch({ ...io, productId, intake: settled, sections: out.sections, gaps: out.gaps, blindTo: out.blindTo, productSkipped, nowIso });
   const stillOpen = new Set(out.gaps.map((g) => g.id));
-  // Where leads go isn't a gap, so it is named here the turn it is settled.
-  const decided = destinationOpen(saved) && settled.lead_destination ? ["Where leads go"] : [];
-  return { out, intake: settled, closedGaps: [...decided, ...(saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label)] };
+  return { out, intake: settled, closedGaps: (saved?.gaps || []).filter((g) => !stillOpen.has(g.id)).map((g) => g.label) };
 }
 
 /**
@@ -123,6 +116,9 @@ async function readLateAnswer({ io, saved, productId, productTitle, transcript, 
 
 const skippedAQuestion = (research) => Boolean(research?.continued_without_at) && (research.gaps || []).some((g) => g.fix?.kind === "ask");
 
+/** Every record, explicitly empty. Built from the one list so it cannot fall behind it. */
+const NO_RECORDS = Object.freeze(Object.fromEntries(CAMPAIGN_RECORD_KEYS.map((k) => [k, null])));
+
 export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
   currency = "USD", gatherArgs = {}, emitSSE = null, meter,
@@ -130,32 +126,34 @@ export async function advanceCampaignFlow({
 }) {
   const io = { supabase, userId, conversationId, conversation };
   // No product yet: nothing to research, but what they said about budget and goal still
-  // counts, so the next question asks only for what is missing.
+  // counts, so the next question asks only for what is missing. Every record is explicitly
+  // null rather than absent — the reader can't be used here, because with no product in
+  // scope it would hand back another product's campaign.
   if (!productId) {
     const verified = await extract({ transcript, productTitle: null, meter });
-    return { gathered: false, intake: mergeIntake(null, verified, { currency }), research: null, strategy: null };
+    return { gathered: false, intake: mergeIntake(null, verified, { currency }), ...NO_RECORDS };
   }
   const saved = readResearch(conversation, { productId });
   const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso };
   let step = { gathered: false };
 
-  if (!saved || destinationOpen(saved) || hasOpenGaps(saved)) {
+  const angles = readAnglesRecord(conversation, { productId });
+
+  if (!saved || hasOpenGaps(saved)) {
     step = await advanceResearch(args);
-  } else {
-    const strategy = readStrategyRecord(conversation, { productId });
-    if (strategy?.current && !isAgreed(strategy)) {
-      if (ownerSaidGo(transcript, { buttonLabel: agreeButtonLabel(strategy) })) {
-        await markStrategyAgreed({ ...io, ownerSaid: lastUserText(transcript), nowIso });
-      } else if (skippedAQuestion(saved)) {
-        step = await readLateAnswer(args);
-      }
-    }
+  } else if (currentAngles(angles) && !anglesAgreed(angles) && ownerSaidGo(transcript, { buttonLabel: ANGLES_GO_LABEL })) {
+    // ⚠️ RECORDED HERE, NOT BY A TOOL. The owner's go is the one thing the model must not
+    // be trusted to notice: a missed "looks good" puts the same ads up again, and a turn
+    // that mistakes a question for a go builds ads nobody agreed to. Their word closes it.
+    await markAnglesAgreed({ ...io, ownerSaid: lastUserText(transcript), nowIso });
+  } else if (skippedAQuestion(saved) && !readStrategyRecord(conversation, { productId })?.current) {
+    // A number they went ahead without, typed before the build runs ("my margin is 40%").
+    // Saved and read again, so the strategy this turn writes is priced on it.
+    step = await readLateAnswer(args);
   }
 
-  return {
-    ...step,
-    productCheck: readProductCheck(conversation, { productId }),
-    research: readResearch(conversation, { productId }),
-    strategy: readStrategyRecord(conversation, { productId }),
-  };
+  // ⚠️ READ BACK THROUGH THE SHARED READER, so what this returns and what runBlot reads
+  // are the same four keys by construction. They used to be two hand-written lists, which
+  // is how a record got added to one and not the other. See campaignRecords.js.
+  return { ...step, ...readCampaignRecords(conversation, { productId }) };
 }

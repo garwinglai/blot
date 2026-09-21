@@ -5,15 +5,15 @@ import path from "node:path";
 /**
  * A campaign open beside the chat is not the ask.
  *
- * With a draft on screen, shouldAskBuildMethod puts up the "who builds it?" card only
- * when classifyMode reads the message as a NEW campaign. If the hint goes, the
- * classifier answers new_campaign_intent=false for "Create a campaign for @X", the
- * card is skipped, and the open draft becomes the campaign Blot works on.
+ * With a draft on screen, startsBlotBuild reads the message as a NEW campaign only when
+ * classifyMode says so. If the hint goes, the classifier answers new_campaign_intent=false
+ * for "Create a campaign for @X", no new build is started, and the open draft becomes the
+ * campaign Blot works on instead of the one the owner asked for.
  *
  * A SOURCE GUARD, NOT AN EVAL, same as classifierCreativeVsCampaign.test.js. Verified
- * live against the real classifier 2026-09-16: 65 of 66 card decisions right over two
- * runs of 11 phrasings x 3, the one miss "Set up a campaign with $50/day", which is
- * honestly ambiguous with a draft open.
+ * live against the real classifier 2026-09-16: 65 of 66 decisions right over two runs of
+ * 11 phrasings x 3, the one miss "Set up a campaign with $50/day", which is honestly
+ * ambiguous with a draft open.
  */
 const read = (p) => fs.readFileSync(path.join(process.cwd(), p), "utf8");
 const CLASSIFIER = read("src/lib/ai/classification/classifyMode.js");

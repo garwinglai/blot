@@ -39,16 +39,16 @@ describe("advanceCampaignFlow", () => {
 
   it("reads and saves research the turn the intake completes", async () => {
     const supabase = fakeSupabase();
-    const gather = gathered([{ id: "margin" }]);
+    const gather = gathered([{ id: "meta_connection" }]);
     const extract = async () => ({ daily_budget_cents: 30000, goal: "trial signups" });
     const out = await advanceCampaignFlow(args(supabase, { transcript: t("$300/day, trial signups"), extract, gather }));
     expect(out.gathered).toBe(true);
     expect(supabase.row.metadata.strategist_cache.past_meta_ad_sets).toBeTruthy();
-    expect(supabase.row.metadata.campaign_research).toMatchObject({ product_id: "p1", intake: { daily_budget_cents: 30000, goal: "trial signups" }, gaps: [{ id: "margin" }] });
+    expect(supabase.row.metadata.campaign_research).toMatchObject({ product_id: "p1", intake: { daily_budget_cents: 30000, goal: "trial signups" }, gaps: [{ id: "meta_connection" }] });
   });
 
   it("marks the gaps waved through from the button without calling a model", async () => {
-    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "margin" }] } });
+    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "meta_connection" }] } });
     const extract = vi.fn();
     const out = await advanceCampaignFlow(args(supabase, { transcript: t(CONTINUE_WITHOUT_TEXT), extract, gather: gathered() }));
     expect(extract).not.toHaveBeenCalled();
@@ -75,35 +75,28 @@ describe("advanceCampaignFlow", () => {
     expect(extract).not.toHaveBeenCalled();
   });
 
-  it("records the owner's go on the strategy Blot just put to them", async () => {
-    const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1 }], agreed_at: null, agreed_version: null };
-    const proposed = [{ role: "assistant", content: "That's the plan. [Go](/action/go)" }];
-
-    const asked = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] }, campaign_strategy: { ...strategy } });
-    const out = await advanceCampaignFlow(args(asked, { transcript: [...proposed, { role: "user", content: "Go" }] }));
-    expect(out.strategy).toMatchObject({ agreed_version: 1, agreed_owner_said: "Go" });
-
-    const changed = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] }, campaign_strategy: { ...strategy } });
-    const kept = await advanceCampaignFlow(args(changed, { transcript: [...proposed, { role: "user", content: "yes but make it $400 a day and drop ad 3" }] }));
-    expect(kept.strategy.agreed_at).toBeNull();
-  });
-
-  it("records a tap on the go button, whose label names the next step", async () => {
-    const ads = [{ creative_source: "generate" }, { creative_source: "owner_asset", asset_id: "a1" }];
-    const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads } }], agreed_at: null, agreed_version: null };
-    const offered = [{ role: "assistant", content: "That's the plan.\n\n[Approve and draft the ad images](/action/go)" }];
-    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] }, campaign_strategy: strategy });
-    const out = await advanceCampaignFlow(args(supabase, { transcript: [...offered, { role: "user", content: "Approve and draft the ad images" }] }));
-    expect(out.strategy).toMatchObject({ agreed_version: 1, agreed_owner_said: "Approve and draft the ad images" });
+  /**
+   * ⚠️ THERE IS NO AGREEMENT STEP LEFT. Writing the strategy and building it are one turn,
+   * so nothing here waits on the owner's word and nothing records one. What they approve is
+   * the launch, in the panel.
+   */
+  it("does not wait on the owner once a strategy is recorded", async () => {
+    const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1 }] };
+    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] }, campaign_strategy: { ...strategy } });
+    const extract = vi.fn();
+    const out = await advanceCampaignFlow(args(supabase, { transcript: [{ role: "assistant", content: "That's the plan." }, { role: "user", content: "Go" }], extract }));
+    expect(extract).not.toHaveBeenCalled();
+    expect(out.strategy).toMatchObject({ current: 1 });
+    expect(out.strategy.agreed_at).toBeUndefined();
   });
 
   it("keeps a wave-through across a re-read that found nothing new", async () => {
-    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "margin" }, { id: "voice" }] } });
-    await advanceCampaignFlow(args(supabase, { transcript: t("I added the voice"), extract: async () => ({}), gather: gathered([{ id: "margin" }]) }));
+    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "ad_account_choice" }, { id: "voice" }] } });
+    await advanceCampaignFlow(args(supabase, { transcript: t("I added the voice"), extract: async () => ({}), gather: gathered([{ id: "ad_account_choice" }]) }));
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBeNull();
     supabase.row.metadata.campaign_research.continued_without_at = "t";
     const { persistResearch } = await import("../research/researchRecord");
-    await persistResearch({ ...args(supabase), intake: {}, sections: {}, gaps: [{ id: "margin" }] });
+    await persistResearch({ ...args(supabase), intake: {}, sections: {}, gaps: [{ id: "ad_account_choice" }] });
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBe("t");
     await persistResearch({ ...args(supabase), intake: {}, sections: {}, gaps: [{ id: "meta_connection" }] });
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBeNull();
@@ -162,65 +155,59 @@ describe("the product step", () => {
   });
 });
 
-// Where a lead campaign's leads go is its own step after research, before the other questions.
-describe("the where-leads-go step", () => {
+/**
+ * Where a lead campaign's leads go, settled by the research read rather than by a step of
+ * its own. The owner is never asked, so the only thing that can move it off the derivation
+ * is their own words.
+ */
+describe("where leads go", () => {
   const sections = (url) => ({ product: { found: true }, page: { url }, economics: { leads_likely: true } });
-  const asked = (url) => fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "more free trial signups" }, sections: sections(url), gaps: [{ id: "customer_lifetime", label: "How long a subscriber stays" }], continued_without_at: null } });
-  const reads = (url) => vi.fn(async () => ({ sections: sections(url), gaps: [{ id: "customer_lifetime", label: "How long a subscriber stays" }], blindTo: [], cacheUpdates: {}, progressRows: [] }));
+  const open = (url) => fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "more free trial signups" }, sections: sections(url), gaps: [{ id: "meta_connection", label: "Meta ad account" }], continued_without_at: null } });
+  const reads = (url) => vi.fn(async () => ({ sections: sections(url), gaps: [{ id: "meta_connection", label: "Meta ad account" }], blindTo: [], cacheUpdates: {}, progressRows: [] }));
 
-  it("settles on a tap and names it, leaving the other questions open", async () => {
-    const supabase = asked("https://blot.dev");
-    const out = await advanceCampaignFlow(args(supabase, { transcript: t("Use an Instant Form"), extract: async () => ({ lead_destination: "INSTANT_FORM" }), gather: reads("https://blot.dev") }));
+  it("sends leads to the website the product already has", async () => {
+    const supabase = open("https://blot.dev");
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("connected it"), extract: async () => ({}), gather: reads("https://blot.dev") }));
+    expect(out.intake.lead_destination).toBe("WEBSITE");
+    expect(supabase.row.metadata.campaign_research.intake.lead_destination).toBe("WEBSITE");
+  });
+
+  it("runs an Instant Form when the product has no link", async () => {
+    const supabase = open(null);
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("connected it"), extract: async () => ({}), gather: reads(null) }));
     expect(out.intake.lead_destination).toBe("INSTANT_FORM");
-    expect(out.closedGaps).toEqual(["Where leads go"]);
-    expect(out.research.continued_without_at).toBeNull();
-    expect(out.research.gaps.map((g) => g.id)).toEqual(["customer_lifetime"]);
   });
 
-  /**
-   * Live 2026-09-16 (be38f23f, 6e93dbec, 9fbb7d44): this step has no Continue, so a go-ahead
-   * here is typed. Answered with the questions, the model wrote an unrecordable plan three
-   * times. It goes ahead on them too, and the strategy asks them instead.
-   */
-  it("going ahead here goes ahead on the questions too, and says the strategy has to ask them", async () => {
-    const supabase = asked("https://blot.dev");
-    const out = await advanceCampaignFlow(args(supabase, { transcript: t(CONTINUE_WITHOUT_TEXT), extract: vi.fn(), gather: reads("https://blot.dev") }));
-    expect(out.research.destination_waived_at).toBeTruthy();
-    expect(out.research.continued_without_at).toBeTruthy();
-    expect(out.research.questions_unasked).toBe(true);
-    expect(out.wentAheadOn).toBe("destination");
-  });
-
-  // Asked with no website link, adding the link is the answer: leads go to it.
-  it("takes a link added after the question as sending leads to the website", async () => {
-    const supabase = asked(null);
+  // Adding the link between reads moves it, because the derivation runs on every read.
+  it("moves to the website when the link appears", async () => {
+    const supabase = open(null);
     const out = await advanceCampaignFlow(args(supabase, { transcript: t("added it"), extract: async () => ({}), gather: reads("https://blot.dev") }));
     expect(out.intake.lead_destination).toBe("WEBSITE");
-    expect(out.closedGaps).toEqual(["Where leads go"]);
   });
 
-  it("doesn't take \"done\" here as going ahead without the questions after it", async () => {
-    const supabase = asked(null);
-    const out = await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: reads(null) }));
-    expect(out.research.continued_without_at).toBeNull();
+  it("keeps what the owner said over what the product has", async () => {
+    const supabase = open("https://blot.dev");
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("just use a lead form"), extract: async () => ({ lead_destination: "INSTANT_FORM" }), gather: reads("https://blot.dev") }));
+    expect(out.intake.lead_destination).toBe("INSTANT_FORM");
   });
 });
 
 describe("closing a gap in the answer", () => {
   it("saves a margin the owner typed before reading again, and names what closed", async () => {
-    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "margin", label: "Profit margin" }] } });
+    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "meta_connection", label: "Meta ad account" }, { id: "margin", label: "Profit margin" }] } });
     const saveFacts = vi.fn(async () => ({ saved: ["margin_percent"] }));
-    const out = await advanceCampaignFlow(args(supabase, { transcript: t("margin is about 60%"), extract: async () => ({ margin_pct: 60 }), gather: gathered([]), saveFacts }));
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("connected it, margin is about 60%"), extract: async () => ({ margin_pct: 60 }), gather: gathered([]), saveFacts }));
     expect(saveFacts).toHaveBeenCalledWith(expect.objectContaining({ productId: "p1", verified: { margin_pct: 60 } }));
-    expect(out.closedGaps).toEqual(["Profit margin"]);
+    expect(out.closedGaps).toEqual(["Meta ad account", "Profit margin"]);
   });
 
-  const asked = () => fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "lead_value" }, { id: "customer_lifetime" }] } });
+  // One blocking gap holds the step open; the rest ride along and are answered with it.
+  const asked = () => fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "meta_connection" }, { id: "lead_value" }, { id: "customer_lifetime" }] } });
 
   it("saves an answer sent with 'skip the rest', re-reads, then goes ahead", async () => {
     const supabase = asked();
     const saveFacts = vi.fn(async () => ({ saved: [] }));
-    const gather = gathered([{ id: "customer_lifetime" }]);
+    const gather = gathered([{ id: "meta_connection" }]);
     await advanceCampaignFlow(args(supabase, { transcript: t("1 in 10, skip the rest"), extract: async () => ({ close_rate_pct: 10, continue_without: true }), gather, saveFacts }));
     expect(saveFacts).toHaveBeenCalled();
     expect(gather).toHaveBeenCalled();
@@ -230,44 +217,53 @@ describe("closing a gap in the answer", () => {
 
   it("takes 'done' as done fixing: re-reads, then goes ahead with what's left", async () => {
     const supabase = asked();
-    const gather = gathered([{ id: "customer_lifetime" }]);
+    const gather = gathered([{ id: "meta_connection" }]);
     await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather, saveFacts: async () => ({ saved: [] }) }));
     expect(gather).toHaveBeenCalled();
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBeTruthy();
   });
 
-  /** Live 2026-09-14 (a474751b): "my LTV is about 3 months" after going ahead was never saved, and Blot did the math in prose. */
-  it("saves an answer to a skipped question once the strategy is up, and reads again so the revision prices it", async () => {
-    const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads: [{ creative_source: "generate" }] } }], agreed_at: null, agreed_version: null };
+  /**
+   * Live 2026-09-14 (a474751b): "my LTV is about 3 months" after going ahead was never saved,
+   * and Blot did the math in prose. The window is narrower now — the build follows the go-ahead
+   * in the same turn — but a build that stopped before recording anything still lands here, and
+   * a number typed then must be priced in rather than talked about.
+   */
+  it("saves an answer to a skipped question before the strategy is written, and reads again", async () => {
     const skipped = () => fakeSupabase({
       campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "trial signups" }, continued_without_at: "t", gaps: [{ id: "customer_lifetime", label: "How long a subscriber stays", fix: { kind: "ask" } }] },
-      campaign_strategy: { ...strategy },
     });
-    const proposed = [{ role: "assistant", content: "That's the plan.\n\n[Approve and draft the ad images](/action/go)" }];
+    const said = (text) => [{ role: "assistant", content: "Building it now." }, { role: "user", content: text }];
 
     const supabase = skipped();
     const saveFacts = vi.fn(async () => ({ saved: ["ltv_cents"] }));
     const gather = gathered([]);
-    const out = await advanceCampaignFlow(args(supabase, { transcript: [...proposed, { role: "user", content: "my LTV is about 3 months" }], extract: async () => ({ subscriber_months: 3 }), gather, saveFacts }));
+    const out = await advanceCampaignFlow(args(supabase, { transcript: said("my LTV is about 3 months"), extract: async () => ({ subscriber_months: 3 }), gather, saveFacts }));
     expect(saveFacts).toHaveBeenCalledWith(expect.objectContaining({ verified: { subscriber_months: 3 } }));
     expect(gather).toHaveBeenCalled();
     expect(out.closedGaps).toEqual(["How long a subscriber stays"]);
 
     const nothingNew = skipped();
     const quiet = gathered([]);
-    await advanceCampaignFlow(args(nothingNew, { transcript: [...proposed, { role: "user", content: "why 14 days?" }], extract: async () => ({}), gather: quiet, saveFacts: async () => ({ saved: [] }) }));
+    await advanceCampaignFlow(args(nothingNew, { transcript: said("why 14 days?"), extract: async () => ({}), gather: quiet, saveFacts: async () => ({ saved: [] }) }));
     expect(quiet).not.toHaveBeenCalled();
+  });
 
-    const tapped = skipped();
-    const extract = vi.fn();
-    await advanceCampaignFlow(args(tapped, { transcript: [...proposed, { role: "user", content: "Approve and draft the ad images" }], extract }));
-    expect(extract).not.toHaveBeenCalled();
-    expect(tapped.row.metadata.campaign_strategy.agreed_version).toBe(1);
+  // A resumed build turn has one job left. Re-reading research there would spend the
+  // owner's wait on work whose answer is already recorded.
+  it("reads nothing more once the strategy is on record", async () => {
+    const supabase = fakeSupabase({
+      campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "trial signups" }, continued_without_at: "t", gaps: [{ id: "customer_lifetime", label: "How long a subscriber stays", fix: { kind: "ask" } }] },
+      campaign_strategy: { version: 2, product_id: "p1", current: 1, versions: [{ n: 1 }] },
+    });
+    const gather = gathered([]);
+    await advanceCampaignFlow(args(supabase, { transcript: t("my LTV is about 3 months"), extract: async () => ({ subscriber_months: 3 }), gather, saveFacts: async () => ({ saved: [] }) }));
+    expect(gather).not.toHaveBeenCalled();
   });
 
   it("still asks about a gap the re-read just found", async () => {
     const supabase = asked();
-    await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: gathered([{ id: "margin" }]), saveFacts: async () => ({ saved: [] }) }));
+    await advanceCampaignFlow(args(supabase, { transcript: t("done"), extract: async () => ({}), gather: gathered([{ id: "ad_account_choice" }]), saveFacts: async () => ({ saved: [] }) }));
     expect(supabase.row.metadata.campaign_research.continued_without_at).toBeNull();
   });
 

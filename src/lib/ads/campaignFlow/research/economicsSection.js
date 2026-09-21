@@ -27,10 +27,35 @@ export function candidateObjectives(objective, productType) {
 
 export const resultNoun = (objective) => NOUN[objective] || "result";
 
-const ESTIMATE_BASIS = {
-  searched: "a category estimate built from benchmark pages fetched for this segment, each linked below",
-  recalled: "a category estimate from the model's memory, because the search couldn't back it; no page was checked",
-};
+/**
+ * Where a projected cost came from, said IN THE SAME STRING as the number.
+ *
+ * ⚠️ IT USED TO BE A FIELD OF ITS OWN AND THAT IS NOT ENOUGH. `projected_cost_from` sat one
+ * line under `projected cost: $94` in the prompt, and a model reading a labelled number
+ * quotes the number. Live 2026-09-19: the unit-economics question told the owner "a lead
+ * that costs $94 to acquire" with nothing saying where $94 came from. It was their first
+ * sight of a number about their own business and it read as invented.
+ *
+ * So it is one sentence, the way `learning_floor_basis` and `budget_basis` already are:
+ * quoting it IS the explanation, and a figure that cannot be lifted without its basis is
+ * the only version of this rule that survives a model in a hurry. Written owner-facing, in
+ * plain words, because Blot will often say it more or less as it stands.
+ */
+function projectedCostBasis({ costDisplay, rangeDisplay, noun, source, estimateBasis }) {
+  if (!costDisplay) return null;
+  // ⚠️ THE RANGE RIDES ALONG, for the same reason the basis does: left as its own field it
+  // is one more figure that can be lifted without anything saying where it came from. It
+  // also carries the uncertainty better than the point estimate does.
+  const per = `${costDisplay} per ${noun}${rangeDisplay ? ` (anywhere from ${rangeDisplay})` : ""}`;
+  if (source === "owner_reported") return `${per} is the figure they told you their ads cost today.`;
+  if (source === "own_history") return `${per} is what this account's own ads have actually cost, so it is their real number.`;
+  if (source === "blend") {
+    return `${per} is part what this account's own ads have cost and part what this kind of business typically pays. It is a starting point to test against, not a measured number.`;
+  }
+  return estimateBasis === "recalled"
+    ? `${per} is a typical cost for this kind of business, not anything measured on their account. No benchmark report backed it, so treat it as a rough starting point the test is there to replace.`
+    : `${per} is a typical cost for this kind of business, taken from benchmark reports for this category. It is not measured on their account, so it is a starting point the test is there to replace.`;
+}
 
 /** Every source behind the estimate, once each, as "name (year): link", so Blot can cite it and the owner can open it. */
 function benchmarkSources(sources) {
@@ -58,7 +83,13 @@ export function buildEconomicsOption(priced, { currency = "USD" } = {}) {
     break_even_per_result_display: money(priced.break_even_per_result_cents),
     projected_cost_display: money(cost),
     projected_range_display: range?.low > 0 && range?.high > 0 ? `${money(range.low)} to ${money(range.high)}` : null,
-    projected_cost_from: ESTIMATE_BASIS[priced.projected?.estimate_basis] || null,
+    // ⚠️ ONE FIELD, NOT TWO. The bare `projected_cost_from` phrase this replaced could be
+    // read without the number and the number read without it, which is what happened.
+    projected_cost_basis: projectedCostBasis({
+      costDisplay: money(cost),
+      rangeDisplay: range?.low > 0 && range?.high > 0 ? `${money(range.low)} to ${money(range.high)}` : null,
+      noun, source: priced.projected?.source, estimateBasis: priced.projected?.estimate_basis,
+    }),
     benchmark_sources: benchmarkSources(priced.projected?.sources),
     learning_floor_display: money(priced.learning_floor_daily_cents),
     daily_budget_display: money(priced.daily_budget_cents),

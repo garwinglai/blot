@@ -32,16 +32,14 @@ import { ReportLinkCard } from "../ReportLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import FreshChatSuggestion from "./FreshChatSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
-import BuildMethodChoice from "./BuildMethodChoice";
 import PanelLinkButton from "./PanelLinkButton";
 import ActionTab, { linkText } from "./ActionTab";
-import { liftReplyTabs, restoreChoiceTabs } from "./liftReplyTabs";
+import { liftReplyTabs } from "./liftReplyTabs";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import OpenPageAnalysisCard from "../OpenPageAnalysisCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { recordBuildMethod } from "@/hooks/chat/recordBuildMethod";
 import { choiceIdOf } from "@/lib/tutorial/choiceMessage";
 import TutorialChoiceMessage from "@/components/features/tutorial/TutorialChoiceMessage";
 import StrategyDocBlock, { docBlockKind } from "../StrategyDoc";
@@ -277,7 +275,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   if (!isUser) {
     return (
       <div className={`${PROSE_BODY} leading-relaxed text-[14px]`}>
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{liftReplyTabs(restoreChoiceTabs(clean)) || ""}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{liftReplyTabs(clean) || ""}</ReactMarkdown>
       </div>
     );
   }
@@ -631,27 +629,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <FreshChatSuggestion
             nudge={message.metadata.new_chat_nudge}
             onStartNew={onNewChat}
-          />
-        )}
-        {message.metadata?.build_method_choice && !hiddenChoiceMessageIds?.has(message.id) && (
-          <BuildMethodChoice
-            onBlotBuilds={() => {
-              onChoiceSelected?.(message.id);
-              // The chat IS the Blot-builds path — hand it back to Blot with the
-              // answer recorded, and it carries on from what they already said.
-              onSendMessage?.("Go ahead and build it.", { buildMethod: "blot" });
-            }}
-            onOwnerBuilds={() => {
-              onChoiceSelected?.(message.id);
-              // Same two steps the "+ Campaign" manual path runs: which product,
-              // then the builder. The Campaigns panel owns both, so this opens it
-              // on the product question rather than rebuilding the flow in chat.
-              // No turn is sent, so the pick is saved on its own: the draft made
-              // there is what this chat is about now.
-              recordBuildMethod(conversationId, "manual");
-              openPanel("campaigns", { create: "manual" });
-            }}
-            disabled={!onSendMessage || goChipStale}
           />
         )}
         {message.metadata?.new_campaign_choice && !hiddenChoiceMessageIds?.has(message.id) && (

@@ -6,8 +6,6 @@
  * written side by side each get their own line. A button already on a line of its own is
  * left where it is.
  */
-import { CHOICE_REPLIES } from "@/lib/ads/campaignFlow/choiceReplies";
-
 const BUTTON = /\[([^\]\n]+)\]\((\/action\/(?:go|say\?[^)\s]*)|\/panel\/[^)\s]*)\)/gi;
 
 export function liftReplyTabs(md) {
@@ -20,13 +18,4 @@ export function liftReplyTabs(md) {
     const prose = block.replace(BUTTON, (_, label) => `**${label}**`);
     return [prose, ...buttons].join("\n\n");
   }).join("");
-}
-
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const CHOICE_LINK = new RegExp(`\\[(${CHOICE_REPLIES.map(escape).join("|")})\\]\\((?!/action/)[^)\\s]*\\)`, "gi");
-
-/** A choice Blot was given as a tab but wrote with another address (its site, say) is put back as the tab. */
-export function restoreChoiceTabs(md) {
-  if (!md) return md;
-  return md.replace(CHOICE_LINK, (_, label) => `[${label}](/action/say?text=${encodeURIComponent(label)})`);
 }

@@ -26,9 +26,8 @@ import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createBuildCampaignTool } from "./buildCampaign";
-import { createProposeAdScenesTool } from "./proposeAdScenes";
-import { createConfirmAdScenesTool } from "./confirmAdScenes";
 import { createProposeStrategyTool } from "./proposeStrategy";
+import { createProposeAdAnglesTool } from "./proposeAdAngles";
 import { PHASES, inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
@@ -229,16 +228,23 @@ export function buildSimpleTools(ctx = {}) {
 
 // The campaign steps each get only the tools their work needs, so a step can't be
 // skipped by a tool that belongs to a later one.
+//
+// ⚠️ THE BUILD STEP HOLDS BOTH, AND THAT IS THE ONE-SHOT. Writing the strategy and
+// building it used to be two steps with the owner's approval between them; owner call
+// 2026-09-18 removed the approval, so both tools belong to the same turn and Blot calls
+// them back to back. Handing it only propose_strategy here is what would put the build
+// a round trip away again.
+//
+// ⚠️ THE ANGLES STEP HOLDS ONLY ITS OWN TOOL, and must. Giving it build_campaign would let
+// a turn skip the one approval left — the ads the owner is still reading.
 const STEP_TOOLS = {
-  [PHASES.STRATEGY]: ["propose_strategy"],
-  [PHASES.CREATIVES]: ["propose_ad_scenes", "confirm_ad_scenes", "build_campaign"],
-  [PHASES.BUILD]: ["build_campaign"],
+  [PHASES.ANGLES]: ["propose_ad_angles"],
+  [PHASES.BUILD]: ["propose_strategy", "build_campaign"],
 };
 
 const STEP_TOOL_FACTORIES = {
+  propose_ad_angles: createProposeAdAnglesTool,
   propose_strategy: createProposeStrategyTool,
-  propose_ad_scenes: createProposeAdScenesTool,
-  confirm_ad_scenes: createConfirmAdScenesTool,
   build_campaign: createBuildCampaignTool,
 };
 

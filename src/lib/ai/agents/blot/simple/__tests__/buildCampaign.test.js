@@ -41,16 +41,14 @@ const scene = (adIndex, over = {}) => ({
   ad_index: adIndex, scene: `approved shot ${adIndex}`, approved_at: "2026-09-14T00:00:00.000Z", ...over,
 });
 
-function conversationFor({ ads, scenes = [], agreed = true }) {
+function conversationFor({ ads }) {
   return {
     metadata: {
       campaign_strategy: {
         version: 2, product_id: PRODUCT, current: 1,
         versions: [{ n: 1, strategy: strategyWith(ads) }],
-        agreed_at: agreed ? "2026-09-14T00:00:00.000Z" : null, agreed_version: agreed ? 1 : null,
       },
       campaign_research: { product_id: PRODUCT, intake: { goal: "profitable sales", objective: "SALES" } },
-      approved_ad_scenes: { scenes },
     },
   };
 }
@@ -85,37 +83,30 @@ describe("build_campaign", () => {
     expect(Object.keys(tool.inputSchema.shape)).toEqual([]);
   });
 
+  /**
+   * ⚠️ ONE REFUSAL LEFT. The owner's agreement and an approved picture per ad were both
+   * gates here; each went with the step that set it. Nothing else may be added back as a
+   * gate without a step that can satisfy it, or the build refuses forever.
+   */
   describe("refuses before anything is written", () => {
     it("when there is no strategy", async () => {
       const out = await run({ metadata: {} });
-      expect(out.error).toBe("strategy_not_agreed");
-      expect(runCampaignPlanEmit).not.toHaveBeenCalled();
-    });
-
-    it("when the current strategy is not agreed", async () => {
-      const out = await run(conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)], agreed: false }));
-      expect(out.error).toBe("strategy_not_agreed");
+      expect(out.error).toBe("no_strategy");
       expect(out.say_to_user).toBeTruthy();
-      expect(runCampaignPlanEmit).not.toHaveBeenCalled();
-    });
-
-    it("when an ad that needs a picture has none approved, naming drafted and undrafted ads apart", async () => {
-      const ads = [...THREE_ADS, ad("Proof")];
-      const out = await run(conversationFor({ ads, scenes: [scene(1), scene(2, { approved_at: null })] }));
-
-      expect(out.error).toBe("scenes_not_approved");
-      // Ad 1 runs the owner's finished ad, so it never needs a scene.
-      expect(out.unapproved_ad_indexes).toEqual([2, 3]);
-      expect(out.unapproved_ads_say).toBe("Ad 3 and Ad 4");
-      expect(out.say_to_user).toMatch(/Ad 3 is drafted and shown, so don't redraft: call confirm_ad_scenes/);
-      expect(out.say_to_user).toMatch(/Ad 4 has no picture yet: draft with propose_ad_scenes/);
       expect(runCampaignPlanEmit).not.toHaveBeenCalled();
       expect(flippedToGenerating()).toBe(false);
     });
+
+    it("and nothing else: a recorded strategy is enough to build", async () => {
+      const out = await run(conversationFor({ ads: [...THREE_ADS, ad("Proof")] }));
+      expect(out.error).toBeUndefined();
+      expect(out.build_started).toBe(true);
+      expect(runCampaignPlanEmit).toHaveBeenCalled();
+    });
   });
 
-  it("emits the plan from the agreed strategy", async () => {
-    await run(conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)] }));
+  it("emits the plan from the recorded strategy", async () => {
+    await run(conversationFor({ ads: THREE_ADS }));
     const { args } = vi.mocked(runCampaignPlanEmit).mock.calls[0][0];
     expect(args).toMatchObject({
       product_id: PRODUCT, objective: "SALES", objective_origin: "user_stated", budget_origin: "user_stated",
@@ -127,29 +118,26 @@ describe("build_campaign", () => {
   it("leaves out a landing page research already read, and passes on one it never had", async () => {
     const checked = { destination_check: { url: "https://blot.dev", status: "issues", findings: [{ issue: "Slow on phones", fix: "Trim scripts", severity: "important" }] } };
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit(checked));
-    const read = conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)] });
+    const read = conversationFor({ ads: THREE_ADS });
     read.metadata.campaign_research.sections = { page: { read: true } };
     expect((await run(read)).landing_page_note).toBeUndefined();
 
     vi.clearAllMocks();
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit(checked));
-    expect((await run(conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)] }))).landing_page_note).toContain("Slow on phones");
+    expect((await run(conversationFor({ ads: THREE_ADS }))).landing_page_note).toContain("Slow on phones");
   });
 
   it("returns a pipeline bounce verbatim and seeds nothing", async () => {
     const bounce = JSON.stringify({ error: "missing_economics", say_to_user: "need a margin" });
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(bounce);
-    const out = await createBuildCampaignTool(contextFor(conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)] }))).execute({});
+    const out = await createBuildCampaignTool(contextFor(conversationFor({ ads: THREE_ADS }))).execute({});
     expect(out).toBe(bounce);
     expect(writeDraft).not.toHaveBeenCalled();
     expect(markStrategyBuilt).not.toHaveBeenCalled();
   });
 
   describe("on a successful emit", () => {
-    const convo = () => conversationFor({
-      ads: THREE_ADS,
-      scenes: [scene(0, { reference_asset_id: LIBRARY_REF, fidelity: "exact" }), scene(1), scene(2, { reference_asset_id: LIBRARY_REF, fidelity: "exact" })],
-    });
+    const convo = () => conversationFor({ ads: THREE_ADS });
 
     it("seeds one box per ad in strategy order, ad_index = position", async () => {
       const out = await run(convo());
@@ -161,27 +149,30 @@ describe("build_campaign", () => {
       expect(out.ad_count_note).toBeUndefined();
     });
 
-    it("gives every box the copy the owner agreed", async () => {
+    it("gives every box the copy the strategy recorded", async () => {
       await run(convo());
       expect(seededBoxes().map((b) => b.agreed_copy)).toEqual(THREE_ADS.map((a) => ({ primary_text: a.primary_text, headline: a.headline })));
     });
 
-    it("drops the owner's finished ad in as it is, and a scene left at its index can't displace it", async () => {
+    /**
+     * ⚠️ NO BOX CARRIES A SCENE. Nothing in chat writes one now, and generateOneCreative
+     * art-directs each ad at render time from the angle and copy on the box. A box arriving
+     * with a scene would silently skip that.
+     */
+    it("drops the owner's finished ad in as it is, and leaves every picture to the art director", async () => {
       await run(convo());
-      const [finished, generated, copied] = seededBoxes();
+      const [finished, generated] = seededBoxes();
       expect(finished.provided_image).toEqual({ asset_id: FINISHED, use: "drop_in" });
-      expect(finished.approved_scene).toBeNull();
+      expect(seededBoxes().every((b) => !b.approved_scene)).toBe(true);
       expect(generated.provided_image).toBeNull();
-      expect(generated.approved_scene.scene).toBe("approved shot 1");
-      expect(copied.provided_image).toEqual({ asset_id: LIBRARY_REF, use: "replicate" });
     });
 
-    it("binds a Research ad by url when the approved scene names no library image", async () => {
+    it("binds a Research ad by url when it names no library image", async () => {
       const ads = [ad("Copy that ad", { creative_source: "owner_reference", asset_id: null })];
-      await run(conversationFor({ ads, scenes: [scene(0, { fidelity: "exact" })] }), {
+      await run(conversationFor({ ads }), {
         history: [{ role: "user", content: "copy this", metadata: { reference_image_urls: [REF_URL] } }],
       });
-      expect(seededBoxes()[0].provided_image).toEqual({ asset_id: null, use: "replicate", url: REF_URL });
+      expect(seededBoxes()[0].provided_image).toEqual({ asset_id: null, use: "like_this", url: REF_URL });
     });
 
     it("hands the cohort to generation with every gate closed, then marks the strategy built", async () => {
@@ -194,31 +185,19 @@ describe("build_campaign", () => {
       expect(markStrategyBuilt).toHaveBeenCalledWith(expect.objectContaining({ planId: PLAN, conversationId: "conv-1" }));
     });
 
-    it("generates nothing when an approval is gone by the time the boxes are seeded", async () => {
-      const conversation = convo();
-      vi.mocked(runCampaignPlanEmit).mockImplementation(async () => {
-        conversation.metadata.approved_ad_scenes = { scenes: [scene(1)] };
-        return okEmit();
-      });
-      const out = await run(conversation);
-      expect(out).toMatchObject({ error: "scenes_not_approved", plan_id: PLAN, unapproved_ad_indexes: [2] });
-      expect(writeDraft).not.toHaveBeenCalled();
-      expect(flippedToGenerating()).toBe(false);
-    });
-
-    it("builds every agreed ad and says so when the plan counts a different number", async () => {
+    it("builds every recorded ad and says so when the plan counts a different number", async () => {
       vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit({ test_structure: { ad_count: 2 } }));
       const out = await run(convo());
       expect(seededBoxes()).toHaveLength(3);
       expect(out.ad_count).toBe(3);
-      expect(out.ad_count_note).toMatch(/plan brief counts 2 ads, and the agreed strategy has 3/);
+      expect(out.ad_count_note).toMatch(/plan brief counts 2 ads, and the recorded strategy has 3/);
     });
   });
 
   it("returns a plan that already has creatives as it is, without re-seeding", async () => {
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit(undefined, { already_existed: true }));
     vi.mocked(loadDraft).mockResolvedValueOnce({ creatives: [{ ad_index: 0 }], locked_state: {} });
-    const out = await run(conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)] }));
+    const out = await run(conversationFor({ ads: THREE_ADS }));
     expect(out).toMatchObject({ plan_id: PLAN, already_existed: true, build_started: false });
     expect(writeDraft).not.toHaveBeenCalled();
     expect(markStrategyBuilt).not.toHaveBeenCalled();
@@ -226,7 +205,7 @@ describe("build_campaign", () => {
 
   it("resumes seeding on a plan that exists with no creatives", async () => {
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit(undefined, { already_existed: true }));
-    const out = await run(conversationFor({ ads: THREE_ADS, scenes: [scene(1), scene(2)] }));
+    const out = await run(conversationFor({ ads: THREE_ADS }));
     expect(out).toMatchObject({ plan_id: PLAN, build_started: true });
     expect(seededBoxes()).toHaveLength(3);
     expect(flippedToGenerating()).toBe(true);

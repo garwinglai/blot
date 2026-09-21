@@ -17,9 +17,8 @@ export const TOOL_THINKING_STEPS = {
   consult_campaign_summary: "Pulling campaign overview...",
   consult_brand_context: "Loading your brand kit...",
 
+  propose_ad_angles: "Checking the ads hold up...",
   propose_strategy: "Checking the strategy's numbers...",
-  propose_ad_scenes: "Deciding what each ad should show...",
-  confirm_ad_scenes: "Locking the shots in...",
   build_campaign: "Building your campaign...",
   generate_remaining_creatives: "Finishing the ads that are still empty...",
   add_ad: "Adding the ad...",
@@ -52,11 +51,11 @@ export const TOOL_REPEAT_STEPS = {
  * without an entry hands the line back to the turn's resting status.
  */
 export const TOOL_RESULT_STEPS = {
+  propose_ad_angles: (r) => (r?.recorded === false ? "Reworking what the check caught..."
+    : r?.version > 1 ? "Writing up what changed..." : "Writing up the ads..."),
   propose_strategy: (r) => (r?.recorded === false ? "Fixing what the numbers check caught..."
     : r?.version > 1 ? "Writing up what changed..." : "Writing up your strategy..."),
-  propose_ad_scenes: (r) => (r?.error ? "Working out what the drafts need..." : "Writing up what each ad will show..."),
-  confirm_ad_scenes: (r) => (r?.error ? "Working out what the shots need..."
-    : r?.awaiting_approval?.length ? "Noting which shots still need your go..." : "Starting the build..."),
+  build_campaign: (r) => (r?.error ? "Working out what the build needs..." : "Writing up what you're getting..."),
 };
 
 // THINKING_INTENTS lived here: a set of modes that "benefit from extended

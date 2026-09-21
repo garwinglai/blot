@@ -6,10 +6,11 @@
  * (persistSharedAssetIds), which is the one the build_campaign flow has.
  *
  * ⚠️ RUN THIS BEFORE ANY TURN CAN RETURN EARLY. Live 2026-09-17: the first campaign
- * message shared three finished ads AND asked for three ads, but that turn answers with
- * the build-method card and returns before the main path, so nothing was saved. Research
+ * message shared three finished ads AND asked for three ads, but that turn answered with
+ * the build-method card and returned before the main path, so nothing was saved. Research
  * two turns later saw no creatives, and Blot designed three ads from scratch over the
- * owner's own.
+ * owner's own. That card is gone, but the new-campaign card still returns early and the
+ * next one will too — this stays ahead of all of them.
  *
  * Best-effort on both writes: a failure costs the memory of an asset, never the turn.
  */

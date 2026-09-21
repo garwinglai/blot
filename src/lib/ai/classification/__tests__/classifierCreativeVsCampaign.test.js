@@ -5,9 +5,8 @@ import path from "node:path";
 /**
  * The classifier must know an ad CREATIVE from an ad CAMPAIGN.
  *
- * ⚠️ THE BUG THIS GUARDS. Live 2026-09-08: typing "Generate an ad" in chat put up
- * the campaign-build fork ("Two ways to do this — Have Blot generate / You build
- * the campaign") instead of making an ad. Measured against the real classifier,
+ * ⚠️ THE BUG THIS GUARDS. Live 2026-09-08: typing "Generate an ad" in chat started a
+ * campaign build instead of making an ad. Measured against the real classifier,
  * "Generate an ad" returned `plan` while "Generate an ad for my product" and "make
  * me an ad image" both returned `converse` — so the classifier understood the
  * fuller phrasings and had nowhere to put the bare one.
@@ -17,12 +16,11 @@ import path from "node:path";
  * the whole plan/converse decision as "ACTION INTENT vs QUESTION". "Generate an ad"
  * is unambiguously action intent, so that binary sent it to `plan` every time.
  *
- * ⚠️ WHY THIS COSTS MORE THAN A MISROUTE. `plan` makes shouldAskBuildMethod true,
- * and runBuildMethodChoiceTrigger runs INSTEAD of runBlot — a deterministic card,
- * no LLM call. So Blot never reasons about the message at all and cannot offer the
- * creative path even though generate_ad is always registered. `converse` is
- * recoverable (Blot can still ask, and can still start a campaign); `plan` is not.
- * That asymmetry is why the tie-break resolves to converse.
+ * ⚠️ WHY THIS COSTS MORE THAN A MISROUTE. `plan` makes startsBlotBuild true, which
+ * stamps the chat as a campaign build and puts the turn into intake. `converse` is
+ * recoverable (Blot can still ask, and can still start a campaign); `plan` drags the
+ * whole chat onto a campaign the owner never asked for. That asymmetry is why the
+ * tie-break resolves to converse.
  *
  * ⚠️ THIS IS A SOURCE GUARD, NOT AN EVAL. classifyMode is an LLM call, so asserting
  * its verdict would put a paid, non-deterministic request in the unit suite. The

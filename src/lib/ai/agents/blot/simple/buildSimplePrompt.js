@@ -21,7 +21,6 @@ import {
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
-import { renderAdScenesBlock } from "@/lib/ads/creative/approvedScenes";
 import { renderShotMenuBlock } from "@/lib/ads/creative/shotMenu";
 import { renderChatDraftsBlock } from "@/lib/ads/creative/chatPromptDrafts";
 import { renderVideoJobsBlock } from "@/lib/ads/creative/videoJobs";
@@ -274,9 +273,6 @@ export function buildSimplePromptParts({
   priorKnowledge = null,
   // Competitor searches already run in this conversation (collectPriorResearch).
   priorResearch = [],
-  // Ad pictures already drafted this conversation (readApprovedScenes), so a go
-  // approves what the owner read instead of re-drafting it.
-  adScenes = [],
   // Chat image prompts awaiting the user's go (readChatDrafts). Same reason.
   chatDrafts = [],
   videoJobs = [],
@@ -391,14 +387,6 @@ export function buildSimplePromptParts({
   // its turn and Blot re-buys the same Ad Library page a few turns later.
   const priorResearchBlock = renderPriorResearchBlock(priorResearch);
   if (priorResearchBlock) parts.push(priorResearchBlock);
-
-  // Pictures already drafted this chat. Same family again: a tool result dies at the
-  // end of its turn, so without this Blot forgets it drafted them and re-drafts on
-  // the very turn the user says "looks good".
-  // `building` turns on the empty-state line: on the campaign path, "no shot exists
-  // yet" is the fact that stops a picture being described before one is drafted.
-  const adScenesBlock = renderAdScenesBlock(adScenes, { building: mode !== "analyze" });
-  if (adScenesBlock) parts.push(adScenesBlock);
 
   // Chat image prompts the user has been shown and not yet approved. Same family
   // again, same reason: the tool result carrying the draft_id dies at the end of its

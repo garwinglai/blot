@@ -539,9 +539,26 @@ export function WorkspaceProvider({ children }) {
     );
   }, []);
 
+  /**
+   * Blot is mid-build on a campaign, so the Campaigns panel can stand a row in for the
+   * draft that does not exist yet. `{ productName }` while it runs, null otherwise.
+   *
+   * ⚠️ STATE, NOT AN EVENT, AND THAT DISTINCTION IS THE WHOLE BUG IT FIXES. This was a
+   * `blot:campaign-building` window event, like `blot:chat-stop` next to it. That seam is
+   * right for a COMMAND — fire once, act now — and wrong for a FACT that stays true for
+   * three minutes: the chat dispatched it and then opened the panel, so on the main path
+   * (panel closed, which is the entire reason the feature exists) the listener did not
+   * exist yet and the only copy of the signal was gone. Live 2026-09-20.
+   *
+   * Held here because it outlives any one panel: read on every render by whoever is
+   * mounted, at whatever point they mount, with no ordering to get wrong.
+   */
+  const [campaignBuilding, setCampaignBuilding] = useState(null);
+
   return (
     <WorkspaceContext.Provider value={{
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
+      campaignBuilding, setCampaignBuilding,
       canvasModal, openCanvasModal, closeCanvasModal,
       chatScope, newChatSignal, librarySignal, isUnlocked,
       // ⚠️ The chat calls this setActiveConversationId and just mirrors its id in.

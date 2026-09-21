@@ -27,7 +27,9 @@ export function chatIsBuildingNewCampaign(conversation) {
   const metadata = conversation?.metadata || {};
   // Built already, or pinned to a campaign: the chat has a campaign, not a build.
   if (metadata.active_plan_id || metadata.campaign_id) return false;
-  // The owner took the pen. The draft they fill in is the subject.
+  // The owner took the pen. The draft they fill in is the subject. Only chats from
+  // before the chat fork was removed carry this — nothing writes "manual" now — but
+  // those conversations are live, so the guard stays.
   if (metadata.build_method?.choice === "manual") return false;
   if (metadata.working_draft) return true;
   return hasCampaignIntent({

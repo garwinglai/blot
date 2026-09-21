@@ -64,14 +64,18 @@ describe("the owner's own numbers", () => {
   });
 });
 
+/**
+ * Nobody is asked where leads go any more — settleLeadDestination derives it from whether
+ * the product has a website link. This still reads their words, because a derivation must
+ * never overrule something the owner actually said, and nothing else hears it.
+ */
 describe("where leads go", () => {
-  it("takes a tapped choice word for word, and a typed one only when it names one place", () => {
-    expect(verifyIntake({ lead_destination: "unsaid" }, t("Use an Instant Form")).lead_destination).toBe("INSTANT_FORM");
+  it("takes a typed choice only when it names one place", () => {
     expect(verifyIntake({ lead_destination: "website" }, t("send them to my site please")).lead_destination).toBe("WEBSITE");
     expect(verifyIntake({ lead_destination: "website" }, t("send them to blot.dev")).lead_destination).toBe("WEBSITE");
+    expect(verifyIntake({ lead_destination: "instant_form" }, t("just use a lead form")).lead_destination).toBe("INSTANT_FORM");
     expect(verifyIntake({ lead_destination: "instant_form" }, t("a form on my website")).lead_destination).toBeNull();
     expect(verifyIntake({ lead_destination: "website" }, t("$50/day for signups")).lead_destination).toBeNull();
-    expect(verifyIntake({ lead_destination: "unsaid" }, t("Send leads to my website", "1 in 10 convert")).lead_destination).toBe("WEBSITE");
   });
 });
 

@@ -519,6 +519,11 @@ async function buildCohortCreativesImpl({
         // box by applyApprovedScenes when build_campaign seeded the cohort. Present
         // ⇒ generateOneCreative renders this text and never art-directs its own.
         approvedScene: box?.approved_scene || null,
+        // ⚠️ AND THE SHORTER VERSION OF THE SAME THING: a line the owner said this ad's
+        // picture should show, agreed on the ads step. generateOneCreative treats it as
+        // userScene, so it leads the direction and the art director works within it.
+        // Without this the request is read, agreed, and then silently dropped.
+        scenePrompt: box?.angle?.picture_direction || null,
         creativeCtx,
       };
       const directedOverlayText = pictureWordsForBox(box, cohortBriefs);

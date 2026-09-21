@@ -32,12 +32,16 @@ describe("testReads", () => {
       cvr: [{ name: "Unbounce", year: 2025, url: "https://unbounce.com/conversion-benchmark-report" }],
     };
     const searched = buildEconomicsOption({ objective: "LEADS", projected: { cents: 2000, estimate_basis: "searched", sources }, daily_budget_cents: 5000 });
-    expect(searched.projected_cost_from).toContain("benchmark pages fetched for this segment");
+    // ⚠️ THE NUMBER AND ITS ORIGIN ARE ONE STRING. As two fields, the model quoted the
+    // number and dropped the origin, and the owner saw "$94 a lead" from nowhere.
+    expect(searched.projected_cost_basis).toContain("benchmark reports for this category");
+    expect(searched.projected_cost_basis).toMatch(/^\$\d+ per lead is/);
     expect(searched.benchmark_sources).toEqual([
       "Databox (2026): https://databox.com/meta-benchmarks",
       "Unbounce (2025): https://unbounce.com/conversion-benchmark-report",
     ]);
     const recalled = buildEconomicsOption({ objective: "LEADS", projected: { cents: 2000, estimate_basis: "recalled" }, daily_budget_cents: 5000 });
-    expect(recalled.projected_cost_from).toContain("from the model's memory");
+    expect(recalled.projected_cost_basis).toContain("No benchmark report backed it");
+    expect(recalled.projected_cost_basis).toMatch(/^\$\d+ per lead is/);
   });
 });

@@ -19,8 +19,8 @@ const classificationSchema = z.object({
   // Only meaningful when a plan already exists in this conversation, or a
   // campaign is open on screen beside it. True when the user wants a
   // SEPARATE/NEW campaign rather than to work on that one. Drives the
-  // deterministic "Edit current plan / Start new campaign" card, and whether
-  // the build-method card goes up over a campaign that is open.
+  // deterministic "Edit current plan / Start new campaign" card, and whether a
+  // campaign asked for over one that is open starts a new build.
   new_campaign_intent: z.boolean(),
   discovery: z.object({
     occasion: z.string().nullable().describe("Why they want to run ads, or null if not mentioned"),

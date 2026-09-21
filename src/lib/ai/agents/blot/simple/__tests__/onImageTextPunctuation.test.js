@@ -10,8 +10,6 @@
  */
 
 import { describe, it, expect } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
 import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
 
 describe("on-image headline punctuation", () => {
@@ -38,20 +36,4 @@ describe("on-image headline punctuation", () => {
   // Source-level, because the tool needs a live model and a database to invoke.
   // It asserts the wiring exists at all — the failure this guards is not the
   // transform being wrong, it is the headline never reaching it, which is
-  // exactly how this surface went unprotected while the sibling one was covered.
-  it("is actually applied to on_image_text in proposeAdScenes", () => {
-    const src = fs.readFileSync(
-      path.join(process.cwd(), "src/lib/ai/agents/blot/simple/proposeAdScenes.js"),
-      "utf8",
-    );
-    // ⚠️ ASSERTED AT sceneFactsFor, NOT AT THE artDirectAd CALL. The strip used to sit
-    // on the headline argument alone, so the brief was clean and the STORED record kept
-    // the em dash — and pictureWordsForBox feeds that record to the build as
-    // directedOverlayText, which is the drawn headline on a replication. Live 2026-08-19
-    // conv 6eb74842: scene "leaking money. Free.", record "leaking money — free."
-    // One resolved value now serves both, so they cannot disagree again.
-    expect(src).toMatch(/on_image_text:\s*stripBannedFromText\(/);
-    expect(src).toMatch(/headline:\s*isVideo\s*\?\s*null\s*:\s*\(sceneFactsFor\(ad\)\.on_image_text/);
-    expect(src).toMatch(/import \{ stripBannedFromText \}/);
-  });
 });

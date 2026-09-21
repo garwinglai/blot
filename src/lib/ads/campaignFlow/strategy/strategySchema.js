@@ -22,7 +22,7 @@ export const EVIDENCE_SOURCES = Object.freeze(["product", "brand", "page", "acco
 export const OFFER_TYPES = Object.freeze(["discount_percent", "discount_fixed", "free_shipping_threshold", "bundle", "guarantee", "lead_magnet", "subscribe_and_save"]);
 export const CREATIVE_SOURCES = Object.freeze(["owner_asset", "owner_reference", "generate"]);
 
-const adSchema = z.object({
+export const adSchema = z.object({
   angle: z.string().describe("The angle in a few plain words. Ads that share this label test the same angle."),
   angle_strategy: z.enum(ANGLE_STRATEGIES).describe("The buyer motivation it attacks. No two angles in a set share one."),
   buyer_reason: z.string().describe("The specific reason this buyer acts on it."),

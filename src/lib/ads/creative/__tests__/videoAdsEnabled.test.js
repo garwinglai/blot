@@ -128,12 +128,11 @@ describe("every path that could choose a video", () => {
     expect(out.success).toBe(VIDEO_ADS_ENABLED);
   });
 
-  it("2. the scene tool's media_format", async () => {
-    const mod = await import("@/lib/ai/agents/blot/simple/proposeAdScenes");
-    // The tool builds its own schema; assert through the exported enum source.
+  // The scene tool this used to read through is gone — nothing in chat drafts a
+  // picture now — so the format list is asserted directly.
+  it("2. the format list every picture is built from", async () => {
     const { AVAILABLE_AD_FORMATS: formats } = await import("../videoAdsEnabled");
     expect(formats.includes("video")).toBe(VIDEO_ADS_ENABLED);
-    expect(typeof mod.createProposeAdScenesTool).toBe("function");
   });
 
   it("3. the analysis refresh recommendation", async () => {

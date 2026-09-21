@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { deriveGaps, destinationQuestion } from "../gaps";
+import { deriveGaps, splitAskedGaps, ASKED_GAP_IDS, PRODUCT_GAP_IDS } from "../gaps";
+import { settleLeadDestination } from "../researchRecord";
 import { buildProductSection } from "../productSection";
 import { buildBrandSection } from "../brandSection";
 import { buildAccountSection } from "../accountSection";
@@ -13,29 +14,128 @@ const sectionsFor = ({ product, brandKit = {}, account = null, page = {}, stated
   page: buildPageSection(page),
 });
 
-// Where leads go is its own step after research (destinationQuestion), never a gap.
+/**
+ * Where leads go is DERIVED, never asked. The step that put the two options to the owner
+ * is gone: a product with a website link sends people there, one without runs a form.
+ */
 describe("where leads go", () => {
   const leads = [{ objective: "LEADS", priced: true, needs_lead_value: false }];
   const withPage = (url) => ({ economics: buildEconomicsSection(leads, { goal: "more signups" }), page: buildPageSection({ url, audit: { status: "ok" } }) });
 
-  it("lays out the website against the form when there is a website link", () => {
-    const q = destinationQuestion(withPage("https://www.northgate.studio/book"));
-    expect(q.options.map((o) => o.label)).toEqual(["Send leads to my website", "Use an Instant Form"]);
-    expect(q.why).toMatch(/^northgate\.studio keeps the signup/);
-    expect(q.why).toContain("needs a lead event it can see there");
+  it("sends leads to the website when the product has a link", () => {
+    expect(settleLeadDestination({}, withPage("https://www.northgate.studio/book")).lead_destination).toBe("WEBSITE");
   });
 
-  it("with no website link, explains the Instant Form and offers adding the link", () => {
-    const q = destinationQuestion({ ...withPage(null), product: { found: true, title: "Blot" } });
-    expect(q.why).toMatch(/^the product has no website link, so leads would go to an Instant Form/);
-    expect(q.options).toEqual([
-      { kind: "panel", label: "Add product website link", href: "/panel/products?searchQuery=Blot", field: "website link" },
-      { label: "Use an Instant Form", text: "Use an Instant Form" },
-    ]);
+  it("runs an Instant Form when it has none", () => {
+    expect(settleLeadDestination({}, withPage(null)).lead_destination).toBe("INSTANT_FORM");
+  });
+
+  // Nothing asks, so their own words are the only way they can override the derivation.
+  it("never overrules what the owner said", () => {
+    expect(settleLeadDestination({ lead_destination: "INSTANT_FORM" }, withPage("https://blot.dev")).lead_destination).toBe("INSTANT_FORM");
+  });
+
+  // A sales campaign has no leads, so the field would say something nobody decided.
+  it("leaves it unset when leads are not the result", () => {
+    const sales = { economics: buildEconomicsSection([{ objective: "SALES", priced: true }], {}), page: buildPageSection({ url: null }) };
+    expect(settleLeadDestination({}, sales).lead_destination).toBeUndefined();
   });
 
   it("is never one of the gaps", () => {
     expect(deriveGaps(withPage("https://blot.dev")).gaps.map((g) => g.id)).not.toContain("lead_destination");
+  });
+});
+
+/**
+ * ⚠️ A GAP EARNS A QUESTION TWO WAYS: it leaves nothing real to plan from, or it is a
+ * number only the owner has that the whole plan is priced on. Widening this to "would
+ * improve the plan" puts the questionnaire back.
+ */
+describe("which gaps are worth stopping for", () => {
+  const g = (id) => ({ id, label: id });
+
+  it("stops for nothing that is merely worth knowing", () => {
+    const { asked, reported } = splitAskedGaps([g("margin"), g("voice"), g("pixel_choice"), g("past_campaign_choice")]);
+    expect(asked).toEqual([]);
+    expect(reported).toHaveLength(4);
+  });
+
+  it("stops for no account, no chosen account, and unidentified pixel events", () => {
+    const ids = ["meta_connection", "ad_account_choice", "pixel_mapping"];
+    expect(splitAskedGaps(ids.map(g)).asked.map((x) => x.id)).toEqual(ids);
+  });
+
+  // ⚠️ Only the owner knows these and the whole plan is priced on them. They were briefly
+  // demoted to the handoff, which meant a subscription campaign was sized on one payment.
+  it("stops for what a subscriber is worth and how many leads close", () => {
+    expect(splitAskedGaps([g("customer_lifetime"), g("lead_value")]).asked).toHaveLength(2);
+  });
+
+  // pixel_mapping is a HARD gate on the emit itself (pixelMappingGate). Dropping it from
+  // this list means the build dies mid-way with nothing to show for the wait.
+  it("keeps the gap the plan emit itself refuses without", () => {
+    expect(ASKED_GAP_IDS).toContain("pixel_mapping");
+  });
+
+  it("splits a mixed list without losing any of it", () => {
+    const all = [g("margin"), g("ad_account_choice"), g("voice")];
+    const { asked, reported } = splitAskedGaps(all);
+    expect([...asked, ...reported]).toHaveLength(all.length);
+    expect(asked.map((x) => x.id)).toEqual(["ad_account_choice"]);
+  });
+});
+
+/**
+ * ⚠️ WHICH ECONOMICS QUESTION GETS ASKED IS THE BUSINESS'S CALL, NOT A LIST'S. The rules
+ * that raise them live in buildProductSection and buildEconomicsSection, so a one-off
+ * physical product is asked neither and that is correct.
+ */
+/**
+ * ⚠️ THE PRODUCT STEP ALWAYS HAS A BUTTON, AND THAT IS STRUCTURAL, NOT LUCK. The message's
+ * "set them on the product, then tell me when you're done" line hangs off a panel button
+ * existing. margin and product_type were chat-only, so a step missing just the margin
+ * rendered no button and no way to say they had finished (live 2026-09-19). All four of
+ * these live on the product record and are edited in the same panel, so all four point at
+ * it. A new product gap that does not would put the hole straight back.
+ */
+describe("every product detail opens the product panel", () => {
+  const row = { id: "p1", title: "Blot", price_cents: null, margin_percent: null, product_url: null, product_type: null };
+  it("gives all four a panel fix on the products panel", () => {
+    const gaps = deriveGaps({ product: buildProductSection(row), page: buildPageSection({ url: null }) }).gaps
+      .filter((g) => PRODUCT_GAP_IDS.includes(g.id));
+    expect(gaps.map((g) => g.id).sort()).toEqual([...PRODUCT_GAP_IDS].sort());
+    for (const g of gaps) {
+      expect(g.fix.kind, g.id).toBe("panel");
+      expect(g.fix.href, g.id).toMatch(/^\/panel\/products/);
+      expect(g.fix.field, g.id).toBeTruthy();
+    }
+  });
+});
+
+describe("the economics question each kind of business gets", () => {
+  const sub = { id: "p1", title: "Blot", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev", product_type: "subscription" };
+  const oneOff = { ...sub, product_type: "physical_product" };
+  const idsFor = (row, over = {}) => deriveGaps({
+    product: buildProductSection(row),
+    page: buildPageSection({ url: row.product_url }),
+    ...over,
+  }).gaps.map((g) => g.id);
+
+  it("asks a subscription what a subscriber is worth", () => {
+    expect(idsFor(sub)).toContain("customer_lifetime");
+    expect(idsFor(oneOff)).not.toContain("customer_lifetime");
+  });
+
+  it("asks a lead campaign how many leads become customers", () => {
+    const leads = { economics: buildEconomicsSection([{ objective: "LEADS", priced: true, needs_lead_value: true }], { goal: "more signups" }) };
+    expect(idsFor(oneOff, leads)).toContain("lead_value");
+    expect(idsFor(oneOff)).not.toContain("lead_value");
+  });
+
+  it("asks a one-off product neither, because price and margin are its whole economics", () => {
+    const ids = idsFor(oneOff);
+    expect(ids).not.toContain("customer_lifetime");
+    expect(ids).not.toContain("lead_value");
   });
 });
 
@@ -76,7 +176,11 @@ describe("deriveGaps", () => {
     const { gaps } = deriveGaps(sectionsFor({ product: { id: "p", title: "Ellie Pad" } }));
     const byId = Object.fromEntries(gaps.map((g) => [g.id, g]));
     expect(byId.price.fix).toEqual({ kind: "panel", href: "/panel/products?searchQuery=Ellie%20Pad", label: "Add product price", field: "price" });
-    expect(byId.margin.fix.kind).toBe("ask");
+    // ⚠️ THE PRODUCT'S OWN DETAILS ALL OPEN THE PRODUCT PANEL. margin and product_type used
+    // to be chat-only, which meant a product step missing just the margin rendered no button
+    // — and the "tell me when you're done" line hangs off that button. Typing still works.
+    expect(byId.margin.fix).toMatchObject({ kind: "panel", label: "Add product profit margin", field: "profit margin" });
+    expect(byId.margin.fix.href).toMatch(/^\/panel\/products/);
     expect(byId.buyer.fix.href).toBe("/panel/brandkit?tab=avatar");
     expect(byId.meta_connection.fix.href).toBe("/panel/integrations");
   });

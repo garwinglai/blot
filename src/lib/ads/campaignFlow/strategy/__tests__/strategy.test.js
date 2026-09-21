@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { strategyInputSchema } from "../strategySchema";
 import { computeStrategyMath } from "../strategyMath";
 import { checkStrategy } from "../checkStrategy";
-import { readStrategyRecord, currentStrategy, isAgreed } from "../strategyRecord";
+import { readStrategyRecord, currentStrategy } from "../strategyRecord";
 
 const BLOT = { id: "p1", title: "Blot", product_type: "subscription", price_cents: 5900, margin_percent: 75 };
 
@@ -259,11 +259,10 @@ describe("checkStrategy", () => {
 
 describe("strategy record", () => {
   it("reads only version 2 for the same product", () => {
-    const record = { version: 2, product_id: "p1", current: 2, versions: [{ n: 1 }, { n: 2 }], agreed_at: "t", agreed_version: 1 };
+    const record = { version: 2, product_id: "p1", current: 2, versions: [{ n: 1 }, { n: 2 }] };
     const conversation = { metadata: { campaign_strategy: record } };
     expect(readStrategyRecord(conversation, { productId: "p2" })).toBeNull();
     expect(readStrategyRecord({ metadata: { campaign_strategy: { version: 1, product_id: "p1" } } }, { productId: "p1" })).toBeNull();
     expect(currentStrategy(readStrategyRecord(conversation, { productId: "p1" })).n).toBe(2);
-    expect(isAgreed(record)).toBe(false);
   });
 });

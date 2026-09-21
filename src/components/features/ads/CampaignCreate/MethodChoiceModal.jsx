@@ -6,7 +6,7 @@ import { CAMPAIGN_METHODS } from "./campaignMethods";
 /**
  * The fork at the top of every new campaign: does Blot build it, or does the
  * owner, with Blot alongside? The wording of both options lives in
- * campaignMethods.js, shared with the chat card that asks the same question.
+ * campaignMethods.js, the one place the two methods are named.
  */
 export default function MethodChoiceModal({ isOpen, value, onChange, onCancel, onContinue }) {
   return (

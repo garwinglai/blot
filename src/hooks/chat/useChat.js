@@ -70,6 +70,7 @@ export function useChat(conversationId) {
   // CampaignLinkCard at the top of the streaming bubble so the user has an
   // anchor instead of a dead cursor while the plan articulator runs.
   const [streamingPlanPending, setStreamingPlanPending] = useState(false);
+  const [planPendingProduct, setPlanPendingProduct] = useState(null);
   const [latestPlanMessageId, setLatestPlanMessageId] = useState(null);
   const [planRevising, setPlanRevising] = useState(false);
 
@@ -417,9 +418,12 @@ export function useChat(conversationId) {
             if (isStale()) return;
             setThinkingStep(null);
           },
-          onPlanPending: () => {
+          onPlanPending: (data) => {
             if (isStale()) return;
             setStreamingPlanPending(true);
+            // Which product the draft being built is for, so the panel's row can name it
+            // ("Planning a campaign for Ellie Pad") rather than saying "your campaign".
+            setPlanPendingProduct(data?.product || null);
           },
           onPlanDocument: (data) => {
             if (isStale()) return;
@@ -816,6 +820,7 @@ export function useChat(conversationId) {
     streamingPromptForChoice,
     streamingPlanData,
     streamingPlanPending,
+    planPendingProduct,
     thinkingStep,
     pipelineSteps,
     error,

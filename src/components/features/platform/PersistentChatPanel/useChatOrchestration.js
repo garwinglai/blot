@@ -47,7 +47,7 @@ export function useChatOrchestration() {
     [uploadVideo, uploadImageFile],
   );
   const { products } = useProducts();
-  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openConvRequest, openPanel, closePanel, setActiveConversationId } = useWorkspace();
+  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openConvRequest, openPanel, closePanel, setActiveConversationId, setCampaignBuilding } = useWorkspace();
   // Is the draft already on screen? That is the Campaigns panel in its draft
   // view. Every auto-open below asks this before sliding the panel open over
   // something the user is already looking at.
@@ -82,7 +82,7 @@ export function useChatOrchestration() {
   const {
     messages, conversationData, conversationMissing, isLoading, isFetchingConversation,
     streamingContent, ackContent, streamingPromptForChoice, thinkingStep,
-    pipelineSteps, error, activePlanId, streamingPlanData, streamingPlanPending,
+    pipelineSteps, error, activePlanId, streamingPlanData, streamingPlanPending, planPendingProduct,
     sendMessage, abort: abortChat, clearError, refetchMessages, appendLocalNotice,
     latestPlanMessageId, planRevising, updateMessagePlanData,
     loadOlder, hasMoreOlder, isLoadingOlder,
@@ -828,6 +828,40 @@ export function useChatOrchestration() {
     }
     if (campaignId) openPanel("campaigns", { campaignId, draftView: true });
   }, [msgs, draftPanelOpen, openPanel, resolvedPlanId, plan]);
+
+  /**
+   * Blot has started the turn that writes the strategy and builds the draft.
+   *
+   * ⚠️ OPENED AT THE START OF THE WORK, NOT AT THE END OF IT. That turn runs for minutes
+   * and saves nothing until it lands, so opening the panel when the plan arrived left the
+   * owner watching a chat cursor with no sign that a campaign was being made. The panel
+   * goes to Drafts now and the building row stands in for the draft until the real one
+   * exists — the same row the "+ Campaign" path puts up, for the same reason.
+   *
+   * Left alone when they are already reading a draft: taking them off it to show a list
+   * of drafts is a downgrade, and it is the rule the two auto-opens below already follow.
+   */
+  const buildingRef = useRef(false);
+  useEffect(() => {
+    // ⚠️ ON THE TRANSITION, NEVER ON EVERY RUN. draftPanelOpen is a dependency, so this
+    // effect re-runs whenever any panel opens or closes. Clearing unconditionally there
+    // would take down a building row the "+ Campaign" path had put up, the moment the
+    // owner opened anything.
+    const was = buildingRef.current;
+    buildingRef.current = streamingPlanPending;
+    if (!streamingPlanPending) {
+      // The turn ended, however it ended. Without this a build that failed or was stopped
+      // leaves a spinner claiming work that is not happening.
+      if (was) setCampaignBuilding(null);
+      return;
+    }
+    if (was) return;
+    // ⚠️ SET BEFORE OPENING, AND IT HAS TO BE STATE FOR THAT TO BE SAFE. This was a window
+    // event dispatched on this line, with openPanel below it — so on the path that matters
+    // (panel closed) the panel mounted a tick later and the signal had already gone by.
+    setCampaignBuilding({ productName: planPendingProduct || null });
+    if (!draftPanelOpen) openPanel("campaigns", { listTab: "drafts" });
+  }, [streamingPlanPending, planPendingProduct, draftPanelOpen, openPanel, setCampaignBuilding]);
 
   // Auto-open the draft panel when a freshly BUILT plan lands (build_campaign or
   // propose_plan_document). The "View plan" pill still shows, but the user

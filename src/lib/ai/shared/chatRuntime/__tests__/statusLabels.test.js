@@ -11,7 +11,7 @@ describe("status labels through a campaign turn", () => {
     const rows = [
       "Reading your message...",
       "Researching your business...",
-      phaseSettings(PHASES.STRATEGY).restingStatus,
+      phaseSettings(PHASES.BUILD).restingStatus,
       TOOL_THINKING_STEPS.propose_strategy,
       TOOL_RESULT_STEPS.propose_strategy({ recorded: false, fix_these: ["x"] }),
       TOOL_REPEAT_STEPS.propose_strategy,
@@ -24,17 +24,27 @@ describe("status labels through a campaign turn", () => {
     expect(TOOL_RESULT_STEPS.propose_strategy({ recorded: true, version: 2 })).toBe("Writing up what changed...");
   });
 
-  it("never repeats a row while the pictures are drafted, approved and built", () => {
+  // One turn writes the strategy and then builds it, so its rows run back to back and
+  // any repeat between the two halves reads as the turn going round in a circle.
+  it("never repeats a row while the strategy is written and then built", () => {
     const rows = [
-      phaseSettings(PHASES.CREATIVES).restingStatus,
-      TOOL_THINKING_STEPS.propose_ad_scenes,
-      TOOL_RESULT_STEPS.propose_ad_scenes({ shots: [] }),
-      TOOL_THINKING_STEPS.confirm_ad_scenes,
-      TOOL_RESULT_STEPS.confirm_ad_scenes({ approved_ad_indexes: [0] }),
+      phaseSettings(PHASES.BUILD).restingStatus,
+      TOOL_THINKING_STEPS.propose_strategy,
+      TOOL_RESULT_STEPS.propose_strategy({ recorded: true, version: 1 }),
       TOOL_THINKING_STEPS.build_campaign,
+      TOOL_RESULT_STEPS.build_campaign({ build_started: true }),
     ];
     expect(new Set(rows).size).toBe(rows.length);
-    expect(phaseSettings(PHASES.BUILD).restingStatus).not.toBe(TOOL_THINKING_STEPS.build_campaign);
+  });
+
+  // A resumed turn only has the build left, so it must not promise the two or three
+  // minutes the first attempt did.
+  it("drops the estimate once the strategy is already on record", () => {
+    const fresh = phaseSettings(PHASES.BUILD, { strategy: null });
+    const resumed = phaseSettings(PHASES.BUILD, { strategy: { versions: [{ n: 1 }], current: 1 } });
+    expect(fresh.restingStatus).toMatch(/2-3 minutes/);
+    expect(resumed.restingStatus).not.toMatch(/minutes/);
+    expect(resumed.restingStatus).not.toBe(fresh.restingStatus);
   });
 
   it("keeps UI copy free of em dashes and semicolons", () => {
