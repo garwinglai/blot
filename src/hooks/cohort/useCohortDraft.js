@@ -11,6 +11,7 @@ import {
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { isLeaseStale } from "@/lib/ai/agents/blot/creativePhase/generation/leaseFreshness";
 import { broadcastPlanAdsUpdate } from "./planAdsBroadcast";
+import { revalidateAssets } from "@/hooks/brand/useAssets";
 
 /**
  * useCohortDraft(planId)
@@ -171,6 +172,22 @@ export function useCohortDraft(planId) {
       prevStatusRef.current === PHASE_STATUSES.GENERATING
       && currStatus === PHASE_STATUSES.READY_FOR_EDIT
     ) {
+      /**
+       * ⚠️ THE ASSET LIBRARY HAS TO HEAR ABOUT THIS TOO, AND IT USED NOT TO.
+       *
+       * This is the exact moment a batch's images become `assets` rows — written
+       * server-side by runBatch, so no client cache knows. The assets cache is fetched
+       * once on page load and configured `revalidateOnFocus: false` with a 60s dedupe,
+       * so it never refetches on its own. The result: every placement preview rendered
+       * "No 1/1 asset — Drop a 1:1 or 4:5 asset on this ad" for ads that had just been
+       * built, until the dedupe lapsed and it "blinked in", or the owner reloaded.
+       * Reported live 2026-09-10 on a two-ad build where both images existed.
+       *
+       * Fired before the event below for the same reason AdRegenerationApprovalCard
+       * does it: the listeners swap the real preview in, so a refresh after them is a
+       * refresh the owner watches happen.
+       */
+      revalidateAssets();
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("blot:generation-complete", {
           detail: { planId: validId },

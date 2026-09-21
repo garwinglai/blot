@@ -19,6 +19,8 @@
  * @param {Object} args.creativeContext - entry.creative_context: { plan_id, ad_index? }
  * @returns {Promise<{ draft, ad_index, status, counts, asset, warning? }>}
  */
+import { revalidateAssets } from "@/hooks/brand/useAssets";
+
 export async function commitCreativeWithVariants({ messageId, entryId, creativeContext }) {
   if (!messageId) throw new Error("Missing message id");
   if (!entryId) throw new Error("Missing entry id");
@@ -58,6 +60,21 @@ export async function commitCreativeWithVariants({ messageId, entryId, creativeC
       throw new Error(errBody?.error || `Use creative failed (${res.status})`);
     }
     json = await res.json();
+    /**
+     * ⚠️ REFRESH THE LIBRARY BEFORE ANNOUNCING, NOT AFTER.
+     *
+     * This route writes new `assets` rows server-side, and the editor's assets cache
+     * predates them — it is fetched once on page load and configured
+     * `revalidateOnFocus: false` with a 60s dedupe, so nothing refetches it on its own.
+     * `blot:ad-commit-end` is what tears the commit pane down and swaps the real
+     * preview in, so revalidating after it leaves a visible window where the box points
+     * at an id the editor cannot resolve into a picture.
+     *
+     * Same move, same reason, as AdRegenerationApprovalCard — whose comment says it
+     * outright: "refresh it BEFORE the draft lands, or the box points at an id the
+     * editor can't resolve into a picture yet."
+     */
+    await revalidateAssets().catch(() => {});
   } finally {
     // Always — a failed commit must clear the Ads page spinner too, or the box
     // spins forever on a request that already gave up.

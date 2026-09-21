@@ -26,6 +26,7 @@ export default function ReelsAdPreview({
   fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox in frame)
   width = 220,
   loading = false,        // asset id known, url still resolving
+  missing = false,        // asset id known, and the row is GONE — a different nothing
 }) {
   const hasMedia = hasPreviewableMedia(asset);
   const objectFit = fit === "contain" ? "object-contain" : "object-cover";
@@ -45,7 +46,7 @@ export default function ReelsAdPreview({
         </div>
       ) : (
         <div className="absolute inset-0">
-          <PreviewEmptyState aspectRatio="9/16" hint="Reels needs a 9:16 asset" />
+          <PreviewEmptyState aspectRatio="9/16" hint="Reels needs a 9:16 asset" missing={missing} />
         </div>
       )}
 

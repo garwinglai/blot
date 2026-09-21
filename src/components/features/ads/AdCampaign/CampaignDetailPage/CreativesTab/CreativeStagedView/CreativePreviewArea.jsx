@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowPathIcon, ChevronLeftIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useAssets } from "@/hooks/brand";
+import { useResolveAssetIds } from "@/hooks/brand/useResolveAssetIds";
 import {
   FeedAdPreview,
   StoriesAdPreview,
@@ -78,7 +79,9 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   // rawAssets, not assets: the transformed list renames mime_type -> mimeType
   // and is subject to the hook's own tab/search filters. A by-id lookup wants
   // the raw rows.
-  const { rawAssets, isLoading: assetsLoading } = useAssets();
+  // rawAssets only. `isLoading` is deliberately NOT read here any more — see the
+  // comment on mediaLoading below for why it was the wrong question.
+  const { rawAssets } = useAssets();
 
   // The request goes into chat via the same `blot:auto-send` pipe
   // CampaignDetailContent uses for plan-approval auto-prompts. Blot picks it up,
@@ -143,10 +146,23 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     ? { url: previewAsset.url, mime_type: previewAsset.mime_type || "" }
     : null;
 
-  // The ad carries an asset_id but the asset rows arrive on their own fetch, so
-  // there's a beat where we know an image exists and can't draw it yet. Tell the
-  // preview to hold a skeleton rather than claim the ad has no asset.
-  const mediaLoading = assetsLoading && Boolean(effectiveAssetId) && !assetForPreview;
+  /**
+   * ⚠️ THIS USED TO READ `assetsLoading && Boolean(effectiveAssetId) && !assetForPreview`
+   * AND THE FIRST TERM MADE THE WHOLE THING DEAD. SWR raises `isLoading` only when there
+   * is no cached data at all, and the workspace shell fetches the library on page load,
+   * so from the second render of a session onward it is false — the skeleton below was
+   * unreachable and every ad whose asset row had not been refetched rendered as an ad
+   * with NO asset. Live 2026-09-10: two freshly generated ads, both with real images,
+   * previewed as "No 1/1 asset" until the 60s dedupe lapsed.
+   *
+   * useResolveAssetIds ignores the fetch's opinion and asks whether the row exists,
+   * refreshes the library once when it does not, and can give up so a deleted asset
+   * does not spin. See its header.
+   */
+  const { resolving: mediaLoading, missing: mediaMissing } = useResolveAssetIds(
+    [effectiveAssetId],
+    rawAssets,
+  );
 
   const previewCopy = {
     primary_text: "primary_text" in liveOverlay
@@ -171,7 +187,12 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     const a = card?.asset_id ? (rawAssets || []).find((x) => x.id === card.asset_id) : null;
     return { ...card, asset: a ? { url: a.url, mime_type: a.mime_type || "" } : null };
   });
-  const cardsLoading = assetsLoading && previewCards.some((c) => c.asset_id && !c.asset);
+  // Same defect, same fix: a card pointing at an id we have no row for is unresolved,
+  // not a card without a picture.
+  const { resolving: cardsLoading } = useResolveAssetIds(
+    previewCards.map((c) => c?.asset_id),
+    rawAssets,
+  );
 
   // Regenerate only makes sense once there's a real ad on the page — media AND
   // copy to redraft. On an unstarted box (or one with just an image and no copy
@@ -236,7 +257,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
       )}
       {/* Ad title row: the name on the left, "Regenerate ad" on the right. Shared
           with the empty pane via AdTitleBar so both surfaces title the ad alike. */}
-      <AdTitleBar creative={creative} readOnly={readOnly}>
+      <AdTitleBar creative={creative} planData={planData} readOnly={readOnly}>
         {showRegenerate && !readOnly && (
           <RegenerateAllButton
             onClick={() => setRegenOpen(true)}
@@ -320,6 +341,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                     aspectRatio="auto"
                     width={PREVIEW_WIDTH}
                     loading={mediaLoading}
+                    missing={mediaMissing}
                   />
                 )}
                 {activeTab === "stories" && (
@@ -332,6 +354,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                     fit="contain"
                     width={PREVIEW_WIDTH}
                     loading={mediaLoading}
+                    missing={mediaMissing}
                   />
                 )}
                 {activeTab === "reels" && (
@@ -344,6 +367,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                     fit="contain"
                     width={PREVIEW_WIDTH}
                     loading={mediaLoading}
+                    missing={mediaMissing}
                   />
                 )}
               </>

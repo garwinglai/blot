@@ -29,6 +29,7 @@ export default function FeedAdPreview({
   fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox on gray)
   width = 320,
   loading = false,        // asset id known, url still resolving
+  missing = false,        // asset id known, and the row is GONE — a different nothing
 }) {
   // "auto": render the image at its NATURAL aspect (no fixed frame, no
   // letterbox) — matches the real feed, where a 1:1 shows square and a 4:5 shows
@@ -112,7 +113,7 @@ export default function FeedAdPreview({
         // ratio — and let the real media resize it on arrival.
         <MediaSkeleton aspectRatio={natural ? "1 / 1" : ar} />
       ) : (
-        <PreviewEmptyState aspectRatio={ar} hint="Drop a 1:1 or 4:5 asset on this ad" />
+        <PreviewEmptyState aspectRatio={ar} hint="Drop a 1:1 or 4:5 asset on this ad" missing={missing} />
       )}
 
       {/* CTA card */}

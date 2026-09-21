@@ -18,9 +18,10 @@ import SavedIndicator from "./SavedIndicator";
  * Render one entry from chat_messages.metadata.generated_images.
  *
  * Three visual states:
- *   - Unsaved (default): thumbnail + derivation label + "Save to library" button
+ *   - Unsaved (default): thumbnail + derivation label + "Save to my creatives"
  *   - Saving:            button shows spinner state
- *   - Saved / uploaded:  SavedIndicator badge replaces the button
+ *   - Saved:             "View" opens the creative where it landed
+ *   - Used / uploaded:   SavedIndicator badge replaces the button
  *
  * Save action calls useAssets.saveGeneratedImage which hits
  * /api/assets/save-generated; the server downloads the URL into Storage,
@@ -48,6 +49,13 @@ export default function GeneratedImageCard({
   // Which outcome happened this session, so the badge reads correctly:
   // null | "saved" (library only) | "used" (committed into a cohort box).
   const [outcome, setOutcome] = useState(null);
+  // The card takes the image's shape. A 4:5 or 16:9 creative in a square box
+  // sat between dead bands, and the bands read as part of the ad. Generated
+  // entries carry their pixel dimensions; uploads don't, so the <img> reports
+  // its own natural size on load and the card re-shapes then.
+  const [ratio, setRatio] = useState(
+    entry?.width > 0 && entry?.height > 0 ? entry.width / entry.height : null,
+  );
   const busy = busyAction !== null;
 
   // Above the early return, with the other hooks. A malformed entry used to bail
@@ -70,6 +78,25 @@ export default function GeneratedImageCard({
   const adNumber = Number.isInteger(creativeContext?.ad_index)
     ? creativeContext.ad_index + 1
     : null;
+
+  // Square until the shape is known, then the real one. The longest side is
+  // what's bounded, so a row of mixed shapes stays scannable and a tall ad
+  // doesn't push the reply off screen. Portrait stops narrowing at a floor —
+  // below that the action bar underneath has no room to lay itself out.
+  const shape = ratio || 1;
+  const longSide = expanded ? 450 : 260;
+  const cardWidth =
+    shape >= 1
+      ? longSide
+      : Math.max(expanded ? 260 : 200, Math.round(longSide * shape));
+
+  // Uploads and older entries carry no dimensions, so read them off the
+  // decoded image instead of leaving the card on its square placeholder.
+  function handleImageLoad(e) {
+    const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+    if (w > 0 && h > 0) setRatio(w / h);
+  }
+
   // Save the ephemeral generated image into the assets library. Returns the
   // saved asset row (with a stable id) — the bind needs that uuid.
   async function persistToAssets() {
@@ -214,9 +241,8 @@ export default function GeneratedImageCard({
 
   return (
     <div
-      className={`border border-slate/15 rounded-xl overflow-hidden bg-card transition-[max-width] duration-200 ${
-        expanded ? "max-w-[450px]" : "max-w-[260px]"
-      }`}
+      className="border border-slate/15 rounded-xl overflow-hidden bg-card transition-[width] duration-200"
+      style={{ width: cardWidth, maxWidth: "100%" }}
     >
       {/* The whole image is the toggle. The corner glyph is an affordance, not a
           second control — nothing here says the image is clickable otherwise, and
@@ -226,11 +252,17 @@ export default function GeneratedImageCard({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-label={expanded ? "Shrink image" : "Enlarge image"}
-        className={`group relative block w-full aspect-square bg-slate/5 ${
+        style={{ aspectRatio: shape }}
+        className={`group relative block w-full bg-slate/5 ${
           expanded ? "cursor-zoom-out" : "cursor-zoom-in"
         }`}
       >
-        <img src={entry.url} alt={derivationLabel(entry.derivation_type)} className="w-full h-full object-contain" />
+        <img
+          src={entry.url}
+          alt={derivationLabel(entry.derivation_type)}
+          onLoad={handleImageLoad}
+          className="w-full h-full object-contain"
+        />
         <span
           aria-hidden="true"
           className="absolute top-2 right-2 p-1.5 rounded-md bg-coal/55 text-cream opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
@@ -251,8 +283,8 @@ export default function GeneratedImageCard({
           <>
             <p className="px-3 pt-2.5 text-[11px] text-slate leading-snug">
               {useSuperseded
-                ? "You made a newer version of this ad. Use that one — you can still save this image to your library or keep editing this one."
-                : "Save the image to your library if you like it. Or click Use this creative and I'll generate the rest of the copy and build the full ad."}
+                ? "You made a newer version of this ad. Use that one — you can still save this image to your creatives or keep editing this one."
+                : "Save the image to your creatives if you like it. Or click Use this creative and I'll generate the rest of the copy and build the full ad."}
             </p>
             {/* One WRAPPING row, not two nested fixed ones. The card is 260px
                 collapsed and the commit pill grows with the ad number ("Use
@@ -277,7 +309,7 @@ export default function GeneratedImageCard({
                 disabled={busy}
                 className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
               >
-                {busyAction === "save" ? "Saving…" : "Save to library"}
+                {busyAction === "save" ? "Saving…" : "Save to my creatives"}
               </button>
               {/* Primary commit action — filled plum pill. cream-on-plum is a
                   fixed-contrast brand pairing that holds up on light + dark. */}
@@ -314,9 +346,23 @@ export default function GeneratedImageCard({
                 owner had just asked for, and it crowded a row that carries two real
                 actions — Edit and the library. The alt text still carries it. */}
             {saved ? (
-              // The badge doubles as the way in — to the AD when the creative
-              // was committed into one, to the library otherwise.
-              <SavedIndicator variant={savedVariant} onClick={handleOpenTarget} />
+              savedVariant === "saved" ? (
+                // The save button turns into the way back to it. Same slot, same
+                // weight, so the row doesn't reshuffle the moment it's clicked.
+                <button
+                  type="button"
+                  onClick={handleOpenTarget}
+                  title="Open your creatives"
+                  className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80"
+                >
+                  View
+                </button>
+              ) : (
+                // "Used" and "uploaded" never came from this button, so the badge
+                // still has to say what happened. It doubles as the way in — to
+                // the AD when the creative was committed into one.
+                <SavedIndicator variant={savedVariant} onClick={handleOpenTarget} />
+              )
             ) : (
               <button
                 type="button"
@@ -324,7 +370,7 @@ export default function GeneratedImageCard({
                 disabled={busy}
                 className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
               >
-                {busyAction === "save" ? "Saving…" : "Save to library"}
+                {busyAction === "save" ? "Saving…" : "Save to my creatives"}
               </button>
             )}
           </div>
