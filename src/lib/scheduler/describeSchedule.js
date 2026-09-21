@@ -41,20 +41,39 @@ export function ordinal(n) {
 }
 
 /**
- * The zone's short name as a person would say it ("PST", "GMT+9").
+ * The place a schedule keeps time by, named the way a person would name it:
+ * "Los Angeles", not "PDT".
  *
- * Resolved against a real instant because the abbreviation itself moves with the
- * season: the same schedule is PST in January and PDT in July, and showing the wrong
- * one would make a correct schedule look an hour off.
+ * ⚠️ NOT THE ABBREVIATION. This used to print the short zone name and the first
+ * question it got was "what's PDT?" — which is the whole problem with it. Three
+ * letters that change with the season ("PST" half the year, "PDT" the other half)
+ * ask the reader to already know a convention, to confirm something as basic as
+ * which 7am we mean. A city is unambiguous to everyone and never needs a tooltip.
+ *
+ * The IANA id already carries the city, so this is a read rather than a lookup:
+ * "America/Argentina/Buenos_Aires" → "Buenos Aires". Zones with no city in them
+ * (UTC, GMT) are already what a person would say, so they pass through.
  */
-export function zoneLabel(timeZone, at = new Date()) {
+export function zoneLabel(timeZone) {
   if (!timeZone) return "";
+  const city = String(timeZone).split("/").pop();
+  return city ? city.replace(/_/g, " ") : timeZone;
+}
+
+/**
+ * Whether a schedule's zone is worth mentioning to whoever is reading.
+ *
+ * Almost always it is not: someone set the schedule where they live and is reading
+ * it in the same place, so naming the city is noise on every row. It earns its space
+ * only when the two differ — the owner travelled, or is checking from another office
+ * — which is exactly when "7:00 AM" alone would be misleading.
+ */
+export function zoneDiffersFromViewer(timeZone) {
+  if (!timeZone) return false;
   try {
-    return new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
-      .formatToParts(at)
-      .find((p) => p.type === "timeZoneName")?.value || timeZone;
+    return Intl.DateTimeFormat().resolvedOptions().timeZone !== timeZone;
   } catch {
-    return timeZone;
+    return true; // can't tell — say it, since a wrong hour is worse than a long line
   }
 }
 
@@ -62,7 +81,9 @@ export function zoneLabel(timeZone, at = new Date()) {
  * "Every day at 7:00 AM", "Every Tuesday at 7:00 AM", "The 1st of each month at 7:00 AM".
  *
  * @param {object} schedule
- * @param {boolean} [withZone] - append the zone, for surfaces read outside the app
+ * @param {boolean} [withZone] - name the city the time belongs to. Worth it in the
+ *   form (where the owner is confirming what they just set) and in an email (read
+ *   anywhere, hours later); noise on a list row the owner is scanning at home.
  */
 export function describeSchedule(schedule, { withZone = false } = {}) {
   if (!schedule?.cadence) return "";
@@ -78,5 +99,5 @@ export function describeSchedule(schedule, { withZone = false } = {}) {
     when = dayOfMonth ? `The ${ordinal(dayOfMonth)} of each month ${at}` : `Monthly ${at}`;
   }
 
-  return withZone && timezone ? `${when} ${zoneLabel(timezone)}` : when;
+  return withZone && timezone ? `${when}, ${zoneLabel(timezone)} time` : when;
 }

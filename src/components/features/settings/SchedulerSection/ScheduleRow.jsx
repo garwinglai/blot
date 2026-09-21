@@ -2,9 +2,16 @@
 
 import { PauseIcon, PlayIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { IconButton } from "@/components/ui/IconButton";
-import { describeSchedule, zoneLabel } from "@/lib/scheduler/describeSchedule";
+import { describeSchedule, zoneLabel, zoneDiffersFromViewer } from "@/lib/scheduler/describeSchedule";
 
-/** "Mon, Sep 22 at 7:00 AM PDT" — rendered in the SCHEDULE's zone, not the reader's. */
+/**
+ * "Mon, Sep 22 at 7:00 AM" — always rendered in the SCHEDULE's zone, not the
+ * reader's, because that is the hour the owner chose.
+ *
+ * The city is named only when the reader is somewhere else. Someone reading this at
+ * home already knows which 7am it means, and appending their own city to every row
+ * is noise; appending it while they are travelling is the one time it matters.
+ */
 function formatNextRun(iso, timeZone) {
   if (!iso) return null;
   try {
@@ -12,7 +19,7 @@ function formatNextRun(iso, timeZone) {
       timeZone, weekday: "short", month: "short", day: "numeric",
       hour: "numeric", minute: "2-digit",
     }).format(new Date(iso));
-    return `${when.replace(" at ", " at ")} ${zoneLabel(timeZone, new Date(iso))}`;
+    return zoneDiffersFromViewer(timeZone) ? `${when}, ${zoneLabel(timeZone)} time` : when;
   } catch {
     return null;
   }
